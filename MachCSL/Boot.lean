@@ -10,7 +10,7 @@ import MachCSL.Resources
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -26,12 +26,13 @@ at *some* value: the clock-tick choice at each cycle boundary is
 nondeterministic, and code that does not depend on them is specified
 value-agnostically. -/
 def clockCells (cpu : CPU) : IProp GF := iprop%
-  ∃ (mi : Bool) (minstret mcycle mtime mip : BitVec 64),
+  ∃ (mi : Bool) (minstret mcycle mtime mip : BitVec 64) (wi : Option (Nat × event_csr)),
     Register.minstret_increment ↦ᵣ[cpu] mi ∗
     Register.minstret ↦ᵣ[cpu] minstret ∗
     Register.mcycle ↦ᵣ[cpu] mcycle ∗
     Register.mtime ↦ᵣ[cpu] mtime ∗
-    Register.mip ↦ᵣ[cpu] mip
+    Register.mip ↦ᵣ[cpu] mip ∗
+    Register.written_event_index ↦ᵣ[cpu] wi
 
 theorem pcIs_neg (cpu : CPU) (p : Prop) [Decidable p] (a b : BitVec 64) (h : ¬p) :
     pcIs (GF := GF) cpu (if p then a else b) ⊢ pcIs cpu b := by rw [ite_eq_right h]

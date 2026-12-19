@@ -28,8 +28,8 @@ import MachCSL.Wp
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
 
 variable {hlc : HasLC} {GF : BundledGFunctors}
@@ -462,30 +462,27 @@ def amoAU (cpu : CPU) (pa : PAddr) (n : Nat) (acq : Bool) (w' : BitVec (8 * n))
 
 /-! ## The leaves -/
 
-/-- A plain load of bytes inside an accessor (the racy read): the value is
-each byte's history read at one view (at least `K`) by this hart. -/
-theorem swp_sail_mem_read_plain_au (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : akPlain req.access_kind = true) (K : Nat) (ts : List (Nat × Agent))
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    viewLb cpu K ∗ readAU cpu req.pa n K ts (fun w => Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit readAU
+/-- A single read with an accessor. Both the plain Sail rule and the
+restartable page-table read use the same history and view guarantees. -/
+theorem readAU_step (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (hk : akPlain kind = true) (K : Nat) (ts : List (Nat × Agent))
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    viewLb cpu K ∗ readAU cpu pa n K ts (fun w => Φ (.ok (w, 0))) ⊢
+    ∀ σ, machInterp σ ={⊤,∅}=∗
+      ⌜∃ v s, evStep cpu (.memRead (ArchSem.request kind pa n)) σ v s⌝ ∗
+      ▷ ∀ v s, ⌜evStep cpu (.memRead (ArchSem.request kind pa n)) σ v s⌝ -∗
+        |={∅,⊤}=> machInterp s ∗ Φ v := by
+  unfold readAU
   iintro ⟨#HK, #Hts, H⟩
-  have hk' : akIfetch req.access_kind = false ∧ akExcl req.access_kind = false := by
+  have hk' : akIfetch kind = false ∧ akExcl kind = false := by
     unfold akPlain at hk
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hk
     exact hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
-    (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
-      rw [hk'.2] at h1
-      exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
   imod H with ⟨%dqs, %Hs, Hb, %hne, Hcont⟩
-  ihave %hget : ⌜histsAt σ.mem req.pa n Hs⌝ $$ [Hmem Hb]
-  · iapply histBytes_valid σ.mem req.pa n dqs Hs $$ [Hmem Hb]
+  ihave %hget : ⌜histsAt σ.mem pa n Hs⌝ $$ [Hmem Hb]
+  · iapply histBytes_valid σ.mem pa n dqs Hs $$ [Hmem Hb]
     iframe
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
@@ -501,23 +498,25 @@ theorem swp_sail_mem_read_plain_au (cpu : CPU) {n vasize : Nat}
     intro p hp j hj e he het
     exact histOk_author_eq σ.log (Hs j) (hmm.1 _ _ (hget j hj)) e he p.1 p.2
       (hau p hp).1 (hau p hp).2 het
-  have hram : ramBytes req.pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
+  have hram : ramBytes pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
   imodintro
   isplit
   · ipureintro
-    obtain ⟨w, hw⟩ := exists_read_top σ (hartAgent cpu) req.pa n Hs hmm hget hne
-    refine ⟨.Ok (w, none), σ.afterLoad cpu req.pa n σ.top, Or.inr (Or.inr (Or.inl
+    obtain ⟨w, hw⟩ := exists_read_top σ (hartAgent cpu) pa n Hs hmm hget hne
+    refine ⟨.ok (w, 0), σ.afterLoad cpu pa n σ.top, rfl, Or.inr (Or.inr (Or.inl
       ⟨hram, hk, σ.top, w, (hmm.2.1 cpu).1, le_refl _, ?_, hw, rfl, rfl⟩))⟩
     intro j _
     exact (hmm.2.1 cpu).2.2.2 _
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, hif, _⟩ |
     ⟨_, _, tvn, w', htv, htop, _, hrd', rfl, rfl⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
   · rw [hk'.1] at hif
     exact absurd hif (by decide)
-  · imod memModel_load _ σ cpu req.pa n tvn htop $$ Hmm with Hmm
+  · imod memModel_load _ σ cpu pa n tvn htop $$ Hmm with Hmm
     have hreads : readsAre (hartAgent cpu) tvn Hs n w' := by
       intro j hj
       have := hrd' j hj
@@ -527,31 +526,56 @@ theorem swp_sail_mem_read_plain_au (cpu : CPU) {n vasize : Nat}
     imod Hcont $$ %w' %tvn %(by omega) %hreads %hauthors Hb with HΦ
     imodintro
     isplitl [Hregs Hmem Hmm Hclose]
-    · iapply Hclose $$ %(σ.afterLoad cpu req.pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
-    · iapply swp_ret
-      iexact HΦ
+    · iapply Hclose $$ %(σ.afterLoad cpu pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iexact HΦ
   · rw [hk'.2] at hex'
     exact absurd hex' (by decide)
 
+/-- A plain load of bytes inside an accessor (the racy read): the value is
+each byte's history read at one view (at least `K`) by this hart. -/
+theorem swp_sail_mem_read_plain_au (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (hk : akPlain kind = true) (K : Nat) (ts : List (Nat × Agent))
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    viewLb cpu K ∗ readAU cpu pa n K ts (fun w => Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
+  iintro H
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
+    (fun _ _ hb => by
+      have h1 : akExcl kind = true := hb.1
+      simp [akPlain, h1] at hk)
+  iintro %σ Hσ
+  imod readAU_step cpu kind pa n hk K ts Φ $$ H %σ Hσ with ⟨%hred, H⟩
+  imodintro
+  isplit
+  · ipureintro
+    exact hred
+  inext
+  iintro %v %s %hs
+  imod H $$ %v %s %hs with ⟨Hσ, HΦ⟩
+  imodintro
+  iframe Hσ
+  iapply swp_ret
+  iexact HΦ
+
 /-- A plain store into bytes inside an accessor: the histories grow by the
 hart's entries at the next position. -/
-theorem swp_sail_mem_write_plain_au (cpu : CPU) {n vasize : Nat}
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (w' : BitVec (8 * n)) (hv : req.value = some w')
-    (hk : akExcl req.access_kind = false)
-    (r : Option Resv) (Φ : Result (Option Bool) Arch.abort → IProp GF) :
+theorem swp_sail_mem_write_plain_au (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (w' : BitVec (8 * n))
+    (hk : akExcl kind = false) (hcas : pteExpected kind = none)
+    (r : Option Resv) (Φ : Except Unit Unit → IProp GF) :
     resvFragAny cpu r ∗
-    writeAU cpu req.pa n w' iprop(resvFrag cpu none false -∗ Φ (.Ok (some true)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_write req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_write PreSail.sail_mem_write PreSail.emit writeAU
+    writeAU cpu pa n w' iprop(resvFrag cpu none false -∗ Φ (.ok ()))
+    ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  unfold ArchSem.write writeAU
   iintro ⟨Hfrag, H⟩
   iloeb as IH
-  iapply swp_event_step cpu (.memWrite n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event_step cpu (.memWrite (ArchSem.request kind pa n) w' 0) (fun v => FreeM.pure v) Φ
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  by_cases hno : othersReserve σ.resv cpu req.pa n
+  by_cases hno : othersReserve σ.resv cpu pa n
   · -- blocked: retry
     iapply fupd_mask_intro LawfulSet.empty_subset
     iintro Hmask
@@ -562,7 +586,9 @@ theorem swp_sail_mem_write_plain_au (cpu : CPU) {n vasize : Nat}
     iintro %σ'
     isplit
     · iintro %v %Hev
-      rcases Hev with ⟨hdev, _⟩ | ⟨_, _, _, hno', _, _⟩
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
+      rcases Hev with ⟨hdev, _⟩ | ⟨_, hno', _, _⟩
       · exact absurd hdev (not_devBytes_of_othersReserve hmm.2.2.1 hmm.2.2.2.1 hno)
       · exact absurd hno hno'
     · iintro %Hbk
@@ -574,31 +600,31 @@ theorem swp_sail_mem_write_plain_au (cpu : CPU) {n vasize : Nat}
       · iapply Hclose $$ %σ %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
       · iapply IH $$ Hfrag H
   · imod H with ⟨%Hs, Hb, Hcont⟩
-    ihave %hget : ⌜histsAt σ.mem req.pa n Hs⌝ $$ [Hmem Hb]
-    · iapply histBytes_valid σ.mem req.pa n _ Hs $$ [Hmem Hb]
+    ihave %hget : ⌜histsAt σ.mem pa n Hs⌝ $$ [Hmem Hb]
+    · iapply histBytes_valid σ.mem pa n _ Hs $$ [Hmem Hb]
       iframe
-    have hram : ramBytes req.pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
+    have hram : ramBytes pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
     imodintro
     isplit
     · ipureintro
-      exact Or.inl ⟨.Ok (some true), _, Or.inr ⟨hram, w', hv, hno, rfl, rfl⟩⟩
+      exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
     inext
     iintro %σ'
     isplit
     · iintro %v %Hev
-      rcases Hev with ⟨hdev, w₀, ds₀, _, hdw, _, _⟩ | ⟨_, w'', hv', _, rfl, rfl⟩
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
+      rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, _, rfl, rfl⟩
       · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
-      rw [hv] at hv'
-      obtain rfl := Option.some.inj hv'
       icases resvFragAny_cases cpu r $$ Hfrag with ⟨%b, Hfrag⟩
-      imod memModel_store_plain _ σ cpu req.pa n w' r b hram hno $$ [$Hmm $Hfrag] with ⟨Hmm, Hfrag, #Hau, #Htop'⟩
-      imod histBytes_update σ.mem req.pa n Hs (σ.top + 1) (hartAgent cpu) w' $$ [$Hmem $Hb]
+      imod memModel_store_plain _ σ cpu pa n w' r b hram hno $$ [$Hmm $Hfrag] with ⟨Hmm, Hfrag, #Hau, #Htop'⟩
+      imod histBytes_update σ.mem pa n Hs (σ.top + 1) (hartAgent cpu) w' $$ [$Hmem $Hb]
         with ⟨Hmem, Hb⟩
       imod Hcont $$ %(σ.top + 1) Hb Hau Htop' with HΦ
       rw [hk]
       imodintro
       isplitl [Hregs Hmem Hmm Hclose]
-      · iapply Hclose $$ %(σ.store cpu req.pa n w' false) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+      · iapply Hclose $$ %(σ.store cpu pa n w' false) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
       · iapply swp_ret
         iapply HΦ $$ Hfrag
     · iintro %Hbk
@@ -607,29 +633,28 @@ theorem swp_sail_mem_write_plain_au (cpu : CPU) {n vasize : Nat}
 
 /-- The read half of an exclusive pair inside an accessor: the value is the
 heads of the histories, and the snapshot becomes the reservation. -/
-theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak) (acq : Bool)
-    (hk : akExcl req.access_kind = true) (hacq : akAcq req.access_kind = acq) (hn : n < 2 ^ 64)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
+theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat) (acq : Bool)
+    (hk : akExcl kind = true) (hacq : akAcq kind = acq) (hn : n < 2 ^ 64)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
     ⊢@{IProp GF} ∀ r : Option Resv, resvFragAny cpu r -∗
-    exclReadAU req.pa n (fun w =>
-      iprop(resvFrag cpu (some (snapOf req.pa n w)) acq -∗ Φ (.Ok (w, none)))) -∗
-    swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
+    exclReadAU pa n (fun w =>
+      iprop(resvFrag cpu (some (snapOf pa n w)) acq -∗ Φ (.ok (w, 0)))) -∗
+    swp cpu (ArchSem.read kind pa n) Φ := by
   subst hacq
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit exclReadAU
-  have hif : akIfetch req.access_kind = false := by
-    cases hh : akIfetch req.access_kind
+  unfold ArchSem.read exclReadAU
+  have hif : akIfetch kind = false := by
+    cases hh : akIfetch kind
     · rfl
     · have := akExcl_of_ifetch _ hh; rw [hk] at this; exact absurd this (by decide)
   iloeb as IH
   iintro %r Hfrag H
   icases resvFragAny_cases cpu r $$ Hfrag with ⟨%b, Hfrag⟩
-  iapply swp_event_step cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event_step cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  by_cases hno : othersReserve σ.resv cpu req.pa n
+  by_cases hno : othersReserve σ.resv cpu pa n
   · iapply fupd_mask_intro LawfulSet.empty_subset
     iintro Hmask
     isplit
@@ -639,6 +664,8 @@ theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) {n vasize : Nat}
     iintro %σ'
     isplit
     · iintro %v %Hev
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
       rcases Hev with ⟨hdev, _⟩ | ⟨_, hif', _⟩ | ⟨_, hpl, _⟩ | ⟨_, _, hno', _⟩
       · exact absurd hdev (not_devBytes_of_othersReserve hmm.2.2.1 hmm.2.2.2.1 hno)
       · rw [hif] at hif'; exact absurd hif' (by decide)
@@ -655,19 +682,21 @@ theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) {n vasize : Nat}
       · ihave Hfrag := resvFragAny_of cpu none b $$ Hfrag
         iapply IH $$ %none Hfrag H
   · imod H with ⟨%dqs, %Hs, Hb, %hne, Hcont⟩
-    ihave %hget : ⌜histsAt σ.mem req.pa n Hs⌝ $$ [Hmem Hb]
-    · iapply histBytes_valid σ.mem req.pa n dqs Hs $$ [Hmem Hb]
+    ihave %hget : ⌜histsAt σ.mem pa n Hs⌝ $$ [Hmem Hb]
+    · iapply histBytes_valid σ.mem pa n dqs Hs $$ [Hmem Hb]
       iframe
-    obtain ⟨w, htop, hheads⟩ := exists_top_bytes σ req.pa n Hs hget hne
-    have hram : ramBytes req.pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
+    obtain ⟨w, htop, hheads⟩ := exists_top_bytes σ pa n Hs hget hne
+    have hram : ramBytes pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
     imodintro
     isplit
     · ipureintro
-      exact Or.inl ⟨.Ok (w, none), _, Or.inr (Or.inr (Or.inr ⟨hram, hk, hno, w, htop, rfl, rfl⟩))⟩
+      exact Or.inl ⟨.ok (w, 0), _, rfl, Or.inr (Or.inr (Or.inr ⟨hram, hk, hno, w, htop, rfl, rfl⟩))⟩
     inext
     iintro %σ'
     isplit
     · iintro %v %Hev
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
       rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, hif', _⟩ | ⟨_, hpl, _⟩ |
         ⟨_, _, _, w', htop', rfl, rfl⟩
       · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
@@ -680,12 +709,12 @@ theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) {n vasize : Nat}
           rw [h1] at h2
           exact (Option.some.inj h2).symm
         subst hww
-        imod memModel_read_excl _ σ cpu req.pa n w' r b (akAcq req.access_kind) hn htop $$ [$Hmm $Hfrag]
+        imod memModel_read_excl _ σ cpu pa n w' r b (akAcq kind) hn htop $$ [$Hmm $Hfrag]
           with ⟨Hmm, Hfrag⟩
         imod Hcont $$ %w' %hheads Hb with HΦ
         imodintro
         isplitl [Hregs Hmem Hmm Hclose]
-        · iapply Hclose $$ %(σ.afterExcl cpu req.pa n w' (akAcq req.access_kind)) %⟨fun _ _ => rfl, rfl⟩
+        · iapply Hclose $$ %(σ.afterExcl cpu pa n w' (akAcq kind)) %⟨fun _ _ => rfl, rfl⟩
             Hregs Hmem Hmm
         · iapply swp_ret
           iapply HΦ $$ Hfrag
@@ -695,36 +724,34 @@ theorem swp_sail_mem_read_excl_au_gen (cpu : CPU) {n vasize : Nat}
 
 /-- The exclusive read from any reservation state (a blocked attempt drops
 the hart's reservation and retries). -/
-theorem swp_sail_mem_read_excl_au (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak) (acq : Bool)
-    (hk : akExcl req.access_kind = true) (hacq : akAcq req.access_kind = acq) (hn : n < 2 ^ 64)
-    (r : Option Resv) (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
+theorem swp_sail_mem_read_excl_au (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat) (acq : Bool)
+    (hk : akExcl kind = true) (hacq : akAcq kind = acq) (hn : n < 2 ^ 64)
+    (r : Option Resv) (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
     resvFragAny cpu r ∗
-    exclReadAU req.pa n (fun w =>
-      iprop(resvFrag cpu (some (snapOf req.pa n w)) acq -∗ Φ (.Ok (w, none))))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
+    exclReadAU pa n (fun w =>
+      iprop(resvFrag cpu (some (snapOf pa n w)) acq -∗ Φ (.ok (w, 0))))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
   iintro ⟨Hfrag, H⟩
-  ihave HG := swp_sail_mem_read_excl_au_gen cpu req acq hk hacq hn Φ
+  ihave HG := swp_sail_mem_read_excl_au_gen cpu kind pa n acq hk hacq hn Φ
   iapply HG $$ %r Hfrag H
 
 /-- The write half of an exclusive pair inside an accessor. -/
-theorem swp_sail_mem_write_excl_au (cpu : CPU) {n vasize : Nat}
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (w0 w' : BitVec (8 * n)) (acq : Bool) (hv : req.value = some w')
-    (hk : akExcl req.access_kind = true) (hn : n < 2 ^ 64)
-    (Φ : Result (Option Bool) Arch.abort → IProp GF) :
-    resvFrag cpu (some (snapOf req.pa n w0)) acq ∗
-    exclWriteAU cpu req.pa n acq w0 w' iprop(resvFrag cpu none false -∗ Φ (.Ok (some true)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_write req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_write PreSail.sail_mem_write PreSail.emit exclWriteAU
+theorem swp_sail_mem_write_excl_au (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (w0 w' : BitVec (8 * n)) (acq : Bool)
+    (hk : akExcl kind = true) (hn : n < 2 ^ 64)
+    (Φ : Except Unit Unit → IProp GF) :
+    resvFrag cpu (some (snapOf pa n w0)) acq ∗
+    exclWriteAU cpu pa n acq w0 w' iprop(resvFrag cpu none false -∗ Φ (.ok ()))
+    ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  unfold ArchSem.write exclWriteAU
   iintro ⟨Hfrag, H⟩
   iloeb as IH
-  iapply swp_event_step cpu (.memWrite n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event_step cpu (.memWrite (ArchSem.request kind pa n) w' 0) (fun v => FreeM.pure v) Φ
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  by_cases hno : othersReserve σ.resv cpu req.pa n
+  by_cases hno : othersReserve σ.resv cpu pa n
   · iapply fupd_mask_intro LawfulSet.empty_subset
     iintro Hmask
     isplit
@@ -734,7 +761,9 @@ theorem swp_sail_mem_write_excl_au (cpu : CPU) {n vasize : Nat}
     iintro %σ'
     isplit
     · iintro %v %Hev
-      rcases Hev with ⟨hdev, _⟩ | ⟨_, _, _, hno', _, _⟩
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
+      rcases Hev with ⟨hdev, _⟩ | ⟨_, hno', _, _⟩
       · exact absurd hdev (not_devBytes_of_othersReserve hmm.2.2.1 hmm.2.2.2.1 hno)
       · exact absurd hno hno'
     · iintro %Hbk
@@ -746,10 +775,10 @@ theorem swp_sail_mem_write_excl_au (cpu : CPU) {n vasize : Nat}
       · iapply Hclose $$ %σ %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
       · iapply IH $$ Hfrag H
   · imod H with ⟨%Hs, %T, Hb, #HT, Hcont⟩
-    ihave %hget : ⌜histsAt σ.mem req.pa n Hs⌝ $$ [Hmem Hb]
-    · iapply histBytes_valid σ.mem req.pa n _ Hs $$ [Hmem Hb]
+    ihave %hget : ⌜histsAt σ.mem pa n Hs⌝ $$ [Hmem Hb]
+    · iapply histBytes_valid σ.mem pa n _ Hs $$ [Hmem Hb]
       iframe
-    ihave %hres : ⌜σ.resv cpu = some (snapOf req.pa n w0) ∧ (σ.hr cpu).acq = acq⌝ $$ [Hmm Hfrag]
+    ihave %hres : ⌜σ.resv cpu = some (snapOf pa n w0) ∧ (σ.hr cpu).acq = acq⌝ $$ [Hmm Hfrag]
     · iapply memModel_resv _ σ cpu _ acq $$ [Hmm Hfrag]
       iframe
     ihave %hT : ⌜T ≤ σ.top⌝ $$ [Hmm HT]
@@ -758,31 +787,31 @@ theorem swp_sail_mem_write_excl_au (cpu : CPU) {n vasize : Nat}
       iexact HT
     have hheads : headsAre Hs n w0 := by
       intro j hj
-      have h := hmm.2.2.1 cpu _ hres.1 _ (nthByte w0 j) (snapOf_get? req.pa n w0 hn j hj)
+      have h := hmm.2.2.1 cpu _ hres.1 _ (nthByte w0 j) (snapOf_get? pa n w0 hn j hj)
       rw [hget j hj, Option.bind_some] at h
       exact h
-    have hram : ramBytes req.pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
+    have hram : ramBytes pa n := ramBytes_of_cells hmm.2.2.2.1 (fun j hj => ⟨Hs j, hget j hj⟩)
     imodintro
     isplit
     · ipureintro
-      exact Or.inl ⟨.Ok (some true), _, Or.inr ⟨hram, w', hv, hno, rfl, rfl⟩⟩
+      exact Or.inl ⟨.ok (), _, ⟨rfl, not_cas_of_excl hk⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
     inext
     iintro %σ'
     isplit
     · iintro %v %Hev
-      rcases Hev with ⟨hdev, w₀, ds₀, _, hdw, _, _⟩ | ⟨_, w'', hv', _, rfl, rfl⟩
+      obtain ⟨_, Hev⟩ := Hev
+      simp only [ArchSem.request] at Hev
+      rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, _, rfl, rfl⟩
       · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
-      rw [hv] at hv'
-      obtain rfl := Option.some.inj hv'
-      imod memModel_store_excl _ σ cpu req.pa n w' _ acq hram hno $$ [$Hmm $Hfrag]
+      imod memModel_store_excl _ σ cpu pa n w' _ acq hram hno $$ [$Hmm $Hfrag]
         with ⟨Hmm, Hfrag, #Hau, #Htop', Hvlb⟩
-      imod histBytes_update σ.mem req.pa n Hs (σ.top + 1) (hartAgent cpu) w' $$ [$Hmem $Hb]
+      imod histBytes_update σ.mem pa n Hs (σ.top + 1) (hartAgent cpu) w' $$ [$Hmem $Hb]
         with ⟨Hmem, Hb⟩
       imod Hcont $$ %(σ.top + 1) %(by omega) %hheads Hvlb Hb Hau Htop' with HΦ
       rw [hk]
       imodintro
       isplitl [Hregs Hmem Hmm Hclose]
-      · iapply Hclose $$ %(σ.store cpu req.pa n w' true) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+      · iapply Hclose $$ %(σ.store cpu pa n w' true) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
       · iapply swp_ret
         iapply HΦ $$ Hfrag
     · iintro %Hbk

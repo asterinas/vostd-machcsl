@@ -15,7 +15,8 @@ import MachCSL.UTranslate
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- **The PMA check of a (possibly misaligned) data load or store**: a
@@ -35,15 +36,17 @@ theorem umm_pmaCheck_mis (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (W
   sail_norm
   simp only [runRW_pure, Option.bind_some]
   generalize override_PMA region.attributes pbmt = a at hok hme ⊢
-  rcases hacc with rfl | rfl <;> simp only [utrPmaOk, Bool.not_false, Bool.true_and] at hok <;> simp only [hok] <;>
+  rcases hacc with rfl | rfl <;> simp only [utrPmaOk, Bool.not_false, Bool.true_and] at hok <;> simp only <;>
   sail_norm <;>
   simp only [runRW_bind, runRW_pure, Option.bind_some, utr_assert_true, mag_pma_check, is_mag_applicable_access,
     pma_misaligned_exception, hme] <;>
-  sail_norm <;> split <;> (try split) <;> simp only [runRW_pure, Option.bind_some] <;> sail_norm <;> exact ⟨_, rfl⟩
+  sail_norm <;> simp only [hok, Bool.not_true, Bool.false_eq_true, ite_false] <;> sail_norm <;>
+    (try split) <;> (try split) <;> (try simp only [runRW_pure, Option.bind_some]) <;>
+    (try sail_norm) <;> exact ⟨_, rfl⟩
 
 /-- The RAM region raises no misaligned exception for loads and stores. -/
-theorem umm_ram_ls_none : (override_PMA ramRegion.attributes .PBMT_PMA).misaligned_exceptions.load_store = none :=
-  rfl
+theorem umm_ram_ls_none : (override_PMA ramRegion.attributes .PBMT_PMA).misaligned_exceptions.load_store = none := by
+  kernel_rfl
 
 /-- **The RAM instance** (Rocq `exec_pmaCheck_ram_load_plan`/`_store_plan`):
 under the platform's PMA table, a RAM data load or store of at most 8 bytes,

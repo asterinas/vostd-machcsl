@@ -73,12 +73,16 @@ walk of `m >>= f` is the walk of `m` followed by the walk of `f` from where
 built: a sub-lemma per branch, composed (`URunRWDemo.urwDemo_add_sym`).
 -/
 import MachCSL.DecodeBridge
-import MachCSL.WpPtWalkOwn
+import MachCSL.WpExclCtx
+import MachCSL.WpPteAtomic
+import MachCSL.SailMemory
+import MachCSL.Tactics
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -209,7 +213,7 @@ structure UFoot where
 every nondeterministic choice. -/
 structure UAns where
   reg : RegFile
-  ch : (p : Sail.Primitive) → p.reflect
+  ch : (n : Nat) → 0 < n → Fin n
 
 /-- An oracle: a stream of answers, consumed from the head. -/
 abbrev UOrc := Nat → UAns
@@ -265,8 +269,9 @@ def RegPin.set (p : RegPin) (r : Register) (v : RegisterType r) : RegPin :=
   fun r' => if h : r' = r then some (h ▸ v) else p r'
 
 /-- The walker's state: the register file (the pinned values over a
-symbolic file), the owned byte map, and whether the walk holds the
-reservation of an exclusive read it took. -/
+symbolic file), the owned byte map, and a hint that an exclusive read
+occurred. The reservation token is existential. Forgetting the hint after
+a write does not clear the machine's actual reservation. -/
 structure UWSt where
   pin : RegPin
   rs : RegFile
@@ -276,58 +281,66 @@ structure UWSt where
 /-- The register file a walker state stands for. -/
 def UWSt.file (s : UWSt) : RegFile := fun r => (s.pin r).getD (s.rs r)
 
+/-- A PTE update in a private byte frame can proceed only when the
+full owned entry agrees with the expectation. Returning false declines
+to certify the step. A machine in shared memory can still take a retry. -/
+def uwWriteOk (kind : AK) (mm : BMap) (pa : PAddr) (n : Nat) : Bool :=
+  match pteExpected kind with
+  | none => true
+  | some old => decide (n = 8 ∧ pa.toNat % 8 = 0 ∧ bmRead mm pa 8 = some old)
+
 /-- **The walker.**  `runRW D orc s m = some (x, s', orc')`: `m` runs to `x`
 from `s`, landing in `s'`, touching only the footprint `D` and the owned
 bytes; wire reads and choices are answered by `orc`, and `orc'` is what is
 left of it (`orc` itself when the walk reads no wire). -/
 def runRW {X : Type} (D : UFoot) : UOrc → UWSt → SailM X → Option (X × UWSt × UOrc)
   | orc, s, .pure x => some (x, s, orc)
-  | _, _, .impure (.error _) _ => none
-  | orc, s, .impure (.ok o) k =>
+  | _, _, .impure (.inl (.error _)) _ => none
+  | orc, s, .impure (.inr n) k =>
+    if h : (0 : Nat) < n then runRW D orc.tail s (k ((orc 0).ch n h)) else none
+  | orc, s, .impure (.inl (.ok o)) k =>
     match o, k with
-    | .regRead r, k =>
+    | .regRead r none, k =>
       if D.Dr r then
         match s.pin r with
         | some v => runRW D orc s (k v)
         | none => runRW D orc s (k (s.rs r))
       else if D.Dany r then runRW D orc.tail s (k ((orc 0).reg r))
       else none
-    | .regWrite r v, k =>
+    | .regWrite r none v, k =>
       if D.Dw r then runRW D orc { s with pin := s.pin.set r v } (k ()) else none
-    | .memRead n _ req, k =>
-      if akIfetch req.access_kind then none
+    | .memRead ⟨kind, pa, _, n, 0⟩, k =>
+      if akIfetch kind then none
       else if n < 2 ^ 64 then
-        if akExcl req.access_kind then
-          match bmRead s.mm req.pa n with
-          | some w => runRW D orc { s with rv := true } (k (.Ok (w, none)))
+        if akExcl kind then
+          match bmRead s.mm pa n with
+          | some w => runRW D orc { s with rv := true } (k (.ok (w, 0)))
           | none => none
         else
-          match bmRead s.mm req.pa n with
-          | some w => runRW D orc s (k (.Ok (w, none)))
+          match bmRead s.mm pa n with
+          | some w => runRW D orc s (k (.ok (w, 0)))
           | none => none
       else none
-    | .memWrite n _ req, k =>
-      if n < 2 ^ 64 then
-        match req.value with
-        | none => none
-        | some w' =>
-          if bmOwned s.mm req.pa n then
-            runRW D orc { s with mm := bmWrite s.mm req.pa n w', rv := false } (k (.Ok (some true)))
+    | .memWrite ⟨kind, pa, _, n, 0⟩ w' _, k =>
+      if uwWriteOk kind s.mm pa n then
+        if n < 2 ^ 64 then
+          if bmOwned s.mm pa n then
+            runRW D orc { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ()))
           else none
+        else none
       else none
+    | .memWriteAnnounce ⟨_, _, _, _, 0⟩, k => runRW D orc s (k ())
     | .barrier _, k => runRW D orc s (k ())
     | .cacheOp _, k => runRW D orc s (k ())
-    | .tlbi _, k => runRW D orc s (k ())
+    | .tlbOp _, k => runRW D orc s (k ())
     | .translationStart _, k => runRW D orc s (k ())
     | .translationEnd _, k => runRW D orc s (k ())
-    | .takeException _, k => runRW D orc s (k ())
-    | .returnException _, k => runRW D orc s (k ())
-    | .cycleCount, k => runRW D orc s (k ())
+    | .archException _, k => runRW D orc s (k ())
+    | .returnException, k => runRW D orc s (k ())
+    | .clockCycle, k => runRW D orc s (k ())
     | .getCycleCount, k => runRW D orc s (k (0 : Nat))
-    | .message _, k => runRW D orc s (k ())
-    | .choose p, k => runRW D orc.tail s (k ((orc 0).ch p))
-    | .readRam .., _ => none
-    | .writeRam .., _ => none
+    | .printMessage _, k => runRW D orc s (k ())
+    | _, _ => none
 
 /-! ## The byte map, pure facts -/
 
@@ -420,22 +433,20 @@ theorem UWSt.file_mk_set (pin : RegPin) (rs : RegFile) (mm : BMap) (rv : Bool) (
 /-- A default oracle answer. -/
 def UAns.dflt (f : RegFile) : UAns where
   reg := f
-  ch := fun p => match p with
-    | .bool => false | .bit => 0 | .int => 0 | .nat => 0 | .string => ""
-    | .fin _ => 0 | .bitvector _ => 0
+  ch := fun _ hn => ⟨0, hn⟩
 
 /-- A default oracle. -/
 def UOrc.dflt (f : RegFile) : UOrc := fun _ => UAns.dflt f
 
 theorem runRW_regRead_dr {X : Type} (orc : UOrc) (s : UWSt) (r : Register)
     (k : RegisterType r → SailM X) (h : D.Dr r = true) :
-    runRW D orc s (FreeM.impure (.ok (.regRead r)) k) = runRW D orc s (k (s.file r)) := by
+    runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = runRW D orc s (k (s.file r)) := by
   simp only [runRW, h, ite_true, UWSt.file]
   cases s.pin r <;> rfl
 
 theorem runRW_regRead_any {X : Type} (orc : UOrc) (s : UWSt) (r : Register)
     (k : RegisterType r → SailM X) (h : D.Dr r = false) (h' : D.Dany r = true) :
-    runRW D orc s (FreeM.impure (.ok (.regRead r)) k) = runRW D orc.tail s (k ((orc 0).reg r)) := by
+    runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = runRW D orc.tail s (k ((orc 0).reg r)) := by
   simp only [runRW, h, h', ite_true, Bool.false_eq_true, ite_false]
 
 end steps
@@ -454,11 +465,21 @@ theorem runRW_bind {X Y : Type} (m : SailM X) (f : X → SailM Y) :
   | pure x => intro orc s; rfl
   | impure call k ih =>
     intro orc s
-    cases call with
-    | error e => rfl
-    | ok o =>
-      show runRW D orc s (FreeM.impure (.ok o) (fun v => k v >>= f)) = _
-      cases o <;> simp only [runRW] <;> (repeat' split) <;> simp only [ih, Option.bind]
+    rcases call with (e | o) | n
+    · rfl
+    case inr =>
+      show runRW D orc s (FreeM.impure (.inr n) (fun v => k v >>= f)) = _
+      simp only [runRW]
+      split <;> simp only [ih, Option.bind]
+    case inl.ok =>
+      show runRW D orc s (FreeM.impure (.inl (.ok o)) (fun v => k v >>= f)) = _
+      cases o
+      case regRead r a => cases a <;> simp only [runRW] <;> (repeat' split) <;> simp only [ih, Option.bind]
+      case regWrite r a v => cases a <;> simp only [runRW] <;> (repeat' split) <;> simp only [ih, Option.bind]
+      case memRead req => rcases req with ⟨knd, pa, _, n, _ | t⟩ <;> simp only [runRW] <;> (repeat' split) <;> simp only [ih, Option.bind]
+      case memWrite req w t => rcases req with ⟨knd, pa, _, n, _ | t⟩ <;> simp only [runRW] <;> (repeat' split) <;> simp only [ih, Option.bind]
+      case memWriteAnnounce req => rcases req with ⟨knd, pa, _, n, _ | t⟩ <;> simp only [runRW, ih, Option.bind]
+      all_goals simp only [runRW, ih]
 
 @[simp] theorem runRW_freeM_pure {X : Type} (orc : UOrc) (s : UWSt) (x : X) :
     runRW D orc s (FreeM.pure x : SailM X) = some (x, s, orc) := rfl
@@ -597,11 +618,11 @@ theorem urw_absurd {X : Type} (m : SailM X) (s : UWSt) (hok : ∀ orc, (runRW D 
   simp at this
 
 theorem urw_regRead {X : Type} (r : Register) (k : RegisterType r → SailM X)
-    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.ok (.regRead r)) k) := by
+    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.inl (.ok (.regRead r none))) k) := by
   intro s hok Φ
   cases hdr : D.Dr r with
   | true =>
-    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.regRead r)) k) =
+    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) =
         runRW D orc' s (k (s.file r)) := fun o => ⟨o, runRW_regRead_dr D o s r k hdr⟩
     unfold uFr
     iintro ⟨⟨HF, HB, Hc, Hr⟩, HP⟩
@@ -620,13 +641,13 @@ theorem urw_regRead {X : Type} (r : Register) (k : RegisterType r → SailM X)
     | false =>
       exact (urw_absurd _ s hok (by simp only [runRW, hdr, hda, Bool.false_eq_true, ite_false])).elim
     | true =>
-      have L : iprop(▷ (∀ v, swp cpu (k v) Φ)) ⊢ swp cpu (FreeM.impure (.ok (.regRead r)) k) Φ :=
+      have L : iprop(▷ (∀ v, swp cpu (k v) Φ)) ⊢ swp cpu (FreeM.impure (.inl (.ok (.regRead r none))) k) Φ :=
         swp_readReg_any_bind cpu r k Φ
       iintro ⟨Hfr, HP⟩
       iapply L
       inext
       iintro %v
-      have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.regRead r)) k) =
+      have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) =
           runRW D orc' s (k v) := fun o => by
         refine ⟨UOrc.cons ⟨(o 0).reg.set r v, (o 0).ch⟩ o, ?_⟩
         rw [runRW_regRead_any D _ s r k hdr hda]
@@ -635,13 +656,13 @@ theorem urw_regRead {X : Type} (r : Register) (k : RegisterType r → SailM X)
       iframe
 
 theorem urw_regWrite {X : Type} (r : Register) (v : RegisterType r) (k : PUnit → SailM X)
-    (ih : ∀ u, URW RF BF (k u)) : URW RF BF (FreeM.impure (.ok (.regWrite r v)) k) := by
+    (ih : ∀ u, URW RF BF (k u)) : URW RF BF (FreeM.impure (.inl (.ok (.regWrite r none v))) k) := by
   intro s hok Φ
   cases hdw : D.Dw r with
   | false =>
     exact (urw_absurd _ s hok (by simp only [runRW, hdw, Bool.false_eq_true, ite_false])).elim
   | true =>
-    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.regWrite r v)) k) =
+    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.regWrite r none v))) k) =
         runRW D orc' { s with pin := s.pin.set r v } (k ()) := fun o =>
       ⟨o, by simp only [runRW, hdw, ite_true]⟩
     unfold uFr
@@ -650,7 +671,7 @@ theorem urw_regWrite {X : Type} (r : Register) (v : RegisterType r) (k : PUnit �
     have hne : r ≠ .cur_privilege := by
       rintro rfl; rw [D.noPriv] at hdw; exact Bool.noConfusion hdw
     have L : iprop(r ↦ᵣ[cpu] v0 ∗ ▷ (r ↦ᵣ[cpu] v -∗ swp cpu (k ()) Φ)) ⊢
-        swp cpu (FreeM.impure (.ok (.regWrite r v)) k) Φ := swp_writeReg_bind cpu r v0 v (Or.inl hne) k Φ
+        swp cpu (FreeM.impure (.inl (.ok (.regWrite r none v))) k) Φ := swp_writeReg_bind cpu r v0 v (Or.inl hne) k Φ
     iapply L
     iframe Hreg
     inext
@@ -662,39 +683,38 @@ theorem urw_regWrite {X : Type} (r : Register) (v : RegisterType r) (k : PUnit �
     rw [UWSt.file_setPin]
     iframe
 
-theorem urw_memRead {X : Type} (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.ok (.memRead n vasize req)) k) := by
+theorem urw_memRead {X : Type} (kind : AK) (pa : PAddr) (n : Nat)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) := by
   intro s hok Φ
-  have e : (FreeM.impure (.ok (.memRead n vasize req)) k : SailM X) =
-      (ConcurrencyInterfaceV1.sail_mem_read req >>= k) := rfl
-  cases hif : akIfetch req.access_kind with
+  have e : (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k : SailM X) =
+      (ArchSem.read kind pa n >>= k) := rfl
+  cases hif : akIfetch kind with
   | true => exact (urw_absurd _ s hok (by simp only [runRW, hif, ite_true])).elim
   | false =>
   by_cases hn' : ¬ n < 2 ^ 64
   · exact (urw_absurd _ s hok (by simp only [runRW, hif, hn', Bool.false_eq_true, ↓reduceIte])).elim
   have hn : n < 2 ^ 64 := Classical.not_not.1 hn'
-  cases hrd : bmRead s.mm req.pa n with
+  cases hrd : bmRead s.mm pa n with
   | none =>
     exact (urw_absurd _ s hok (by
       simp only [runRW, hif, hn, hrd, Bool.false_eq_true, ↓reduceIte]; (repeat' split) <;> rfl)).elim
   | some w =>
-  cases hex : akExcl req.access_kind with
+  cases hex : akExcl kind with
   | false =>
     -- a plain read of owned bytes
-    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-        runRW D orc' s (k (.Ok (w, none))) := fun o =>
+    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+        runRW D orc' s (k (.ok (w, 0))) := fun o =>
       ⟨o, by simp only [runRW, hif, hn, hex, hrd, Bool.false_eq_true, ↓reduceIte]⟩
-    have hk : akPlain req.access_kind = true := by simp [akPlain, hif, hex]
+    have hk : akPlain kind = true := by simp [akPlain, hif, hex]
     unfold uFr
     iintro ⟨⟨HF, HB, Hc, Hr⟩, HP⟩
-    icases BF.acc s.mm req.pa n hn (bmOwned_of_read _ _ _ _ hrd) $$ HB with ⟨%w0, %hw0, Hb, HBc⟩
+    icases BF.acc s.mm pa n hn (bmOwned_of_read _ _ _ _ hrd) $$ HB with ⟨%w0, %hw0, Hb, HBc⟩
     rw [hrd] at hw0
     obtain rfl := Option.some.inj hw0
     rw [e]
     iapply swp_bind
-    iapply swp_sail_mem_read_plain_ctx cpu req ξ (DFrac.own 1) w hk (fun v => swp cpu (k v) Φ)
+    iapply swp_sail_mem_read_plain_ctx cpu kind pa n ξ (DFrac.own 1) w hk (fun v => swp cpu (k v) Φ)
     iframe Hc Hb
     inext
     iintro Hc Hb
@@ -708,20 +728,20 @@ theorem urw_memRead {X : Type} (n vasize : Nat)
   | true =>
     -- the read half of an exclusive pair (acquire or not), from any
     -- reservation state
-    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-        runRW D orc' { s with rv := true } (k (.Ok (w, none))) := fun o =>
+    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+        runRW D orc' { s with rv := true } (k (.ok (w, 0))) := fun o =>
       ⟨o, by simp only [runRW, hif, hex, hrd, hn, Bool.false_eq_true, ↓reduceIte]⟩
     unfold uFr uResvTok
     iintro ⟨⟨HF, HB, Hc, %r, Hfrag⟩, HP⟩
-    icases BF.acc s.mm req.pa n hn (bmOwned_of_read _ _ _ _ hrd) $$ HB with ⟨%w0, %hw0, Hb, HBc⟩
+    icases BF.acc s.mm pa n hn (bmOwned_of_read _ _ _ _ hrd) $$ HB with ⟨%w0, %hw0, Hb, HBc⟩
     rw [hrd] at hw0
     obtain rfl := Option.some.inj hw0
     rw [e]
     iapply swp_bind
-    iapply swp_sail_mem_read_excl_au cpu req (akAcq req.access_kind) hex rfl hn r (fun v => swp cpu (k v) Φ)
+    iapply swp_sail_mem_read_excl_au cpu kind pa n (akAcq kind) hex rfl hn r (fun v => swp cpu (k v) Φ)
     iframe Hfrag
-    ihave Hau := ctxBytes_exclReadAU ξ req.pa n (DFrac.own 1) w $$ Hb
-    iapply exclReadAU_wand req.pa n _ _ $$ Hau
+    ihave Hau := ctxBytes_exclReadAU ξ pa n (DFrac.own 1) w $$ Hb
+    iapply exclReadAU_wand pa n _ _ $$ Hau
     inext
     iintro %w1 ⟨%hw1, Hb⟩ Hfrag
     subst hw1
@@ -735,34 +755,49 @@ theorem urw_memRead {X : Type} (n vasize : Nat)
     iframe HF HB Hc
     iapply uResvTok_of cpu true _ _ $$ Hfrag
 
-theorem urw_memWrite {X : Type} (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
-    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.ok (.memWrite n vasize req)) k) := by
+private theorem swp_uw_write (cpu : CPU) (ξ : CtxId) (kind : AK) (pa : PAddr)
+    (n : Nat) (mm : BMap) (w w' : BitVec (8 * n)) (hex : akExcl kind = false)
+    (hc : uwWriteOk kind mm pa n = true) (hr : bmRead mm pa n = some w)
+    (Φ : Except Unit Unit → IProp GF) :
+    ctxTok cpu ξ ∗ ctxBytes ξ pa n (.own 1) w ∗
+    ▷ (ctxTok cpu ξ -∗ ctxBytes ξ pa n (.own 1) w' -∗ Φ (.ok ())) ⊢
+    swp cpu (ArchSem.write kind pa n w') Φ := by
+  by_cases plain : pteExpected kind = none
+  · exact swp_sail_mem_write_plain cpu kind pa n ξ w w' hex plain Φ
+  cases kind <;> try exact (plain rfl).elim
+  case AK_PTE_CAS old =>
+    simp only [uwWriteOk, pteExpected, decide_eq_true_eq] at hc
+    obtain ⟨rfl, hal, hold⟩ := hc
+    rw [hr] at hold
+    cases hold
+    exact swp_pte_cas_owned cpu pa ξ old w' hal Φ
+
+theorem urw_memWrite {X : Type} (kind : AK) (pa : PAddr) (n : Nat)
+    (w' : BitVec (8 * n)) (k : Except Unit Unit → SailM X)
+    (ih : ∀ v, URW RF BF (k v)) : URW RF BF (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w' 0))) k) := by
   intro s hok Φ
-  have e : (FreeM.impure (.ok (.memWrite n vasize req)) k : SailM X) =
-      (ConcurrencyInterfaceV1.sail_mem_write req >>= k) := rfl
+  have e : (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w' 0))) k : SailM X) =
+      (ArchSem.write kind pa n w' >>= k) := rfl
+  by_cases hc : uwWriteOk kind s.mm pa n = true
+  case neg => exact (urw_absurd _ s hok (by simp only [runRW, hc, Bool.false_eq_true, ↓reduceIte])).elim
   by_cases hn' : ¬ n < 2 ^ 64
-  · exact (urw_absurd _ s hok (by simp only [runRW, hn', ↓reduceIte])).elim
+  · exact (urw_absurd _ s hok (by simp only [runRW, hc, hn', ↓reduceIte])).elim
   have hn : n < 2 ^ 64 := Classical.not_not.1 hn'
-  cases hv : req.value with
-  | none => exact (urw_absurd _ s hok (by simp only [runRW, hn, hv, ↓reduceIte])).elim
-  | some w' =>
-  cases ho : bmOwned s.mm req.pa n with
-  | false => exact (urw_absurd _ s hok (by simp only [runRW, hn, hv, ho, Bool.false_eq_true, ↓reduceIte])).elim
+  cases ho : bmOwned s.mm pa n with
+  | false => exact (urw_absurd _ s hok (by simp only [runRW, hc, hn, ho, Bool.false_eq_true, ↓reduceIte])).elim
   | true =>
-  have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) =
-      runRW D orc' { s with mm := bmWrite s.mm req.pa n w', rv := false } (k (.Ok (some true))) :=
-    fun o => ⟨o, by simp only [runRW, hn, hv, ho, ↓reduceIte]⟩
-  cases hex : akExcl req.access_kind with
+  have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w' 0))) k) =
+      runRW D orc' { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ())) :=
+    fun o => ⟨o, by simp only [runRW, hc, hn, ho, ↓reduceIte]⟩
+  cases hex : akExcl kind with
   | false =>
     unfold uFr
     iintro ⟨⟨HF, HB, Hc, Hr⟩, HP⟩
-    icases BF.acc s.mm req.pa n hn ho $$ HB with ⟨%w0, %_, Hb, HBc⟩
+    icases BF.acc s.mm pa n hn ho $$ HB with ⟨%w0, %hr, Hb, HBc⟩
     ihave Htok := uResvTok_ctxTok cpu ξ s.rv $$ [$Hc $Hr]
     rw [e]
     iapply swp_bind
-    iapply swp_sail_mem_write_plain cpu req ξ w0 w' hv hex (fun v => swp cpu (k v) Φ)
+    iapply swp_uw_write cpu ξ kind pa n s.mm w0 w' hex hc hr (fun v => swp cpu (k v) Φ)
     iframe Htok Hb
     inext
     iintro Htok Hb
@@ -772,7 +807,7 @@ theorem urw_memWrite {X : Type} (n vasize : Nat)
     iapply urw_cont RF BF _ _ (ih _) s _ hok hstep Φ
     iframe HP
     unfold uFr
-    rw [show ({ s with mm := bmWrite s.mm req.pa n w', rv := false } : UWSt).file = s.file from rfl]
+    rw [show ({ s with mm := bmWrite s.mm pa n w', rv := false } : UWSt).file = s.file from rfl]
     iframe
   | true =>
     -- the write half of an exclusive pair, from ANY reservation state
@@ -780,10 +815,10 @@ theorem urw_memWrite {X : Type} (n vasize : Nat)
     -- said so; the machine only asks that no other hart reserve the bytes
     unfold uFr uResvTok
     iintro ⟨⟨HF, HB, Hc, %r, Hfrag⟩, HP⟩
-    icases BF.acc s.mm req.pa n hn ho $$ HB with ⟨%w0, %_, Hb, HBc⟩
+    icases BF.acc s.mm pa n hn ho $$ HB with ⟨%w0, %_, Hb, HBc⟩
     rw [e]
     iapply swp_bind
-    iapply swp_sail_mem_write_excl_ctx cpu req ξ r w0 w' hv hex (fun v => swp cpu (k v) Φ)
+    iapply swp_sail_mem_write_excl_ctx cpu kind pa n ξ r w0 w' hex (fun v => swp cpu (k v) Φ)
     iframe Hc Hfrag Hb
     inext
     iintro Hc Hfrag Hb
@@ -792,16 +827,16 @@ theorem urw_memWrite {X : Type} (n vasize : Nat)
     iapply urw_cont RF BF _ _ (ih _) s _ hok hstep Φ
     iframe HP
     unfold uFr
-    rw [show ({ s with mm := bmWrite s.mm req.pa n w', rv := false } : UWSt).file = s.file from rfl]
+    rw [show ({ s with mm := bmWrite s.mm pa n w', rv := false } : UWSt).file = s.file from rfl]
     iframe HF HB Hc
     iapply uResvTok_of cpu false none false $$ Hfrag
 
 /-- A silent node: one step, the state unchanged. -/
-theorem urw_silent {X : Type} (o : Outcome Register RegisterType) (u : o.ret) (k : o.ret → SailM X)
+theorem urw_silent {X : Type} (o : InstructionEffect) (u : o.ret) (k : o.ret → SailM X)
     (ih : URW RF BF (k u))
-    (hstep : ∀ orc s, runRW D orc s (FreeM.impure (.ok o) k) = runRW D orc s (k u))
-    (hleaf : ∀ Φ : X → IProp GF, iprop(▷ swp cpu (k u) Φ) ⊢ swp cpu (FreeM.impure (.ok o) k) Φ) :
-    URW RF BF (FreeM.impure (.ok o) k) := by
+    (hstep : ∀ orc s, runRW D orc s (FreeM.impure (.inl (.ok o)) k) = runRW D orc s (k u))
+    (hleaf : ∀ Φ : X → IProp GF, iprop(▷ swp cpu (k u) Φ) ⊢ swp cpu (FreeM.impure (.inl (.ok o)) k) Φ) :
+    URW RF BF (FreeM.impure (.inl (.ok o)) k) := by
   intro s hok Φ
   iintro ⟨Hfr, HP⟩
   iapply hleaf
@@ -810,74 +845,77 @@ theorem urw_silent {X : Type} (o : Outcome Register RegisterType) (u : o.ret) (k
   iframe
 
 /-- A nondeterministic choice: every answer, each an oracle's. -/
-theorem urw_choose {X : Type} (p : Sail.Primitive) (k : p.reflect → SailM X)
-    (ih : ∀ c, URW RF BF (k c)) : URW RF BF (FreeM.impure (.ok (.choose p)) k) := by
+theorem urw_choose {X : Type} (p : Nat) (k : Fin p → SailM X)
+    (ih : ∀ c, URW RF BF (k c)) : URW RF BF (FreeM.impure (.inr p) k) := by
   intro s hok Φ
-  have L : iprop(∀ c, ▷ swp cpu (k c) Φ) ⊢ swp cpu (FreeM.impure (.ok (.choose p)) k) Φ := by
-    have e : (FreeM.impure (.ok (.choose p)) k : SailM X) = (PreSail.choose p >>= k) := rfl
+  by_cases hn : ¬ 0 < p
+  · exact (urw_absurd _ s hok (by simp [runRW, hn])).elim
+  have hn : 0 < p := Classical.not_not.mp hn
+  have L : iprop(∀ c, ▷ swp cpu (k c) Φ) ⊢ swp cpu (FreeM.impure (.inr p) k) Φ := by
+    have e : (FreeM.impure (.inr p) k : SailM X) = (Sail.ArchSem.PreSail.choose_fin p >>= k) := rfl
     rw [e]
     iintro H
     iapply swp_bind
-    iapply swp_choose cpu p (fun c => swp cpu (k c) Φ) $$ H
+    iapply swp_choose cpu p hn (fun c => swp cpu (k c) Φ) $$ H
   iintro ⟨Hfr, HP⟩
   iapply L
   iintro %c
   inext
-  have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.ok (.choose p)) k) = runRW D orc' s (k c) := by
+  have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inr p) k) = runRW D orc' s (k c) := by
     intro o
     classical
-    refine ⟨UOrc.cons ⟨(o 0).reg, fun p' => if h : p' = p then h ▸ c else (o 0).ch p'⟩ o, ?_⟩
-    simp only [runRW, UOrc.tail_cons, UOrc.cons_zero, dite_true]
+    refine ⟨UOrc.cons ⟨(o 0).reg, fun p' hp => if h : p' = p then h ▸ c else (o 0).ch p' hp⟩ o, ?_⟩
+    simp only [runRW, UOrc.tail_cons, UOrc.cons_zero, hn, ↓reduceDIte]
   iapply urw_cont RF BF _ _ (ih c) s s hok hstep Φ
   iframe
 
-theorem urw_cacheOp (op : Arch.cache_op) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.cacheOp op)) k) :=
+theorem urw_cacheOp (op : Sail.ArchSem.Arch.cache_op) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.cacheOp op))) k) :=
   urw_silent RF BF (.cacheOp op) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
     swp_silent_k cpu (.cacheOp op) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
-theorem urw_tlbi (op : Arch.tlb_op) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.tlbi op)) k) :=
-  urw_silent RF BF (.tlbi op) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
-    swp_silent_k cpu (.tlbi op) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
+theorem urw_tlbi (op : Sail.ArchSem.Arch.tlbi) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.tlbOp op))) k) :=
+  urw_silent RF BF (.tlbOp op) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
+    swp_silent_k cpu (.tlbOp op) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
-theorem urw_translationStart (ts : Arch.trans_start) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.translationStart ts)) k) :=
+theorem urw_translationStart (ts : Sail.ArchSem.Arch.trans_start) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.translationStart ts))) k) :=
   urw_silent RF BF (.translationStart ts) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
     swp_silent_k cpu (.translationStart ts) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
-theorem urw_translationEnd (te : Arch.trans_end) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.translationEnd te)) k) :=
+theorem urw_translationEnd (te : Sail.ArchSem.Arch.trans_end) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.translationEnd te))) k) :=
   urw_silent RF BF (.translationEnd te) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
     swp_silent_k cpu (.translationEnd te) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
-theorem urw_takeException (f : Arch.fault) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.takeException f)) k) :=
-  urw_silent RF BF (.takeException f) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
-    swp_silent_k cpu (.takeException f) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
+theorem urw_takeException (f : Sail.ArchSem.Arch.exn) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.archException f))) k) :=
+  urw_silent RF BF (.archException f) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
+    swp_silent_k cpu (.archException f) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
-theorem urw_returnException (pa : Arch.pa) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.returnException pa)) k) :=
-  urw_silent RF BF (.returnException pa) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
-    swp_silent_k cpu (.returnException pa) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
+theorem urw_returnException {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
+    URW RF BF (FreeM.impure (.inl (.ok .returnException)) k) :=
+  urw_silent RF BF .returnException () k (ih ()) (fun _ _ => rfl) (fun Φ =>
+    swp_silent_k cpu .returnException () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
 theorem urw_cycleCount {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.cycleCount)) k) :=
-  urw_silent RF BF (.cycleCount) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
-    swp_silent_k cpu (.cycleCount) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
+    URW RF BF (FreeM.impure (.inl (.ok (.clockCycle))) k) :=
+  urw_silent RF BF (.clockCycle) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
+    swp_silent_k cpu (.clockCycle) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
 theorem urw_message (msg : String) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.message msg)) k) :=
-  urw_silent RF BF (.message msg) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
-    swp_silent_k cpu (.message msg) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
+    URW RF BF (FreeM.impure (.inl (.ok (.printMessage msg))) k) :=
+  urw_silent RF BF (.printMessage msg) () k (ih ()) (fun _ _ => rfl) (fun Φ =>
+    swp_silent_k cpu (.printMessage msg) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) k Φ)
 
 theorem urw_getCycleCount {X : Type} (k : Nat → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok .getCycleCount) k) :=
+    URW RF BF (FreeM.impure (.inl (.ok .getCycleCount)) k) :=
   urw_silent RF BF .getCycleCount (0 : Nat) k (ih _) (fun _ _ => rfl) (fun Φ =>
     swp_silent_k cpu .getCycleCount (0 : Nat) (fun _ _ _ => Iff.rfl) (fun _ _ h => h) k Φ)
 
 theorem urw_barrier (bk : barrier_kind) {X : Type} (k : Unit → SailM X) (ih : ∀ u, URW RF BF (k u)) :
-    URW RF BF (FreeM.impure (.ok (.barrier bk)) k) :=
+    URW RF BF (FreeM.impure (.inl (.ok (.barrier bk))) k) :=
   urw_silent RF BF (.barrier bk) () k (ih ()) (fun _ _ => rfl) (fun Φ => swp_barrier_k cpu bk k Φ)
 
 /-- **The walk lemma** (Rocq `swp_hmrun`), by induction on the computation:
@@ -893,27 +931,48 @@ theorem swp_runRW_gen {X : Type} (m : SailM X) : URW RF BF m := by
     have h : runRW D (UOrc.dflt s.rs) s (FreeM.pure y : SailM X) = some (y, s, UOrc.dflt s.rs) := rfl
     iapply HP $$ %(UOrc.dflt s.rs) %y %s %(UOrc.dflt s.rs) %h HF HB Hc Hr
   | impure call k ih =>
-    cases call with
-    | error e => intro s hok _; exact (urw_absurd _ s hok rfl).elim
-    | ok o =>
+    rcases call with (e | o) | n
+    · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+    case inr => exact urw_choose RF BF n k ih
+    case inl.ok =>
       cases o with
-      | regRead r => exact urw_regRead RF BF r k ih
-      | regWrite r v => exact urw_regWrite RF BF r v k ih
-      | memRead n vasize req => exact urw_memRead RF BF n vasize req k ih
-      | memWrite n vasize req => exact urw_memWrite RF BF n vasize req k ih
-      | readRam => intro s hok _; exact (urw_absurd _ s hok rfl).elim
-      | writeRam => intro s hok _; exact (urw_absurd _ s hok rfl).elim
+      | regRead r a =>
+        cases a
+        · exact urw_regRead RF BF r k ih
+        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+      | regWrite r a v =>
+        cases a
+        · exact urw_regWrite RF BF r v k ih
+        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+      | memRead req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases u; cases t
+        · exact urw_memRead RF BF kind pa n k ih
+        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+      | memWrite req w tags =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases u; cases t
+        · have ht : tags = 0#0 := Subsingleton.elim _ _
+          subst tags
+          exact urw_memWrite RF BF kind pa n w k ih
+        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+      | memWriteAnnounce req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        · exact urw_silent RF BF (.memWriteAnnounce ⟨kind, pa, u, n, 0⟩) () k (ih ()) (fun _ _ => rfl)
+            (fun Φ => swp_silent_k cpu (.memWriteAnnounce ⟨kind, pa, u, n, 0⟩) ()
+              (fun _ _ _ => ⟨fun h => ⟨rfl, h.2⟩, fun h => ⟨rfl, h.2⟩⟩) (fun _ _ h => h) k Φ)
+        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
       | barrier bk => exact urw_barrier RF BF bk k ih
       | cacheOp op => exact urw_cacheOp RF BF op k ih
-      | tlbi op => exact urw_tlbi RF BF op k ih
+      | tlbOp op => exact urw_tlbi RF BF op k ih
       | translationStart ts => exact urw_translationStart RF BF ts k ih
       | translationEnd te => exact urw_translationEnd RF BF te k ih
-      | takeException f => exact urw_takeException RF BF f k ih
-      | returnException pa => exact urw_returnException RF BF pa k ih
-      | cycleCount => exact urw_cycleCount RF BF k ih
+      | archException f => exact urw_takeException RF BF f k ih
+      | returnException => exact urw_returnException RF BF k ih
+      | clockCycle => exact urw_cycleCount RF BF k ih
       | getCycleCount => exact urw_getCycleCount RF BF k ih
-      | message msg => exact urw_message RF BF msg k ih
-      | choose p => exact urw_choose RF BF p k ih
+      | printMessage msg => exact urw_message RF BF msg k ih
 
 /-- **`swp_runRW`**: a computation every oracle's walk runs through, from
 the frames of `s`, with the obligation at every landing. -/
@@ -1079,11 +1138,14 @@ theorem runRW_of_runRead (D : UFoot) (dref : (r : Register) → Option (Register
   | pure y => intro x b h; simp only [runRead, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
   | impure call k ih =>
     intro x b h
-    cases call with
-    | error e => simp [runRead] at h
-    | ok o =>
+    rcases call with (e | o) | n
+    · simp [runRead] at h
+    case inr => simp [runRead] at h
+    case inl.ok =>
       cases o with
-      | regRead r =>
+      | regRead r a =>
+        cases a
+        case some => simp [runRead] at h
         simp only [runRead] at h
         cases hr : dref r with
         | none => rw [hr] at h; cases h
@@ -1101,8 +1163,8 @@ theorem runRW_of_runRead (D : UFoot) (dref : (r : Register) → Option (Register
             simp only [Prod.mk.injEq] at h
             obtain ⟨rfl, -⟩ := h
             exact ih v x' b' hk
-      | barrier _ | cacheOp _ | tlbi _ | translationStart _ | translationEnd _ | takeException _
-      | returnException _ | cycleCount | message _ =>
+      | barrier _ | cacheOp _ | tlbOp _ | translationStart _ | translationEnd _ | archException _
+      | returnException | clockCycle | printMessage _ =>
         simp only [runRead] at h
         cases hk : runRead dref (k ()) with
         | none => rw [hk] at h; cases h
@@ -1147,11 +1209,19 @@ theorem runRW_ro {X : Type} (Lr : List Register) (D : UFoot) (hD : ∀ r ∈ Lr,
     rfl
   | impure call k ih =>
     intro orc orc' s₀ s s₀' x hf hm hr h
-    cases call with
-    | error e => simp only [runRW, reduceCtorEq] at h
-    | ok o =>
+    rcases call with (e | o) | n
+    · simp [runRW] at h
+    case inr =>
+      simp only [runRW] at h ⊢
+      split at h <;> rename_i hn
+      · simp only [hn, ↓reduceDIte]
+        exact ih _ _ _ _ _ _ _ hf hm hr h
+      · cases h
+    case inl.ok =>
       cases o with
-      | regRead r =>
+      | regRead r a =>
+        cases a
+        case some => simp [runRW] at h
         by_cases hc : Lr.contains r = true
         · have hrL : r ∈ Lr := List.contains_iff_mem.1 hc
           have h0 : (uFootL [] Lr []).Dr r = true := by
@@ -1162,59 +1232,68 @@ theorem runRW_ro {X : Type} (Lr : List Register) (D : UFoot) (hD : ∀ r ∈ Lr,
           exact ih _ _ _ _ _ _ _ hf hm hr h
         · simp only [runRW, uFootL, List.contains_nil, Bool.false_or, hc, Bool.false_eq_true,
             ite_false, reduceCtorEq] at h
-      | regWrite r v =>
+      | regWrite r a v =>
+        cases a
+        case some => simp [runRW] at h
         simp only [runRW, uFootL, List.contains_nil, Bool.false_and, Bool.false_eq_true, ite_false,
           reduceCtorEq] at h
-      | memRead n vs req =>
+      | memRead req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h ⊢
         rw [hm] at h
-        by_cases h1 : akIfetch req.access_kind = true
+        by_cases h1 : akIfetch kind = true
         · simp only [h1, ↓reduceIte, reduceCtorEq] at h
         · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h ⊢
           by_cases h2 : n < 2 ^ 64
           · simp only [h2, ↓reduceIte] at h ⊢
-            by_cases h3 : akExcl req.access_kind = true
+            by_cases h3 : akExcl kind = true
             · simp only [h3, ↓reduceIte] at h ⊢
-              cases hw : bmRead s.mm req.pa n with
+              cases hw : bmRead s.mm pa n with
               | none => simp only [hw, reduceCtorEq] at h
               | some w =>
                 simp only [hw] at h ⊢
                 exact ih _ _ _ { s₀ with mm := s.mm, rv := true } { s with rv := true } _ _ hf rfl rfl h
             · simp only [h3, Bool.false_eq_true, ↓reduceIte] at h ⊢
-              cases hw : bmRead s.mm req.pa n with
+              cases hw : bmRead s.mm pa n with
               | none => simp only [hw, reduceCtorEq] at h
               | some w =>
                 simp only [hw] at h ⊢
                 exact ih _ _ _ s₀ s _ _ hf hm hr h
           · simp only [h2, ↓reduceIte, reduceCtorEq] at h
-      | memWrite n vs req =>
+      | memWrite req w' tags =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h ⊢
         rw [hm] at h
+        by_cases hc : uwWriteOk kind s.mm pa n = true
+        case neg => simp [hc] at h
+        simp only [hc, ↓reduceIte] at h ⊢
         by_cases h2 : n < 2 ^ 64
         · simp only [h2, ↓reduceIte] at h ⊢
-          cases hv : req.value with
-          | none => simp only [hv, reduceCtorEq] at h
-          | some w' =>
-            simp only [hv] at h ⊢
-            by_cases h3 : bmOwned s.mm req.pa n = true
-            · simp only [h3, ↓reduceIte] at h ⊢
-              exact ih _ _ _ { s₀ with mm := bmWrite s.mm req.pa n w', rv := false }
-                { s with mm := bmWrite s.mm req.pa n w', rv := false } _ _ hf rfl rfl h
-            · simp only [h3, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+          by_cases h3 : bmOwned s.mm pa n = true
+          · simp only [h3, ↓reduceIte] at h ⊢
+            exact ih _ _ _ { s₀ with mm := bmWrite s.mm pa n w', rv := false }
+              { s with mm := bmWrite s.mm pa n w', rv := false } _ _ hf rfl rfl h
+          · simp only [h3, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
         · simp only [h2, ↓reduceIte, reduceCtorEq] at h
       | barrier _ => exact ih _ _ _ _ _ _ _ hf hm hr h
       | cacheOp _ => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | tlbi _ => exact ih _ _ _ _ _ _ _ hf hm hr h
+      | tlbOp _ => exact ih _ _ _ _ _ _ _ hf hm hr h
       | translationStart _ => exact ih _ _ _ _ _ _ _ hf hm hr h
       | translationEnd _ => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | takeException _ => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | returnException _ => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | cycleCount => exact ih _ _ _ _ _ _ _ hf hm hr h
+      | archException _ => exact ih _ _ _ _ _ _ _ hf hm hr h
+      | returnException => exact ih _ _ _ _ _ _ _ hf hm hr h
+      | clockCycle => exact ih _ _ _ _ _ _ _ hf hm hr h
       | getCycleCount => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | message _ => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | choose p => exact ih _ _ _ _ _ _ _ hf hm hr h
-      | readRam _ _ _ => simp only [runRW, reduceCtorEq] at h
-      | writeRam _ _ _ _ => simp only [runRW, reduceCtorEq] at h
+      | printMessage _ => exact ih _ _ _ _ _ _ _ hf hm hr h
+      | memWriteAnnounce req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        · exact ih _ _ _ _ _ _ _ hf hm hr h
+        · simp [runRW] at h
 
 end rotransfer
 

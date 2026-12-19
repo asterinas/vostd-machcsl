@@ -32,17 +32,20 @@ import MachCSL.CtxBoot
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachFixedGS hlc GF]
 
 /-! ## A whole register file as a ghost map -/
 
-/-- Every register (the model's `Register` has 180 constructors). -/
-def allRegs : List Register := (List.range 180).map Register.ofNat
+/-- Include the last constructor in the generated register file.
+`ctorIdx_lt` checks coverage when the upstream register set changes. -/
+def regCount : Nat := Register.fp_rounding_global.ctorIdx + 1
 
-theorem ctorIdx_lt (r : Register) : r.ctorIdx < 180 := by cases r <;> decide
+def allRegs : List Register := (List.range regCount).map Register.ofNat
+
+theorem ctorIdx_lt (r : Register) : r.ctorIdx < regCount := by cases r <;> decide
 
 theorem mem_allRegs (r : Register) : r ∈ allRegs :=
   List.mem_map.mpr ⟨r.ctorIdx, List.mem_range.mpr (ctorIdx_lt r), Register.ofNat_ctorIdx r⟩
@@ -780,7 +783,7 @@ theorem wpLoop_ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp G
     genCertAt gen E ∗ @wpLoop hlc GF (MachGS.ofEra E gen cP cI) cpu ⊢@{IProp GF}
       hartWP gen cpu (pure ()) := by
   iintro ⟨Hcert, Hwp⟩
-  unfold wpLoop wpHart
+  unfold wpLoop wpHart wpHartAt
   rw [show @genId hlc GF (MachGS.ofEra E gen cP cI) = gen from rfl,
     show @genCert hlc GF (MachGS.ofEra E gen cP cI) = genCertAt gen E from rfl]
   iapply Hwp

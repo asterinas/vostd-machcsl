@@ -13,7 +13,8 @@ import MachCSL.WpSmodeFetchRvc
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -26,7 +27,7 @@ variable {lent : Bool}
 
 theorem fetchSpecS_base4 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie) (pc : BitVec 64) (w : BitVec 32)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : isRVC (BitVec.extractLsb' 0 16 w) = false) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : rvcEncoding (BitVec.extractLsb' 0 16 w) = false) :
     fetchSpecS (GF := GF) cpu dq c pc (transTok cpu tier root) iprop(kmapRx pc ∗ imgBytes pc 4 w)
       (FetchResult.F_Base w) := by
   intro Φ
@@ -45,7 +46,7 @@ theorem fetchSpecS_base4 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
 
 theorem fetchSpecS_rvc4 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie) (pc : BitVec 64) (w : BitVec 32)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : isRVC (BitVec.extractLsb' 0 16 w) = true) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : rvcEncoding (BitVec.extractLsb' 0 16 w) = true) :
     fetchSpecS (GF := GF) cpu dq c pc (transTok cpu tier root) iprop(kmapRx pc ∗ imgBytes pc 4 w)
       (FetchResult.F_RVC (BitVec.extractLsb' 0 16 w)) := by
   intro Φ
@@ -64,7 +65,7 @@ theorem fetchSpecS_rvc4 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
 
 theorem fetchSpecS_base2 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie) (pc : BitVec 64) (lo hi : BitVec 16)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 2) (hc : isRVC lo = false) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding lo = false) :
     fetchSpecS (GF := GF) cpu dq c pc (transTok cpu tier root)
       iprop(kmapRx pc ∗ kmapRx (pc + 2#64) ∗ imgBytes pc 2 lo ∗ imgBytes (pc + 2#64) 2 hi)
       (FetchResult.F_Base (hi ++ lo)) := by
@@ -88,7 +89,7 @@ theorem fetchSpecS_base2 [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
 
 theorem fetchSpecS_rvc2' [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie) (pc : BitVec 64) (h : BitVec 16)
-    (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : isRVC h = true) :
+    (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding h = true) :
     fetchSpecS (GF := GF) cpu dq c pc (transTok cpu tier root) iprop(kmapRx pc ∗ imgBytes pc 2 h)
       (FetchResult.F_RVC h) := by
   intro Φ

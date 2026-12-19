@@ -30,7 +30,8 @@ import MachCSL.SmodeDevDefs
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 open Sail.ArchSem (FreeM)
 
@@ -88,24 +89,22 @@ theorem not_othersReserve_dev {σ : MState} {cpu : CPU} {pa : PAddr} {n : Nat}
 /-! ## The leaves: the memory events against the interpretation -/
 
 /-- An MMIO read: the device answers out of its mirror. -/
-theorem swp_sail_mem_read_dev (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (pa : PAddr) (hpa : req.pa = pa) (d : DevId) (off : Nat)
+theorem swp_sail_mem_read_dev (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (d : DevId) (off : Nat)
     (hdec : devDecode pa = some (d, off)) (hdev : devBytes pa n)
-    (hn : 0 < n) (hk : akPlain req.access_kind = true)
-    (Ψ : BitVec (8 * n) → IProp GF) (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    devReadAU d off n Ψ ∗ ▷ (∀ w, Ψ w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  subst hpa
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit devReadAU
+    (hn : 0 < n) (hk : akPlain kind = true)
+    (Ψ : BitVec (8 * n) → IProp GF) (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    devReadAU d off n Ψ ∗ ▷ (∀ w, Ψ w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read devReadAU
   iintro ⟨HAU, HΦ⟩
-  have hk' : akIfetch req.access_kind = false ∧ akExcl req.access_kind = false := by
+  have hk' : akIfetch kind = false ∧ akExcl kind = false := by
     unfold akPlain at hk
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hk
     exact hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hk'.2] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
@@ -115,15 +114,17 @@ theorem swp_sail_mem_read_dev (cpu : CPU) {n vasize : Nat}
   case' _ => iframe
   subst hs
   obtain ⟨⟨w, s'⟩, hrd⟩ := Option.isSome_iff_exists.1 hsome
-  have hdr : devRead σ.devs req.pa n = some (w, σ.devs.set d s') := devRead_some hdec hrd
+  have hdr : devRead σ.devs pa n = some (w, σ.devs.set d s') := devRead_some hdec hrd
   imod (devUpdateAt _ d (σ.devs.st d) (σ.devs.st d) s') $$ [Hauth Hfrag] with ⟨Hauth, Hfrag⟩
   · iframe
   imodintro
   isplit
   · ipureintro
-    exact ⟨.Ok (w, none), _, Or.inl ⟨hdev, w, _, hdr, rfl, rfl⟩⟩
+    exact ⟨.ok (w, 0), _, rfl, Or.inl ⟨hdev, w, _, hdr, rfl, rfl⟩⟩
   inext
   iintro %v %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨_, w₀, ds₀, hdr', rfl, rfl⟩ | ⟨hr, _⟩ | ⟨hr, _⟩ | ⟨hr, _⟩
   · rw [hdr] at hdr'
     obtain ⟨h1, h2⟩ := Prod.mk.inj (Option.some.inj hdr')
@@ -139,46 +140,44 @@ theorem swp_sail_mem_read_dev (cpu : CPU) {n vasize : Nat}
 
 /-- An MMIO write: the device takes the value into its mirror.  Never
 blocked (the reservations are RAM's). -/
-theorem swp_sail_mem_write_dev (cpu : CPU) {n vasize : Nat}
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (pa : PAddr) (hpa : req.pa = pa) (d : DevId) (off : Nat)
+theorem swp_sail_mem_write_dev (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (d : DevId) (off : Nat)
     (hdec : devDecode pa = some (d, off)) (hdev : devBytes pa n)
-    (hn : 0 < n) (w' : BitVec (8 * n)) (hv : req.value = some w')
-    (Ψ : IProp GF) (Φ : Result (Option Bool) Arch.abort → IProp GF) :
-    devWriteAU d off n w' Ψ ∗ ▷ (Ψ -∗ Φ (.Ok (some true)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_write req) Φ := by
-  subst hpa
-  unfold ConcurrencyInterfaceV1.sail_mem_write PreSail.sail_mem_write PreSail.emit devWriteAU
+    (hn : 0 < n) (w' : BitVec (8 * n)) (hcas : pteExpected kind = none)
+    (Ψ : IProp GF) (Φ : Except Unit Unit → IProp GF) :
+    devWriteAU d off n w' Ψ ∗ ▷ (Ψ -∗ Φ (.ok ()))
+    ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  unfold ArchSem.write devWriteAU
   iintro ⟨HAU, HΦ⟩
-  iapply swp_event_step cpu (.memWrite n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event_step cpu (.memWrite (ArchSem.request kind pa n) w' 0) (fun v => FreeM.pure v) Φ
   iintro %σ Hσ
   -- the reservations are RAM's: the write is never blocked
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
   ihave Hσ := Hclose $$ %σ %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
-  have hnb : ¬ othersReserve σ.resv cpu req.pa n := not_othersReserve_dev hmm hdev
+  have hnb : ¬ othersReserve σ.resv cpu pa n := not_othersReserve_dev hmm hdev
   imod HAU with ⟨%s, Hfrag, %hsome, Hcont⟩
   icases machInterp_acc_dev σ d $$ Hσ with ⟨Hauth, Hclose⟩
   ihave %hs := devAgreeAt _ d (σ.devs.st d) s $$ [Hauth Hfrag]
   case' _ => iframe
   subst hs
   obtain ⟨s', hwr⟩ := Option.isSome_iff_exists.1 hsome
-  have hdw : devWrite σ.devs req.pa n w' = some (σ.devs.set d s') := devWrite_some hdec hwr
+  have hdw : devWrite σ.devs pa n w' = some (σ.devs.set d s') := devWrite_some hdec hwr
   imod (devUpdateAt _ d (σ.devs.st d) (σ.devs.st d) s') $$ [Hauth Hfrag] with ⟨Hauth, Hfrag⟩
   · iframe
   imodintro
   isplit
   · ipureintro
-    exact Or.inl ⟨.Ok (some true), _, Or.inl ⟨hdev, w', _, hv, hdw, rfl, rfl⟩⟩
+    exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inl ⟨hdev, _, hdw, rfl, rfl⟩⟩
   inext
   iintro %σ'
   isplit
   · iintro %v %Hev
-    rcases Hev with ⟨_, w₀, ds₀, hv', hdw', rfl, rfl⟩ | ⟨hr, _⟩
-    · rw [hv] at hv'
-      obtain rfl := Option.some.inj hv'
-      rw [hdw] at hdw'
+    obtain ⟨_, Hev⟩ := Hev
+    simp only [ArchSem.request] at Hev
+    rcases Hev with ⟨_, ds₀, hdw', rfl, rfl⟩ | ⟨hr, _⟩
+    · rw [hdw] at hdw'
       obtain rfl := Option.some.inj hdw'
       ihave HΨ := Hcont $$ %s' %hwr Hfrag
       imod HΨ
@@ -190,6 +189,10 @@ theorem swp_sail_mem_write_dev (cpu : CPU) {n vasize : Nat}
     · exact absurd hr (not_ramBytes_of_devBytes hdev hn)
   · iintro %Hbk
     exact absurd Hbk.1 hnb
+
+/-- The board's second PMA region accepts both MMIO loads and stores. -/
+@[sail_facts] theorem ioRegion_readable : bootPMA[1]!.attributes.readable = true := by decide +kernel
+@[sail_facts] theorem ioRegion_writable : bootPMA[1]!.attributes.writable = true := by decide +kernel
 
 /-! ## The physical stage: a byte through the PMA, PMP and MMIO checks -/
 
@@ -215,13 +218,14 @@ theorem swp_checked_mem_read_dev1_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie : 
   have halign := is_aligned_paddr_of pa 1 (by decide) (Nat.mod_one _)
   swp_run 60
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq pa 1 _ _ (by simp [kernelAccess]) (devByteOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_read_dev cpu _ pa rfl d off hdec (devByteOk_devBytes hio) (by decide) rfl Ψ)
+  iapply (swp_sail_mem_read_dev cpu _ pa 1 d off hdec (devByteOk_devBytes hio) (by decide) rfl Ψ)
   iframe HAU
   inext
   iintro %w HΨ
@@ -252,13 +256,14 @@ theorem swp_checked_mem_write_dev1_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   have halign := is_aligned_paddr_of pa 1 (by decide) (Nat.mod_one _)
   swp_run 60
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq pa 1 _ _ (by simp [kernelAccess]) (devByteOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_write_dev cpu _ pa rfl d off hdec (devByteOk_devBytes hio) (by decide) data rfl Ψ)
+  iapply (swp_sail_mem_write_dev cpu _ pa 1 d off hdec (devByteOk_devBytes hio) (by decide) data rfl Ψ)
   iframe HAU
   inext
   iintro HΨ
@@ -313,9 +318,20 @@ theorem execSpecF_lbu_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : B
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inl rfl)))
   iframe HmConf
   inext
   iintro HmConf
@@ -339,6 +355,8 @@ theorem execSpecF_lbu_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : B
   inext
   iintro HmConf %w HΨ
   conf_cases HmConf
+  swp_run 60
+  swp_triggers
   swp_run 60
   iapply swp_bind
   iapply swp_wX_file (hrd := hrd)
@@ -402,9 +420,20 @@ theorem execSpecF_sb_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -422,10 +451,19 @@ theorem execSpecF_sb_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   conf_cases HmConf
   swp_run 40
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq _ 1 _ _ (by simp [kernelAccess]) (devByteOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
+  swp_run 100
+  iapply swp_bind
+  have hann := MachCSL.ArchSem.swp_announce (GF := GF) cpu
+    (.AK_Write (.Write_plain, .Store .Data)) (RegMap.get R rs1 + BitVec.signExtend 64 imm) 1
+  unfold MachCSL.ArchSem.request at hann
+  simp only [Sail.ArchSem.Mem_request.toArchSem]
+  iapply hann
+  inext
   swp_run 100
   iapply swp_bind
   conf_intro HmConf

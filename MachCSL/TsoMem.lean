@@ -41,7 +41,7 @@ import LeanRV64D.Defs
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 /-! ## Agents -/
@@ -370,31 +370,28 @@ def fenceIfetch : barrier_kind → Bool
 
 /-! ## Access kinds -/
 
-/-- The architecture-specific access kind of the RISC-V model. -/
-abbrev AK := Access_kind RISCV_strong_access
-
-/-- An exclusive or read-modify-write access. -/
-def akExcl : AK → Bool
-  | .AK_explicit e => match e.variety with | .AV_plain => false | _ => true
-  | .AK_arch a => match a.variety with | .AV_plain => false | _ => true
-  | _ => false
-
-/-- An acquire access (`.aq`, `.aqrl`; the strong `AK_arch` kinds). -/
-def akAcq : AK → Bool
-  | .AK_explicit e => match e.strength with | .AS_normal => false | _ => true
-  | .AK_arch _ => true
-  | _ => false
-
-/-- An instruction fetch. -/
-def akIfetch : AK → Bool
-  | .AK_ifetch _ => true
-  | _ => false
-
-/-- A plain data read: explicit non-exclusive, or a page-table walk. -/
+/-- Use the classifications supplied by the generated ArchSem instance.
+Only explicit atomic accesses participate in the reservation protocol. -/
+abbrev AK := LeanRV64D.access_kind
+def akExcl (k : AK) : Bool := ak_is_exclusive k || ak_is_atomic_rmw k
+def akAcq (k : AK) : Bool := ak_is_rel_acq_rcsc k || ak_is_rel_acq_rcpc k
+def akIfetch (k : AK) : Bool := ak_is_ifetch k
 def akPlain (k : AK) : Bool := !akIfetch k && !akExcl k
 
+/-- A page-table CAS is an implicit operation, separate from guest LR/SC. -/
+def pteExpected : AK → Option (BitVec 64)
+  | .AK_PTE_CAS expected => some expected
+  | _ => none
+
+theorem not_cas_of_excl {k : AK} (h : akExcl k = true) : pteExpected k = none := by
+  cases k <;> first | rfl | cases h
+
 theorem akExcl_of_ifetch (k : AK) (h : akIfetch k = true) : akExcl k = false := by
-  cases k <;> simp_all [akIfetch, akExcl]
+  cases k with
+  | AK_PTE_CAS _ => rfl
+  | AK_Read arg | AK_Write arg =>
+    rcases arg with ⟨kind, a⟩
+    cases a <;> first | rfl | contradiction | cases h
 
 /-! ## Well-formed histories -/
 

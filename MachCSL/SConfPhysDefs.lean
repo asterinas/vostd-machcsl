@@ -4,22 +4,24 @@ configuration (`pmpPassesS`, `SConfPhys`), as plain definitions.  Kept apart
 from the S-mode stage file (`WpSmode`) so its users do not wait for it.
 -/
 import MachCSL.SConfDefs
+import MachCSL.WpCheckpoint
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
-/-- The PMP check passes, in supervisor mode, for every kernel access inside RAM. -/
+/-- The PMP check passes, in supervisor mode, for every kernel access inside RAM
+while preserving the checkpoint used by an implicit PTE store. -/
 def pmpPassesS (cpu : CPU) (dq : DFrac) (c : MConf) : Prop :=
   ∀ (addr : BitVec 64) (width : Nat) (acc : MemoryAccessType mem_payload)
     (Φ : Option ExceptionType → IProp GF), kernelAccess acc → pmpOk addr width →
     Register.pmpcfg_n ↦ᵣ[cpu]{dq} c.pmpcfg ∗ Register.pmpaddr_n ↦ᵣ[cpu]{dq} c.pmpaddr ∗
     ▷ (Register.pmpcfg_n ↦ᵣ[cpu]{dq} c.pmpcfg -∗ Register.pmpaddr_n ↦ᵣ[cpu]{dq} c.pmpaddr -∗ Φ none)
-    ⊢ swp cpu (pmpCheck (physaddr.Physaddr addr) width acc Privilege.Supervisor) Φ
+    ⊢ swpKeep cpu (pmpCheck (physaddr.Physaddr addr) width acc Privilege.Supervisor) Φ
 
 /-- What the supervisor-mode PHYSICAL stage lemmas need of a configuration,
 at any address-translation tier: the PMP obligation, the `mstatus` facts and

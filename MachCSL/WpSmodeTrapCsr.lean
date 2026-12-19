@@ -23,7 +23,8 @@ import MachCSL.WpSmodeIntr
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -35,11 +36,16 @@ variable {lent : Bool}
 
 -- the `read_CSR` / `write_CSR` arms, so the executor never unfolds the
 -- model's whole match (the unfolded body costs the kernel ~5 s per proof)
-@[sail_facts] theorem read_CSR_sepc : read_CSR 0x141#12 = get_xepc Privilege.Supervisor := rfl
-@[sail_facts] theorem read_CSR_scause : read_CSR 0x142#12 = readReg Register.scause := rfl
-@[sail_facts] theorem read_CSR_stval : read_CSR 0x143#12 = readReg Register.stval := rfl
+@[sail_facts] theorem read_CSR_sepc : read_CSR 0x141#12 =
+    (do get_xepc (← (do
+      if ← inVirtualPrivilege () then pure .VirtualSupervisor else pure .Supervisor))) := rfl
+@[sail_facts] theorem read_CSR_scause : read_CSR 0x142#12 =
+    (do if ← inVirtualPrivilege () then readReg Register.vscause else readReg Register.scause) := rfl
+@[sail_facts] theorem read_CSR_stval : read_CSR 0x143#12 =
+    (do if ← inVirtualPrivilege () then readReg Register.vstval else readReg Register.stval) := rfl
 @[sail_facts] theorem write_CSR_sepc (v : BitVec 64) : write_CSR 0x141#12 v =
-    (do let r ← set_xepc Privilege.Supervisor v; pure (.Ok r)) := rfl
+    (do pure (.Ok (← set_xepc (← (do
+      if ← inVirtualPrivilege () then pure .VirtualSupervisor else pure .Supervisor)) v))) := rfl
 
 /-- Clearing bit 0 of an even value is the identity. -/
 theorem and_lsb0_of_even (pc : BitVec 64) (h : pc.toNat % 2 = 0) : pc &&& 0xFFFFFFFFFFFFFFFE#64 = pc := by
@@ -242,7 +248,7 @@ theorem wp_s_csrw_sepc [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : K
 /-- The recipe of `lower_mstatus_sie`, for the other bits `kerneltrap`
 needs: the supervisor view copies them from `mstatus`. -/
 macro "lower_mstatus_bit" : tactic =>
-  `(tactic| (unfold lower_mstatus
+  `(tactic| (unfold lowerMstatus
              simp only [Mk_Sstatus, Functions.zeros,
                _update_Sstatus_SIE, _update_Sstatus_SPIE, _update_Sstatus_SPP, _update_Sstatus_VS,
                _update_Sstatus_FS, _update_Sstatus_XS, _update_Sstatus_SUM, _update_Sstatus_MXR,
@@ -255,27 +261,27 @@ macro "lower_mstatus_bit" : tactic =>
 
 /-- The `SPIE` bit of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_spie (m : BitVec 64) :
-    BitVec.extractLsb' 5 1 (lower_mstatus m) = BitVec.extractLsb' 5 1 m := by lower_mstatus_bit
+    BitVec.extractLsb' 5 1 (lowerMstatus m) = BitVec.extractLsb' 5 1 m := by lower_mstatus_bit
 
 /-- The `SPP` bit of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_spp (m : BitVec 64) :
-    BitVec.extractLsb' 8 1 (lower_mstatus m) = BitVec.extractLsb' 8 1 m := by lower_mstatus_bit
+    BitVec.extractLsb' 8 1 (lowerMstatus m) = BitVec.extractLsb' 8 1 m := by lower_mstatus_bit
 
 /-- The `VS` field of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_vs (m : BitVec 64) :
-    BitVec.extractLsb' 9 2 (lower_mstatus m) = BitVec.extractLsb' 9 2 m := by lower_mstatus_bit
+    BitVec.extractLsb' 9 2 (lowerMstatus m) = BitVec.extractLsb' 9 2 m := by lower_mstatus_bit
 
 /-- The `FS` field of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_fs (m : BitVec 64) :
-    BitVec.extractLsb' 13 2 (lower_mstatus m) = BitVec.extractLsb' 13 2 m := by lower_mstatus_bit
+    BitVec.extractLsb' 13 2 (lowerMstatus m) = BitVec.extractLsb' 13 2 m := by lower_mstatus_bit
 
 /-- The `XS` field of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_xs (m : BitVec 64) :
-    BitVec.extractLsb' 15 2 (lower_mstatus m) = BitVec.extractLsb' 15 2 m := by lower_mstatus_bit
+    BitVec.extractLsb' 15 2 (lowerMstatus m) = BitVec.extractLsb' 15 2 m := by lower_mstatus_bit
 
 /-- The `MXR` bit of the supervisor view is `mstatus`'s. -/
 theorem lower_mstatus_mxr (m : BitVec 64) :
-    BitVec.extractLsb' 19 1 (lower_mstatus m) = BitVec.extractLsb' 19 1 m := by lower_mstatus_bit
+    BitVec.extractLsb' 19 1 (lowerMstatus m) = BitVec.extractLsb' 19 1 m := by lower_mstatus_bit
 
 /-- A full reading of an `sstatus` word the kernel read out of a
 configuration: `SIE` is the context's index, `SPIE`/`SPP` are its pinned
@@ -292,7 +298,7 @@ def sstatusFull (sie spie spp : Bool) (v : BitVec 64) : Prop :=
 
 /-- What `csrr sstatus` returns in the kernel context. -/
 theorem sstatusFull_of_lower (ms : BitVec 64) (sie spie spp : Bool) (hsm : smFacts ms sie)
-    (hsr : sretFacts ms sie spie spp) : sstatusFull sie spie spp (lower_mstatus ms) := by
+    (hsr : sretFacts ms sie spie spp) : sstatusFull sie spie spp (lowerMstatus ms) := by
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hsm
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [lower_mstatus_sie]; exact hSIE
@@ -328,7 +334,7 @@ theorem wp_s_csrr_sstatus_full [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU
   rw [hsie] at hsm hsr
   simp only [hsie, hkt, trapRes_off]
   have hok := SConfAt_sConfOf (GF := GF) curTier k.root ms mdl mepc stc lf false hsm hlf
-  have htp := tpPin_set cpu k.regs rd (lower_mstatus ms) hrd.2.2
+  have htp := tpPin_set cpu k.regs rd (lowerMstatus ms) hrd.2.2
   have hexec := ((execSpecF_csrr_sstatus (GF := GF) cpu (DFrac.own 1) (sConfOf curTier k.root ms mdl mepc stc lf) false
     hok.phys pc (pc + instrLen is_rvc) rd hrd.1 (tpPin cpu k.regs)).frameL (transTok cpu curTier k.root))
   iapply (wpLoop_s_instr cpu _ _ curTier k.root false hok hmdl rfl rfl pc _ is_rvc _ _ _ hexec)
@@ -347,9 +353,9 @@ theorem wp_s_csrr_sstatus_full [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU
   ihave HΦ' := wpNext_off _ _ _ $$ HΦ
   ihave HConf := kConf_intro cpu curTier k.root false k.spie k.spp ms mdl mepc stc lf ⟨hsm, hsr, hmdl, hlf⟩ $$ HmConf
   have hv := sstatusFull_of_lower ms false k.spie k.spp hsm hsr
-  have hsp := KCtx.setReg_sp k rd (lower_mstatus ms) hrd.2.1
-  iapply HΦ' $$ %(lower_mstatus ms) %hv [HConf HF Hstack Htrans Harm Hcpu Htok Hclock] Hpc
-  iapply (kctx_intro' cpu (k.setReg rd (lower_mstatus ms)) (by simpa using hwf))
+  have hsp := KCtx.setReg_sp k rd (lowerMstatus ms) hrd.2.1
+  iapply HΦ' $$ %(lowerMstatus ms) %hv [HConf HF Hstack Htrans Harm Hcpu Htok Hclock] Hpc
+  iapply (kctx_intro' cpu (k.setReg rd (lowerMstatus ms)) (by simpa using hwf))
   simp only [KCtx.setReg_regs, KCtx.setReg_sie, KCtx.setReg_spie, KCtx.setReg_spp, KCtx.setReg_avail,
     KCtx.setReg_noff, KCtx.setReg_intena, KCtx.setReg_locks, KCtx.setReg_tier, KCtx.setReg_root,
     KCtx.setReg_proc, sConfOf_mstatus, hsp, hkt, hsie, trapRes_off, ← htp]
@@ -381,6 +387,8 @@ macro "sstatus_write_bits" : tactic =>
                _update_Mstatus_SPP, _update_Mstatus_MPP, _update_Mstatus_VS, _update_Mstatus_FS,
                _update_Mstatus_XS, _update_Mstatus_MPRV, _update_Mstatus_SUM, _update_Mstatus_MXR,
                _update_Mstatus_TVM, _update_Mstatus_TW, _update_Mstatus_TSR, _update_Mstatus_SPELP,
+               _update_Mstatus_SDT, _get_Sstatus_SDT, _update_Mstatus_MDT, _update_Mstatus_MPV,
+               _update_Mstatus_GVA, _get_Mstatus_MPV, _get_Mstatus_GVA, _update_Sstatus_SDT,
                _update_Mstatus_MPELP, _update_Mstatus_SD, _update_Mstatus_UXL,
                _get_Mstatus_MPELP, _get_Mstatus_SPELP, _get_Mstatus_TSR, _get_Mstatus_MPRV, _get_Mstatus_MPP,
                _get_Mstatus_MIE, _get_Mstatus_TW, _get_Mstatus_TVM, _get_Mstatus_MXR, _get_Mstatus_SUM,
@@ -451,7 +459,7 @@ theorem execSpecF_csrw_sstatus_off (cpu : CPU) (c : MConf) (sie : Bool) (hok : S
   iapply swp_write_CSR_sstatus (hmpp := hMPP)
   iframe; iframe Hhw
   inext
-  iintro Hmstatus
+  iintro Hmstatus Hcur_privilege
   simp only [sstatusWrite_eq]
   swp_run 30
   unfold wX_bits wX

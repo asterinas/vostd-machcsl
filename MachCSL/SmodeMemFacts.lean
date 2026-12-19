@@ -8,7 +8,8 @@ import MachCSL.PlatformFacts
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- A one-byte access never crosses a page boundary. -/

@@ -11,7 +11,8 @@ import MachCSL.UExecAluGpr
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- The condition `CZERO` tests on `rs2`'s value (Rocq `zicond_cond`). -/
@@ -35,10 +36,9 @@ theorem uxa_zicond_val (hD : UxaFoot D) (orc : UOrc) (s : UWSt) (rs2 rs1 rd : Bi
         uxaWr s rd (uxaZicondVal op (uxaXget s.file rs1) (uxaXget s.file rs2)), orc) := by
   show runRW D orc s (execute_ZICOND_RTYPE _ _ _ op) = _
   have hz : (zeros (n := 64) : BitVec 64) = 0#64 := rfl
-  unfold uxaZicondVal
-  cases op <;>
-  · simp only [execute_ZICOND_RTYPE, uxaZicondCond, runRW_bind, uxa_rX hD, Option.bind, runRW_pure]
-    split <;> simp only [runRW_bind, uxa_rX hD, uxa_wX hD, Option.bind, runRW_pure] <;> simp_all
+  cases op <;> cases he : (uxaXget s.file rs2 == 0#64) <;>
+    simp only [runRW_pure, Option.bind_some, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, execute_ZICOND_RTYPE, uxaZicondVal, uxaZicondCond, runRW_bind, uxa_rX hD,
+      uxa_wX hD, hz, bne, he]
 
 /-- **ZICOND_RTYPE**. -/
 theorem uxa_zicond (hD : UxaFoot D) (orc : UOrc) (s : UWSt) (rs2 rs1 rd : regidx)

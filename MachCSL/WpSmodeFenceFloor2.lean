@@ -23,7 +23,8 @@ import MachCSL.WpSmodeFenceFloor
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -49,6 +50,10 @@ theorem execSpecF_fence_iorw_iorw (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
   unfold execute
+  swp_to_barrier 40
+  iapply swp_bind
+  iapply swp_sail_barrier
+  inext
   swp_run 80
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC HF
@@ -92,7 +97,6 @@ theorem execSpecF_fence_iorw_iorw_floor (cpu : CPU) (dq : DFrac) (c : MConf) (si
   · iexact Hrv
   inext
   iintro #Hv
-  iapply swp_ret
   swp_run 80
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC [HF Hv]

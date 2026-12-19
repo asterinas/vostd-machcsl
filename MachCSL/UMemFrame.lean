@@ -20,7 +20,8 @@ import MachCSL.UMemMisBytes
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -53,6 +54,15 @@ theorem ume_bmOwned_union (m1 m2 : BMap) (pa : PAddr) (n : Nat) (h : bmOwned m1 
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (h j hj)
   rw [ume_union_some hb]
   rfl
+
+theorem ume_writeOk_union (m1 m2 : BMap) (kind : AK) (pa : PAddr) (n : Nat)
+    (h : uwWriteOk kind m1 pa n = true) : uwWriteOk kind (umeUnion m1 m2) pa n = true := by
+  unfold uwWriteOk at h ⊢
+  cases e : pteExpected kind with
+  | none => rfl
+  | some old =>
+    simp only [e, decide_eq_true_eq] at h ⊢
+    exact ⟨h.1, h.2.1, ume_bmRead_union m1 m2 pa 8 old h.2.2⟩
 
 theorem ume_bmWrite_union (m1 m2 : BMap) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) (hn : n < 2 ^ 64) :
     bmWrite (umeUnion m1 m2) pa n w = umeUnion (bmWrite m1 pa n w) m2 := by
@@ -95,11 +105,19 @@ theorem ume_runRW_union (D : UFoot) (m2 : BMap) {X : Type} (m : SailM X) :
     rfl
   | impure call k ih =>
     intro orc p rs mm v x p' rs' mm' v' orc' h
-    cases call with
-    | error e => simp [runRW] at h
-    | ok o =>
+    rcases call with (e | o) | n
+    · simp [runRW] at h
+    case inr =>
+      simp only [runRW] at h ⊢
+      split at h <;> rename_i hn
+      · simp only [hn, ↓reduceDIte]
+        exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
+      · cases h
+    case inl.ok =>
       cases o
-      case regRead r =>
+      case regRead r a =>
+        cases a
+        case some => simp [runRW] at h
         simp only [runRW] at h ⊢
         cases hd : D.Dr r
         · simp only [hd, Bool.false_eq_true, ↓reduceIte] at h ⊢
@@ -113,48 +131,58 @@ theorem ume_runRW_union (D : UFoot) (m2 : BMap) {X : Type} (m : SailM X) :
             exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
           · simp only [hp] at h ⊢
             exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
-      case regWrite r val =>
+      case regWrite r a val =>
+        cases a
+        case some => simp [runRW] at h
         simp only [runRW] at h ⊢
         cases hd : D.Dw r
         · simp [hd] at h
         · simp only [hd, ↓reduceIte] at h ⊢
           exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
-      case memRead n vs req =>
+      case memRead req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h ⊢
-        cases hi : akIfetch req.access_kind
+        cases hi : akIfetch kind
         · simp only [hi, Bool.false_eq_true, ↓reduceIte] at h ⊢
           by_cases hn : n < 2 ^ 64
           · simp only [hn, ↓reduceIte] at h ⊢
-            cases hr : bmRead mm req.pa n with
+            cases hr : bmRead mm pa n with
             | none => simp [hr] at h
             | some w =>
-              rw [ume_bmRead_union mm m2 req.pa n w hr]
-              cases he : akExcl req.access_kind
+              rw [ume_bmRead_union mm m2 pa n w hr]
+              cases he : akExcl kind
               · simp only [he, hr, Bool.false_eq_true, ↓reduceIte] at h ⊢
                 exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
               · simp only [he, hr, ↓reduceIte] at h ⊢
                 exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
           · simp [hn] at h
         · simp [hi] at h
-      case memWrite n vs req =>
+      case memWrite req w tags =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h ⊢
+        by_cases hc : uwWriteOk kind mm pa n = true
+        case neg => simp [hc] at h
+        simp only [hc, ume_writeOk_union mm m2 kind pa n hc, ↓reduceIte] at h ⊢
         by_cases hn : n < 2 ^ 64
         · simp only [hn, ↓reduceIte] at h ⊢
-          cases hv : req.value with
-          | none => simp [hv] at h
-          | some w =>
-            simp only [hv] at h ⊢
-            cases ho : bmOwned mm req.pa n
-            · simp [ho] at h
-            · simp only [ho, ume_bmOwned_union mm m2 req.pa n ho, ↓reduceIte] at h ⊢
-              rw [ume_bmWrite_union mm m2 req.pa n w hn]
-              exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
+          cases ho : bmOwned mm pa n
+          · simp [ho] at h
+          · simp only [ho, ume_bmOwned_union mm m2 pa n ho, ↓reduceIte] at h ⊢
+            rw [ume_bmWrite_union mm m2 pa n w hn]
+            exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
         · simp [hn] at h
+      case memWriteAnnounce req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        · exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
+        · simp [runRW] at h
       all_goals
         simp only [runRW] at h ⊢
-        first
-          | exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
-          | simp at h
+        exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
 
 /-- **A walk over a window, framed** (`ume_runRW_union` at the window's
 complement): a walk known over the window `[pa, pa + n)` of `s`'s map runs

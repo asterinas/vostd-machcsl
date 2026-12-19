@@ -8,7 +8,8 @@ import MachCSL.WpSmodeFrame
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -27,22 +28,33 @@ set_option maxHeartbeats 4000000 in
 the value. -/
 theorem swp_write_CSR_satp_sv39 (cpu : CPU) (dq : DFrac) (ms s0 : BitVec 64) (root : BitVec 44)
     (hSXL : BitVec.extractLsb' 34 2 ms = 2#2) (Φ : Result (BitVec 64) Unit → IProp GF) :
-    hwConfig cpu ∗ Register.mstatus ↦ᵣ[cpu]{dq} ms ∗
+    hwConfig cpu ∗ Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Supervisor ∗ Register.mstatus ↦ᵣ[cpu]{dq} ms ∗
     Register.satp ↦ᵣ[cpu] s0 ∗
-    ▷ (Register.mstatus ↦ᵣ[cpu]{dq} ms -∗
+    ▷ (Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Supervisor -∗ Register.mstatus ↦ᵣ[cpu]{dq} ms -∗
         Register.satp ↦ᵣ[cpu] (satpOf KTier.kpt root) -∗ Φ (.Ok (satpOf KTier.kpt root)))
     ⊢ swp cpu (write_CSR 0x180#12 (satpOf KTier.kpt root)) Φ := by
-  iintro ⟨#Hhw, Hmstatus, Hsatp, HΦ⟩
+  iintro ⟨#Hhw, Hcur_privilege, Hmstatus, Hsatp, HΦ⟩
   unfold satpOf
-  swp_run 120
-  rw [ppn_setW]
-  have hid : (~~~(17592186044415#64 <<< 0) &&& (524288#20 +++ root) |||
-      BitVec.zeroExtend 64 (BitVec.extractLsb' 0 44 (524288#20 +++ root)) <<< 0) =
-      524288#20 +++ root := by bv_decide
-  have hmode : BitVec.extractLsb' 60 4 (524288#20 +++ root) = 8#4 := by bv_decide
-  rw [hid, hmode]
+  swp_run 18
+  have hasid (x : BitVec 64) : _update_Satp64_Asid x
+      (zero_extend (m := 16) (Sail.BitVec.extractLsb (_get_Satp64_Asid x) (Functions.asidlen -i 1) 0)) = x := by
+    simp only [_update_Satp64_Asid, _get_Satp64_Asid, zero_extend, Sail.BitVec.zeroExtend,
+      Sail.BitVec.extractLsb, BitVec.extractLsb, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
+    reduce_closed_widths
+    bv_decide
+  have hppn (x : BitVec 64) : _update_Satp64_PPN x
+      (zero_extend (m := 44) (Sail.BitVec.extractLsb (_get_Satp64_PPN x)
+        ((min (Functions.physaddr_bits -i Functions.pagesize_bits) 44) -i 1) 0)) = x := by
+    simp only [_update_Satp64_PPN, _get_Satp64_PPN, zero_extend, Sail.BitVec.zeroExtend,
+      Sail.BitVec.extractLsb, BitVec.extractLsb, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
+    reduce_closed_widths
+    bv_decide
+  have hmode : _get_Satp64_Mode (524288#20 +++ root) = 8#4 := by
+    change BitVec.extractLsb' 60 4 (524288#20 +++ root) = 8#4
+    bv_decide
+  simp only [hasid, hppn, Mk_Satp64, hmode]
   swp_run 60
-  iapply HΦ $$ Hmstatus Hsatp
+  iapply HΦ $$ Hcur_privilege Hmstatus Hsatp
 
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `csrw satp, rs1` with an Sv39 kernel root in `rs1`:
@@ -74,7 +86,7 @@ theorem execSpecF_csrw_satp_sv39 (cpu : CPU) (c : MConf) (sie : Bool) (hok : SCo
   iapply swp_write_CSR_satp_sv39 (hSXL := hSXL)
   iframe; iframe Hhw
   inext
-  iintro Hmstatus Hsatp
+  iintro Hcur_privilege Hmstatus Hsatp
   swp_run 30
   unfold wX_bits wX
   simp only [Sail.BitVec.toNatInt, Int.ofNat_eq_natCast, Int.toNat_natCast]

@@ -38,7 +38,8 @@ import MachCSL.UDecodeWalk
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -48,9 +49,11 @@ open LeanRV64D LeanRV64D.Functions
 user tier's values (`misa` as reset, `menvcfg` the kernel's, `senvcfg` 0). -/
 def drefU : (r : Register) → Option (RegisterType r)
   | .cur_privilege => some Privilege.User
-  | .misa => some 0x800000000014112D#64
+  | .mstatus => some 0xA00000000#64
+  | .misa => some 0x80000000001411AD#64
   | .menvcfg => some menvcfgS
   | .senvcfg => some 0#64
+  | .henvcfg => some 0#64
   | _ => none
 
 /-- A load/store width (`width_enc_backwards`'s image). -/
@@ -71,6 +74,8 @@ def decodableU : instruction → Bool
   | .EBREAK _ | .ECALL _ => true
   | .FENCE _ | .FENCEI _ | .FENCE_TSO _ => true
   | .ILLEGAL _ | .ITYPE _ => true
+  | .HLVTYPE (w, _, _, _, _) | .HSV (w, _, _) => uWidth1248 w
+  | .HFENCE_VVMA _ | .HFENCE_GVMA _ | .HINVAL_VVMA _ | .HINVAL_GVMA _ => true
   | .JAL (imm, _) => !imm.getLsbD 0
   | .JALR _ => true
   | .LOAD (_, _, _, _, width) => uWidth1248 width
@@ -82,6 +87,11 @@ def decodableU : instruction → Bool
   | .RTYPE _ | .RTYPEW _ => true
   | .SFENCE_INVAL_IR _ | .SFENCE_VMA _ | .SFENCE_W_INVAL _ => true
   | .SHIFTIOP _ | .SHIFTIWOP _ | .SINVAL_VMA _ => true
+  | .SHA256SIG0 _ | .SHA256SIG1 _ | .SHA256SUM0 _ | .SHA256SUM1 _ => true
+  | .SHA512SIG0 _ | .SHA512SIG1 _ | .SHA512SUM0 _ | .SHA512SUM1 _ => true
+  | .AES64KS1I _ | .AES64KS2 _ | .AES64IM _ | .AES64ESM _ | .AES64ES _ | .AES64DSM _ | .AES64DS _ => true
+  | .SM3P0 _ | .SM3P1 _ | .SM4ED _ | .SM4KS _ => true
+  | .ZBKB_RTYPE _ | .ZBKB_PACKW _ | .BREV8 _ | .XPERM8 _ | .XPERM4 _ => true
   | .SRET _ | .SSAMOSWAP _ => true
   | .STORE (_, _, _, width) => uWidth1248 width
   | .STORECON (_, _, _, _, width, _) => lrsc_width_valid width.toNat
@@ -123,17 +133,17 @@ theorem udecode_not_getLsbD_append_zero {n : Nat} (x : BitVec n) :
 
 /-! ## The walks -/
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 6000000 in
 /-- Every 32-bit word walks, at `drefU`, to an instruction of `decodableU`
 (Rocq `goodbP_encdec_u`). -/
 theorem runReadP_decodeU32 (w : BitVec 32) : runReadP drefU decodableU (ext_decode w) = true := by
   udecode_walk decodableU
-    [udecode_cbop_zicbop_ok, udecode_ntl_ok, udecode_uop_ok, udecode_bop_ok, udecode_iop_ok,
+    [udecode_zilx_mode_ok, udecode_biop_ok, udecode_rounding_mode_ok, udecode_cbop_zicbop_ok, udecode_ntl_ok, udecode_uop_ok, udecode_bop_ok, udecode_iop_ok,
      udecode_amoop_ok, udecode_csrop_ok, udecode_zicondop_ok, udecode_mul_op_ok, udecode_cbop_ok,
      udecode_wrsop_ok, udecode_width_wide_ok]
     [uWidth1248_enc, udecode_not_getLsbD_append_zero]
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 6000000 in
 /-- Every 16-bit halfword walks, at `drefU`, to an instruction of
 `decodableUC` (Rocq `goodbP_encdec_c`). -/
 theorem runReadP_decodeU16 (h : BitVec 16) :

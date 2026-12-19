@@ -9,7 +9,8 @@ import MachCSL.WpGpr
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -42,6 +43,7 @@ theorem execSpec_jalr_x0 (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVe
     swp_run 40
     unfold wX_bits wX
     swp_run 10
+    simp only [hupd]
     mconf_intro HmConf
     iapply HΦ $$ HmConf HPC HnextPC Hrs1
 

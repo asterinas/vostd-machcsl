@@ -14,11 +14,13 @@ import MachCSL.WpGpr
 import MachCSL.PmpTorDefs
 import MachCSL.ModelFacts
 import MachCSL.WpCsrFacts
+import MachCSL.WpCsrS
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -27,170 +29,68 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-! ### The written values, as pure functions
 
-Where the model's legalisation is pure (`legalize_xepc`, `legalize_medeleg`,
-`legalize_sie`, `legalize_mcounteren`) the lemmas use it directly; where it is
-monadic (it consults `misa`), the value below is what it computes under the
-boot `misa` (extracted from the symbolic run). -/
+The wrappers abstract the extension checks performed under the boot
+`misa` and the non-virtual privilege selected by the firmware. -/
 
-/-- `legalize_mstatus o v` with `MPP(v) = S` (the only case xv6 writes). -/
-def mstatusWrite (o v : BitVec 64) : BitVec 64 :=
-  (_update_Mstatus_SD
-  (_update_Mstatus_SIE
-  (_update_Mstatus_MIE
-  (_update_Mstatus_SPIE
-  (_update_Mstatus_MPIE
-  (_update_Mstatus_SPP
-  (_update_Mstatus_MPP
-  (_update_Mstatus_VS
-  (_update_Mstatus_FS
-  (_update_Mstatus_XS
-  (_update_Mstatus_MPRV
-  (_update_Mstatus_SUM
-  (_update_Mstatus_MXR
-  (_update_Mstatus_TVM
-  (_update_Mstatus_TW
-  (_update_Mstatus_TSR
-  (_update_Mstatus_SPELP (_update_Mstatus_MPELP o (_get_Mstatus_MPELP v))
-  (_get_Mstatus_SPELP v))
-  (_get_Mstatus_TSR v))
-  (_get_Mstatus_TW v))
-  (_get_Mstatus_TVM v))
-  (_get_Mstatus_MXR v))
-  (_get_Mstatus_SUM v))
-  (_get_Mstatus_MPRV v))
-  (extStatus_map_forwards ExtStatus.Off))
-  (legalize_extStatus plat_mstatus_legal_fs (_get_Mstatus_FS v)))
-  (legalize_extStatus plat_mstatus_legal_vs (_get_Mstatus_VS v)))
-  1#2)
-  (_get_Mstatus_SPP v))
-  (_get_Mstatus_MPIE v))
-  (_get_Mstatus_SPIE v))
-  (_get_Mstatus_MIE v))
-  (_get_Mstatus_SIE v))
-  (bool_to_bit
-  (extStatus_map_backwards
-  (_get_Mstatus_FS
-  (_update_Mstatus_SIE
-  (_update_Mstatus_MIE
-  (_update_Mstatus_SPIE
-  (_update_Mstatus_MPIE
-  (_update_Mstatus_SPP
-  (_update_Mstatus_MPP
-  (_update_Mstatus_VS
-  (_update_Mstatus_FS
-  (_update_Mstatus_XS
-  (_update_Mstatus_MPRV
-  (_update_Mstatus_SUM
-  (_update_Mstatus_MXR
-  (_update_Mstatus_TVM
-  (_update_Mstatus_TW
-  (_update_Mstatus_TSR
-  (_update_Mstatus_SPELP (_update_Mstatus_MPELP o (_get_Mstatus_MPELP v))
-  (_get_Mstatus_SPELP v))
-  (_get_Mstatus_TSR v))
-  (_get_Mstatus_TW v))
-  (_get_Mstatus_TVM v))
-  (_get_Mstatus_MXR v))
-  (_get_Mstatus_SUM v))
-  (_get_Mstatus_MPRV v))
-  (extStatus_map_forwards ExtStatus.Off))
-  (legalize_extStatus plat_mstatus_legal_fs (_get_Mstatus_FS v)))
-  (legalize_extStatus plat_mstatus_legal_vs (_get_Mstatus_VS v)))
-  1#2)
-  (_get_Mstatus_SPP v))
-  (_get_Mstatus_MPIE v))
-  (_get_Mstatus_SPIE v))
-  (_get_Mstatus_MIE v))
-  (_get_Mstatus_SIE v))) ==
-  ExtStatus.Dirty ||
-  (extStatus_map_backwards
-  (_get_Mstatus_XS
-  (_update_Mstatus_SIE
-  (_update_Mstatus_MIE
-  (_update_Mstatus_SPIE
-  (_update_Mstatus_MPIE
-  (_update_Mstatus_SPP
-  (_update_Mstatus_MPP
-  (_update_Mstatus_VS
-  (_update_Mstatus_FS
-  (_update_Mstatus_XS
-  (_update_Mstatus_MPRV
-  (_update_Mstatus_SUM
-  (_update_Mstatus_MXR
-  (_update_Mstatus_TVM
-  (_update_Mstatus_TW
-  (_update_Mstatus_TSR
-  (_update_Mstatus_SPELP
-  (_update_Mstatus_MPELP o (_get_Mstatus_MPELP v))
-  (_get_Mstatus_SPELP v))
-  (_get_Mstatus_TSR v))
-  (_get_Mstatus_TW v))
-  (_get_Mstatus_TVM v))
-  (_get_Mstatus_MXR v))
-  (_get_Mstatus_SUM v))
-  (_get_Mstatus_MPRV v))
-  (extStatus_map_forwards ExtStatus.Off))
-  (legalize_extStatus plat_mstatus_legal_fs (_get_Mstatus_FS v)))
-  (legalize_extStatus plat_mstatus_legal_vs (_get_Mstatus_VS v)))
-  1#2)
-  (_get_Mstatus_SPP v))
-  (_get_Mstatus_MPIE v))
-  (_get_Mstatus_SPIE v))
-  (_get_Mstatus_MIE v))
-  (_get_Mstatus_SIE v))) ==
-  ExtStatus.Dirty ||
-  extStatus_map_backwards
-  (_get_Mstatus_VS
-  (_update_Mstatus_SIE
-  (_update_Mstatus_MIE
-  (_update_Mstatus_SPIE
-  (_update_Mstatus_MPIE
-  (_update_Mstatus_SPP
-  (_update_Mstatus_MPP
-  (_update_Mstatus_VS
-  (_update_Mstatus_FS
-  (_update_Mstatus_XS
-  (_update_Mstatus_MPRV
-  (_update_Mstatus_SUM
-  (_update_Mstatus_MXR
-  (_update_Mstatus_TVM
-  (_update_Mstatus_TW
-  (_update_Mstatus_TSR
-  (_update_Mstatus_SPELP
-  (_update_Mstatus_MPELP o (_get_Mstatus_MPELP v))
-  (_get_Mstatus_SPELP v))
-  (_get_Mstatus_TSR v))
-  (_get_Mstatus_TW v))
-  (_get_Mstatus_TVM v))
-  (_get_Mstatus_MXR v))
-  (_get_Mstatus_SUM v))
-  (_get_Mstatus_MPRV v))
-  (extStatus_map_forwards ExtStatus.Off))
-  (legalize_extStatus plat_mstatus_legal_fs (_get_Mstatus_FS v)))
-  (legalize_extStatus plat_mstatus_legal_vs (_get_Mstatus_VS v)))
-  1#2)
-  (_get_Mstatus_SPP v))
-  (_get_Mstatus_MPIE v))
-  (_get_Mstatus_SPIE v))
-  (_get_Mstatus_MIE v))
-  (_get_Mstatus_SIE v))) ==
-  ExtStatus.Dirty))))
+/-- `legalize_mstatus o v` for a nominal MPP. -/
+def mstatusWrite (o v : BitVec 64) : BitVec 64 := mstatusLegalize o v
 
-/-- `legalize_mideleg _ v`. -/
+/-- The double-trap extensions are disabled. -/
+def mstatusRead (m : BitVec 64) : BitVec 64 := _update_Mstatus_SDT m 0#1
+
+/-- `legalize_medeleg _ v` with guest exceptions supported. -/
+def medelegWrite (v : BitVec 64) : BitVec 64 :=
+  let d := Mk_Medeleg (v &&& plat_medeleg_delegatable_bits)
+  _update_Medeleg_Breakpoint
+    (_update_Medeleg_MEnvCall
+      (_update_Medeleg_Double_Trap
+        (_update_Medeleg_VSEnvCall
+          (_update_Medeleg_Fetch_GPage_Fault
+            (_update_Medeleg_Load_GPage_Fault
+              (_update_Medeleg_Virtual_Instr
+                (_update_Medeleg_SAMO_GPage_Fault d (_get_Medeleg_SAMO_GPage_Fault d))
+                (_get_Medeleg_Virtual_Instr d))
+              (_get_Medeleg_Load_GPage_Fault d))
+            (_get_Medeleg_Fetch_GPage_Fault d))
+          (_get_Medeleg_VSEnvCall d)) 0#1) 0#1)
+    (_get_Medeleg_Breakpoint d)
+
+/-- `legalize_mideleg _ v` includes the forced delegation of guest interrupts. -/
 def midelegWrite (v : BitVec 64) : BitVec 64 :=
-  (_update_Minterrupts_SSI
-  (_update_Minterrupts_STI
-  (_update_Minterrupts_SEI
-  (_update_Minterrupts_LCOFI (Mk_Minterrupts (v &&& plat_mideleg_delegatable_bits))
-  (_get_Minterrupts_LCOFI (Mk_Minterrupts (v &&& plat_mideleg_delegatable_bits))))
-  (_get_Minterrupts_SEI (Mk_Minterrupts (v &&& plat_mideleg_delegatable_bits))))
-  (_get_Minterrupts_STI (Mk_Minterrupts (v &&& plat_mideleg_delegatable_bits))))
-  (_get_Minterrupts_SSI (Mk_Minterrupts (v &&& plat_mideleg_delegatable_bits))))
+  let d := Mk_Minterrupts ((v &&& plat_mideleg_delegatable_bits) ||| plat_mideleg_read_only_one_bits)
+  _update_Minterrupts_SGEI
+    (_update_Minterrupts_VSSI
+      (_update_Minterrupts_VSTI
+        (_update_Minterrupts_VSEI
+          (_update_Minterrupts_SSI
+            (_update_Minterrupts_STI
+              (_update_Minterrupts_SEI
+                (_update_Minterrupts_LCOFI d (_get_Minterrupts_LCOFI d))
+                (_get_Minterrupts_SEI d))
+              (_get_Minterrupts_STI d))
+            (_get_Minterrupts_SSI d)) 1#1) 1#1) 1#1) 1#1
+
+/-- `sieWrite m d v` masked by the platform's supported interrupt bits. -/
+def sieWrite (m d v : BitVec 64) : BitVec 64 :=
+  let mask := _update_Minterrupts_LCOFI
+    (_update_Minterrupts_SGEI
+      (_update_Minterrupts_STI
+        (_update_Minterrupts_SSI
+          (_update_Minterrupts_SEI
+            (_update_Minterrupts_MTI
+              (_update_Minterrupts_MSI
+                (_update_Minterrupts_MEI (Mk_Minterrupts (ones (n := 64)))
+                  (bool_to_bit plat_has_mei)) (bool_to_bit plat_has_msi))
+              (bool_to_bit plat_has_mti)) (bool_to_bit plat_has_sei))
+          (bool_to_bit plat_has_ssi)) (bool_to_bit plat_has_sti)) (bool_to_bit true)) 1#1
+  Mk_Minterrupts (mask &&& lift_sie m d (Mk_Sinterrupts v))
 
 /-- `legalize_menvcfg o v` with `CBIE(v) = 0` and `PMM(v) = 0`. -/
 def menvcfgWrite (o v : BitVec 64) : BitVec 64 :=
   (_update_MEnvcfg_PBMTE
+  (_update_MEnvcfg_CDE
   (_update_MEnvcfg_ADUE
+  (_update_MEnvcfg_DTE
   (_update_MEnvcfg_PMM
   (_update_MEnvcfg_STCE
   (_update_MEnvcfg_CBIE
@@ -204,7 +104,9 @@ def menvcfgWrite (o v : BitVec 64) : BitVec 64 :=
   0#2)
   (_get_MEnvcfg_STCE v))
   0#2)
+  0#1)
   (_get_MEnvcfg_ADUE v))
+  (_get_MEnvcfg_CDE v))
   (_get_MEnvcfg_PBMTE v))
 
 
@@ -215,13 +117,17 @@ set_option maxHeartbeats 4000000 in
 theorem swp_write_CSR_mstatus (cpu : CPU) (o v : BitVec 64)
     (hMPP : BitVec.extractLsb' 11 2 v = 1#2) (Φ : Result (BitVec 64) Unit → IProp GF) :
     hwConfig cpu ∗ Register.mstatus ↦ᵣ[cpu] o ∗
-    ▷ (Register.mstatus ↦ᵣ[cpu] mstatusWrite o v -∗ Φ (.Ok (mstatusWrite o v)))
+    ▷ (Register.mstatus ↦ᵣ[cpu] mstatusWrite o v -∗ Φ (.Ok (mstatusRead (mstatusWrite o v))))
     ⊢ swp cpu (write_CSR 0x300#12 v) Φ := by
   iintro ⟨#Hhw, Hmstatus, HΦ⟩
-  swp_run 120
-  unfold mstatusWrite Mk_Mstatus _get_Mstatus_MPP
-  sail_norm
-  try simp only [hMPP]
+  rw [write_CSR_mstatus]
+  swp_run 1
+  iapply swp_bind
+  iapply (swp_legalize_mstatus cpu o v (by rw [hMPP]; decide))
+  iframe Hhw
+  inext
+  swp_run 40
+  unfold mstatusRead mstatusWrite
   iapply HΦ $$ Hmstatus
 
 set_option maxHeartbeats 4000000 in
@@ -238,14 +144,15 @@ set_option maxHeartbeats 4000000 in
 /-- `csrw satp, zero` (the value xv6 writes) with `SXL = 64`. -/
 theorem swp_write_CSR_satp0 (cpu : CPU) (dq : DFrac) (ms s : BitVec 64)
     (hSXL : BitVec.extractLsb' 34 2 ms = 2#2) (Φ : Result (BitVec 64) Unit → IProp GF) :
-    hwConfig cpu ∗ Register.mstatus ↦ᵣ[cpu]{dq} ms ∗
+    hwConfig cpu ∗ Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Machine ∗
+    Register.mstatus ↦ᵣ[cpu]{dq} ms ∗
     Register.satp ↦ᵣ[cpu] s ∗
-    ▷ (∀ x, Register.mstatus ↦ᵣ[cpu]{dq} ms -∗
+    ▷ (∀ x, Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Machine -∗ Register.mstatus ↦ᵣ[cpu]{dq} ms -∗
         Register.satp ↦ᵣ[cpu] x -∗ ⌜x = 0#64⌝ -∗ Φ (.Ok x))
     ⊢ swp cpu (write_CSR 0x180#12 0#64) Φ := by
-  iintro ⟨#Hhw, Hmstatus, Hsatp, HΦ⟩
+  iintro ⟨#Hhw, Hcur_privilege, Hmstatus, Hsatp, HΦ⟩
   swp_run 120
-  iapply HΦ $$ %_ Hmstatus Hsatp []
+  iapply HΦ $$ %_ Hcur_privilege Hmstatus Hsatp []
   ipureintro
   decide
 
@@ -253,10 +160,12 @@ set_option maxHeartbeats 4000000 in
 theorem swp_write_CSR_medeleg (cpu : CPU) (d v : BitVec 64)
     (Φ : Result (BitVec 64) Unit → IProp GF) :
     hwConfig cpu ∗ Register.medeleg ↦ᵣ[cpu] d ∗
-    ▷ (Register.medeleg ↦ᵣ[cpu] legalize_medeleg d v -∗ Φ (.Ok (legalize_medeleg d v)))
+    ▷ (Register.medeleg ↦ᵣ[cpu] medelegWrite v -∗ Φ (.Ok (medelegWrite v)))
     ⊢ swp cpu (write_CSR 0x302#12 v) Φ := by
   iintro ⟨#Hhw, Hmedeleg, HΦ⟩
-  swp_run 40
+  swp_run 180
+  unfold medelegWrite
+  dsimp only
   iapply HΦ $$ Hmedeleg
 
 set_option maxHeartbeats 4000000 in
@@ -266,22 +175,26 @@ theorem swp_write_CSR_mideleg (cpu : CPU) (d v : BitVec 64)
     ▷ (Register.mideleg ↦ᵣ[cpu] midelegWrite v -∗ Φ (.Ok (midelegWrite v)))
     ⊢ swp cpu (write_CSR 0x303#12 v) Φ := by
   iintro ⟨#Hhw, Hmideleg, HΦ⟩
-  swp_run 60
+  swp_run 100
   unfold midelegWrite
+  dsimp only
   iapply HΦ $$ Hmideleg
 
 set_option maxHeartbeats 4000000 in
 /-- `csrw sie`: writes `mie` through the delegation mask. -/
 theorem swp_write_CSR_sie (cpu : CPU) (dq : DFrac) (m d v : BitVec 64)
     (Φ : Result (BitVec 64) Unit → IProp GF) :
-    hwConfig cpu ∗ Register.mie ↦ᵣ[cpu] m ∗
+    hwConfig cpu ∗ Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Machine ∗
+    Register.mie ↦ᵣ[cpu] m ∗
     Register.mideleg ↦ᵣ[cpu]{dq} d ∗
-    ▷ (Register.mie ↦ᵣ[cpu] legalize_sie m d v -∗ Register.mideleg ↦ᵣ[cpu]{dq} d -∗
-        Φ (.Ok (lower_mie (legalize_sie m d v) d)))
+    ▷ (Register.cur_privilege ↦ᵣ[cpu]{dq} Privilege.Machine -∗ Register.mie ↦ᵣ[cpu] sieWrite m d v -∗ Register.mideleg ↦ᵣ[cpu]{dq} d -∗
+        Φ (.Ok (lower_mie (sieWrite m d v) d)))
     ⊢ swp cpu (write_CSR 0x104#12 v) Φ := by
-  iintro ⟨#Hhw, Hmie, Hmideleg, HΦ⟩
+  iintro ⟨#Hhw, Hcur_privilege, Hmie, Hmideleg, HΦ⟩
   swp_run 40
-  iapply HΦ $$ Hmie Hmideleg
+  unfold sieWrite
+  dsimp only
+  iapply HΦ $$ Hcur_privilege Hmie Hmideleg
 
 set_option maxHeartbeats 4000000 in
 /-- `csrw menvcfg` with the CBIE and PMM fields of the value clear. -/
@@ -296,6 +209,7 @@ theorem swp_write_CSR_menvcfg (cpu : CPU) (o v : BitVec 64)
   unfold menvcfgWrite Mk_MEnvcfg _get_MEnvcfg_CBIE _get_MEnvcfg_PMM
   sail_norm
   try simp only [hcbie, hpmm]
+  simp only [show hartSupports extension.Ext_Ssdbltrp = false by decide +kernel, Bool.false_eq_true, ite_false]
   iapply HΦ $$ Hmenvcfg
 
 set_option maxHeartbeats 4000000 in
@@ -310,24 +224,24 @@ theorem swp_write_CSR_mcounteren (cpu : CPU) (c : BitVec 32) (v : BitVec 64)
   iapply HΦ $$ Hmcounteren
 
 set_option maxHeartbeats 4000000 in
-/-- `csrw stimecmp` with `STCE` set: the register takes the value and the
-CLINT refreshes the pending bits (`mip` at some value). -/
+/-- `csrw stimecmp` with `STCE` set: the register takes the value.
+interrupt sampling is deferred to the clock stage. -/
 theorem swp_write_CSR_stimecmp (cpu : CPU) (dq : DFrac) (s v mt mtc mip me : BitVec 64)
-    (hstce : BitVec.extractLsb' 63 1 me = 1#1) (Φ : Result (BitVec 64) Unit → IProp GF) :
+    (hstce : BitVec.extractLsb' 63 1 me = 1#1) (p : Privilege) (hp : privLevel_is_virtual p = false)
+    (Φ : Result (BitVec 64) Unit → IProp GF) :
     hwConfig cpu ∗ Register.stimecmp ↦ᵣ[cpu] s ∗
     Register.mtime ↦ᵣ[cpu]{dq} mt ∗ Register.mtimecmp ↦ᵣ[cpu]{dq} mtc ∗ Register.mip ↦ᵣ[cpu] mip ∗
-    Register.menvcfg ↦ᵣ[cpu]{dq} me ∗
+    Register.menvcfg ↦ᵣ[cpu]{dq} me ∗ Register.cur_privilege ↦ᵣ[cpu]{dq} p ∗
     ▷ (∀ mip', Register.stimecmp ↦ᵣ[cpu] v -∗
         Register.mtime ↦ᵣ[cpu]{dq} mt -∗ Register.mtimecmp ↦ᵣ[cpu]{dq} mtc -∗ Register.mip ↦ᵣ[cpu] mip' -∗
-        Register.menvcfg ↦ᵣ[cpu]{dq} me -∗ Φ (.Ok v))
+        Register.menvcfg ↦ᵣ[cpu]{dq} me -∗ Register.cur_privilege ↦ᵣ[cpu]{dq} p -∗ Φ (.Ok v))
     ⊢ swp cpu (write_CSR 0x14D#12 v) Φ := by
-  iintro ⟨#Hhw, Hstimecmp, Hmtime, Hmtimecmp, Hmip, Hmenvcfg, HΦ⟩
+  iintro ⟨#Hhw, Hstimecmp, Hmtime, Hmtimecmp, Hmip, Hmenvcfg, Hcur_privilege, HΦ⟩
   swp_run 120
-  split
-  · swp_run 60
-    iapply HΦ $$ %_ Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg
-  · swp_run 60
-    iapply HΦ $$ %_ Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg
+  have hs : Sail.BitVec.updateSubrange s 63 0 v = v := by
+    simp [Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
+  simp only [hs]
+  iapply HΦ $$ %_ Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg Hcur_privilege
 
 /-- A disabled entry is not locked, and so not TOR-locked. -/
 theorem pmpTORLocked_of_off {e : BitVec 8} (h : pmpEntryOff e) : pmpTORLocked e = false := by

@@ -26,8 +26,8 @@ import MachCSL.MConf
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## The read-only walk -/
@@ -38,30 +38,31 @@ at least one event was taken. -/
 def runRead {X : Type} (dref : (r : Register) → Option (RegisterType r)) :
     SailM X → Option (X × Bool)
   | .pure x => some (x, false)
-  | .impure (.error _) _ => none
-  | .impure (.ok o) k =>
+  | .impure (.inr _) _ => none
+  | .impure (.inl (.error _)) _ => none
+  | .impure (.inl (.ok o)) k =>
     match o, k with
-    | .regRead r, k =>
+    | .regRead r none, k =>
       match dref r with
       | some v => (runRead dref (k v)).map fun p => (p.1, true)
       | none => none
     | .barrier _, k => (runRead dref (k ())).map fun p => (p.1, true)
     | .cacheOp _, k => (runRead dref (k ())).map fun p => (p.1, true)
-    | .tlbi _, k => (runRead dref (k ())).map fun p => (p.1, true)
+    | .tlbOp _, k => (runRead dref (k ())).map fun p => (p.1, true)
     | .translationStart _, k => (runRead dref (k ())).map fun p => (p.1, true)
     | .translationEnd _, k => (runRead dref (k ())).map fun p => (p.1, true)
-    | .takeException _, k => (runRead dref (k ())).map fun p => (p.1, true)
-    | .returnException _, k => (runRead dref (k ())).map fun p => (p.1, true)
-    | .cycleCount, k => (runRead dref (k ())).map fun p => (p.1, true)
+    | .archException _, k => (runRead dref (k ())).map fun p => (p.1, true)
+    | .returnException, k => (runRead dref (k ())).map fun p => (p.1, true)
+    | .clockCycle, k => (runRead dref (k ())).map fun p => (p.1, true)
     | .getCycleCount, k => (runRead dref (k (0 : Nat))).map fun p => (p.1, true)
-    | .message _, k => (runRead dref (k ())).map fun p => (p.1, true)
+    | .printMessage _, k => (runRead dref (k ())).map fun p => (p.1, true)
     | _, _ => none
 
 /-- The machine-mode reference map: what the decoder may read in machine
 mode (the Rocq prototype's `D_m` at `dstateM`). -/
 def drefM : (r : Register) → Option (RegisterType r)
   | .cur_privilege => some Privilege.Machine
-  | .misa => some 0x800000000014112D#64
+  | .misa => some resetMisa
   | .mseccfg => some 0#64
   | _ => none
 
@@ -76,16 +77,16 @@ def laterIf (b : Bool) (Q : IProp GF) : IProp GF := if b then iprop(▷ Q) else 
 theorem swp_regRead_k (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r) {X : Type}
     (k : RegisterType r → SailM X) (Φ : X → IProp GF) :
     r ↦ᵣ[cpu]{dq} v ∗ ▷ (r ↦ᵣ[cpu]{dq} v -∗ swp cpu (k v) Φ) ⊢
-      swp cpu (FreeM.impure (.ok (.regRead r)) k) Φ :=
+      swp cpu (FreeM.impure (.inl (.ok (.regRead r none))) k) Φ :=
   swp_readReg_bind cpu r dq v k Φ
 
 /-- A silent event with its continuation. -/
-theorem swp_silent_k (cpu : CPU) (o : Outcome Register RegisterType) (u : o.ret)
+theorem swp_silent_k (cpu : CPU) (o : InstructionEffect) (u : o.ret)
     (h : ∀ σ v σ', evStep cpu o σ v σ' ↔ (v = u ∧ σ' = σ)) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ')
     {X : Type} (k : o.ret → SailM X) (Φ : X → IProp GF) :
-    ▷ swp cpu (k u) Φ ⊢ swp cpu (FreeM.impure (.ok o) k) Φ := by
-  have e : (FreeM.impure (.ok o) k : SailM X) =
-      (FreeM.impure (.ok o) (fun v => FreeM.pure v) >>= k) := rfl
+    ▷ swp cpu (k u) Φ ⊢ swp cpu (FreeM.impure (.inl (.ok o)) k) Φ := by
+  have e : (FreeM.impure (.inl (.ok o)) k : SailM X) =
+      (FreeM.impure (.inl (.ok o)) (fun v => FreeM.pure v) >>= k) := rfl
   rw [e]
   iintro H
   iapply swp_bind
@@ -97,9 +98,9 @@ theorem swp_silent_k (cpu : CPU) (o : Outcome Register RegisterType) (u : o.ret)
 the walk does not look at). -/
 theorem swp_barrier_k (cpu : CPU) (bk : barrier_kind) {X : Type}
     (k : Unit → SailM X) (Φ : X → IProp GF) :
-    ▷ swp cpu (k ()) Φ ⊢ swp cpu (FreeM.impure (.ok (.barrier bk)) k) Φ := by
-  have e : (FreeM.impure (.ok (.barrier bk)) k : SailM X) =
-      (ConcurrencyInterfaceV1.sail_barrier bk >>= k) := rfl
+    ▷ swp cpu (k ()) Φ ⊢ swp cpu (FreeM.impure (.inl (.ok (.barrier bk))) k) Φ := by
+  have e : (FreeM.impure (.inl (.ok (.barrier bk))) k : SailM X) =
+      (LeanRV64D.ArchSem.sail_barrier bk >>= k) := rfl
   rw [e]
   iintro H
   iapply swp_bind
@@ -137,14 +138,14 @@ theorem swp_runRead (cpu : CPU) (dref : (r : Register) → Option (RegisterType 
     iapply swp_ret
     iapply HΦ $$ HP
   | impure call k ih =>
-    cases call with
-    | error e => simp [runRead] at h
-    | ok o =>
+    rcases call with (e | o) | n
+    · simp [runRead] at h
+    case inl.ok =>
       -- the silent events: one step, then the walk of the continuation
       have silent : ∀ (u : o.ret) (hd : ∀ σ v σ', evStep cpu o σ v σ' ↔ (v = u ∧ σ' = σ))
           (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ')
           (b' : Bool) (h' : runRead dref (k u) = some (x, b')),
-          P ∗ laterIf true iprop(P -∗ Φ x) ⊢ swp cpu (FreeM.impure (.ok o) k) Φ := by
+          P ∗ laterIf true iprop(P -∗ Φ x) ⊢ swp cpu (FreeM.impure (.inl (.ok o)) k) Φ := by
         intro u hd hnb b' h'
         show P ∗ iprop(▷ (P -∗ Φ x)) ⊢ _
         iintro ⟨HP, HΦ⟩
@@ -155,27 +156,30 @@ theorem swp_runRead (cpu : CPU) (dref : (r : Register) → Option (RegisterType 
         iapply laterIf_of_later
         iexact HΦ
       cases o with
-      | regRead r =>
-        simp only [runRead] at h
-        cases hd : dref r with
-        | none => simp [hd] at h
-        | some v =>
-          rw [hd] at h
-          simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
-          obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h
-          subst hx
-          show P ∗ iprop(▷ (P -∗ Φ _)) ⊢ _
-          iintro ⟨HP, HΦ⟩
-          icases (hacc r v hd) $$ HP with ⟨%dq, Hr, Hclose⟩
-          iapply swp_regRead_k cpu r dq v k Φ
-          iframe Hr
-          inext
-          iintro Hr
-          ihave HP := Hclose $$ Hr
-          iapply (ih v b' h')
-          iframe HP
-          iapply laterIf_of_later
-          iexact HΦ
+      | regRead r flag =>
+        cases flag with
+        | some => simp [runRead] at h
+        | none =>
+          simp only [runRead] at h
+          cases hd : dref r with
+          | none => simp [hd] at h
+          | some v =>
+            rw [hd] at h
+            simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+            obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h
+            subst hx
+            show P ∗ iprop(▷ (P -∗ Φ _)) ⊢ _
+            iintro ⟨HP, HΦ⟩
+            icases (hacc r v hd) $$ HP with ⟨%dq, Hr, Hclose⟩
+            iapply swp_regRead_k cpu r dq v k Φ
+            iframe Hr
+            inext
+            iintro Hr
+            ihave HP := Hclose $$ Hr
+            iapply (ih v b' h')
+            iframe HP
+            iapply laterIf_of_later
+            iexact HΦ
       | barrier bk =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
@@ -191,7 +195,7 @@ theorem swp_runRead (cpu : CPU) (dref : (r : Register) → Option (RegisterType 
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
-      | tlbi _ =>
+      | tlbOp _ =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
@@ -203,15 +207,15 @@ theorem swp_runRead (cpu : CPU) (dref : (r : Register) → Option (RegisterType 
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
-      | takeException _ =>
+      | archException _ =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
-      | returnException _ =>
+      | returnException =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
-      | cycleCount =>
+      | clockCycle =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
@@ -219,16 +223,12 @@ theorem swp_runRead (cpu : CPU) (dref : (r : Register) → Option (RegisterType 
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent (0 : Nat) (fun _ _ _ => Iff.rfl) (fun _ _ h => h) b' h'
-      | message _ =>
+      | printMessage _ =>
         simp only [runRead, Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, rfl⟩ := h; subst hx
         exact silent () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) b' h'
-      | regWrite _ _ => simp [runRead] at h
-      | memRead _ _ _ => simp [runRead] at h
-      | memWrite _ _ _ => simp [runRead] at h
-      | readRam _ _ _ => simp [runRead] at h
-      | writeRam _ _ _ _ => simp [runRead] at h
-      | choose _ => simp [runRead] at h
+      | regWrite _ _ _ | memRead _ | memWrite _ _ _ | memWriteAnnounce _ => simp [runRead] at h
+    · simp [runRead] at h
 
 /-! ## At the machine-mode configuration -/
 
@@ -251,7 +251,7 @@ supervisor mode (the prototype's `D_s` at `dstateS`); `menvcfg` at the
 kernel's value. -/
 def drefS : (r : Register) → Option (RegisterType r)
   | .cur_privilege => some Privilege.Supervisor
-  | .misa => some 0x800000000014112D#64
+  | .misa => some resetMisa
   | .menvcfg => some menvcfgS
   | .mseccfg => some 0#64
   | _ => none

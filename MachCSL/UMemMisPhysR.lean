@@ -23,7 +23,8 @@ import MachCSL.UMemPhys
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- **The chunked read, at a given plan** (Rocq `GmCheckedMemReadSplit`). -/
@@ -45,9 +46,12 @@ theorem umm_checked_mem_read_plan (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitV
   sail_norm
   simp only [runRW_bind, hpma, Option.bind_some, read_kind_of_flags]
   sail_norm
-  simp only [runRW_bind, runRW_pure, Option.bind_some, hsp]
+  erw [runRW_pure]
+  simp only [Option.bind_some]
+  try sail_norm
+  erw [hsp]
   sail_norm
-  simp only [Option.bind_assoc]
+  simp only [runRW_bind, Option.bind_assoc]
   refine umm_loop_bind (α := BitVec ((8 * (N : Int) * (b : Int)).toNat) × Bool × Nat) D orc N hN (fun x => x.2.1) _
     (fun k x s' => s' = s ∧ (k < N → x.2.1 = false ∧ x.2.2 = k)) _ s ?h0 ?hf _
     (fun o => ∃ v : BitVec (8 * W), o = some (Result.Ok (v, ()), s, orc)) ?hG
@@ -66,10 +70,16 @@ theorem umm_checked_mem_read_plan (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitV
     have hw := umm_chunk_le N b i W hNb hk'
     obtain ⟨v, hv⟩ := umm_bmRead_of_owned s'.mm _ b (ummOwned_sub s'.mm pa W (i * b) b hown hw)
     have hv' := uma_read_ram_plain D orc s' _ b (by omega) v hv
-    simp only [utr_assert_true, umm_ofInt_mul, ExceptT.run_bind, run_liftM, runRW_bind, hpmp (i * b) b hb hw,
-      hmmio (i * b) b hb hw, runRW_pure, Option.bind_some]
+    simp only [utr_assert_true, umm_ofInt_mul]
+    sail_norm
+    simp only [runRW_bind, hpmp (i * b) b hb hw, Option.bind_some]
+    sail_norm
+    simp only [runRW_pure, Option.bind_some]
+    sail_norm
+    simp only [runRW_bind, hmmio (i * b) b hb hw, Option.bind_some]
     sail_norm
     simp only [runRW_bind, hv', runRW_pure, Option.bind_some]
+    try sail_norm
     obtain ⟨e1, e2⟩ := umm_idx N i
     refine ⟨_, s', rfl, ⟨rfl, ?_⟩, ?_⟩ <;>
     · simp only [e1, e2]

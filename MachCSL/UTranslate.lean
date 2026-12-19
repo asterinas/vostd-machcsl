@@ -30,7 +30,7 @@ as data into `translate` (`utrMxr`/`utrSum`/`utrRoot`).
 
 **Lane U1-P1's facts, as hypotheses.**  The composition corollaries
 `utr_translateAddr_ok`/`_err` take the walk of `utrTranslate D s va acc`
-(i.e. `translate 39 0#16 (utrRoot satp) (vpnOf va) acc User (utrMxr ms)
+(i.e. `translate 39 0#16 0#14 (utrRoot satp) (vpnOf va) acc User (utrMxr ms)
 (utrSum ms) ()`) as an equation `runRW D orc s (…) = some (r, s', orc')` --
 exactly the shape a `UTlb` hit/miss fact has; `utr_translate_split` shows
 `translate` is the TLB lookup followed by `translate_TLB_hit`/`_miss`, the
@@ -48,10 +48,15 @@ Everything here is stated over a `UFoot` and `UWSt.file`, never over the
 register rules, so the D52 `hwConfig` refactor does not touch it.
 -/
 import MachCSL.URunRW
+import MachCSL.SConfDefs
+import MachCSL.KMap
+import MachCSL.PlatformFacts
+import MachCSL.WpPmpTor
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -60,10 +65,10 @@ open LeanRV64D LeanRV64D.Functions
 /-- A register read inside the footprint answers the file's value. -/
 theorem utr_readReg (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register) (h : D.Dr r = true) :
     runRW D orc s (readReg r) = some (s.file r, s, orc) := by
-  show runRW D orc s (FreeM.impure (.ok (.regRead r)) FreeM.pure) = _
+  show runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) FreeM.pure) = _
   rw [runRW_regRead_dr D orc s r _ h]; rfl
 
-theorem utr_assert_true (msg : String) : (PreSail.assert true msg : SailM Unit) = pure () := rfl
+theorem utr_assert_true (msg : String) : (Sail.ArchSem.PreSail.sail_assert true msg : SailM Unit) = pure () := rfl
 
 /-! ## §1 Access hygiene (Rocq `UserFaultCert` §1) -/
 
@@ -83,6 +88,11 @@ def utrAcc : MemoryAccessType mem_payload → Bool
 `translationException`, on the user kinds). -/
 def utrTexc (acc : MemoryAccessType mem_payload) : PTW_Error → ExceptionType
   | .PTW_Ext_Error e => .E_Extension (ext_translate_exception e)
+  | .PTW_SSMP_Violation () =>
+    match acc with
+    | .InstructionFetch _ => .E_Fetch_Access_Fault ()
+    | .Load _ | .LoadReserved _ => .E_Load_Page_Fault ()
+    | _ => .E_SAMO_Access_Fault ()
   | .PTW_No_Access () =>
     match acc with
     | .InstructionFetch _ => .E_Fetch_Access_Fault ()
@@ -97,13 +107,13 @@ def utrTexc (acc : MemoryAccessType mem_payload) : PTW_Error → ExceptionType
 /-- Rocq `u_ssa_ret`. -/
 theorem utr_ssa (acc : MemoryAccessType mem_payload) (h : utrAcc acc = true) :
     is_shadow_stack_access acc = (pure false : SailM Bool) := by
-  rcases acc with p | p | ⟨_, _, p⟩ | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
+  rcases acc with p | p | ⟨_, _, p⟩ | p | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
     (try cases p) <;> (try cases q) <;> simp [utrAcc] at h <;> rfl
 
 /-- Rocq `u_texc_goodb`: the translation fault is a pure value. -/
 theorem utr_texc (acc : MemoryAccessType mem_payload) (h : utrAcc acc = true) (f : PTW_Error) :
     translationException acc f = (pure (utrTexc acc f) : SailM ExceptionType) := by
-  rcases acc with p | p | ⟨_, _, p⟩ | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
+  rcases acc with p | p | ⟨_, _, p⟩ | p | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
     (try cases p) <;> (try cases q) <;> simp [utrAcc] at h <;> cases f <;> rfl
 
 /-! ## §2 The pins -/
@@ -111,9 +121,9 @@ theorem utr_texc (acc : MemoryAccessType mem_payload) (h : utrAcc acc = true) (f
 theorem utr_sxl (ms : BitVec 64) : _get_Mstatus_SXL ms = BitVec.extractLsb' 34 2 ms := rfl
 theorem utr_satpMode (x : BitVec 64) : _get_Satp64_Mode (Mk_Satp64 x) = BitVec.extractLsb' 60 4 x := rfl
 theorem utr_arch2 : architecture_bits_backwards 2#2 = pure Architecture.RV64 := rfl
-theorem utr_sv39 : satpMode_of_bits Architecture.RV64 8#4 = some SATPMode.Sv39 := rfl
+theorem utr_sv39 : satpMode_of_bits Architecture.RV64 8#4 = pure (some SATPMode.Sv39) := rfl
 theorem utr_width39 : satp_mode_width_forwards SATPMode.Sv39 = (pure 39 : SailM Int) := rfl
-theorem utr_get_satp39 : get_satp 39 = readReg Register.satp := rfl
+
 
 /-- The `mstatus` pins the front branches on (Rocq `user_mstatus_ok`'s SXL
 and MPRV conjuncts; Xv6 `userMstatusOk` has both). -/
@@ -151,7 +161,7 @@ def utrCanon (va : BitVec 64) : Prop := BitVec.signExtend 64 (BitVec.extractLsb'
 
 instance (va : BitVec 64) : Decidable (utrCanon va) := by unfold utrCanon; infer_instance
 
-/-- The hypotheses of the front: the footprint reads the three registers,
+/-- The hypotheses of the front: the footprint reads the translation registers,
 the hart is in User mode, and `mstatus`/`satp` satisfy the pins. -/
 structure UtrPins (D : UFoot) (s : UWSt) : Prop where
   dms : D.Dr .mstatus = true
@@ -160,6 +170,11 @@ structure UtrPins (D : UFoot) (s : UWSt) : Prop where
   cp : s.file .cur_privilege = .User
   ms : utrMsOk (s.file .mstatus)
   satp : utrSatpOk (s.file .satp)
+  dmisa : D.Dr .misa = true
+  misa : s.file .misa = 0x80000000001411AD#64
+  dsenv : D.Dr .senvcfg = true
+  dmenv : D.Dr .menvcfg = true
+  senv : s.file .senvcfg = 0#64
 
 /-! ## §3 The front's pieces -/
 
@@ -171,14 +186,27 @@ theorem utr_effPriv (acc : MemoryAccessType mem_payload) (ms : BitVec 64) (p : P
   rw [MachCSL.get_Mstatus_MPRV_eq, h]
   simp
 
+private def utrMisaPin : (r : Register) → Option (RegisterType r)
+  | .misa => some 0x80000000001411AD#64
+  | _ => none
+
 /-- Rocq `goodb_translationMode_U`: Sv39 at User. -/
 theorem utr_translationMode_U (D : UFoot) (orc : UOrc) (s : UWSt) (hms : D.Dr .mstatus = true)
     (hsatp : D.Dr .satp = true) (hsxl : BitVec.extractLsb' 34 2 (s.file .mstatus) = 2#2)
-    (hmode : BitVec.extractLsb' 60 4 (s.file .satp) = 8#4) :
-    runRW D orc s (translationMode Privilege.User) = some (SATPMode.Sv39, s, orc) := by
-  unfold translationMode architecture
+    (hmode : BitVec.extractLsb' 60 4 (s.file .satp) = 8#4)
+    (dmisa : D.Dr .misa = true) (misa : s.file .misa = 0x80000000001411AD#64) :
+    runRW D orc s (LeanRV64D.Functions.satp_mode Privilege.User) = some (SATPMode.Sv39, s, orc) := by
+  have hS : runRW D orc s (currentlyEnabled .Ext_S) = some (true, s, orc) := by
+    kernel_walk h : runRead utrMisaPin (currentlyEnabled .Ext_S)
+    refine runRW_of_runRead D utrMisaPin orc s ?_ _ _ _ h
+    intro r v hv
+    unfold utrMisaPin at hv
+    split at hv <;> simp only [Option.some.injEq, reduceCtorEq] at hv
+    subst hv
+    exact ⟨dmisa, misa⟩
+  unfold LeanRV64D.Functions.satp_mode architecture
   sail_norm
-  simp only [runRW_bind, utr_readReg D _ _ _ hms, utr_readReg D _ _ _ hsatp, Option.bind_some, utr_sxl,
+  simp only [runRW_bind, hS, Bool.not_true, Bool.false_eq_true, ite_false, utr_readReg D _ _ _ hms, utr_readReg D _ _ _ hsatp, Option.bind_some, utr_sxl,
     utr_satpMode, hsxl, hmode, utr_arch2, runRW_pure, utr_assert_true, utr_sv39]
 
 theorem utr_vpn (va : BitVec 64) :
@@ -193,31 +221,64 @@ theorem utr_vpn (va : BitVec 64) :
 the TLB/walk stretch of lane U1-P1. -/
 abbrev utrTranslate (s : UWSt) (va : BitVec 64) (acc : MemoryAccessType mem_payload) :
     SailM (Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit)) :=
-  translate 39 0#16 (utrRoot (s.file .satp)) (vpnOf va) acc .User (utrMxr (s.file .mstatus))
-    (utrSum (s.file .mstatus)) ()
+  translate 39 0#16 0#14 (utrRoot (s.file .satp)) (vpnOf va) acc .User (utrMxr (s.file .mstatus))
+    (utrSum (s.file .mstatus)) .S_Stage ()
+
+/-- The full exception record returned on an S-stage translation fault. -/
+def utrException (acc : MemoryAccessType mem_payload) (va : BitVec 64) (f : PTW_Error) : ExceptionContext :=
+  { trap := utrTexc acc f, excinfo_is_gva := false, excinfo := va, excinfo2 := none,
+    excinst := if f == .PTW_No_Access () then some 0#64 else none,
+    excinst_offset := 0#5, ext := none }
+
+theorem utr_ukte (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s)
+    (acc : MemoryAccessType mem_payload) :
+    runRW D orc s (is_svukte_qualified acc .User .Sv39) = some (false, s, orc) := by
+  unfold is_svukte_qualified read_senvcfg inVirtualPrivilege
+  sail_norm
+  simp only [runRW_bind, utr_readReg D _ _ _ hp.dsenv, utr_readReg D _ _ _ hp.dmenv,
+    utr_readReg D _ _ _ hp.dcp, hp.cp, hp.senv, Option.bind_some, runRW_pure]
+  try sail_norm
+  try simp only [runRW_pure, Option.bind_some]
+  have ukte (m : BitVec 64) : _get_SEnvcfg_UKTE (_update_SEnvcfg_SSE 0#64
+      (_get_MEnvcfg_SSE m &&& (_get_SEnvcfg_SSE 0#64 &&& 1#1))) = 0#1 := by
+    unfold _get_SEnvcfg_UKTE _update_SEnvcfg_SSE _get_SEnvcfg_SSE _get_MEnvcfg_SSE
+    sail_norm
+    try bv_decide
+  simp [ukte]
+
+theorem utr_validate (va : BitVec 64) :
+    translate_validate_address va 39 .S_Stage =
+      if utrCanon va then .Ok (BitVec.extractLsb' 0 39 va) else .Err (.PTW_Invalid_Addr ()) := by
+  change (if (va == BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va)) then
+    Result.Ok (BitVec.extractLsb' 0 39 va) else .Err (PTW_Error.PTW_Invalid_Addr ())) = _
+  simp only [beq_iff_eq, utrCanon]
+  by_cases h : va = BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va)
+  · rw [ite_eq_left h, ite_eq_left h.symm]
+  · rw [ite_eq_right h, ite_eq_right (Ne.symm h)]
 
 /-- The back of the front: a `translate` result as a `translateAddr` result. -/
 def utrBack (acc : MemoryAccessType mem_payload) (va : BitVec 64) :
     Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) →
-      Result (physaddr × page_based_mem_type × Unit) (ExceptionType × Unit)
+      Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit)
   | .Ok (ppn, pbmt, e) => .Ok (.Physaddr (paOf ppn va), pbmt, e)
-  | .Err (f, e) => .Err (utrTexc acc f, e)
+  | .Err (f, e) => .Err (utrException acc va f, e)
 
 set_option hygiene false in
 /-- The common prefix of the two front lemmas: `translateAddr` at User, up
 to the canonical check. -/
 macro "utr_front" hp:term:max hacc:term:max : tactic => `(tactic| (
-  obtain ⟨hms, hcpD, hsatp, hcp, ⟨hsxl, hmprv⟩, ⟨hmode, hasid⟩⟩ := $hp
+  have hmode := utr_translationMode_U D orc s ($hp).dms ($hp).dsatp ($hp).ms.1
+    ($hp).satp.1 ($hp).dmisa ($hp).misa
   unfold translateAddr
   rw [utr_ssa _ $hacc]
   sail_norm
-  simp only [runRW_bind, utr_readReg _ _ _ _ hms, utr_readReg _ _ _ _ hcpD, Option.bind_some, hcp,
-    utr_effPriv _ _ _ hmprv, runRW_pure, utr_translationMode_U _ _ _ hms hsatp hsxl hmode]
+  simp only [runRW_bind, Option.bind_some, hmode, utr_ukte _ _ _ $hp, Bool.false_and,
+    Bool.false_eq_true, ite_false, runRW_pure]
+  unfold translate_vs_stage
   sail_norm
-  simp only [utr_width39]
+  simp only [runRW_bind, Option.bind_some, hmode, utr_width39, runRW_pure]
   sail_norm
-  simp only [runRW_bind, utr_readReg _ _ _ _ hsatp, Option.bind_some, runRW_pure, utr_assert_true,
-    utr_get_satp39]))
+  simp only [translate_stage, utr_validate, runRW_pure, utr_assert_true, Option.bind_some]))
 
 /-- **`translateAddr` at User, canonical `va`** (Rocq
 `PtWalkCert.goodmb_translateAddr_pt_front` / `UserFaultCert
@@ -225,42 +286,44 @@ macro "utr_front" hp:term:max hacc:term:max : tactic => `(tactic| (
 result mapped by `utrBack`. -/
 theorem utr_translateAddr_canon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
     (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va) :
-    runRW D orc s (translateAddr (.Virtaddr va) acc) =
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
       (runRW D orc s (utrTranslate s va acc)).map (fun r => (utrBack acc va r.1, r.2.1, r.2.2)) := by
-  unfold utrCanon at hc
   utr_front hp hacc
-  simp only [hc, bne_self_eq_false, Bool.false_eq_true, ite_false]
+  simp only [hc, ite_true]
   sail_norm
-  simp only [runRW_bind, utr_readReg D _ _ _ hms, Option.bind_some,
-    satp_to_asid_of _ hasid, satp_to_ppn_of _ _ rfl, utr_vpn]
-  simp only [utrTranslate, utrRoot, utrMxr, utrSum]
+  simp only [get_asid, get_vmid, get_mxr, get_sum, xatp_to_ppn]
+  sail_norm
+  simp only [runRW_bind, utr_readReg D _ _ _ hp.dms, utr_readReg D _ _ _ hp.dsatp,
+    Option.bind_some, utr_assert_true, runRW_pure, utr_vpn]
+  have asid : _get_Satp64_Asid (Mk_Satp64 (s.file .satp)) = 0#16 := hp.satp.2
+  have root : _get_Satp64_PPN (Mk_Satp64 (s.file .satp)) = utrRoot (s.file .satp) := rfl
+  simp only [utrTranslate, utrMxr, utrSum, asid, root, init_ext_ptw]
   generalize runRW D orc s _ = R
   rcases R with _ | ⟨⟨⟨ppn, pbmt, e⟩ | ⟨f, e⟩, s', o'⟩⟩
   · rfl
-  · simp only [Option.bind_some, Option.map_some]
+  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBack]
     sail_norm
-    simp only [runRW_pure, Option.bind_some, utrBack, paOf]
+    simp only [runRW_pure, Option.bind_some, paOf]
+    have off : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := by bv_decide
+    have h : BitVec.extractLsb' 0 ((↑Functions.pagesize_bits - (1 : Int)).toNat + 1)
+        (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := off
+    rw [h]
     rfl
-  · simp only [Option.bind_some, Option.map_some]
+  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBack, build_exception_context,
+      utr_texc acc hacc]
     sail_norm
-    simp only [utr_texc acc hacc]
-    sail_norm
-    simp only [runRW_pure, Option.bind_some, utrBack]
+    try rfl
 
 /-- **The non-canonical fault** (Rocq `goodmb_translateAddr_pt_front_noncanon`):
 `PTW_Invalid_Addr`, before the TLB is consulted; the state does not move. -/
 theorem utr_translateAddr_noncanon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
     (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : ¬ utrCanon va) :
-    runRW D orc s (translateAddr (.Virtaddr va) acc) =
-      some (.Err (utrTexc acc (.PTW_Invalid_Addr ()), ()), s, orc) := by
-  unfold utrCanon at hc
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
+      some (.Err (utrException acc va (.PTW_Invalid_Addr ()), ()), s, orc) := by
   utr_front hp hacc
-  have hb : (va != BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va)) = true := by
-    simp only [bne_iff_ne, ne_eq]
-    exact fun h => hc h.symm
-  simp only [hb, ite_true]
+  simp only [hc, ite_false]
   sail_norm
-  simp only [utr_texc acc hacc]
+  simp only [build_exception_context, utr_texc acc hacc]
   sail_norm
   rfl
 
@@ -270,7 +333,7 @@ theorem utr_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : U
     (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va)
     (ppn : BitVec 44) (pbmt : page_based_mem_type)
     (htr : runRW D orc s (utrTranslate s va acc) = some (.Ok (ppn, pbmt, ()), s', orc')) :
-    runRW D orc s (translateAddr (.Virtaddr va) acc) =
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
       some (.Ok (.Physaddr (paOf ppn va), pbmt, ()), s', orc') := by
   rw [utr_translateAddr_canon D orc s hp va acc hacc hc, htr]
   rfl
@@ -281,23 +344,46 @@ did (on the user tier every fault arm leaves the state as it was). -/
 theorem utr_translateAddr_err (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
     (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va) (f : PTW_Error)
     (htr : runRW D orc s (utrTranslate s va acc) = some (.Err (f, ()), s', orc')) :
-    runRW D orc s (translateAddr (.Virtaddr va) acc) = some (.Err (utrTexc acc f, ()), s', orc') := by
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Err (utrException acc va f, ()), s', orc') := by
   rw [utr_translateAddr_canon D orc s hp va acc hacc hc, htr]
   rfl
+
+/-- An S-stage hit requiring a hardware A/D write must walk memory again. -/
+def utrUsable (hit : Option (Nat × TLB_Entry)) (acc : MemoryAccessType mem_payload) : SailM Bool := do
+  match hit with
+  | some (_, ent) =>
+    match ← update_PTE_Bits (tlb_get_pte 8 ent) acc .S_Stage with
+    | some _ => pure (!(← hw_updates_pte .S_Stage))
+    | _ => pure true
+  | _ => pure true
 
 /-- `translate` is the TLB lookup, then the hit or the miss (the split lane
 U1-P1's `UTlb` facts are stated over). -/
 theorem utr_translate_split (D : UFoot) (orc : UOrc) (s : UWSt) (asid : BitVec 16) (root : BitVec 44)
     (vpn : BitVec 27) (acc : MemoryAccessType mem_payload) (p : Privilege) (mxr sum : Bool) :
-    runRW D orc s (translate 39 asid root vpn acc p mxr sum ()) =
-      (runRW D orc s (lookup_TLB 39 asid vpn)).bind (fun r => match r.1 with
-        | some (i, ent) => runRW D r.2.2 r.2.1 (translate_TLB_hit 39 asid vpn acc p mxr sum () i ent)
-        | none => runRW D r.2.2 r.2.1 (translate_TLB_miss 39 asid root vpn acc p mxr sum ())) := by
+    runRW D orc s (translate 39 asid 0#14 root vpn acc p mxr sum .S_Stage ()) =
+      (runRW D orc s (lookup_TLB 39 asid 0#14 vpn .S_Stage)).bind (fun r =>
+        (runRW D r.2.2 r.2.1 (utrUsable r.1 acc)).bind fun u =>
+          match (if u.1 then r.1 else none) with
+          | some (i, ent) => runRW D u.2.2 u.2.1 (translate_TLB_hit 39 asid 0#14 vpn acc p mxr sum i ent .S_Stage ())
+          | none => runRW D u.2.2 u.2.1 (do
+            generate_event .EV_TLB_MISS
+            translate_TLB_miss 39 asid 0#14 root vpn acc p mxr sum .S_Stage ())) := by
   unfold translate
   rw [runRW_bind]
   congr 1
   funext r
-  rcases r with ⟨_ | ⟨i, ent⟩, s', o'⟩ <;> rfl
+  rw [runRW_bind]
+  congr 1
+  · rcases r with ⟨_ | ⟨i, ent⟩, s', o'⟩ <;> simp only [utrUsable]
+    try sail_norm
+    all_goals
+      rw [runRW_bind, runRW_bind]
+      congr 1
+      funext y
+      cases y.1 <;> rfl
+  · funext u
+    cases u.1 <;> cases r.1 <;> rfl
 
 /-! ## §5 PMP at User (Rocq `UserMemPt` §2) -/
 
@@ -324,7 +410,7 @@ theorem utr_pmpMatchAddr0 (addr : BitVec 64) (width : Nat) (hram : pmpOk addr wi
 /-- Entry 0's R/W/X bits grant every user access kind. -/
 theorem utr_pmpCheckRWX (acc : MemoryAccessType mem_payload) (h : utrAcc acc = true) :
     pmpCheckRWX 15#8 acc = pure true := by
-  rcases acc with p | p | ⟨_, _, p⟩ | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
+  rcases acc with p | p | ⟨_, _, p⟩ | p | ⟨_, _, p⟩ | ⟨_, _, _, p, q⟩ | _ | c <;>
     (try cases p) <;> (try cases q) <;> simp [utrAcc] at h <;> rfl
 
 /-- **PMP under the configured entry 0, at any privilege** (Rocq
@@ -347,7 +433,9 @@ theorem utr_pmpCheck_ent0 (D : UFoot) (orc : UOrc) (s : UWSt) (addr : BitVec 64)
   sail_norm
   simp only [hrwx]
   sail_norm
-  simp only [runRW_pure, Option.bind_some]
+  simp only [bindCont_error, runRW_pure, Option.bind_some]
+  try sail_norm
+  try rfl
 
 /-- **PMP at User** (Rocq `exec/goodmb_pmpCheck_user_grant_load/_store`, all
 user access kinds at once): under the configured entry 0 (`pmpEnt0Ok`, any other
@@ -396,23 +484,25 @@ theorem utr_pmaCheck_ok (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (w 
   sail_norm
   simp only [runRW_pure, Option.bind_some]
   generalize override_PMA region.attributes pbmt = a at hok ⊢
-  rcases acc with p | p | ⟨_, _, p⟩ | ⟨_, _, p⟩ | ⟨op, _, _, p, q⟩ | u | c <;>
+  rcases acc with p | p | ⟨_, _, p⟩ | p | ⟨_, _, p⟩ | ⟨op, _, _, p, q⟩ | u | c <;>
     (try cases u) <;> (try cases p) <;> (try cases q) <;>
     simp only [utrPmaOk, Bool.false_eq_true] at hok
   all_goals
     try simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
     first
-      | (obtain ⟨rfl, h1⟩ := hok; simp only [h1])
-      | (obtain ⟨⟨rfl, h1⟩, h2⟩ := hok; simp only [h1, h2])
-      | (obtain ⟨⟨⟨rfl, h1⟩, h2⟩, h3⟩ := hok; simp only [h1, h2, h3])
-      | simp only [hok]
+      | (obtain ⟨rfl, h1⟩ := hok; simp only)
+      | (obtain ⟨⟨rfl, h1⟩, h2⟩ := hok; simp only)
+      | (obtain ⟨⟨⟨rfl, h1⟩, h2⟩, h3⟩ := hok; simp only)
+      | simp only
     sail_norm
     simp only [runRW_bind, runRW_pure, Option.bind_some, utr_assert_true, mag_pma_check, halign,
       Bool.true_or, is_mag_applicable_access]
     sail_norm
-    simp only [runRW_pure, Option.bind_some]
-    sail_norm
-    rfl
+    simp only [*, Bool.true_and, Bool.not_true, Bool.false_eq_true, ite_false]
+    try sail_norm
+    try simp only [runRW_pure, Option.bind_some]
+    try sail_norm
+    try rfl
 
 /-- With the PMA check passing, the PMA-first combined check passes (the
 PMP is consulted only on a PMA failure; `checked_mem_read` runs the PMP per
@@ -452,8 +542,8 @@ theorem utr_pmaCheck_ram (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (w
     (by rw [hpma]; exact matching_pma_ram pa w hram hw hw') hok halign
 
 theorem utrPmaOk_ram_load (w : Nat) :
-    utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) (.Load .Data) w false = true := rfl
+    utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) (.Load .Data) w false = true := by kernel_rfl
 theorem utrPmaOk_ram_store (w : Nat) :
-    utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) (.Store .Data) w false = true := rfl
+    utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) (.Store .Data) w false = true := by kernel_rfl
 
 end MachCSL

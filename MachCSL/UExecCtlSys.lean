@@ -23,7 +23,8 @@ import MachCSL.UTranslate
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -42,7 +43,7 @@ environment call, at the current `PC`, nothing written. -/
 theorem uxc_ecall (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
     (hp : s.file .cur_privilege = Privilege.User) :
     runRW D orc s (execute (.ECALL ())) =
-      some (.Trap (Privilege.User, { trap := .E_U_EnvCall (), excinfo := none, ext := none }, s.file .PC),
+      some (.Trap (Privilege.User, { trap := .E_U_EnvCall (), excinfo_is_gva := false, excinfo := 0#64, excinfo2 := none, excinst := none, excinst_offset := 0#5, ext := none }, s.file .PC),
         s, orc) := by
   show runRW D orc s (execute_ECALL ()) = _
   simp only [execute_ECALL, trap, bind_assoc, pure_bind, uxa_readReg_bind D orc s _ _ hD.priv,
@@ -54,10 +55,12 @@ theorem uxc_ecall (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
 theorem uxc_ebreak (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
     (hp : s.file .cur_privilege = Privilege.User) :
     runRW D orc s (execute (.EBREAK ())) =
-      some (.Trap (Privilege.User, make_sync_exception (.E_Breakpoint .Brk_Software) (s.file .PC),
+      some (.Trap (Privilege.User, make_exception_context (.E_Breakpoint .Brk_Software) (s.file .PC) false none,
         s.file .PC), s, orc) := by
   show runRW D orc s (execute_EBREAK ()) = _
-  simp only [execute_EBREAK, uxa_readReg_bind D orc s _ _ hD.pc, uxc_trap D orc s _ hD.priv hD.pc, hp]
+  simp only [execute_EBREAK, exception_context, inVirtualPrivilege, bind_assoc, pure_bind,
+    uxa_readReg_bind D orc s _ _ hD.pc, uxa_readReg_bind D orc s _ _ hD.priv, uxc_trap D orc s _ hD.priv hD.pc, hp]
+  rfl
 
 theorem uxc_c_ebreak_as : execute (.C_EBREAK ()) = pure (.ExecuteAs (.EBREAK ())) := rfl
 
@@ -65,7 +68,7 @@ theorem uxc_c_ebreak_as : execute (.C_EBREAK ()) = pure (.ExecuteAs (.EBREAK ())
 theorem uxc_c_ebreak (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
     (hp : s.file .cur_privilege = Privilege.User) :
     runRW D orc s (uxaExecAs (.C_EBREAK ())) =
-      some (.Trap (Privilege.User, make_sync_exception (.E_Breakpoint .Brk_Software) (s.file .PC),
+      some (.Trap (Privilege.User, make_exception_context (.E_Breakpoint .Brk_Software) (s.file .PC) false none,
         s.file .PC), s, orc) := by
   rw [uxc_execAs_redirect D orc s uxc_c_ebreak_as, uxc_ebreak hD orc s hp]
 
@@ -106,7 +109,8 @@ theorem uxc_sfence_vma (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
   show runRW D orc s (execute_SFENCE_VMA _ _) = _
   simp only [execute_SFENCE_VMA]
   split <;> split <;>
-    simp only [runRW_bind, uxa_rX hD.alu, Option.bind, runRW_pure, MachCSL.utr_readReg D orc s _ hD.priv, hp]
+    simp only [runRW_bind, uxa_rX hD.alu, Option.bind, runRW_pure, MachCSL.utr_readReg D orc s _ hD.priv, hp] <;> sail_norm <;>
+    simp only [runRW_bind, MachCSL.utr_readReg D orc s _ hD.priv, hp, Option.bind_some, runRW_pure]
 
 /-- **SFENCE.W.INVAL** at User: illegal. -/
 theorem uxc_sfence_w_inval (hD : UxcFoot D) (orc : UOrc) (s : UWSt)
@@ -198,18 +202,25 @@ theorem uxc_fencei (orc : UOrc) (s : UWSt) (imm : BitVec 12) (rs rd : regidx) :
 
 /-- **FENCE, generic** (Rocq `exec_execute_FENCE_total_U` + `goodmb_…`): the
 `FIOM` read, then a silent barrier (whichever the ordering bits select). -/
-theorem uxc_fence_gen (orc : UOrc) (s : UWSt) (fi : Bool)
+theorem uxc_fence_gen (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (fi : Bool)
     (hf : runRW D orc s (is_fiom_active ()) = some (fi, s, orc)) (fm pred succ : BitVec 4) (rs rd : regidx) :
     runRW D orc s (execute (.FENCE (fm, pred, succ, rs, rd))) = some (RETIRE_SUCCESS, s, orc) := by
   show runRW D orc s (execute_FENCE fm pred succ rs rd) = _
-  simp only [execute_FENCE, runRW_bind, hf, Option.bind]
-  split <;> rfl
+  simp only [execute_FENCE, runRW_bind, hf, Option.bind_some]
+  have hev : runRW D orc s (generate_event .EV_FENCE) = some ((), s, orc) := by
+    rw [generate_event, runRW_bind, MachCSL.utr_readReg D orc s _ hD.priv]
+    rfl
+  split <;> (try simp only [runRW_pure, Option.bind_some, hev]) <;>
+    (try rfl)
+  all_goals
+    rw [show runRW D orc s (LeanRV64D.ArchSem.sail_barrier _) = some ((), s, orc) from rfl]
+    simp only [Option.bind_some, hev]
 
 /-- **FENCE at the user tier**. -/
 theorem uxc_fence (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (fm pred succ : BitVec 4)
     (rs rd : regidx) :
     runRW D orc s (execute (.FENCE (fm, pred, succ, rs, rd))) = some (RETIRE_SUCCESS, s, orc) :=
-  uxc_fence_gen orc s false (uxc_fiom hD orc s hU) fm pred succ rs rd
+  uxc_fence_gen hD orc s false (uxc_fiom hD orc s hU) fm pred succ rs rd
 
 end
 

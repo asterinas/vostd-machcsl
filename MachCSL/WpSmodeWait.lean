@@ -25,7 +25,8 @@ import MachCSL.WpSmodeCycle
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -86,14 +87,14 @@ No interrupt is ever *taken* here: `run_hart_waiting` does not dispatch (only
 the wake condition ever holds. -/
 theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
     (hp : p = Privilege.Machine ∨ p = Privilege.Supervisor) (c : MConf)
-    (bits : BitVec 32) (pc npc : BitVec 64) (F : IProp GF) :
+    (bits : instr_info) (pc npc : BitVec 64) (F : IProp GF) :
     confCellsHS cpu (DFrac.own 1) p c (HartState.HART_WAITING (WaitReason.WAIT_WFI, bits)) ∗
     clockCells cpu ∗ Register.PC ↦ᵣ[cpu] pc ∗ Register.nextPC ↦ᵣ[cpu] npc ∗ F ∗
     (confCells cpu (DFrac.own 1) p c -∗ clockCells cpu -∗ pcIs cpu npc -∗ F -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
   iintro ⟨HmConf, Hclock, HPC, HnextPC, HF, HΦ⟩
   iloeb as IH
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   iapply wpLoop_restart
   iintro %tick
@@ -102,6 +103,8 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
   iapply swp_wpHart
   confhs_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -113,12 +116,16 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
   split
   · -- `mip &&& mie ≠ 0`: the hart wakes, the instruction retires, `PC := nextPC`
     swp_run 60
+    swp_triggers
+    swp_run 60
     (try split)
     all_goals
+      swp_run 30
+      swp_triggers
       cases tick
       · swp_run 10
         conf_intro HmConf
-        ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+        ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
         ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
         iapply HΦ $$ HmConf Hclock Hpc HF
       · swp_run 5
@@ -127,7 +134,7 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
         iframe
         inext
         iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-        ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+        ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
         ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
         iapply HΦ $$ HmConf Hclock Hpc HF
   · -- still parked: a no-op step, the pc does not move; Löb
@@ -135,7 +142,7 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
     cases tick
     · swp_run 10
       confhs_intro HmConf
-      ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+      ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
       iapply IH $$ HmConf Hclock HPC HnextPC HF HΦ
     · swp_run 5
       confhs_intro HmConf
@@ -143,7 +150,7 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
       iframe
       inext
       iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-      ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+      ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
       iapply IH $$ HmConf Hclock HPC HnextPC HF HΦ
 
 /-! ## The `wfi` cycle -/
@@ -168,7 +175,7 @@ theorem wpLoop_s_wfi_cycle [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root
   have hp' : Privilege.Supervisor = Privilege.Machine ∨ Privilege.Supervisor = Privilege.Supervisor := Or.inr rfl
   have hsie : BitVec.extractLsb' 1 1 c.mstatus = 0#1 := hok.phys.2.1.1
   iintro ⟨HmConf, Hclock, Hpc, HT, HR, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -178,6 +185,8 @@ theorem wpLoop_s_wfi_cycle [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root
   iapply swp_wpHart
   conf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -186,19 +195,34 @@ theorem wpLoop_s_wfi_cycle [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root
   iframe Hhw
   iintro %mig
   swp_run 40
+  swp_triggers
+  swp_run 40
   conf_intro HmConf
   iapply swp_bind
   iapply swp_dispatchInterrupt_S_off (hsie := hsie) (hmie := hmie)
   iframe
   inext
   iintro HmConf Hmip
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  iapply swp_bind
+  iapply swp_fetch_reentrance_S cpu c.medeleg c.mstatus
+  iframe Hmstatus
+  iintro %reentrant Hmstatus
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hfetch _)
   iframe
   inext
   iintro HmConf HPC HT HR
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hdec _)
   iframe
@@ -221,8 +245,8 @@ theorem wpLoop_s_wfi_cycle [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root
   cases tick
   · swp_run 10
     confhs_intro HmConf
-    ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
-    iapply (wpLoop_wait_wfi cpu Privilege.Supervisor hp' c w pc (pc + 4#64)
+    ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
+    iapply (wpLoop_wait_wfi cpu Privilege.Supervisor hp' c _ pc (pc + 4#64)
       iprop(transTok cpu tier root ∗ R))
     iframe HmConf Hclock HPC HnextPC HT HR Hcont
   · swp_run 5
@@ -231,8 +255,8 @@ theorem wpLoop_s_wfi_cycle [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root
     iframe
     inext
     iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-    ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
-    iapply (wpLoop_wait_wfi cpu Privilege.Supervisor hp' c w pc (pc + 4#64)
+    ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
+    iapply (wpLoop_wait_wfi cpu Privilege.Supervisor hp' c _ pc (pc + 4#64)
       iprop(transTok cpu tier root ∗ R))
     iframe HmConf Hclock HPC HnextPC HT HR Hcont
 

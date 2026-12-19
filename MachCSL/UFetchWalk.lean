@@ -32,7 +32,8 @@ import MachCSL.UWalkRun
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -78,10 +79,10 @@ theorem uft_dite_neg (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (c : Prop) (
 
 theorem uft_error (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (e : Sail.Error exception)
     (k : Empty → SailM X) :
-    uftRun D orc s (FreeM.impure (Except.error e) k : SailM X) = none := rfl
+    uftRun D orc s (FreeM.impure (.inl (Except.error e)) k : SailM X) = none := rfl
 
 /-- A non-fetch node whose one-node walk is known. -/
-theorem uft_node_of {X : Type} (D : UFoot) (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uft_node_of {X : Type} (D : UFoot) (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) (hc : uftIsFetch c = false) (v : ArchSem.Effect.ret c) (s' : UWSt)
     (o' : UOrc) (h1 : runRW D orc s (FreeM.impure c FreeM.pure) = some (v, s', o')) :
     uftRun D orc s (FreeM.impure c k) = uftRun D o' s' (k v) := by
@@ -90,94 +91,89 @@ theorem uft_node_of {X : Type} (D : UFoot) (orc : UOrc) (s : UWSt) (c : Eff Regi
 theorem uft_rr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register) (v : RegisterType r)
     (k : RegisterType r → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dr r = true) (hv : s.file r = v) (h : uftRun D orc s (k v) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.regRead r)) k) = res := by
+    uftRun D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.regRead r)) k rfl v s orc (by rw [runRW_regRead_dr D orc s r _ hd, hv]; rfl)
+  exact uft_node_of D orc s (.inl (.ok (.regRead r none))) k rfl v s orc (by rw [runRW_regRead_dr D orc s r _ hd, hv]; rfl)
 
 theorem uft_rr_any (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register)
     (k : RegisterType r → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dr r = false) (ha : D.Dany r = true) (h : uftRun D orc.tail s (k ((orc 0).reg r)) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.regRead r)) k) = res := by
+    uftRun D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.regRead r)) k rfl ((orc 0).reg r) s orc.tail
+  exact uft_node_of D orc s (.inl (.ok (.regRead r none))) k rfl ((orc 0).reg r) s orc.tail
     (by rw [runRW_regRead_any D orc s r _ hd ha]; rfl)
 
 theorem uft_rw (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register) (v : RegisterType r)
     (k : PUnit → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dw r = true) (h : uftRun D orc (UWSt.mk (s.pin.set r v) s.rs s.mm s.rv) (k ()) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.regWrite r v)) k) = res := by
+    uftRun D orc s (FreeM.impure (.inl (.ok (.regWrite r none v))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.regWrite r v)) k rfl PUnit.unit _ orc (by simp only [runRW, hd, ite_true])
+  exact uft_node_of D orc s (.inl (.ok (.regWrite r none v))) k rfl PUnit.unit _ orc (by simp only [runRW, hd, ite_true])
 
-theorem uft_mrd (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+theorem uft_mrd (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hif : akIfetch req.access_kind = false) (hn : n < 2 ^ 64) (hex : akExcl req.access_kind = false)
-    (hr : bmRead s.mm req.pa n = some w) (h : uftRun D orc s (k (.Ok (w, none))) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = res := by
+    (hif : akIfetch kind = false) (hn : n < 2 ^ 64) (hex : akExcl kind = false)
+    (hr : bmRead s.mm pa n = some w) (h : uftRun D orc s (k (.ok (w, 0))) = res) :
+    uftRun D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.memRead n vasize req)) k hif
-    (Result.Ok (w, none) : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort) s orc
+  exact uft_node_of D orc s (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k hif
+    (.ok (w, 0) : Except Unit (BitVec (8 * n) × BitVec 0)) s orc
     (by simp only [runRW, hif, hn, hex, hr, Bool.false_eq_true, ↓reduceIte])
 
-theorem uft_mrdx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+theorem uft_mrdx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hif : akIfetch req.access_kind = false) (hn : n < 2 ^ 64) (hex : akExcl req.access_kind = true)
-    (hacq : akAcq req.access_kind = false) (hr : bmRead s.mm req.pa n = some w)
-    (h : uftRun D orc (UWSt.mk s.pin s.rs s.mm true) (k (.Ok (w, none))) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = res := by
+    (hif : akIfetch kind = false) (hn : n < 2 ^ 64) (hex : akExcl kind = true)
+    (hacq : akAcq kind = false) (hr : bmRead s.mm pa n = some w)
+    (h : uftRun D orc (UWSt.mk s.pin s.rs s.mm true) (k (.ok (w, 0))) = res) :
+    uftRun D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.memRead n vasize req)) k hif
-    (Result.Ok (w, none) : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort) _ orc
+  exact uft_node_of D orc s (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k hif
+    (.ok (w, 0) : Except Unit (BitVec (8 * n) × BitVec 0)) _ orc
     (by simp only [runRW, hif, hn, hex, hr, Bool.false_eq_true, ↓reduceIte])
 
-theorem uft_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
+theorem uft_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (hv : req.value = some w) (ho : bmOwned s.mm req.pa n = true)
-    (hex : akExcl req.access_kind = false)
-    (h : uftRun D orc (UWSt.mk s.pin s.rs (bmWrite s.mm req.pa n w) false) (k (.Ok (some true))) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) = res := by
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
+    (hex : akExcl kind = false)
+    (h : uftRun D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    uftRun D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.memWrite n vasize req)) k rfl
-    (Result.Ok (some true) : Result (Option Bool) Arch.abort) _ orc
-    (by simp only [runRW, hn, hv, ho, ↓reduceIte])
+  exact uft_node_of D orc s (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k rfl
+    (.ok () : Except Unit Unit) _ orc
+    (by simp only [runRW, uwWriteOk, hn, hcas, ho, ↓reduceIte])
 
-theorem uft_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
+theorem uft_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (hv : req.value = some w) (ho : bmOwned s.mm req.pa n = true)
-    (hex : akExcl req.access_kind = true) (hrv : s.rv = true)
-    (h : uftRun D orc (UWSt.mk s.pin s.rs (bmWrite s.mm req.pa n w) false) (k (.Ok (some true))) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) = res := by
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
+    (hex : akExcl kind = true) (hrv : s.rv = true)
+    (h : uftRun D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    uftRun D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.memWrite n vasize req)) k rfl
-    (Result.Ok (some true) : Result (Option Bool) Arch.abort) _ orc
-    (by simp only [runRW, hn, hv, ho, ↓reduceIte])
+  exact uft_node_of D orc s (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k rfl
+    (.ok () : Except Unit Unit) _ orc
+    (by simp only [runRW, uwWriteOk, hn, hcas, ho, ↓reduceIte])
 
-theorem uft_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Sail.Primitive)
-    (k : p.reflect → SailM X) (res : Option (X × UWSt × UOrc))
-    (h : uftRun D orc.tail s (k ((orc 0).ch p)) = res) :
-    uftRun D orc s (FreeM.impure (.ok (.choose p)) k) = res := by
+theorem uft_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Nat)
+    (k : Fin p → SailM X) (res : Option (X × UWSt × UOrc))
+    (hp : 0 < p) (h : uftRun D orc.tail s (k ((orc 0).ch p hp)) = res) :
+    uftRun D orc s (FreeM.impure (.inr p) k) = res := by
   rw [← h]
-  exact uft_node_of D orc s (.ok (.choose p)) k rfl ((orc 0).ch p) s orc.tail rfl
+  exact uft_node_of D orc s (.inr p) k rfl ((orc 0).ch p hp) s orc.tail (by simp only [runRW, hp, ↓reduceDIte])
 
 theorem uft_silent (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (m m' : SailM X)
     (res : Option (X × UWSt × UOrc)) (hdef : uftRun D orc s m = uftRun D orc s m')
     (h : uftRun D orc s m' = res) : uftRun D orc s m = res := hdef.trans h
 
 /-- **The fetch leaf**, in the stepper's sub-fact shape. -/
-theorem uft_leaf (D : UFoot) (o : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : akIfetch req.access_kind = true) (hn : n < 2 ^ 64) (ho : bmOwned s.mm req.pa n = true) :
-    uftRun D o s (ConcurrencyInterfaceV1.sail_mem_read req) =
-      some (.Ok ((o 0).ch (.bitvector (8 * n)), none), s, o.tail) :=
-  uftRun_sail_mem_read_ifetch D o s req hk hn ho
+theorem uft_leaf (D : UFoot) (o : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (hk : akIfetch kind = true) (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) :
+    uftRun D o s (MachCSL.ArchSem.read kind pa n) =
+      some (.ok ((o 0).bv (8 * n), 0), s, o.tail) :=
+  uftRun_sail_mem_read_ifetch D o s kind pa hk hn ho
 
 /-! ## The tactic -/
 

@@ -35,7 +35,8 @@ import MachCSL.URunRW
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -116,38 +117,40 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 /-- **The G5 leaf**: an instruction fetch of bytes a context owns answers
 SOME value (∀-quantified: the non-coherent instruction cache may return any
 value readable at a view ≥ `itv`), and hands the bytes back unchanged. -/
-theorem swp_sail_mem_read_ifetch_ctx (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akIfetch req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    ctxBytes ξ req.pa n dq w ∗
-    ▷ (∀ w' : BitVec (8 * n), ctxBytes ξ req.pa n dq w -∗ Φ (.Ok (w', none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit
+theorem swp_sail_mem_read_ifetch_ctx (cpu : CPU) (n : Nat)
+    (kind : AK) (pa : PAddr)
+    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akIfetch kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    ctxBytes ξ pa n dq w ∗
+    ▷ (∀ w' : BitVec (8 * n), ctxBytes ξ pa n dq w -∗ Φ (.ok (w', 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
   iintro ⟨Hb, HΦ⟩
   have hex := akExcl_of_ifetch _ hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hex] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hcells : ⌜ufmHist σ.mem req.pa n⌝ $$ [Hmem Hb]
-  · iapply ufm_ctxBytes_hist σ.mem ξ req.pa n dq w $$ [Hmem Hb]
+  ihave %hcells : ⌜ufmHist σ.mem pa n⌝ $$ [Hmem Hb]
+  · iapply ufm_ctxBytes_hist σ.mem ξ pa n dq w $$ [Hmem Hb]
     iframe
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  obtain ⟨w0, hrd⟩ := ufm_readBytes_top σ hmm (ifetchAgent cpu) req.pa n hcells
-  have hram : ramBytes req.pa n := ramBytes_of_readBytes hmm.2.2.2.1 hrd
+  obtain ⟨w0, hrd⟩ := ufm_readBytes_top σ hmm (ifetchAgent cpu) pa n hcells
+  have hram : ramBytes pa n := ramBytes_of_readBytes hmm.2.2.2.1 hrd
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    exact ⟨.Ok (w0, none), σ, Or.inr (Or.inl
+    exact ⟨.ok (w0, 0), σ, rfl, Or.inr (Or.inl
       ⟨hram, hk, σ.top, w0, (hmm.2.1 cpu).2.1, le_refl _, hrd, rfl, rfl⟩)⟩
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, _, tvn, w', _, _, _, rfl, hσ⟩ |
     ⟨_, hpl, _⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
@@ -164,15 +167,15 @@ theorem swp_sail_mem_read_ifetch_ctx (cpu : CPU) {n vasize : Nat}
 
 /-- The leaf over a walker byte frame: a fetch of an owned footprint of the
 map answers some value, the frame handed back at the same map. -/
-theorem ufm_swp_ifetch_frame (cpu : CPU) {ξ : CtxId} (BF : UByteFrame GF ξ) (mm : BMap) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : akIfetch req.access_kind = true) (hn : n < 2 ^ 64) (ho : bmOwned mm req.pa n = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    BF.B mm ∗ ▷ (∀ w' : BitVec (8 * n), BF.B mm -∗ Φ (.Ok (w', none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
+theorem ufm_swp_ifetch_frame (cpu : CPU) {ξ : CtxId} (BF : UByteFrame GF ξ) (mm : BMap) (n : Nat)
+    (kind : AK) (pa : PAddr)
+    (hk : akIfetch kind = true) (hn : n < 2 ^ 64) (ho : bmOwned mm pa n = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    BF.B mm ∗ ▷ (∀ w' : BitVec (8 * n), BF.B mm -∗ Φ (.ok (w', 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
   iintro ⟨HB, HΦ⟩
-  icases BF.acc mm req.pa n hn ho $$ HB with ⟨%w, %hw, Hb, HBc⟩
-  iapply swp_sail_mem_read_ifetch_ctx cpu req ξ (DFrac.own 1) w hk Φ
+  icases BF.acc mm pa n hn ho $$ HB with ⟨%w, %hw, Hb, HBc⟩
+  iapply swp_sail_mem_read_ifetch_ctx cpu n kind pa ξ (DFrac.own 1) w hk Φ
   iframe Hb
   inext
   iintro %w' Hb
@@ -181,27 +184,27 @@ theorem ufm_swp_ifetch_frame (cpu : CPU) {ξ : CtxId} (BF : UByteFrame GF ξ) (m
   iapply HΦ $$ %w' HB
 
 /-- The bind form: a fetch followed by its continuation. -/
-theorem ufm_swp_ifetch_bind (cpu : CPU) {ξ : CtxId} (BF : UByteFrame GF ξ) (mm : BMap) {n vasize : Nat}
-    {X : Type} (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : akIfetch req.access_kind = true) (hn : n < 2 ^ 64) (ho : bmOwned mm req.pa n = true)
+theorem ufm_swp_ifetch_bind (cpu : CPU) {ξ : CtxId} (BF : UByteFrame GF ξ) (mm : BMap) (n : Nat)
+    {X : Type} (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : akIfetch kind = true) (hn : n < 2 ^ 64) (ho : bmOwned mm pa n = true)
     (Φ : X → IProp GF) :
-    BF.B mm ∗ ▷ (∀ w' : BitVec (8 * n), BF.B mm -∗ swp cpu (k (.Ok (w', none))) Φ)
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req >>= k) Φ := by
+    BF.B mm ∗ ▷ (∀ w' : BitVec (8 * n), BF.B mm -∗ swp cpu (k (.ok (w', 0))) Φ)
+    ⊢ swp cpu (ArchSem.read kind pa n >>= k) Φ := by
   iintro H
   iapply swp_bind
-  iapply ufm_swp_ifetch_frame cpu BF mm req hk hn ho (fun v => swp cpu (k v) Φ) $$ H
+  iapply ufm_swp_ifetch_frame cpu BF mm n kind pa hk hn ho (fun v => swp cpu (k v) Φ) $$ H
 
 end
 
 /-! ## The walker side -/
 
 /-- The walker refuses a fetch node (it is this file's leaf, not a walk step). -/
-theorem ufm_runRW_ifetch (D : UFoot) {X : Type} (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : akIfetch req.access_kind = true) :
-    runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = none := by
-  simp only [runRW, hk, ite_true]
+theorem ufm_runRW_ifetch (D : UFoot) {X : Type} (orc : UOrc) (s : UWSt) (n : Nat)
+    (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : akIfetch kind = true) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memRead (ArchSem.request kind pa n)))) k) = none := by
+  simp only [ArchSem.request, runRW, hk, ite_true]
 
 end MachCSL

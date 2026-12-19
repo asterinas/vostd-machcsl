@@ -12,7 +12,7 @@ import LeanRV64D.VmemPte
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## Layout -/
@@ -197,19 +197,18 @@ def accPlain (acc : MemoryAccessType mem_payload) : Prop := is_prefetch_access a
 This is the one place that inspects the access's constructor. -/
 theorem update_PTE_Bits_pteSetAD (p : BitVec 64) (a d : BitVec 1)
     (acc : MemoryAccessType mem_payload) (hpl : accPlain acc) :
-    update_PTE_Bits (pteSetAD p a d) acc =
+    update_PTE_Bits (pteSetAD p a d) acc .S_Stage = pure (
       if ((d == 0#1) && accWrites acc) || (a == 0#1) then
         some (pteSetAD p 1#1 (if (d == 0#1) && accWrites acc then 1#1 else d))
-      else none := by
+      else none) := by
   unfold accPlain at hpl
-  cases acc with
-  | CacheAccess c =>
-    cases c <;>
-      simp_all [update_PTE_Bits, Mk_PTE_Flags, A_of_pteSetAD, D_of_pteSetAD,
-        updateSubrange_pteSetAD, accWrites, is_prefetch_access, Functions.not]
-  | _ =>
-    simp_all [update_PTE_Bits, Mk_PTE_Flags, A_of_pteSetAD, D_of_pteSetAD,
-      updateSubrange_pteSetAD, accWrites, is_prefetch_access, Functions.not]
+  cases acc
+  case' CacheAccess op => cases op
+  all_goals first
+    | contradiction
+    | (rcases bv1_cases d with rfl|rfl <;> rcases bv1_cases a with rfl|rfl <;>
+       simp only [update_PTE_Bits, Mk_PTE_Flags, A_of_pteSetAD, D_of_pteSetAD,
+          updateSubrange_pteSetAD, accWrites, is_prefetch_access, LeanRV64D.not] <;> rfl)
 
 /-- A leaf's page and permission are determined by its value, at any A/D. -/
 theorem kLeaf_inj {ppn ppn' : BitVec 44} {perm perm' : KPerm} {a d a' d' : BitVec 1}

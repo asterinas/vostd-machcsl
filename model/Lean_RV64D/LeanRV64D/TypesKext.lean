@@ -6,16 +6,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -56,9 +64,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -89,10 +101,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -138,6 +153,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -153,20 +169,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -181,12 +205,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -197,11 +227,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def xt2 (x : (BitVec 8)) : (BitVec 8) :=
   ((x <<< 1) ^^^ (if ((bit_to_bool (BitVec.access x 7)) : Bool)
@@ -255,8 +290,8 @@ def aes_mixcolumn_inv (x : (BitVec 32)) : (BitVec 32) :=
   (b3 +++ (b2 +++ (b1 +++ b0)))
 
 def aes_decode_rcon (r : (BitVec 4)) : SailM (BitVec 32) := do
-  LeanRV64D.assert (zopz0zI_u r 0xA#4) "extensions/K/types_kext.sail:77.18-77.19"
-  match r with
+  sail_assert (zopz0zI_u r 0xA#4) "extensions/K/types_kext.sail:77.18-77.19"
+  match (r : BitVec 4) with
   | 0x0 => (pure 0x00000001#32)
   | 0x1 => (pure 0x00000002#32)
   | 0x2 => (pure 0x00000004#32)

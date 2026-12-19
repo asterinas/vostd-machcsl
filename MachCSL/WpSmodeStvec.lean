@@ -13,7 +13,8 @@ import MachCSL.WpSmodeRules
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -25,7 +26,8 @@ variable {lent : Bool}
 -- (the unfolded body costs the kernel ~10 s).  Not a `sail_facts`: callers
 -- stop in front of `write_CSR 0x105` and apply `swp_write_CSR_stvec`.
 theorem write_CSR_stvec (v : BitVec 64) : write_CSR 0x105#12 v =
-    (do let r ← set_stvec v; pure (.Ok r)) := rfl
+    (do pure (.Ok (← (do
+      if ← inVirtualPrivilege () then set_vstvec v else set_stvec v)))) := rfl
 
 /-- A direct-mode vector's mode field. -/
 theorem tvec_mode_direct (v : BitVec 64) (hd : stvecDirect v) :
@@ -56,17 +58,17 @@ set_option maxHeartbeats 4000000 in
 `v`. -/
 theorem swp_write_CSR_stvec (cpu : CPU) (o v : BitVec 64) (hd : stvecDirect v)
     (Φ : Result (BitVec 64) Unit → IProp GF) :
-    hwConfig cpu ∗ Register.stvec ↦ᵣ[cpu] o ∗
-    ▷ (Register.stvec ↦ᵣ[cpu] v -∗ Φ (.Ok v))
+    hwConfig cpu ∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor ∗ Register.stvec ↦ᵣ[cpu] o ∗
+    ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor -∗ Register.stvec ↦ᵣ[cpu] v -∗ Φ (.Ok v))
     ⊢ swp cpu (write_CSR 0x105#12 v) Φ := by
-  iintro ⟨#Hhw, Hstvec, HΦ⟩
+  iintro ⟨#Hhw, Hcur_privilege, Hstvec, HΦ⟩
   rw [write_CSR_stvec]
-  swp_run 2
+  swp_run 4
   iapply swp_bind
   iapply swp_bind
   iapply (swp_legalize_tvec_direct cpu o v hd)
   swp_run 40
-  iapply HΦ $$ Hstvec
+  iapply HΦ $$ Hcur_privilege Hstvec
 
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `csrw stvec, rs1` (its value a
@@ -97,7 +99,7 @@ theorem execSpecF_csrw_stvec (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPh
   iapply swp_write_CSR_stvec (hd := hd)
   iframe; iframe Hhw
   inext
-  iintro Hstvec
+  iintro Hcur_privilege Hstvec
   swp_run 30
   unfold wX_bits wX
   simp only [Sail.BitVec.toNatInt, Int.ofNat_eq_natCast, Int.toNat_natCast]

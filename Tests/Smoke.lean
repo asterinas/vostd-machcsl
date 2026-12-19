@@ -21,10 +21,9 @@ example (σ : MState) (h : bootFacts image σ) (agent : Agent) :
   decide +kernel
 
 /- Use the actual Sail decoder to discharge both halves of the Iris rule. -/
-unseal hartSupports currentlyEnabled in
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] :
     decodesAll32 (GF := GF) 0x00100513#32
       (.ITYPE (1#12, .Regidx 0#5, .Regidx 10#5, .ADDI)) := by
-  apply decodesAll32_bridge <;> rfl
+  apply decodesAll32_bridge <;> with_unfolding_all rfl
 
 #print axioms MachCSL.riscvPowerAdequacy

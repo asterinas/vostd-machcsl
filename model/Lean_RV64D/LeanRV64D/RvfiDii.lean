@@ -1,3 +1,4 @@
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
 import LeanRV64D.Errors
 
@@ -6,16 +7,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -56,9 +65,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -89,10 +102,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -138,6 +154,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -153,20 +170,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -181,12 +206,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -197,11 +228,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def undefined_RVFI_DII_Instruction_Packet (_ : Unit) : SailM (BitVec 64) := do
   (undefined_bitvector 64)
@@ -224,8 +260,20 @@ def _update_Counteren_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
 def _update_Counterin_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
   (Sail.BitVec.updateSubrange v (32 -i 1) 0 x)
 
+def _update_External_Trigger_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
 def _update_Fcsr_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
   (Sail.BitVec.updateSubrange v (32 -i 1) 0 x)
+
+def _update_HEnvcfg_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_Hgatp32_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
+  (Sail.BitVec.updateSubrange v (32 -i 1) 0 x)
+
+def _update_Hgatp64_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
 
 def _update_HpmEvent_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
@@ -240,6 +288,21 @@ def _update_Hstateen2_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
 
 def _update_Hstateen3_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_Hstatus_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_ICount_bits_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_IETrigger_bits_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_MContext_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_MControl6_bits_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
 
 def _update_MEnvcfg_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
@@ -302,6 +365,9 @@ def _update_RVFI_DII_Execution_Packet_PC_bits (v : (BitVec 128)) (x : (BitVec 12
 def _update_RVFI_DII_Execution_Packet_V1_bits (v : (BitVec 704)) (x : (BitVec 704)) : (BitVec 704) :=
   (Sail.BitVec.updateSubrange v (704 -i 1) 0 x)
 
+def _update_SContext_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
 def _update_SEnvcfg_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
 
@@ -335,6 +401,24 @@ def _update_Sstateen3_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
 def _update_Sstatus_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
 
+def _update_TControl_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_TData1_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_TDisabled_bits_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_TInfo_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
+def _update_Trigger_Extra_RV32_bits (v : (BitVec 32)) (x : (BitVec 32)) : (BitVec 32) :=
+  (Sail.BitVec.updateSubrange v (32 -i 1) 0 x)
+
+def _update_Trigger_Extra_RV64_bits (v : (BitVec 64)) (x : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) 0 x)
+
 def _update_Vcsr_bits (v : (BitVec 3)) (x : (BitVec 3)) : (BitVec 3) :=
   (Sail.BitVec.updateSubrange v (3 -i 1) 0 x)
 
@@ -357,8 +441,20 @@ def _get_Counteren_bits (v : (BitVec 32)) : (BitVec 32) :=
 def _get_Counterin_bits (v : (BitVec 32)) : (BitVec 32) :=
   (Sail.BitVec.extractLsb v (32 -i 1) 0)
 
+def _get_External_Trigger_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
 def _get_Fcsr_bits (v : (BitVec 32)) : (BitVec 32) :=
   (Sail.BitVec.extractLsb v (32 -i 1) 0)
+
+def _get_HEnvcfg_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_Hgatp32_bits (v : (BitVec 32)) : (BitVec 32) :=
+  (Sail.BitVec.extractLsb v (32 -i 1) 0)
+
+def _get_Hgatp64_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
 
 def _get_HpmEvent_bits (v : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.extractLsb v (64 -i 1) 0)
@@ -373,6 +469,21 @@ def _get_Hstateen2_bits (v : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.extractLsb v (64 -i 1) 0)
 
 def _get_Hstateen3_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_Hstatus_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_ICount_bits_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_IETrigger_bits_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_MContext_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_MControl6_bits_bits (v : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.extractLsb v (64 -i 1) 0)
 
 def _get_MEnvcfg_bits (v : (BitVec 64)) : (BitVec 64) :=
@@ -435,6 +546,9 @@ def _get_RVFI_DII_Execution_Packet_PC_bits (v : (BitVec 128)) : (BitVec 128) :=
 def _get_RVFI_DII_Execution_Packet_V1_bits (v : (BitVec 704)) : (BitVec 704) :=
   (Sail.BitVec.extractLsb v (704 -i 1) 0)
 
+def _get_SContext_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
 def _get_SEnvcfg_bits (v : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.extractLsb v (64 -i 1) 0)
 
@@ -468,6 +582,24 @@ def _get_Sstateen3_bits (v : (BitVec 32)) : (BitVec 32) :=
 def _get_Sstatus_bits (v : (BitVec 64)) : (BitVec 64) :=
   (Sail.BitVec.extractLsb v (64 -i 1) 0)
 
+def _get_TControl_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_TData1_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_TDisabled_bits_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_TInfo_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
+def _get_Trigger_Extra_RV32_bits (v : (BitVec 32)) : (BitVec 32) :=
+  (Sail.BitVec.extractLsb v (32 -i 1) 0)
+
+def _get_Trigger_Extra_RV64_bits (v : (BitVec 64)) : (BitVec 64) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) 0)
+
 def _get_Vcsr_bits (v : (BitVec 3)) : (BitVec 3) :=
   (Sail.BitVec.extractLsb v (3 -i 1) 0)
 
@@ -489,9 +621,25 @@ def _set_Counterin_bits (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 32)) : 
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Counterin_bits r v)
 
+def _set_External_Trigger_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_External_Trigger_bits r v)
+
 def _set_Fcsr_bits (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 32)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Fcsr_bits r v)
+
+def _set_HEnvcfg_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_HEnvcfg_bits r v)
+
+def _set_Hgatp32_bits (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 32)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_Hgatp32_bits r v)
+
+def _set_Hgatp64_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_Hgatp64_bits r v)
 
 def _set_HpmEvent_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
@@ -512,6 +660,26 @@ def _set_Hstateen2_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : 
 def _set_Hstateen3_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Hstateen3_bits r v)
+
+def _set_Hstatus_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_Hstatus_bits r v)
+
+def _set_ICount_bits_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_ICount_bits_bits r v)
+
+def _set_IETrigger_bits_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_IETrigger_bits_bits r v)
+
+def _set_MContext_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_MContext_bits r v)
+
+def _set_MControl6_bits_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_MControl6_bits_bits r v)
 
 def _set_MEnvcfg_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
@@ -593,6 +761,10 @@ def _set_RVFI_DII_Execution_Packet_V1_bits (r_ref : (RegisterRef (BitVec 704))) 
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_RVFI_DII_Execution_Packet_V1_bits r v)
 
+def _set_SContext_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_SContext_bits r v)
+
 def _set_SEnvcfg_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_SEnvcfg_bits r v)
@@ -636,6 +808,30 @@ def _set_Sstateen3_bits (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 32)) : 
 def _set_Sstatus_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Sstatus_bits r v)
+
+def _set_TControl_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_TControl_bits r v)
+
+def _set_TData1_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_TData1_bits r v)
+
+def _set_TDisabled_bits_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_TDisabled_bits_bits r v)
+
+def _set_TInfo_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_TInfo_bits r v)
+
+def _set_Trigger_Extra_RV32_bits (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 32)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_Trigger_Extra_RV32_bits r v)
+
+def _set_Trigger_Extra_RV64_bits (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 64)) : SailM Unit := do
+  let r ← do (reg_deref r_ref)
+  writeRegRef r_ref (_update_Trigger_Extra_RV64_bits r v)
 
 def _set_Vcsr_bits (r_ref : (RegisterRef (BitVec 3))) (v : (BitVec 3)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
@@ -1163,11 +1359,11 @@ def rvfi_halt_exec_packet (_ : Unit) : SailM Unit := do
   writeReg rvfi_inst_data (Sail.BitVec.updateSubrange (← readReg rvfi_inst_data) 143 136 0x01#8)
 
 def rvfi_get_int_data (_ : Unit) : SailM (BitVec 320) := do
-  LeanRV64D.assert (← readReg rvfi_int_data_present) "reading uninitialized data"
+  sail_assert (← readReg rvfi_int_data_present) "reading uninitialized data"
   readReg rvfi_int_data
 
 def rvfi_get_mem_data (_ : Unit) : SailM (BitVec 704) := do
-  LeanRV64D.assert (← readReg rvfi_mem_data_present) "reading uninitialized data"
+  sail_assert (← readReg rvfi_mem_data_present) "reading uninitialized data"
   readReg rvfi_mem_data
 
 /-- Type quantifiers: width : Nat, 0 < width ∧ width ≤ 32 -/
@@ -1175,41 +1371,41 @@ def rvfi_encode_width_mask (width : Nat) : (BitVec 32) :=
   (0xFFFFFFFF#32 >>> (32 -i width))
 
 def print_rvfi_exec (_ : Unit) : SailM Unit := do
-  (discard <| pure (print_bits "rvfi_intr     : "
+  (pure (print_bits "rvfi_intr     : "
       (_get_RVFI_DII_Execution_Packet_InstMetaData_rvfi_intr (← readReg rvfi_inst_data))))
-  (discard <| pure (print_bits "rvfi_halt     : "
+  (pure (print_bits "rvfi_halt     : "
       (_get_RVFI_DII_Execution_Packet_InstMetaData_rvfi_halt (← readReg rvfi_inst_data))))
-  (discard <| pure (print_bits "rvfi_trap     : "
+  (pure (print_bits "rvfi_trap     : "
       (_get_RVFI_DII_Execution_Packet_InstMetaData_rvfi_trap (← readReg rvfi_inst_data))))
-  (discard <| pure (print_bits "rvfi_rd_addr  : "
+  (pure (print_bits "rvfi_rd_addr  : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rd_addr (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_rs2_addr : "
+  (pure (print_bits "rvfi_rs2_addr : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rs2_addr (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_rs1_addr : "
+  (pure (print_bits "rvfi_rs1_addr : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rs1_addr (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_mem_wmask: "
+  (pure (print_bits "rvfi_mem_wmask: "
       (_get_RVFI_DII_Execution_Packet_Ext_MemAccess_rvfi_mem_wmask (← readReg rvfi_mem_data))))
-  (discard <| pure (print_bits "rvfi_mem_rmask: "
+  (pure (print_bits "rvfi_mem_rmask: "
       (_get_RVFI_DII_Execution_Packet_Ext_MemAccess_rvfi_mem_rmask (← readReg rvfi_mem_data))))
-  (discard <| pure (print_bits "rvfi_mem_wdata: "
+  (pure (print_bits "rvfi_mem_wdata: "
       (_get_RVFI_DII_Execution_Packet_Ext_MemAccess_rvfi_mem_wdata (← readReg rvfi_mem_data))))
-  (discard <| pure (print_bits "rvfi_mem_rdata: "
+  (pure (print_bits "rvfi_mem_rdata: "
       (_get_RVFI_DII_Execution_Packet_Ext_MemAccess_rvfi_mem_rdata (← readReg rvfi_mem_data))))
-  (discard <| pure (print_bits "rvfi_mem_addr : "
+  (pure (print_bits "rvfi_mem_addr : "
       (_get_RVFI_DII_Execution_Packet_Ext_MemAccess_rvfi_mem_addr (← readReg rvfi_mem_data))))
-  (discard <| pure (print_bits "rvfi_rd_wdata : "
+  (pure (print_bits "rvfi_rd_wdata : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rd_wdata (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_rs2_data : "
+  (pure (print_bits "rvfi_rs2_data : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rs2_rdata (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_rs1_data : "
+  (pure (print_bits "rvfi_rs1_data : "
       (_get_RVFI_DII_Execution_Packet_Ext_Integer_rvfi_rs1_rdata (← readReg rvfi_int_data))))
-  (discard <| pure (print_bits "rvfi_insn     : "
+  (pure (print_bits "rvfi_insn     : "
       (_get_RVFI_DII_Execution_Packet_InstMetaData_rvfi_insn (← readReg rvfi_inst_data))))
-  (discard <| pure (print_bits "rvfi_pc_wdata : "
+  (pure (print_bits "rvfi_pc_wdata : "
       (_get_RVFI_DII_Execution_Packet_PC_rvfi_pc_wdata (← readReg rvfi_pc_data))))
-  (discard <| pure (print_bits "rvfi_pc_rdata : "
+  (pure (print_bits "rvfi_pc_rdata : "
       (_get_RVFI_DII_Execution_Packet_PC_rvfi_pc_rdata (← readReg rvfi_pc_data))))
-  (discard <| pure (print_bits "rvfi_order    : "
+  (pure (print_bits "rvfi_order    : "
       (_get_RVFI_DII_Execution_Packet_InstMetaData_rvfi_order (← readReg rvfi_inst_data))))
 
 /-- Type quantifiers: width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/

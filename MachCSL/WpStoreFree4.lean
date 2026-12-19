@@ -22,7 +22,8 @@ import MachCSL.WpSmodeMint
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -84,9 +85,20 @@ theorem execSpecF_sw_au_gen [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -102,10 +114,19 @@ theorem execSpecF_sw_au_gen [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (
   conf_cases HmConf
   swp_run 40
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq _ 4 _ _ (by simp [kernelAccess]) (pmpOk_of_inRam hram))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
+  swp_run 100
+  iapply swp_bind
+  have hann := MachCSL.ArchSem.swp_announce (GF := GF) cpu
+    (.AK_Write (.Write_plain, .Store .Data)) (paOf ppn (RegMap.get R rs1 + BitVec.signExtend 64 imm)) 4
+  unfold MachCSL.ArchSem.request at hann
+  simp only [Sail.ArchSem.Mem_request.toArchSem]
+  iapply hann
+  inext
   swp_run 100
   iapply swp_bind
   conf_intro HmConf

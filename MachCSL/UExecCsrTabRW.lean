@@ -6,7 +6,8 @@ import MachCSL.UExecCsrTabDefs
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 theorem uxr_tab_RW0 (f : RegFile) : uxrQuarter f .CSRReadWrite 0 = true := by kernel_rfl

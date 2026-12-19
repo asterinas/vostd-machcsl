@@ -10,7 +10,7 @@ any memory access, state and oracle unchanged.  Rocq `UserExecFacts.v`
 `UserTotalU.v` too.
 
 Each is a configuration walk, closed by the kernel at the pinned reference
-state (`uxcRef`, `drefU`'s four registers) with the payload SYMBOLIC (the
+state (`uxcRef`, `the control registers in `drefU`) with the payload SYMBOLIC (the
 refusal happens before any operand is read), and moved to an arbitrary
 footprint and state by lane U1-X2's read-only transfer `uxc_cfg_walk`.
 -/
@@ -18,7 +18,8 @@ import MachCSL.UExecCtlBase
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## At the reference state -/
@@ -35,7 +36,7 @@ theorem ucl_zicboz_ref (orc : UOrc) (rs : RegFile) (mm : BMap) (rv : Bool) (rs1 
   kernel_rfl
 
 theorem ucl_ssamoswap_ref (orc : UOrc) (rs : RegFile) (mm : BMap) (rv : Bool) (aq rl : Bool)
-    (rs2 rs1 : regidx) (width : Int) (rd : regidx) :
+    (rs2 rs1 : regidx) (width : Nat) (rd : regidx) :
     runRW uxcCfgFoot orc ⟨drefU, rs, mm, rv⟩ (execute (.SSAMOSWAP (aq, rl, rs2, rs1, width, rd))) =
       some (.Illegal_Instruction (), ⟨drefU, rs, mm, rv⟩, orc) := by
   kernel_rfl
@@ -58,7 +59,7 @@ theorem ucl_zicboz (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (rs1
 
 /-- **SSAMOSWAP** at User (Rocq `exec_execute_SSAMOSWAP_U`): illegal. -/
 theorem ucl_ssamoswap (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (aq rl : Bool)
-    (rs2 rs1 : regidx) (width : Int) (rd : regidx) :
+    (rs2 rs1 : regidx) (width : Nat) (rd : regidx) :
     runRW D orc s (execute (.SSAMOSWAP (aq, rl, rs2, rs1, width, rd))) = some (.Illegal_Instruction (), s, orc) :=
   uxc_cfg_walk hD _ _ orc s hU (ucl_ssamoswap_ref orc s.rs s.mm s.rv aq rl rs2 rs1 width rd)
 

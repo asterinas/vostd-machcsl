@@ -95,7 +95,7 @@ import MachCSL.SConfDefs
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 /-! ## The register map -/

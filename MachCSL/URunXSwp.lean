@@ -21,47 +21,35 @@ import MachCSL.URunXWalk
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## The walker's node equations -/
 
 /-- Is the call a read the text map answers? -/
-def uxrIsText (T : BMap) : Eff RegisterType exception → Bool
-  | .ok (.memRead _ _ req) => uxTextRead T req
-  | _ => false
+abbrev uxrIsText := uxwIsText
 
-theorem uxr_isText_true {T : BMap} {c : Eff RegisterType exception} (h : uxrIsText T c = true) :
-    ∃ (n vasize : Nat) (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak),
-      c = .ok (.memRead n vasize req) ∧ uxTextRead T req = true := by
-  rcases c with e | op
-  · simp [uxrIsText] at h
-  · cases op with
-    | memRead n vasize req => exact ⟨n, vasize, req, rfl, h⟩
-    | _ => simp [uxrIsText] at h
+theorem uxr_isText_true {T : BMap} {c : ArchSem.Event} (h : uxrIsText T c = true) :
+    ∃ (n : Nat) (kind : AK) (pa : PAddr),
+      c = .inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩)) ∧ uxTextRead T kind pa n = true :=
+  uxwIsText_true T h
 
 section walker
 variable (D : UFoot) (T : BMap)
 
 /-- A node the text map does not answer: a one-node `runRW` walk. -/
-theorem uxr_run_node {X : Type} (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uxr_run_node {X : Type} (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) (hc : uxrIsText T c = false) :
     uxRun D T orc s (FreeM.impure c k) =
       (runRW D orc s (FreeM.impure c FreeM.pure)).bind fun r => uxRun D T r.2.2 r.2.1 (k r.1) := by
-  rcases c with e | op
-  · simp only [uxRun]
-  · cases op with
-    | memRead n vasize req =>
-      simp only [uxrIsText] at hc
-      simp only [uxRun, hc, Bool.false_eq_true, ite_false]
-    | _ => simp only [uxRun]
+  exact uxw_node D T orc s c k hc
 
-theorem uxr_run_text_none {X : Type} (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hc : uxTextRead T req = true) (hw : bmRead T req.pa n = none) :
-    uxRun D T orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = none := by
+theorem uxr_run_text_none {X : Type} (orc : UOrc) (s : UWSt) {n : Nat} (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hc : uxTextRead T kind pa n = true) (hw : bmRead T pa n = none) :
+    uxRun D T orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = none := by
   simp only [uxRun, hc, ite_true, hw]
 
 end walker
@@ -103,48 +91,48 @@ theorem swp_uxRun {X : Type} (K : Nat) (DT : List PAddr) (T : BMap) (m : SailM X
     intro s hok Φ
     cases hc : uxrIsText T c with
     | true =>
-      obtain ⟨n, vasize, req, rfl, htx⟩ := uxr_isText_true hc
+      obtain ⟨n, kind, pa, rfl, htx⟩ := uxr_isText_true hc
       have htx' := htx
       simp only [uxTextRead, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at htx'
       obtain ⟨⟨⟨_, hn⟩, hex⟩, _⟩ := htx'
-      obtain ⟨w, hw⟩ : ∃ w, bmRead T req.pa n = some w := by
-        cases hr : bmRead T req.pa n with
+      obtain ⟨w, hw⟩ : ∃ w, bmRead T pa n = some w := by
+        cases hr : bmRead T pa n with
         | some w => exact ⟨w, rfl⟩
         | none =>
           have h := hok (UOrc.dflt s.rs)
-          rw [uxr_run_text_none D T _ s req k htx hr] at h
+          rw [uxr_run_text_none D T _ s kind pa k htx hr] at h
           cases h
-      have hstep : ∀ o : UOrc, uxRun D T o s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-          uxRun D T o s (k (.Ok (w, none))) := fun o => MachCSL.uxw_text_some D T o s req k htx w hw
-      have hok' : ∀ o, (uxRun D T o s (k (.Ok (w, none)))).isSome = true := fun o => by
+      have hstep : ∀ o : UOrc, uxRun D T o s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+          uxRun D T o s (k (.ok (w, 0))) := fun o => MachCSL.uxw_text_some D T o s kind pa k htx w hw
+      have hok' : ∀ o, (uxRun D T o s (k (.ok (w, 0)))).isSome = true := fun o => by
         rw [← hstep o]; exact hok o
       show uFr RF BF s ∗ uxTextOwn ξ K DT T ∗ iviewLb cpu K ∗
-          uxPost RF BF T s (FreeM.impure (.ok (.memRead n vasize req)) k)
+          uxPost RF BF T s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k)
             (fun x => iprop(uxTextOwn ξ K DT T -∗ Φ x)) ⊢
-        swp cpu (ConcurrencyInterfaceV1.sail_mem_read req >>= k) Φ
+        swp cpu (MachCSL.ArchSem.read kind pa n >>= k) Φ
       iintro ⟨Hfr, Htx, #Hiv, HP⟩
       ihave HP := uxPost_step RF BF T s s _ _ _ (fun o => ⟨o, hstep o⟩) $$ HP
-      icases uxTextOwn_acc ξ K DT T req.pa n w hn hw $$ Htx with ⟨Hb, Hcl⟩
+      icases uxTextOwn_acc ξ K DT T pa n w hn hw $$ Htx with ⟨Hb, Hcl⟩
       iapply swp_bind
-      cases hif : akIfetch req.access_kind with
+      cases hif : akIfetch kind with
       | true =>
-        iapply swp_sail_mem_read_ifetch_x cpu req ξ K (DFrac.own 1) w hif (fun v => swp cpu (k v) Φ)
+        iapply swp_sail_mem_read_ifetch_x cpu n kind pa ξ K (DFrac.own 1) w hif (fun v => swp cpu (k v) Φ)
         iframe Hb Hiv
         inext
         iintro Hb
         ihave Htx := Hcl $$ Hb
-        iapply ih (.Ok (w, none)) s hok' Φ
+        iapply ih (.ok (w, 0)) s hok' Φ
         iframe Hfr Htx Hiv HP
       | false =>
-        have hpl : akPlain req.access_kind = true := by simp [akPlain, hif, hex]
+        have hpl : akPlain kind = true := by simp [akPlain, hif, hex]
         unfold uFr
         icases Hfr with ⟨HF, HB, Hc, Hr⟩
-        iapply swp_sail_mem_read_plain_x cpu req ξ K (DFrac.own 1) w hpl (fun v => swp cpu (k v) Φ)
+        iapply swp_sail_mem_read_plain_x cpu n kind pa ξ K (DFrac.own 1) w hpl (fun v => swp cpu (k v) Φ)
         iframe Hc Hb
         inext
         iintro Hc Hb
         ihave Htx := Hcl $$ Hb
-        iapply ih (.Ok (w, none)) s hok' Φ
+        iapply ih (.ok (w, 0)) s hok' Φ
         iframe Htx Hiv HP
         unfold uFr
         iframe

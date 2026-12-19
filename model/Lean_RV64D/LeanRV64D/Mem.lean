@@ -4,10 +4,10 @@ import LeanRV64D.Errors
 import LeanRV64D.AextTypes
 import LeanRV64D.MemAddrtype
 import LeanRV64D.MemMetadata
-import LeanRV64D.PhysMemInterface
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Types
 import LeanRV64D.VmemTypes
+import LeanRV64D.PhysMemInterface
 import LeanRV64D.MemTypeUtils
 import LeanRV64D.Callbacks
 import LeanRV64D.PmpControl
@@ -21,16 +21,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -71,9 +79,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -104,10 +116,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -153,6 +168,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -168,20 +184,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -196,12 +220,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -212,60 +242,63 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
-/-- Type quantifiers: k_ex673342_ : Bool, k_ex673341_ : Bool, k_ex673340_ : Bool -/
+/-- Type quantifiers: k_ex21465199_ : Bool, k_ex21465198_ : Bool, k_ex21465197_ : Bool -/
 def read_kind_of_flags (aq : Bool) (rl : Bool) (res : Bool) : SailM read_kind := do
   match (aq, rl, res) with
   | (false, false, false) => (pure Read_plain)
   | (true, false, false) =>
-    (internal_error "sys/mem.sail" 40 "Unreserved load with acquire semantics should be unreachable")
+    (internal_error "sys/mem.sail" 38 "Unreserved load with acquire semantics should be unreachable")
   | (true, true, false) =>
-    (internal_error "sys/mem.sail" 41
+    (internal_error "sys/mem.sail" 39
       "Unreserved load with acquire-release semantics should be unreachable")
   | (false, false, true) => (pure Read_RISCV_reserved)
   | (true, false, true) => (pure Read_RISCV_reserved_acquire)
   | (true, true, true) => (pure Read_RISCV_reserved_strong_acquire)
   | (false, true, false) =>
-    (internal_error "sys/mem.sail" 46 "Unreserved Load with release semantics should be unreachable")
+    (internal_error "sys/mem.sail" 44 "Unreserved Load with release semantics should be unreachable")
   | (false, true, true) =>
-    (internal_error "sys/mem.sail" 47 "Load-reserved with release semantics should be unreachable")
+    (internal_error "sys/mem.sail" 45 "Load-reserved with release semantics should be unreachable")
 
-/-- Type quantifiers: k_ex673345_ : Bool, k_ex673344_ : Bool, k_ex673343_ : Bool -/
+/-- Type quantifiers: k_ex21465202_ : Bool, k_ex21465201_ : Bool, k_ex21465200_ : Bool -/
 def write_kind_of_flags (aq : Bool) (rl : Bool) (con : Bool) : SailM write_kind := do
   match (aq, rl, con) with
   | (false, false, false) => (pure Write_plain)
   | (false, true, false) =>
-    (internal_error "sys/mem.sail" 53
+    (internal_error "sys/mem.sail" 51
       "Unconditional store with release semantics should be unreachable")
   | (false, false, true) => (pure Write_RISCV_conditional)
   | (false, true, true) => (pure Write_RISCV_conditional_release)
   | (true, true, false) =>
-    (internal_error "sys/mem.sail" 56
+    (internal_error "sys/mem.sail" 54
       "Unconditional store with acquire-release semantics should be unreachable")
   | (true, true, true) => (pure Write_RISCV_conditional_strong_release)
   | (true, false, false) =>
-    (internal_error "sys/mem.sail" 59
+    (internal_error "sys/mem.sail" 57
       "Unconditional store with acquire semantics should be unreachable")
   | (true, false, true) =>
-    (internal_error "sys/mem.sail" 60
+    (internal_error "sys/mem.sail" 58
       "Store-conditional with acquire semantics should be unreachable")
 
 def undefined_Phys_Mem_Access_Info (_ : Unit) : SailM Phys_Mem_Access_Info := do
-  (pure { splittable := ← (undefined_Splittability ())
-          granule_size_exp := ← (undefined_range 0 12) })
+  (pure { splittable := ← (do (undefined_Splittability ()))
+          granule_size_exp := ← (do (undefined_range 0 12)) })
 
-/-- Type quantifiers: k_ex673346_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+/-- Type quantifiers: k_ex21465203_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
 def pmaCheck (paddr : physaddr) (width : Nat) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (res_or_con : Bool) : SailM (Result Phys_Mem_Access_Info ExceptionType) := SailME.run do
   let attributes ← (( do
     match (matching_pma_region (← readReg pma_regions) paddr width) with
-    | none =>
-      SailME.throw (← do
-          (pure (Err (← (accessFaultFromAccessType access)))))
+    | none => SailME.throw (← (do (pure (Err (← (accessFaultFromAccessType access))))))
     | .some { attributes := attributes, size := _, include_in_device_tree := _, base := _ } =>
       (pure (override_PMA attributes pbmt)) ) : SailME (Result Phys_Mem_Access_Info ExceptionType)
     PMA )
@@ -274,46 +307,56 @@ def pmaCheck (paddr : physaddr) (width : Nat) (access : (MemoryAccessType mem_pa
     | .InstructionFetch () => (pure attributes.executable)
     | .Load .Data =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:101.53-101.54"
+        sail_assert (not res_or_con) "sys/mem.sail:99.53-99.54"
         (pure attributes.readable))
     | .Load .Vector =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:102.53-102.54"
+        sail_assert (not res_or_con) "sys/mem.sail:100.53-100.54"
         (pure attributes.readable))
-    | .Load .PageTableEntry => (pure attributes.supports_pte_read)
+    | .Load .PageTableEntry =>
+      (do
+        sail_assert (not res_or_con) "sys/mem.sail:101.53-101.54"
+        (pure attributes.supports_pte_read))
+    | .LoadExecute .Data =>
+      (do
+        sail_assert (not res_or_con) "sys/mem.sail:106.53-106.54"
+        (pure (attributes.executable && attributes.readable)))
     | .Store .Data =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:104.53-104.54"
+        sail_assert (not res_or_con) "sys/mem.sail:107.53-107.54"
         (pure attributes.writable))
     | .Store .Vector =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:105.53-105.54"
+        sail_assert (not res_or_con) "sys/mem.sail:108.53-108.54"
         (pure attributes.writable))
-    | .Store .PageTableEntry => (pure attributes.supports_pte_write)
+    | .Store .PageTableEntry =>
+      (do
+        sail_assert (not res_or_con) "sys/mem.sail:109.53-109.54"
+        (pure attributes.supports_pte_write))
     | .LoadReserved (_, _, .Data) =>
       (do
-        LeanRV64D.assert res_or_con "sys/mem.sail:110.55-110.56"
+        sail_assert res_or_con "sys/mem.sail:113.55-113.56"
         (pure (attributes.readable && (bne attributes.reservability RsrvNone))))
     | .StoreConditional (_, _, .Data) =>
       (do
-        LeanRV64D.assert res_or_con "sys/mem.sail:111.55-111.56"
+        sail_assert res_or_con "sys/mem.sail:114.55-114.56"
         (pure (attributes.writable && (bne attributes.reservability RsrvNone))))
     | .Atomic (op, _, _, .Data, .Data) =>
       (do
-        LeanRV64D.assert res_or_con "sys/mem.sail:112.55-112.56"
+        sail_assert res_or_con "sys/mem.sail:115.55-115.56"
         (pure (attributes.readable && (attributes.writable && (pma_allows_atomic_op
                 attributes.atomic_support op width)))))
     | .Load .ShadowStack =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:116.53-116.54"
+        sail_assert (not res_or_con) "sys/mem.sail:119.53-119.54"
         (pure (attributes.readable && attributes.read_idempotent)))
     | .Store .ShadowStack =>
       (do
-        LeanRV64D.assert (not res_or_con) "sys/mem.sail:117.53-117.54"
+        sail_assert (not res_or_con) "sys/mem.sail:120.53-120.54"
         (pure (attributes.writable && attributes.write_idempotent)))
     | .Atomic (.AMOSWAP, _, _, .ShadowStack, .ShadowStack) =>
       (do
-        LeanRV64D.assert res_or_con "sys/mem.sail:118.73-118.74"
+        sail_assert res_or_con "sys/mem.sail:121.73-121.74"
         (pure (attributes.readable && (attributes.writable && (attributes.read_idempotent && (attributes.write_idempotent && (pma_allows_atomic_op
                     attributes.atomic_support AMOSWAP width)))))))
     | .CacheAccess (.CB_zero ()) => (pure (attributes.writable && attributes.supports_cbo_zero))
@@ -323,20 +366,24 @@ def pmaCheck (paddr : physaddr) (width : Nat) (access : (MemoryAccessType mem_pa
       | .PREFETCH_R => (pure attributes.readable)
       | .PREFETCH_W => (pure attributes.writable)
       | .PREFETCH_I => (pure attributes.executable))
+    | .LoadExecute p =>
+      (internal_error "sys/mem.sail" 158
+        (HAppend.hAppend "Invalid payload ("
+          (HAppend.hAppend (mem_payload_name_forwards p) ") for LoadExecute.")))
     | .LoadReserved (_, _, p) =>
-      (internal_error "sys/mem.sail" 155
+      (internal_error "sys/mem.sail" 159
         (HAppend.hAppend "Invalid payload ("
           (HAppend.hAppend (mem_payload_name_forwards p) ") for LoadReserved.")))
     | .StoreConditional (_, _, p) =>
-      (internal_error "sys/mem.sail" 156
+      (internal_error "sys/mem.sail" 160
         (HAppend.hAppend "Invalid payload ("
           (HAppend.hAppend (mem_payload_name_forwards p) ") for StoreConditional.")))
     | .Atomic (op, _, _, .ShadowStack, .ShadowStack) =>
-      (internal_error "sys/mem.sail" 158
+      (internal_error "sys/mem.sail" 162
         (HAppend.hAppend "Invalid op ("
           (HAppend.hAppend (amo_mnemonic_forwards op) ") for ShadowStack Atomic.")))
     | .Atomic (_, _, _, rp, wp) =>
-      (internal_error "sys/mem.sail" 159
+      (internal_error "sys/mem.sail" 163
         (HAppend.hAppend "Invalid payloads ("
           (HAppend.hAppend (mem_payload_name_forwards rp)
             (HAppend.hAppend ", " (HAppend.hAppend (mem_payload_name_forwards wp) ") for Atomic.")))))
@@ -384,13 +431,13 @@ def pmaCheck (paddr : physaddr) (width : Nat) (access : (MemoryAccessType mem_pa
           | .AccessFault => (pure (Err (← (accessFaultFromAccessType access))))
           | .AlignmentException => (pure (Err (← (alignmentFaultFromAccessType access))))))
 
-/-- Type quantifiers: k_ex673347_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+/-- Type quantifiers: k_ex21465204_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
 def phys_access_check (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (paddr : physaddr) (width : Nat) (res_or_con : Bool) : SailM (Result Phys_Mem_Access_Info ExceptionType) := do
   match (← (pmpCheck paddr width access priv)) with
   | .some e => (pure (Err e))
   | none => (pmaCheck paddr width access pbmt res_or_con)
 
-/-- Type quantifiers: k_ex673348_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+/-- Type quantifiers: k_ex21465205_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
 def check_pma_with_pmp_priority (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (paddr : physaddr) (width : Nat) (res_or_con : Bool) : SailM (Result Phys_Mem_Access_Info ExceptionType) := do
   match (← (pmaCheck paddr width access pbmt res_or_con)) with
   | .Ok access_info => (pure (Ok access_info))
@@ -400,8 +447,8 @@ def check_pma_with_pmp_priority (access : (MemoryAccessType mem_payload)) (pbmt 
       | .some pmpExc => (pure (Err pmpExc))
       | none => (pure (Err pmaExc)))
 
-/-- Type quantifiers: k_ex673352_ : Bool, k_ex673351_ : Bool, k_ex673350_ : Bool, k_ex673349_ : Bool, width
-  : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+/-- Type quantifiers: k_ex21465209_ : Bool, k_ex21465208_ : Bool, k_ex21465207_ : Bool, k_ex21465206_
+  : Bool, width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
 def checked_mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) (meta' : Bool) : SailM (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) := SailME.run do
   let access_info ← (( do
     match (← (check_pma_with_pmp_priority access pbmt priv paddr width res)) with
@@ -417,22 +464,19 @@ def checked_mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_base
   let (first, last, step) := (misaligned_order N)
   let i : Nat := first
   let finished : Bool := false
-  let rk ← (( do
-    match (access, res) with
-    | (.InstructionFetch (), false) => (pure Read_ifetch)
-    | (.Load .PageTableEntry, false) => (pure Read_ttw)
-    | (_, _) => (read_kind_of_flags aq rl res) ) : SailME
-    (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) read_kind )
+  let rk ← do (read_kind_of_flags aq rl res)
   let (data, finished, i) ← (( do
     let loop_vars ← untilFuelM (fuel :=N) (fun (data, finished, i) => (pure finished)) (data, finished, i)
       fun (data, finished, i) => do
-        LeanRV64D.assert true "loop dummy assert"
+        sail_assert true "loop dummy assert"
         let offset := i
         let paddr := (Physaddr (BitVec.addInt paddr_bits (offset *i split_width)))
-        match (← (pmpCheck paddr split_width access priv)) with
-        | .some e =>
-          SailME.throw ((Err (paddr, e)) : (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)))
-        | none => (pure ())
+        let _ ← (( do
+          match (← (pmpCheck paddr split_width access priv)) with
+          | .some e =>
+            SailME.throw ((Err (paddr, e)) : (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)))
+          | none => (pure ()) ) : SailME
+          (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) Unit )
         let split_data ← do
           if ((← (within_mmio_readable paddr split_width)) : Bool)
           then
@@ -443,7 +487,7 @@ def checked_mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_base
               | .Ok mmio_data => (pure mmio_data))
           else
             (do
-              let (ram_data, _meta) ← do (read_ram rk paddr split_width meta')
+              let (ram_data, _meta) ← do (read_ram rk access paddr split_width meta')
               (pure ram_data))
         let data : (BitVec (8 * N * split_width)) :=
           (Sail.BitVec.updateSubrange data (((8 *i (offset +i 1)) *i split_width) -i 1)
@@ -461,8 +505,8 @@ def checked_mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_base
     ((BitVec (8 * N * split_width)) × Bool × Nat) )
   (pure (Ok (data, default_meta)))
 
-/-- Type quantifiers: k_ex673356_ : Bool, k_ex673355_ : Bool, k_ex673354_ : Bool, k_ex673353_ : Bool, width
-  : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+/-- Type quantifiers: k_ex21465213_ : Bool, k_ex21465212_ : Bool, k_ex21465211_ : Bool, k_ex21465210_
+  : Bool, width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
 def mem_read_priv_meta (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) (meta' : Bool) : SailM (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) := do
   let result ← (( do
     match (aq, rl, res) with
@@ -472,36 +516,25 @@ def mem_read_priv_meta (access : (MemoryAccessType mem_payload)) (pbmt : page_ba
     (MemoryOpResult ((BitVec (8 * width)) × mem_meta)) )
   let _ : Unit :=
     match result with
-    | .Ok (value, _) =>
-      (mem_read_callback (accessType_to_str access) (bits_of_physaddr paddr) width value)
+    | .Ok (value, _) => (mem_read_callback priv access (bits_of_physaddr paddr) width value)
     | .Err (addr, e) =>
       (mem_exception_callback (bits_of_physaddr addr) (exceptionType_bits_forwards e))
   (pure result)
 
-/-- Type quantifiers: k_ex673360_ : Bool, k_ex673359_ : Bool, k_ex673358_ : Bool, k_ex673357_ : Bool, width
-  : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_read_meta (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) (meta' : Bool) : SailM (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) := do
-  (mem_read_priv_meta access pbmt
-    (← (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))) paddr width
-    aq rl res meta')
+/-- Type quantifiers: k_ex21465217_ : Bool, k_ex21465216_ : Bool, k_ex21465215_ : Bool, k_ex21465214_
+  : Bool, width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+def mem_read_meta (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (eff_priv : Privilege) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) (meta' : Bool) : SailM (Result ((BitVec (8 * width)) × Unit) (physaddr × ExceptionType)) := do
+  (mem_read_priv_meta access pbmt eff_priv paddr width aq rl res meta')
 
-/-- Type quantifiers: k_ex673363_ : Bool, k_ex673362_ : Bool, k_ex673361_ : Bool, width : Nat, width
+/-- Type quantifiers: k_ex21465220_ : Bool, k_ex21465219_ : Bool, k_ex21465218_ : Bool, width : Nat, width
   ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_read_priv (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) (physaddr × ExceptionType)) := do
+def mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (eff_priv : Privilege) (paddr : physaddr) (width : Nat) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) (physaddr × ExceptionType)) := do
   (pure (MemoryOpResult_drop_meta
-      (← (mem_read_priv_meta access pbmt priv paddr width aq rl res false))))
+      (← (mem_read_priv_meta access pbmt eff_priv paddr width aq rl res false))))
 
-/-- Type quantifiers: k_ex673366_ : Bool, k_ex673365_ : Bool, k_ex673364_ : Bool, width : Nat, width
-  ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_read (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (paddr : physaddr) (width : Nat) (aq : Bool) (rel : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) (physaddr × ExceptionType)) := do
-  (mem_read_priv access pbmt
-    (← (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))) paddr width
-    aq rel res)
-
-/-- Type quantifiers: k_ex673369_ : Bool, k_ex673368_ : Bool, k_ex673367_ : Bool, width : Nat, 0 <
-  width ∧ width ≤ max_mem_access -/
-def mem_write_ea (paddr : physaddr) (width : Nat) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Unit (physaddr × ExceptionType)) := SailME.run do
-  let priv ← do (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))
+/-- Type quantifiers: k_ex21465223_ : Bool, k_ex21465222_ : Bool, k_ex21465221_ : Bool, width : Nat, 0
+  < width ∧ width ≤ max_mem_access -/
+def mem_write_ea (paddr : physaddr) (width : Nat) (priv : Privilege) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Unit (physaddr × ExceptionType)) := SailME.run do
   let access_info ← (( do
     match (← (check_pma_with_pmp_priority access pbmt priv paddr width con)) with
     | .Ok access_info => (pure access_info)
@@ -517,12 +550,17 @@ def mem_write_ea (paddr : physaddr) (width : Nat) (access : (MemoryAccessType me
   let (finished, i) ← (( do
     let loop_vars ← untilFuelM (fuel :=N) (fun (finished, i) => (pure finished)) (finished, i)
       fun (finished, i) => do
-        LeanRV64D.assert true "loop dummy assert"
+        sail_assert true "loop dummy assert"
         let offset := i
         let paddr := (Physaddr (BitVec.addInt paddr_bits (offset *i split_width)))
-        match (← (pmpCheck paddr split_width access priv)) with
-        | .some e => SailME.throw ((Err (paddr, e)) : (Result Unit (physaddr × ExceptionType)))
-        | none => (pure (write_ram_ea wk paddr split_width))
+        let _ ← (( do
+          match (← (pmpCheck paddr split_width access priv)) with
+          | .some e => SailME.throw ((Err (paddr, e)) : (Result Unit (physaddr × ExceptionType)))
+          | none =>
+            (do
+              if ((not (← (within_mmio_writable paddr split_width))) : Bool)
+              then (write_ram_ea wk access paddr split_width)
+              else (pure ())) ) : SailME (Result Unit (physaddr × ExceptionType)) Unit )
         let (finished, i) : (Bool × Nat) :=
           if ((offset == last) : Bool)
           then
@@ -535,7 +573,7 @@ def mem_write_ea (paddr : physaddr) (width : Nat) (access : (MemoryAccessType me
     (pure loop_vars) ) : SailME (Result Unit (physaddr × ExceptionType)) (Bool × Nat) )
   (pure (Ok ()))
 
-/-- Type quantifiers: k_ex673372_ : Bool, k_ex673371_ : Bool, k_ex673370_ : Bool, width : Nat, width
+/-- Type quantifiers: k_ex21465226_ : Bool, k_ex21465225_ : Bool, k_ex21465224_ : Bool, width : Nat, width
   ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
 def checked_mem_write (paddr : physaddr) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (meta' : Unit) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := SailME.run do
   let access_info ← (( do
@@ -554,12 +592,13 @@ def checked_mem_write (paddr : physaddr) (width : Nat) (data : (BitVec (8 * widt
   let (finished, i, write_success) ← (( do
     let loop_vars ← untilFuelM (fuel :=N) (fun (finished, i, write_success) => (pure finished)) (finished, i, write_success)
       fun (finished, i, write_success) => do
-        LeanRV64D.assert true "loop dummy assert"
+        sail_assert true "loop dummy assert"
         let offset := i
         let paddr := (Physaddr (BitVec.addInt paddr_bits (offset *i split_width)))
-        match (← (pmpCheck paddr split_width access priv)) with
-        | .some e => SailME.throw ((Err (paddr, e)) : (Result Bool (physaddr × ExceptionType)))
-        | none => (pure ())
+        let _ ← (( do
+          match (← (pmpCheck paddr split_width access priv)) with
+          | .some e => SailME.throw ((Err (paddr, e)) : (Result Bool (physaddr × ExceptionType)))
+          | none => (pure ()) ) : SailME (Result Bool (physaddr × ExceptionType)) Unit )
         let write_value :=
           (Sail.BitVec.extractLsb data (((8 *i (offset +i 1)) *i split_width) -i 1)
             ((8 *i offset) *i split_width))
@@ -572,7 +611,7 @@ def checked_mem_write (paddr : physaddr) (width : Nat) (data : (BitVec (8 * widt
               | .Err e => SailME.throw ((Err e) : (Result Bool (physaddr × ExceptionType))))
           else
             (do
-              let v ← do (write_ram wk paddr split_width write_value meta')
+              let v ← do (write_ram wk access paddr split_width write_value meta')
               (pure (write_success && v))) ) : SailME (Result Bool (physaddr × ExceptionType)) Bool
           )
         let (finished, i) : (Bool × Nat) :=
@@ -587,30 +626,24 @@ def checked_mem_write (paddr : physaddr) (width : Nat) (data : (BitVec (8 * widt
     (pure loop_vars) ) : SailME (Result Bool (physaddr × ExceptionType)) (Bool × Nat × Bool) )
   (pure (Ok write_success))
 
-/-- Type quantifiers: k_ex673375_ : Bool, k_ex673374_ : Bool, k_ex673373_ : Bool, width : Nat, width
+/-- Type quantifiers: k_ex21465229_ : Bool, k_ex21465228_ : Bool, k_ex21465227_ : Bool, width : Nat, width
   ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
 def mem_write_value_priv_meta (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (priv : Privilege) (meta' : Unit) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
   let result ← do (checked_mem_write paddr width value access pbmt priv meta' aq rl con)
   let _ : Unit :=
     match result with
-    | .Ok _ => (mem_write_callback (accessType_to_str access) (bits_of_physaddr paddr) width value)
+    | .Ok _ => (mem_write_callback priv access (bits_of_physaddr paddr) width value)
     | .Err (addr, e) =>
       (mem_exception_callback (bits_of_physaddr addr) (exceptionType_bits_forwards e))
   (pure result)
 
-/-- Type quantifiers: k_ex673378_ : Bool, k_ex673377_ : Bool, k_ex673376_ : Bool, width : Nat, width
+/-- Type quantifiers: k_ex21465232_ : Bool, k_ex21465231_ : Bool, k_ex21465230_ : Bool, width : Nat, width
   ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_write_value_priv (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (priv : Privilege) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
+def mem_write_value (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (priv : Privilege) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
   (mem_write_value_priv_meta paddr width value access pbmt priv default_meta aq rl con)
 
-/-- Type quantifiers: k_ex673381_ : Bool, k_ex673380_ : Bool, k_ex673379_ : Bool, width : Nat, width
+/-- Type quantifiers: k_ex21465235_ : Bool, k_ex21465234_ : Bool, k_ex21465233_ : Bool, width : Nat, width
   ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_write_value_meta (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (meta' : Unit) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
-  let ep ← do (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))
-  (mem_write_value_priv_meta paddr width value access pbmt ep meta' aq rl con)
-
-/-- Type quantifiers: k_ex673384_ : Bool, k_ex673383_ : Bool, k_ex673382_ : Bool, width : Nat, width
-  ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def mem_write_value (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
-  (mem_write_value_meta paddr width value access pbmt default_meta aq rl con)
+def mem_write_value_meta (paddr : physaddr) (width : Nat) (value : (BitVec (8 * width))) (eff_priv : Privilege) (access : (MemoryAccessType mem_payload)) (pbmt : page_based_mem_type) (meta' : Unit) (aq : Bool) (rl : Bool) (con : Bool) : SailM (Result Bool (physaddr × ExceptionType)) := do
+  (mem_write_value_priv_meta paddr width value access pbmt eff_priv meta' aq rl con)
 

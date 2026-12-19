@@ -13,19 +13,14 @@ only because of what `start` pinned in the kernel's configuration
   `menvcfg.STCE` are set; `sConfOf` fixes `menvcfg = menvcfgS =
   0xA000000000000000` (bit 63 = STCE).
 
-The two cells they touch -- `mtime` and `mip` -- are NOT part of the
-kernel's configuration: they live in `clockCells` (MachCSL/Boot.lean),
-owned at *some* value, because the clock tick at every cycle boundary
-moves them nondeterministically.  So the rules are stated at that
-granularity:
+The clock cells include `mtime` and `mip` (MachCSL/Boot.lean). The optional
+tick advances `mtime`, and the next cycle samples pending interrupts into
+`mip`. The kernel context abstracts over these values.
 
-* `wp_s_rdtime` delivers an EXISTENTIAL result (`∀ t, ...`): the kernel
-  context says nothing about `mtime`, so no better value can be named;
-* `wp_s_csrw_stimecmp` returns the context UNCHANGED.  `stimecmp` is the
-  `stc` parameter of `sConfOf`, and `kConf` (KCtx.lean:452) quantifies it
-  EXISTENTIALLY -- `KCtx` has no `stimecmp` field -- so moving it is
-  invisible to `kctxL`.  (The refreshed `mip` likewise disappears into
-  `clockCells`' existential.)
+* `wp_s_rdtime` provides its continuation with an arbitrary clock reading.
+* `wp_s_csrw_stimecmp` returns the same kernel context. The value of
+  `stimecmp` is quantified existentially by `kConf`, and the CSR rule
+  returns ownership of `mip` at an unspecified value.
 
 The cycle schema `wpLoop_s_instr` hands the execute stage no clock cells
 (it uses `execSpecPP.clk` to pass them through), so this file first
@@ -39,8 +34,11 @@ import MachCSL.AluFacts
 
 namespace MachCSL
 
+set_option maxRecDepth 16384
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -144,7 +142,7 @@ theorem execSpecF_csrr_time (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhy
 set_option maxHeartbeats 4000000 in
 /-- `csrw stimecmp, rs1` in supervisor mode with `mcounteren.TM` and
 `menvcfg.STCE` set: the `stimecmp` field of the configuration takes the
-register's value, the CLINT refreshes `mip` (at some value), the file and
+register's value, the rule hides the value of `mip`, the file and
 `mtime` are untouched. -/
 theorem execSpecF_csrw_stimecmp (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
     (hcnt : BitVec.extractLsb' 1 1 c.mcounteren = 1#1) (hmenv : c.menvcfg = menvcfgS)
@@ -173,10 +171,10 @@ theorem execSpecF_csrw_stimecmp (cpu : CPU) (c : MConf) (sie : Bool) (hok : SCon
   swp_run 300
   subst hW
   iapply swp_bind
-  iapply (swp_write_CSR_stimecmp cpu (DFrac.own 1) _ _ mt _ ip menvcfgS (by decide))
+  iapply (swp_write_CSR_stimecmp cpu (DFrac.own 1) _ _ mt _ ip menvcfgS (by decide) .Supervisor rfl)
   iframe; iframe Hhw
   inext
-  iintro %ip' Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg
+  iintro %ip' Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg Hcur_privilege
   swp_run 60
   try (unfold wX_bits wX; swp_run 40)
   ihave HmConf := confCells_intro _ _ _
@@ -311,8 +309,8 @@ set_option maxHeartbeats 4000000 in
 /-- **`csrw stimecmp, rs1`** with interrupts off: the timer compare takes
 the register's value.  `stimecmp` is the `stc` parameter of `sConfOf`, and
 `kConf` quantifies it EXISTENTIALLY (`KCtx` has no `stimecmp` field), so
-the kernel context comes back UNCHANGED; the `mip` bits the CLINT
-refreshes disappear into `clockCells`' existential the same way.  Legal in
+the kernel context comes back unchanged. The rule returns `mip` to
+`clockCells`, which abstracts over its value. The write is legal in
 S-mode because the kernel's configuration pins `mcounteren.TM` and
 `menvcfg.STCE`. -/
 theorem wp_s_csrw_stimecmp [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx) (hsie : k.sie = false)

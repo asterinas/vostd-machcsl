@@ -7,12 +7,15 @@ every name resolves at the use site), so this module does not import
 `MachCSL.Translate`, whose lemmas the scripts apply: it builds beside it.
 -/
 import MachCSL.WpSmodeMemPhys
+import MachCSL.WpTrigger
+import MachCSL.ArchSem.Wp
 
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -48,9 +51,20 @@ macro "load_file_S_proof" lem:ident hrd:term:max va:term:max n:num spl:term:max 
     iintro HmConf
     conf_cases HmConf
     swp_run 100
+    swp_triggers
+    simp only [hsplit]
+    swp_run 100
     iapply swp_bind
     conf_intro HmConf
     iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+    iframe HmConf
+    inext
+    iintro HmConf
+    conf_cases HmConf
+    swp_run 100
+    iapply swp_bind
+    conf_intro HmConf
+    iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inl rfl)))
     iframe HmConf
     inext
     iintro HmConf
@@ -72,6 +86,8 @@ macro "load_file_S_proof" lem:ident hrd:term:max va:term:max n:num spl:term:max 
     inext
     iintro HmConf Htok Hbytes
     conf_cases HmConf
+    swp_run 60
+    swp_triggers
     swp_run 60
     iapply swp_bind
     iapply swp_wX_file (hrd := $hrd)
@@ -123,9 +139,20 @@ macro "store_file_S_proof" lem:ident va:term:max n:num spl:term:max : tactic =>
     iintro HmConf
     conf_cases HmConf
     swp_run 100
+    swp_triggers
+    simp only [hsplit]
+    swp_run 100
     iapply swp_bind
     conf_intro HmConf
     iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+    iframe HmConf
+    inext
+    iintro HmConf
+    conf_cases HmConf
+    swp_run 100
+    iapply swp_bind
+    conf_intro HmConf
+    iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inr (Or.inl rfl))))
     iframe HmConf
     inext
     iintro HmConf
@@ -141,10 +168,18 @@ macro "store_file_S_proof" lem:ident va:term:max n:num spl:term:max : tactic =>
     conf_cases HmConf
     swp_run 40
     iapply swp_bind
+    iapply swpKeep_swp
     iapply (hpmp cpu dq _ $n _ _ (by simp [kernelAccess]) (pmpOk_of_inRam hram))
     iframe
     inext
     iintro Hpmpcfg_n Hpmpaddr_n
+    swp_run 100
+    iapply swp_bind
+    have hann := MachCSL.ArchSem.swp_announce (GF := GF) cpu (.AK_Write (.Write_plain, .Store .Data)) (paOf ppn $va) $n
+    unfold MachCSL.ArchSem.request at hann
+    simp only [Sail.ArchSem.Mem_request.toArchSem]
+    iapply hann
+    inext
     swp_run 100
     iapply swp_bind
     conf_intro HmConf

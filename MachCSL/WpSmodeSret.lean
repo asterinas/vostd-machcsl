@@ -16,7 +16,8 @@ import MachCSL.WpMmodeMret
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -34,6 +35,17 @@ def sretMs (ms : BitVec 64) : BitVec 64 :=
       17 17 0#1)
     23 23 0#1
 
+/-- V2 clears SPP before restoring SIE. The reordered writes produce the
+same status word because SPP does not overlap SPIE or SIE. -/
+theorem sretMs_v2 (m : BitVec 64) :
+    Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange
+      (Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange m 8 8 0#1) 1 1
+        (_get_Mstatus_SPIE (Sail.BitVec.updateSubrange m 8 8 0#1))) 5 5 1#1) 17 17 0#1) 23 23 0#1 =
+      sretMs m := by
+  simp only [sretMs, _get_Mstatus_SPIE, Sail.BitVec.extractLsb, BitVec.extractLsb,
+    Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
+  bv_decide
+
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sret` (`SPP = S`, `TSR = 0`, `menvcfg.LPE = 0`):
 the hart stays in supervisor mode, at `sepc` with bit 0 cleared. -/
@@ -48,16 +60,13 @@ theorem execSpecF_sret (cpu : CPU) (c : MConf) (hok : SConfPhys (GF := GF) c fal
   conf_cases HmConf
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
-  have hspp' : BitVec.extractLsb' 8 1 (~~~(1#64 <<< 5) &&& (~~~(1#64 <<< 1) &&& c.mstatus ||| 1#64 <<< 1) ||| 1#64 <<< 5) = 1#1 := by
-    bv_decide
   unfold execute
   swp_run 300
-  simp only [update_bit0_eq]
+  simp only [update_bit0_eq, sretMs_v2]
   ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Supervisor { c with mstatus := sretMs c.mstatus }
     $$ [Hcur_privilege Hhart_state Hmstatus Hmie Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren
         Hmtimecmp Hstimecmp Hpmpcfg_n Hpmpaddr_n]
   case' _ =>
-    simp only [sretMs]
     iframe
     iexact Hhw
   iapply HΦ $$ HmConf HPC HnextPC [HF Hsepc]

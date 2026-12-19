@@ -8,11 +8,13 @@ import MachCSL.SConfAtDefs
 import MachCSL.WpCycleDefs
 import MachCSL.KCtx
 import MachCSL.Tactics
+import MachCSL.WpTrigger
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -89,6 +91,18 @@ theorem trapCsrsAt_intro (cpu : CPU) (a b c : BitVec 64) :
     Register.sepc ↦ᵣ[cpu] a ∗ Register.scause ↦ᵣ[cpu] b ∗ Register.stval ↦ᵣ[cpu] c ⊢ trapCsrsAt (GF := GF) cpu a b c := by
   unfold trapCsrsAt; iintro H; iexact H
 
+-- Only the (disabled) trigger checks use this Boolean. Preserve both CSRs
+-- and continue with either result of the short-circuit test.
+theorem swp_fetch_reentrance_S (cpu : CPU) (md ms : BitVec 64) (Φ : Bool → IProp GF) :
+    Register.mstatus ↦ᵣ[cpu] ms ∗
+    (∀ b, Register.mstatus ↦ᵣ[cpu] ms -∗ Φ b)
+    ⊢ swp cpu (if (BitVec.extractLsb' 3 1 md == 1#1) = true then do
+        let v ← readReg Register.mstatus
+        pure (_get_Mstatus_SIE v == 0#1)
+      else pure false) Φ := by
+  iintro ⟨Hmstatus, HΦ⟩
+  split <;> swp_run 10 <;> iapply HΦ $$ %_ Hmstatus
+
 set_option hygiene false in
 /-- The retire stage of a supervisor-mode cycle, with the lent `T`. -/
 macro "cycle_retire_t" : tactic =>
@@ -96,21 +110,25 @@ macro "cycle_retire_t" : tactic =>
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 10
                  conf_intro HmConf
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HT HR HQ
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 5
                  conf_intro HmConf
                  iapply swp_tick_clock_cells (hp := hp')
                  iframe
                  inext
                  iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HT HR HQ))
 
@@ -122,21 +140,25 @@ macro "cycle_retire_trap" : tactic =>
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 10
                  conf_intro HmConf
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HK $$ %_ %hsc HmConf Hclock Hpc HT HP Hcsrs Hstv
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 5
                  conf_intro HmConf
                  iapply swp_tick_clock_cells (hp := hp')
                  iframe
                  inext
                  iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HK $$ %_ %hsc HmConf Hclock Hpc HT HP Hcsrs Hstv))
 

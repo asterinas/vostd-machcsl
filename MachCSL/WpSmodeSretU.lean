@@ -31,7 +31,8 @@ import MachCSL.WpSmodeSret
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -54,17 +55,13 @@ theorem execSpecF_sretU (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (G
   conf_cases HmConf
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
-  have hspp' : BitVec.extractLsb' 8 1 (~~~(1#64 <<< 5) &&& (~~~(1#64 <<< 1) &&& c.mstatus |||
-      BitVec.zeroExtend 64 (BitVec.extractLsb' 5 1 c.mstatus) <<< 1) ||| 1#64 <<< 5) = 0#1 := by
-    revert hspp; bv_decide
   unfold execute
   swp_run 300
-  simp only [update_bit0_eq]
+  simp only [update_bit0_eq, sretMs_v2]
   ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.User { c with mstatus := sretMs c.mstatus }
     $$ [Hcur_privilege Hhart_state Hmstatus Hmie Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren
         Hmtimecmp Hstimecmp Hpmpcfg_n Hpmpaddr_n]
   case' _ =>
-    simp only [sretMs]
     iframe
     iexact Hhw
   ihave HF := (gprFile_gprCells cpu R).2 $$ Hgprs

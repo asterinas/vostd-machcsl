@@ -10,7 +10,8 @@ import MachCSL.Tactics
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## Facts -/
@@ -39,6 +40,7 @@ macro "checked_mem_S_au_prefix" pa:ident n:num hram:ident hal:ident : tactic =>
     have halign := is_aligned_paddr_of $pa $n (by decide) $hal
     swp_run 60
     iapply swp_bind
+    iapply swpKeep_swp
     iapply (hpmp cpu dq $pa $n _ _ (by simp [kernelAccess]) (pmpOk_of_inRam $hram))
     iframe
     inext

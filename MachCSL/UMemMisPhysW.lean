@@ -22,7 +22,8 @@ import MachCSL.UMemPhys
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- A state with the register file of `s` (the byte map and reservation bit
@@ -49,9 +50,12 @@ theorem umm_checked_mem_write_plan (D : UFoot) (orc : UOrc) (s : UWSt) (pa : Bit
   sail_norm
   simp only [runRW_bind, hpma, Option.bind_some, write_kind_of_flags]
   sail_norm
-  simp only [runRW_bind, runRW_pure, Option.bind_some, hsp]
+  erw [runRW_pure]
+  simp only [Option.bind_some]
+  try sail_norm
+  erw [hsp]
   sail_norm
-  simp only [Option.bind_assoc]
+  simp only [runRW_bind, Option.bind_assoc]
   refine umm_loop_bind (α := Bool × Nat × Bool) D orc N hN (fun x => x.1) _
     (fun k x st => ummSameRegs s st ∧ ummSameDom s.mm st.mm ∧ (0 < k → st.rv = false) ∧ x.2.2 = true ∧
       (k < N → x.1 = false ∧ x.2.1 = k)) _ s ?h0 ?hf _
@@ -74,10 +78,16 @@ theorem umm_checked_mem_write_plan (D : UFoot) (orc : UOrc) (s : UWSt) (pa : Bit
     have ho : bmOwned st.mm (pa + BitVec.ofNat 64 (i * b)) b = true :=
       bmOwned_of_ummOwned _ _ _ (ummOwned_sameDom hd (ummOwned_sub s.mm pa W (i * b) b hown hw))
     have hv' := fun v => uma_write_ram_plain D orc st (pa + BitVec.ofNat 64 (i * b)) b (by omega) v ho
-    simp only [utr_assert_true, umm_ofInt_mul, ExceptT.run_bind, run_liftM, runRW_bind, hpmp (i * b) b st hb hw hsr,
-      hmmio (i * b) b st hb hw hsr, runRW_pure, Option.bind_some]
+    simp only [utr_assert_true, umm_ofInt_mul]
+    sail_norm
+    simp only [runRW_bind, hpmp (i * b) b st hb hw hsr, Option.bind_some]
+    sail_norm
+    simp only [runRW_pure, Option.bind_some]
+    sail_norm
+    simp only [runRW_bind, hmmio (i * b) b st hb hw hsr, Option.bind_some]
     sail_norm
     simp only [runRW_bind, hv', runRW_pure, Option.bind_some]
+    try sail_norm
     obtain ⟨e1, e2⟩ := umm_idx N i
     refine ⟨_, _, rfl, ⟨hsr, ummSameDom_trans hd (umm_bmWrite_dom _ _ _ _ ho), fun _ => rfl, rfl, ?_⟩, ?_⟩ <;>
     · simp only [e1, e2]
@@ -113,23 +123,25 @@ theorem umm_checked_mem_write (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 6
 0`): the PMA-first check, the plan, a PMP check per chunk; nothing moves. -/
 theorem umm_mem_write_ea (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (W : Nat)
     (pbmt : page_based_mem_type) (info : Phys_Mem_Access_Info) (h0 : 0 < W) (hW : W ≤ 8)
-    (hms : D.Dr .mstatus = true) (hcpD : D.Dr .cur_privilege = true)
-    (hmprv : BitVec.extractLsb' 17 1 (s.file .mstatus) = 0#1) (hcp : s.file .cur_privilege = .User)
+    (hmmio : ∀ j c, 0 < c → j + c ≤ W →
+      runRW D orc s (within_mmio_writable (.Physaddr (pa + BitVec.ofNat 64 j)) c) = some (false, s, orc))
     (hpma : runRW D orc s (check_pma_with_pmp_priority (.Store .Data) pbmt .User (.Physaddr pa) W false) =
       some (.Ok info, s, orc))
     (hpmp : ∀ j c, 0 < c → j + c ≤ W →
       runRW D orc s (pmpCheck (.Physaddr (pa + BitVec.ofNat 64 j)) c (.Store .Data) .User) = some (none, s, orc)) :
-    runRW D orc s (mem_write_ea (.Physaddr pa) W (.Store .Data) pbmt false false false) =
+    runRW D orc s (mem_write_ea (.Physaddr pa) W .User (.Store .Data) pbmt false false false) =
       some (.Ok (), s, orc) := by
   obtain ⟨N, b, hN, hb, hNb, hsp⟩ := umm_split_misaligned_plan pa W info.granule_size_exp info.splittable h0 hW
   unfold mem_write_ea
   sail_norm
-  simp only [runRW_bind, utr_readReg D _ _ _ hms, utr_readReg D _ _ _ hcpD, Option.bind_some, hcp,
-    utr_effPriv _ _ _ hmprv, runRW_pure, hpma]
+  simp only [runRW_bind, hpma, Option.bind_some, write_kind_of_flags]
   sail_norm
-  simp only [runRW_bind, runRW_pure, Option.bind_some, hsp, write_kind_of_flags]
+  erw [runRW_pure]
+  simp only [Option.bind_some]
+  try sail_norm
+  erw [hsp]
   sail_norm
-  simp only [Option.bind_assoc]
+  simp only [runRW_bind, Option.bind_assoc]
   refine umm_loop_bind (α := Bool × Nat) D orc N hN (fun x => x.1) _
     (fun k x st => st = s ∧ (k < N → x.1 = false ∧ x.2 = k)) _ s ?h0 ?hf _
     (fun o => o = some (Result.Ok (), s, orc)) ?hG
@@ -146,8 +158,11 @@ theorem umm_mem_write_ea (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (W
     have hk' : i < N := hk
     clear hk
     have hw := umm_chunk_le N b i W hNb hk'
-    simp only [utr_assert_true, umm_ofInt_mul, ExceptT.run_bind, run_liftM, runRW_bind, hpmp (i * b) b hb hw,
-      runRW_pure, Option.bind_some]
+    simp only [utr_assert_true, umm_ofInt_mul]
+    sail_norm
+    simp only [runRW_bind, hpmp (i * b) b hb hw, Option.bind_some]
+    sail_norm
+    simp only [runRW_bind, hmmio (i * b) b hb hw, Option.bind_some]
     sail_norm
     obtain ⟨e1, e2⟩ := umm_idx N i
     refine ⟨_, _, rfl, ⟨rfl, ?_⟩, ?_⟩ <;>

@@ -48,7 +48,8 @@ import MachCSL.DecodeBridge
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -59,23 +60,23 @@ open LeanRV64D LeanRV64D.Functions
 def runReadP {X : Type} (dref : (r : Register) → Option (RegisterType r)) (P : X → Bool) :
     SailM X → Bool
   | .pure x => P x
-  | .impure (.error _) _ => false
-  | .impure (.ok o) k =>
+  | .impure (.inr _) _ | .impure (.inl (.error _)) _ => false
+  | .impure (.inl (.ok o)) k =>
     match o, k with
-    | .regRead r, k =>
+    | .regRead r none, k =>
       match dref r with
       | some v => runReadP dref P (k v)
       | none => false
     | .barrier _, k => runReadP dref P (k ())
     | .cacheOp _, k => runReadP dref P (k ())
-    | .tlbi _, k => runReadP dref P (k ())
+    | .tlbOp _, k => runReadP dref P (k ())
     | .translationStart _, k => runReadP dref P (k ())
     | .translationEnd _, k => runReadP dref P (k ())
-    | .takeException _, k => runReadP dref P (k ())
-    | .returnException _, k => runReadP dref P (k ())
-    | .cycleCount, k => runReadP dref P (k ())
+    | .archException _, k => runReadP dref P (k ())
+    | .returnException, k => runReadP dref P (k ())
+    | .clockCycle, k => runReadP dref P (k ())
     | .getCycleCount, k => runReadP dref P (k (0 : Nat))
-    | .message _, k => runReadP dref P (k ())
+    | .printMessage _, k => runReadP dref P (k ())
     | _, _ => false
 
 section
@@ -86,17 +87,22 @@ theorem runReadP_sound (P : X → Bool) (m : SailM X) (h : runReadP d P m = true
   induction m with
   | pure y => exact ⟨y, false, rfl, h⟩
   | impure call k ih =>
-    cases call with
-    | error e => simp [runReadP] at h
-    | ok o =>
-      cases o <;> simp only [runReadP, Bool.false_eq_true] at h
-      case regRead r =>
-        cases hd : d r with
-        | none => rw [hd] at h; simp at h
-        | some v =>
-          rw [hd] at h
-          obtain ⟨x, b, hx, hp⟩ := ih v h
-          exact ⟨x, true, by simp [runRead, hd, hx], hp⟩
+    rcases call with (e | o) | n
+    · simp [runReadP] at h
+    case inr => simp [runReadP] at h
+    case inl.ok =>
+      cases o <;> try simp only [runReadP, Bool.false_eq_true] at h
+      case regRead r flag =>
+        cases flag with
+        | some => simp [runReadP] at h
+        | none =>
+          simp only [runReadP] at h
+          cases hd : d r with
+          | none => rw [hd] at h; simp at h
+          | some v =>
+            rw [hd] at h
+            obtain ⟨x, b, hx, hp⟩ := ih v h
+            exact ⟨x, true, by simp [runRead, hd, hx], hp⟩
       all_goals
         obtain ⟨x, b, hx, hp⟩ := ih _ h
         exact ⟨x, true, by simp [runRead, hx], hp⟩
@@ -106,15 +112,19 @@ theorem runReadP_bind (P : Y → Bool) (m : SailM X) (f : X → SailM Y) :
   induction m with
   | pure y => rfl
   | impure call k ih =>
-    cases call with
-    | error e => rfl
-    | ok o =>
+    rcases call with (e | o) | n
+    · rfl
+    case inr => rfl
+    case inl.ok =>
       cases o
-      case regRead r =>
-        simp only [FreeM.bind, runReadP]
-        cases d r with
-        | none => rfl
-        | some v => exact ih v
+      case regRead r flag =>
+        cases flag with
+        | some => rfl
+        | none =>
+          simp only [FreeM.bind, runReadP]
+          cases d r with
+          | none => rfl
+          | some v => exact ih v
       all_goals first | rfl | exact ih _
 
 theorem runReadP_of_runRead (Q : X → Bool) (m : SailM X) (v : X) (b : Bool)
@@ -122,20 +132,25 @@ theorem runReadP_of_runRead (Q : X → Bool) (m : SailM X) (v : X) (b : Bool)
   induction m generalizing b with
   | pure y => simp only [runRead, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
   | impure call k ih =>
-    cases call with
-    | error e => simp [runRead] at h
-    | ok o =>
-      cases o <;> simp only [runRead, reduceCtorEq] at h
-      case regRead r =>
-        simp only [runReadP]
-        cases hd : d r with
-        | none => rw [hd] at h; simp at h
-        | some v' =>
-          rw [hd] at h
-          simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
-          obtain ⟨⟨x', b'⟩, h', hx, -⟩ := h
-          simp only at hx; subst hx
-          exact ih v' b' h'
+    rcases call with (e | o) | n
+    · simp [runRead] at h
+    case inr => simp [runRead] at h
+    case inl.ok =>
+      cases o <;> try simp only [runRead, reduceCtorEq] at h
+      case regRead r flag =>
+        cases flag with
+        | some => simp [runRead] at h
+        | none =>
+          simp only [runReadP]
+          simp only [runRead] at h
+          cases hd : d r with
+          | none => rw [hd] at h; simp at h
+          | some v' =>
+            rw [hd] at h
+            simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+            obtain ⟨⟨x', b'⟩, h', hx, -⟩ := h
+            simp only at hx; subst hx
+            exact ih v' b' h'
       all_goals
         simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨⟨x', b'⟩, h', hx, -⟩ := h
@@ -159,14 +174,19 @@ theorem runReadP_bind_Q (Q : X → Bool) (P : Y → Bool) (m : SailM X) (f : X �
   induction m with
   | pure y => exact hk y hm
   | impure call k ih =>
-    cases call with
-    | error e => simp [runReadP] at hm
-    | ok o =>
-      cases o <;> simp only [runReadP, Bool.false_eq_true] at hm ⊢
-      case regRead r =>
-        cases hd : d r with
-        | none => simp only [hd] at hm; simp at hm
-        | some v => simp only [hd] at hm ⊢; exact ih v hm
+    rcases call with (e | o) | n
+    · simp [runReadP] at hm
+    case inr => simp [runReadP] at hm
+    case inl.ok =>
+      cases o <;> try simp only [runReadP, Bool.false_eq_true] at hm ⊢
+      case regRead r flag =>
+        cases flag with
+        | some => simp [runReadP] at hm
+        | none =>
+          simp only [runReadP] at hm ⊢
+          cases hd : d r with
+          | none => simp only [hd] at hm; simp at hm
+          | some v => simp only [hd] at hm ⊢; exact ih v hm
       all_goals exact ih _ hm
 
 /-- The clause-spine leaf predicate. -/
@@ -194,6 +214,32 @@ theorem runReadP_jp (P : X → Bool) (v : Option X → SailM X) (body : (Option 
   cases o with
   | none => exact hn
   | some r => rw [hf]; exact ho
+
+theorem runReadP_andM (P : Bool → Bool) (x y : SailM Bool)
+    (h : runReadP d P (do if ← x then y else pure false) = true) :
+    runReadP d P (x <&&> y) = true := by
+  have he : (x <&&> y) = (do if ← x then y else pure false) := by
+    unfold andM
+    congr 1
+    funext b
+    cases b <;> rfl
+  rwa [he]
+
+theorem runReadP_orM (P : Bool → Bool) (x y : SailM Bool)
+    (h : runReadP d P (do if ← x then pure true else y) = true) :
+    runReadP d P (x <||> y) = true := by
+  have he : (x <||> y) = (do if ← x then pure true else y) := by
+    unfold orM
+    congr 1
+    funext b
+    cases b <;> rfl
+  rwa [he]
+
+theorem runReadP_eq_rec {A : Type} {a b : A} (P : X → Bool) (m : SailM X) (e : a = b)
+    (h : runReadP d P m = true) :
+    runReadP d P (Eq.rec (motive := fun _ _ => SailM X) m e) = true := by
+  cases e
+  exact h
 
 theorem runReadP_ite (P : X → Bool) (c : Prop) [Decidable c] (a b : SailM X)
     (ha : c → runReadP d P a = true) (hb : ¬ c → runReadP d P b = true) :
@@ -347,7 +393,7 @@ def step (cx : Ctx) (g : MVarId) : MetaM (List MVarId) := g.withContext do
     if v.isConstOf ``Bool.true then
       g.assign (← mkExpectedTypeHint (mkApp2 (mkConst ``Eq.refl [Level.one]) boolTy trueE) tgt)
       return []
-    throwError "udecode: leaf not closed{indentExpr v}"
+    throwError "udecode: leaf not closed{indentExpr v}{indentExpr lhs}"
   let args := lhs.getAppArgs
   let X := args[0]!; let d := args[1]!; let P := args[2]!
   let replaceM (m' : Lean.Expr) : MetaM (List MVarId) := do
@@ -399,6 +445,21 @@ def step (cx : Ctx) (g : MVarId) : MetaM (List MVarId) := g.withContext do
       g.assign (mkApp2 (mkFVar hj) o g')
       return [g'.mvarId!]
   let fn := m.getAppFn
+  if fn.isConstOf ``Eq.rec then
+    let a := m.getAppArgs
+    let sub ← mkFreshExprSyntheticOpaqueMVar (goalTy (mkApp4 (mkConst ``runReadP) X d P a[3]!))
+    let pf ← mkAppM ``runReadP_eq_rec #[d, P, a[3]!, a[5]!, sub]
+    unless ← isDefEq (← inferType pf) tgt do throwError "udecode: dependent cast{indentExpr m}"
+    g.assign pf
+    return [sub.mvarId!]
+  if fn.isConstOf ``andM || fn.isConstOf ``orM then
+    let lem := if fn.isConstOf ``andM then ``runReadP_andM else ``runReadP_orM
+    let a := m.getAppArgs
+    let pf := mkApp4 (mkConst lem) d P a[a.size-2]! a.back!
+    let ty ← inferType pf
+    let sub ← mkFreshExprSyntheticOpaqueMVar ty.bindingDomain!
+    g.assign (mkApp pf sub)
+    return [sub.mvarId!]
   if fn.isConstOf ``FreeM.pure then
     let g' ← g.replaceTargetDefEq (goalTy (P.beta #[m.appArg!]))
     return [g']
@@ -490,21 +551,24 @@ def step (cx : Ctx) (g : MVarId) : MetaM (List MVarId) := g.withContext do
     let margs := m.getAppArgs
     let e ← whnf margs[margs.size - 2]!
     let k := margs[margs.size - 1]!
+    unless e.isAppOfArity ``Sum.inl 3 do
+      throwError "udecode: unexpected finite choice{indentExpr m}"
+    let e ← whnf e.appArg!
     unless e.isAppOfArity ``Except.ok 3 do
       if ← closeByFalseHyp g then return []
-      throwError "udecode: error branch reached{indentExpr m}"
+      throwError "udecode: error branch reached{indentExpr m}\n{MessageData.ofGoal g}"
     let o ← whnf e.appArg!
     let ofn := o.getAppFn
-    if ofn.isConstOf ``Outcome.regRead then
-      let r := o.appArg!
+    if ofn.isConstOf ``InstructionEffect.regRead then
+      let r := o.getAppArgs[o.getAppNumArgs - 2]!
       let dv ← whnf (mkApp d r)
       unless dv.isAppOfArity ``Option.some 2 do throwError "udecode: register {r} outside the reference map"
       return ← replaceM (k.beta #[dv.appArg!])
-    if ofn.isConstOf ``Outcome.getCycleCount then
+    if ofn.isConstOf ``InstructionEffect.getCycleCount then
       return ← replaceM (k.beta #[mkNatLit 0])
-    for n in [``Outcome.barrier, ``Outcome.cacheOp, ``Outcome.tlbi, ``Outcome.translationStart,
-        ``Outcome.translationEnd, ``Outcome.takeException, ``Outcome.returnException,
-        ``Outcome.cycleCount, ``Outcome.message] do
+    for n in [``InstructionEffect.barrier, ``InstructionEffect.cacheOp, ``InstructionEffect.tlbOp, ``InstructionEffect.translationStart,
+        ``InstructionEffect.translationEnd, ``InstructionEffect.archException, ``InstructionEffect.returnException,
+        ``InstructionEffect.clockCycle, ``InstructionEffect.printMessage] do
       if ofn.isConstOf n then return ← replaceM (k.beta #[mkConst ``Unit.unit])
     throwError "udecode: unsupported event{indentExpr o}"
   if fn.isConstOf ``ite then
@@ -605,6 +669,24 @@ variable (d : (r : Register) → Option (RegisterType r))
 theorem udecode_cbop_zicbop_ok (x : BitVec 5) (h : encdec_cbop_zicbop_backwards_matches x = true) :
     runReadP d (fun _ => true) (encdec_cbop_zicbop_backwards x) = true := by
   unfold encdec_cbop_zicbop_backwards_matches at h; unfold encdec_cbop_zicbop_backwards; udecode_mapper_ok h
+theorem udecode_zilx_mode_ok (x : BitVec 5) (h : encdec_zilx_mode_backwards_matches x = true) :
+    runReadP d (fun _ => true) (encdec_zilx_mode_backwards x) = true := by
+  unfold encdec_zilx_mode_backwards_matches at h
+  unfold encdec_zilx_mode_backwards
+  udecode_mapper_ok h
+
+theorem udecode_biop_ok (x : BitVec 3) (h : encdec_biop_backwards_matches x = true) :
+    runReadP d (fun _ => true) (encdec_biop_backwards x) = true := by
+  unfold encdec_biop_backwards_matches at h
+  unfold encdec_biop_backwards
+  udecode_mapper_ok h
+
+theorem udecode_rounding_mode_ok (x : BitVec 3) (h : encdec_rounding_mode_backwards_matches x = true) :
+    runReadP d (fun _ => true) (encdec_rounding_mode_backwards x) = true := by
+  unfold encdec_rounding_mode_backwards_matches at h
+  unfold encdec_rounding_mode_backwards
+  udecode_mapper_ok h
+
 theorem udecode_ntl_ok (x : BitVec 5) (h : encdec_ntl_backwards_matches x = true) :
     runReadP d (fun _ => true) (encdec_ntl_backwards x) = true := by
   unfold encdec_ntl_backwards_matches at h; unfold encdec_ntl_backwards; udecode_mapper_ok h

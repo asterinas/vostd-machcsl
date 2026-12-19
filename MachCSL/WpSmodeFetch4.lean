@@ -11,7 +11,8 @@ import MachCSL.Instr
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -57,9 +58,9 @@ theorem swp_fetch_s4_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : B
   iframe
   inext
   iintro HmConf Hbytes
-  -- the fetched bits' `isRVC` matters only from here: split after the shared
+  -- the fetched bits' `rvcEncoding` matters only from here: split after the shared
   -- walk (splitting first walked the translation and the read twice)
-  rcases Bool.eq_false_or_eq_true (isRVC (BitVec.extractLsb' 0 16 w)) with hc | hc
+  rcases Bool.eq_false_or_eq_true (rvcEncoding (BitVec.extractLsb' 0 16 w)) with hc | hc
   all_goals
     simp only [fetched4, hc, Bool.false_eq_true, ite_false, ite_true]
     swp_run 40

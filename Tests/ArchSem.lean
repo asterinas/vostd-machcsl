@@ -1,0 +1,358 @@
+import MachCSL.ArchSem
+import MachCSL.DecodeBridge
+import MachCSL.PmpTorDefs
+import MachCSL.Pte
+import MachCSL.PteAtomic
+import MachCSL.PteClass
+import MachCSL.UTrigger
+
+namespace Tests.ArchSem
+open MachCSL MachCSL.ArchSem LeanRV64D.Functions
+open Iris Iris.BI Iris.ProofMode
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 8000000
+
+/- Check the native hart relation separately from the single-hart driver. -/
+example (cpu : CPU) (σ : MState) :
+    hartStep cpu (do LeanRV64D.writeReg .x10 1#64; pure ()) σ (pure ()) (σ.setReg cpu .x10 1#64) :=
+  Or.inl ⟨(), _, rfl, rfl, rfl⟩
+
+example (cpu : CPU) (σ σ' : MState) (m : LeanRV64D.SailM Unit) :
+    ¬ hartStep cpu (throw .Unreachable) σ m σ' := by
+  exact id
+
+example (cpu : CPU) (f : RegFile) (h : f .cur_privilege = .VirtualUser) :
+    hartObsPriv cpu f .VirtualSupervisor =
+      [.uExit cpu (f .vsatp) (f .vscause) (f .vsepc) (hartGprs f)] := by
+  unfold hartObsPriv
+  rw [h]
+  rfl
+
+/-- The test driver answers local register events and address announcements.
+All other effects remain in the V2 tree for the assertions below. -/
+private def localEvent : (e : Event) → StateT RegFile LeanRV64D.SailM (Sail.ArchSem.Effect.ret e)
+  | .inl (.ok (.regRead r _)) => fun f => pure (f r, f)
+  | .inl (.ok (.regWrite r _ v)) => fun f => pure ((), f.set r v)
+  | .inl (.ok (.memWriteAnnounce q)) => fun f =>
+    if q.numTag == 0 then pure ((), f) else throw .Unreachable
+  | e => fun f => .impure e (fun v => pure (v, f))
+
+private abbrev Trace := LeanRV64D.SailM (Unit × RegFile)
+
+private def run (m : LeanRV64D.SailM Unit) : Trace :=
+  Sail.ArchSem.FreeM.liftM localEvent m bootSeed
+
+/-- Check the concrete boot witness on every hart. The power-on relation
+also permits other initial files, so this check does not constrain them. -/
+theorem reset_all :
+    ∀ cpu : CPU, let f := bootLand cpu
+      (f .PC == resetVector && f .nextPC == resetVector &&
+       f .cur_privilege == LeanRV64D.Privilege.Machine && f .mhartid == bootHid cpu &&
+       f .x10 == bootHid cpu && f .x11 == 0x1000#64 &&
+       f .misa == resetMisa && f .mseccfg == 0#64 &&
+       f .mie == 0#64 && f .mideleg == 0x1444#64 &&
+       f .hstatus == 0x200000000#64 && f .htval == 0#64 && f .htinst == 0#64 &&
+       (f .written_trigger_index).isNone &&
+       !(bootPMA.isEmpty) && f .pma_regions == bootPMA && f .htif_tohost_base == none &&
+       f .elp == 0#1 && f .senvcfg == 0#64 && f .mstateen0 == 0#64 && f .sstateen0 == 0#32) = true := by
+  unfold CPU NCPU
+  decide +kernel
+
+example (cpu : CPU) : bootLand cpu .triggers = disabledTriggers := bootLand_triggers cpu
+
+/-- Unlike the zero seed, a file with the machine software interrupt enabled
+and supervisor interrupts delegated retains those bits through V2 reset. -/
+theorem reset_nonzero_interrupts :
+    let initial := (bootSeed.set .mie 0x8#64).set .mideleg 0x222#64
+    (bootRun (bootProg 0#64) initial).map (fun (_, f) => (f .mie, f .mideleg)) =
+      some (0x8#64, 0x1666#64) := by
+  decide +kernel
+
+private def supply (pc : BitVec 64) (insn : BitVec 32) (m : Trace) (next : Trace → Bool) : Bool :=
+  match m with
+  | .impure (.inl (.ok (.memRead q))) k =>
+      q.size == 4 && q.numTag == 0 && q.address == pc && akIfetch q.accessKind &&
+      next (k (.ok (BitVec.ofNat (8 * q.size) insn.toNat, 0)))
+  | _ => false
+
+noncomputable def cycleOK : Bool :=
+  supply resetVector 0x00100513#32 (run (do initHart ⟨0, by decide⟩; cycle false)) fun
+    | .pure (_, f) => f .x10 == 1#64 && f .PC == 0x80000004#64
+    | .impure _ _ => false
+
+theorem first_step : cycleOK = true := by decide +kernel
+
+/-- Check the two instruction fetches, store and load in order.
+The response to LD comes from the value sent by SD. -/
+noncomputable def storeLoadOK : Bool :=
+  let m := run (do
+    initHart ⟨0, by decide⟩
+    LeanRV64D.writeReg .x5 resetVector
+    LeanRV64D.writeReg .x6 0x0123456789abcdef#64
+    cycle false
+    cycle false)
+  -- sd x6, 8(x5)
+  supply resetVector 0x0062b423#32 m fun
+    | .impure (.inl (.ok (.memWrite q w _))) k =>
+      q.size == 8 && q.numTag == 0 && q.address == 0x80000008#64 &&
+      akPlain q.accessKind && w.toNat == 0x0123456789abcdef &&
+      -- ld a0, 8(x5)
+      supply 0x80000004#64 0x0082b503#32 (k (.ok ())) fun
+        | .impure (.inl (.ok (.memRead q'))) k' =>
+          q'.size == 8 && q'.numTag == 0 && q'.address == 0x80000008#64 &&
+          akPlain q'.accessKind &&
+          match k' (.ok (BitVec.ofNat (8 * q'.size) w.toNat, 0)) with
+          | .pure (_, f) => f .x10 == 0x0123456789abcdef#64 && f .PC == 0x80000008#64
+          | _ => false
+        | _ => false
+    | _ => false
+
+theorem store_load : storeLoadOK = true := by decide +kernel
+
+/-- Answer one untagged S-stage page-table read. -/
+private def pteAt (pa word : BitVec 64) (m : Trace) (next : Trace → Bool) : Bool :=
+  match m with
+  | .impure (.inl (.ok (.memRead q))) k =>
+    q.size == 8 && q.numTag == 0 && q.address == pa && LeanRV64D.ak_is_ttw q.accessKind &&
+    next (k (.ok (BitVec.ofNat (8 * q.size) word.toNat, 0)))
+  | _ => false
+
+private noncomputable def supervisorCycle : Trace :=
+  run (do
+    initHart ⟨0, by decide⟩
+    LeanRV64D.writeReg .pmpcfg_n (pmpcfgStart bootPmpcfg)
+    LeanRV64D.writeReg .pmpaddr_n (pmpaddrStart bootPmpaddr)
+    LeanRV64D.writeReg .menvcfg menvcfgS
+    LeanRV64D.writeReg .satp 0x8000000000080001#64
+    LeanRV64D.writeReg .cur_privilege .Supervisor
+    LeanRV64D.writeReg .PC 0x40001000#64
+    LeanRV64D.writeReg .nextPC 0x40001000#64
+    LeanRV64D.writeReg .x5 0x40002000#64
+    LeanRV64D.writeReg .x6 0x0123456789abcdef#64
+    cycle false)
+
+private def twoLevels (m : Trace) (next : Trace → Bool) : Bool :=
+  pteAt 0x80001008#64 (kPtr 0x80002#44) m fun m =>
+  pteAt 0x80002000#64 (kPtr 0x80003#44) m next
+
+private def pteUpdate (pa expected word : BitVec 64) (m : Trace) (next : Trace → Bool) : Bool :=
+  match m with
+  | .impure (.inl (.ok (.memWrite q w _))) k =>
+    q.size == 8 && q.numTag == 0 && q.address == pa &&
+    LeanRV64D.ak_is_ttw q.accessKind && pteExpected q.accessKind == some expected &&
+    w.toNat == word.toNat && next (k (.ok ()))
+  | _ => false
+
+/-- Map virtual 0x40001000 to physical 0x80000000. The leaf starts
+with A clear. The walker must set A before fetching ADDI. -/
+noncomputable def sv39OK : Bool :=
+  twoLevels supervisorCycle fun m =>
+  pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 0#1 0#1) m fun m =>
+  pteUpdate 0x80003008#64 0x2000000b#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
+  supply resetVector 0x00100513#32 m fun
+    | .pure (_, f) => f .x10 == 1#64 && f .PC == 0x40001004#64
+    | _ => false
+
+theorem sv39_walk : sv39OK = true := by decide +kernel
+
+/-- SD to a second page must set A and D before the data write. -/
+noncomputable def sv39StoreOK : Bool :=
+  twoLevels supervisorCycle fun m =>
+  pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
+  supply resetVector 0x0062b423#32 m fun m =>
+  twoLevels m fun m =>
+  pteAt 0x80003010#64 (kLeaf 0x80004#44 .rw 0#1 0#1) m fun m =>
+  pteUpdate 0x80003010#64 0x20001007#64 (kLeaf 0x80004#44 .rw 1#1 1#1) m fun
+    | .impure (.inl (.ok (.memWrite q w _))) k =>
+      q.size == 8 && q.numTag == 0 && q.address == 0x80004008#64 &&
+      akPlain q.accessKind && w.toNat == 0x0123456789abcdef &&
+      match k (.ok ()) with
+      | .pure (_, f) => f .PC == 0x40001004#64
+      | _ => false
+    | _ => false
+
+theorem sv39_store : sv39StoreOK = true := by decide +kernel
+
+/-- LD fills the data TLB with A set and D clear. The following SD must
+re-read the mapping before setting D. Removing the mapping must fault and
+must never cause the cached entry to be written back. -/
+noncomputable def cachedStore (unmapped : Bool) : Bool :=
+  twoLevels supervisorCycle fun m =>
+  pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
+  supply resetVector 0x0082b503#32 m fun m =>
+  twoLevels m fun m =>
+  pteAt 0x80003010#64 0x20001007#64 m fun m =>
+  pteUpdate 0x80003010#64 0x20001007#64 0x20001047#64 m fun
+    | .impure (.inl (.ok (.memRead q))) k =>
+      q.address == 0x80004008#64 && q.size == 8 &&
+      match k (.ok (0, 0)) with
+      | .pure (_, f) =>
+        let next : Trace := Sail.ArchSem.FreeM.liftM localEvent (cycle false) f
+        supply 0x80000004#64 0x0062b423#32 next fun m =>
+        twoLevels m fun m =>
+        if unmapped then
+          pteAt 0x80003010#64 0#64 m fun
+            | .pure (_, g) => g .mcause == 15#64 && g .mepc == 0x40001004#64
+            | _ => false
+        else
+          pteAt 0x80003010#64 0x20001047#64 m fun m =>
+          pteUpdate 0x80003010#64 0x20001047#64 0x200010c7#64 m fun
+            | .impure (.inl (.ok (.memWrite r w _))) _ =>
+              r.address == 0x80004008#64 && r.size == 8 &&
+              akPlain r.accessKind && w.toNat == 0x0123456789abcdef
+            | _ => false
+      | _ => false
+    | _ => false
+
+theorem cached_store_rewalk : cachedStore false = true := by decide +kernel
+theorem cached_store_unmapped : cachedStore true = true := by decide +kernel
+
+/-- A non-executable leaf must raise an instruction page fault before fetch. -/
+noncomputable def sv39FaultOK : Bool :=
+  twoLevels supervisorCycle fun m =>
+  pteAt 0x80003008#64 (kLeaf 0x80000#44 .rw 1#1 0#1) m fun
+    | .pure (_, f) => f .mcause == 12#64 && f .mepc == 0x40001000#64
+    | _ => false
+
+theorem sv39_fault : sv39FaultOK = true := by decide +kernel
+
+example : LeanRV64D.ak_is_ttw (.AK_Read (.Read_plain, .Load .PageTableEntry)) = true := rfl
+example : akIfetch (.AK_Read (.Read_ifetch, .InstructionFetch ())) = true := rfl
+example : let k := LeanRV64D.access_kind.AK_Read (.Read_RISCV_reserved_acquire,
+    .LoadReserved (true, false, .Data))
+  akExcl k = true ∧ akAcq k = true := ⟨rfl, rfl⟩
+
+def addi : LeanRV64D.instruction := .ITYPE (1#12, .Regidx 0#5, .Regidx 10#5, .ADDI)
+
+theorem decode_addi : runRead drefM (ext_decode 0x00100513#32) = some (addi, true) := by
+  with_unfolding_all rfl
+
+theorem execute_addi : execute addi =
+    (LeanRV64D.writeReg .x10 1#64 >>= fun _ => pure (.Retire_Success ())) := by rfl
+
+theorem fetch_word :
+    from_bytes_le (Sail.bitvec_to_vecbytes (n := 4) 0x00100513#32) = 0x00100513#32 := by
+  decide +kernel
+
+example : Sail.vecbytes_to_bitvec (to_bytes_le (n := 8) 0x0123456789abcdef#64) =
+    0x0123456789abcdef#64 := by decide +kernel
+
+/-- Native Iris proof of physical fetch, decode and execution, returning
+ownership of the updated destination register and the configuration. -/
+theorem wp_addi {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+    (cpu : CPU) (pa : PAddr) (c : MConf) (dq : DFrac) (old : BitVec 64)
+    (Φ : LeanRV64D.ExecutionResult → IProp GF) :
+    imgBytes pa 4 0x00100513#32 ∗ mConf cpu dq c ∗ LeanRV64D.Register.x10 ↦ᵣ[cpu] old ∗
+    ▷ ▷ ▷ (imgBytes pa 4 0x00100513#32 -∗ mConf cpu dq c -∗
+      LeanRV64D.Register.x10 ↦ᵣ[cpu] 1#64 -∗ Φ (.Retire_Success ()))
+    ⊢ swp cpu (do
+      let (w, _) ← read_ram .Read_ifetch (.InstructionFetch ()) (.Physaddr pa) 4 false
+      execute (← ext_decode w)) Φ := by
+  iintro ⟨Hb, Hc, Hr, HΦ⟩
+  iapply swp_bind
+  iapply wp_fetch_ram cpu pa 4 0x00100513#32
+  iframe Hb
+  inext
+  iintro H
+  isimp only [fetch_word]
+  iapply swp_bind
+  iapply decodes32_bridge cpu dq c _ addi decode_addi (fun i => swp cpu (execute i) Φ)
+  iframe Hc
+  inext
+  iintro Hc
+  isimp only [execute_addi]
+  iapply swp_writeReg_bind cpu .x10 old 1#64 (Or.inl (by decide))
+  iframe Hr
+  inext
+  iintro Hr
+  iapply swp_ret
+  iapply HΦ $$ H Hc Hr
+
+#print axioms reset_all
+#print axioms decode_addi
+#print axioms MachCSL.ArchSem.wp_read_ram
+
+/- With Svrsw60t59b enabled, a valid pointer can carry both software
+bits. Setting a reserved bit or the N bit still invalidates the pointer. -/
+example : uwkInv 0x1800000020000001#64 = false ∧
+    uwkInv 0x1c00000020000001#64 = true ∧
+    uwkInv 0x9800000020000001#64 = true := by decide +kernel
+
+/- A store and a load have both read the same writable PTE. The store
+wins. The only possible next step for the stale load is its saved read. -/
+private abbrev slot : PAddr := 0x80003010#64
+private abbrev reader : CPU := ⟨0, by decide⟩
+private abbrev writer : CPU := ⟨1, by decide⟩
+
+theorem stale_load_after_store (s : MState) (free : ∀ c, s.resv c = none)
+    (prior : s.mem.topBytes slot 8 0x20001007#64)
+    (p : WalkRead) (point : s.walk reader = some p) (addr : p.addr = slot) (size : p.size = 8)
+    (ks kl : Except Unit Unit → LeanRV64D.SailM Unit) :
+    let s₁ := s.publishPte writer slot 8 0x200010c7#64
+    hartStep writer (write (.AK_PTE_CAS 0x20001007#64) slot 8 0x200010c7#64 >>= ks)
+      s (ks (.ok ())) s₁ ∧
+    (s₁.mem[slot]?).bind Hist.top = some 0xc7#8 ∧
+    ∀ m s₂, hartStep reader (write (.AK_PTE_CAS 0x20001007#64) slot 8 0x20001047#64 >>= kl)
+      s₁ m s₂ ↔ m = p.resume ∧ s₂ = s₁ := by
+  intro s₁
+  have ram : ramBytes slot 8 := by
+    have h : ∀ j : Fin 8, inRam (slot + BitVec.ofNat 64 j.val) 1 := by decide +kernel
+    exact fun j hj => h ⟨j,hj⟩
+  have noResv (c : CPU) : ¬ othersReserve s.resv c slot 8 := by
+    rintro ⟨j, _, r, e, _⟩
+    rw [free] at e
+    cases e
+  have keep : s₁.resv = s.resv :=
+    publishPte_preserves_reservation _ _ _ _ _ (by simp [free])
+  have checkpoint : s₁.walk reader = some p := by
+    change updCpu s.walk writer none reader = some p
+    simpa only [updCpu, ite_eq_right (show reader ≠ writer by decide)] using point
+  have dirty : (s₁.mem[slot]?).bind Hist.top = some 0xc7#8 := by
+    change ((s.mem.writeBytes slot 8 0x200010c7#64 (s.top + 1) (hartAgent writer))[slot]?).bind Hist.top = _
+    simp only [FlatMem.writeBytes, show List.range 8 = [0,1,2,3,4,5,6,7] from rfl,
+      List.foldl_cons, List.foldl_nil]
+    repeat rw [FlatMem.push_get?_ne _ _ _ _ (by decide)]
+    rw [show slot + BitVec.ofNat 64 0 = slot from rfl, FlatMem.push_get?_eq]
+    rfl
+  have stale : ¬ s₁.mem.topBytes slot 8 0x20001007#64 := by
+    intro h
+    have old : (s₁.mem[slot]?).bind Hist.top = some 0x07#8 := h 0 (by decide)
+    rw [dirty] at old
+    contradiction
+  refine ⟨?_, dirty, ?_⟩
+  · rw [hartStep_pte _ _ _ _ _ _ _ _ _ (Or.inr rfl) (by decide) ram (noResv writer)]
+    exact Or.inl ⟨prior, rfl, rfl⟩
+  · intro m s₂
+    have hfree : ¬ othersReserve s₁.resv reader slot 8 := keep.symm ▸ noResv reader
+    rw [hartStep_pte _ _ _ _ _ _ _ _ _ (Or.inr rfl) (by decide) ram hfree]
+    constructor
+    · rintro (⟨eq, _⟩ | ⟨_, hs, q, hq, _, _, hm⟩)
+      · exact (stale eq).elim
+      · rw [checkpoint] at hq
+        cases hq
+        exact ⟨hm, hs⟩
+    · rintro ⟨rfl, rfl⟩
+      exact Or.inr ⟨stale, rfl, p, checkpoint, addr, size, rfl⟩
+
+/-- The live thread carries the restart point. Even if the shared state
+contains an unrelated record, retry resumes this thread's own read. -/
+theorem stale_update_resumes_own_read (g g' : GState) (gen : Nat) (cpu : CPU)
+    (p : WalkRead) (old new : BitVec 64) (k : Except Unit Unit → LeanRV64D.SailM Unit)
+    (obs : List Obs) (e : Expr) (forks : List Expr)
+    (live : threadLive g gen) (aligned : p.addr.toNat % 8 = 0) (ram : ramBytes p.addr 8)
+    (free : ¬ othersReserve g.m.resv cpu p.addr 8) (stale : ¬ g.m.mem.topBytes p.addr 8 old)
+    (step : primStep (.hart gen cpu (write (.AK_PTE_CAS old) p.addr 8 new >>= k) (some p), g)
+      obs (e, g', forks)) :
+    forks = [] ∧ e = .hart gen cpu p.resume (some p) ∧ g' = g.withPoint cpu (some p) := by
+  rcases step with ⟨rfl, ⟨_, _, m', σ', rfl, hs, rfl⟩ | ⟨dead, _⟩⟩
+  · obtain ⟨rfl, q, hq, _, _, rfl⟩ := stale_pte_restarts cpu (g.withPoint cpu (some p)).m
+      σ' p.addr old new k m' aligned ram free stale hs
+    have here : (g.withPoint cpu (some p)).m.walk cpu = some p := by
+      simp [updCpu]
+    rw [here] at hq
+    cases hq
+    exact ⟨rfl, by rw [here], rfl⟩
+  · exact (dead live).elim
+
+end Tests.ArchSem

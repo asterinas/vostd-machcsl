@@ -67,11 +67,11 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
     (∀ n : Nat, ⌜n = genId (hlc := hlc) (GF := GF) + 1⌝ -∗ startAuth n ={⊤}=∗
         startAuth n ∗ P) ⊢@{IProp GF}
       (P -∗ wpHart cpu m) -∗ wpHart cpu m := by
-  unfold wpHart hartWP
-  iintro Hhook Hk #Hcert
+  unfold wpHart wpHartAt hartWP
+  iintro Hhook Hk %point #Hcert
   ihave #Hparts := genCert_parts $$ Hcert
   icases Hparts with ⟨Hborn, Hstarted, -⟩
-  iapply wp_stateInterp_fupd (Expr.hart (genId (hlc := hlc) (GF := GF)) cpu m)
+  iapply wp_stateInterp_fupd (Expr.hart (genId (hlc := hlc) (GF := GF)) cpu m point)
     iprop(P ∨ genDead (hlc := hlc) (GF := GF) (genId (hlc := hlc) (GF := GF))) $$ [Hhook]
   · iintro %g %ns %κs %nt Hσ
     rw [stateInterp_eq]
@@ -97,7 +97,7 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
       iexact Hdead
   · iintro HQ
     icases HQ with (HP | #Hdead)
-    · iapply Hk $$ HP Hcert
+    · iapply Hk $$ HP %point Hcert
     · iapply wp_dead
       iexact Hdead
 

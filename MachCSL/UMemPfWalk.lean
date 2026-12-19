@@ -1,32 +1,18 @@
 /-
-MachCSL: **the Sv39 walk and the TLB of a PREFETCH at User** (lane U2-M4;
-Rocq `UserMemClassifyAmo` `check_ca_eq`/`uleaf_ok_ca`, the prefetch's
-translation under `arm_ZICBOP_u`).
+Sv39 page walks and TLB hits for user-mode prefetches
 
-`prefetch.r/.w/.i` translates at the kind `CacheAccess (CB_prefetch c)`,
-which lane U1-P1's facts (`UWalk`, `UTlb`, stated for the user kinds
-`utrAcc`) do not cover.  Its walk differs from a plain access's in exactly
-two places, both settled here:
-
-* the leaf check (`ume_check_perm_pf`): a prefetch is granted as its plain
-  access `umePfAcc c` (load / store / fetch) is -- the model's `access_ok`
-  arms agree, and the shadow-stack encoding (`W` without `R`, the one place
-  Rocq's `check_ca_eq` must rule out) is invalid, so a valid leaf never
-  reaches it;
-* the `A`/`D` write-back (`ume_upd_pf`): a prefetch sets no bit, so
-  `update_PTE_Bits` answers `none` and nothing is ever written.
-
-The walk (`ume_pt_walk_pf`) and the TLB hit (`ume_hit_keep_pf` /
-`ume_hit_denied_pf`) are then U1-P1's proofs at that check; the pointer and
-invalid-entry steps and the miss's fill (`uwk_walk_ptr`/`_inv`,
-`utlb_miss_ok`/`_err`, `uwk_upd_none`) are access-generic already.
+On valid leaves, PREFETCH.R, PREFETCH.W and PREFETCH.I check the same
+permissions as load, store and instruction fetch respectively. S-stage
+prefetches set neither the accessed bit nor the dirty bit. A permitted hit
+keeps the cached entry and all memory bytes unchanged.
 -/
 import MachCSL.UTlb
 import MachCSL.UMemCbo
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- The plain access a prefetch is checked as. -/
@@ -36,9 +22,12 @@ def umePfAcc : cbop_zicbop → MemoryAccessType mem_payload
   | .PREFETCH_I => .InstructionFetch ()
 
 /-- **A prefetch sets no `A`/`D` bit.** -/
-theorem ume_upd_pf (w : BitVec 64) (c : cbop_zicbop) : update_PTE_Bits w (umoPf c) = none := by
+theorem ume_upd_pf (w : BitVec 64) (c : cbop_zicbop) : update_PTE_Bits w (umoPf c) .S_Stage = pure none := by
   unfold update_PTE_Bits
-  simp [is_prefetch_access]
+  simp only [is_prefetch_access]
+  sail_norm
+  rw [ite_self]
+  rfl
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -46,14 +35,11 @@ set_option maxRecDepth 100000 in
 on a leaf that is not `W` without `R`. -/
 theorem ume_check_perm_pf (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (w : BitVec 64)
     (c : cbop_zicbop) (mxr sum : Bool) (hrw : (uwkR w || !uwkW w) = true) :
-    runRW D orc s (check_PTE_permission (umoPf c) .User mxr sum (uwkFl w) (uwkExt w) ()) =
+    runRW D orc s (check_PTE_permission (umoPf c) .User .S_Stage mxr sum (uwkFl w) (uwkExt w) ()) =
       some (uwkPerm (umePfAcc c) mxr w, s, orc) := by
   unfold uwkPerm uwkPermOk uwkAccOk
   cases c <;> simp only [umePfAcc]
-  -- `uwk_check_perm`'s proof: a function of the four flag bits and `mxr`,
-  -- the assertion and the shadow-stack arm decided once from `hrw`, each of
-  -- the 32 closed programs evaluated by `rfl` (no stepper: 96 walks, 3.3 s
-  -- -> 32 x 3 `rfl`s)
+  -- For each prefetch kind, evaluate the four permission flags and MXR.
   all_goals
     unfold check_PTE_permission
     simp only [uwkU, uwkR, uwkW, uwkX] at *
@@ -74,21 +60,33 @@ theorem ume_walk_leaf0_pf (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.
     (c : cbop_zicbop) (mxr sum : Bool) (base : BitVec 44) (g : Bool) (w : BitVec 64)
     (hok : pteAddrOk (pteAddr base (vpnIdx vpn 0))) (hr : bmRead s.mm (pteAddr base (vpnIdx vpn 0)) 8 = some w)
     (hinv : uwkInv w = false) (hnl : pte_is_non_leaf (uwkFl w) = false) (hN : _get_PTE_Ext_N (uwkExt w) = 0#1) :
-    runRW D orc s (pt_walk 39 vpn (umoPf c) .User mxr sum base 0 g ()) =
+    runRW D orc s (pt_walk 39 vpn (umoPf c) .User mxr sum base 0 g .S_Stage ()) =
       some (if uwkPermOk (umePfAcc c) mxr w then
           .Ok (uwkOut w (pteAddr base (vpnIdx vpn 0)) (g || uwkG w), ())
         else .Err (.PTW_No_Permission (), ()), s, orc) := by
   have hrw := uwk_rw_of_valid w hinv
   uwk_pins hp
-  cases hperm : uwkPermOk (umePfAcc c) mxr w <;>
-    uwk_run -bv [uwk_read_pte, uwk_pte_is_invalid, ume_check_perm_pf, uwkPerm]
+  uwk_level_valid
+  have hperm := ume_check_perm_pf D orc s hp w c mxr sum hrw
+  simp only [runRW_bind]
+  erw [hperm]
+  cases hok' : uwkPermOk (umePfAcc c) mxr w <;> simp only [Option.bind_some, uwkPerm, hok', ↓reduceIte] <;> sail_norm
+  all_goals try rfl
+  all_goals
+    simp only [runRW_bind, uwk_napot D orc s hp, Option.bind_some, utr_readReg D orc s _ hDmenv, hmenv]
+    sail_norm
+    have hppn : BitVec.setWidth 44 (BitVec.setWidth 45 (PPN_of_PTE w)) = ptePpn w := by
+      change BitVec.setWidth 44 (BitVec.setWidth 45 (ptePpn w)) = _
+      bv_decide
+    simp only [hppn]
+    rfl
 
 /-- **The walk of an owned user-shaped table, for a prefetch** (U1-P1's
 `uwk_pt_walk` at the prefetch's check). -/
 theorem ume_pt_walk_pf (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (t : PTree) (hwf : t.wfU 2)
     (hm : uwkTreeMem s.mm t) (vpn : BitVec 27) (c : cbop_zicbop) (mxr sum : Bool)
     (hN : ∀ addr w, t.walk 2 vpn = some (addr, w) → _get_PTE_Ext_N (uwkExt w) = 0#1) :
-    runRW D orc s (pt_walk 39 vpn (umoPf c) .User mxr sum t.base 2 false ()) =
+    runRW D orc s (pt_walk 39 vpn (umoPf c) .User mxr sum t.base 2 false .S_Stage ()) =
       some (uwkWalkRes (umePfAcc c) mxr (t.walk 2 vpn), s, orc) := by
   have h2 := hwf (vpnIdx vpn 2)
   obtain ⟨ok2, rd2⟩ := uwk_mem_self hm (vpnIdx vpn 2)
@@ -147,10 +145,10 @@ moves. -/
 theorem ume_hit_denied_pf (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec 27)
     (c : cbop_zicbop) (mxr sum : Bool) (ppn : BitVec 44) (w addr : BitVec 64) (hinv : uwkInv w = false)
     (hperm : uwkPermOk (umePfAcc c) mxr w = false) :
-    runRW D orc s (translate_TLB_hit 39 0#16 vpn (umoPf c) .User mxr sum () (tlbHash vpn)
-      (tlbEntryOf 0#16 vpn ppn w addr)) = some (.Err (.PTW_No_Permission (), ()), s, orc) := by
+    runRW D orc s (translate_TLB_hit 39 0#16 0#14 vpn (umoPf c) .User mxr sum (tlbHash vpn)
+      (tlbEntryOf 0#16 vpn ppn w addr) .S_Stage ()) = some (.Err (.PTW_No_Permission (), ()), s, orc) := by
   have hrw := uwk_rw_of_valid w hinv
-  uwk_run -bv [ume_check_perm_pf, uwkPerm, tlb_get_pte_tlbEntryOf]
+  uwk_run -bv [uwk_pte_is_invalid, ume_check_perm_pf, uwkPerm, tlb_get_pte_tlbEntryOf]
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -159,13 +157,13 @@ set_option maxRecDepth 100000 in
 theorem ume_hit_keep_pf (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec 27)
     (c : cbop_zicbop) (mxr sum : Bool) (ppn : BitVec 44) (w addr : BitVec 64) (hinv : uwkInv w = false)
     (hperm : uwkPermOk (umePfAcc c) mxr w = true) :
-    runRW D orc s (translate_TLB_hit 39 0#16 vpn (umoPf c) .User mxr sum () (tlbHash vpn)
-      (tlbEntryOf 0#16 vpn ppn w addr)) = some (.Ok (ppn, .PBMT_PMA, ()), s, orc) := by
+    runRW D orc s (translate_TLB_hit 39 0#16 0#14 vpn (umoPf c) .User mxr sum (tlbHash vpn)
+      (tlbEntryOf 0#16 vpn ppn w addr) .S_Stage ()) = some (.Ok (ppn, .PBMT_PMA, ()), s, orc) := by
   have hrw := uwk_rw_of_valid w hinv
-  have hpb := utlb_pbmt_of_valid w hinv
-  have hupd := uwk_upd_none D orc s vpn addr w (umoPf c) mxr sum (ume_upd_pf w c)
-  uwk_run -bv [ume_check_perm_pf, uwkPerm, tlb_get_pte_tlbEntryOf, tlb_get_level_tlbEntryOf,
+  have hupd := uwk_upd_none D orc s addr w (umoPf c) (ume_upd_pf w c)
+  uwk_run -bv [uwk_pte_is_invalid, ume_check_perm_pf, uwkPerm, tlb_get_pte_tlbEntryOf,
     pteAddr_tlbEntryOf, tlb_get_ppn_tlbEntryOf, utlb_pte_tlbEntryOf, hupd]
-  all_goals try simp only [tlb_get_ppn_tlbEntryOf]
+  simp only [tlb_get_ppn_tlbEntryOf]
+  rfl
 
 end MachCSL

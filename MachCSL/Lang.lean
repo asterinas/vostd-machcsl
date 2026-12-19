@@ -56,7 +56,6 @@ the disk agent (`MState.storeDma`), blocked while a hart reserves a byte of
 the footprint; the PLIC drives the harts' external-interrupt pins
 (`sig_seip`/`sig_meip`) through the wire primitive.
 -/
-import MachCSL.Platform
 import MachCSL.BootImage
 import MachCSL.ArchReset
 import MachCSL.BootRun
@@ -66,8 +65,8 @@ import LeanRV64D.Step
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
 
 /-! ## Machine state -/
@@ -90,6 +89,13 @@ theorem RegFile.set_other (f : RegFile) (r r' : Register) (v : RegisterType r) (
     f.set r v r' = f r' :=
   BootRegs.set_other f r r' v h
 
+/-- The step-2 memory request, including the rest of this instruction.
+On a comparison failure we retry here with the current shared state. -/
+structure WalkRead where
+  addr : PAddr
+  size : Nat
+  resume : SailM Unit
+
 /-- The global machine state: one register file per hart, and the shared
 memory of `MachCSL.TsoMem`: the byte histories, the author log (its length is
 the top of the store order), each hart's data view (floor), instruction view,
@@ -106,6 +112,7 @@ structure MState where
   devs : DevStates
   /-- every device's task bookkeeping -/
   devrt : DevId → DevRt
+  walk : CPU → Option WalkRead
 
 /-- The top of the store order: the timestamp of the latest store. -/
 abbrev MState.top (σ : MState) : Nat := σ.log.length
@@ -215,7 +222,7 @@ noncomputable def riscvStep (tick : Bool) : SailM Unit := do
 run; a task of a device of generation `gen`, with the rest of its program
 left to run; or the power thread. -/
 inductive Expr where
-  | hart (gen : Nat) (cpu : CPU) (m : SailM Unit)
+  | hart (gen : Nat) (cpu : CPU) (m : SailM Unit) (point : Option WalkRead)
   | dev (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d)
   | power (image : BootImage)
 
@@ -224,7 +231,7 @@ def DevLoop (gen : Nat) (d : DevId) : Expr := .dev gen d rootTask (pure ())
 
 /-- The cycle boundary: hart `cpu` of generation `gen` with nothing left of
 its current cycle. -/
-def Loop (gen : Nat) (cpu : CPU) : Expr := .hart gen cpu (pure ())
+def Loop (gen : Nat) (cpu : CPU) : Expr := .hart gen cpu (pure ()) none
 
 /-- No expression is a value: the machine runs forever. -/
 abbrev Val := Empty
@@ -274,23 +281,20 @@ instance (g : GState) (gen : Nat) : Decidable (threadLive g gen) := by
 `boot_w64 (Z.of_nat (fin_to_nat c))`). -/
 abbrev bootHid (cpu : CPU) : BitVec 64 := BitVec.ofNat 64 cpu.val
 
-/-- The register file hart `cpu` lands in when the platform's boot program
-(`MachCSL.bootProg`, Rocq `ArchReset.boot_prog`) runs from the power-on file
-`f₀`: the run's output (it always completes, `MachCSL.bootRun_bootProg_some`;
-the `getD` default is never taken). -/
-def bootLand (cpu : CPU) (f₀ : RegFile) : RegFile :=
-  ((bootRun (bootProg (bootHid cpu) bootPMA) f₀).map (·.2)).getD f₀
+/-- A concrete initial file used solely to witness boot progress. The
+transition relation below still permits *any* successful starting file. -/
+def bootSeed : RegFile := fun r => by cases r <;> exact default
 
-/-- A booted machine, with no reference to the one it replaces: memory is the
-boot image supplied to the power thread and every hart's register file IS the output of a run of the boot
-program from SOME power-on file (Rocq `boot_facts`' register clause: anchored
-on a run, not on a table of values -- `MachCSL.resetRegsRun_of_run` derives
-Rocq's `reset_regs` from it).  This is the fact set the power thread hands
-the boot client (`wp_power`'s `Hboot`). -/
+def bootLand (cpu : CPU) : RegFile :=
+  ((bootRun (bootProg (bootHid cpu)) bootSeed).map (·.2)).getD bootSeed
+
+/-- The power thread gives the boot client a fresh image, empty histories
+and an actual successful reset run for each hart. A client must handle
+every such run, regardless of the initial register file. -/
 def bootFacts (image : BootImage) (σ : MState) : Prop :=
   σ.mem = imgFlat (bootImage image) ∧ σ.log = [] ∧
   (∀ cpu, σ.tv cpu = 0 ∧ σ.itv cpu = 0 ∧ σ.hr cpu = HRead.zero ∧ σ.resv cpu = none) ∧
-  (∀ cpu, ∃ f₀ : RegFile, bootRun (bootProg (bootHid cpu) bootPMA) f₀ = some ((), σ.regs cpu)) ∧
+  (∀ cpu, ∃ f₀ : RegFile, bootRun (bootProg (bootHid cpu)) f₀ = some ((), σ.regs cpu)) ∧
   ∀ d, σ.devrt d = DevRt.init
 
 /-- The state a `PowerOn` hands over: same generation (`PowerOff` already
@@ -301,10 +305,10 @@ def bootShape (image : BootImage) (g g' : GState) : Prop :=
 
 /-- A booted state (so the power-on arm is always enabled,
 `MachCSL.bootShape_bootWitness`): run the boot program on every hart's
-current file, reload the image, reset the devices. -/
+witness file, reload the image, reset the devices. -/
 def bootWitness (image : BootImage) (g : GState) : GState :=
-  { m := ⟨fun cpu => bootLand cpu (g.m.regs cpu), imgFlat (bootImage image), [], fun _ => 0, fun _ => 0,
-          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init⟩,
+  { m := ⟨fun cpu => bootLand cpu, imgFlat (bootImage image), [], fun _ => 0, fun _ => 0,
+          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none⟩,
     gen := g.gen, pow := true }
 
 /-- All harts. -/
@@ -317,8 +321,8 @@ def powerFork (gen : Nat) : List Expr := cpus.map (Loop gen) ++ DevId.all.map (D
 /-! ## The per-event step relation -/
 
 /-- `evStep cpu o σ v σ'`: in state `σ`, hart `cpu`'s event `o` can be
-answered with `v`, moving the state to `σ'`.  Failure events and the legacy
-direct-RAM events have no answer (the hart is stuck).
+answered with `v`, moving the state to `σ'`. Memory requests must have zero
+tag bits. Sail errors are handled separately by `hartStep`.
 
 A memory event is routed by its address (the BUS DECODE): an access that
 reaches a device window (`devAddr`) is an MMIO transaction, serviced by that
@@ -344,57 +348,56 @@ The memory transactions:
 * a **write** appends at the top (`MState.store`) unless another hart
   reserves a byte of the footprint (blocked);
 * a **fence** moves the hart's views (`MState.fence`). -/
-abbrev evStep (cpu : CPU) (o : Outcome Register RegisterType) (σ : MState) :
+abbrev evStep (cpu : CPU) (o : InstructionEffect) (σ : MState) :
     o.ret → MState → Prop :=
   match o with
-  | .regRead r => fun v σ' => v = σ.regs cpu r ∧ σ' = σ
-  | .regWrite r v => fun _ σ' => σ' = σ.setReg cpu r v
-  | .memRead n _ req => fun v σ' =>
-      (devBytes req.pa n ∧
-        ∃ w ds', devRead σ.devs req.pa n = some (w, ds') ∧ v = .Ok (w, none) ∧
-          σ' = { σ with devs := ds' }) ∨
-      (ramBytes req.pa n ∧ akIfetch req.access_kind = true ∧
-        ∃ (tvn : Nat) (w : BitVec (8 * n)), σ.itv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
-          σ.mem.readBytes (ifetchAgent cpu) tvn req.pa n w ∧ v = .Ok (w, none) ∧ σ' = σ) ∨
-      (ramBytes req.pa n ∧ akPlain req.access_kind = true ∧
-        ∃ (tvn : Nat) (w : BitVec (8 * n)), σ.tv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
-          (σ.hr cpu).cohOk req.pa n tvn ∧
-          σ.mem.readBytes (hartAgent cpu) tvn req.pa n w ∧ v = .Ok (w, none) ∧
-          σ' = σ.afterLoad cpu req.pa n tvn) ∨
-      (ramBytes req.pa n ∧ akExcl req.access_kind = true ∧
-        ¬ othersReserve σ.resv cpu req.pa n ∧
-        ∃ w : BitVec (8 * n), σ.mem.topBytes req.pa n w ∧ v = .Ok (w, none) ∧
-          σ' = σ.afterExcl cpu req.pa n w (akAcq req.access_kind))
-  | .memWrite n _ req => fun v σ' =>
-      (devBytes req.pa n ∧
-        ∃ w ds', req.value = some w ∧ devWrite σ.devs req.pa n w = some ds' ∧
-          v = .Ok (some true) ∧ σ' = { σ with devs := ds' }) ∨
-      (ramBytes req.pa n ∧
-        ∃ w : BitVec (8 * n), req.value = some w ∧ ¬ othersReserve σ.resv cpu req.pa n ∧
-          v = .Ok (some true) ∧ σ' = σ.store cpu req.pa n w (akExcl req.access_kind))
-  | .readRam .. => fun _ _ => False
-  | .writeRam .. => fun _ _ => False
+  | .regRead r _ => fun v σ' => v = σ.regs cpu r ∧ σ' = σ
+  | .regWrite r _ v => fun _ σ' => σ' = σ.setReg cpu r v
+  | .memRead req => fun v σ' =>
+      req.numTag = 0 ∧ (
+        (devBytes req.address req.size ∧
+          ∃ w ds', devRead σ.devs req.address req.size = some (w, ds') ∧ v = .ok (w, 0) ∧
+            σ' = { σ with devs := ds' }) ∨
+        (ramBytes req.address req.size ∧ akIfetch req.accessKind = true ∧
+          ∃ (tvn : Nat) (w : BitVec (8 * req.size)), σ.itv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
+            σ.mem.readBytes (ifetchAgent cpu) tvn req.address req.size w ∧ v = .ok (w, 0) ∧ σ' = σ) ∨
+        (ramBytes req.address req.size ∧ akPlain req.accessKind = true ∧
+          ∃ (tvn : Nat) (w : BitVec (8 * req.size)), σ.tv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
+            (σ.hr cpu).cohOk req.address req.size tvn ∧
+            σ.mem.readBytes (hartAgent cpu) tvn req.address req.size w ∧ v = .ok (w, 0) ∧
+            σ' = σ.afterLoad cpu req.address req.size tvn) ∨
+        (ramBytes req.address req.size ∧ akExcl req.accessKind = true ∧
+          ¬ othersReserve σ.resv cpu req.address req.size ∧
+          ∃ w : BitVec (8 * req.size), σ.mem.topBytes req.address req.size w ∧ v = .ok (w, 0) ∧
+            σ' = σ.afterExcl cpu req.address req.size w (akAcq req.accessKind)))
+  | .memWrite req w _ => fun v σ' =>
+      (req.numTag = 0 ∧ pteExpected req.accessKind = none) ∧ (
+        (devBytes req.address req.size ∧
+          ∃ ds', devWrite σ.devs req.address req.size w = some ds' ∧
+            v = .ok () ∧ σ' = { σ with devs := ds' }) ∨
+        (ramBytes req.address req.size ∧ ¬ othersReserve σ.resv cpu req.address req.size ∧
+            v = .ok () ∧ σ' = σ.store cpu req.address req.size w (akExcl req.accessKind)))
+  | .memWriteAnnounce req => fun _ σ' => req.numTag = 0 ∧ σ' = σ
   | .barrier b => fun _ σ' => σ' = σ.fence cpu b
   | .cacheOp _ => fun _ σ' => σ' = σ
-  | .tlbi _ => fun _ σ' => σ' = σ
+  | .tlbOp _ => fun _ σ' => σ' = σ
   | .translationStart _ => fun _ σ' => σ' = σ
   | .translationEnd _ => fun _ σ' => σ' = σ
-  | .takeException _ => fun _ σ' => σ' = σ
-  | .returnException _ => fun _ σ' => σ' = σ
-  | .cycleCount => fun _ σ' => σ' = σ
+  | .archException _ => fun _ σ' => σ' = σ
+  | .returnException => fun _ σ' => σ' = σ
+  | .clockCycle => fun _ σ' => σ' = σ
   | .getCycleCount => fun v σ' => v = (0 : Nat) ∧ σ' = σ
-  | .message _ => fun _ σ' => σ' = σ
-  | .choose _ => fun _ σ' => σ' = σ
+  | .printMessage _ => fun _ σ' => σ' = σ
 
 /-- `blockedStep cpu o σ σ'`: event `o` is blocked by another hart's
 reservation; the hart self-loops (the event is retried), a blocked exclusive
 read dropping the hart's own reservation. -/
-abbrev blockedStep (cpu : CPU) (o : Outcome Register RegisterType) (σ σ' : MState) : Prop :=
+abbrev blockedStep (cpu : CPU) (o : InstructionEffect) (σ σ' : MState) : Prop :=
   match o with
-  | .memRead n _ req =>
-      akExcl req.access_kind = true ∧ othersReserve σ.resv cpu req.pa n ∧
+  | .memRead req =>
+      akExcl req.accessKind = true ∧ othersReserve σ.resv cpu req.address req.size ∧
         σ' = σ.dropResv cpu
-  | .memWrite n _ req => othersReserve σ.resv cpu req.pa n ∧ σ' = σ
+  | .memWrite req _ _ => othersReserve σ.resv cpu req.address req.size ∧ σ' = σ
   | _ => False
 
 /-! ## The user boundary (NI M2-W1)
@@ -411,7 +414,7 @@ old side of the boundary and every event after it on the new one. -/
 
 /-- Whether a privilege is user mode. -/
 def privUser : Privilege → Bool
-  | .User => true
+  | .User | .VirtualUser => true
   | _ => false
 
 /-- The 31 general-purpose registers `x1..x31` of a register file, in order. -/
@@ -431,6 +434,7 @@ and epc (`scause`/`sepc` for a trap delegated to Supervisor,
 `mcause`/`mepc` for one taken to Machine) and the GPRs. -/
 def uExitOf (cpu : CPU) (f : RegFile) (p : Privilege) : Obs :=
   match p with
+  | .VirtualSupervisor => .uExit cpu (f .vsatp) (f .vscause) (f .vsepc) (hartGprs f)
   | .Machine => .uExit cpu (f .satp) (f .mcause) (f .mepc) (hartGprs f)
   | _ => .uExit cpu (f .satp) (f .scause) (f .sepc) (hartGprs f)
 
@@ -439,7 +443,7 @@ overwrites: `uExit` out of User, `uEnter` into it, nothing otherwise. -/
 def hartObsPriv (cpu : CPU) (f : RegFile) (p : Privilege) : List Obs :=
   match privUser (f .cur_privilege), privUser p with
   | true, false => [uExitOf cpu f p]
-  | false, true => [uEnterOf cpu f]
+  | false, true => [if p == .VirtualUser then .uEnter cpu (f .vsatp) (f .vsepc) (hartGprs f) else uEnterOf cpu f]
   | _, _ => []
 
 /-- What a register write emits: only `cur_privilege` can. -/
@@ -450,9 +454,9 @@ def hartObsW (cpu : CPU) (f : RegFile) : (r : Register) → RegisterType r → L
 /-- **THE HART'S OBSERVATIONS** at event `o` in state `σ`: the boundary
 event at a privilege-crossing write of `cur_privilege`, nothing at every
 other event. -/
-def hartObs (cpu : CPU) (o : Outcome Register RegisterType) (σ : MState) : List Obs :=
+def hartObs (cpu : CPU) (o : InstructionEffect) (σ : MState) : List Obs :=
   match o with
-  | .regWrite r v => hartObsW cpu (σ.regs cpu) r v
+  | .regWrite r _ v => hartObsW cpu (σ.regs cpu) r v
   | _ => []
 
 /-- The observations of hart `cpu`'s next step with `m` left to run: its
@@ -460,7 +464,7 @@ head event's (a blocked step's event is a memory access, which is silent;
 the cycle boundary is silent). -/
 def hartObsM (cpu : CPU) (m : SailM Unit) (σ : MState) : List Obs :=
   match m with
-  | .impure (.ok o) _ => hartObs cpu o σ
+  | .impure (.inl (.ok o)) _ => hartObs cpu o σ
   | _ => []
 
 /-- A privilege write that stays on one side of the boundary is silent. -/
@@ -479,7 +483,7 @@ theorem hartObsW_ne (cpu : CPU) (f : RegFile) (r : Register) (v : RegisterType r
 /-- A register write is silent unless it is a crossing write of
 `cur_privilege`: any other register, or the value already there. -/
 theorem hartObs_regWrite_quiet (cpu : CPU) (σ : MState) (r : Register) (w : RegisterType r)
-    (h : r ≠ .cur_privilege ∨ σ.regs cpu r = w) : hartObs cpu (.regWrite r w) σ = [] := by
+    (h : r ≠ .cur_privilege ∨ σ.regs cpu r = w) : hartObs cpu (.regWrite r none w) σ = [] := by
   show hartObsW cpu (σ.regs cpu) r w = []
   rcases h with h | h
   · exact hartObsW_ne cpu _ r w h
@@ -488,15 +492,74 @@ theorem hartObs_regWrite_quiet (cpu : CPU) (σ : MState) (r : Register) (w : Reg
       exact hartObsPriv_same cpu _ w h
     · exact hartObsW_ne cpu _ r w hr
 
+/-- The latest implicit PTE read of this hart is the retry point. In S-stage
+there are no nested translations between the leaf read and its A/D update.
+Keeping the continuation here avoids recursion or fuel in the ISA model. -/
+def walkAfter (cpu : CPU) (o : InstructionEffect) (m : SailM Unit)
+    (prev : CPU → Option WalkRead) : CPU → Option WalkRead :=
+  match o with
+  | .memRead req =>
+    if ak_is_ttw req.accessKind then updCpu prev cpu (some ⟨req.address, req.size, m⟩) else prev
+  | _ => prev
+
+abbrev MState.recordWalk (σ : MState) (cpu : CPU) (o : InstructionEffect) (m : SailM Unit) : MState :=
+  { σ with walk := walkAfter cpu o m σ.walk }
+
+/-- Publish a PTE without consuming an unrelated guest reservation or
+its acquire flag. Only a reservation aliasing the modified PTE is invalidated. -/
+noncomputable def MState.publishPte (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat)
+    (w : BitVec (8 * n)) : MState := by
+  classical
+  exact { σ with
+    mem := σ.mem.writeBytes pa n w (σ.top + 1) (hartAgent cpu)
+    log := σ.log ++ [hartAgent cpu]
+    walk := updCpu σ.walk cpu none
+    resv := if ∃ r, σ.resv cpu = some r ∧ r.overlaps pa n then updCpu σ.resv cpu none else σ.resv }
+
+/-- Only the tagged CAS may take this transition. It compares the complete
+word at the top of the store order. A mismatch discards the stale continuation
+and restarts the step-2 read with no write, fault, or retry limit. -/
+def pteStep (cpu : CPU) (σ : MState) (m' : SailM Unit) (σ' : MState) :
+    (o : InstructionEffect) → (o.ret → SailM Unit) → Prop
+  | .memWrite q w _, k =>
+    ∃ (expected : BitVec 64),
+      pteExpected q.accessKind = some expected ∧
+      q.numTag = 0 ∧ (q.size = 4 ∨ q.size = 8) ∧ q.address.toNat % q.size = 0 ∧
+      ramBytes q.address q.size ∧ ¬ othersReserve σ.resv cpu q.address q.size ∧
+      let same := σ.mem.topBytes q.address q.size (BitVec.ofNat _ expected.toNat)
+      (same ∧ m' = k (.ok ()) ∧ σ' = σ.publishPte cpu q.address q.size w) ∨
+      (¬ same ∧ σ' = σ ∧ ∃ point, σ.walk cpu = some point ∧
+        point.addr = q.address ∧ point.size = q.size ∧ m' = point.resume)
+  | _, _ => False
+
+theorem pteStep_exclusive {cpu : CPU} {σ σ' : MState} {m' : SailM Unit}
+    {o : InstructionEffect} {k : o.ret → SailM Unit} (h : pteStep cpu σ m' σ' o k)
+    (hr : (∃ v s, evStep cpu o σ v s) ∨ ∃ s, blockedStep cpu o σ s) : False := by
+  cases o <;> try exact h.elim
+  obtain ⟨_, hex, _, _, _, _, hn, _⟩ := h
+  rcases hr with ⟨_, _, ⟨_, he⟩, _⟩ | ⟨_, hb, _⟩
+  · rw [he] at hex
+    contradiction
+  · exact hn hb
+
+theorem pteStep_devs {cpu : CPU} {σ σ' : MState} {m' : SailM Unit}
+    {o : InstructionEffect} {k : o.ret → SailM Unit} (h : pteStep cpu σ m' σ' o k) :
+    σ'.devs = σ.devs := by
+  cases o <;> try exact h.elim
+  obtain ⟨_, _, _, _, _, _, _, h⟩ := h
+  rcases h with ⟨_, _, rfl⟩ | ⟨_, rfl, _⟩ <;> rfl
+
 /-- `hartStep cpu m σ m' σ'`: hart `cpu`, with `m` left to run in state `σ`,
 consumes one event (or restarts the cycle at the boundary, or is blocked and
 retries the event) and continues with `m'` in state `σ'`. -/
 def hartStep (cpu : CPU) (m : SailM Unit) (σ : MState) (m' : SailM Unit) (σ' : MState) : Prop :=
   match m with
   | .pure _ => ∃ tick : Bool, m' = riscvStep tick ∧ σ' = σ
-  | .impure (.error _) _ => False
-  | .impure (.ok o) k =>
-      (∃ v : o.ret, m' = k v ∧ evStep cpu o σ v σ') ∨ (blockedStep cpu o σ σ' ∧ m' = m)
+  | .impure (.inl (.error _)) _ => False
+  | .impure (.inl (.ok o)) k =>
+      (∃ (v : o.ret) (s : MState), m' = k v ∧ evStep cpu o σ v s ∧ σ' = s.recordWalk cpu o m) ∨
+      (blockedStep cpu o σ σ' ∧ m' = m) ∨ pteStep cpu σ m' σ' o k
+  | .impure (.inr n) k => ∃ i : Fin n, m' = k i ∧ σ' = σ
 
 /-! ## The device steps -/
 
@@ -575,6 +638,12 @@ def devStep (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d) (σ : MState)
       (∃ v : o.ret, m' = k v ∧ devOpStep gen d o σ v σ' obs efs) ∨
       (devBlocked d o σ ∧ m' = m ∧ σ' = σ ∧ obs = [] ∧ efs = [])
 
+/-- A live thread supplies its own retry continuation to the single-hart
+step relation. The successor thread takes the checkpoint produced by that
+step. In particular a different hart cannot replace the continuation. -/
+abbrev GState.withPoint (g : GState) (cpu : CPU) (p : Option WalkRead) : GState :=
+  { g with m := { g.m with walk := updCpu g.m.walk cpu p } }
+
 /-- The primitive step relation of the language.
 
 * A hart of generation `gen`: if live, one event step of the machine (no
@@ -591,11 +660,11 @@ def devStep (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d) (σ : MState)
   off, `PowerOn` (observed) resets the machine to `bootImage image` and forks the new
   generation's harts and device roots. -/
 def primStep : Expr × GState → List Obs → Expr × GState × List Expr → Prop
-  | (.hart gen cpu m, g), obs, (e', g', efs) =>
+  | (.hart gen cpu m point, g), obs, (e', g', efs) =>
     efs = [] ∧
-    ((threadLive g gen ∧ obs = hartObsM cpu m g.m ∧ ∃ m' σ', e' = .hart gen cpu m' ∧
-        hartStep cpu m g.m m' σ' ∧ g' = { g with m := σ' }) ∨
-     (¬ threadLive g gen ∧ obs = [] ∧ e' = .hart gen cpu m ∧ g' = g))
+    ((threadLive g gen ∧ obs = hartObsM cpu m (g.withPoint cpu point).m ∧ ∃ m' σ', e' = .hart gen cpu m' (σ'.walk cpu) ∧
+        hartStep cpu m (g.withPoint cpu point).m m' σ' ∧ g' = { g with m := σ' }) ∨
+     (¬ threadLive g gen ∧ obs = [] ∧ e' = .hart gen cpu m point ∧ g' = g))
   | (.dev gen d tid m, g), obs, (e', g', efs) =>
     (threadLive g gen ∧ ∃ m' σ', e' = .dev gen d tid m' ∧ devStep gen d tid m g.m obs m' σ' efs ∧
         g' = { g with m := σ' }) ∨
@@ -624,23 +693,23 @@ instance : Language Expr GState Obs Val where
 
 open Iris.ProgramLogic
 
-theorem primStep_hart_inv {gen : Nat} {cpu : CPU} {m : SailM Unit} {g : GState}
+theorem primStep_hart_inv {gen : Nat} {point : Option WalkRead} {cpu : CPU} {m : SailM Unit} {g : GState}
     {obs : List Obs} {e' : Expr} {g' : GState} {efs : List Expr}
-    (h : PrimStep.primStep (Expr.hart gen cpu m, g) obs (e', g', efs)) :
+    (h : PrimStep.primStep (Expr.hart gen cpu m point, g) obs (e', g', efs)) :
     efs = [] ∧
-    ((threadLive g gen ∧ obs = hartObsM cpu m g.m ∧ ∃ m' σ', e' = .hart gen cpu m' ∧
-        hartStep cpu m g.m m' σ' ∧ g' = { g with m := σ' }) ∨
-     (¬ threadLive g gen ∧ obs = [] ∧ e' = .hart gen cpu m ∧ g' = g)) := h
+    ((threadLive g gen ∧ obs = hartObsM cpu m (g.withPoint cpu point).m ∧ ∃ m' σ', e' = .hart gen cpu m' (σ'.walk cpu) ∧
+        hartStep cpu m (g.withPoint cpu point).m m' σ' ∧ g' = { g with m := σ' }) ∨
+     (¬ threadLive g gen ∧ obs = [] ∧ e' = .hart gen cpu m point ∧ g' = g)) := h
 
-theorem primStep_hart_live {gen : Nat} {cpu : CPU} {m m' : SailM Unit} {g : GState}
-    {σ' : MState} (hl : threadLive g gen) (h : hartStep cpu m g.m m' σ') :
-    PrimStep.primStep (Expr.hart gen cpu m, g) (hartObsM cpu m g.m)
-      (.hart gen cpu m', { g with m := σ' }, []) :=
+theorem primStep_hart_live {gen : Nat} {point : Option WalkRead} {cpu : CPU} {m m' : SailM Unit} {g : GState}
+    {σ' : MState} (hl : threadLive g gen) (h : hartStep cpu m (g.withPoint cpu point).m m' σ') :
+    PrimStep.primStep (Expr.hart gen cpu m point, g) (hartObsM cpu m (g.withPoint cpu point).m)
+      (.hart gen cpu m' (σ'.walk cpu), { g with m := σ' }, []) :=
   ⟨rfl, Or.inl ⟨hl, rfl, m', σ', rfl, h, rfl⟩⟩
 
-theorem primStep_hart_dead {gen : Nat} {cpu : CPU} {m : SailM Unit} {g : GState}
+theorem primStep_hart_dead {gen : Nat} {point : Option WalkRead} {cpu : CPU} {m : SailM Unit} {g : GState}
     (hd : ¬ threadLive g gen) :
-    PrimStep.primStep (Expr.hart gen cpu m, g) ([] : List Obs) (.hart gen cpu m, g, []) :=
+    PrimStep.primStep (Expr.hart gen cpu m point, g) ([] : List Obs) (.hart gen cpu m point, g, []) :=
   ⟨rfl, Or.inr ⟨hd, rfl, rfl, rfl⟩⟩
 
 theorem primStep_dev_inv {gen : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} {g : GState}

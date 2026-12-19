@@ -10,7 +10,8 @@ import MachCSL.WpTick
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -35,7 +36,7 @@ theorem wpLoop_s_rvc [CurCtx] (cpu : CPU) (c c' : MConf) (tier : KTier) (root : 
     ⊢ wpLoop cpu := by
   have hp' : Privilege.Supervisor = Privilege.Machine ∨ Privilege.Supervisor = Privilege.Supervisor := Or.inr rfl
   iintro ⟨HmConf, Hclock, Hpc, HT, HR, HP, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -45,6 +46,8 @@ theorem wpLoop_s_rvc [CurCtx] (cpu : CPU) (c c' : MConf) (tier : KTier) (root : 
   iapply swp_wpHart
   conf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -52,6 +55,8 @@ theorem wpLoop_s_rvc [CurCtx] (cpu : CPU) (c c' : MConf) (tier : KTier) (root : 
   case hm => exact ⟨_, _, rfl⟩
   iframe Hhw
   iintro %mig
+  swp_run 40
+  swp_triggers
   swp_run 40
   try (ihave Hmie := (show (Register.mie ↦ᵣ[cpu] (0x220#64) : IProp GF) ⊢ Register.mie ↦ᵣ[cpu] c.mie
     by rw [hmie']; try exact .rfl) $$ Hmie)
@@ -62,15 +67,29 @@ theorem wpLoop_s_rvc [CurCtx] (cpu : CPU) (c c' : MConf) (tier : KTier) (root : 
   inext
   iintro %ipw HmConf Hmip
   rcases hd : dispatchS c ipw with _ | ⟨i, p⟩
-  · icases HΦ with ⟨HΦ, -⟩
+  · clear hmie'
+    icases HΦ with ⟨HΦ, -⟩
     try simp only [hd]
+    conf_cases HmConf
     swp_run 40
+    swp_triggers
+    swp_run 40
+    iapply swp_bind
+    iapply swp_fetch_reentrance_S cpu c.medeleg c.mstatus
+    iframe Hmstatus
+    iintro %reentrant Hmstatus
+    swp_run 40
+    conf_intro HmConf
     iapply swp_bind
     iapply (hfetch _)
     iframe
     inext
     iintro HmConf HPC HT HR
+    conf_cases HmConf
     swp_run 40
+    swp_triggers
+    swp_run 40
+    conf_intro HmConf
     iapply swp_bind
     iapply (hdec _)
     iframe
@@ -87,6 +106,8 @@ theorem wpLoop_s_rvc [CurCtx] (cpu : CPU) (c c' : MConf) (tier : KTier) (root : 
     inext
     iintro HmConf HPC HnextPC ⟨⟨HT, HQ⟩, %ip', %mt', Hmip, Hmtime⟩
     conf_cases HmConf
+    swp_run 40
+    swp_triggers
     cycle_retire_t
   · cycle_trap ipw
 

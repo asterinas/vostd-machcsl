@@ -19,7 +19,8 @@ import MachCSL.WpPmp
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -27,6 +28,11 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 /-! ### Facts -/
 
 attribute [sail_facts] Nat.reducePow
+
+@[sail_facts] theorem pmpTORBound_eq (v : BitVec 64) :
+    pmpTORBound v sys_pmp_grain = v := by
+  change v &&& (0xffffffffffffffff#64) = v
+  bv_decide
 
 /-- `to_bits` of a small width, as a natural number. -/
 theorem toNat_to_bits_small (width : Nat) (h : width < 2 ^ 64) :

@@ -15,8 +15,11 @@ import MachCSL.WpCycle
 
 namespace MachCSL
 
+set_option maxRecDepth 65536
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -125,7 +128,7 @@ theorem execSpec_csrw_satp0 (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (rs1
   iapply swp_write_CSR_satp0 (hSXL := hSXL)
   iframe; iframe Hhw
   inext
-  iintro %x Hmstatus Hsatp %hx
+  iintro %x Hcur_privilege Hmstatus Hsatp %hx
   subst hx
   swp_run 60
   try (unfold wX_bits wX; swp_run 40)
@@ -141,7 +144,7 @@ set_option maxHeartbeats 4000000 in
 /-- `csrw medeleg, rs1`. -/
 theorem execSpec_csrw_medeleg (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (rs1 : BitVec 5)
     (hrs1 : rs1 ≠ 0#5) (v : BitVec 64) :
-    execSpec (GF := GF) cpu (DFrac.own 1) c { c with medeleg := legalize_medeleg c.medeleg v }
+    execSpec (GF := GF) cpu (DFrac.own 1) c { c with medeleg := medelegWrite v }
       (instruction.CSRReg (0x302#12, regidx.Regidx rs1, regidx.Regidx 0#5, csrop.CSRRW)) pc npc₀ npc₀
       (gpr cpu rs1 (DFrac.own 1) v)
       (gpr cpu rs1 (DFrac.own 1) v) := by
@@ -166,7 +169,7 @@ theorem execSpec_csrw_medeleg (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (r
   iintro Hmedeleg
   swp_run 60
   try (unfold wX_bits wX; swp_run 40)
-  ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Machine { c with medeleg := legalize_medeleg c.medeleg v }
+  ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Machine { c with medeleg := medelegWrite v }
     $$ [Hcur_privilege Hhart_state Hmstatus Hmie Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren Hmtimecmp Hstimecmp Hpmpcfg_n Hpmpaddr_n]
   case' _ =>
     simp only []
@@ -215,7 +218,7 @@ set_option maxHeartbeats 4000000 in
 /-- `csrw sie, rs1`: writes `mie` through the delegation mask. -/
 theorem execSpec_csrw_sie (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (rs1 : BitVec 5)
     (hrs1 : rs1 ≠ 0#5) (v : BitVec 64) :
-    execSpec (GF := GF) cpu (DFrac.own 1) c { c with mie := legalize_sie c.mie c.mideleg v }
+    execSpec (GF := GF) cpu (DFrac.own 1) c { c with mie := sieWrite c.mie c.mideleg v }
       (instruction.CSRReg (0x104#12, regidx.Regidx rs1, regidx.Regidx 0#5, csrop.CSRRW)) pc npc₀ npc₀
       (gpr cpu rs1 (DFrac.own 1) v)
       (gpr cpu rs1 (DFrac.own 1) v) := by
@@ -237,10 +240,10 @@ theorem execSpec_csrw_sie (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (rs1 :
   iapply swp_write_CSR_sie
   iframe; iframe Hhw
   inext
-  iintro Hmie Hmideleg
+  iintro Hcur_privilege Hmie Hmideleg
   swp_run 60
   try (unfold wX_bits wX; swp_run 40)
-  ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Machine { c with mie := legalize_sie c.mie c.mideleg v }
+  ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Machine { c with mie := sieWrite c.mie c.mideleg v }
     $$ [Hcur_privilege Hhart_state Hmstatus Hmie Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren Hmtimecmp Hstimecmp Hpmpcfg_n Hpmpaddr_n]
   case' _ =>
     simp only []
@@ -348,10 +351,10 @@ theorem execSpec_csrw_stimecmp (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64) (
   swp_run 300
   subst hW
   iapply swp_bind
-  iapply swp_write_CSR_stimecmp (hstce := hstce)
+  iapply swp_write_CSR_stimecmp (hstce := hstce) (p := Privilege.Machine) (hp := rfl)
   iframe; iframe Hhw
   inext
-  iintro %mip' Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg
+  iintro %mip' Hstimecmp Hmtime Hmtimecmp Hmip Hmenvcfg Hcur_privilege
   swp_run 60
   try (unfold wX_bits wX; swp_run 40)
   ihave HmConf := confCells_intro cpu (DFrac.own 1) Privilege.Machine { c with stimecmp := v }
@@ -469,11 +472,12 @@ theorem execSpec_csrr_mstatus (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : 
     (hrd : rd ≠ 0#5) (v : BitVec 64) :
     execSpec (GF := GF) cpu dq c c
       (instruction.CSRReg (0x300#12, regidx.Regidx 0#5, regidx.Regidx rd, csrop.CSRRS)) pc npc₀ npc₀
-      (gpr cpu rd (DFrac.own 1) v) (gpr cpu rd (DFrac.own 1) c.mstatus) := by
+      (gpr cpu rd (DFrac.own 1) v) (gpr cpu rd (DFrac.own 1) (mstatusRead c.mstatus)) := by
   intro Φ
   iintro ⟨HmConf, HPC, HnextPC, Hrd, HΦ⟩
   mconf_cases HmConf
   csrr_exec hrd
+  unfold mstatusRead
   mconf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC Hrd
 
@@ -574,7 +578,7 @@ theorem wp_m_csrw_medeleg (cpu : CPU) (c : MConf) (hok : MConf.ok (GF := GF) c) 
     (is_rvc : Bool) (rs1 : BitVec 5) (hrs1 : rs1 ≠ 0#5) (v : BitVec 64) :
     instr (GF := GF) pc is_rvc (instruction.CSRReg (0x302#12, regidx.Regidx rs1, regidx.Regidx 0#5, csrop.CSRRW)) ∗
     mConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu pc ∗ gpr cpu rs1 (DFrac.own 1) v ∗
-    ▷ (mConf cpu (DFrac.own 1) { c with medeleg := legalize_medeleg c.medeleg v } -∗ clockCells cpu -∗ pcIs cpu (pc + instrLen is_rvc) -∗
+    ▷ (mConf cpu (DFrac.own 1) { c with medeleg := medelegWrite v } -∗ clockCells cpu -∗ pcIs cpu (pc + instrLen is_rvc) -∗
         gpr cpu rs1 (DFrac.own 1) v -∗ wpLoop cpu)
     ⊢ wpLoop cpu :=
   wpLoop_m_instr cpu (DFrac.own 1) c _ hok pc _ is_rvc _ _ _ (execSpec_csrw_medeleg cpu c pc _ rs1 hrs1 v)
@@ -594,7 +598,7 @@ theorem wp_m_csrw_sie (cpu : CPU) (c : MConf) (hok : MConf.ok (GF := GF) c) (pc 
     (is_rvc : Bool) (rs1 : BitVec 5) (hrs1 : rs1 ≠ 0#5) (v : BitVec 64) :
     instr (GF := GF) pc is_rvc (instruction.CSRReg (0x104#12, regidx.Regidx rs1, regidx.Regidx 0#5, csrop.CSRRW)) ∗
     mConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu pc ∗ gpr cpu rs1 (DFrac.own 1) v ∗
-    ▷ (mConf cpu (DFrac.own 1) { c with mie := legalize_sie c.mie c.mideleg v } -∗ clockCells cpu -∗ pcIs cpu (pc + instrLen is_rvc) -∗
+    ▷ (mConf cpu (DFrac.own 1) { c with mie := sieWrite c.mie c.mideleg v } -∗ clockCells cpu -∗ pcIs cpu (pc + instrLen is_rvc) -∗
         gpr cpu rs1 (DFrac.own 1) v -∗ wpLoop cpu)
     ⊢ wpLoop cpu :=
   wpLoop_m_instr cpu (DFrac.own 1) c _ hok pc _ is_rvc _ _ _ (execSpec_csrw_sie cpu c pc _ rs1 hrs1 v)
@@ -674,7 +678,7 @@ theorem wp_m_csrr_mstatus (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (
     instr (GF := GF) pc is_rvc (instruction.CSRReg (0x300#12, regidx.Regidx 0#5, regidx.Regidx rd, csrop.CSRRS)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ gpr cpu rd (DFrac.own 1) v ∗
     ▷ (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu (pc + instrLen is_rvc) -∗
-        gpr cpu rd (DFrac.own 1) (c.mstatus) -∗ wpLoop cpu)
+        gpr cpu rd (DFrac.own 1) (mstatusRead c.mstatus) -∗ wpLoop cpu)
     ⊢ wpLoop cpu :=
   wpLoop_m_instr cpu dq c c hok pc _ is_rvc _ _ _ (execSpec_csrr_mstatus cpu dq c pc _ rd hrd v)
 

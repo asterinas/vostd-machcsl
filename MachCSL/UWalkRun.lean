@@ -42,7 +42,8 @@ import Std.Tactic.BVDecide
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -88,12 +89,12 @@ theorem uwk_dite_neg (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (c : Prop) (
 
 theorem uwk_error (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (e : Sail.Error exception)
     (k : Empty → SailM X) :
-    runRW D orc s (FreeM.impure (Except.error e) k : SailM X) = none := rfl
+    runRW D orc s (FreeM.impure (.inl (Except.error e)) k : SailM X) = none := rfl
 
 theorem uwk_rr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register) (v : RegisterType r)
     (k : RegisterType r → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dr r = true) (hv : s.file r = v) (h : runRW D orc s (k v) = res) :
-    runRW D orc s (FreeM.impure (.ok (.regRead r)) k) = res := by
+    runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = res := by
   rw [← h, ← hv]; exact runRW_regRead_dr D orc s r k hd
 
 theorem uwk_file_of_pin (s : UWSt) (r : Register) (v : RegisterType r) (h : s.pin r = some v) :
@@ -103,87 +104,81 @@ theorem uwk_file_of_pin (s : UWSt) (r : Register) (v : RegisterType r) (h : s.pi
 theorem uwk_rr_any (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register)
     (k : RegisterType r → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dr r = false) (ha : D.Dany r = true) (h : runRW D orc.tail s (k ((orc 0).reg r)) = res) :
-    runRW D orc s (FreeM.impure (.ok (.regRead r)) k) = res := by
+    runRW D orc s (FreeM.impure (.inl (.ok (.regRead r none))) k) = res := by
   rw [← h]; simp only [runRW, hd, ha, ite_true, Bool.false_eq_true, ite_false]
 
 theorem uwk_rw (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (r : Register) (v : RegisterType r)
     (k : PUnit → SailM X) (res : Option (X × UWSt × UOrc))
     (hd : D.Dw r = true) (h : runRW D orc (UWSt.mk (s.pin.set r v) s.rs s.mm s.rv) (k ()) = res) :
-    runRW D orc s (FreeM.impure (.ok (.regWrite r v)) k) = res := by
+    runRW D orc s (FreeM.impure (.inl (.ok (.regWrite r none v))) k) = res := by
   rw [← h]; simp only [runRW, hd, ite_true]
 
-theorem uwk_mrd (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+theorem uwk_mrd (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hif : akIfetch req.access_kind = false) (hn : n < 2 ^ 64) (hex : akExcl req.access_kind = false)
-    (hr : bmRead s.mm req.pa n = some w) (h : runRW D orc s (k (.Ok (w, none))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = res := by
+    (hif : akIfetch kind = false) (hn : n < 2 ^ 64) (hex : akExcl kind = false)
+    (hr : bmRead s.mm pa n = some w) (h : runRW D orc s (k (.ok (w, 0))) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res := by
   rw [← h]; simp only [runRW, hif, hn, hex, hr, Bool.false_eq_true, ↓reduceIte]
 
 /-- An exclusive read, acquire or not (Rocq `resv_any`: the walker does not
 know about the reservation). -/
-theorem uwk_mrdxA (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+theorem uwk_mrdxA (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hif : akIfetch req.access_kind = false) (hn : n < 2 ^ 64) (hex : akExcl req.access_kind = true)
-    (hr : bmRead s.mm req.pa n = some w)
-    (h : runRW D orc (UWSt.mk s.pin s.rs s.mm true) (k (.Ok (w, none))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = res := by
+    (hif : akIfetch kind = false) (hn : n < 2 ^ 64) (hex : akExcl kind = true)
+    (hr : bmRead s.mm pa n = some w)
+    (h : runRW D orc (UWSt.mk s.pin s.rs s.mm true) (k (.ok (w, 0))) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res := by
   rw [← h]; simp only [runRW, hif, hn, hex, hr, Bool.false_eq_true, ↓reduceIte]
 
 /-- `uwk_mrdxA` at a non-acquire read (the stepper's first choice: its shape
 is the one the fetch walker's twin lemmas mirror). -/
-theorem uwk_mrdx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+theorem uwk_mrdx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hif : akIfetch req.access_kind = false) (hn : n < 2 ^ 64) (hex : akExcl req.access_kind = true)
-    (_hacq : akAcq req.access_kind = false) (hr : bmRead s.mm req.pa n = some w)
-    (h : runRW D orc (UWSt.mk s.pin s.rs s.mm true) (k (.Ok (w, none))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = res :=
-  uwk_mrdxA X D orc s n vasize req k res w hif hn hex hr h
+    (hif : akIfetch kind = false) (hn : n < 2 ^ 64) (hex : akExcl kind = true)
+    (_hacq : akAcq kind = false) (hr : bmRead s.mm pa n = some w)
+    (h : runRW D orc (UWSt.mk s.pin s.rs s.mm true) (k (.ok (w, 0))) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res :=
+  uwk_mrdxA X D orc s n kind pa k res w hif hn hex hr h
 
 /-- A write of owned bytes, plain or exclusive, from any reservation state
 (Rocq `resv_any`). -/
-theorem uwk_mwrA (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
+theorem uwk_mwrA (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (hv : req.value = some w) (ho : bmOwned s.mm req.pa n = true)
-    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm req.pa n w) false) (k (.Ok (some true))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) = res := by
-  rw [← h]; simp only [runRW, hn, hv, ho, ↓reduceIte]
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
+    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
+  rw [← h]; simp only [runRW, uwWriteOk, hcas, hn, ho, ↓reduceIte]
 
 /-- `uwk_mwrA` at a plain write (the stepper's first choice; the fetch
 walker's twin lemmas mirror this shape and `uwk_mwrx`'s). -/
-theorem uwk_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
+theorem uwk_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (hv : req.value = some w) (ho : bmOwned s.mm req.pa n = true)
-    (_hex : akExcl req.access_kind = false)
-    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm req.pa n w) false) (k (.Ok (some true))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) = res :=
-  uwk_mwrA X D orc s n vasize req k res w hn hv ho h
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
+    (_hex : akExcl kind = false)
+    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
+  uwk_mwrA X D orc s n kind pa k res w hn ho hcas h
 
 /-- `uwk_mwrA` at an exclusive write whose walk took the reservation bit. -/
-theorem uwk_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n vasize : Nat)
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result (Option Bool) Arch.abort → SailM X)
+theorem uwk_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
+    (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (hv : req.value = some w) (ho : bmOwned s.mm req.pa n = true)
-    (_hex : akExcl req.access_kind = true) (_hrv : s.rv = true)
-    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm req.pa n w) false) (k (.Ok (some true))) = res) :
-    runRW D orc s (FreeM.impure (.ok (.memWrite n vasize req)) k) = res :=
-  uwk_mwrA X D orc s n vasize req k res w hn hv ho h
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
+    (_hex : akExcl kind = true) (_hrv : s.rv = true)
+    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
+  uwk_mwrA X D orc s n kind pa k res w hn ho hcas h
 
-theorem uwk_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Sail.Primitive)
-    (k : p.reflect → SailM X) (res : Option (X × UWSt × UOrc))
-    (h : runRW D orc.tail s (k ((orc 0).ch p)) = res) :
-    runRW D orc s (FreeM.impure (.ok (.choose p)) k) = res := by
-  rw [← h]; rfl
+theorem uwk_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Nat)
+    (k : Fin p → SailM X) (res : Option (X × UWSt × UOrc))
+    (hp : 0 < p) (h : runRW D orc.tail s (k ((orc 0).ch p hp)) = res) :
+    runRW D orc s (FreeM.impure (.inr p) k) = res := by
+  rw [← h]; simp only [runRW, hp, ↓reduceDIte]
 
 /-- The silent events: one step, the state unchanged (by definition). -/
 theorem uwk_silent (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (m m' : SailM X)
@@ -763,19 +758,21 @@ partial def walkEvent (cx : Cfg) (X orc s m : Lean.Expr) : TacticM (Lean.Expr ×
   let margs := m.getAppArgs
   let call ← whnf margs[margs.size - 2]!
   let k := margs[margs.size - 1]!
+  let isChoice := call.isAppOfArity ``Sum.inr 3
+  let call ← if call.isAppOfArity ``Sum.inl 3 then whnf call.appArg! else pure call
   if call.isAppOfArity ``Except.error 3 then
     return (mkNone X, mkAppN (mkConst ``uwk_error) #[X, cx.D, orc, s, call.appArg!, k])
-  unless call.isAppOfArity ``Except.ok 3 do throwError "uwk_run: unexpected call{indentExpr call}"
+  unless isChoice || call.isAppOfArity ``Except.ok 3 do throwError "uwk_run: unexpected call{indentExpr call}"
   let o ← whnf call.appArg!
   let ofn := o.getAppFn
   let target := mkApp4 (mkApp (mkConst ``runRW) X) cx.D orc s m
   -- try the step lemmas for this event, in order
   let lems : List Name :=
-    if ofn.isConstOf ``Outcome.regRead then [``uwk_rr, ``uwk_rr_any]
-    else if ofn.isConstOf ``Outcome.regWrite then [``uwk_rw]
-    else if ofn.isConstOf ``Outcome.memRead then [``uwk_mrd, ``uwk_mrdx, ``uwk_mrdxA]
-    else if ofn.isConstOf ``Outcome.memWrite then [``uwk_mwr, ``uwk_mwrx, ``uwk_mwrA]
-    else if ofn.isConstOf ``Outcome.choose then [``uwk_choose]
+    if ofn.isConstOf ``InstructionEffect.regRead then [``uwk_rr, ``uwk_rr_any]
+    else if ofn.isConstOf ``InstructionEffect.regWrite then [``uwk_rw]
+    else if ofn.isConstOf ``InstructionEffect.memRead then [``uwk_mrd, ``uwk_mrdx, ``uwk_mrdxA]
+    else if ofn.isConstOf ``InstructionEffect.memWrite then [``uwk_mwr, ``uwk_mwrx, ``uwk_mwrA]
+    else if isChoice then [``uwk_choose]
     else []
   for lem in lems do
     let saved ← saveState
@@ -797,11 +794,11 @@ partial def walkEvent (cx : Cfg) (X orc s m : Lean.Expr) : TacticM (Lean.Expr ×
     return (r, ← instantiateMVars (mkAppN (mkConst lem) args))
   -- a silent event: the state unchanged, by definition
   let silent : List (Name × Lean.Expr) :=
-    [(``Outcome.barrier, mkConst ``Unit.unit), (``Outcome.cacheOp, mkConst ``Unit.unit),
-     (``Outcome.tlbi, mkConst ``Unit.unit), (``Outcome.translationStart, mkConst ``Unit.unit),
-     (``Outcome.translationEnd, mkConst ``Unit.unit), (``Outcome.takeException, mkConst ``Unit.unit),
-     (``Outcome.returnException, mkConst ``Unit.unit), (``Outcome.cycleCount, mkConst ``Unit.unit),
-     (``Outcome.message, mkConst ``Unit.unit), (``Outcome.getCycleCount, mkNatLit 0)]
+    [(``InstructionEffect.memWriteAnnounce, mkConst ``Unit.unit), (``InstructionEffect.barrier, mkConst ``Unit.unit), (``InstructionEffect.cacheOp, mkConst ``Unit.unit),
+     (``InstructionEffect.tlbOp, mkConst ``Unit.unit), (``InstructionEffect.translationStart, mkConst ``Unit.unit),
+     (``InstructionEffect.translationEnd, mkConst ``Unit.unit), (``InstructionEffect.archException, mkConst ``Unit.unit),
+     (``InstructionEffect.returnException, mkConst ``Unit.unit), (``InstructionEffect.clockCycle, mkConst ``Unit.unit),
+     (``InstructionEffect.printMessage, mkConst ``Unit.unit), (``InstructionEffect.getCycleCount, mkNatLit 0)]
   for (c, u) in silent do
     if ofn.isConstOf c then
       let m' := k.beta #[u]
@@ -818,7 +815,7 @@ def mkCtx (lemmas : Array Syntax.Term) : TacticM (Simp.Context × Simp.SimprocsA
       reduceClosedOr, reduceClosedDecide, reduceClosedIte, reduceClosedDIte, reduceClosedEq, reduceClosedNe,
       reduceClosedLe, reduceClosedLt, reduceClosedMem, sail_facts,
       Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true,
-      Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.not_not, LeanRV64D.Functions.not,
+      Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.not_not, LeanRV64D.not,
       bne_self_eq_false, beq_self_eq_true, Bool.false_eq_true, true_iff, false_iff, not_true_eq_false,
       not_false_eq_true, Bool.not_eq_true, Bool.not_eq_false, beq_iff_eq, bne_iff_ne, ne_eq,
       decide_eq_true_eq, decide_eq_false_iff_not, Option.some.injEq, reduceCtorEq,

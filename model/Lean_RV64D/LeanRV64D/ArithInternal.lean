@@ -9,16 +9,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -59,9 +67,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -92,10 +104,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -141,6 +156,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -156,20 +172,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -184,12 +208,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -200,13 +230,18 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_lt_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
@@ -220,28 +255,28 @@ def float_is_lt_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   then diff_sign_lt
   else same_sign_lt
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_eq_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   let is_zero := ((float_is_zero op_0) && (float_is_zero op_1))
   ((op_0 == op_1) || is_zero)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_ne_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   (! (float_is_eq_internal op_0 op_1))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_le_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   ((float_is_eq_internal op_0 op_1) || (float_is_lt_internal op_0 op_1))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_gt_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   (! (float_is_le_internal op_0 op_1))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_is_ge_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Bool :=
   (! (float_is_lt_internal op_0 op_1))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_propagate_nan (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : ((BitVec k_n) × (BitVec 5)) :=
   let is_snan := ((float_is_snan op_0) || (float_is_snan op_1))
   let flags :=
@@ -257,7 +292,7 @@ def float_propagate_nan (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : ((BitVec k
     else op_1
   ((op ||| mask), flags)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_rounding_increment (sign : (BitVec 1)) (op : (BitVec k_n)) (rounding_mode : (BitVec 5)) : (BitVec k_n) :=
   let bitsize := (Sail.BitVec.length op)
   let fp := (float_decompose op)
@@ -272,11 +307,11 @@ def float_rounding_increment (sign : (BitVec 1)) (op : (BitVec k_n)) (rounding_m
   if ((not_rne_and_rna && (rounding_mode == rounding_inf)) : Bool)
   then ((one <<< ((Sail.BitVec.length fp.exp) -i 1)) - one)
   else
-    (if ((not_rne_and_rna && (rounding_mode != rounding_inf)) : Bool)
-    then (BitVec.zero (Sail.BitVec.length op))
-    else (one <<< ((Sail.BitVec.length fp.exp) -i 2)))
+  (if ((not_rne_and_rna && (rounding_mode != rounding_inf)) : Bool)
+  then (BitVec.zero (Sail.BitVec.length op))
+  else (one <<< ((Sail.BitVec.length fp.exp) -i 2)))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_compose_after_round (sign : (BitVec 1)) (exp : (BitVec k_n)) (mantissa : (BitVec k_n)) (increment : (BitVec k_n)) (rounding_mode : (BitVec 5)) : ((BitVec k_n) × (BitVec 5)) :=
   let bitsize := (Sail.BitVec.length mantissa)
   let fp := (float_decompose mantissa)
@@ -311,7 +346,7 @@ def float_compose_after_round (sign : (BitVec 1)) (exp : (BitVec k_n)) (mantissa
   let exp_and_mantissa := (Sail.BitVec.truncate (exp_shift + mantissa_new) (bitsize -i 1))
   ((sign +++ exp_and_mantissa), eflag)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_get_sign_with_all_ones_exp (sign : (BitVec 1)) (op : (BitVec k_n)) : (BitVec k_n) :=
   let bitsize := (Sail.BitVec.length op)
   let fp := (float_decompose op)
@@ -320,7 +355,7 @@ def float_get_sign_with_all_ones_exp (sign : (BitVec 1)) (op : (BitVec k_n)) : (
   let all_ones_exp := (all_ones <<< (Sail.BitVec.length fp.mantissa))
   (sign +++ (Sail.BitVec.truncate all_ones_exp (bitsize -i 1)))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_round_and_compose (sign : (BitVec 1)) (exp : (BitVec k_n)) (mantissa : (BitVec k_n)) (rounding_mode : (BitVec 5)) : ((BitVec k_n) × (BitVec 5)) :=
   let op := mantissa
   let fp := (float_decompose op)
@@ -346,7 +381,7 @@ def float_round_and_compose (sign : (BitVec 1)) (exp : (BitVec k_n)) (mantissa :
     ((result - tail), fp_eflag_overflow_and_inexact))
   else (float_compose_after_round sign exp mantissa increment rounding_mode)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_add_same_exp_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
@@ -374,70 +409,70 @@ def float_add_same_exp_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : Sa
       let rm ← do (float_get_rounding ())
       (pure (float_round_and_compose sign exp mantissa rm)))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_add_same_exp (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
   let bitsize := (Sail.BitVec.length op_0)
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
-  LeanRV64D.assert (fp_0.exp == fp_1.exp) "The exp of floating point must be same."
+  sail_assert (fp_0.exp == fp_1.exp) "The exp of floating point must be same."
   let is_exp_0_all_ones := (is_all_ones fp_0.exp)
   let is_mantissa_all_zeros := (is_all_zeros (fp_0.mantissa ||| fp_1.mantissa))
   if ((is_all_zeros fp_0.exp) : Bool)
   then (pure ((op_0 + (Sail.BitVec.zeroExtend fp_1.mantissa bitsize)), fp_eflag_none))
   else
-    (do
-      if ((is_exp_0_all_ones && is_mantissa_all_zeros) : Bool)
-      then (pure (op_0, fp_eflag_none))
-      else
-        (do
-          if ((is_exp_0_all_ones && (! is_mantissa_all_zeros)) : Bool)
-          then (pure (float_propagate_nan op_0 op_1))
-          else (float_add_same_exp_internal op_0 op_1)))
+  (do
+  if ((is_exp_0_all_ones && is_mantissa_all_zeros) : Bool)
+  then (pure (op_0, fp_eflag_none))
+  else
+  (do
+  if ((is_exp_0_all_ones && (! is_mantissa_all_zeros)) : Bool)
+  then (pure (float_propagate_nan op_0 op_1))
+  else (float_add_same_exp_internal op_0 op_1)))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_add_less_than_exp (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
   let bitsize := (Sail.BitVec.length op_0)
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
-  LeanRV64D.assert ((BitVec.toNatInt fp_0.exp) <b (BitVec.toNatInt fp_1.exp)) "The exp of floating point op_0 must be less than op_1."
+  sail_assert ((BitVec.toNatInt fp_0.exp) <b (BitVec.toNatInt fp_1.exp)) "The exp of floating point op_0 must be less than op_1."
   let is_exp_all_ones := (is_all_ones fp_1.exp)
   let mantissa_shift := (fp_1.mantissa <<< ((Sail.BitVec.length fp_1.exp) -i 2))
   let is_nan := (! (is_all_zeros mantissa_shift))
   if ((is_exp_all_ones && is_nan) : Bool)
   then (pure (float_propagate_nan op_0 op_1))
   else
+  (do
+  if (is_exp_all_ones : Bool)
+  then (pure ((float_get_sign_with_all_ones_exp fp_0.sign op_0), fp_eflag_none))
+  else
     (do
-      if (is_exp_all_ones : Bool)
-      then (pure ((float_get_sign_with_all_ones_exp fp_0.sign op_0), fp_eflag_none))
-      else
-        (do
-          LeanRV64D.assert false "Not implemented yet."
-          throw Error.Exit))
+      sail_assert false "Not implemented yet."
+      throw Error.Exit))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_add_diff_exp (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
   let bitsize := (Sail.BitVec.length op_0)
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
-  LeanRV64D.assert (fp_0.exp != fp_1.exp) "The exp of floating point cannot be same."
+  sail_assert (fp_0.exp != fp_1.exp) "The exp of floating point cannot be same."
   if (((BitVec.toNatInt fp_0.exp) <b (BitVec.toNatInt fp_1.exp)) : Bool)
   then (float_add_less_than_exp op_0 op_1)
   else
     (do
-      LeanRV64D.assert false "Not implemented yet."
+      sail_assert false "Not implemented yet."
       throw Error.Exit)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_add_internal (op_0 : (BitVec k_n)) (op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
   let fp_0 := (float_decompose op_0)
   let fp_1 := (float_decompose op_1)
-  LeanRV64D.assert ((fp_0.sign ^^^ fp_1.sign) == (0#1 : (BitVec 1))) "The sign of float add operand 0 and operand 1 must be the same."
+  sail_assert ((fp_0.sign ^^^ fp_1.sign) == (0#1 : (BitVec 1))) "The sign of float add operand 0 and operand 1 must be the same."
   if ((fp_0.exp == fp_1.exp) : Bool)
   then (float_add_same_exp op_0 op_1)
   else (float_add_diff_exp op_0 op_1)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, List.elem k_n [16, 32, 64, 128] -/
 def float_sub_internal (_op_0 : (BitVec k_n)) (_op_1 : (BitVec k_n)) : SailM ((BitVec k_n) × (BitVec 5)) := do
-  LeanRV64D.assert false "Not implemented yet."
+  sail_assert false "Not implemented yet."
   throw Error.Exit
 

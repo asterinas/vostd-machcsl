@@ -43,7 +43,8 @@ import MachCSL.UDecode
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -51,7 +52,7 @@ open LeanRV64D LeanRV64D.Functions
 
 /-- The configuration registers the control families read (`drefU`'s
 domain). -/
-def uxcCfgRegs : List Register := [.cur_privilege, .misa, .menvcfg, .senvcfg]
+def uxcCfgRegs : List Register := [.cur_privilege, .misa, .menvcfg, .senvcfg, .henvcfg]
 
 /-- **The footprint premise of every control fact**: U1-X1's `UxaFoot` (all
 GPRs read/write, `PC` read), `nextPC` read/write, the configuration
@@ -94,7 +95,8 @@ def uxcRef (s : UWSt) : UWSt := ⟨drefU, s.rs, s.mm, s.rv⟩
 theorem uxcRef_file (s : UWSt) (h : UxcCfg s) : ∀ r ∈ uxcCfgRegs, (uxcRef s).file r = s.file r := by
   intro r hr
   simp only [uxcCfgRegs, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl
+  rcases hr with rfl | rfl | rfl | rfl | rfl
+  · exact (h _ _ rfl).symm
   · exact (h _ _ rfl).symm
   · exact (h _ _ rfl).symm
   · exact (h _ _ rfl).symm
@@ -153,8 +155,7 @@ theorem uxc_runME_liftBind {A R : Type} (orc : UOrc) (s : UWSt) (m : SailM A) (f
     runRW D orc s (SailME.run (liftM m >>= f)) =
       (runRW D orc s m).bind (fun r => runRW D r.2.2 r.2.1 (SailME.run (f r.1))) := by
   have : SailME.run (liftM m >>= f) = m >>= fun a => SailME.run (f a) := by
-    simp only [SailME.run, PreSail.PreSailME.run, ExceptT.run_bind, liftM, monadLift,
-      MonadLift.monadLift, ExceptT.lift, ExceptT.run_mk, bind_assoc, map_eq_pure_bind, pure_bind]
+    simp only [sailME_run, runE_bind, run_liftM, bindCont_ok, bind_assoc, pure_bind]
   rw [this, runRW_bind]
 
 /-- A form that `execute`s to a redirect walks as its target (the one
@@ -179,7 +180,7 @@ theorem uxc_set_next_pc (orc : UOrc) (s : UWSt) (t : BitVec 64) (h : D.Dw .nextP
   exact (uxa_writeReg_bind D orc s .nextPC t _ h).trans rfl
 
 /-- `trap`: reads the privilege and `PC`, changes nothing. -/
-theorem uxc_trap (orc : UOrc) (s : UWSt) (e : sync_exception) (hp : D.Dr .cur_privilege = true)
+theorem uxc_trap (orc : UOrc) (s : UWSt) (e : ExceptionContext) (hp : D.Dr .cur_privilege = true)
     (hpc : D.Dr .PC = true) :
     runRW D orc s (trap e) =
       some (.Trap (s.file .cur_privilege, e, s.file .PC), s, orc) := by
@@ -208,9 +209,9 @@ theorem uxc_access1 (t : BitVec 64) : Sail.BitVec.access t 1 = BitVec.ofBool (t.
 theorem uxc_ofBool_false_beq : (BitVec.ofBool false == 0#1) = true := rfl
 
 theorem uxc_assert_true (D : UFoot) (orc : UOrc) (s : UWSt) (msg : String) :
-    runRW D orc s (assert true msg) = some ((), s, orc) := rfl
+    runRW D orc s (sail_assert true msg) = some ((), s, orc) := rfl
 
-@[simp] theorem uxc_not_eq (b : Bool) : Functions.not b = !b := rfl
+@[simp] theorem uxc_not_eq (b : Bool) : LeanRV64D.not b = !b := rfl
 
 /-! ## `jump_to` -/
 
@@ -228,7 +229,7 @@ theorem uxc_jump_to (orc : UOrc) (s : UWSt) (t : BitVec 64) (z : Bool)
     simp only [h1, Bool.true_and, Bool.false_and, Bool.not_true, Bool.not_false,
       Bool.true_eq_false] at hok
   all_goals
-    simp only [jump_to, ext_control_check_pc, uxc_access0, uxc_access1, h0, h1, uxc_ofBool_false_beq,
+    simp only [jump_to, sail_andM, bind_assoc, ext_control_check_pc, uxc_access0, uxc_access1, h0, h1, uxc_ofBool_false_beq,
       uxc_runME_liftBind, uxc_assert_true, Option.bind, hz, uxc_bit_to_bool_ofBool, uxc_not_eq,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, uxc_set_next_pc D orc s t hn]
     rfl

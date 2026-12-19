@@ -11,16 +11,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -61,9 +69,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -94,10 +106,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -143,6 +158,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -158,20 +174,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -186,12 +210,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -202,11 +232,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def encdec_reg_backwards_matches (arg_ : (BitVec 5)) : Bool :=
   let r := arg_
@@ -219,7 +254,7 @@ def encdec_creg_forwards (arg_ : cregidx) : (BitVec 3) :=
   | .Cregidx r => r
 
 def encdec_creg_backwards (arg_ : (BitVec 3)) : cregidx :=
-  match arg_ with
+  match (arg_ : BitVec 3) with
   | r => (Cregidx r)
 
 def encdec_creg_forwards_matches (arg_ : cregidx) : Bool :=
@@ -227,7 +262,7 @@ def encdec_creg_forwards_matches (arg_ : cregidx) : Bool :=
   | .Cregidx r => true
 
 def encdec_creg_backwards_matches (arg_ : (BitVec 3)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 3) with
   | r => true
 
 def reg_abi_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
@@ -267,11 +302,11 @@ def reg_abi_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
   | "t6" => (pure 0b11111#5)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def reg_abi_name_raw_forwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => true
   | 0b00001 => true
   | 0b00010 => true
@@ -380,11 +415,11 @@ def reg_arch_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
   | "x31" => (pure 0b11111#5)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def reg_arch_name_raw_forwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => true
   | 0b00001 => true
   | 0b00010 => true
@@ -457,29 +492,29 @@ def reg_arch_name_raw_backwards_matches (arg_ : String) : Bool :=
 
 def reg_name_backwards (arg_ : String) : SailM regidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((reg_abi_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (reg_abi_name_raw_backwards mapping0_)) with
+        match ((← (reg_abi_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some (← (encdec_reg_backwards i)))))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((reg_arch_name_raw_backwards_matches mapping1_) : Bool)
         then
           (do
-            match (← (reg_arch_name_raw_backwards mapping1_)) with
+            match ((← (reg_arch_name_raw_backwards mapping1_)) : BitVec 5) with
             | i => (pure (some (← (encdec_reg_backwards i)))))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | _ =>
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
 
 def reg_name_forwards_matches (arg_ : regidx) : Bool :=
@@ -509,25 +544,25 @@ def reg_name_forwards_matches (arg_ : regidx) : Bool :=
 
 def reg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((reg_abi_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (reg_abi_name_raw_backwards mapping0_)) with
+        match ((← (reg_abi_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some true)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((reg_arch_name_raw_backwards_matches mapping1_) : Bool)
         then
           (do
-            match (← (reg_arch_name_raw_backwards mapping1_)) with
+            match ((← (reg_arch_name_raw_backwards mapping1_)) : BitVec 5) with
             | i => (pure (some true)))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | none =>
         (match head_exp_ with
@@ -539,7 +574,7 @@ def sp_reg_name_backwards (arg_ : String) : SailM Unit := do
   | "x2" => (pure ())
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def sp_reg_name_forwards_matches (arg_ : Unit) : Bool :=
@@ -548,9 +583,9 @@ def sp_reg_name_forwards_matches (arg_ : Unit) : Bool :=
     (if ((get_config_use_abi_names ()) : Bool)
     then true
     else
-      (if ((not (get_config_use_abi_names ())) : Bool)
-      then true
-      else false))
+    (if ((not (get_config_use_abi_names ())) : Bool)
+    then true
+    else false))
 
 def sp_reg_name_backwards_matches (arg_ : String) : Bool :=
   match arg_ with
@@ -560,7 +595,7 @@ def sp_reg_name_backwards_matches (arg_ : String) : Bool :=
 
 def creg_name_backwards (arg_ : String) : SailM cregidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (reg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -580,11 +615,11 @@ def creg_name_backwards (arg_ : String) : SailM cregidx := do
         | none =>
           (match head_exp_ with
           | _ => (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def creg_name_forwards_matches (arg_ : cregidx) : Bool :=
@@ -593,7 +628,7 @@ def creg_name_forwards_matches (arg_ : cregidx) : Bool :=
 
 def creg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (reg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -611,15 +646,11 @@ def creg_name_backwards_matches (arg_ : String) : SailM Bool := do
         | none =>
           (match head_exp_ with
           | _ => (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (match head_exp_ with
     | _ => (pure false))
-
-def xreg_write_callback (reg : regidx) (value : (BitVec 64)) : SailM Unit := do
-  let name ← do (reg_name_forwards reg)
-  (pure (xreg_full_write_callback name reg value))
 
 def rX (app_0 : regno) : SailM (BitVec 64) := do
   let .Regno r := app_0
@@ -662,41 +693,42 @@ def rX (app_0 : regno) : SailM (BitVec 64) := do
 def wX (typ_0 : regno) (in_v : (BitVec 64)) : SailM Unit := do
   let .Regno r : regno := typ_0
   let v := (regval_into_reg in_v)
-  match r with
-  | 0 => (pure ())
-  | 1 => writeReg x1 v
-  | 2 => writeReg x2 v
-  | 3 => writeReg x3 v
-  | 4 => writeReg x4 v
-  | 5 => writeReg x5 v
-  | 6 => writeReg x6 v
-  | 7 => writeReg x7 v
-  | 8 => writeReg x8 v
-  | 9 => writeReg x9 v
-  | 10 => writeReg x10 v
-  | 11 => writeReg x11 v
-  | 12 => writeReg x12 v
-  | 13 => writeReg x13 v
-  | 14 => writeReg x14 v
-  | 15 => writeReg x15 v
-  | 16 => writeReg x16 v
-  | 17 => writeReg x17 v
-  | 18 => writeReg x18 v
-  | 19 => writeReg x19 v
-  | 20 => writeReg x20 v
-  | 21 => writeReg x21 v
-  | 22 => writeReg x22 v
-  | 23 => writeReg x23 v
-  | 24 => writeReg x24 v
-  | 25 => writeReg x25 v
-  | 26 => writeReg x26 v
-  | 27 => writeReg x27 v
-  | 28 => writeReg x28 v
-  | 29 => writeReg x29 v
-  | 30 => writeReg x30 v
-  | _ => writeReg x31 v
+  let _ ← (( do
+    match r with
+    | 0 => (pure ())
+    | 1 => writeReg x1 v
+    | 2 => writeReg x2 v
+    | 3 => writeReg x3 v
+    | 4 => writeReg x4 v
+    | 5 => writeReg x5 v
+    | 6 => writeReg x6 v
+    | 7 => writeReg x7 v
+    | 8 => writeReg x8 v
+    | 9 => writeReg x9 v
+    | 10 => writeReg x10 v
+    | 11 => writeReg x11 v
+    | 12 => writeReg x12 v
+    | 13 => writeReg x13 v
+    | 14 => writeReg x14 v
+    | 15 => writeReg x15 v
+    | 16 => writeReg x16 v
+    | 17 => writeReg x17 v
+    | 18 => writeReg x18 v
+    | 19 => writeReg x19 v
+    | 20 => writeReg x20 v
+    | 21 => writeReg x21 v
+    | 22 => writeReg x22 v
+    | 23 => writeReg x23 v
+    | 24 => writeReg x24 v
+    | 25 => writeReg x25 v
+    | 26 => writeReg x26 v
+    | 27 => writeReg x27 v
+    | 28 => writeReg x28 v
+    | 29 => writeReg x29 v
+    | 30 => writeReg x30 v
+    | _ => writeReg x31 v ) : SailM Unit )
   if ((r != 0) : Bool)
-  then (xreg_write_callback (Regidx (to_bits (l := 5) r)) in_v)
+  then (pure (xreg_write_callback (Regidx (to_bits (l := 5) r)) in_v))
   else (pure ())
 
 def rX_bits (app_0 : regidx) : SailM (BitVec 64) := do

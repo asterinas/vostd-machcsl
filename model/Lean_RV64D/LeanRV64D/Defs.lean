@@ -6,8 +6,15 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
@@ -40,14 +47,21 @@ inductive regidx where
   deriving Inhabited, BEq, Repr
   open regidx
 
-abbrev base_E_enabled : Bool := false
+abbrev base_E_enabled  : Bool := false
 
-abbrev regidx_bit_width : Int := (if ( base_E_enabled  : Bool) then 4 else 5)
+abbrev regidx_bit_width  : Int := (if ( base_E_enabled  : Bool) then 4 else 5)
 
 inductive vregidx where
   | Vregidx (_ : (BitVec 5))
   deriving Inhabited, BEq, Repr
   open vregidx
+
+abbrev physaddrbits := (BitVec (if ( 64 = 32  : Bool) then 34 else 64))
+
+inductive physaddr where
+  | Physaddr (_ : physaddrbits)
+  deriving Inhabited, BEq, Repr
+  open physaddr
 
 abbrev xlenbits := (BitVec 64)
 
@@ -60,7 +74,7 @@ abbrev fp_exception_flags := (BitVec 5)
 
 abbrev fp_rounding_modes := (BitVec 5)
 
-
+abbrev is_fp_bits (k_n : Int) : Bool := List.elem k_n [16, 32, 64, 128]
 
 -- Abbreviation fp_bits skipped
 
@@ -87,7 +101,7 @@ inductive VectorHalf where | High | Low
   deriving BEq, Inhabited, Repr
   open VectorHalf
 
-abbrev max_mem_access : Int := 4096
+abbrev max_mem_access  : Int := 4096
 
 abbrev mem_access_width := Nat
 
@@ -102,6 +116,10 @@ inductive amoop where | AMOSWAP | AMOAND | AMOOR | AMOXOR | AMOADD | AMOMIN | AM
   deriving BEq, Inhabited, Repr
   open amoop
 
+inductive IregType where | Mireg | Sireg | Vsireg
+  deriving BEq, Inhabited, Repr
+  open IregType
+
 inductive cbop_zicbom where | CBO_CLEAN | CBO_FLUSH | CBO_INVAL
   deriving BEq, Inhabited, Repr
   open cbop_zicbom
@@ -109,6 +127,10 @@ inductive cbop_zicbom where | CBO_CLEAN | CBO_FLUSH | CBO_INVAL
 inductive cbop_zicbop where | PREFETCH_I | PREFETCH_R | PREFETCH_W
   deriving BEq, Inhabited, Repr
   open cbop_zicbop
+
+inductive biop where | BEQI | BNEI
+  deriving BEq, Inhabited, Repr
+  open biop
 
 abbrev pm_len := Int
 
@@ -120,60 +142,57 @@ inductive PointerMaskingMode where | PMM_Disabled | PMM_Reserved | PMM_PMLEN_7 |
   deriving BEq, Inhabited, Repr
   open PointerMaskingMode
 
-abbrev xlen : Int := 64
+abbrev xlen  : Int := 64
 
-abbrev physaddr_bits : Int := 56
+abbrev siselectlen  : Int := 12
 
-abbrev log2_xlen : Int := (if ( xlen = 32  : Bool) then 5 else 6)
+abbrev physaddr_bits  : Int := 56
 
-abbrev xlen_bytes : Int := (if ( xlen = 32  : Bool) then 4 else 8)
+abbrev miselectlen  : Int := 12
 
-abbrev physaddrbits_len : Int := (if ( xlen = 32  : Bool) then 34 else 64)
+abbrev geilen  : Int := 63
 
-abbrev asidlen : Int := (if ( xlen = 32  : Bool) then 9 else 16)
+abbrev log2_xlen  : Int := (if ( xlen = 32  : Bool) then 5 else 6)
 
-abbrev asidbits := (BitVec 16)
+abbrev xlen_bytes  : Int := (if ( xlen = 32  : Bool) then 4 else 8)
 
-abbrev ext_d_supported : Bool := true
+abbrev physaddrbits_len  : Int := (if ( xlen = 32  : Bool) then 34 else 64)
 
-abbrev flen_bytes : Int := (if ( ext_d_supported  : Bool) then 8 else 4)
+abbrev gpalen  : Int := (if ( xlen = 32  : Bool) then 34 else 64)
 
-abbrev flen : Int := (if ( true  : Bool) then 8 else 4 * 8)
+abbrev asidmax  : Int := (if ( xlen = 32  : Bool) then 9 else 16)
+
+abbrev asidlen  : Int := 16
+
+abbrev vmidmax  : Int := (if ( xlen = 32  : Bool) then 7 else 14)
+
+abbrev vmidlen  : Int := 14
+
+abbrev gpabits := (BitVec (if ( 64 = 32  : Bool) then 34 else 64))
+
+abbrev asidbits := (BitVec (if ( 64 = 32  : Bool) then 9 else 16))
+
+abbrev vmidbits := (BitVec (if ( 64 = 32  : Bool) then 7 else 14))
+
+abbrev ext_d_supported  : Bool := true
+
+abbrev flen_bytes  : Int := (if ( ext_d_supported  : Bool) then 8 else 4)
+
+abbrev flen  : Int := (if ( true  : Bool) then 8 else 4 * 8)
 
 abbrev flenbits := (BitVec (if ( true  : Bool) then 8 else 4 * 8))
 
-abbrev vlen_exp : Int := 8
+abbrev vlen_exp  : Int := 8
 
-abbrev elen_exp : Int := 6
+abbrev elen_exp  : Int := 6
 
-abbrev vlen : Int := (2 ^ 8)
+abbrev vlen  : Int := (2 ^ 8)
 
-abbrev elen : Int := (2 ^ 6)
+abbrev elen  : Int := (2 ^ 6)
 
-abbrev physaddrbits := (BitVec 64)
-
-inductive physaddr where
-  | Physaddr (_ : physaddrbits)
-  deriving Inhabited, BEq, Repr
-  open physaddr
+abbrev velemidx := Nat
 
 abbrev mem_meta := Unit
-
-inductive write_kind where | Write_plain | Write_RISCV_release | Write_RISCV_strong_release | Write_RISCV_conditional | Write_RISCV_conditional_release | Write_RISCV_conditional_strong_release
-  deriving BEq, Inhabited, Repr
-  open write_kind
-
-inductive read_kind where | Read_plain | Read_ifetch | Read_ttw | Read_RISCV_acquire | Read_RISCV_strong_acquire | Read_RISCV_reserved | Read_RISCV_reserved_acquire | Read_RISCV_reserved_strong_acquire
-  deriving BEq, Inhabited, Repr
-  open read_kind
-
-inductive barrier_kind where | Barrier_RISCV_rw_rw | Barrier_RISCV_r_rw | Barrier_RISCV_r_r | Barrier_RISCV_rw_w | Barrier_RISCV_w_w | Barrier_RISCV_w_rw | Barrier_RISCV_rw_r | Barrier_RISCV_r_w | Barrier_RISCV_w_r | Barrier_RISCV_tso | Barrier_RISCV_i
-  deriving BEq, Inhabited, Repr
-  open barrier_kind
-
-structure RISCV_strong_access where
-  variety : Access_variety
-  deriving BEq, Inhabited, Repr
 
 abbrev RVFI_DII_Instruction_Packet := (BitVec 64)
 
@@ -211,6 +230,7 @@ inductive MemoryAccessType (k_a : Type) where
   | Load (_ : k_a)
   | Store (_ : k_a)
   | LoadReserved (_ : (Bool × Bool × k_a))
+  | LoadExecute (_ : k_a)
   | StoreConditional (_ : (Bool × Bool × k_a))
   | Atomic (_ : (amoop × Bool × Bool × k_a × k_a))
   | InstructionFetch (_ : Unit)
@@ -243,10 +263,10 @@ inductive ExceptionType where
   | E_Load_Page_Fault (_ : Unit)
   | E_Reserved_14 (_ : Unit)
   | E_SAMO_Page_Fault (_ : Unit)
-  | E_Reserved_16 (_ : Unit)
+  | E_Double_Trap (_ : Unit)
   | E_Reserved_17 (_ : Unit)
   | E_Software_Check (_ : Unit)
-  | E_Reserved_19 (_ : Unit)
+  | E_Hardware_Error (_ : Unit)
   | E_Fetch_GPage_Fault (_ : Unit)
   | E_Load_GPage_Fault (_ : Unit)
   | E_Virtual_Instr (_ : Unit)
@@ -259,6 +279,16 @@ inductive bop where | BEQ | BNE | BLT | BGE | BLTU | BGEU
   deriving BEq, Inhabited, Repr
   open bop
 
+inductive fregidx where
+  | Fregidx (_ : (BitVec 5))
+  deriving Inhabited, BEq, Repr
+  open fregidx
+
+inductive cfregidx where
+  | Cfregidx (_ : (BitVec 3))
+  deriving Inhabited, BEq, Repr
+  open cfregidx
+
 inductive cregidx where
   | Cregidx (_ : (BitVec 3))
   deriving Inhabited, BEq, Repr
@@ -268,9 +298,125 @@ inductive csrop where | CSRRW | CSRRS | CSRRC
   deriving BEq, Inhabited, Repr
   open csrop
 
+inductive f_bin_f_op_D where | FSGNJ_D | FSGNJN_D | FSGNJX_D | FMIN_D | FMAX_D
+  deriving BEq, Inhabited, Repr
+  open f_bin_f_op_D
+
+inductive f_bin_f_op_H where | FSGNJ_H | FSGNJN_H | FSGNJX_H | FMIN_H | FMAX_H
+  deriving BEq, Inhabited, Repr
+  open f_bin_f_op_H
+
+inductive f_bin_rm_op_D where | FADD_D | FSUB_D | FMUL_D | FDIV_D
+  deriving BEq, Inhabited, Repr
+  open f_bin_rm_op_D
+
+inductive f_bin_rm_op_H where | FADD_H | FSUB_H | FMUL_H | FDIV_H
+  deriving BEq, Inhabited, Repr
+  open f_bin_rm_op_H
+
+inductive f_bin_rm_op_S where | FADD_S | FSUB_S | FMUL_S | FDIV_S
+  deriving BEq, Inhabited, Repr
+  open f_bin_rm_op_S
+
+inductive f_bin_op_f_S where | FSGNJ_S | FSGNJN_S | FSGNJX_S | FMIN_S | FMAX_S
+  deriving BEq, Inhabited, Repr
+  open f_bin_op_f_S
+
+inductive f_bin_op_x_S where | FEQ_S | FLT_S | FLE_S
+  deriving BEq, Inhabited, Repr
+  open f_bin_op_x_S
+
+inductive f_bin_x_op_D where | FEQ_D | FLT_D | FLE_D
+  deriving BEq, Inhabited, Repr
+  open f_bin_x_op_D
+
+inductive f_bin_x_op_H where | FEQ_H | FLT_H | FLE_H
+  deriving BEq, Inhabited, Repr
+  open f_bin_x_op_H
+
+inductive f_madd_op_D where | FMADD_D | FMSUB_D | FNMSUB_D | FNMADD_D
+  deriving BEq, Inhabited, Repr
+  open f_madd_op_D
+
+inductive f_madd_op_H where | FMADD_H | FMSUB_H | FNMSUB_H | FNMADD_H
+  deriving BEq, Inhabited, Repr
+  open f_madd_op_H
+
+inductive f_madd_op_S where | FMADD_S | FMSUB_S | FNMSUB_S | FNMADD_S
+  deriving BEq, Inhabited, Repr
+  open f_madd_op_S
+
+inductive f_un_f_op_D where | FMV_D_X
+  deriving BEq, Inhabited, Repr
+  open f_un_f_op_D
+
+inductive f_un_f_op_H where | FMV_H_X
+  deriving BEq, Inhabited, Repr
+  open f_un_f_op_H
+
+inductive f_un_rm_ff_op_D where | FSQRT_D | FCVT_S_D | FCVT_D_S
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_ff_op_D
+
+inductive f_un_rm_ff_op_H where | FSQRT_H | FCVT_H_S | FCVT_H_D | FCVT_S_H | FCVT_D_H
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_ff_op_H
+
+inductive f_un_rm_fx_op_D where | FCVT_W_D | FCVT_WU_D | FCVT_L_D | FCVT_LU_D
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_fx_op_D
+
+inductive f_un_rm_fx_op_H where | FCVT_W_H | FCVT_WU_H | FCVT_L_H | FCVT_LU_H
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_fx_op_H
+
+inductive f_un_rm_fx_op_S where | FCVT_W_S | FCVT_WU_S | FCVT_L_S | FCVT_LU_S
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_fx_op_S
+
+inductive f_un_rm_xf_op_D where | FCVT_D_W | FCVT_D_WU | FCVT_D_L | FCVT_D_LU
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_xf_op_D
+
+inductive f_un_rm_xf_op_H where | FCVT_H_W | FCVT_H_WU | FCVT_H_L | FCVT_H_LU
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_xf_op_H
+
+inductive f_un_rm_xf_op_S where | FCVT_S_W | FCVT_S_WU | FCVT_S_L | FCVT_S_LU
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_xf_op_S
+
+inductive f_un_op_f_S where | FMV_W_X
+  deriving BEq, Inhabited, Repr
+  open f_un_op_f_S
+
+inductive f_un_op_x_S where | FCLASS_S | FMV_X_W
+  deriving BEq, Inhabited, Repr
+  open f_un_op_x_S
+
+inductive f_un_x_op_D where | FCLASS_D | FMV_X_D
+  deriving BEq, Inhabited, Repr
+  open f_un_x_op_D
+
+inductive f_un_x_op_H where | FCLASS_H | FMV_X_H
+  deriving BEq, Inhabited, Repr
+  open f_un_x_op_H
+
+inductive extension where | Ext_M | Ext_A | Ext_F | Ext_D | Ext_B | Ext_V | Ext_S | Ext_U | Ext_H | Ext_Sha | Ext_Shcounterenw | Ext_Shgatpa | Ext_Shlcofideleg | Ext_Shtvala | Ext_Shvsatpa | Ext_Shvstvala | Ext_Shvstvecd | Ext_Zibi | Ext_Zic64b | Ext_Zicbom | Ext_Zicbop | Ext_Zicboz | Ext_Zicfilp | Ext_Zicfiss | Ext_Zicntr | Ext_Zicond | Ext_Zicsr | Ext_Zifencei | Ext_Zihintntl | Ext_Zihintpause | Ext_Zihpm | Ext_Zilx | Ext_Zimop | Ext_Zmmul | Ext_Zaamo | Ext_Zabha | Ext_Zacas | Ext_Zalrsc | Ext_Zama16b | Ext_Zawrs | Ext_Za64rs | Ext_Za128rs | Ext_Zfa | Ext_Zfbfmin | Ext_Zfh | Ext_Zfhmin | Ext_Zfinx | Ext_Zdinx | Ext_Zca | Ext_Zcb | Ext_Zcd | Ext_Zcf | Ext_Zcmop | Ext_C | Ext_Zba | Ext_Zbb | Ext_Zbc | Ext_Zbkb | Ext_Zbkc | Ext_Zbkx | Ext_Zbs | Ext_Ziccamoa | Ext_Ziccamoc | Ext_Ziccif | Ext_Zicclsm | Ext_Ziccrse | Ext_Zknd | Ext_Zkne | Ext_Zknh | Ext_Zkr | Ext_Zksed | Ext_Zksh | Ext_Zkt | Ext_Zhinx | Ext_Zhinxmin | Ext_Zvl32b | Ext_Zvl64b | Ext_Zvl128b | Ext_Zvl256b | Ext_Zvl512b | Ext_Zvl1024b | Ext_Zvl2048b | Ext_Zvl4096b | Ext_Zvl8192b | Ext_Zvl16384b | Ext_Zvl32768b | Ext_Zvl65536b | Ext_Zve32f | Ext_Zve32x | Ext_Zve64d | Ext_Zve64f | Ext_Zve64x | Ext_Zvabd | Ext_Zvfbfmin | Ext_Zvfbfwma | Ext_Zvfh | Ext_Zvfhmin | Ext_Zvbb | Ext_Zvbc | Ext_Zvkb | Ext_Zvkg | Ext_Zvkned | Ext_Zvknha | Ext_Zvknhb | Ext_Zvksed | Ext_Zvksh | Ext_Zvkt | Ext_Zvkn | Ext_Zvknc | Ext_Zvkng | Ext_Zvks | Ext_Zvksc | Ext_Zvksg | Ext_Ss1p12 | Ext_Ss1p13 | Ext_Ssccptr | Ext_Ssccfg | Ext_Sscofpmf | Ext_Sscounterenw | Ext_Sscsrind | Ext_Ssdbltrp | Ext_Ssnpm | Ext_Ssstateen | Ext_Ssstrict | Ext_Sdtrig | Ext_Sstc | Ext_Sstvala | Ext_Sstvecd | Ext_Ssu64xl | Ext_Svbare | Ext_Sv32 | Ext_Sv39 | Ext_Sv48 | Ext_Sv57 | Ext_Svade | Ext_Svadu | Ext_Svinval | Ext_Svnapot | Ext_Svpbmt | Ext_Svrsw60t59b | Ext_Svukte | Ext_Svvptc | Ext_Smcdeleg | Ext_Smcntrpmf | Ext_Smcsrind | Ext_Smdbltrp | Ext_Smmpm | Ext_Smnpm | Ext_Smstateen | Ext_Ssqosid | Ext_Sspm | Ext_Supm
+  deriving BEq, Inhabited, Repr
+  open extension
+
+inductive rounding_mode where | RM_RNE | RM_RTZ | RM_RDN | RM_RUP | RM_RMM | RM_DYN
+  deriving BEq, Inhabited, Repr
+  open rounding_mode
+
 inductive iop where | ADDI | SLTI | SLTIU | XORI | ORI | ANDI
   deriving BEq, Inhabited, Repr
   open iop
+
+inductive hlvop where | HLV | HLVX
+  deriving BEq, Inhabited, Repr
+  open hlvop
 
 structure mul_op where
   result_part : VectorHalf
@@ -314,6 +460,10 @@ inductive bropw_zbb where | ROLW | RORW
   deriving BEq, Inhabited, Repr
   open bropw_zbb
 
+inductive brop_zbkb where | PACK | PACKH
+  deriving BEq, Inhabited, Repr
+  open brop_zbkb
+
 inductive biop_zbs where | BCLRI | BEXTI | BINVI | BSETI
   deriving BEq, Inhabited, Repr
   open biop_zbs
@@ -326,6 +476,16 @@ inductive zicondop where | CZERO_EQZ | CZERO_NEZ
   deriving BEq, Inhabited, Repr
   open zicondop
 
+abbrev word_width := Int
+
+inductive zilx_mode where | ZILX_UNSCALED | ZILX_SCALED | ZILX_SCALED_UW
+  deriving BEq, Inhabited, Repr
+  open zilx_mode
+
+inductive f_un_rm_ff_op_S where | FSQRT_S
+  deriving BEq, Inhabited, Repr
+  open f_un_rm_ff_op_S
+
 abbrev half := (BitVec 16)
 
 abbrev landing_pad_label := (BitVec 20)
@@ -333,8 +493,6 @@ abbrev landing_pad_label := (BitVec 20)
 abbrev shamt_zba := (BitVec 2)
 
 abbrev word := (BitVec 32)
-
-abbrev word_width := Int
 
 abbrev word_width_wide := Int
 
@@ -446,11 +604,114 @@ inductive instruction where
   | C_ZEXT_W (_ : cregidx)
   | C_NOT (_ : cregidx)
   | C_MUL (_ : (cregidx × cregidx))
+  | HLVTYPE (_ : (word_width × hlvop × Bool × regidx × regidx))
+  | HSV (_ : (word_width × regidx × regidx))
+  | HFENCE_VVMA (_ : (regidx × regidx))
+  | HFENCE_GVMA (_ : (regidx × regidx))
+  | LOAD_FP (_ : ((BitVec 12) × regidx × fregidx × word_width))
+  | STORE_FP (_ : ((BitVec 12) × fregidx × regidx × word_width))
+  | F_MADD_TYPE_S (_ : (fregidx × fregidx × fregidx × rounding_mode × fregidx × f_madd_op_S))
+  | F_BIN_RM_TYPE_S (_ : (fregidx × fregidx × rounding_mode × fregidx × f_bin_rm_op_S))
+  | F_UN_RM_FF_TYPE_S (_ : (fregidx × rounding_mode × fregidx × f_un_rm_ff_op_S))
+  | F_UN_RM_FX_TYPE_S (_ : (fregidx × rounding_mode × regidx × f_un_rm_fx_op_S))
+  | F_UN_RM_XF_TYPE_S (_ : (regidx × rounding_mode × fregidx × f_un_rm_xf_op_S))
+  | F_BIN_TYPE_F_S (_ : (fregidx × fregidx × fregidx × f_bin_op_f_S))
+  | F_BIN_TYPE_X_S (_ : (fregidx × fregidx × regidx × f_bin_op_x_S))
+  | F_UN_TYPE_F_S (_ : (regidx × fregidx × f_un_op_f_S))
+  | F_UN_TYPE_X_S (_ : (fregidx × regidx × f_un_op_x_S))
+  | C_FLWSP (_ : ((BitVec 6) × fregidx))
+  | C_FSWSP (_ : ((BitVec 6) × fregidx))
+  | C_FLW (_ : ((BitVec 5) × cregidx × cfregidx))
+  | C_FSW (_ : ((BitVec 5) × cregidx × cfregidx))
+  | F_MADD_TYPE_D (_ : (fregidx × fregidx × fregidx × rounding_mode × fregidx × f_madd_op_D))
+  | F_BIN_RM_TYPE_D (_ : (fregidx × fregidx × rounding_mode × fregidx × f_bin_rm_op_D))
+  | F_UN_RM_FF_TYPE_D (_ : (fregidx × rounding_mode × fregidx × f_un_rm_ff_op_D))
+  | F_UN_RM_XF_TYPE_D (_ : (regidx × rounding_mode × fregidx × f_un_rm_xf_op_D))
+  | F_UN_RM_FX_TYPE_D (_ : (fregidx × rounding_mode × regidx × f_un_rm_fx_op_D))
+  | F_BIN_F_TYPE_D (_ : (fregidx × fregidx × fregidx × f_bin_f_op_D))
+  | F_BIN_X_TYPE_D (_ : (fregidx × fregidx × regidx × f_bin_x_op_D))
+  | F_UN_X_TYPE_D (_ : (fregidx × regidx × f_un_x_op_D))
+  | F_UN_F_TYPE_D (_ : (regidx × fregidx × f_un_f_op_D))
+  | C_FLDSP (_ : ((BitVec 6) × fregidx))
+  | C_FSDSP (_ : ((BitVec 6) × fregidx))
+  | C_FLD (_ : ((BitVec 5) × cregidx × cfregidx))
+  | C_FSD (_ : ((BitVec 5) × cregidx × cfregidx))
+  | F_BIN_RM_TYPE_H (_ : (fregidx × fregidx × rounding_mode × fregidx × f_bin_rm_op_H))
+  | F_MADD_TYPE_H (_ : (fregidx × fregidx × fregidx × rounding_mode × fregidx × f_madd_op_H))
+  | F_BIN_F_TYPE_H (_ : (fregidx × fregidx × fregidx × f_bin_f_op_H))
+  | F_BIN_X_TYPE_H (_ : (fregidx × fregidx × regidx × f_bin_x_op_H))
+  | F_UN_RM_FF_TYPE_H (_ : (fregidx × rounding_mode × fregidx × f_un_rm_ff_op_H))
+  | F_UN_RM_FX_TYPE_H (_ : (fregidx × rounding_mode × regidx × f_un_rm_fx_op_H))
+  | F_UN_RM_XF_TYPE_H (_ : (regidx × rounding_mode × fregidx × f_un_rm_xf_op_H))
+  | F_UN_F_TYPE_H (_ : (regidx × fregidx × f_un_f_op_H))
+  | F_UN_X_TYPE_H (_ : (fregidx × regidx × f_un_x_op_H))
+  | FLI_H (_ : ((BitVec 5) × fregidx))
+  | FLI_S (_ : ((BitVec 5) × fregidx))
+  | FLI_D (_ : ((BitVec 5) × fregidx))
+  | FMINM_H (_ : (fregidx × fregidx × fregidx))
+  | FMAXM_H (_ : (fregidx × fregidx × fregidx))
+  | FMINM_S (_ : (fregidx × fregidx × fregidx))
+  | FMAXM_S (_ : (fregidx × fregidx × fregidx))
+  | FMINM_D (_ : (fregidx × fregidx × fregidx))
+  | FMAXM_D (_ : (fregidx × fregidx × fregidx))
+  | FROUND_H (_ : (fregidx × rounding_mode × fregidx))
+  | FROUNDNX_H (_ : (fregidx × rounding_mode × fregidx))
+  | FROUND_S (_ : (fregidx × rounding_mode × fregidx))
+  | FROUNDNX_S (_ : (fregidx × rounding_mode × fregidx))
+  | FROUND_D (_ : (fregidx × rounding_mode × fregidx))
+  | FROUNDNX_D (_ : (fregidx × rounding_mode × fregidx))
+  | FMVH_X_D (_ : (fregidx × regidx))
+  | FMVP_D_X (_ : (regidx × regidx × fregidx))
+  | FLEQ_H (_ : (fregidx × fregidx × regidx))
+  | FLTQ_H (_ : (fregidx × fregidx × regidx))
+  | FLEQ_S (_ : (fregidx × fregidx × regidx))
+  | FLTQ_S (_ : (fregidx × fregidx × regidx))
+  | FLEQ_D (_ : (fregidx × fregidx × regidx))
+  | FLTQ_D (_ : (fregidx × fregidx × regidx))
+  | FCVTMOD_W_D (_ : (fregidx × regidx))
+  | SHA256SIG0 (_ : (regidx × regidx))
+  | SHA256SIG1 (_ : (regidx × regidx))
+  | SHA256SUM0 (_ : (regidx × regidx))
+  | SHA256SUM1 (_ : (regidx × regidx))
+  | AES32ESMI (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | AES32ESI (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | AES32DSMI (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | AES32DSI (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | SHA512SIG0L (_ : (regidx × regidx × regidx))
+  | SHA512SIG0H (_ : (regidx × regidx × regidx))
+  | SHA512SIG1L (_ : (regidx × regidx × regidx))
+  | SHA512SIG1H (_ : (regidx × regidx × regidx))
+  | SHA512SUM0R (_ : (regidx × regidx × regidx))
+  | SHA512SUM1R (_ : (regidx × regidx × regidx))
+  | AES64KS1I (_ : ((BitVec 4) × regidx × regidx))
+  | AES64KS2 (_ : (regidx × regidx × regidx))
+  | AES64IM (_ : (regidx × regidx))
+  | AES64ESM (_ : (regidx × regidx × regidx))
+  | AES64ES (_ : (regidx × regidx × regidx))
+  | AES64DSM (_ : (regidx × regidx × regidx))
+  | AES64DS (_ : (regidx × regidx × regidx))
+  | SHA512SIG0 (_ : (regidx × regidx))
+  | SHA512SIG1 (_ : (regidx × regidx))
+  | SHA512SUM0 (_ : (regidx × regidx))
+  | SHA512SUM1 (_ : (regidx × regidx))
+  | SM3P0 (_ : (regidx × regidx))
+  | SM3P1 (_ : (regidx × regidx))
+  | SM4ED (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | SM4KS (_ : ((BitVec 2) × regidx × regidx × regidx))
+  | ZBKB_RTYPE (_ : (regidx × regidx × regidx × brop_zbkb))
+  | ZBKB_PACKW (_ : (regidx × regidx × regidx))
+  | ZIP (_ : (regidx × regidx))
+  | UNZIP (_ : (regidx × regidx))
+  | BREV8 (_ : (regidx × regidx))
+  | XPERM8 (_ : (regidx × regidx × regidx))
+  | XPERM4 (_ : (regidx × regidx × regidx))
   | CSRReg (_ : (csreg × regidx × regidx × csrop))
   | CSRImm (_ : (csreg × (BitVec 5) × regidx × csrop))
   | SINVAL_VMA (_ : (regidx × regidx))
   | SFENCE_W_INVAL (_ : Unit)
   | SFENCE_INVAL_IR (_ : Unit)
+  | HINVAL_VVMA (_ : (regidx × regidx))
+  | HINVAL_GVMA (_ : (regidx × regidx))
   | WRS (_ : wrsop)
   | SSPUSH (_ : regidx)
   | C_SSPUSH (_ : Unit)
@@ -460,8 +721,12 @@ inductive instruction where
   | SSAMOSWAP (_ : (Bool × Bool × regidx × regidx × word_width × regidx))
   | ZICOND_RTYPE (_ : (regidx × regidx × regidx × zicondop))
   | ZICBOM (_ : (cbop_zicbom × regidx))
+  | BITYPE (_ : ((BitVec 13) × (BitVec 5) × regidx × biop))
   | ZICBOZ (_ : regidx)
   | FENCEI (_ : ((BitVec 12) × regidx × regidx))
+  | ZILX_LOAD (_ : (zilx_mode × regidx × regidx × Bool × word_width × regidx))
+  | FCVT_BF16_S (_ : (fregidx × rounding_mode × fregidx))
+  | FCVT_S_BF16 (_ : (fregidx × rounding_mode × fregidx))
   | ZIMOP_MOP_R (_ : ((BitVec 5) × regidx × regidx))
   | ZIMOP_MOP_RR (_ : ((BitVec 3) × regidx × regidx × regidx))
   | ZCMOP (_ : (BitVec 3))
@@ -472,25 +737,27 @@ inductive Privilege where | User | VirtualUser | Supervisor | VirtualSupervisor 
   deriving BEq, Inhabited, Repr
   open Privilege
 
+inductive AllowedCBIE where | CBIE_None | CBIE_AllowFlush | CBIE_AllowInval | CBIE_AllowFlushAndInval
+  deriving BEq, Inhabited, Repr
+  open AllowedCBIE
+
+inductive XenvcfgCbieReservedBehavior where | Xenvcfg_Fatal | Xenvcfg_ClearPermissions | Xenvcfg_Ignore
+  deriving BEq, Inhabited, Repr
+  open XenvcfgCbieReservedBehavior
+
+abbrev MEnvcfg := (BitVec 64)
+
 inductive Architecture where | RV32 | RV64 | RV128
   deriving BEq, Inhabited, Repr
   open Architecture
 
 abbrev Misa := (BitVec 64)
 
-inductive extension where | Ext_M | Ext_A | Ext_F | Ext_D | Ext_B | Ext_V | Ext_S | Ext_U | Ext_H | Ext_Zibi | Ext_Zic64b | Ext_Zicbom | Ext_Zicbop | Ext_Zicboz | Ext_Zicfilp | Ext_Zicfiss | Ext_Zicntr | Ext_Zicond | Ext_Zicsr | Ext_Zifencei | Ext_Zihintntl | Ext_Zihintpause | Ext_Zihpm | Ext_Zimop | Ext_Zmmul | Ext_Zaamo | Ext_Zabha | Ext_Zacas | Ext_Zalrsc | Ext_Zama16b | Ext_Zawrs | Ext_Za64rs | Ext_Za128rs | Ext_Zfa | Ext_Zfbfmin | Ext_Zfh | Ext_Zfhmin | Ext_Zfinx | Ext_Zdinx | Ext_Zca | Ext_Zcb | Ext_Zcd | Ext_Zcf | Ext_Zcmop | Ext_C | Ext_Zba | Ext_Zbb | Ext_Zbc | Ext_Zbkb | Ext_Zbkc | Ext_Zbkx | Ext_Zbs | Ext_Ziccamoa | Ext_Ziccamoc | Ext_Ziccif | Ext_Zicclsm | Ext_Ziccrse | Ext_Zknd | Ext_Zkne | Ext_Zknh | Ext_Zkr | Ext_Zksed | Ext_Zksh | Ext_Zkt | Ext_Zhinx | Ext_Zhinxmin | Ext_Zvl32b | Ext_Zvl64b | Ext_Zvl128b | Ext_Zvl256b | Ext_Zvl512b | Ext_Zvl1024b | Ext_Zve32f | Ext_Zve32x | Ext_Zve64d | Ext_Zve64f | Ext_Zve64x | Ext_Zvabd | Ext_Zvfbfmin | Ext_Zvfbfwma | Ext_Zvfh | Ext_Zvfhmin | Ext_Zvbb | Ext_Zvbc | Ext_Zvkb | Ext_Zvkg | Ext_Zvkned | Ext_Zvknha | Ext_Zvknhb | Ext_Zvksed | Ext_Zvksh | Ext_Zvkt | Ext_Zvkn | Ext_Zvknc | Ext_Zvkng | Ext_Zvks | Ext_Zvksc | Ext_Zvksg | Ext_Ssccptr | Ext_Sscofpmf | Ext_Sscounterenw | Ext_Ssnpm | Ext_Ssstateen | Ext_Sstc | Ext_Sstvala | Ext_Sstvecd | Ext_Ssu64xl | Ext_Svbare | Ext_Sv32 | Ext_Sv39 | Ext_Sv48 | Ext_Sv57 | Ext_Svade | Ext_Svadu | Ext_Svinval | Ext_Svnapot | Ext_Svpbmt | Ext_Svrsw60t59b | Ext_Svvptc | Ext_Smcntrpmf | Ext_Smmpm | Ext_Smnpm | Ext_Smstateen | Ext_Ssqosid | Ext_Sspm | Ext_Supm
-  deriving BEq, Inhabited, Repr
-  open extension
-
 abbrev Mstatus := (BitVec 64)
 
-inductive XenvcfgCbieReservedBehavior where | Xenvcfg_Fatal | Xenvcfg_ClearPermissions
-  deriving BEq, Inhabited, Repr
-  open XenvcfgCbieReservedBehavior
-
-abbrev MEnvcfg := (BitVec 64)
-
 abbrev Seccfg := (BitVec 64)
+
+abbrev HEnvcfg := (BitVec 64)
 
 abbrev SEnvcfg := (BitVec 64)
 
@@ -502,13 +769,17 @@ abbrev Hstateen2 := (BitVec 64)
 
 abbrev Hstateen3 := (BitVec 64)
 
-abbrev Mstateen0 := (BitVec 64)
-
 abbrev Mstateen1 := (BitVec 64)
 
 abbrev Mstateen2 := (BitVec 64)
 
 abbrev Mstateen3 := (BitVec 64)
+
+abbrev Mstateen0 := (BitVec 64)
+
+inductive CSRBitConfig where | CSRBit_Writable | CSRBit_ReadOnlyZero | CSRBit_ReadOnlyOne
+  deriving BEq, Inhabited, Repr
+  open CSRBitConfig
 
 abbrev Sstateen0 := (BitVec 32)
 
@@ -518,7 +789,7 @@ abbrev Sstateen2 := (BitVec 32)
 
 abbrev Sstateen3 := (BitVec 32)
 
-inductive stateen_bit where | STATEEN_FCSR | STATEEN_SRMCFG | STATEEN_ENVCFG | STATEEN_SE
+inductive stateen_bit where | STATEEN_FCSR | STATEEN_SRMCFG | STATEEN_P1P13 | STATEEN_CONTEXT | STATEEN_CSRIND | STATEEN_ENVCFG | STATEEN_SE
   deriving BEq, Inhabited, Repr
   open stateen_bit
 
@@ -526,9 +797,15 @@ inductive AmocasOddRegisterReservedBehavior where | AMOCAS_Fatal | AMOCAS_Illega
   deriving BEq, Inhabited, Repr
   open AmocasOddRegisterReservedBehavior
 
-inductive InterruptType where | I_Reserved_0 | I_S_Software | I_VS_Software | I_M_Software | I_Reserved_4 | I_S_Timer | I_VS_Timer | I_M_Timer | I_Reserved_8 | I_S_External | I_VS_External | I_M_External | I_SG_External | I_COF
+abbrev Hstatus := (BitVec 64)
+
+inductive InterruptType where | I_Reserved_0 | I_S_Software | I_VS_Software | I_M_Software | I_Reserved_4 | I_S_Timer | I_VS_Timer | I_M_Timer | I_Reserved_8 | I_S_External | I_VS_External | I_M_External | I_SG_External | I_COF | I_Reserved_14 | I_Reserved_15
   deriving BEq, Inhabited, Repr
   open InterruptType
+
+inductive loop_chain_state where | NotInChain | InChainWithMatch | InChainWithoutMatch
+  deriving BEq, Inhabited, Repr
+  open loop_chain_state
 
 inductive MemoryRegionType where | MainMemory | IOMemory
   deriving BEq, Inhabited, Repr
@@ -538,6 +815,7 @@ structure PMAMisalignedExceptions where
   load_store : (Option misaligned_exception)
   vector : (Option misaligned_exception)
   amo : misaligned_exception
+  lrsc : misaligned_exception
   deriving BEq, Inhabited, Repr
 
 inductive Reservability where | RsrvNone | RsrvNonEventual | RsrvEventual
@@ -581,13 +859,31 @@ inductive PTW_Error where
   | PTW_No_Permission (_ : Unit)
   | PTW_Misaligned (_ : Unit)
   | PTW_PTE_Needs_Update (_ : Unit)
+  | PTW_SSMP_Violation (_ : Unit)
+  | PTW_Implicit_Error (_ : (ExceptionType × gpabits × (MemoryAccessType mem_payload)))
   | PTW_Ext_Error (_ : ext_ptw_error)
   deriving Inhabited, BEq, Repr
   open PTW_Error
 
+inductive TranslationStage where | S_Stage | VS_Stage | G_Stage
+  deriving BEq, Inhabited, Repr
+  open TranslationStage
+
+abbrev ext_exception := Unit
+
+structure ExceptionContext where
+  trap : ExceptionType
+  excinfo_is_gva : Bool
+  excinfo : xlenbits
+  excinfo2 : (Option xlenbits)
+  excinst : (Option xlenbits)
+  excinst_offset : (BitVec 5)
+  ext : (Option ext_exception)
+  deriving BEq, Inhabited, Repr
+
 inductive TrapCause where
   | Interrupt (_ : InterruptType)
-  | Exception (_ : ExceptionType)
+  | Exception (_ : ExceptionContext)
   deriving Inhabited, BEq, Repr
   open TrapCause
 
@@ -599,24 +895,42 @@ structure GlobalMisalignedExceptions where
   load_store : (Option misaligned_exception)
   vector : (Option misaligned_exception)
   amo : (Option misaligned_exception)
-  lrsc : misaligned_exception
+  lrsc : (Option misaligned_exception)
   deriving BEq, Inhabited, Repr
 
 inductive ExtContextPolicy where | ExtContext_Off | ExtContext_TwoState | ExtContext_FourState
   deriving BEq, Inhabited, Repr
   open ExtContextPolicy
 
+abbrev plat_hpmcounter_width_bits  : Int := 64
+
+abbrev plat_hpmevent_width_bits  : Int := 56
+
+abbrev num_triggers  : Int := 8
+
+abbrev max_num_triggers  : Int := 128
+
+abbrev config_trigger_index := Nat
+
+inductive Sdtrig_breakpoint_reentrancy where | Use_tcontrol | Use_interrupt_enables | No_reentrancy_support
+  deriving BEq, Inhabited, Repr
+  open Sdtrig_breakpoint_reentrancy
+
 inductive FcsrRmReservedBehavior where | Fcsr_RM_Fatal | Fcsr_RM_Illegal
   deriving BEq, Inhabited, Repr
   open FcsrRmReservedBehavior
 
-inductive PmpWriteOnlyReservedBehavior where | PMP_Fatal | PMP_ClearPermissions
+inductive PmpWriteOnlyReservedBehavior where | PMP_Fatal | PMP_ClearPermissions | PMP_Ignore
   deriving BEq, Inhabited, Repr
   open PmpWriteOnlyReservedBehavior
 
 inductive XtvecModeReservedBehavior where | Xtvec_Fatal | Xtvec_Ignore
   deriving BEq, Inhabited, Repr
   open XtvecModeReservedBehavior
+
+inductive IllegalPrivilegeReservedBehavior where | IllegalPriv_Lowest | IllegalPriv_Ignore
+  deriving BEq, Inhabited, Repr
+  open IllegalPrivilegeReservedBehavior
 
 inductive RV32ZdinxOddRegisterReservedBehavior where | Zdinx_Fatal | Zdinx_Illegal
   deriving BEq, Inhabited, Repr
@@ -642,7 +956,7 @@ abbrev ext_ptw_fail := Unit
 
 abbrev instbits := (BitVec 32)
 
-abbrev pagesize_bits : Int := 12
+abbrev pagesize_bits  : Int := 12
 
 inductive regno where
   | Regno (_ : Nat)
@@ -659,11 +973,20 @@ inductive CSRAccessType where | CSRRead | CSRWrite | CSRReadWrite
   deriving BEq, Inhabited, Repr
   open CSRAccessType
 
+inductive CSRCheckResult where
+  | CSR_Check_OK (_ : Unit)
+  | CSR_Illegal (_ : Unit)
+  | CSR_Virtual (_ : Unit)
+  deriving Inhabited, BEq, Repr
+  open CSRCheckResult
 
+abbrev is_mem_width (k_w : Int) : Bool := List.elem k_w [1, 2, 4, 8]
 
-abbrev max_mem_width_bytes_exp : Int := 3
+abbrev max_mem_width_bytes_exp  : Int := 3
 
-abbrev max_mem_width_bytes : Int := (2 ^ 3)
+abbrev max_mem_width_bytes  : Int := (2 ^ 3)
+
+abbrev is_mem_width_wide (k_w : Int) : Bool := List.elem k_w [1, 2, 4, 8, 16]
 
 inductive SWCheckCodes where | LANDING_PAD_FAULT
   deriving BEq, Inhabited, Repr
@@ -685,6 +1008,12 @@ inductive ExtStatus where | Off | Initial | Clean | Dirty
   deriving BEq, Inhabited, Repr
   open ExtStatus
 
+abbrev hgatp_mode := (BitVec 4)
+
+inductive HGATPMode where | HBare | Sv32x4 | Sv39x4 | Sv48x4 | Sv57x4
+  deriving BEq, Inhabited, Repr
+  open HGATPMode
+
 abbrev satp_mode := (BitVec 4)
 
 inductive SATPMode where | Bare | Sv32 | Sv39 | Sv48 | Sv57
@@ -693,13 +1022,25 @@ inductive SATPMode where | Bare | Sv32 | Sv39 | Sv48 | Sv57
 
 abbrev csrRW := (BitVec 2)
 
+abbrev is_sv_mode (k_v : Int) : Bool := List.elem k_v [32, 39, 48, 57]
 
+abbrev is_svx4_mode (k_v : Int) : Bool := List.elem k_v [34, 41, 50, 59]
+
+abbrev is_sv_or_svx4_mode (k_v : Int) : Bool := (is_sv_mode k_v) ∨ (is_svx4_mode k_v)
+
+abbrev is_sv32_mode (k_v : Int) : Bool := k_v = 32 ∨ k_v = 34
+
+abbrev root_level (k_v : Nat) : Int :=
+  (if ( k_v = 32 ∨ k_v = 34  : Bool) then 1 else (if ( k_v = 39 ∨ k_v = 41  : Bool) then 2 else (if ( k_v
+  = 48 ∨ k_v = 50  : Bool) then 3 else 4)))
 
 abbrev level_range (k_v : Nat) := Nat
 
-abbrev pte_bits k_v := (BitVec (if ( k_v = 32  : Bool) then 32 else 64))
+abbrev vpn_level_size (k_v : Nat) : Int := (12 - if ( (is_sv32_mode k_v)  : Bool) then 2 else 3)
 
-abbrev ppn_bits k_v := (BitVec (if ( k_v = 32  : Bool) then 22 else 44))
+abbrev pte_bits k_v := (BitVec (if ( (is_sv32_mode k_v)  : Bool) then 32 else 64))
+
+abbrev ppn_bits k_v := (BitVec (if ( (is_sv32_mode k_v)  : Bool) then 22 else 44))
 
 abbrev vpn_bits k_v := (BitVec (k_v - 12))
 
@@ -707,21 +1048,30 @@ inductive page_based_mem_type where | PBMT_PMA | PBMT_NC | PBMT_IO
   deriving BEq, Inhabited, Repr
   open page_based_mem_type
 
+inductive write_kind where | Write_plain | Write_RISCV_release | Write_RISCV_strong_release | Write_RISCV_conditional | Write_RISCV_conditional_release | Write_RISCV_conditional_strong_release
+  deriving BEq, Inhabited, Repr
+  open write_kind
+
+inductive read_kind where | Read_plain | Read_ifetch | Read_RISCV_acquire | Read_RISCV_strong_acquire | Read_RISCV_reserved | Read_RISCV_reserved_acquire | Read_RISCV_reserved_strong_acquire
+  deriving BEq, Inhabited, Repr
+  open read_kind
+
+inductive access_kind where
+  | AK_PTE_CAS (_ : (BitVec 64))
+  | AK_Write (_ : (write_kind × (MemoryAccessType mem_payload)))
+  | AK_Read (_ : (read_kind × (MemoryAccessType mem_payload)))
+  deriving Inhabited, BEq, Repr
+  open access_kind
+
+inductive barrier_kind where | Barrier_RISCV_rw_rw | Barrier_RISCV_r_rw | Barrier_RISCV_r_r | Barrier_RISCV_rw_w | Barrier_RISCV_w_w | Barrier_RISCV_w_rw | Barrier_RISCV_rw_r | Barrier_RISCV_r_w | Barrier_RISCV_w_r | Barrier_RISCV_tso | Barrier_RISCV_i
+  deriving BEq, Inhabited, Repr
+  open barrier_kind
+
 abbrev regtype := xlenbits
 
-abbrev Mtvec := (BitVec 64)
-
-abbrev Mcause := (BitVec 64)
+abbrev Medeleg := (BitVec 64)
 
 abbrev Counteren := (BitVec 32)
-
-abbrev Counterin := (BitVec 32)
-
-abbrev Sstatus := (BitVec 64)
-
-abbrev Satp64 := (BitVec 64)
-
-abbrev Satp32 := (BitVec 32)
 
 inductive FeatureEnabledResult where | FEATURE_ENABLED | FEATURE_ILLEGAL | FEATURE_VIRTUAL
   deriving BEq, Inhabited, Repr
@@ -729,13 +1079,44 @@ inductive FeatureEnabledResult where | FEATURE_ENABLED | FEATURE_ILLEGAL | FEATU
 
 abbrev Minterrupts := (BitVec 64)
 
-abbrev Medeleg := (BitVec 64)
+abbrev Mtvec := (BitVec 64)
+
+abbrev Mcause := (BitVec 64)
+
+abbrev Counterin := (BitVec 32)
+
+abbrev Sstatus := (BitVec 64)
+
+abbrev Hgatp64 := (BitVec 64)
+
+abbrev Hgatp32 := (BitVec 32)
+
+abbrev Satp64 := (BitVec 64)
+
+abbrev Satp32 := (BitVec 32)
+
+inductive Event where | EV_FENCE | EV_TLB_MISS | EV_MISALIGNED_LOAD_EXCEPTION | EV_MISALIGNED_STORE_EXCEPTION
+  deriving BEq, Inhabited, Repr
+  open Event
+
+structure event_selector where
+  event : Event
+  selector : (BitVec 64)
+  deriving BEq, Inhabited, Repr
 
 inductive XipReadType where | IncludePlatformInterrupts | ExcludePlatformInterrupts
   deriving BEq, Inhabited, Repr
   open XipReadType
 
 abbrev Sinterrupts := (BitVec 64)
+
+abbrev HpmEvent := (BitVec 64)
+
+abbrev hpmidx := Nat
+
+inductive event_csr where | EV_EVENT | EV_COUNTER
+  deriving BEq, Inhabited, Repr
+  open event_csr
 
 /-- Type quantifiers: k_a : Type -/
 inductive Ext_DataAddr_Check (k_a : Type) where
@@ -770,14 +1151,6 @@ abbrev bits_L := (BitVec 64)
 
 abbrev bits_LU := (BitVec 64)
 
-abbrev ext_exception := Unit
-
-structure sync_exception where
-  trap : ExceptionType
-  excinfo : (Option xlenbits)
-  ext : (Option ext_exception)
-  deriving BEq, Inhabited, Repr
-
 inductive PmpAddrMatchType where | OFF | TOR | NA4 | NAPOT
   deriving BEq, Inhabited, Repr
   open PmpAddrMatchType
@@ -788,144 +1161,18 @@ inductive pmpAddrMatch where | PMP_NoMatch | PMP_PartialMatch | PMP_Match
   deriving BEq, Inhabited, Repr
   open pmpAddrMatch
 
-inductive brop_zbkb where | PACK | PACKH
-  deriving BEq, Inhabited, Repr
-  open brop_zbkb
-
 abbrev fregtype := flenbits
-
-inductive f_madd_op_H where | FMADD_H | FMSUB_H | FNMSUB_H | FNMADD_H
-  deriving BEq, Inhabited, Repr
-  open f_madd_op_H
-
-inductive f_bin_rm_op_H where | FADD_H | FSUB_H | FMUL_H | FDIV_H
-  deriving BEq, Inhabited, Repr
-  open f_bin_rm_op_H
-
-inductive f_un_rm_ff_op_H where | FSQRT_H | FCVT_H_S | FCVT_H_D | FCVT_S_H | FCVT_D_H
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_ff_op_H
-
-inductive f_un_rm_fx_op_H where | FCVT_W_H | FCVT_WU_H | FCVT_L_H | FCVT_LU_H
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_fx_op_H
-
-inductive f_un_rm_xf_op_H where | FCVT_H_W | FCVT_H_WU | FCVT_H_L | FCVT_H_LU
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_xf_op_H
-
-inductive f_un_x_op_H where | FCLASS_H | FMV_X_H
-  deriving BEq, Inhabited, Repr
-  open f_un_x_op_H
-
-inductive f_un_f_op_H where | FMV_H_X
-  deriving BEq, Inhabited, Repr
-  open f_un_f_op_H
-
-inductive f_bin_f_op_H where | FSGNJ_H | FSGNJN_H | FSGNJX_H | FMIN_H | FMAX_H
-  deriving BEq, Inhabited, Repr
-  open f_bin_f_op_H
-
-inductive f_bin_x_op_H where | FEQ_H | FLT_H | FLE_H
-  deriving BEq, Inhabited, Repr
-  open f_bin_x_op_H
-
-inductive rounding_mode where | RM_RNE | RM_RTZ | RM_RDN | RM_RUP | RM_RMM | RM_DYN
-  deriving BEq, Inhabited, Repr
-  open rounding_mode
-
-inductive f_madd_op_S where | FMADD_S | FMSUB_S | FNMSUB_S | FNMADD_S
-  deriving BEq, Inhabited, Repr
-  open f_madd_op_S
-
-inductive f_bin_rm_op_S where | FADD_S | FSUB_S | FMUL_S | FDIV_S
-  deriving BEq, Inhabited, Repr
-  open f_bin_rm_op_S
-
-inductive f_un_rm_ff_op_S where | FSQRT_S
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_ff_op_S
-
-inductive f_un_rm_fx_op_S where | FCVT_W_S | FCVT_WU_S | FCVT_L_S | FCVT_LU_S
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_fx_op_S
-
-inductive f_un_rm_xf_op_S where | FCVT_S_W | FCVT_S_WU | FCVT_S_L | FCVT_S_LU
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_xf_op_S
-
-inductive f_un_op_f_S where | FMV_W_X
-  deriving BEq, Inhabited, Repr
-  open f_un_op_f_S
-
-inductive f_un_op_x_S where | FCLASS_S | FMV_X_W
-  deriving BEq, Inhabited, Repr
-  open f_un_op_x_S
-
-inductive f_bin_op_f_S where | FSGNJ_S | FSGNJN_S | FSGNJX_S | FMIN_S | FMAX_S
-  deriving BEq, Inhabited, Repr
-  open f_bin_op_f_S
-
-inductive f_bin_op_x_S where | FEQ_S | FLT_S | FLE_S
-  deriving BEq, Inhabited, Repr
-  open f_bin_op_x_S
-
-inductive f_madd_op_D where | FMADD_D | FMSUB_D | FNMSUB_D | FNMADD_D
-  deriving BEq, Inhabited, Repr
-  open f_madd_op_D
-
-inductive f_bin_rm_op_D where | FADD_D | FSUB_D | FMUL_D | FDIV_D
-  deriving BEq, Inhabited, Repr
-  open f_bin_rm_op_D
-
-inductive f_un_rm_ff_op_D where | FSQRT_D | FCVT_S_D | FCVT_D_S
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_ff_op_D
-
-inductive f_un_rm_fx_op_D where | FCVT_W_D | FCVT_WU_D | FCVT_L_D | FCVT_LU_D
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_fx_op_D
-
-inductive f_un_rm_xf_op_D where | FCVT_D_W | FCVT_D_WU | FCVT_D_L | FCVT_D_LU
-  deriving BEq, Inhabited, Repr
-  open f_un_rm_xf_op_D
-
-inductive f_bin_f_op_D where | FSGNJ_D | FSGNJN_D | FSGNJX_D | FMIN_D | FMAX_D
-  deriving BEq, Inhabited, Repr
-  open f_bin_f_op_D
-
-inductive f_bin_x_op_D where | FEQ_D | FLT_D | FLE_D
-  deriving BEq, Inhabited, Repr
-  open f_bin_x_op_D
-
-inductive f_un_x_op_D where | FCLASS_D | FMV_X_D
-  deriving BEq, Inhabited, Repr
-  open f_un_x_op_D
-
-inductive f_un_f_op_D where | FMV_D_X
-  deriving BEq, Inhabited, Repr
-  open f_un_f_op_D
-
-inductive fregidx where
-  | Fregidx (_ : (BitVec 5))
-  deriving Inhabited, BEq, Repr
-  open fregidx
 
 inductive fregno where
   | Fregno (_ : Nat)
   deriving Inhabited, BEq, Repr
   open fregno
 
-inductive cfregidx where
-  | Cfregidx (_ : (BitVec 3))
-  deriving Inhabited, BEq, Repr
-  open cfregidx
-
 abbrev Fcsr := (BitVec 32)
 
+abbrev nfields_range (k_q : Int) : Bool := k_q > 0 ∧ k_q ≤ 8
 
-
-
+abbrev nfields_range_pow2 (k_q : Int) : Bool := List.elem k_q [1, 2, 4, 8]
 
 abbrev nfields := Int
 
@@ -1186,7 +1433,7 @@ abbrev LMUL_pow := Int
 
 abbrev sew_bitsize := Int
 
-
+abbrev is_sew_bitsize (k_n : Int) : Bool := List.elem k_n [8, 16, 32, 64]
 
 inductive agtype where | UNDISTURBED | AGNOSTIC
   deriving BEq, Inhabited, Repr
@@ -1196,6 +1443,265 @@ abbrev Vcsr := (BitVec 3)
 
 abbrev CountSmcntrpmf := (BitVec 64)
 
+inductive Trig_Type where | TT_none | TT_legacy | TT_mcontrol | TT_icount | TT_itrigger | TT_etrigger | TT_mcontrol6 | TT_tmexttrigger | TT_custom | TT_disabled | TT_reserved
+  deriving BEq, Inhabited, Repr
+  open Trig_Type
+
+inductive Trig_Action where | TA_Breakpoint | TA_Enter_Debug | TA_Trace_On | TA_Trace_Off | TA_Trace_Notify | TA_Ext_Trigger_0 | TA_Ext_Trigger_1
+  deriving BEq, Inhabited, Repr
+  open Trig_Action
+
+inductive Hit where | Hit_false | Hit_before | Hit_after | Hit_imm_after
+  deriving BEq, Inhabited, Repr
+  open Hit
+
+inductive Compare_Selection where | Compare_Address | Compare_Data
+  deriving BEq, Inhabited, Repr
+  open Compare_Selection
+
+abbrev Trig_Match_Size := Int
+
+inductive Trig_Match where | TM_EQ | TM_NAPOT | TM_GE | TM_LT | TM_MASK_LO | TM_MASK_HI | TM_NEQ | TM_NOT_NAPOT | TM_NOT_MASK_LO | TM_NOT_MASK_HI
+  deriving BEq, Inhabited, Repr
+  open Trig_Match
+
+abbrev maskmax := Nat
+
+abbrev trigger_index := Nat
+
+structure mhselect_config where
+  mcontext_match : Bool
+  vmid_match : Bool
+  deriving BEq, Inhabited, Repr
+
+structure sselect_config where
+  scontext_match : Bool
+  asid_match : Bool
+  deriving BEq, Inhabited, Repr
+
+structure textra_config where
+  mhselect : mhselect_config
+  sselect : sselect_config
+  deriving BEq, Inhabited, Repr
+
+structure supported_address_access_sizes where
+  bits8 : Bool
+  bits16 : Bool
+  bits32 : Bool
+  bits48 : Bool
+  bits64 : Bool
+  bits128 : Bool
+  deriving BEq, Inhabited, Repr
+
+structure supported_data_access_sizes where
+  bits8 : Bool
+  bits16 : Bool
+  bits32 : Bool
+  bits48 : Bool
+  bits64 : Bool
+  deriving BEq, Inhabited, Repr
+
+structure trigger_privilege_modes where
+  m : Bool
+  s : Bool
+  u : Bool
+  vs : Bool
+  vu : Bool
+  deriving BEq, Inhabited, Repr
+
+inductive Allowed_Accesses where | Allow_Only_R | Allow_Only_W | Allow_Only_X | Allow_Only_RW | Allow_Only_RX | Allow_Only_WX | Allow_Any_One | Allow_Any_Two | Allow_All
+  deriving BEq, Inhabited, Repr
+  open Allowed_Accesses
+
+structure mcontrol6_config where
+  maskmax6 : Nat
+  address_select_matches_all_addresses : Bool
+  supported_address_access_sizes : supported_address_access_sizes
+  supported_data_access_sizes : supported_data_access_sizes
+  allowed_modes : trigger_privilege_modes
+  allowed_accesses : Allowed_Accesses
+  allow_chain : Bool
+  textra_cfg : (Option textra_config)
+  tselects : (List config_trigger_index)
+  deriving BEq, Inhabited, Repr
+
+structure icount_config where
+  count_is_hardwired_one : Bool
+  self_write_sets_pending : Bool
+  allowed_modes : trigger_privilege_modes
+  textra_cfg : (Option textra_config)
+  tselects : (List config_trigger_index)
+  deriving BEq, Inhabited, Repr
+
+structure itrigger_config where
+  supported_interrupts : xlenbits
+  allowed_modes : trigger_privilege_modes
+  textra_cfg : (Option textra_config)
+  tselects : (List config_trigger_index)
+  deriving BEq, Inhabited, Repr
+
+structure etrigger_config where
+  supported_exceptions : xlenbits
+  allowed_modes : trigger_privilege_modes
+  textra_cfg : (Option textra_config)
+  tselects : (List config_trigger_index)
+  deriving BEq, Inhabited, Repr
+
+inductive trigger_config where
+  | mcontrol6 (_ : mcontrol6_config)
+  | icount (_ : icount_config)
+  | itrigger (_ : itrigger_config)
+  | etrigger (_ : etrigger_config)
+  deriving Inhabited, BEq, Repr
+  open trigger_config
+
+abbrev trigger_priority := Nat
+
+inductive MControl_Variant where | MControl_Fetch_Address | MControl_Fetch_Data | MControl_Data_Address | MControl_Store_Data | MControl_Load_Data
+  deriving BEq, Inhabited, Repr
+  open MControl_Variant
+
+abbrev Trigger_Extra_RV32 := (BitVec 32)
+
+abbrev Trigger_Extra_RV64 := (BitVec 64)
+
+structure TExtra where
+  mhvalue : (BitVec 13)
+  mhselect : (BitVec 3)
+  sbytemask : (BitVec 4)
+  svalue : (BitVec 32)
+  sselect : (BitVec 2)
+  deriving BEq, Inhabited, Repr
+
+inductive trigger_addr_type where | TriggerAddress_Load | TriggerAddress_Store | TriggerAddress_AMO
+  deriving BEq, Inhabited, Repr
+  open trigger_addr_type
+
+inductive MemoryTriggerPayload where
+  | TriggerFetchAddr (_ : xlenbits)
+  | TriggerFetchInstr (_ : (Σ k_width, (xlenbits × (BitVec (8 * k_width)) × Int)))
+  | TriggerAddress (_ : (trigger_addr_type × xlenbits × Int))
+  | TriggerStore (_ : (Σ k_width, (xlenbits × (BitVec (8 * k_width)) × Int)))
+  | TriggerLoadData (_ : (Σ k_width, (xlenbits × (BitVec (8 * k_width)) × Int)))
+  | TriggerAMOData (_ : (Σ k_width, (xlenbits × (BitVec (8 * k_width)) × (BitVec (8 * k_width)) × Int)))
+  deriving Inhabited, BEq, Repr
+  open MemoryTriggerPayload
+
+abbrev pending_trigger_info := (Trig_Action × trigger_index × xlenbits × Bool)
+
+structure TDisabled where
+  dmode : Bool
+  data : (BitVec (64 - 5))
+  tdata2 : xlenbits
+  textra : TExtra
+  deriving BEq, Inhabited, Repr
+
+abbrev TDisabled_bits := (BitVec 64)
+
+structure mcontrol_match_info where
+  tval : xlenbits
+  is_gva : Bool
+  hit : Hit
+  mvariant : MControl_Variant
+  chain_priority : LeanRV64D.trigger_priority
+  priv : Privilege
+  deriving BEq, Inhabited, Repr
+
+structure MControl6 where
+  cfg : mcontrol6_config
+  dmode : Bool
+  uncertain : Bool
+  hit : Hit
+  select : Compare_Selection
+  size : Trig_Match_Size
+  action : Trig_Action
+  chain : Bool
+  t_match : Trig_Match
+  uncertainen : Bool
+  modes : trigger_privilege_modes
+  execute : Bool
+  store : Bool
+  load : Bool
+  tdata2 : xlenbits
+  textra : TExtra
+  match_info : (Option mcontrol_match_info)
+  deriving BEq, Inhabited, Repr
+
+abbrev MControl6_bits := (BitVec 64)
+
+structure ICount where
+  cfg : icount_config
+  dmode : Bool
+  hit : Bool
+  count : (BitVec 14)
+  pending : Bool
+  modes : trigger_privilege_modes
+  new_count : (Option (BitVec 14))
+  action : Trig_Action
+  active : Bool
+  tdata2 : xlenbits
+  textra : TExtra
+  priority : LeanRV64D.trigger_priority
+  deriving BEq, Inhabited, Repr
+
+abbrev ICount_bits := (BitVec 64)
+
+structure ITrigger where
+  cfg : itrigger_config
+  dmode : Bool
+  hit : Bool
+  nmi : Bool
+  modes : trigger_privilege_modes
+  action : Trig_Action
+  tdata2 : xlenbits
+  textra : TExtra
+  pending : Bool
+  priority : LeanRV64D.trigger_priority
+  deriving BEq, Inhabited, Repr
+
+structure ETrigger where
+  cfg : etrigger_config
+  dmode : Bool
+  hit : Bool
+  modes : trigger_privilege_modes
+  action : Trig_Action
+  tdata2 : xlenbits
+  textra : TExtra
+  pending : Bool
+  priority : LeanRV64D.trigger_priority
+  deriving BEq, Inhabited, Repr
+
+abbrev IETrigger_bits := (BitVec 64)
+
+inductive Trigger where
+  | T_disabled (_ : TDisabled)
+  | T_icount (_ : ICount)
+  | T_itrigger (_ : ITrigger)
+  | T_etrigger (_ : ETrigger)
+  | T_mcontrol6 (_ : MControl6)
+  deriving Inhabited, BEq, Repr
+  open Trigger
+
+abbrev TInfo := (BitVec 64)
+
+abbrev TData1 := (BitVec 64)
+
+abbrev TControl := (BitVec 64)
+
+abbrev SContext := (BitVec 64)
+
+abbrev MContext := (BitVec 64)
+
+abbrev External_Trigger := (BitVec 64)
+
+inductive tdata where | TDATA1 | TDATA2 | TDATA3
+  deriving BEq, Inhabited, Repr
+  open tdata
+
+inductive mask_type where | MASK_LO | MASK_HI
+  deriving BEq, Inhabited, Repr
+  open mask_type
+
 inductive Software_Check_Code where | SWC_NO_INFO | SWC_LANDING_PAD_FAULT | SWC_SHADOW_STACK_FAULT
   deriving BEq, Inhabited, Repr
   open Software_Check_Code
@@ -1203,13 +1709,6 @@ inductive Software_Check_Code where | SWC_NO_INFO | SWC_LANDING_PAD_FAULT | SWC_
 inductive landing_pad_expectation where | NO_LP_EXPECTED | LP_EXPECTED
   deriving BEq, Inhabited, Repr
   open landing_pad_expectation
-
-inductive CSRCheckResult where
-  | CSR_Check_OK (_ : Unit)
-  | CSR_Illegal (_ : Unit)
-  | CSR_Virtual (_ : Unit)
-  deriving Inhabited, BEq, Repr
-  open CSRCheckResult
 
 abbrev MemoryOpResult k_a := (Result k_a (physaddr × ExceptionType))
 
@@ -1219,7 +1718,24 @@ inductive Splittability where | CanSplit | CannotSplit
   deriving BEq, Inhabited, Repr
   open Splittability
 
+abbrev valid_misaligned_order (k_n : Int) (k_first : Int) (k_last : Int) (k_step : Int) : Bool :=
+  k_first = 0 ∧ k_last = (k_n - 1) ∧ k_step = 1 ∨
+  k_first = (k_n - 1) ∧ k_last = 0 ∧ k_step = ((- 1))
 
+structure SvpbmtOverrides where
+  coherent : Bool
+  executable : Bool
+  readable : Bool
+  writable : Bool
+  misaligned_exceptions : PMAMisalignedExceptions
+  atomic_support : AtomicSupport
+  reservability : Reservability
+  supports_cbo_zero : Bool
+  supports_pte_read : Bool
+  supports_pte_write : Bool
+  misaligned_atomicity_granule_size_exp : mag_size_exp
+  vector_misaligned_atomicity_granule_size_exp : mag_size_exp
+  deriving BEq, Inhabited, Repr
 
 structure Phys_Mem_Access_Info where
   splittable : Splittability
@@ -1237,6 +1753,7 @@ abbrev PTE_Flags := (BitVec 8)
 inductive pte_check_failure where
   | PTE_No_Permission (_ : Unit)
   | PTE_No_Access (_ : Unit)
+  | PTE_SSMP_Violation (_ : Unit)
   | PTE_Ext_Failure (_ : ext_ptw_fail)
   deriving Inhabited, BEq, Repr
   open pte_check_failure
@@ -1247,27 +1764,30 @@ inductive PTE_Check where
   deriving Inhabited, BEq, Repr
   open PTE_Check
 
-abbrev tlb_vpn_bits : Int := (57 - 12)
+abbrev tlb_vpn_bits  : Int := (59 - 12)
 
-abbrev tlb_ppn_bits : Int := 44
+abbrev tlb_ppn_bits  : Int := 44
 
 structure TLB_Entry where
   asid : asidbits
+  vmid : vmidbits
+  stage : TranslationStage
   global : Bool
-  vpn : (BitVec (57 - 12))
-  levelMask : (BitVec (57 - 12))
+  vpn : (BitVec (59 - 12))
+  levelMask : (BitVec (59 - 12))
   ppn : (BitVec 44)
   pte : (BitVec 64)
   pteAddr : physaddr
+  pbmt : page_based_mem_type
   deriving BEq, Inhabited, Repr
 
-abbrev num_tlb_entries_exp : Int := 6
+abbrev num_tlb_entries_exp  : Int := 6
 
-abbrev num_tlb_entries : Int := (2 ^ 6)
+abbrev num_tlb_entries  : Int := (2 ^ 6)
 
 abbrev tlb_index_range := Nat
 
-/-- Type quantifiers: k_v : Int, is_sv_mode(k_v) -/
+/-- Type quantifiers: k_v : Int, (is_sv_or_svx4_mode k_v) -/
 structure PTW_Output (k_v : Nat) where
   ppn : (ppn_bits k_v)
   pte : (pte_bits k_v)
@@ -1288,7 +1808,8 @@ inductive ExecutionResult where
   | Enter_Wait (_ : WaitReason)
   | Illegal_Instruction (_ : Unit)
   | Virtual_Instruction (_ : Unit)
-  | Trap (_ : (Privilege × sync_exception × xlenbits))
+  | Trap (_ : (Privilege × ExceptionContext × xlenbits))
+  | PendingTrigger (_ : pending_trigger_info)
   | Ext_CSR_Check_Failure (_ : Unit)
   | Ext_ControlAddr_Check_Failure (_ : ext_control_addr_error)
   | Ext_DataAddr_Check_Failure (_ : ext_data_addr_error)
@@ -1296,11 +1817,17 @@ inductive ExecutionResult where
   deriving Inhabited, Repr
   open ExecutionResult
 
+structure AccessInfo where
+  eff_privilege : Privilege
+  pmlen : pm_len
+  as_guest : Bool
+  deriving BEq, Inhabited, Repr
+
+inductive seed_opst where | BIST | ES16 | WAIT | DEAD
+  deriving BEq, Inhabited, Repr
+  open seed_opst
+
 abbrev Srmcfg := (BitVec 64)
-
-abbrev HpmEvent := (BitVec 64)
-
-abbrev hpmidx := Nat
 
 inductive cbie where | CBIE_ILLEGAL | CBIE_EXEC_FLUSH | CBIE_EXEC_INVAL
   deriving BEq, Inhabited, Repr
@@ -1310,33 +1837,44 @@ inductive checked_cbop where | CBOP_ILLEGAL | CBOP_ILLEGAL_VIRTUAL | CBOP_INVAL_
   deriving BEq, Inhabited, Repr
   open checked_cbop
 
+structure instr_info where
+  fetch_privilege : Privilege
+  fetch_trigger_reentrance : Bool
+  fetched_instruction : instruction
+  executed_instruction : (Option instruction)
+  instbits : instbits
+  compressed : Bool
+  deriving Inhabited, Repr
+
 inductive HartState where
   | HART_ACTIVE (_ : Unit)
-  | HART_WAITING (_ : (WaitReason × instbits))
-  deriving Inhabited, BEq, Repr
+  | HART_WAITING (_ : (WaitReason × instr_info))
+  deriving Inhabited, Repr
   open HartState
 
 inductive FetchResult where
   | F_Ext_Error (_ : ext_fetch_addr_error)
   | F_Base (_ : word)
   | F_RVC (_ : half)
-  | F_Error (_ : (ExceptionType × xlenbits))
+  | F_Error (_ : ExceptionContext)
   deriving Inhabited, BEq, Repr
   open FetchResult
 
 /-- Type quantifiers: k_width : Int, k_width ≥ 0 -/
 inductive FetchBytes_Result (k_width : Nat) where
   | FetchBytes_Ext_Error (_ : ext_fetch_addr_error)
-  | FetchBytes_Exception (_ : ExceptionType)
+  | FetchBytes_Exception (_ : ExceptionContext)
   | FetchBytes_Success (_ : (BitVec (k_width * 8)))
   deriving Inhabited, BEq, Repr
   open FetchBytes_Result
 
 inductive Step where
   | Step_Pending_Interrupt (_ : (InterruptType × Privilege))
+  | Step_Pending_Trigger (_ : pending_trigger_info)
+  | Step_Fetch_Trigger (_ : pending_trigger_info)
   | Step_Ext_Fetch_Failure (_ : ext_fetch_addr_error)
-  | Step_Fetch_Failure (_ : (virtaddr × ExceptionType))
-  | Step_Execute (_ : (ExecutionResult × instbits))
+  | Step_Fetch_Failure (_ : ExceptionContext)
+  | Step_Execute (_ : (ExecutionResult × instr_info))
   | Step_Waiting (_ : WaitReason)
   deriving Inhabited, Repr
   open Step
@@ -1358,11 +1896,8 @@ inductive ISA_Format where | Canonical_Lowercase | DeviceTree_ISA_Extensions
 
 inductive Register : Type where
   | hart_state
-  | mhpmcounter
-  | mhpmevent
   | ssp
   | srmcfg
-  | satp
   | tlb
   | pma_regions
   | htif_payload_writes
@@ -1370,11 +1905,16 @@ inductive Register : Type where
   | htif_exit_code
   | htif_done
   | htif_tohost
-  | stimecmp
-  | mtimecmp
   | htif_tohost_base
   | pc_reset_address
   | elp
+  | mcontext
+  | scontext
+  | tcontrol
+  | written_trigger_index
+  | tselect
+  | tinfos
+  | triggers
   | minstretcfg
   | mcyclecfg
   | vcsr
@@ -1448,18 +1988,42 @@ inductive Register : Type where
   | f0
   | pmpaddr_n
   | pmpcfg_n
+  | written_event_index
+  | mhpmcounter
+  | mhpmevent
+  | vsip
+  | vsie
+  | hideleg
+  | hedeleg
+  | sig_msip
+  | msip
+  | mtime
+  | mtimecmp
+  | sig_ssip
   | sig_seip
   | sig_meip
-  | mideleg
-  | medeleg
-  | mip
-  | mie
-  | tselect
+  | sig_hgeip
+  | hgeie
+  | vstimecmp
+  | stimecmp
+  | vsatp
+  | satp
+  | hgatp
   | stval
   | scause
   | sepc
   | sscratch
   | stvec
+  | vstval
+  | vscause
+  | vsepc
+  | vsscratch
+  | vstvec
+  | htinst
+  | htval
+  | htimedelta
+  | mtval2
+  | mtinst
   | mconfigptr
   | mhartid
   | marchid
@@ -1467,16 +2031,24 @@ inductive Register : Type where
   | mvendorid
   | minstret_increment
   | minstret
-  | mtime
   | mcycle
   | mcountinhibit
-  | mcounteren
-  | scounteren
   | mscratch
   | mtval
   | mepc
   | mcause
   | mtvec
+  | hvip
+  | mip
+  | mie
+  | mideleg
+  | vsiselect
+  | siselect
+  | scounteren
+  | mcounteren
+  | hcounteren
+  | miselect
+  | medeleg
   | cur_inst
   | x31
   | x30
@@ -1511,6 +2083,8 @@ inductive Register : Type where
   | x1
   | nextPC
   | PC
+  | hstatus
+  | henvcfg
   | menvcfg
   | mseccfg
   | senvcfg
@@ -1518,14 +2092,15 @@ inductive Register : Type where
   | sstateen2
   | sstateen1
   | sstateen0
+  | mstateen0
   | mstateen3
   | mstateen2
   | mstateen1
-  | mstateen0
   | hstateen3
   | hstateen2
   | hstateen1
   | hstateen0
+  | vsstatus
   | mstatus
   | misa
   | cur_privilege
@@ -1542,11 +2117,8 @@ open Register
 
 abbrev RegisterType : Register → Type
   | .hart_state => HartState
-  | .mhpmcounter => (Vector (BitVec 64) 32)
-  | .mhpmevent => (Vector (BitVec 64) 32)
   | .ssp => (BitVec 64)
   | .srmcfg => (BitVec 64)
-  | .satp => (BitVec 64)
   | .tlb => (Vector (Option TLB_Entry) (2 ^ 6))
   | .pma_regions => (List PMA_Region)
   | .htif_payload_writes => (BitVec 4)
@@ -1554,17 +2126,22 @@ abbrev RegisterType : Register → Type
   | .htif_exit_code => (BitVec 64)
   | .htif_done => Bool
   | .htif_tohost => (BitVec 64)
-  | .stimecmp => (BitVec 64)
-  | .mtimecmp => (BitVec 64)
-  | .htif_tohost_base => (Option (BitVec 64))
+  | .htif_tohost_base => (Option (BitVec (if ( 64 = 32  : Bool) then 34 else 64)))
   | .pc_reset_address => (BitVec 64)
   | .elp => (BitVec 1)
+  | .mcontext => (BitVec 64)
+  | .scontext => (BitVec 64)
+  | .tcontrol => (BitVec 64)
+  | .written_trigger_index => (Option (Nat × tdata))
+  | .tselect => (BitVec 64)
+  | .tinfos => (Vector (BitVec 64) 8)
+  | .triggers => (Vector Trigger 8)
   | .minstretcfg => (BitVec 64)
   | .mcyclecfg => (BitVec 64)
   | .vcsr => (BitVec 3)
   | .vtype => (BitVec 64)
-  | .vl => (BitVec 64)
-  | .vstart => (BitVec 64)
+  | .vl => (BitVec (8 + 1))
+  | .vstart => (BitVec 8)
   | .vr31 => (BitVec (2 ^ 8))
   | .vr30 => (BitVec (2 ^ 8))
   | .vr29 => (BitVec (2 ^ 8))
@@ -1632,18 +2209,42 @@ abbrev RegisterType : Register → Type
   | .f0 => (BitVec (if ( true  : Bool) then 8 else 4 * 8))
   | .pmpaddr_n => (Vector (BitVec 64) 64)
   | .pmpcfg_n => (Vector (BitVec 8) 64)
+  | .written_event_index => (Option (Nat × event_csr))
+  | .mhpmcounter => (Vector (BitVec 64) 32)
+  | .mhpmevent => (Vector (BitVec 64) 32)
+  | .vsip => (BitVec 64)
+  | .vsie => (BitVec 64)
+  | .hideleg => (BitVec 64)
+  | .hedeleg => (BitVec 64)
+  | .sig_msip => (BitVec 1)
+  | .msip => (BitVec 32)
+  | .mtime => (BitVec 64)
+  | .mtimecmp => (BitVec 64)
+  | .sig_ssip => (BitVec 1)
   | .sig_seip => (BitVec 1)
   | .sig_meip => (BitVec 1)
-  | .mideleg => (BitVec 64)
-  | .medeleg => (BitVec 64)
-  | .mip => (BitVec 64)
-  | .mie => (BitVec 64)
-  | .tselect => (BitVec 64)
+  | .sig_hgeip => (BitVec 64)
+  | .hgeie => (BitVec 64)
+  | .vstimecmp => (BitVec 64)
+  | .stimecmp => (BitVec 64)
+  | .vsatp => (BitVec 64)
+  | .satp => (BitVec 64)
+  | .hgatp => (BitVec 64)
   | .stval => (BitVec 64)
   | .scause => (BitVec 64)
   | .sepc => (BitVec 64)
   | .sscratch => (BitVec 64)
   | .stvec => (BitVec 64)
+  | .vstval => (BitVec 64)
+  | .vscause => (BitVec 64)
+  | .vsepc => (BitVec 64)
+  | .vsscratch => (BitVec 64)
+  | .vstvec => (BitVec 64)
+  | .htinst => (BitVec 64)
+  | .htval => (BitVec 64)
+  | .htimedelta => (BitVec 64)
+  | .mtval2 => (BitVec 64)
+  | .mtinst => (BitVec 64)
   | .mconfigptr => (BitVec 64)
   | .mhartid => (BitVec 64)
   | .marchid => (BitVec 64)
@@ -1651,16 +2252,24 @@ abbrev RegisterType : Register → Type
   | .mvendorid => (BitVec 32)
   | .minstret_increment => Bool
   | .minstret => (BitVec 64)
-  | .mtime => (BitVec 64)
   | .mcycle => (BitVec 64)
   | .mcountinhibit => (BitVec 32)
-  | .mcounteren => (BitVec 32)
-  | .scounteren => (BitVec 32)
   | .mscratch => (BitVec 64)
   | .mtval => (BitVec 64)
   | .mepc => (BitVec 64)
   | .mcause => (BitVec 64)
   | .mtvec => (BitVec 64)
+  | .hvip => (BitVec 64)
+  | .mip => (BitVec 64)
+  | .mie => (BitVec 64)
+  | .mideleg => (BitVec 64)
+  | .vsiselect => (BitVec 64)
+  | .siselect => (BitVec 64)
+  | .scounteren => (BitVec 32)
+  | .mcounteren => (BitVec 32)
+  | .hcounteren => (BitVec 32)
+  | .miselect => (BitVec 64)
+  | .medeleg => (BitVec 64)
   | .cur_inst => (BitVec 64)
   | .x31 => (BitVec 64)
   | .x30 => (BitVec 64)
@@ -1695,6 +2304,8 @@ abbrev RegisterType : Register → Type
   | .x1 => (BitVec 64)
   | .nextPC => (BitVec 64)
   | .PC => (BitVec 64)
+  | .hstatus => (BitVec 64)
+  | .henvcfg => (BitVec 64)
   | .menvcfg => (BitVec 64)
   | .mseccfg => (BitVec 64)
   | .senvcfg => (BitVec 64)
@@ -1702,14 +2313,15 @@ abbrev RegisterType : Register → Type
   | .sstateen2 => (BitVec 32)
   | .sstateen1 => (BitVec 32)
   | .sstateen0 => (BitVec 32)
+  | .mstateen0 => (BitVec 64)
   | .mstateen3 => (BitVec 64)
   | .mstateen2 => (BitVec 64)
   | .mstateen1 => (BitVec 64)
-  | .mstateen0 => (BitVec 64)
   | .hstateen3 => (BitVec 64)
   | .hstateen2 => (BitVec 64)
   | .hstateen1 => (BitVec 64)
   | .hstateen0 => (BitVec 64)
+  | .vsstatus => (BitVec 64)
   | .mstatus => (BitVec 64)
   | .misa => (BitVec 64)
   | .cur_privilege => Privilege
@@ -1722,71 +2334,158 @@ abbrev RegisterType : Register → Type
   | .rvfi_instruction => (BitVec 64)
   | .fp_rounding_global => (BitVec 5)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, m : Nat, m ≥ 0, m ≥ k_n -/
-def zero_extend {m : _} (v : (BitVec k_n)) : (BitVec m) :=
-  (Sail.BitVec.zeroExtend v m)
+/-- Type quantifiers: k_p : Bool -/
+def not (b : Bool) : Bool :=
+  (! b)
 
-def physaddrbits_zero_extend (xs : (BitVec 64)) : (BitVec 64) :=
-  (zero_extend (m := 64) xs)
+def is_implicit_access (access : (MemoryAccessType mem_payload)) : Bool :=
+  match access with
+  | .InstructionFetch () => true
+  | .Load .PageTableEntry => true
+  | .Store .PageTableEntry => true
+  | _ => false
 
+def ak_memory_access (acc : access_kind) : (MemoryAccessType mem_payload) :=
+  match acc with
+  | .AK_PTE_CAS _ => (Store PageTableEntry)
+  | .AK_Write (_, access) => access
+  | .AK_Read (_, access) => access
+
+def ak_is_explicit (acc : access_kind) : Bool :=
+  (not (is_implicit_access (ak_memory_access acc)))
+
+def ak_is_ifetch (acc : access_kind) : Bool :=
+  ((ak_memory_access acc) == (InstructionFetch ()))
+
+def ak_is_ttw (acc : access_kind) : Bool :=
+  match (ak_memory_access acc) with
+  | .Load .PageTableEntry => true
+  | .Store .PageTableEntry => true
+  | _ => false
+
+def ak_is_relaxed (acc : access_kind) : Bool :=
+  ((ak_is_explicit acc) && (match acc with
+    | .AK_Write (.Write_plain, _) => true
+    | .AK_Write (.Write_RISCV_conditional, _) => true
+    | .AK_Read (.Read_plain, _) => true
+    | .AK_Read (.Read_RISCV_reserved, _) => true
+    | _ => false : Bool))
+
+def ak_is_rel_acq_rcsc (acc : access_kind) : Bool :=
+  ((ak_is_explicit acc) && (match acc with
+    | .AK_Write (.Write_RISCV_strong_release, _) => true
+    | .AK_Write (.Write_RISCV_conditional_strong_release, _) => true
+    | .AK_Read (.Read_RISCV_strong_acquire, _) => true
+    | .AK_Read (.Read_RISCV_reserved_strong_acquire, _) => true
+    | _ => false : Bool))
+
+def ak_is_rel_acq_rcpc (acc : access_kind) : Bool :=
+  ((ak_is_explicit acc) && (match acc with
+    | .AK_Write (.Write_RISCV_release, _) => true
+    | .AK_Write (.Write_RISCV_conditional_release, _) => true
+    | .AK_Read (.Read_RISCV_acquire, _) => true
+    | .AK_Read (.Read_RISCV_reserved_acquire, _) => true
+    | _ => false : Bool))
+
+def ak_is_standalone (acc : access_kind) : Bool :=
+  ((ak_is_explicit acc) && (match (ak_memory_access acc) with
+    | .LoadReserved _ => false
+    | .StoreConditional _ => false
+    | .Atomic _ => false
+    | _ => true : Bool))
+
+def ak_is_exclusive (acc : access_kind) : Bool :=
+  match (ak_memory_access acc) with
+  | .LoadReserved _ => true
+  | .StoreConditional _ => true
+  | _ => false
+
+def ak_is_atomic_rmw (acc : access_kind) : Bool :=
+  match (ak_memory_access acc) with
+  | .Atomic _ => true
+  | _ => false
+
+@[reducible]
 instance : Arch where
-  va_size := 64
-  pa := (BitVec 64)
-  abort := Unit
-  translation := Unit
+  addr_size := physaddrbits_len
+  addr_space := Unit
+  CHERI := false
+  cap_size_log := 0
+  register := Register
+  register_type := RegisterType
+  mem_acc := access_kind
+  mem_acc_is_explicit := ak_is_explicit
+  mem_acc_is_ifetch := ak_is_ifetch
+  mem_acc_is_ttw := ak_is_ttw
+  mem_acc_is_relaxed := ak_is_relaxed
+  mem_acc_is_rel_acq_rcpc := ak_is_rel_acq_rcpc
+  mem_acc_is_rel_acq_rcsc := ak_is_rel_acq_rcsc
+  mem_acc_is_standalone := ak_is_standalone
+  mem_acc_is_exclusive := ak_is_exclusive
+  mem_acc_is_atomic_rmw := ak_is_atomic_rmw
   trans_start := Unit
   trans_end := Unit
-  fault := Unit
-  tlb_op := Unit
-  cache_op := Unit
+  abort := Unit
   barrier := barrier_kind
-  arch_ak := RISCV_strong_access
+  cache_op := Unit
+  tlbi := Unit
+  exn := Unit
   sys_reg_id := Unit
 
-
-
-abbrev SailM := PreSailM RegisterType trivialChoiceSource exception
-abbrev SailME := PreSailME RegisterType trivialChoiceSource exception
+abbrev SailM := PreSailM exception
+abbrev SailME := PreSailME exception
 
 
 
-instance : Inhabited (RegisterRef RegisterType HartState) where
+instance : Inhabited (RegisterRef HartState) where
   default := .Reg hart_state
-instance : Inhabited (RegisterRef RegisterType Privilege) where
+instance : Inhabited (RegisterRef Privilege) where
   default := .Reg cur_privilege
-instance : Inhabited (RegisterRef RegisterType (BitVec 1)) where
+instance : Inhabited (RegisterRef (BitVec 1)) where
   default := .Reg sig_meip
-instance : Inhabited (RegisterRef RegisterType (BitVec 128)) where
+instance : Inhabited (RegisterRef (BitVec 128)) where
   default := .Reg rvfi_pc_data
-instance : Inhabited (RegisterRef RegisterType (BitVec 192)) where
+instance : Inhabited (RegisterRef (BitVec 192)) where
   default := .Reg rvfi_inst_data
-instance : Inhabited (RegisterRef RegisterType (BitVec 3)) where
+instance : Inhabited (RegisterRef (BitVec 3)) where
   default := .Reg vcsr
-instance : Inhabited (RegisterRef RegisterType (BitVec 32)) where
+instance : Inhabited (RegisterRef (BitVec 32)) where
   default := .Reg sstateen0
-instance : Inhabited (RegisterRef RegisterType (BitVec 320)) where
+instance : Inhabited (RegisterRef (BitVec 320)) where
   default := .Reg rvfi_int_data
-instance : Inhabited (RegisterRef RegisterType (BitVec 4)) where
+instance : Inhabited (RegisterRef (BitVec 4)) where
   default := .Reg htif_payload_writes
-instance : Inhabited (RegisterRef RegisterType (BitVec 5)) where
+instance : Inhabited (RegisterRef (BitVec 5)) where
   default := .Reg fp_rounding_global
-instance : Inhabited (RegisterRef RegisterType (BitVec 64)) where
+instance : Inhabited (RegisterRef (BitVec 64)) where
   default := .Reg rvfi_instruction
-instance : Inhabited (RegisterRef RegisterType (BitVec 704)) where
+instance : Inhabited (RegisterRef (BitVec 704)) where
   default := .Reg rvfi_mem_data
-instance : Inhabited (RegisterRef RegisterType (BitVec (2 ^ 8))) where
+instance : Inhabited (RegisterRef (BitVec 8)) where
+  default := .Reg vstart
+instance : Inhabited (RegisterRef (BitVec (8 + 1))) where
+  default := .Reg vl
+instance : Inhabited (RegisterRef (BitVec (2 ^ 8))) where
   default := .Reg vr0
-instance : Inhabited (RegisterRef RegisterType Bool) where
+instance : Inhabited (RegisterRef Bool) where
   default := .Reg rvfi_int_data_present
-instance : Inhabited (RegisterRef RegisterType (List PMA_Region)) where
+instance : Inhabited (RegisterRef (List PMA_Region)) where
   default := .Reg pma_regions
-instance : Inhabited (RegisterRef RegisterType (Option (BitVec 64))) where
+instance : Inhabited (RegisterRef (Option (BitVec (if ( 64 = 32  : Bool) then 34 else 64)))) where
   default := .Reg htif_tohost_base
-instance : Inhabited (RegisterRef RegisterType (Vector (BitVec 64) 32)) where
+instance : Inhabited (RegisterRef (Option (Nat × tdata))) where
+  default := .Reg written_trigger_index
+instance : Inhabited (RegisterRef (Option (Nat × event_csr))) where
+  default := .Reg written_event_index
+instance : Inhabited (RegisterRef (Vector (BitVec 64) 32)) where
   default := .Reg mhpmevent
-instance : Inhabited (RegisterRef RegisterType (Vector (BitVec 64) 64)) where
+instance : Inhabited (RegisterRef (Vector (BitVec 64) 64)) where
   default := .Reg pmpaddr_n
-instance : Inhabited (RegisterRef RegisterType (Vector (BitVec 8) 64)) where
+instance : Inhabited (RegisterRef (Vector (BitVec 8) 64)) where
   default := .Reg pmpcfg_n
-instance : Inhabited (RegisterRef RegisterType (Vector (Option TLB_Entry) (2 ^ 6))) where
+instance : Inhabited (RegisterRef (Vector (Option TLB_Entry) (2 ^ 6))) where
   default := .Reg tlb
+instance : Inhabited (RegisterRef (Vector Trigger 8)) where
+  default := .Reg triggers
+instance : Inhabited (RegisterRef (Vector (BitVec 64) 8)) where
+  default := .Reg tinfos

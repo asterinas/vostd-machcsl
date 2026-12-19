@@ -7,6 +7,7 @@ Kept apart from the CSR stage lemmas (`WpCsr`) and the PMP stage
 (`WpPmpTor`) so the S-mode configuration (`SConfDefs`) does not wait for them.
 -/
 import MachCSL.Platform
+import LeanRV64D.Defs
 
 namespace MachCSL
 

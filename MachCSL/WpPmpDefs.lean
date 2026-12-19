@@ -8,11 +8,13 @@ configuration (`MachCSL.MConf`, and through it `SConfDefs`, `KCtx`,
 symbolic-execution tactics (`MachCSL.Tactics`), which these do not.
 -/
 import MachCSL.HwConfig
+import MachCSL.SailMonad
+import MachCSL.Platform
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -82,17 +84,17 @@ theorem IntRange.loop_unfold {m : Type → Type} [Monad m] {β : Type} (range : 
 /-- A unit-state loop over `SailME` (step 1) whose body keeps the resource `P`
 and always yields: from any index, without a later. -/
 theorem swp_intrange_loop (cpu : CPU) {ε : Type} (range : IntRange) (hstep : range.step = 1)
-    (f : (i : Int) → i ∈ range → Unit → ExceptT ε SailM (ForInStep Unit))
+    (f : (i : Int) → i ∈ range → Unit → SailME ε (ForInStep Unit))
     (P : IProp GF) (Φ : Except ε Unit → IProp GF) (i : Int)
     (hs : (i - range.start) % range.step = 0) :
     □ (∀ (i : Int) (h : i ∈ range) (Ψ : Except ε (ForInStep Unit) → IProp GF),
-        P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (ExceptT.run (f i h ())) Ψ) ∗
-    P ∗ (P -∗ Φ (.ok ())) ⊢ swp cpu (ExceptT.run (IntRange.forIn'.loop range f () i hs)) Φ := by
+        P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (runE (f i h ())) Ψ) ∗
+    P ∗ (P -∗ Φ (.ok ())) ⊢ swp cpu (runE (IntRange.forIn'.loop range f () i hs)) Φ := by
   suffices H : ∀ (n : Nat) (i : Int) (hs : (i - range.start) % range.step = 0),
       (range.stop - i + 1).toNat = n →
       □ (∀ (i : Int) (h : i ∈ range) (Ψ : Except ε (ForInStep Unit) → IProp GF),
-          P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (ExceptT.run (f i h ())) Ψ) ∗
-      P ∗ (P -∗ Φ (.ok ())) ⊢ swp cpu (ExceptT.run (IntRange.forIn'.loop range f () i hs)) Φ from
+          P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (runE (f i h ())) Ψ) ∗
+      P ∗ (P -∗ Φ (.ok ())) ⊢ swp cpu (runE (IntRange.forIn'.loop range f () i hs)) Φ from
     H _ i hs rfl
   intro n
   induction n with
@@ -105,7 +107,7 @@ theorem swp_intrange_loop (cpu : CPU) {ε : Type} (range : IntRange) (hstep : ra
       simp only [Membership.mem, hstep, show (1 : Int) > 0 from by decide, ite_true] at h
       have := Int.toNat_eq_zero.mp hn
       omega
-    simp only [dite_eq_right hni, ExceptT.run_pure]
+    simp only [dite_eq_right hni, runE_pure]
     iapply swp_ret
     iapply HΦ $$ HP
   | succ n ih =>
@@ -113,11 +115,11 @@ theorem swp_intrange_loop (cpu : CPU) {ε : Type} (range : IntRange) (hstep : ra
     iintro ⟨#Hf, HP, HΦ⟩
     rw [IntRange.loop_unfold]
     by_cases h : i ∈ range
-    · simp only [dite_eq_left h, ExceptT.run_bind]
+    · simp only [dite_eq_left h, runE_bind]
       iapply swp_bind
       iapply Hf $$ %i %h
       iframe
-      simp only []
+      simp only [bindCont_ok]
       inext
       iintro HP
       have hn' : (range.stop - (i + range.step) + 1).toNat = n := by
@@ -131,25 +133,25 @@ theorem swp_intrange_loop (cpu : CPU) {ε : Type} (range : IntRange) (hstep : ra
       iapply ih (i + range.step) _ hn'
       iframe
       iexact Hf
-    · simp only [dite_eq_right h, ExceptT.run_pure]
+    · simp only [dite_eq_right h, runE_pure]
       iapply swp_ret
       iapply HΦ $$ HP
 
 /-- The same from an index in the range, with the continuation under a later. -/
 theorem swp_intrange_loop_later (cpu : CPU) {ε : Type} (range : IntRange) (hstep : range.step = 1)
-    (f : (i : Int) → i ∈ range → Unit → ExceptT ε SailM (ForInStep Unit))
+    (f : (i : Int) → i ∈ range → Unit → SailME ε (ForInStep Unit))
     (P : IProp GF) (Φ : Except ε Unit → IProp GF) (i : Int) (hi : i ∈ range)
     (hs : (i - range.start) % range.step = 0) :
     □ (∀ (i : Int) (h : i ∈ range) (Ψ : Except ε (ForInStep Unit) → IProp GF),
-        P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (ExceptT.run (f i h ())) Ψ) ∗
-    P ∗ ▷ (P -∗ Φ (.ok ())) ⊢ swp cpu (ExceptT.run (IntRange.forIn'.loop range f () i hs)) Φ := by
+        P ∗ ▷ (P -∗ Ψ (.ok (ForInStep.yield ()))) -∗ swp cpu (runE (f i h ())) Ψ) ∗
+    P ∗ ▷ (P -∗ Φ (.ok ())) ⊢ swp cpu (runE (IntRange.forIn'.loop range f () i hs)) Φ := by
   iintro ⟨#Hf, HP, HΦ⟩
   rw [IntRange.loop_unfold]
-  simp only [dite_eq_left hi, ExceptT.run_bind]
+  simp only [dite_eq_left hi, runE_bind]
   iapply swp_bind
   iapply Hf $$ %i %hi
   iframe
-  simp only []
+  simp only [bindCont_ok]
   inext
   iintro HP
   iapply swp_intrange_loop cpu range hstep f P Φ (i + range.step) _

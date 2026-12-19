@@ -7,11 +7,11 @@
 -- =======================================================================================
 
 import Sail.Sail
-import LeanRV64D.Defs
+import LeanRV64D.PlatformHooks
 
 open Sail
-open ConcurrencyInterfaceV1
-open LeanRV64D
+open Sail.ArchSem
+namespace LeanRV64D
 
 def print_bits (_ : String) (_ : BitVec n) : Unit := ()
 def print_string (_ : String) (_ : String) : Unit := ()
@@ -22,25 +22,6 @@ def string_of_int (z : Int) := s!"{z}"
 section defs
 
 variable [Arch]
-
--- Platform definitions
-section Effectful
-
-variable {Register : Type} {RegisterType : Register → Type} [DecidableEq Register] [Hashable Register]
-
-axiom plat_term_write {α} : α → SailM Unit
-axiom plat_term_read : Unit → SailM String
-
--- Reservations
-axiom load_reservation : Arch.pa → Nat → SailM Unit
-axiom match_reservation : Arch.pa → Bool
-axiom cancel_reservation : Unit → SailM Unit
-axiom valid_reservation : Unit → Bool
-
-axiom get_16_random_bits : Unit → SailM (BitVec 16)
-axiom sys_enable_experimental_extensions : Unit → Bool
-
-end Effectful
 
 -- Floats
 axiom riscv_f16Add : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
@@ -116,3 +97,6 @@ instance : SizeOf extension where
   sizeOf := extension.ctorIdx
 
 macro_rules | `(tactic| decreasing_trivial) => `(tactic| decide)
+
+end defs
+end LeanRV64D

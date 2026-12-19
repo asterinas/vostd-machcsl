@@ -1,4 +1,5 @@
 import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Mapping
 import LeanRV64D.Vector
 import LeanRV64D.HexBits
@@ -8,6 +9,7 @@ import LeanRV64D.Prelude
 import LeanRV64D.Errors
 import LeanRV64D.AextTypes
 import LeanRV64D.PmTypes
+import LeanRV64D.IsaVersion
 import LeanRV64D.Xlen
 import LeanRV64D.Flen
 import LeanRV64D.Vlen
@@ -17,16 +19,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -67,9 +77,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -100,10 +114,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -149,6 +166,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -164,20 +182,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -192,12 +218,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -208,11 +240,24 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
+
+def plat_implements_misa : Bool := true
+
+def plat_has_non_standard_extensions : Bool := false
+
+def plat_have_mcountinhibit : Bool := true
+
+def plat_mcountinhibit_writable_bits : (BitVec 32) := 0b11111111111111111111111111111101#32
 
 def plat_mtvec_direct_mode_supported : Bool := true
 
@@ -222,21 +267,34 @@ def plat_stvec_direct_mode_supported : Bool := true
 
 def plat_stvec_vectored_mode_supported : Bool := true
 
+def plat_vstvec_direct_mode_supported : Bool := true
+
+def plat_vstvec_vectored_mode_supported : Bool := true
+
 def plat_mtvec_direct_base_alignment_exp : tvec_alignment := 2
 
 def plat_mtvec_vectored_base_alignment_exp : tvec_alignment := 2
 
 def plat_stvec_vectored_base_alignment_exp : tvec_alignment := 2
 
+def plat_vstvec_vectored_base_alignment_exp : tvec_alignment := 2
+
 def plat_medeleg_delegatable_bits : (BitVec 64) :=
-  0b0000000000000000000000000000000000000000000011001011001111111111#64
+  0b0000000000000000000000000000000000000000111111001011011111111111#64
 
 def plat_mideleg_delegatable_bits : xlenbits :=
   (sail_mask 64 0b0000000000000000000000000000000000000000000000000010001000100010#64)
 
+def plat_mideleg_read_only_one_bits : xlenbits :=
+  (sail_mask 64 0b0000000000000000000000000000000000000000000000000000000000000000#64)
+
+def plat_hedeleg_zero_writable : Bool := true
+
 def plat_cache_block_size_exp : Nat := 6
 
 def plat_reservation_set_size_exp : Nat := 3
+
+def plat_reservation_invalidate_on_xret : Bool := false
 
 def plat_reservation_require_exact_addr_match : Bool := false
 
@@ -267,7 +325,7 @@ def misaligned_exception_str_backwards (arg_ : String) : SailM misaligned_except
   | "AlignmentException" => (pure AlignmentException)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def misaligned_exception_str_forwards_matches (arg_ : misaligned_exception) : Bool :=
@@ -301,6 +359,7 @@ def accessType_to_str (access : (MemoryAccessType mem_payload)) : String :=
       (HAppend.hAppend (mem_payload_str_forwards lp)
         (HAppend.hAppend "W" (mem_payload_str_forwards sp))))
   | .InstructionFetch () => "X"
+  | .LoadExecute p => (HAppend.hAppend "RX" (mem_payload_str_forwards p))
   | .CacheAccess _ => "C"
 
 def atomic_support_str_backwards (arg_ : String) : SailM AtomicSupport := do
@@ -314,7 +373,7 @@ def atomic_support_str_backwards (arg_ : String) : SailM AtomicSupport := do
   | "AMOCASQ" => (pure AMOCASQ)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def atomic_support_str_forwards (arg_ : AtomicSupport) : String :=
@@ -328,41 +387,155 @@ def atomic_support_str_forwards (arg_ : AtomicSupport) : String :=
   | .AMOCASQ => "AMOCASQ"
 
 def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
-  match arg_ with
+  match (arg_ : BitVec 12) with
   | 0x301 => (pure "misa")
   | 0x300 => (pure "mstatus")
   | 0x310 => (pure "mstatush")
+  | 0x600 => (pure "hstatus")
   | 0x747 => (pure "mseccfg")
   | 0x757 => (pure "mseccfgh")
   | 0x30A => (pure "menvcfg")
   | 0x31A => (pure "menvcfgh")
   | 0x10A => (pure "senvcfg")
+  | 0x60A => (pure "henvcfg")
+  | 0x61A => (pure "henvcfgh")
   | 0x342 => (pure "mcause")
   | 0x343 => (pure "mtval")
   | 0x340 => (pure "mscratch")
   | 0x106 => (pure "scounteren")
+  | 0x606 => (pure "hcounteren")
   | 0x306 => (pure "mcounteren")
   | 0x320 => (pure "mcountinhibit")
+  | 0x120 => (pure "scountinhibit")
   | 0xF11 => (pure "mvendorid")
   | 0xF12 => (pure "marchid")
   | 0xF13 => (pure "mimpid")
   | 0xF14 => (pure "mhartid")
   | 0xF15 => (pure "mconfigptr")
+  | 0x34A => (pure "mtinst")
+  | 0x34B => (pure "mtval2")
+  | 0x605 => (pure "htimedelta")
+  | 0x615 => (pure "htimedeltah")
+  | 0x643 => (pure "htval")
+  | 0x64A => (pure "htinst")
+  | 0x200 => (pure "vsstatus")
   | 0x100 => (pure "sstatus")
+  | 0x240 => (pure "vsscratch")
+  | 0x242 => (pure "vscause")
+  | 0x243 => (pure "vstval")
   | 0x140 => (pure "sscratch")
   | 0x142 => (pure "scause")
   | 0x143 => (pure "stval")
-  | 0x7A0 => (pure "tselect")
-  | 0x7A1 => (pure "tdata1")
-  | 0x7A2 => (pure "tdata2")
-  | 0x7A3 => (pure "tdata3")
+  | 0x607 => (pure "hgeie")
+  | 0xE12 => (pure "hgeip")
   | 0x304 => (pure "mie")
   | 0x344 => (pure "mip")
   | 0x302 => (pure "medeleg")
   | 0x312 => (pure "medelegh")
   | 0x303 => (pure "mideleg")
+  | 0x645 => (pure "hvip")
+  | 0x604 => (pure "hie")
+  | 0x644 => (pure "hip")
+  | 0x602 => (pure "hedeleg")
+  | 0x603 => (pure "hideleg")
+  | 0x612 => (pure "hedelegh")
   | 0x144 => (pure "sip")
   | 0x104 => (pure "sie")
+  | 0x204 => (pure "vsie")
+  | 0x244 => (pure "vsip")
+  | 0xB00 => (pure "mcycle")
+  | 0xB02 => (pure "minstret")
+  | 0xB80 => (pure "mcycleh")
+  | 0xB82 => (pure "minstreth")
+  | 0x323 => (pure "mhpmevent3")
+  | 0x324 => (pure "mhpmevent4")
+  | 0x325 => (pure "mhpmevent5")
+  | 0x326 => (pure "mhpmevent6")
+  | 0x327 => (pure "mhpmevent7")
+  | 0x328 => (pure "mhpmevent8")
+  | 0x329 => (pure "mhpmevent9")
+  | 0x32A => (pure "mhpmevent10")
+  | 0x32B => (pure "mhpmevent11")
+  | 0x32C => (pure "mhpmevent12")
+  | 0x32D => (pure "mhpmevent13")
+  | 0x32E => (pure "mhpmevent14")
+  | 0x32F => (pure "mhpmevent15")
+  | 0x330 => (pure "mhpmevent16")
+  | 0x331 => (pure "mhpmevent17")
+  | 0x332 => (pure "mhpmevent18")
+  | 0x333 => (pure "mhpmevent19")
+  | 0x334 => (pure "mhpmevent20")
+  | 0x335 => (pure "mhpmevent21")
+  | 0x336 => (pure "mhpmevent22")
+  | 0x337 => (pure "mhpmevent23")
+  | 0x338 => (pure "mhpmevent24")
+  | 0x339 => (pure "mhpmevent25")
+  | 0x33A => (pure "mhpmevent26")
+  | 0x33B => (pure "mhpmevent27")
+  | 0x33C => (pure "mhpmevent28")
+  | 0x33D => (pure "mhpmevent29")
+  | 0x33E => (pure "mhpmevent30")
+  | 0x33F => (pure "mhpmevent31")
+  | 0xB03 => (pure "mhpmcounter3")
+  | 0xB04 => (pure "mhpmcounter4")
+  | 0xB05 => (pure "mhpmcounter5")
+  | 0xB06 => (pure "mhpmcounter6")
+  | 0xB07 => (pure "mhpmcounter7")
+  | 0xB08 => (pure "mhpmcounter8")
+  | 0xB09 => (pure "mhpmcounter9")
+  | 0xB0A => (pure "mhpmcounter10")
+  | 0xB0B => (pure "mhpmcounter11")
+  | 0xB0C => (pure "mhpmcounter12")
+  | 0xB0D => (pure "mhpmcounter13")
+  | 0xB0E => (pure "mhpmcounter14")
+  | 0xB0F => (pure "mhpmcounter15")
+  | 0xB10 => (pure "mhpmcounter16")
+  | 0xB11 => (pure "mhpmcounter17")
+  | 0xB12 => (pure "mhpmcounter18")
+  | 0xB13 => (pure "mhpmcounter19")
+  | 0xB14 => (pure "mhpmcounter20")
+  | 0xB15 => (pure "mhpmcounter21")
+  | 0xB16 => (pure "mhpmcounter22")
+  | 0xB17 => (pure "mhpmcounter23")
+  | 0xB18 => (pure "mhpmcounter24")
+  | 0xB19 => (pure "mhpmcounter25")
+  | 0xB1A => (pure "mhpmcounter26")
+  | 0xB1B => (pure "mhpmcounter27")
+  | 0xB1C => (pure "mhpmcounter28")
+  | 0xB1D => (pure "mhpmcounter29")
+  | 0xB1E => (pure "mhpmcounter30")
+  | 0xB1F => (pure "mhpmcounter31")
+  | 0xB83 => (pure "mhpmcounter3h")
+  | 0xB84 => (pure "mhpmcounter4h")
+  | 0xB85 => (pure "mhpmcounter5h")
+  | 0xB86 => (pure "mhpmcounter6h")
+  | 0xB87 => (pure "mhpmcounter7h")
+  | 0xB88 => (pure "mhpmcounter8h")
+  | 0xB89 => (pure "mhpmcounter9h")
+  | 0xB8A => (pure "mhpmcounter10h")
+  | 0xB8B => (pure "mhpmcounter11h")
+  | 0xB8C => (pure "mhpmcounter12h")
+  | 0xB8D => (pure "mhpmcounter13h")
+  | 0xB8E => (pure "mhpmcounter14h")
+  | 0xB8F => (pure "mhpmcounter15h")
+  | 0xB90 => (pure "mhpmcounter16h")
+  | 0xB91 => (pure "mhpmcounter17h")
+  | 0xB92 => (pure "mhpmcounter18h")
+  | 0xB93 => (pure "mhpmcounter19h")
+  | 0xB94 => (pure "mhpmcounter20h")
+  | 0xB95 => (pure "mhpmcounter21h")
+  | 0xB96 => (pure "mhpmcounter22h")
+  | 0xB97 => (pure "mhpmcounter23h")
+  | 0xB98 => (pure "mhpmcounter24h")
+  | 0xB99 => (pure "mhpmcounter25h")
+  | 0xB9A => (pure "mhpmcounter26h")
+  | 0xB9B => (pure "mhpmcounter27h")
+  | 0xB9C => (pure "mhpmcounter28h")
+  | 0xB9D => (pure "mhpmcounter29h")
+  | 0xB9E => (pure "mhpmcounter30h")
+  | 0xB9F => (pure "mhpmcounter31h")
+  | 0x205 => (pure "vstvec")
+  | 0x241 => (pure "vsepc")
   | 0x105 => (pure "stvec")
   | 0x141 => (pure "sepc")
   | 0x305 => (pure "mtvec")
@@ -461,6 +634,15 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0x721 => (pure "mcyclecfgh")
   | 0x322 => (pure "minstretcfg")
   | 0x722 => (pure "minstretcfgh")
+  | 0x7A0 => (pure "tselect")
+  | 0x7A1 => (pure "tdata1")
+  | 0x7A2 => (pure "tdata2")
+  | 0x7A3 => (pure "tdata3")
+  | 0x7A4 => (pure "tinfo")
+  | 0x7A5 => (pure "tcontrol")
+  | 0x5A8 => (pure "scontext")
+  | 0x7A8 => (pure "mcontext")
+  | 0x6A8 => (pure "hcontext")
   | 0x30C => (pure "mstateen0")
   | 0x30D => (pure "mstateen1")
   | 0x30E => (pure "mstateen2")
@@ -481,7 +663,10 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0x10D => (pure "sstateen1")
   | 0x10E => (pure "sstateen2")
   | 0x10F => (pure "sstateen3")
+  | 0x680 => (pure "hgatp")
+  | 0x280 => (pure "vsatp")
   | 0x180 => (pure "satp")
+  | 0x015 => (pure "seed")
   | 0xC03 => (pure "hpmcounter3")
   | 0xC04 => (pure "hpmcounter4")
   | 0xC05 => (pure "hpmcounter5")
@@ -540,93 +725,6 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0xC9D => (pure "hpmcounter29h")
   | 0xC9E => (pure "hpmcounter30h")
   | 0xC9F => (pure "hpmcounter31h")
-  | 0x323 => (pure "mhpmevent3")
-  | 0x324 => (pure "mhpmevent4")
-  | 0x325 => (pure "mhpmevent5")
-  | 0x326 => (pure "mhpmevent6")
-  | 0x327 => (pure "mhpmevent7")
-  | 0x328 => (pure "mhpmevent8")
-  | 0x329 => (pure "mhpmevent9")
-  | 0x32A => (pure "mhpmevent10")
-  | 0x32B => (pure "mhpmevent11")
-  | 0x32C => (pure "mhpmevent12")
-  | 0x32D => (pure "mhpmevent13")
-  | 0x32E => (pure "mhpmevent14")
-  | 0x32F => (pure "mhpmevent15")
-  | 0x330 => (pure "mhpmevent16")
-  | 0x331 => (pure "mhpmevent17")
-  | 0x332 => (pure "mhpmevent18")
-  | 0x333 => (pure "mhpmevent19")
-  | 0x334 => (pure "mhpmevent20")
-  | 0x335 => (pure "mhpmevent21")
-  | 0x336 => (pure "mhpmevent22")
-  | 0x337 => (pure "mhpmevent23")
-  | 0x338 => (pure "mhpmevent24")
-  | 0x339 => (pure "mhpmevent25")
-  | 0x33A => (pure "mhpmevent26")
-  | 0x33B => (pure "mhpmevent27")
-  | 0x33C => (pure "mhpmevent28")
-  | 0x33D => (pure "mhpmevent29")
-  | 0x33E => (pure "mhpmevent30")
-  | 0x33F => (pure "mhpmevent31")
-  | 0xB03 => (pure "mhpmcounter3")
-  | 0xB04 => (pure "mhpmcounter4")
-  | 0xB05 => (pure "mhpmcounter5")
-  | 0xB06 => (pure "mhpmcounter6")
-  | 0xB07 => (pure "mhpmcounter7")
-  | 0xB08 => (pure "mhpmcounter8")
-  | 0xB09 => (pure "mhpmcounter9")
-  | 0xB0A => (pure "mhpmcounter10")
-  | 0xB0B => (pure "mhpmcounter11")
-  | 0xB0C => (pure "mhpmcounter12")
-  | 0xB0D => (pure "mhpmcounter13")
-  | 0xB0E => (pure "mhpmcounter14")
-  | 0xB0F => (pure "mhpmcounter15")
-  | 0xB10 => (pure "mhpmcounter16")
-  | 0xB11 => (pure "mhpmcounter17")
-  | 0xB12 => (pure "mhpmcounter18")
-  | 0xB13 => (pure "mhpmcounter19")
-  | 0xB14 => (pure "mhpmcounter20")
-  | 0xB15 => (pure "mhpmcounter21")
-  | 0xB16 => (pure "mhpmcounter22")
-  | 0xB17 => (pure "mhpmcounter23")
-  | 0xB18 => (pure "mhpmcounter24")
-  | 0xB19 => (pure "mhpmcounter25")
-  | 0xB1A => (pure "mhpmcounter26")
-  | 0xB1B => (pure "mhpmcounter27")
-  | 0xB1C => (pure "mhpmcounter28")
-  | 0xB1D => (pure "mhpmcounter29")
-  | 0xB1E => (pure "mhpmcounter30")
-  | 0xB1F => (pure "mhpmcounter31")
-  | 0xB83 => (pure "mhpmcounter3h")
-  | 0xB84 => (pure "mhpmcounter4h")
-  | 0xB85 => (pure "mhpmcounter5h")
-  | 0xB86 => (pure "mhpmcounter6h")
-  | 0xB87 => (pure "mhpmcounter7h")
-  | 0xB88 => (pure "mhpmcounter8h")
-  | 0xB89 => (pure "mhpmcounter9h")
-  | 0xB8A => (pure "mhpmcounter10h")
-  | 0xB8B => (pure "mhpmcounter11h")
-  | 0xB8C => (pure "mhpmcounter12h")
-  | 0xB8D => (pure "mhpmcounter13h")
-  | 0xB8E => (pure "mhpmcounter14h")
-  | 0xB8F => (pure "mhpmcounter15h")
-  | 0xB90 => (pure "mhpmcounter16h")
-  | 0xB91 => (pure "mhpmcounter17h")
-  | 0xB92 => (pure "mhpmcounter18h")
-  | 0xB93 => (pure "mhpmcounter19h")
-  | 0xB94 => (pure "mhpmcounter20h")
-  | 0xB95 => (pure "mhpmcounter21h")
-  | 0xB96 => (pure "mhpmcounter22h")
-  | 0xB97 => (pure "mhpmcounter23h")
-  | 0xB98 => (pure "mhpmcounter24h")
-  | 0xB99 => (pure "mhpmcounter25h")
-  | 0xB9A => (pure "mhpmcounter26h")
-  | 0xB9B => (pure "mhpmcounter27h")
-  | 0xB9C => (pure "mhpmcounter28h")
-  | 0xB9D => (pure "mhpmcounter29h")
-  | 0xB9E => (pure "mhpmcounter30h")
-  | 0xB9F => (pure "mhpmcounter31h")
   | 0x723 => (pure "mhpmevent3h")
   | 0x724 => (pure "mhpmevent4h")
   | 0x725 => (pure "mhpmevent5h")
@@ -659,6 +757,29 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0xDA0 => (pure "scountovf")
   | 0x14D => (pure "stimecmp")
   | 0x15D => (pure "stimecmph")
+  | 0x24D => (pure "vstimecmp")
+  | 0x25D => (pure "vstimecmph")
+  | 0x350 => (pure "miselect")
+  | 0x351 => (pure "mireg")
+  | 0x352 => (pure "mireg2")
+  | 0x353 => (pure "mireg3")
+  | 0x355 => (pure "mireg4")
+  | 0x356 => (pure "mireg5")
+  | 0x357 => (pure "mireg6")
+  | 0x150 => (pure "siselect")
+  | 0x151 => (pure "sireg")
+  | 0x152 => (pure "sireg2")
+  | 0x153 => (pure "sireg3")
+  | 0x155 => (pure "sireg4")
+  | 0x156 => (pure "sireg5")
+  | 0x157 => (pure "sireg6")
+  | 0x250 => (pure "vsiselect")
+  | 0x251 => (pure "vsireg")
+  | 0x252 => (pure "vsireg2")
+  | 0x253 => (pure "vsireg3")
+  | 0x255 => (pure "vsireg4")
+  | 0x256 => (pure "vsireg5")
+  | 0x257 => (pure "vsireg6")
   | 0x011 => (pure "ssp")
   | 0xC00 => (pure "cycle")
   | 0xC01 => (pure "time")
@@ -666,10 +787,6 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0xC80 => (pure "cycleh")
   | 0xC81 => (pure "timeh")
   | 0xC82 => (pure "instreth")
-  | 0xB00 => (pure "mcycle")
-  | 0xB02 => (pure "minstret")
-  | 0xB80 => (pure "mcycleh")
-  | 0xB82 => (pure "minstreth")
   | 0x181 => (pure "srmcfg")
   | reg => (hex_bits_12_forwards reg)
 
@@ -696,10 +813,10 @@ def exceptionType_to_str (e : ExceptionType) : String :=
   | .E_Load_Page_Fault () => "load-page-fault"
   | .E_Reserved_14 () => "reserved-1"
   | .E_SAMO_Page_Fault () => "store/amo-page-fault"
-  | .E_Reserved_16 () => "reserved-2"
+  | .E_Double_Trap () => "double-trap"
   | .E_Reserved_17 () => "reserved-3"
-  | .E_Software_Check () => "software-check-fault"
-  | .E_Reserved_19 () => "reserved-19"
+  | .E_Software_Check () => "software-check-exception"
+  | .E_Hardware_Error () => "hardware-error-exception"
   | .E_Fetch_GPage_Fault () => "fetch-guest-page-fault"
   | .E_Load_GPage_Fault () => "load-guest-page-fault"
   | .E_Virtual_Instr () => "virtual-instruction"
@@ -707,6 +824,11 @@ def exceptionType_to_str (e : ExceptionType) : String :=
   | .E_Breakpoint .Brk_Software => "software-breakpoint"
   | .E_Breakpoint .Brk_Hardware => "hardware-breakpoint"
   | .E_Extension e => (ext_exc_type_to_str e)
+
+def bitype_mnemonic_forwards (arg_ : biop) : String :=
+  match arg_ with
+  | .BEQI => "beqi"
+  | .BNEI => "bnei"
 
 def btype_mnemonic_forwards (arg_ : bop) : String :=
   match arg_ with
@@ -723,6 +845,95 @@ def cbop_mnemonic_forwards (arg_ : cbop_zicbom) : String :=
   | .CBO_FLUSH => "cbo.flush"
   | .CBO_INVAL => "cbo.inval"
 
+def freg_abi_name_raw_forwards (arg_ : (BitVec 5)) : String :=
+  match (arg_ : BitVec 5) with
+  | 0b00000 => "ft0"
+  | 0b00001 => "ft1"
+  | 0b00010 => "ft2"
+  | 0b00011 => "ft3"
+  | 0b00100 => "ft4"
+  | 0b00101 => "ft5"
+  | 0b00110 => "ft6"
+  | 0b00111 => "ft7"
+  | 0b01000 => "fs0"
+  | 0b01001 => "fs1"
+  | 0b01010 => "fa0"
+  | 0b01011 => "fa1"
+  | 0b01100 => "fa2"
+  | 0b01101 => "fa3"
+  | 0b01110 => "fa4"
+  | 0b01111 => "fa5"
+  | 0b10000 => "fa6"
+  | 0b10001 => "fa7"
+  | 0b10010 => "fs2"
+  | 0b10011 => "fs3"
+  | 0b10100 => "fs4"
+  | 0b10101 => "fs5"
+  | 0b10110 => "fs6"
+  | 0b10111 => "fs7"
+  | 0b11000 => "fs8"
+  | 0b11001 => "fs9"
+  | 0b11010 => "fs10"
+  | 0b11011 => "fs11"
+  | 0b11100 => "ft8"
+  | 0b11101 => "ft9"
+  | 0b11110 => "ft10"
+  | _ => "ft11"
+
+def freg_arch_name_raw_forwards (arg_ : (BitVec 5)) : String :=
+  match (arg_ : BitVec 5) with
+  | 0b00000 => "f0"
+  | 0b00001 => "f1"
+  | 0b00010 => "f2"
+  | 0b00011 => "f3"
+  | 0b00100 => "f4"
+  | 0b00101 => "f5"
+  | 0b00110 => "f6"
+  | 0b00111 => "f7"
+  | 0b01000 => "f8"
+  | 0b01001 => "f9"
+  | 0b01010 => "f10"
+  | 0b01011 => "f11"
+  | 0b01100 => "f12"
+  | 0b01101 => "f13"
+  | 0b01110 => "f14"
+  | 0b01111 => "f15"
+  | 0b10000 => "f16"
+  | 0b10001 => "f17"
+  | 0b10010 => "f18"
+  | 0b10011 => "f19"
+  | 0b10100 => "f20"
+  | 0b10101 => "f21"
+  | 0b10110 => "f22"
+  | 0b10111 => "f23"
+  | 0b11000 => "f24"
+  | 0b11001 => "f25"
+  | 0b11010 => "f26"
+  | 0b11011 => "f27"
+  | 0b11100 => "f28"
+  | 0b11101 => "f29"
+  | 0b11110 => "f30"
+  | _ => "f31"
+
+def freg_name_forwards (arg_ : fregidx) : SailM String := do
+  match arg_ with
+  | .Fregidx i =>
+    (do
+      if ((get_config_use_abi_names ()) : Bool)
+      then (pure (freg_abi_name_raw_forwards i))
+      else
+      (do
+      if ((not (get_config_use_abi_names ())) : Bool)
+      then (pure (freg_arch_name_raw_forwards i))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit)))
+
+def cfreg_name_forwards (arg_ : cfregidx) : SailM String := do
+  match arg_ with
+  | .Cfregidx i => (freg_name_forwards (Fregidx (0b01#2 +++ (i : (BitVec 3)))))
+
 def base_E_enabled := false
 
 def regidx_bit_width := 5
@@ -733,7 +944,7 @@ def encdec_reg_backwards (arg_ : (BitVec 5)) : SailM regidx := do
   then (pure (Regidx (Sail.BitVec.extractLsb r (regidx_bit_width -i 1) 0)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def encdec_reg_forwards (arg_ : regidx) : (BitVec 5) :=
@@ -745,7 +956,7 @@ def encdec_reg_forwards_matches (arg_ : regidx) : Bool :=
   | .Regidx r => true
 
 def reg_abi_name_raw_forwards (arg_ : (BitVec 5)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => "zero"
   | 0b00001 => "ra"
   | 0b00010 => "sp"
@@ -781,7 +992,7 @@ def reg_abi_name_raw_forwards (arg_ : (BitVec 5)) : String :=
   | _ => "t6"
 
 def reg_arch_name_raw_forwards (arg_ : (BitVec 5)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => "x0"
   | 0b00001 => "x1"
   | 0b00010 => "x2"
@@ -839,7 +1050,7 @@ def reg_name_forwards (arg_ : regidx) : SailM String := do
       | .some result => (pure result)
       | _ =>
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
 
 def creg_name_forwards (arg_ : cregidx) : SailM String := do
@@ -852,38 +1063,408 @@ def csr_mnemonic_forwards (arg_ : csrop) : String :=
   | .CSRRS => "csrrs"
   | .CSRRC => "csrrc"
 
-def bit_maybe_i_forwards (arg_ : (BitVec 1)) : String :=
+def f_bin_f_type_mnemonic_D_forwards (arg_ : f_bin_f_op_D) : String :=
   match arg_ with
+  | .FSGNJ_D => "fsgnj.d"
+  | .FSGNJN_D => "fsgnjn.d"
+  | .FSGNJX_D => "fsgnjx.d"
+  | .FMIN_D => "fmin.d"
+  | .FMAX_D => "fmax.d"
+
+def f_bin_f_type_mnemonic_H_forwards (arg_ : f_bin_f_op_H) : String :=
+  match arg_ with
+  | .FSGNJ_H => "fsgnj.h"
+  | .FSGNJN_H => "fsgnjn.h"
+  | .FSGNJX_H => "fsgnjx.h"
+  | .FMIN_H => "fmin.h"
+  | .FMAX_H => "fmax.h"
+
+def f_bin_rm_type_mnemonic_D_forwards (arg_ : f_bin_rm_op_D) : String :=
+  match arg_ with
+  | .FADD_D => "fadd.d"
+  | .FSUB_D => "fsub.d"
+  | .FMUL_D => "fmul.d"
+  | .FDIV_D => "fdiv.d"
+
+def f_bin_rm_type_mnemonic_H_forwards (arg_ : f_bin_rm_op_H) : String :=
+  match arg_ with
+  | .FADD_H => "fadd.h"
+  | .FSUB_H => "fsub.h"
+  | .FMUL_H => "fmul.h"
+  | .FDIV_H => "fdiv.h"
+
+def f_bin_rm_type_mnemonic_S_forwards (arg_ : f_bin_rm_op_S) : String :=
+  match arg_ with
+  | .FADD_S => "fadd.s"
+  | .FSUB_S => "fsub.s"
+  | .FMUL_S => "fmul.s"
+  | .FDIV_S => "fdiv.s"
+
+def f_bin_type_mnemonic_f_S_forwards (arg_ : f_bin_op_f_S) : String :=
+  match arg_ with
+  | .FSGNJ_S => "fsgnj.s"
+  | .FSGNJN_S => "fsgnjn.s"
+  | .FSGNJX_S => "fsgnjx.s"
+  | .FMIN_S => "fmin.s"
+  | .FMAX_S => "fmax.s"
+
+def f_bin_type_mnemonic_x_S_forwards (arg_ : f_bin_op_x_S) : String :=
+  match arg_ with
+  | .FEQ_S => "feq.s"
+  | .FLT_S => "flt.s"
+  | .FLE_S => "fle.s"
+
+def f_bin_x_type_mnemonic_D_forwards (arg_ : f_bin_x_op_D) : String :=
+  match arg_ with
+  | .FEQ_D => "feq.d"
+  | .FLT_D => "flt.d"
+  | .FLE_D => "fle.d"
+
+def f_bin_x_type_mnemonic_H_forwards (arg_ : f_bin_x_op_H) : String :=
+  match arg_ with
+  | .FEQ_H => "feq.h"
+  | .FLT_H => "flt.h"
+  | .FLE_H => "fle.h"
+
+def f_madd_type_mnemonic_D_forwards (arg_ : f_madd_op_D) : String :=
+  match arg_ with
+  | .FMADD_D => "fmadd.d"
+  | .FMSUB_D => "fmsub.d"
+  | .FNMSUB_D => "fnmsub.d"
+  | .FNMADD_D => "fnmadd.d"
+
+def f_madd_type_mnemonic_H_forwards (arg_ : f_madd_op_H) : String :=
+  match arg_ with
+  | .FMADD_H => "fmadd.h"
+  | .FMSUB_H => "fmsub.h"
+  | .FNMSUB_H => "fnmsub.h"
+  | .FNMADD_H => "fnmadd.h"
+
+def f_madd_type_mnemonic_S_forwards (arg_ : f_madd_op_S) : String :=
+  match arg_ with
+  | .FMADD_S => "fmadd.s"
+  | .FMSUB_S => "fmsub.s"
+  | .FNMSUB_S => "fnmsub.s"
+  | .FNMADD_S => "fnmadd.s"
+
+def f_un_f_type_mnemonic_D_forwards (arg_ : f_un_f_op_D) : String :=
+  match arg_ with
+  | .FMV_D_X => "fmv.d.x"
+
+def f_un_f_type_mnemonic_H_forwards (arg_ : f_un_f_op_H) : String :=
+  match arg_ with
+  | .FMV_H_X => "fmv.h.x"
+
+def f_un_rm_ff_type_mnemonic_D_forwards (arg_ : f_un_rm_ff_op_D) : String :=
+  match arg_ with
+  | .FSQRT_D => "fsqrt.d"
+  | .FCVT_S_D => "fcvt.s.d"
+  | .FCVT_D_S => "fcvt.d.s"
+
+def f_un_rm_ff_type_mnemonic_H_forwards (arg_ : f_un_rm_ff_op_H) : String :=
+  match arg_ with
+  | .FSQRT_H => "fsqrt.h"
+  | .FCVT_H_S => "fcvt.h.s"
+  | .FCVT_H_D => "fcvt.h.d"
+  | .FCVT_S_H => "fcvt.s.h"
+  | .FCVT_D_H => "fcvt.d.h"
+
+def f_un_rm_fx_type_mnemonic_D_forwards (arg_ : f_un_rm_fx_op_D) : String :=
+  match arg_ with
+  | .FCVT_W_D => "fcvt.w.d"
+  | .FCVT_WU_D => "fcvt.wu.d"
+  | .FCVT_L_D => "fcvt.l.d"
+  | .FCVT_LU_D => "fcvt.lu.d"
+
+def f_un_rm_fx_type_mnemonic_H_forwards (arg_ : f_un_rm_fx_op_H) : String :=
+  match arg_ with
+  | .FCVT_W_H => "fcvt.w.h"
+  | .FCVT_WU_H => "fcvt.wu.h"
+  | .FCVT_L_H => "fcvt.l.h"
+  | .FCVT_LU_H => "fcvt.lu.h"
+
+def f_un_rm_fx_type_mnemonic_S_forwards (arg_ : f_un_rm_fx_op_S) : String :=
+  match arg_ with
+  | .FCVT_W_S => "fcvt.w.s"
+  | .FCVT_WU_S => "fcvt.wu.s"
+  | .FCVT_L_S => "fcvt.l.s"
+  | .FCVT_LU_S => "fcvt.lu.s"
+
+def f_un_rm_xf_type_mnemonic_D_forwards (arg_ : f_un_rm_xf_op_D) : String :=
+  match arg_ with
+  | .FCVT_D_W => "fcvt.d.w"
+  | .FCVT_D_WU => "fcvt.d.wu"
+  | .FCVT_D_L => "fcvt.d.l"
+  | .FCVT_D_LU => "fcvt.d.lu"
+
+def f_un_rm_xf_type_mnemonic_H_forwards (arg_ : f_un_rm_xf_op_H) : String :=
+  match arg_ with
+  | .FCVT_H_W => "fcvt.h.w"
+  | .FCVT_H_WU => "fcvt.h.wu"
+  | .FCVT_H_L => "fcvt.h.l"
+  | .FCVT_H_LU => "fcvt.h.lu"
+
+def f_un_rm_xf_type_mnemonic_S_forwards (arg_ : f_un_rm_xf_op_S) : String :=
+  match arg_ with
+  | .FCVT_S_W => "fcvt.s.w"
+  | .FCVT_S_WU => "fcvt.s.wu"
+  | .FCVT_S_L => "fcvt.s.l"
+  | .FCVT_S_LU => "fcvt.s.lu"
+
+def f_un_type_mnemonic_f_S_forwards (arg_ : f_un_op_f_S) : String :=
+  match arg_ with
+  | .FMV_W_X => "fmv.w.x"
+
+def f_un_type_mnemonic_x_S_forwards (arg_ : f_un_op_x_S) : String :=
+  match arg_ with
+  | .FCLASS_S => "fclass.s"
+  | .FMV_X_W => "fmv.x.w"
+
+def f_un_x_type_mnemonic_D_forwards (arg_ : f_un_x_op_D) : String :=
+  match arg_ with
+  | .FMV_X_D => "fmv.x.d"
+  | .FCLASS_D => "fclass.d"
+
+def f_un_x_type_mnemonic_H_forwards (arg_ : f_un_x_op_H) : String :=
+  match arg_ with
+  | .FMV_X_H => "fmv.x.h"
+  | .FCLASS_H => "fclass.h"
+
+def bit_maybe_i_forwards (arg_ : (BitVec 1)) : String :=
+  match (arg_ : BitVec 1) with
   | 1 => "i"
   | _ => ""
 
 def bit_maybe_o_forwards (arg_ : (BitVec 1)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 1) with
   | 1 => "o"
   | _ => ""
 
 def bit_maybe_r_forwards (arg_ : (BitVec 1)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 1) with
   | 1 => "r"
   | _ => ""
 
 def bit_maybe_w_forwards (arg_ : (BitVec 1)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 1) with
   | 1 => "w"
   | _ => ""
 
 def fence_bits_forwards (arg_ : (BitVec 4)) : String :=
-  match arg_ with
-  | 0b0000 => "0"
-  | v__8 =>
-    (let i : (BitVec 1) := (Sail.BitVec.extractLsb v__8 3 3)
-    let w : (BitVec 1) := (Sail.BitVec.extractLsb v__8 0 0)
-    let r : (BitVec 1) := (Sail.BitVec.extractLsb v__8 1 1)
-    let o : (BitVec 1) := (Sail.BitVec.extractLsb v__8 2 2)
-    let i : (BitVec 1) := (Sail.BitVec.extractLsb v__8 3 3)
+  let b__0 := arg_
+  if ((b__0 == (0x0#4 : (BitVec 4))) : Bool)
+  then "0"
+  else
+    (let i : (BitVec 1) := (Sail.BitVec.extractLsb b__0 3 3)
+    let w : (BitVec 1) := (Sail.BitVec.extractLsb b__0 0 0)
+    let r : (BitVec 1) := (Sail.BitVec.extractLsb b__0 1 1)
+    let o : (BitVec 1) := (Sail.BitVec.extractLsb b__0 2 2)
+    let i : (BitVec 1) := (Sail.BitVec.extractLsb b__0 3 3)
     (String.append (bit_maybe_i_forwards i)
       (String.append (bit_maybe_o_forwards o)
         (String.append (bit_maybe_r_forwards r) (String.append (bit_maybe_w_forwards w) "")))))
+
+def fregidx_to_regidx (app_0 : fregidx) : regidx :=
+  let .Fregidx b := app_0
+  (Regidx (trunc (m := 5) b))
+
+def hartSupports_measure (ext : extension) : Int :=
+  match ext with
+  | .Ext_D => 1
+  | .Ext_Ssu64xl => 1
+  | .Ext_Zvkn => 1
+  | .Ext_Zvks => 1
+  | .Ext_Sspm => 1
+  | .Ext_Supm => 1
+  | .Ext_Ss1p12 => 1
+  | .Ext_Ss1p13 => 1
+  | .Ext_C => 2
+  | .Ext_Zvknc => 2
+  | .Ext_Zvkng => 2
+  | .Ext_Zvksc => 2
+  | .Ext_Zvksg => 2
+  | _ => 0
+
+def hartSupports (merge_var : extension) : Bool :=
+  match merge_var with
+  | .Ext_M => true
+  | .Ext_A => true
+  | .Ext_F => true
+  | .Ext_D => (true && (hartSupports Ext_F))
+  | .Ext_B => false
+  | .Ext_V => ((8 ≥b 7) && (vector_support_ge vector_support_level Full))
+  | .Ext_S => true
+  | .Ext_U => true
+  | .Ext_H => true
+  | .Ext_Sha => true
+  | .Ext_Shcounterenw => true
+  | .Ext_Shgatpa => true
+  | .Ext_Shlcofideleg => true
+  | .Ext_Shtvala => true
+  | .Ext_Shvsatpa => true
+  | .Ext_Shvstvala => true
+  | .Ext_Shvstvecd => true
+  | .Ext_Zibi => ((sys_enable_experimental_extensions ()) && (true : Bool))
+  | .Ext_Zic64b => true
+  | .Ext_Zicbom => true
+  | .Ext_Zicbop => true
+  | .Ext_Zicboz => true
+  | .Ext_Zicfilp => true
+  | .Ext_Zicfiss => true
+  | .Ext_Zicntr => true
+  | .Ext_Zicond => true
+  | .Ext_Zicsr => true
+  | .Ext_Zifencei => true
+  | .Ext_Zihintntl => true
+  | .Ext_Zihintpause => true
+  | .Ext_Zihpm => true
+  | .Ext_Zilx => ((sys_enable_experimental_extensions ()) && (true : Bool))
+  | .Ext_Zimop => true
+  | .Ext_Zmmul => false
+  | .Ext_Zaamo => false
+  | .Ext_Zabha => true
+  | .Ext_Zacas => true
+  | .Ext_Zalrsc => false
+  | .Ext_Zama16b => true
+  | .Ext_Zawrs => true
+  | .Ext_Za64rs => ((plat_reservation_set_size_exp ≤b 6) && ((false : Bool) || (true : Bool)))
+  | .Ext_Za128rs => ((plat_reservation_set_size_exp ≤b 7) && ((false : Bool) || (true : Bool)))
+  | .Ext_Zfa => true
+  | .Ext_Zfbfmin => true
+  | .Ext_Zfh => true
+  | .Ext_Zfhmin => true
+  | .Ext_Zfinx => false
+  | .Ext_Zdinx => false
+  | .Ext_Zca => true
+  | .Ext_Zcb => true
+  | .Ext_Zcd => true
+  | .Ext_Zcf => ((false : Bool) && (xlen == 32))
+  | .Ext_Zcmop => true
+  | .Ext_C =>
+    ((hartSupports Ext_Zca) && (((hartSupports Ext_Zcf) || ((not (hartSupports Ext_F)) || (xlen != 32))) && ((hartSupports
+            Ext_Zcd) || (not (hartSupports Ext_D)))))
+  | .Ext_Zba => false
+  | .Ext_Zbb => false
+  | .Ext_Zbc => true
+  | .Ext_Zbkb => true
+  | .Ext_Zbkc => true
+  | .Ext_Zbkx => true
+  | .Ext_Zbs => false
+  | .Ext_Ziccamoa => true
+  | .Ext_Ziccamoc => true
+  | .Ext_Ziccif => true
+  | .Ext_Zicclsm => true
+  | .Ext_Ziccrse => true
+  | .Ext_Zknd => true
+  | .Ext_Zkne => true
+  | .Ext_Zknh => true
+  | .Ext_Zkr => true
+  | .Ext_Zksed => true
+  | .Ext_Zksh => true
+  | .Ext_Zkt => true
+  | .Ext_Zhinx => false
+  | .Ext_Zhinxmin => false
+  | .Ext_Zvl32b => ((8 ≥b 5) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl64b => ((8 ≥b 6) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl128b => ((8 ≥b 7) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl256b => ((8 ≥b 8) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl512b => ((8 ≥b 9) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl1024b => ((8 ≥b 10) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl2048b => ((8 ≥b 11) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl4096b => ((8 ≥b 12) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl8192b => ((8 ≥b 13) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl16384b => ((8 ≥b 14) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl32768b => ((8 ≥b 15) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvl65536b => ((8 ≥b 16) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zve32f => ((6 ≥b 5) && (vector_support_ge vector_support_level Float_single))
+  | .Ext_Zve32x => ((6 ≥b 5) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zve64d => ((6 ≥b 6) && (vector_support_ge vector_support_level Float_double))
+  | .Ext_Zve64f => ((6 ≥b 6) && (vector_support_ge vector_support_level Float_single))
+  | .Ext_Zve64x => ((6 ≥b 6) && (vector_support_ge vector_support_level Integer))
+  | .Ext_Zvabd => ((sys_enable_experimental_extensions ()) && (false : Bool))
+  | .Ext_Zvfbfmin => false
+  | .Ext_Zvfbfwma => false
+  | .Ext_Zvfh => false
+  | .Ext_Zvfhmin => false
+  | .Ext_Zvbb => false
+  | .Ext_Zvbc => false
+  | .Ext_Zvkb => false
+  | .Ext_Zvkg => false
+  | .Ext_Zvkned => false
+  | .Ext_Zvknha => false
+  | .Ext_Zvknhb => false
+  | .Ext_Zvksed => false
+  | .Ext_Zvksh => false
+  | .Ext_Zvkt => false
+  | .Ext_Zvkn =>
+    ((hartSupports Ext_Zvkned) && ((hartSupports Ext_Zvknhb) && ((hartSupports Ext_Zvkb) && (hartSupports
+            Ext_Zvkt))))
+  | .Ext_Zvknc => ((hartSupports Ext_Zvkn) && (hartSupports Ext_Zvbc))
+  | .Ext_Zvkng => ((hartSupports Ext_Zvkn) && (hartSupports Ext_Zvkg))
+  | .Ext_Zvks =>
+    ((hartSupports Ext_Zvksed) && ((hartSupports Ext_Zvksh) && ((hartSupports Ext_Zvkb) && (hartSupports
+            Ext_Zvkt))))
+  | .Ext_Zvksc => ((hartSupports Ext_Zvks) && (hartSupports Ext_Zvbc))
+  | .Ext_Zvksg => ((hartSupports Ext_Zvks) && (hartSupports Ext_Zvkg))
+  | .Ext_Ss1p12 => ((hartSupports Ext_S) && (priv_isa_version == Privileged_ISA_1_12))
+  | .Ext_Ss1p13 => ((hartSupports Ext_S) && (priv_isa_version == Privileged_ISA_1_13))
+  | .Ext_Ssccptr => true
+  | .Ext_Ssccfg => true
+  | .Ext_Sscofpmf => true
+  | .Ext_Sscounterenw => true
+  | .Ext_Sscsrind => true
+  | .Ext_Ssdbltrp => false
+  | .Ext_Ssnpm => ((true : Bool) && (xlen == 64))
+  | .Ext_Ssstateen => true
+  | .Ext_Ssstrict => true
+  | .Ext_Sdtrig => true
+  | .Ext_Sstc => true
+  | .Ext_Sstvala => true
+  | .Ext_Sstvecd => true
+  | .Ext_Ssu64xl => ((hartSupports Ext_S) && (xlen == 64))
+  | .Ext_Svbare => true
+  | .Ext_Sv32 => ((false : Bool) && (xlen == 32))
+  | .Ext_Sv39 => ((true : Bool) && (xlen == 64))
+  | .Ext_Sv48 => ((true : Bool) && (xlen == 64))
+  | .Ext_Sv57 => ((true : Bool) && (xlen == 64))
+  | .Ext_Svade => true
+  | .Ext_Svadu => true
+  | .Ext_Svinval => true
+  | .Ext_Svnapot => ((true : Bool) && (xlen == 64))
+  | .Ext_Svpbmt => ((true : Bool) && (xlen == 64))
+  | .Ext_Svrsw60t59b => true
+  | .Ext_Svukte => ((sys_enable_experimental_extensions ()) && ((true : Bool) && (xlen == 64)))
+  | .Ext_Svvptc => true
+  | .Ext_Smcdeleg => true
+  | .Ext_Smcntrpmf => true
+  | .Ext_Smcsrind => true
+  | .Ext_Smdbltrp => false
+  | .Ext_Smmpm => ((true : Bool) && (xlen == 64))
+  | .Ext_Smnpm => ((true : Bool) && (xlen == 64))
+  | .Ext_Smstateen => true
+  | .Ext_Ssqosid => true
+  | .Ext_Sspm => ((hartSupports Ext_Smnpm) && (hartSupports Ext_S))
+  | .Ext_Supm =>
+    ((hartSupports Ext_U) && (if ((hartSupports Ext_S) : Bool)
+      then (hartSupports Ext_Ssnpm)
+      else (hartSupports Ext_Smnpm)))
+termination_by (let ext := merge_var
+(hartSupports_measure ext)).toNat
+
+def freg_or_reg_name_forwards (arg_ : fregidx) : SailM String := do
+  let f := arg_
+  if ((hartSupports Ext_Zfinx) : Bool)
+  then (reg_name_forwards (fregidx_to_regidx f))
+  else (freg_name_forwards f)
+
+def frm_mnemonic_forwards (arg_ : rounding_mode) : String :=
+  match arg_ with
+  | .RM_RNE => "rne"
+  | .RM_RTZ => "rtz"
+  | .RM_RDN => "rdn"
+  | .RM_RUP => "rup"
+  | .RM_RMM => "rmm"
+  | .RM_DYN => "dyn"
 
 def itype_mnemonic_forwards (arg_ : iop) : String :=
   match arg_ with
@@ -894,7 +1475,12 @@ def itype_mnemonic_forwards (arg_ : iop) : String :=
   | .ORI => "ori"
   | .ANDI => "andi"
 
-/-- Type quantifiers: k_ex672347_ : Bool -/
+def maybe_hlvx_forwards (arg_ : hlvop) : String :=
+  match arg_ with
+  | .HLV => ""
+  | .HLVX => "x"
+
+/-- Type quantifiers: k_ex21462013_ : Bool -/
 def maybe_u_forwards (arg_ : Bool) : String :=
   match arg_ with
   | true => "u"
@@ -908,7 +1494,7 @@ def mul_mnemonic_forwards (arg_ : mul_op) : SailM String := do
   | { result_part := .High, signed_rs1 := .Unsigned, signed_rs2 := .Unsigned } => (pure "mulhu")
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def ntl_name_forwards (arg_ : ntl_type) : String :=
@@ -964,20 +1550,20 @@ def sp_reg_name_forwards (arg_ : Unit) : SailM String := do
       if ((get_config_use_abi_names ()) : Bool)
       then (pure "sp")
       else
+      (do
+      if ((not (get_config_use_abi_names ())) : Bool)
+      then (pure "x2")
+      else
         (do
-          if ((not (get_config_use_abi_names ())) : Bool)
-          then (pure "x2")
-          else
-            (do
-              LeanRV64D.assert false "Pattern match failure at unknown location"
-              throw Error.Exit)))
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit)))
 
 def utype_mnemonic_forwards (arg_ : uop) : String :=
   match arg_ with
   | .LUI => "lui"
   | .AUIPC => "auipc"
 
-/-- Type quantifiers: arg_ : Nat, arg_ ∈ {1, 2, 4, 8} -/
+/-- Type quantifiers: arg_ : Nat, List.elem arg_ [1, 2, 4, 8] -/
 def width_mnemonic_forwards (arg_ : Nat) : String :=
   match arg_ with
   | 1 => "b"
@@ -985,7 +1571,7 @@ def width_mnemonic_forwards (arg_ : Nat) : String :=
   | 4 => "w"
   | _ => "d"
 
-/-- Type quantifiers: arg_ : Nat, arg_ ∈ {1, 2, 4, 8, 16} -/
+/-- Type quantifiers: arg_ : Nat, List.elem arg_ [1, 2, 4, 8, 16] -/
 def width_mnemonic_wide_forwards (arg_ : Nat) : String :=
   match arg_ with
   | 1 => "b"
@@ -995,17 +1581,17 @@ def width_mnemonic_wide_forwards (arg_ : Nat) : String :=
   | _ => "q"
 
 def zba_rtype_mnemonic_forwards (arg_ : (BitVec 2)) : SailM String := do
-  match arg_ with
+  match (arg_ : BitVec 2) with
   | 0b01 => (pure "sh1add")
   | 0b10 => (pure "sh2add")
   | 0b11 => (pure "sh3add")
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def zba_rtypeuw_mnemonic_forwards (arg_ : (BitVec 2)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 2) with
   | 0b00 => "add.uw"
   | 0b01 => "sh1add.uw"
   | 0b10 => "sh2add.uw"
@@ -1034,6 +1620,11 @@ def zbb_rtypew_mnemonic_forwards (arg_ : bropw_zbb) : String :=
   | .ROLW => "rolw"
   | .RORW => "rorw"
 
+def zbkb_rtype_mnemonic_forwards (arg_ : brop_zbkb) : String :=
+  match arg_ with
+  | .PACK => "pack"
+  | .PACKH => "packh"
+
 def zbs_iop_mnemonic_forwards (arg_ : biop_zbs) : String :=
   match arg_ with
   | .BCLRI => "bclri"
@@ -1052,6 +1643,21 @@ def zicond_mnemonic_forwards (arg_ : zicondop) : String :=
   match arg_ with
   | .CZERO_EQZ => "czero.eqz"
   | .CZERO_NEZ => "czero.nez"
+
+/-- Type quantifiers: k_ex21462017_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
+def valid_load_encdec (width : Nat) (is_unsigned : Bool) : Bool :=
+  ((width <b xlen_bytes) || ((not is_unsigned) && (width ≤b xlen_bytes)))
+
+/-- Type quantifiers: k_ex21462019_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
+def zilx_encoding_valid (mode : zilx_mode) (width : Nat) (is_unsigned : Bool) : Bool :=
+  ((valid_load_encdec width is_unsigned) && (((bne mode ZILX_UNSCALED) || (width != 1)) && ((bne
+          mode ZILX_SCALED_UW) || (xlen == 64))))
+
+def zilx_mode_mnemonic_forwards (arg_ : zilx_mode) : String :=
+  match arg_ with
+  | .ZILX_UNSCALED => "lx"
+  | .ZILX_SCALED => "lxs"
+  | .ZILX_SCALED_UW => "lxsuw"
 
 def zreg : regidx := (Regidx (zero_extend (m := 5) 0b00#2))
 
@@ -1178,7 +1784,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                 (HAppend.hAppend (sep_forwards ()) (fence_bits_forwards succ))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ECALL () => (pure "ecall")
   | .MRET () => (pure "mret")
@@ -1415,7 +2021,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
               (String.append (← (hex_bits_signed_6_forwards imm)) ""))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_ADDI4SPN (rdc, nzimm) =>
     (do
@@ -1431,7 +2037,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                         ""))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_LW (uimm, rsc, rdc) =>
     (pure (String.append "c.lw"
@@ -1476,7 +2082,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                   (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_JAL imm =>
     (do
@@ -1487,7 +2093,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
               (String.append (← (hex_bits_signed_12_forwards ((imm : (BitVec 11)) +++ 0#1))) ""))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_ADDIW (imm, rsd) =>
     (pure (String.append "c.addiw"
@@ -1513,7 +2119,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                     ""))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_LUI (imm, rd) =>
     (do
@@ -1526,7 +2132,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                   (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_SRLI (shamt, rsd) =>
     (pure (String.append "c.srli"
@@ -1608,7 +2214,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                       (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_LDSP (uimm, rd) =>
     (do
@@ -1623,7 +2229,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                       (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_SWSP (uimm, rs2) =>
     (pure (String.append "c.swsp"
@@ -1649,7 +2255,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
             (String.append (spc_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_JALR rs1 =>
     (do
@@ -1659,7 +2265,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
             (String.append (spc_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_MV (rd, rs2) =>
     (do
@@ -1671,7 +2277,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                 (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_EBREAK () => (pure "c.ebreak")
   | .C_ADD (rsd, rs2) =>
@@ -1684,7 +2290,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                 (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .C_LBU (uimm, rdc, rsc1) =>
     (pure (String.append "c.lbu"
@@ -1764,6 +2370,763 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
         (String.append (spc_forwards ())
           (String.append (← (creg_name_forwards rsdc))
             (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rsc2)) ""))))))
+  | .HLVTYPE (width, op, is_unsigned, rs1, rd) =>
+    (pure (String.append "hlv"
+        (String.append (maybe_hlvx_forwards op)
+          (String.append "."
+            (String.append (width_mnemonic_forwards width)
+              (String.append (maybe_u_forwards is_unsigned)
+                (String.append (spc_forwards ())
+                  (String.append (← (reg_name_forwards rd))
+                    (String.append (sep_forwards ())
+                      (String.append "("
+                        (String.append (← (reg_name_forwards rs1)) (String.append ")" ""))))))))))))
+  | .HSV (width, rs1, rs2) =>
+    (pure (String.append "hsv."
+        (String.append (width_mnemonic_forwards width)
+          (String.append (spc_forwards ())
+            (String.append (← (reg_name_forwards rs2))
+              (String.append (sep_forwards ())
+                (String.append "("
+                  (String.append (← (reg_name_forwards rs1)) (String.append ")" "")))))))))
+  | .HFENCE_VVMA (rs1, rs2) =>
+    (pure (String.append "hfence.vvma"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs1))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
+  | .HFENCE_GVMA (rs1, rs2) =>
+    (pure (String.append "hfence.gvma"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs1))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
+  | .LOAD_FP (imm, rs1, rd, width) =>
+    (pure (String.append "fl"
+        (String.append (width_mnemonic_forwards width)
+          (String.append (spc_forwards ())
+            (String.append (← (freg_name_forwards rd))
+              (String.append (sep_forwards ())
+                (String.append (← (hex_bits_signed_12_forwards imm))
+                  (String.append (opt_spc_forwards ())
+                    (String.append "("
+                      (String.append (opt_spc_forwards ())
+                        (String.append (← (reg_name_forwards rs1))
+                          (String.append (opt_spc_forwards ()) (String.append ")" "")))))))))))))
+  | .STORE_FP (imm, rs2, rs1, width) =>
+    (pure (String.append "fs"
+        (String.append (width_mnemonic_forwards width)
+          (String.append (spc_forwards ())
+            (String.append (← (freg_name_forwards rs2))
+              (String.append (sep_forwards ())
+                (String.append (← (hex_bits_signed_12_forwards imm))
+                  (String.append (opt_spc_forwards ())
+                    (String.append "("
+                      (String.append (opt_spc_forwards ())
+                        (String.append (← (reg_name_forwards rs1))
+                          (String.append (opt_spc_forwards ()) (String.append ")" "")))))))))))))
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_madd_type_mnemonic_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (freg_or_reg_name_forwards rs3))
+                        (String.append (sep_forwards ())
+                          (String.append (frm_mnemonic_forwards rm) ""))))))))))))
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_bin_rm_type_mnemonic_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))))
+  | .F_UN_RM_FF_TYPE_S (rs1, rm, rd, .FSQRT_S) =>
+    (pure (String.append "fsqrt.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_fx_type_mnemonic_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_xf_type_mnemonic_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_type_mnemonic_f_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_BIN_TYPE_X_S (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_type_mnemonic_x_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_UN_TYPE_X_S (rs1, rd, op) =>
+    (pure (String.append (f_un_type_mnemonic_x_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1)) ""))))))
+  | .F_UN_TYPE_F_S (rs1, rd, op) =>
+    (pure (String.append (f_un_type_mnemonic_f_S_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .C_FLWSP (imm, rd) =>
+    (do
+      if ((xlen == 32) : Bool)
+      then
+        (pure (String.append "c.flwsp"
+            (String.append (spc_forwards ())
+              (String.append (← (freg_name_forwards rd))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_8_forwards ((imm : (BitVec 6)) +++ 0b00#2)))
+                    (String.append "("
+                      (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_FSWSP (uimm, rs2) =>
+    (do
+      if ((xlen == 32) : Bool)
+      then
+        (pure (String.append "c.fswsp"
+            (String.append (spc_forwards ())
+              (String.append (← (freg_name_forwards rs2))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 6)) +++ 0b00#2)))
+                    (String.append "("
+                      (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_FLW (uimm, rsc, rdc) =>
+    (do
+      if ((xlen == 32) : Bool)
+      then
+        (pure (String.append "c.flw"
+            (String.append (spc_forwards ())
+              (String.append (← (cfreg_name_forwards rdc))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_7_forwards ((uimm : (BitVec 5)) +++ 0b00#2)))
+                    (String.append "("
+                      (String.append (← (creg_name_forwards rsc)) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_FSW (uimm, rsc1, rsc2) =>
+    (do
+      if ((xlen == 32) : Bool)
+      then
+        (pure (String.append "c.fsw"
+            (String.append (spc_forwards ())
+              (String.append (← (cfreg_name_forwards rsc2))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_7_forwards ((uimm : (BitVec 5)) +++ 0b00#2)))
+                    (String.append "("
+                      (String.append (← (creg_name_forwards rsc1)) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_madd_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (freg_or_reg_name_forwards rs3))
+                        (String.append (sep_forwards ())
+                          (String.append (frm_mnemonic_forwards rm) ""))))))))))))
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_bin_rm_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))))
+  | .F_UN_RM_FF_TYPE_D (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_ff_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_fx_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_xf_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_f_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_BIN_X_TYPE_D (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_x_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_UN_X_TYPE_D (rs1, rd, op) =>
+    (pure (String.append (f_un_x_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1)) ""))))))
+  | .F_UN_F_TYPE_D (rs1, rd, op) =>
+    (pure (String.append (f_un_f_type_mnemonic_D_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .C_FLDSP (uimm, rd) =>
+    (pure (String.append "c.fldsp"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_9_forwards ((uimm : (BitVec 6)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+  | .C_FSDSP (uimm, rs2) =>
+    (pure (String.append "c.fsdsp"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rs2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_9_forwards ((uimm : (BitVec 6)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+  | .C_FLD (uimm, rsc, rdc) =>
+    (pure (String.append "c.fld"
+        (String.append (spc_forwards ())
+          (String.append (← (cfreg_name_forwards rdc))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 5)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc)) (String.append ")" "")))))))))
+  | .C_FSD (uimm, rsc1, rsc2) =>
+    (pure (String.append "c.fsd"
+        (String.append (spc_forwards ())
+          (String.append (← (cfreg_name_forwards rsc2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 5)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc1)) (String.append ")" "")))))))))
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_bin_rm_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))))
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, op) =>
+    (pure (String.append (f_madd_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (freg_or_reg_name_forwards rs3))
+                        (String.append (sep_forwards ())
+                          (String.append (frm_mnemonic_forwards rm) ""))))))))))))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_f_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_BIN_X_TYPE_H (rs2, rs1, rd, op) =>
+    (pure (String.append (f_bin_x_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (freg_or_reg_name_forwards rs2)) ""))))))))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_ff_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_fx_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, op) =>
+    (pure (String.append (f_un_rm_xf_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_or_reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .F_UN_F_TYPE_H (rs1, rd, op) =>
+    (pure (String.append (f_un_f_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .F_UN_X_TYPE_H (rs1, rd, op) =>
+    (pure (String.append (f_un_x_type_mnemonic_H_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_or_reg_name_forwards rs1)) ""))))))
+  | .FLI_H (constantidx, rd) =>
+    (pure (String.append "fli.h"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_5_forwards constantidx)) ""))))))
+  | .FLI_S (constantidx, rd) =>
+    (pure (String.append "fli.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_5_forwards constantidx)) ""))))))
+  | .FLI_D (constantidx, rd) =>
+    (pure (String.append "fli.d"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_5_forwards constantidx)) ""))))))
+  | .FMINM_H (rs2, rs1, rd) =>
+    (pure (String.append "fminm.h"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FMAXM_H (rs2, rs1, rd) =>
+    (pure (String.append "fmaxm.h"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FMINM_S (rs2, rs1, rd) =>
+    (pure (String.append "fminm.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FMAXM_S (rs2, rs1, rd) =>
+    (pure (String.append "fmaxm.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FMINM_D (rs2, rs1, rd) =>
+    (pure (String.append "fminm.d"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FMAXM_D (rs2, rs1, rd) =>
+    (pure (String.append "fmaxm.d"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FROUND_H (rs1, rm, rd) =>
+    (pure (String.append "fround.h"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FROUNDNX_H (rs1, rm, rd) =>
+    (pure (String.append "froundnx.h"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FROUND_S (rs1, rm, rd) =>
+    (pure (String.append "fround.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FROUNDNX_S (rs1, rm, rd) =>
+    (pure (String.append "froundnx.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FROUND_D (rs1, rm, rd) =>
+    (pure (String.append "fround.d"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FROUNDNX_D (rs1, rm, rd) =>
+    (pure (String.append "froundnx.d"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FMVH_X_D (rs1, rd) =>
+    (pure (String.append "fmvh.x.d"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs1)) ""))))))
+  | .FMVP_D_X (rs2, rs1, rd) =>
+    (pure (String.append "fmvp.d.x"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .FLEQ_H (rs2, rs1, rd) =>
+    (pure (String.append "fleq.h"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FLTQ_H (rs2, rs1, rd) =>
+    (pure (String.append "fltq.h"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FLEQ_S (rs2, rs1, rd) =>
+    (pure (String.append "fleq.s"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FLTQ_S (rs2, rs1, rd) =>
+    (pure (String.append "fltq.s"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FLEQ_D (rs2, rs1, rd) =>
+    (pure (String.append "fleq.d"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FLTQ_D (rs2, rs1, rd) =>
+    (pure (String.append "fltq.d"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (freg_name_forwards rs2)) ""))))))))
+  | .FCVTMOD_W_D (rs1, rd) =>
+    (pure (String.append "fcvtmod.w.d"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append "rtz" ""))))))))
+  | .SHA256SIG0 (rs1, rd) =>
+    (pure (String.append "sha256sig0"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA256SIG1 (rs1, rd) =>
+    (pure (String.append "sha256sig1"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA256SUM0 (rs1, rd) =>
+    (pure (String.append "sha256sum0"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA256SUM1 (rs1, rd) =>
+    (pure (String.append "sha256sum1"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .AES32ESMI (bs, rs2, rs1, rd) =>
+    (pure (String.append "aes32esmi"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .AES32ESI (bs, rs2, rs1, rd) =>
+    (pure (String.append "aes32esi"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .AES32DSMI (bs, rs2, rs1, rd) =>
+    (pure (String.append "aes32dsmi"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .AES32DSI (bs, rs2, rs1, rd) =>
+    (pure (String.append "aes32dsi"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .SHA512SIG0L (rs2, rs1, rd) =>
+    (pure (String.append "sha512sig0l"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SIG0H (rs2, rs1, rd) =>
+    (pure (String.append "sha512sig0h"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SIG1L (rs2, rs1, rd) =>
+    (pure (String.append "sha512sig1l"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SIG1H (rs2, rs1, rd) =>
+    (pure (String.append "sha512sig1h"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SUM0R (rs2, rs1, rd) =>
+    (pure (String.append "sha512sum0r"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SUM1R (rs2, rs1, rd) =>
+    (pure (String.append "sha512sum1r"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .AES64KS1I (rnum, rs1, rd) =>
+    (pure (String.append "aes64ks1i"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (hex_bits_4_forwards rnum)) ""))))))))
+  | .AES64KS2 (rs2, rs1, rd) =>
+    (pure (String.append "aes64ks2"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .AES64IM (rs1, rd) =>
+    (pure (String.append "aes64im"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .AES64ESM (rs2, rs1, rd) =>
+    (pure (String.append "aes64esm"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .AES64ES (rs2, rs1, rd) =>
+    (pure (String.append "aes64es"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .AES64DSM (rs2, rs1, rd) =>
+    (pure (String.append "aes64dsm"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .AES64DS (rs2, rs1, rd) =>
+    (pure (String.append "aes64ds"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .SHA512SIG0 (rs1, rd) =>
+    (pure (String.append "sha512sig0"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA512SIG1 (rs1, rd) =>
+    (pure (String.append "sha512sig1"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA512SUM0 (rs1, rd) =>
+    (pure (String.append "sha512sum0"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SHA512SUM1 (rs1, rd) =>
+    (pure (String.append "sha512sum1"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SM3P0 (rs1, rd) =>
+    (pure (String.append "sm3p0"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SM3P1 (rs1, rd) =>
+    (pure (String.append "sm3p1"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .SM4ED (bs, rs2, rs1, rd) =>
+    (pure (String.append "sm4ed"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .SM4KS (bs, rs2, rs1, rd) =>
+    (pure (String.append "sm4ks"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (reg_name_forwards rs2))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_2_forwards bs)) ""))))))))))
+  | .ZBKB_RTYPE (rs2, rs1, rd, op) =>
+    (pure (String.append (zbkb_rtype_mnemonic_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .ZBKB_PACKW (rs2, rs1, rd) =>
+    (pure (String.append "packw"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .ZIP (rs1, rd) =>
+    (pure (String.append "zip"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .UNZIP (rs1, rd) =>
+    (pure (String.append "unzip"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .BREV8 (rs1, rd) =>
+    (pure (String.append "brev8"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))))
+  | .XPERM8 (rs2, rs1, rd) =>
+    (pure (String.append "xperm8"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
+  | .XPERM4 (rs2, rs1, rd) =>
+    (pure (String.append "xperm4"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))))
   | .CSRImm (csr, imm, rd, op) =>
     (pure (String.append (csr_mnemonic_forwards op)
         (String.append "i"
@@ -1787,6 +3150,16 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
             (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
   | .SFENCE_W_INVAL () => (pure "sfence.w.inval")
   | .SFENCE_INVAL_IR () => (pure "sfence.inval.ir")
+  | .HINVAL_VVMA (rs1, rs2) =>
+    (pure (String.append "hinval.vvma"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs1))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
+  | .HINVAL_GVMA (rs1, rs2) =>
+    (pure (String.append "hinval.gvma"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs1))
+            (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
   | .WRS .WRS_STO => (pure "wrs.sto")
   | .WRS .WRS_NTO => (pure "wrs.nto")
   | .SSPUSH rs2 =>
@@ -1824,7 +3197,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                                 (String.append (opt_spc_forwards ()) (String.append ")" ""))))))))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZICOND_RTYPE (rs2, rs1, rd, op) =>
     (pure (String.append (zicond_mnemonic_forwards op)
@@ -1840,6 +3213,29 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
             (String.append (opt_spc_forwards ())
               (String.append (← (reg_name_forwards rs1))
                 (String.append (opt_spc_forwards ()) (String.append ")" ""))))))))
+  | .BITYPE (imm, 0b00000, rs1, op) =>
+    (pure (String.append (bitype_mnemonic_forwards op)
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs1))
+            (String.append (sep_forwards ())
+              (String.append "-1"
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_signed_13_forwards imm)) ""))))))))
+  | .BITYPE (imm, cimm, rs1, op) =>
+    (do
+      if ((cimm != 0b00000#5) : Bool)
+      then
+        (pure (String.append (bitype_mnemonic_forwards op)
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rs1))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_5_forwards cimm))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_signed_13_forwards imm)) ""))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
   | .ZICBOZ rs1 =>
     (pure (String.append "cbo.zero"
         (String.append (spc_forwards ())
@@ -1847,14 +3243,47 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
             (String.append (opt_spc_forwards ())
               (String.append (← (reg_name_forwards rs1))
                 (String.append (opt_spc_forwards ()) (String.append ")" ""))))))))
-  | .FENCEI (0x000, rs, rd) =>
+  | .FENCEI (0x000, rs1, rd) =>
     (do
-      if (((rs == zreg) && (rd == zreg)) : Bool)
+      if (((rs1 == zreg) && (rd == zreg)) : Bool)
       then (pure "fence.i")
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
+  | .ZILX_LOAD (mode, rs2, rs1, is_unsigned, width, rd) =>
+    (do
+      if ((zilx_encoding_valid mode width is_unsigned) : Bool)
+      then
+        (pure (String.append (zilx_mode_mnemonic_forwards mode)
+            (String.append (width_mnemonic_forwards width)
+              (String.append (maybe_u_forwards is_unsigned)
+                (String.append (spc_forwards ())
+                  (String.append (← (reg_name_forwards rd))
+                    (String.append (sep_forwards ())
+                      (String.append "("
+                        (String.append (← (reg_name_forwards rs2))
+                          (String.append ")"
+                            (String.append (sep_forwards ())
+                              (String.append (← (reg_name_forwards rs1)) ""))))))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FCVT_BF16_S (rs1, rm, rd) =>
+    (pure (String.append "fcvt.bf16.s"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
+  | .FCVT_S_BF16 (rs1, rm, rd) =>
+    (pure (String.append "fcvt.s.bf16"
+        (String.append (spc_forwards ())
+          (String.append (← (freg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (freg_name_forwards rs1))
+                (String.append (sep_forwards ()) (String.append (frm_mnemonic_forwards rm) ""))))))))
   | .ZIMOP_MOP_R (mop, rs1, rd) =>
     (pure (String.append "mop.r."
         (String.append (← (dec_bits_5_forwards mop))
@@ -1880,7 +3309,7 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
         (String.append (spc_forwards ()) (String.append (← (hex_bits_16_forwards s)) ""))))
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def assembly_forwards_matches (arg_ : instruction) : Bool :=
@@ -2026,11 +3455,126 @@ def assembly_forwards_matches (arg_ : instruction) : Bool :=
   | .C_ZEXT_W rsdc => true
   | .C_NOT rsdc => true
   | .C_MUL (rsdc, rsc2) => true
+  | .HLVTYPE (width, op, is_unsigned, rs1, rd) => true
+  | .HSV (width, rs1, rs2) => true
+  | .HFENCE_VVMA (rs1, rs2) => true
+  | .HFENCE_GVMA (rs1, rs2) => true
+  | .LOAD_FP (imm, rs1, rd, width) => true
+  | .STORE_FP (imm, rs2, rs1, width) => true
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, op) => true
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, op) => true
+  | .F_UN_RM_FF_TYPE_S (rs1, rm, rd, .FSQRT_S) => true
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, op) => true
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, op) => true
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, op) => true
+  | .F_BIN_TYPE_X_S (rs2, rs1, rd, op) => true
+  | .F_UN_TYPE_X_S (rs1, rd, op) => true
+  | .F_UN_TYPE_F_S (rs1, rd, op) => true
+  | .C_FLWSP (imm, rd) =>
+    (if ((xlen == 32) : Bool)
+    then true
+    else false)
+  | .C_FSWSP (uimm, rs2) =>
+    (if ((xlen == 32) : Bool)
+    then true
+    else false)
+  | .C_FLW (uimm, rsc, rdc) =>
+    (if ((xlen == 32) : Bool)
+    then true
+    else false)
+  | .C_FSW (uimm, rsc1, rsc2) =>
+    (if ((xlen == 32) : Bool)
+    then true
+    else false)
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, op) => true
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, op) => true
+  | .F_UN_RM_FF_TYPE_D (rs1, rm, rd, op) => true
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, op) => true
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, op) => true
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, op) => true
+  | .F_BIN_X_TYPE_D (rs2, rs1, rd, op) => true
+  | .F_UN_X_TYPE_D (rs1, rd, op) => true
+  | .F_UN_F_TYPE_D (rs1, rd, op) => true
+  | .C_FLDSP (uimm, rd) => true
+  | .C_FSDSP (uimm, rs2) => true
+  | .C_FLD (uimm, rsc, rdc) => true
+  | .C_FSD (uimm, rsc1, rsc2) => true
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, op) => true
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, op) => true
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, op) => true
+  | .F_BIN_X_TYPE_H (rs2, rs1, rd, op) => true
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, op) => true
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, op) => true
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, op) => true
+  | .F_UN_F_TYPE_H (rs1, rd, op) => true
+  | .F_UN_X_TYPE_H (rs1, rd, op) => true
+  | .FLI_H (constantidx, rd) => true
+  | .FLI_S (constantidx, rd) => true
+  | .FLI_D (constantidx, rd) => true
+  | .FMINM_H (rs2, rs1, rd) => true
+  | .FMAXM_H (rs2, rs1, rd) => true
+  | .FMINM_S (rs2, rs1, rd) => true
+  | .FMAXM_S (rs2, rs1, rd) => true
+  | .FMINM_D (rs2, rs1, rd) => true
+  | .FMAXM_D (rs2, rs1, rd) => true
+  | .FROUND_H (rs1, rm, rd) => true
+  | .FROUNDNX_H (rs1, rm, rd) => true
+  | .FROUND_S (rs1, rm, rd) => true
+  | .FROUNDNX_S (rs1, rm, rd) => true
+  | .FROUND_D (rs1, rm, rd) => true
+  | .FROUNDNX_D (rs1, rm, rd) => true
+  | .FMVH_X_D (rs1, rd) => true
+  | .FMVP_D_X (rs2, rs1, rd) => true
+  | .FLEQ_H (rs2, rs1, rd) => true
+  | .FLTQ_H (rs2, rs1, rd) => true
+  | .FLEQ_S (rs2, rs1, rd) => true
+  | .FLTQ_S (rs2, rs1, rd) => true
+  | .FLEQ_D (rs2, rs1, rd) => true
+  | .FLTQ_D (rs2, rs1, rd) => true
+  | .FCVTMOD_W_D (rs1, rd) => true
+  | .SHA256SIG0 (rs1, rd) => true
+  | .SHA256SIG1 (rs1, rd) => true
+  | .SHA256SUM0 (rs1, rd) => true
+  | .SHA256SUM1 (rs1, rd) => true
+  | .AES32ESMI (bs, rs2, rs1, rd) => true
+  | .AES32ESI (bs, rs2, rs1, rd) => true
+  | .AES32DSMI (bs, rs2, rs1, rd) => true
+  | .AES32DSI (bs, rs2, rs1, rd) => true
+  | .SHA512SIG0L (rs2, rs1, rd) => true
+  | .SHA512SIG0H (rs2, rs1, rd) => true
+  | .SHA512SIG1L (rs2, rs1, rd) => true
+  | .SHA512SIG1H (rs2, rs1, rd) => true
+  | .SHA512SUM0R (rs2, rs1, rd) => true
+  | .SHA512SUM1R (rs2, rs1, rd) => true
+  | .AES64KS1I (rnum, rs1, rd) => true
+  | .AES64KS2 (rs2, rs1, rd) => true
+  | .AES64IM (rs1, rd) => true
+  | .AES64ESM (rs2, rs1, rd) => true
+  | .AES64ES (rs2, rs1, rd) => true
+  | .AES64DSM (rs2, rs1, rd) => true
+  | .AES64DS (rs2, rs1, rd) => true
+  | .SHA512SIG0 (rs1, rd) => true
+  | .SHA512SIG1 (rs1, rd) => true
+  | .SHA512SUM0 (rs1, rd) => true
+  | .SHA512SUM1 (rs1, rd) => true
+  | .SM3P0 (rs1, rd) => true
+  | .SM3P1 (rs1, rd) => true
+  | .SM4ED (bs, rs2, rs1, rd) => true
+  | .SM4KS (bs, rs2, rs1, rd) => true
+  | .ZBKB_RTYPE (rs2, rs1, rd, op) => true
+  | .ZBKB_PACKW (rs2, rs1, rd) => true
+  | .ZIP (rs1, rd) => true
+  | .UNZIP (rs1, rd) => true
+  | .BREV8 (rs1, rd) => true
+  | .XPERM8 (rs2, rs1, rd) => true
+  | .XPERM4 (rs2, rs1, rd) => true
   | .CSRImm (csr, imm, rd, op) => true
   | .CSRReg (csr, rs1, rd, op) => true
   | .SINVAL_VMA (rs1, rs2) => true
   | .SFENCE_W_INVAL () => true
   | .SFENCE_INVAL_IR () => true
+  | .HINVAL_VVMA (rs1, rs2) => true
+  | .HINVAL_GVMA (rs1, rs2) => true
   | .WRS .WRS_STO => true
   | .WRS .WRS_NTO => true
   | .SSPUSH rs2 => true
@@ -2044,11 +3588,22 @@ def assembly_forwards_matches (arg_ : instruction) : Bool :=
     else false)
   | .ZICOND_RTYPE (rs2, rs1, rd, op) => true
   | .ZICBOM (cbop, rs1) => true
-  | .ZICBOZ rs1 => true
-  | .FENCEI (0x000, rs, rd) =>
-    (if (((rs == zreg) && (rd == zreg)) : Bool)
+  | .BITYPE (imm, 0b00000, rs1, op) => true
+  | .BITYPE (imm, cimm, rs1, op) =>
+    (if ((cimm != 0b00000#5) : Bool)
     then true
     else false)
+  | .ZICBOZ rs1 => true
+  | .FENCEI (0x000, rs1, rd) =>
+    (if (((rs1 == zreg) && (rd == zreg)) : Bool)
+    then true
+    else false)
+  | .ZILX_LOAD (mode, rs2, rs1, is_unsigned, width, rd) =>
+    (if ((zilx_encoding_valid mode width is_unsigned) : Bool)
+    then true
+    else false)
+  | .FCVT_BF16_S (rs1, rm, rd) => true
+  | .FCVT_S_BF16 (rs1, rm, rd) => true
   | .ZIMOP_MOP_R (mop, rs1, rd) => true
   | .ZIMOP_MOP_RR (mop, rs2, rs1, rd) => true
   | .ZCMOP mop => true
@@ -2058,274 +3613,6 @@ def assembly_forwards_matches (arg_ : instruction) : Bool :=
 
 def undefined_Privilege (_ : Unit) : SailM Privilege := do
   (internal_pick [User, VirtualUser, Supervisor, VirtualSupervisor, Machine])
-
-def Mk_Misa (v : (BitVec 64)) : (BitVec 64) :=
-  v
-
-def _update_Misa_MXL (v : (BitVec 64)) (x : (BitVec (64 - 1 - (64 - 2) + 1))) : (BitVec 64) :=
-  (Sail.BitVec.updateSubrange v (64 -i 1) (64 -i 2) x)
-
-def architecture_bits_forwards (arg_ : Architecture) : (BitVec 2) :=
-  match arg_ with
-  | .RV32 => 0b01#2
-  | .RV64 => 0b10#2
-  | .RV128 => 0b11#2
-
-def Mk_Mstatus (v : (BitVec 64)) : (BitVec 64) :=
-  v
-
-def _update_Mstatus_SXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
-  (Sail.BitVec.updateSubrange v 35 34 x)
-
-def _update_Mstatus_UXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
-  (Sail.BitVec.updateSubrange v 33 32 x)
-
-def hartSupports_measure (ext : extension) : Int :=
-  match ext with
-  | .Ext_D => 1
-  | .Ext_Sstvecd => 1
-  | .Ext_Ssu64xl => 1
-  | .Ext_Zvkn => 1
-  | .Ext_Zvks => 1
-  | .Ext_Sspm => 1
-  | .Ext_Supm => 1
-  | .Ext_C => 2
-  | .Ext_Zvknc => 2
-  | .Ext_Zvkng => 2
-  | .Ext_Zvksc => 2
-  | .Ext_Zvksg => 2
-  | _ => 0
-
-def hartSupports (merge_var : extension) : Bool :=
-  match merge_var with
-  | .Ext_M => true
-  | .Ext_A => true
-  | .Ext_F => true
-  | .Ext_D => (true && (hartSupports Ext_F))
-  | .Ext_B => false
-  | .Ext_V => ((8 ≥b 7) && (vector_support_ge vector_support_level Full))
-  | .Ext_S => true
-  | .Ext_U => true
-  | .Ext_H => false
-  | .Ext_Zibi => ((sys_enable_experimental_extensions ()) && (true : Bool))
-  | .Ext_Zic64b => true
-  | .Ext_Zicbom => true
-  | .Ext_Zicbop => true
-  | .Ext_Zicboz => true
-  | .Ext_Zicfilp => true
-  | .Ext_Zicfiss => true
-  | .Ext_Zicntr => true
-  | .Ext_Zicond => true
-  | .Ext_Zicsr => true
-  | .Ext_Zifencei => true
-  | .Ext_Zihintntl => true
-  | .Ext_Zihintpause => true
-  | .Ext_Zihpm => true
-  | .Ext_Zimop => true
-  | .Ext_Zmmul => false
-  | .Ext_Zaamo => false
-  | .Ext_Zabha => true
-  | .Ext_Zacas => true
-  | .Ext_Zalrsc => false
-  | .Ext_Zama16b => true
-  | .Ext_Zawrs => true
-  | .Ext_Za64rs => ((plat_reservation_set_size_exp ≤b 6) && ((false : Bool) || (true : Bool)))
-  | .Ext_Za128rs => ((plat_reservation_set_size_exp ≤b 7) && ((false : Bool) || (true : Bool)))
-  | .Ext_Zfa => true
-  | .Ext_Zfbfmin => true
-  | .Ext_Zfh => true
-  | .Ext_Zfhmin => true
-  | .Ext_Zfinx => false
-  | .Ext_Zdinx => false
-  | .Ext_Zca => true
-  | .Ext_Zcb => true
-  | .Ext_Zcd => true
-  | .Ext_Zcf => ((false : Bool) && (xlen == 32))
-  | .Ext_Zcmop => true
-  | .Ext_C =>
-    ((hartSupports Ext_Zca) && (((hartSupports Ext_Zcf) || ((not (hartSupports Ext_F)) || (xlen != 32))) && ((hartSupports
-            Ext_Zcd) || (not (hartSupports Ext_D)))))
-  | .Ext_Zba => false
-  | .Ext_Zbb => false
-  | .Ext_Zbc => true
-  | .Ext_Zbkb => true
-  | .Ext_Zbkc => true
-  | .Ext_Zbkx => true
-  | .Ext_Zbs => false
-  | .Ext_Ziccamoa => true
-  | .Ext_Ziccamoc => true
-  | .Ext_Ziccif => true
-  | .Ext_Zicclsm => true
-  | .Ext_Ziccrse => true
-  | .Ext_Zknd => true
-  | .Ext_Zkne => true
-  | .Ext_Zknh => true
-  | .Ext_Zkr => true
-  | .Ext_Zksed => true
-  | .Ext_Zksh => true
-  | .Ext_Zkt => true
-  | .Ext_Zhinx => false
-  | .Ext_Zhinxmin => false
-  | .Ext_Zvl32b => (8 ≥b 5)
-  | .Ext_Zvl64b => (8 ≥b 6)
-  | .Ext_Zvl128b => (8 ≥b 7)
-  | .Ext_Zvl256b => (8 ≥b 8)
-  | .Ext_Zvl512b => (8 ≥b 9)
-  | .Ext_Zvl1024b => (8 ≥b 10)
-  | .Ext_Zve32f => ((6 ≥b 5) && (vector_support_ge vector_support_level Float_single))
-  | .Ext_Zve32x => ((6 ≥b 5) && (vector_support_ge vector_support_level Integer))
-  | .Ext_Zve64d => ((6 ≥b 6) && (vector_support_ge vector_support_level Float_double))
-  | .Ext_Zve64f => ((6 ≥b 6) && (vector_support_ge vector_support_level Float_single))
-  | .Ext_Zve64x => ((6 ≥b 6) && (vector_support_ge vector_support_level Integer))
-  | .Ext_Zvabd => ((sys_enable_experimental_extensions ()) && (false : Bool))
-  | .Ext_Zvfbfmin => false
-  | .Ext_Zvfbfwma => false
-  | .Ext_Zvfh => false
-  | .Ext_Zvfhmin => false
-  | .Ext_Zvbb => false
-  | .Ext_Zvbc => false
-  | .Ext_Zvkb => false
-  | .Ext_Zvkg => false
-  | .Ext_Zvkned => false
-  | .Ext_Zvknha => false
-  | .Ext_Zvknhb => false
-  | .Ext_Zvksed => false
-  | .Ext_Zvksh => false
-  | .Ext_Zvkt => false
-  | .Ext_Zvkn =>
-    ((hartSupports Ext_Zvkned) && ((hartSupports Ext_Zvknhb) && ((hartSupports Ext_Zvkb) && (hartSupports
-            Ext_Zvkt))))
-  | .Ext_Zvknc => ((hartSupports Ext_Zvkn) && (hartSupports Ext_Zvbc))
-  | .Ext_Zvkng => ((hartSupports Ext_Zvkn) && (hartSupports Ext_Zvkg))
-  | .Ext_Zvks =>
-    ((hartSupports Ext_Zvksed) && ((hartSupports Ext_Zvksh) && ((hartSupports Ext_Zvkb) && (hartSupports
-            Ext_Zvkt))))
-  | .Ext_Zvksc => ((hartSupports Ext_Zvks) && (hartSupports Ext_Zvbc))
-  | .Ext_Zvksg => ((hartSupports Ext_Zvks) && (hartSupports Ext_Zvkg))
-  | .Ext_Ssccptr => true
-  | .Ext_Sscofpmf => true
-  | .Ext_Sscounterenw => true
-  | .Ext_Ssnpm => ((true : Bool) && (xlen == 64))
-  | .Ext_Ssstateen => true
-  | .Ext_Sstc => true
-  | .Ext_Sstvala => true
-  | .Ext_Sstvecd => (hartSupports Ext_S)
-  | .Ext_Ssu64xl => ((hartSupports Ext_S) && (xlen == 64))
-  | .Ext_Svbare => true
-  | .Ext_Sv32 => ((false : Bool) && (xlen == 32))
-  | .Ext_Sv39 => ((true : Bool) && (xlen == 64))
-  | .Ext_Sv48 => ((true : Bool) && (xlen == 64))
-  | .Ext_Sv57 => ((true : Bool) && (xlen == 64))
-  | .Ext_Svade => true
-  | .Ext_Svadu => true
-  | .Ext_Svinval => true
-  | .Ext_Svnapot => ((true : Bool) && (xlen == 64))
-  | .Ext_Svpbmt => ((true : Bool) && (xlen == 64))
-  | .Ext_Svrsw60t59b => true
-  | .Ext_Svvptc => true
-  | .Ext_Smcntrpmf => true
-  | .Ext_Smmpm => ((true : Bool) && (xlen == 64))
-  | .Ext_Smnpm => ((true : Bool) && (xlen == 64))
-  | .Ext_Smstateen => true
-  | .Ext_Ssqosid => true
-  | .Ext_Sspm => ((hartSupports Ext_Smnpm) && (hartSupports Ext_S))
-  | .Ext_Supm =>
-    ((hartSupports Ext_U) && (if ((hartSupports Ext_S) : Bool)
-      then (hartSupports Ext_Ssnpm)
-      else (hartSupports Ext_Smnpm)))
-termination_by (let ext := merge_var
-(hartSupports_measure ext)).toNat
-
-def _get_Misa_A (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 0 0)
-
-def _get_Misa_B (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 1 1)
-
-def _get_Misa_C (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 2 2)
-
-def _get_Misa_D (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 3 3)
-
-def _get_Misa_F (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 5 5)
-
-def _get_Misa_H (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 7 7)
-
-def _get_Misa_M (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 12 12)
-
-def _get_Misa_S (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 18 18)
-
-def _get_Misa_U (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 20 20)
-
-def _get_Misa_V (v : (BitVec 64)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 21 21)
-
-def _get_Mstatus_FS (v : (BitVec 64)) : (BitVec 2) :=
-  (Sail.BitVec.extractLsb v 14 13)
-
-def _get_Mstatus_VS (v : (BitVec 64)) : (BitVec 2) :=
-  (Sail.BitVec.extractLsb v 10 9)
-
-def currentlyEnabled_measure (ext : extension) : Int :=
-  match ext with
-  | .Ext_A => 0
-  | .Ext_B => 0
-  | .Ext_C => 0
-  | .Ext_M => 0
-  | .Ext_Zicsr => 0
-  | .Ext_Zvl128b => 0
-  | .Ext_Zvl32b => 0
-  | .Ext_Zvl64b => 0
-  | .Ext_Zimop => 0
-  | .Ext_D => 1
-  | .Ext_F => 1
-  | .Ext_S => 1
-  | .Ext_Zaamo => 1
-  | .Ext_Zalrsc => 1
-  | .Ext_Zca => 1
-  | .Ext_Zicntr => 1
-  | .Ext_Zihpm => 1
-  | .Ext_Zve32x => 1
-  | .Ext_Smstateen => 1
-  | .Ext_Ssstateen => 1
-  | .Ext_Sscounterenw => 2
-  | .Ext_Sv39 => 2
-  | .Ext_Zfh => 2
-  | .Ext_Zvbb => 2
-  | .Ext_Zve32f => 2
-  | .Ext_Zve64x => 2
-  | .Ext_Zcmop => 2
-  | .Ext_Zicfiss => 2
-  | .Ext_Ssccptr => 3
-  | .Ext_Supm => 3
-  | .Ext_Svnapot => 3
-  | .Ext_Svpbmt => 3
-  | .Ext_Svvptc => 3
-  | .Ext_Svrsw60t59b => 3
-  | .Ext_Zfhmin => 3
-  | .Ext_Zicfilp => 3
-  | .Ext_Zvbc => 3
-  | .Ext_Zve64f => 3
-  | .Ext_Zvfbfmin => 3
-  | .Ext_Zvkb => 3
-  | .Ext_Zvknhb => 3
-  | .Ext_H => 4
-  | .Ext_Zve64d => 4
-  | .Ext_Zvfbfwma => 4
-  | .Ext_Zvfh => 4
-  | .Ext_V => 5
-  | .Ext_Zvfhmin => 5
-  | .Ext_Zfinx => 9
-  | .Ext_Zdinx => 10
-  | .Ext_Zhinx => 10
-  | .Ext_Zhinxmin => 11
-  | _ => 2
 
 def Mk_MEnvcfg (v : (BitVec 64)) : (BitVec 64) :=
   v
@@ -2341,6 +3628,12 @@ def _get_MEnvcfg_CBIE (v : (BitVec 64)) : (BitVec 2) :=
 
 def _get_MEnvcfg_CBZE (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 7 7)
+
+def _get_MEnvcfg_CDE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 60 60)
+
+def _get_MEnvcfg_DTE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 59 59)
 
 def _get_MEnvcfg_FIOM (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 0 0)
@@ -2372,6 +3665,12 @@ def _update_MEnvcfg_CBIE (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
 def _update_MEnvcfg_CBZE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 7 7 x)
 
+def _update_MEnvcfg_CDE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 60 60 x)
+
+def _update_MEnvcfg_DTE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 59 59 x)
+
 def _update_MEnvcfg_FIOM (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 0 0 x)
 
@@ -2390,18 +3689,165 @@ def _update_MEnvcfg_SSE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
 def _update_MEnvcfg_STCE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 63 63 x)
 
+def cbie_is_legal (legal : AllowedCBIE) (cbie : (BitVec 2)) : Bool :=
+  match legal with
+  | .CBIE_None => (cbie == 0b00#2)
+  | .CBIE_AllowFlush => ((cbie == 0b00#2) || (cbie == 0b01#2))
+  | .CBIE_AllowInval => ((cbie == 0b00#2) || (cbie == 0b11#2))
+  | .CBIE_AllowFlushAndInval => ((cbie == 0b00#2) || ((cbie == 0b01#2) || (cbie == 0b11#2)))
+
 def xenvcfg_cbie_reserved_behavior : XenvcfgCbieReservedBehavior := Xenvcfg_ClearPermissions
 
-def legalize_xenvcfg_cbie (cbie : (BitVec 2)) : SailM (BitVec 2) := do
-  if ((cbie != 0b10#2) : Bool)
-  then (pure cbie)
-  else
+def legalize_xenvcfg_cbie (legal : AllowedCBIE) (old_cbie : (BitVec 2)) (new_cbie : (BitVec 2)) : SailM (BitVec 2) := do
+  if ((new_cbie == 0b10#2) : Bool)
+  then
     (do
       match xenvcfg_cbie_reserved_behavior with
       | .Xenvcfg_Fatal => (reserved_behavior "xenvcfg.CBIE = 0b10")
-      | .Xenvcfg_ClearPermissions => (pure 0b00#2))
+      | .Xenvcfg_ClearPermissions => (pure 0b00#2)
+      | .Xenvcfg_Ignore => (pure old_cbie))
+  else
+  (if ((cbie_is_legal legal new_cbie) : Bool)
+  then (pure new_cbie)
+  else (pure old_cbie))
+
+def menvcfg_legal_cbie : AllowedCBIE := CBIE_AllowFlushAndInval
 
 def sys_enable_writable_fiom : Bool := true
+
+def Mk_Misa (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _update_Misa_MXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v (64 -i 1) (64 -i 2) x)
+
+def architecture_bits_forwards (arg_ : Architecture) : (BitVec 2) :=
+  match arg_ with
+  | .RV32 => 0b01#2
+  | .RV64 => 0b10#2
+  | .RV128 => 0b11#2
+
+def Mk_Mstatus (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _update_Mstatus_SXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 35 34 x)
+
+def _update_Mstatus_UXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 33 32 x)
+
+def _get_Misa_A (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 0 0)
+
+def _get_Misa_B (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 1 1)
+
+def _get_Misa_C (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 2 2)
+
+def _get_Misa_D (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 3 3)
+
+def _get_Misa_F (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 5 5)
+
+def _get_Misa_H (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 7 7)
+
+def _get_Misa_I (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 8 8)
+
+def _get_Misa_M (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 12 12)
+
+def _get_Misa_S (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 18 18)
+
+def _get_Misa_U (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 20 20)
+
+def _get_Misa_V (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 21 21)
+
+def _get_Mstatus_FS (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 14 13)
+
+def _get_Mstatus_VS (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 10 9)
+
+def currentlyEnabled_measure (ext : extension) : Int :=
+  match ext with
+  | .Ext_U => 1
+  | .Ext_Ziccamoc => 3
+  | .Ext_A => 0
+  | .Ext_B => 0
+  | .Ext_C => 0
+  | .Ext_M => 0
+  | .Ext_Zicsr => 0
+  | .Ext_Zvl128b => 0
+  | .Ext_Zvl32b => 0
+  | .Ext_Zvl64b => 0
+  | .Ext_Zimop => 0
+  | .Ext_F => 1
+  | .Ext_S => 1
+  | .Ext_Zaamo => 1
+  | .Ext_Zalrsc => 1
+  | .Ext_Zca => 1
+  | .Ext_Zicntr => 1
+  | .Ext_Zihpm => 1
+  | .Ext_Zve32x => 1
+  | .Ext_Smstateen => 1
+  | .Ext_Ssstateen => 1
+  | .Ext_D => 2
+  | .Ext_Ss1p12 => 2
+  | .Ext_Ss1p13 => 2
+  | .Ext_Sscounterenw => 2
+  | .Ext_Ssdbltrp => 2
+  | .Ext_Ssstrict => 2
+  | .Ext_Sv39 => 2
+  | .Ext_Zfh => 2
+  | .Ext_Zvbb => 2
+  | .Ext_Zve32f => 2
+  | .Ext_Zve64x => 2
+  | .Ext_Zcmop => 2
+  | .Ext_Zicfiss => 2
+  | .Ext_Ssccptr => 3
+  | .Ext_Sscsrind => 3
+  | .Ext_Supm => 3
+  | .Ext_Svnapot => 3
+  | .Ext_Svpbmt => 3
+  | .Ext_Svukte => 3
+  | .Ext_Svvptc => 3
+  | .Ext_Svrsw60t59b => 3
+  | .Ext_Zcd => 3
+  | .Ext_Zfhmin => 3
+  | .Ext_Zicfilp => 3
+  | .Ext_Zvbc => 3
+  | .Ext_Zve64f => 3
+  | .Ext_Zvfbfmin => 3
+  | .Ext_Zvkb => 3
+  | .Ext_Zvknhb => 3
+  | .Ext_H => 4
+  | .Ext_Zve64d => 4
+  | .Ext_Zvfbfwma => 4
+  | .Ext_Zvfh => 4
+  | .Ext_Ssccfg => 5
+  | .Ext_Smcdeleg => 5
+  | .Ext_Shcounterenw => 5
+  | .Ext_Shgatpa => 5
+  | .Ext_Shlcofideleg => 5
+  | .Ext_Shtvala => 5
+  | .Ext_Shvsatpa => 5
+  | .Ext_Shvstvala => 5
+  | .Ext_Shvstvecd => 5
+  | .Ext_V => 5
+  | .Ext_Zvfhmin => 5
+  | .Ext_Sha => 6
+  | .Ext_Zfinx => 10
+  | .Ext_Zdinx => 11
+  | .Ext_Zhinx => 11
+  | .Ext_Zhinxmin => 12
+  | _ => 2
 
 def Mk_Seccfg (v : (BitVec 64)) : (BitVec 64) :=
   v
@@ -2430,8 +3876,79 @@ def _update_Seccfg_SSEED (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
 def _update_Seccfg_USEED (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 8 8 x)
 
+def _get_HEnvcfg_LPE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 2 2)
+
 def _get_SEnvcfg_LPE (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 2 2)
+
+def Mk_HEnvcfg (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _get_HEnvcfg_ADUE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 61 61)
+
+def _get_HEnvcfg_CBCFE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 6 6)
+
+def _get_HEnvcfg_CBIE (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 5 4)
+
+def _get_HEnvcfg_CBZE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 7 7)
+
+def _get_HEnvcfg_DTE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 59 59)
+
+def _get_HEnvcfg_FIOM (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 0 0)
+
+def _get_HEnvcfg_PBMTE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 62 62)
+
+def _get_HEnvcfg_PMM (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 33 32)
+
+def _get_HEnvcfg_SSE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 3 3)
+
+def _get_HEnvcfg_STCE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 63 63)
+
+def _update_HEnvcfg_ADUE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 61 61 x)
+
+def _update_HEnvcfg_CBCFE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 6 6 x)
+
+def _update_HEnvcfg_CBIE (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 5 4 x)
+
+def _update_HEnvcfg_CBZE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 7 7 x)
+
+def _update_HEnvcfg_DTE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 59 59 x)
+
+def _update_HEnvcfg_FIOM (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 0 0 x)
+
+def _update_HEnvcfg_LPE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 2 2 x)
+
+def _update_HEnvcfg_PBMTE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 62 62 x)
+
+def _update_HEnvcfg_PMM (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 33 32 x)
+
+def _update_HEnvcfg_SSE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 3 3 x)
+
+def _update_HEnvcfg_STCE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 63 63 x)
+
+def henvcfg_legal_cbie : AllowedCBIE := CBIE_AllowFlushAndInval
 
 def Mk_SEnvcfg (v : (BitVec 64)) : (BitVec 64) :=
   v
@@ -2454,6 +3971,9 @@ def _get_SEnvcfg_PMM (v : (BitVec 64)) : (BitVec 2) :=
 def _get_SEnvcfg_SSE (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 3 3)
 
+def _get_SEnvcfg_UKTE (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 8 8)
+
 def _update_SEnvcfg_CBCFE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 6 6 x)
 
@@ -2475,6 +3995,17 @@ def _update_SEnvcfg_PMM (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
 def _update_SEnvcfg_SSE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 3 3 x)
 
+def _update_SEnvcfg_UKTE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 8 8 x)
+
+def senvcfg_legal_cbie : AllowedCBIE := CBIE_AllowFlushAndInval
+
+def privLevel_is_virtual (p : Privilege) : Bool :=
+  ((p == VirtualSupervisor) || (p == VirtualUser))
+
+def inVirtualPrivilege (_ : Unit) : SailM Bool := do
+  (pure (privLevel_is_virtual (← readReg cur_privilege)))
+
 def Mk_Hstateen0 (v : (BitVec 64)) : (BitVec 64) :=
   v
 
@@ -2485,9 +4016,6 @@ def Mk_Hstateen2 (v : (BitVec 64)) : (BitVec 64) :=
   v
 
 def Mk_Hstateen3 (v : (BitVec 64)) : (BitVec 64) :=
-  v
-
-def Mk_Mstateen0 (v : (BitVec 64)) : (BitVec 64) :=
   v
 
 def Mk_Mstateen1 (v : (BitVec 64)) : (BitVec 64) :=
@@ -2502,17 +4030,86 @@ def Mk_Mstateen3 (v : (BitVec 64)) : (BitVec 64) :=
 def is_mstateen_accessible (_ : Unit) : Bool :=
   (hartSupports Ext_Smstateen)
 
-/-- Type quantifiers: idx : Nat, 0 ≤ idx ∧ idx ≤ 3 -/
-def get_mstateen (idx : Nat) : SailM (BitVec 64) := do
-  if ((not (is_mstateen_accessible ())) : Bool)
-  then (pure (ones (n := 64)))
+def Mk_Mstateen0 (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _get_Mstateen0_C (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 0 0)
+
+def _get_Mstateen0_CONTEXT (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 57 57)
+
+def _get_Mstateen0_CSRIND (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 60 60)
+
+def _get_Mstateen0_ENVCFG (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 62 62)
+
+def _get_Mstateen0_FCSR (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 1 1)
+
+def _get_Mstateen0_P1P13 (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 56 56)
+
+def _get_Mstateen0_SE0 (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 63 63)
+
+def _get_Mstateen0_SRMCFG (v : (BitVec 64)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 55 55)
+
+def _update_Mstateen0_C (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 0 0 x)
+
+def _update_Mstateen0_CONTEXT (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 57 57 x)
+
+def _update_Mstateen0_CSRIND (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 60 60 x)
+
+def _update_Mstateen0_ENVCFG (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 62 62 x)
+
+def _update_Mstateen0_FCSR (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 1 1 x)
+
+def _update_Mstateen0_P1P13 (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 56 56 x)
+
+def _update_Mstateen0_SE0 (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 63 63 x)
+
+def _update_Mstateen0_SRMCFG (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 55 55 x)
+
+/-- Type quantifiers: k_ex21462172_ : Bool -/
+def legalize_csr_bit (c : CSRBitConfig) (feature_enabled : Bool) (v : (BitVec 1)) : (BitVec 1) :=
+  if ((not feature_enabled) : Bool)
+  then 0#1
   else
-    (do
-      match idx with
-      | 0 => readReg mstateen0
-      | 1 => readReg mstateen1
-      | 2 => readReg mstateen2
-      | _ => readReg mstateen3)
+    (match c with
+    | .CSRBit_ReadOnlyZero => 0#1
+    | .CSRBit_ReadOnlyOne => 1#1
+    | .CSRBit_Writable => v)
+
+def mstateen0_c : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def mstateen0_context : CSRBitConfig := CSRBit_Writable
+
+def mstateen0_csrind : CSRBitConfig := CSRBit_Writable
+
+def mstateen0_envcfg : CSRBitConfig := CSRBit_Writable
+
+def mstateen0_fcsr : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def mstateen0_p1p13 : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def mstateen0_se0 : CSRBitConfig := CSRBit_Writable
+
+def mstateen0_srmcfg : CSRBitConfig := CSRBit_Writable
+
+def sdtrig_has_hcontext : Bool := true
+
+def sdtrig_has_scontext : Bool := true
 
 def Mk_Sstateen0 (v : (BitVec 32)) : (BitVec 32) :=
   v
@@ -2530,12 +4127,32 @@ def stateen_bit_index_forwards (arg_ : stateen_bit) : Nat :=
   match arg_ with
   | .STATEEN_SE => 63
   | .STATEEN_ENVCFG => 62
+  | .STATEEN_CSRIND => 60
+  | .STATEEN_CONTEXT => 57
+  | .STATEEN_P1P13 => 56
   | .STATEEN_SRMCFG => 55
   | .STATEEN_FCSR => 1
 
+def read_henvcfg (_ : Unit) : SailM (BitVec 64) := do
+  (pure (_update_HEnvcfg_SSE
+      (_update_HEnvcfg_DTE
+        (_update_HEnvcfg_ADUE
+          (_update_HEnvcfg_PBMTE
+            (_update_HEnvcfg_STCE (← readReg henvcfg)
+              ((_get_MEnvcfg_STCE (← readReg menvcfg)) &&& (_get_HEnvcfg_STCE
+                  (← readReg henvcfg))))
+            ((_get_MEnvcfg_PBMTE (← readReg menvcfg)) &&& (_get_HEnvcfg_PBMTE
+                (← readReg henvcfg))))
+          ((_get_MEnvcfg_ADUE (← readReg menvcfg)) &&& (_get_HEnvcfg_ADUE (← readReg henvcfg))))
+        ((_get_MEnvcfg_DTE (← readReg menvcfg)) &&& (_get_HEnvcfg_DTE (← readReg henvcfg))))
+      ((_get_MEnvcfg_SSE (← readReg menvcfg)) &&& (_get_HEnvcfg_SSE (← readReg henvcfg)))))
+
 def read_senvcfg (_ : Unit) : SailM (BitVec 64) := do
   (pure (_update_SEnvcfg_SSE (← readReg senvcfg)
-      ((_get_MEnvcfg_SSE (← readReg menvcfg)) &&& (_get_SEnvcfg_SSE (← readReg senvcfg)))))
+      ((_get_MEnvcfg_SSE (← readReg menvcfg)) &&& ((_get_SEnvcfg_SSE (← readReg senvcfg)) &&& (← (do
+            if ((← (inVirtualPrivilege ())) : Bool)
+            then (pure (_get_HEnvcfg_SSE (← readReg henvcfg)))
+            else (pure 1#1)))))))
 
 
 mutual
@@ -2553,9 +4170,15 @@ def check_stateen_bit (priv : Privilege) (bit_idx : stateen_bit) (stateen_reg : 
                 stateen_reg))))) ) : SailM (BitVec 64) )
   (pure ((BitVec.access mask (stateen_bit_index_forwards bit_idx)) == 1#1))
 termination_by (let (_, _, _) := (priv, bit_idx, stateen_reg)
-7).toNat
+8).toNat
 def currentlyEnabled (merge_var : extension) : SailM Bool := do
   match merge_var with
+  | .Ext_Shcounterenw => ((pure (hartSupports Ext_Shcounterenw)) <&&> (do (currentlyEnabled Ext_H)))
+  | .Ext_Shgatpa => ((pure (hartSupports Ext_Shgatpa)) <&&> (do (currentlyEnabled Ext_H)))
+  | .Ext_Shtvala => ((pure (hartSupports Ext_Shtvala)) <&&> (do (currentlyEnabled Ext_H)))
+  | .Ext_Shvsatpa => ((pure (hartSupports Ext_Shvsatpa)) <&&> (do (currentlyEnabled Ext_H)))
+  | .Ext_Shvstvala => ((pure (hartSupports Ext_Shvstvala)) <&&> (do (currentlyEnabled Ext_H)))
+  | .Ext_Shvstvecd => ((pure (hartSupports Ext_Shvstvecd)) <&&> (do (currentlyEnabled Ext_H)))
   | .Ext_Zic64b => (pure (hartSupports Ext_Zic64b))
   | .Ext_Zama16b => (pure (hartSupports Ext_Zama16b))
   | .Ext_Ziccif => (pure (hartSupports Ext_Ziccif))
@@ -2568,413 +4191,244 @@ def currentlyEnabled (merge_var : extension) : SailM Bool := do
   | .Ext_Zvks => (pure (hartSupports Ext_Zvks))
   | .Ext_Zvksc => (pure (hartSupports Ext_Zvksc))
   | .Ext_Zvksg => (pure (hartSupports Ext_Zvksg))
-  | .Ext_Ssnpm =>
-    (do
-      if ((hartSupports Ext_Ssnpm) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sstvala =>
-    (do
-      if ((hartSupports Ext_Sstvala) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
+  | .Ext_Ss1p12 => (pure (hartSupports Ext_Ss1p12))
+  | .Ext_Ss1p13 => (pure (hartSupports Ext_Ss1p13))
+  | .Ext_Ssnpm => ((pure (hartSupports Ext_Ssnpm)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Ssstrict => ((pure (hartSupports Ext_Ssstrict)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sha =>
+    ((pure (hartSupports Ext_Sha)) <&&> (do
+      ((currentlyEnabled Ext_H) <&&> (do
+        ((currentlyEnabled Ext_Ssstateen) <&&> (do
+          ((currentlyEnabled Ext_Shcounterenw) <&&> (do
+            ((currentlyEnabled Ext_Shgatpa) <&&> (do
+              ((currentlyEnabled Ext_Shtvala) <&&> (do
+                ((currentlyEnabled Ext_Shvsatpa) <&&> (do
+                  ((currentlyEnabled Ext_Shvstvala) <&&> (do
+                    (currentlyEnabled Ext_Shvstvecd)))))))))))))))))
+  | .Ext_Shlcofideleg =>
+    ((pure (hartSupports Ext_Shlcofideleg)) <&&> (do
+      ((currentlyEnabled Ext_H) <&&> (do
+        (currentlyEnabled Ext_Sscofpmf)))))
+  | .Ext_Sstvala => ((pure (hartSupports Ext_Sstvala)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sstvecd => ((pure (hartSupports Ext_Sstvecd)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Smdbltrp => (pure (hartSupports Ext_Smdbltrp))
   | .Ext_Smmpm => (pure (hartSupports Ext_Smmpm))
-  | .Ext_Smnpm => (pure (hartSupports Ext_Smnpm))
-  | .Ext_Sspm =>
-    (do
-      if ((hartSupports Ext_Sspm) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Supm =>
-    (do
-      if ((hartSupports Ext_Supm) : Bool)
-      then (currentlyEnabled Ext_U)
-      else (pure false))
-  | .Ext_Sstc => (pure (hartSupports Ext_Sstc))
+  | .Ext_Smnpm => ((pure (hartSupports Ext_Smnpm)) <&&> (do (currentlyEnabled Ext_U)))
+  | .Ext_Sspm => ((pure (hartSupports Ext_Sspm)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Supm => ((pure (hartSupports Ext_Supm)) <&&> (do (currentlyEnabled Ext_U)))
+  | .Ext_Sstc => ((pure (hartSupports Ext_Sstc)) <&&> (do (currentlyEnabled Ext_S)))
   | .Ext_U =>
-    (do
-      if ((hartSupports Ext_U) : Bool)
-      then
-        (do
-          if (((_get_Misa_U (← readReg misa)) == 1#1) : Bool)
-          then (currentlyEnabled Ext_Zicsr)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_U)) <&&> (do
+      ((pure ((_get_Misa_U (← readReg misa)) == 1#1)) <&&> (do
+        (currentlyEnabled Ext_Zicsr)))))
   | .Ext_S =>
-    (do
-      if ((hartSupports Ext_S) : Bool)
-      then
-        (do
-          if (((_get_Misa_S (← readReg misa)) == 1#1) : Bool)
-          then (currentlyEnabled Ext_Zicsr)
-          else (pure false))
-      else (pure false))
-  | .Ext_Ssu64xl =>
-    (do
-      if ((hartSupports Ext_Ssu64xl) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Svbare => (currentlyEnabled Ext_S)
-  | .Ext_Sv32 =>
-    (do
-      if ((hartSupports Ext_Sv32) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sv39 =>
-    (do
-      if ((hartSupports Ext_Sv39) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sv48 =>
-    (do
-      if ((hartSupports Ext_Sv48) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sv57 =>
-    (do
-      if ((hartSupports Ext_Sv57) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sstvecd =>
-    (do
-      if ((hartSupports Ext_Sstvecd) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Sscounterenw =>
-    (do
-      if ((hartSupports Ext_Sscounterenw) : Bool)
-      then (currentlyEnabled Ext_S)
-      else (pure false))
-  | .Ext_Smstateen =>
-    (do
-      if ((hartSupports Ext_Smstateen) : Bool)
-      then (currentlyEnabled Ext_Zicsr)
-      else (pure false))
-  | .Ext_Ssstateen =>
-    (do
-      if ((hartSupports Ext_Ssstateen) : Bool)
-      then (currentlyEnabled Ext_Zicsr)
-      else (pure false))
+    ((pure (hartSupports Ext_S)) <&&> (do
+      ((pure ((_get_Misa_S (← readReg misa)) == 1#1)) <&&> (do
+        (currentlyEnabled Ext_Zicsr)))))
+  | .Ext_H =>
+    ((pure (hartSupports Ext_H)) <&&> (do
+      ((pure ((_get_Misa_H (← readReg misa)) == 1#1)) <&&> (do
+        ((pure ((_get_Misa_I (← readReg misa)) == 1#1)) <&&> (do
+          ((currentlyEnabled Ext_S) <&&> (do
+            ((currentlyEnabled Ext_Sv32) <||> (do
+              (currentlyEnabled Ext_Sv39)))))))))))
+  | .Ext_Ssu64xl => ((pure (hartSupports Ext_Ssu64xl)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Svbare => ((pure (hartSupports Ext_Svbare)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sv32 => ((pure (hartSupports Ext_Sv32)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sv39 => ((pure (hartSupports Ext_Sv39)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sv48 => ((pure (hartSupports Ext_Sv48)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Sv57 => ((pure (hartSupports Ext_Sv57)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Ssdbltrp =>
+    ((pure (hartSupports Ext_Ssdbltrp)) <&&> (do
+      ((currentlyEnabled Ext_S) <&&> (do
+        (pure ((_get_MEnvcfg_DTE (← readReg menvcfg)) == 1#1))))))
+  | .Ext_Sscounterenw => ((pure (hartSupports Ext_Sscounterenw)) <&&> (do (currentlyEnabled Ext_S)))
+  | .Ext_Smstateen => ((pure (hartSupports Ext_Smstateen)) <&&> (do (currentlyEnabled Ext_Zicsr)))
+  | .Ext_Ssstateen => ((pure (hartSupports Ext_Ssstateen)) <&&> (do (currentlyEnabled Ext_Zicsr)))
   | .Ext_F =>
-    (do
-      if ((hartSupports Ext_F) : Bool)
-      then
-        (do
-          if (((_get_Misa_F (← readReg misa)) == 1#1) : Bool)
-          then
-            (do
-              if (((_get_Mstatus_FS (← readReg mstatus)) != 0b00#2) : Bool)
-              then (currentlyEnabled Ext_Zicsr)
-              else (pure false))
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_F)) <&&> (do
+      ((pure ((_get_Misa_F (← readReg misa)) == 1#1)) <&&> (do
+        ((currentlyEnabled Ext_Zicsr) <&&> (do
+          ((pure ((_get_Mstatus_FS (← readReg mstatus)) != 0b00#2)) <&&> (do
+            if ((← (inVirtualPrivilege ())) : Bool)
+            then (pure ((_get_Mstatus_FS (← readReg vsstatus)) != 0b00#2))
+            else (pure true)))))))))
   | .Ext_D =>
-    (do
-      if ((hartSupports Ext_D) : Bool)
-      then
-        (do
-          if (((_get_Misa_D (← readReg misa)) == 1#1) : Bool)
-          then
-            (do
-              if (((_get_Mstatus_FS (← readReg mstatus)) != 0b00#2) : Bool)
-              then
-                (do
-                  if ((flen ≥b 64) : Bool)
-                  then (currentlyEnabled Ext_Zicsr)
-                  else (pure false))
-              else (pure false))
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_D)) <&&> (do
+      ((pure ((_get_Misa_D (← readReg misa)) == 1#1)) <&&> (do
+        ((pure (flen ≥b 64)) <&&> (do
+          (currentlyEnabled Ext_F)))))))
   | .Ext_Zfinx =>
-    (do
-      if ((hartSupports Ext_Zfinx) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zicsr)) : Bool)
-          then (is_zfinx_enabled_by_stateen ())
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zfinx)) <&&> (do
+      ((currentlyEnabled Ext_Zicsr) <&&> (do
+        (is_zfinx_enabled_by_stateen ())))))
   | .Ext_Zvl32b => (pure (hartSupports Ext_Zvl32b))
   | .Ext_Zvl64b => (pure (hartSupports Ext_Zvl64b))
   | .Ext_Zvl128b => (pure (hartSupports Ext_Zvl128b))
   | .Ext_Zvl256b => (pure (hartSupports Ext_Zvl256b))
   | .Ext_Zvl512b => (pure (hartSupports Ext_Zvl512b))
   | .Ext_Zvl1024b => (pure (hartSupports Ext_Zvl1024b))
+  | .Ext_Zvl2048b => (pure (hartSupports Ext_Zvl2048b))
+  | .Ext_Zvl4096b => (pure (hartSupports Ext_Zvl4096b))
+  | .Ext_Zvl8192b => (pure (hartSupports Ext_Zvl8192b))
+  | .Ext_Zvl16384b => (pure (hartSupports Ext_Zvl16384b))
+  | .Ext_Zvl32768b => (pure (hartSupports Ext_Zvl32768b))
+  | .Ext_Zvl65536b => (pure (hartSupports Ext_Zvl65536b))
   | .Ext_Zve32x =>
-    (do
-      if ((hartSupports Ext_Zve32x) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zvl32b)) : Bool)
-          then
-            (do
-              if (((_get_Mstatus_VS (← readReg mstatus)) != 0b00#2) : Bool)
-              then (currentlyEnabled Ext_Zicsr)
-              else (pure false))
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zve32x)) <&&> (do
+      ((currentlyEnabled Ext_Zvl32b) <&&> (do
+        ((currentlyEnabled Ext_Zicsr) <&&> (do
+          ((pure ((_get_Mstatus_VS (← readReg mstatus)) != 0b00#2)) <&&> (do
+            if ((← (inVirtualPrivilege ())) : Bool)
+            then (pure ((_get_Mstatus_VS (← readReg vsstatus)) != 0b00#2))
+            else (pure true)))))))))
   | .Ext_Zve32f =>
-    (do
-      if ((hartSupports Ext_Zve32f) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zve32x)) : Bool)
-          then (currentlyEnabled Ext_F)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zve32f)) <&&> (do
+      ((currentlyEnabled Ext_Zve32x) <&&> (do
+        (currentlyEnabled Ext_F)))))
   | .Ext_Zve64x =>
-    (do
-      if ((hartSupports Ext_Zve64x) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zvl64b)) : Bool)
-          then (currentlyEnabled Ext_Zve32x)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zve64x)) <&&> (do
+      ((currentlyEnabled Ext_Zvl64b) <&&> (do
+        (currentlyEnabled Ext_Zve32x)))))
   | .Ext_Zve64f =>
-    (do
-      if ((hartSupports Ext_Zve64f) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zve64x)) : Bool)
-          then (currentlyEnabled Ext_Zve32f)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zve64f)) <&&> (do
+      ((currentlyEnabled Ext_Zve64x) <&&> (do
+        (currentlyEnabled Ext_Zve32f)))))
   | .Ext_Zve64d =>
-    (do
-      if ((hartSupports Ext_Zve64d) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zve64f)) : Bool)
-          then (currentlyEnabled Ext_D)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zve64d)) <&&> (do
+      ((currentlyEnabled Ext_Zve64f) <&&> (do
+        (currentlyEnabled Ext_D)))))
   | .Ext_V =>
-    (do
-      if ((hartSupports Ext_V) : Bool)
-      then
-        (do
-          if (((_get_Misa_V (← readReg misa)) == 1#1) : Bool)
-          then
-            (do
-              if ((← (currentlyEnabled Ext_Zvl128b)) : Bool)
-              then (currentlyEnabled Ext_Zve64d)
-              else (pure false))
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_V)) <&&> (do
+      ((pure ((_get_Misa_V (← readReg misa)) == 1#1)) <&&> (do
+        ((currentlyEnabled Ext_Zvl128b) <&&> (do
+          (currentlyEnabled Ext_Zve64d)))))))
   | .Ext_Zvfh =>
-    (do
-      if ((hartSupports Ext_Zvfh) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zve32f)) : Bool)
-          then (currentlyEnabled Ext_Zfhmin)
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zvfh)) <&&> (do
+      ((currentlyEnabled Ext_Zve32f) <&&> (do
+        (currentlyEnabled Ext_Zfhmin)))))
   | .Ext_Zvfhmin =>
-    (do
-      if ((← do
-           if ((hartSupports Ext_Zvfhmin) : Bool)
-           then (currentlyEnabled Ext_Zve32f)
-           else (pure false)) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_Zvfh))
-  | .Ext_Smcntrpmf =>
-    (do
-      if ((hartSupports Ext_Smcntrpmf) : Bool)
-      then (currentlyEnabled Ext_Zicntr)
-      else (pure false))
+    (((pure (hartSupports Ext_Zvfhmin)) <&&> (do
+      (currentlyEnabled Ext_Zve32f))) <||> (do
+      (currentlyEnabled Ext_Zvfh)))
+  | .Ext_Smcntrpmf => ((pure (hartSupports Ext_Smcntrpmf)) <&&> (do (currentlyEnabled Ext_Zicntr)))
+  | .Ext_Sdtrig => (pure (hartSupports Ext_Sdtrig))
   | .Ext_Zicfilp =>
-    (do
-      if ((← (currentlyEnabled Ext_Zicsr)) : Bool)
-      then
-        (do
-          if ((hartSupports Ext_Zicfilp) : Bool)
-          then (get_xLPE (← readReg cur_privilege))
-          else (pure false))
-      else (pure false))
-  | .Ext_Svnapot =>
-    (do
-      if ((hartSupports Ext_Svnapot) : Bool)
-      then (currentlyEnabled Ext_Sv39)
-      else (pure false))
-  | .Ext_Svpbmt =>
-    (do
-      if ((hartSupports Ext_Svpbmt) : Bool)
-      then (currentlyEnabled Ext_Sv39)
-      else (pure false))
+    ((currentlyEnabled Ext_Zicsr) <&&> (do
+      ((pure (hartSupports Ext_Zicfilp)) <&&> (do
+        (get_xLPE (← readReg cur_privilege))))))
+  | .Ext_Svnapot => ((pure (hartSupports Ext_Svnapot)) <&&> (do (currentlyEnabled Ext_Sv39)))
+  | .Ext_Svpbmt => ((pure (hartSupports Ext_Svpbmt)) <&&> (do (currentlyEnabled Ext_Sv39)))
   | .Ext_Svrsw60t59b =>
-    (do
-      if ((hartSupports Ext_Svrsw60t59b) : Bool)
-      then (currentlyEnabled Ext_Sv39)
-      else (pure false))
+    ((pure (hartSupports Ext_Svrsw60t59b)) <&&> (do
+      (currentlyEnabled Ext_Sv39)))
   | .Ext_Svvptc =>
-    (do
-      if ((hartSupports Ext_Svvptc) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Sv32)) : Bool)
-          then (pure true)
-          else (currentlyEnabled Ext_Sv39))
-      else (pure false))
+    ((pure (hartSupports Ext_Svvptc)) <&&> (do
+      ((currentlyEnabled Ext_Sv32) <||> (do
+        (currentlyEnabled Ext_Sv39)))))
+  | .Ext_Svukte => ((pure (hartSupports Ext_Svukte)) <&&> (do (currentlyEnabled Ext_Sv39)))
   | .Ext_Svade => (pure (hartSupports Ext_Svade))
   | .Ext_Svadu => (pure (hartSupports Ext_Svadu))
   | .Ext_Ssccptr =>
-    (do
-      if ((hartSupports Ext_Ssccptr) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Sv32)) : Bool)
-          then (pure true)
-          else (currentlyEnabled Ext_Sv39))
-      else (pure false))
+    ((pure (hartSupports Ext_Ssccptr)) <&&> (do
+      ((currentlyEnabled Ext_Sv32) <||> (do
+        (currentlyEnabled Ext_Sv39)))))
   | .Ext_Zicbop => (pure (hartSupports Ext_Zicbop))
   | .Ext_Zihintntl => (pure (hartSupports Ext_Zihintntl))
   | .Ext_Zihintpause => (pure (hartSupports Ext_Zihintpause))
   | .Ext_C =>
-    (do
-      if ((hartSupports Ext_C) : Bool)
-      then (pure ((_get_Misa_C (← readReg misa)) == 1#1))
-      else (pure false))
+    ((pure (hartSupports Ext_C)) <&&> (do
+      (pure ((_get_Misa_C (← readReg misa)) == 1#1))))
   | .Ext_Zca =>
-    (do
-      if ((hartSupports Ext_Zca) : Bool)
-      then (pure ((← (currentlyEnabled Ext_C)) || (not (hartSupports Ext_C))))
-      else (pure false))
+    ((pure (hartSupports Ext_Zca)) <&&> (do
+      (pure ((← (currentlyEnabled Ext_C)) || (not (hartSupports Ext_C))))))
   | .Ext_A =>
-    (do
-      if ((hartSupports Ext_A) : Bool)
-      then (pure ((_get_Misa_A (← readReg misa)) == 1#1))
-      else (pure false))
-  | .Ext_Zaamo =>
-    (do
-      if ((hartSupports Ext_Zaamo) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_A))
-  | .Ext_Zabha =>
-    (do
-      if ((hartSupports Ext_Zabha) : Bool)
-      then (currentlyEnabled Ext_Zaamo)
-      else (pure false))
-  | .Ext_Zacas =>
-    (do
-      if ((hartSupports Ext_Zacas) : Bool)
-      then (currentlyEnabled Ext_Zaamo)
-      else (pure false))
-  | .Ext_Ziccamoa => (pure (hartSupports Ext_Ziccamoa))
-  | .Ext_Ziccamoc => (pure (hartSupports Ext_Ziccamoc))
-  | .Ext_Zalrsc =>
-    (do
-      if ((hartSupports Ext_Zalrsc) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_A))
-  | .Ext_Za64rs =>
-    (do
-      if ((hartSupports Ext_Za64rs) : Bool)
-      then (currentlyEnabled Ext_Zalrsc)
-      else (pure false))
-  | .Ext_Za128rs =>
-    (do
-      if ((hartSupports Ext_Za128rs) : Bool)
-      then (currentlyEnabled Ext_Zalrsc)
-      else (pure false))
+    ((pure (hartSupports Ext_A)) <&&> (do
+      (pure ((_get_Misa_A (← readReg misa)) == 1#1))))
+  | .Ext_Zaamo => ((pure (hartSupports Ext_Zaamo)) <||> (do (currentlyEnabled Ext_A)))
+  | .Ext_Zabha => ((pure (hartSupports Ext_Zabha)) <&&> (do (currentlyEnabled Ext_Zaamo)))
+  | .Ext_Zacas => ((pure (hartSupports Ext_Zacas)) <&&> (do (currentlyEnabled Ext_Zaamo)))
+  | .Ext_Ziccamoa => ((pure (hartSupports Ext_Ziccamoa)) <&&> (do (currentlyEnabled Ext_Zaamo)))
+  | .Ext_Ziccamoc => ((pure (hartSupports Ext_Ziccamoc)) <&&> (do (currentlyEnabled Ext_Zacas)))
+  | .Ext_Zalrsc => ((pure (hartSupports Ext_Zalrsc)) <||> (do (currentlyEnabled Ext_A)))
+  | .Ext_Za64rs => ((pure (hartSupports Ext_Za64rs)) <&&> (do (currentlyEnabled Ext_Zalrsc)))
+  | .Ext_Za128rs => ((pure (hartSupports Ext_Za128rs)) <&&> (do (currentlyEnabled Ext_Zalrsc)))
   | .Ext_Ziccrse => (pure (hartSupports Ext_Ziccrse))
   | .Ext_M =>
-    (do
-      if ((hartSupports Ext_M) : Bool)
-      then (pure ((_get_Misa_M (← readReg misa)) == 1#1))
-      else (pure false))
-  | .Ext_Zmmul =>
-    (do
-      if ((hartSupports Ext_Zmmul) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_M))
+    ((pure (hartSupports Ext_M)) <&&> (do
+      (pure ((_get_Misa_M (← readReg misa)) == 1#1))))
+  | .Ext_Zmmul => ((pure (hartSupports Ext_Zmmul)) <||> (do (currentlyEnabled Ext_M)))
   | .Ext_B =>
-    (do
-      if ((hartSupports Ext_B) : Bool)
-      then (pure ((_get_Misa_B (← readReg misa)) == 1#1))
-      else (pure false))
-  | .Ext_Zba =>
-    (do
-      if ((hartSupports Ext_Zba) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_B))
-  | .Ext_Zbb =>
-    (do
-      if ((hartSupports Ext_Zbb) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_B))
+    ((pure (hartSupports Ext_B)) <&&> (do
+      (pure ((_get_Misa_B (← readReg misa)) == 1#1))))
+  | .Ext_Zba => ((pure (hartSupports Ext_Zba)) <||> (do (currentlyEnabled Ext_B)))
+  | .Ext_Zbb => ((pure (hartSupports Ext_Zbb)) <||> (do (currentlyEnabled Ext_B)))
   | .Ext_Zbkb => (pure (hartSupports Ext_Zbkb))
   | .Ext_Zbc => (pure (hartSupports Ext_Zbc))
   | .Ext_Zbkc => (pure (hartSupports Ext_Zbkc))
-  | .Ext_Zbs =>
-    (do
-      if ((hartSupports Ext_Zbs) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_B))
-  | .Ext_Zcb =>
-    (do
-      if ((hartSupports Ext_Zcb) : Bool)
-      then (currentlyEnabled Ext_Zca)
-      else (pure false))
-  | .Ext_H =>
-    (do
-      if ((hartSupports Ext_H) : Bool)
-      then
-        (do
-          if (((_get_Misa_H (← readReg misa)) == 1#1) : Bool)
-          then (virtual_memory_supported ())
-          else (pure false))
-      else (pure false))
+  | .Ext_Zbs => ((pure (hartSupports Ext_Zbs)) <||> (do (currentlyEnabled Ext_B)))
+  | .Ext_Zcb => ((pure (hartSupports Ext_Zcb)) <&&> (do (currentlyEnabled Ext_Zca)))
+  | .Ext_Zfh => ((pure (hartSupports Ext_Zfh)) <&&> (do (currentlyEnabled Ext_F)))
+  | .Ext_Zfhmin =>
+    (((pure (hartSupports Ext_Zfhmin)) <&&> (do
+      (currentlyEnabled Ext_F))) <||> (do
+      (currentlyEnabled Ext_Zfh)))
+  | .Ext_Zcf =>
+    ((pure (hartSupports Ext_Zcf)) <&&> (do
+      ((currentlyEnabled Ext_F) <&&> (do
+        ((currentlyEnabled Ext_Zca) <&&> (do
+          (pure ((← (currentlyEnabled Ext_C)) || (not (hartSupports Ext_C))))))))))
+  | .Ext_Zdinx => ((pure (hartSupports Ext_Zdinx)) <&&> (do (currentlyEnabled Ext_Zfinx)))
+  | .Ext_Zcd =>
+    ((pure (hartSupports Ext_Zcd)) <&&> (do
+      ((currentlyEnabled Ext_D) <&&> (do
+        ((currentlyEnabled Ext_Zca) <&&> (do
+          (pure ((← (currentlyEnabled Ext_C)) || (not (hartSupports Ext_C))))))))))
+  | .Ext_Zhinx => ((pure (hartSupports Ext_Zhinx)) <&&> (do (currentlyEnabled Ext_Zfinx)))
+  | .Ext_Zhinxmin =>
+    (((pure (hartSupports Ext_Zhinxmin)) <&&> (do
+      (currentlyEnabled Ext_Zfinx))) <||> (do
+      (currentlyEnabled Ext_Zhinx)))
+  | .Ext_Zfa => ((pure (hartSupports Ext_Zfa)) <&&> (do (currentlyEnabled Ext_F)))
+  | .Ext_Zknh => (pure (hartSupports Ext_Zknh))
+  | .Ext_Zkne => (pure (hartSupports Ext_Zkne))
+  | .Ext_Zknd => (pure (hartSupports Ext_Zknd))
+  | .Ext_Zksh => (pure (hartSupports Ext_Zksh))
+  | .Ext_Zksed => (pure (hartSupports Ext_Zksed))
+  | .Ext_Zkr => (pure (hartSupports Ext_Zkr))
+  | .Ext_Zbkx => (pure (hartSupports Ext_Zbkx))
   | .Ext_Zicsr => (pure (hartSupports Ext_Zicsr))
   | .Ext_Svinval => (pure (hartSupports Ext_Svinval))
-  | .Ext_Zihpm =>
-    (do
-      if ((hartSupports Ext_Zihpm) : Bool)
-      then (currentlyEnabled Ext_Zicsr)
-      else (pure false))
-  | .Ext_Sscofpmf =>
-    (do
-      if ((hartSupports Ext_Sscofpmf) : Bool)
-      then (currentlyEnabled Ext_Zihpm)
-      else (pure false))
+  | .Ext_Zihpm => ((pure (hartSupports Ext_Zihpm)) <&&> (do (currentlyEnabled Ext_Zicsr)))
+  | .Ext_Smcdeleg => ((pure (hartSupports Ext_Smcdeleg)) <&&> (do (currentlyEnabled Ext_Sscsrind)))
+  | .Ext_Ssccfg => ((pure (hartSupports Ext_Ssccfg)) <&&> (do (currentlyEnabled Ext_Sscsrind)))
+  | .Ext_Sscofpmf => ((pure (hartSupports Ext_Sscofpmf)) <&&> (do (currentlyEnabled Ext_Zihpm)))
+  | .Ext_Smcsrind => ((pure (hartSupports Ext_Smcsrind)) <&&> (do (currentlyEnabled Ext_Zicsr)))
+  | .Ext_Sscsrind =>
+    (((pure (hartSupports Ext_Sscsrind)) <||> (do
+      (currentlyEnabled Ext_Smcsrind))) <&&> (do
+      ((currentlyEnabled Ext_Zicsr) <&&> (do
+        (currentlyEnabled Ext_S)))))
   | .Ext_Zawrs => (pure (hartSupports Ext_Zawrs))
   | .Ext_Zicfiss =>
-    (do
-      if ((hartSupports Ext_Zicfiss) : Bool)
-      then
-        (do
-          if ((← (currentlyEnabled Ext_Zicsr)) : Bool)
-          then
-            (do
-              if ((← (currentlyEnabled Ext_Zimop)) : Bool)
-              then (currentlyEnabled Ext_Zaamo)
-              else (pure false))
-          else (pure false))
-      else (pure false))
+    ((pure (hartSupports Ext_Zicfiss)) <&&> (do
+      ((currentlyEnabled Ext_Zicsr) <&&> (do
+        ((currentlyEnabled Ext_Zimop) <&&> (do
+          (currentlyEnabled Ext_Zaamo)))))))
   | .Ext_Zicond => (pure (hartSupports Ext_Zicond))
-  | .Ext_Zicntr =>
-    (do
-      if ((hartSupports Ext_Zicntr) : Bool)
-      then (currentlyEnabled Ext_Zicsr)
-      else (pure false))
+  | .Ext_Zicntr => ((pure (hartSupports Ext_Zicntr)) <&&> (do (currentlyEnabled Ext_Zicsr)))
   | .Ext_Zicbom => (pure (hartSupports Ext_Zicbom))
+  | .Ext_Zibi => (pure (hartSupports Ext_Zibi))
   | .Ext_Zicboz => (pure (hartSupports Ext_Zicboz))
   | .Ext_Zifencei => (pure (hartSupports Ext_Zifencei))
-  | .Ext_Ssqosid =>
-    (do
-      if ((hartSupports Ext_Ssqosid) : Bool)
-      then (currentlyEnabled Ext_Zicsr)
-      else (pure false))
+  | .Ext_Zilx => (pure (hartSupports Ext_Zilx))
+  | .Ext_Ssqosid => ((pure (hartSupports Ext_Ssqosid)) <&&> (do (currentlyEnabled Ext_Zicsr)))
+  | .Ext_Zfbfmin => ((pure (hartSupports Ext_Zfbfmin)) <&&> (do (currentlyEnabled Ext_F)))
   | .Ext_Zimop => (pure (hartSupports Ext_Zimop))
-  | .Ext_Zcmop =>
-    (do
-      if ((hartSupports Ext_Zcmop) : Bool)
-      then (currentlyEnabled Ext_Zca)
-      else (pure false))
+  | .Ext_Zcmop => ((pure (hartSupports Ext_Zcmop)) <&&> (do (currentlyEnabled Ext_Zca)))
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at mops/Zcmop/zcmop_insts.sail:9.0-9.97"
+      sail_assert false "Pattern match failure at mops/Zcmop/zcmop_insts.sail:9.0-9.97"
       throw Error.Exit)
 termination_by (let ext := merge_var
 (currentlyEnabled_measure ext)).toNat
@@ -2992,8 +4446,21 @@ def get_hstateen (idx : Nat) : SailM (BitVec 64) := do
 termination_by (let _ := idx
 6).toNat
 /-- Type quantifiers: idx : Nat, 0 ≤ idx ∧ idx ≤ 3 -/
+def get_mstateen (idx : Nat) : SailM (BitVec 64) := do
+  if ((not (is_mstateen_accessible ())) : Bool)
+  then (pure (ones (n := 64)))
+  else
+    (do
+      match idx with
+      | 0 => (read_mstateen0 ())
+      | 1 => readReg mstateen1
+      | 2 => readReg mstateen2
+      | _ => readReg mstateen3)
+termination_by (let _ := idx
+7).toNat
+/-- Type quantifiers: idx : Nat, 0 ≤ idx ∧ idx ≤ 3 -/
 def get_sstateen (idx : Nat) : SailM (BitVec 64) := do
-  (pure (0xFFFFFFFF#32 +++ (← do
+  (pure (0xFFFFFFFF#32 +++ (← (do
         if ((not (← (is_sstateen_accessible ()))) : Bool)
         then (pure (ones (n := (64 -i 32))))
         else
@@ -3002,7 +4469,7 @@ def get_sstateen (idx : Nat) : SailM (BitVec 64) := do
             | 0 => readReg sstateen0
             | 1 => readReg sstateen1
             | 2 => readReg sstateen2
-            | _ => readReg sstateen3))))
+            | _ => readReg sstateen3)))))
 termination_by (let _ := idx
 3).toNat
 def get_xLPE (p : Privilege) : SailM Bool := do
@@ -3014,130 +4481,205 @@ def get_xLPE (p : Privilege) : SailM Bool := do
       if ((← (currentlyEnabled Ext_S)) : Bool)
       then (pure (bool_bit_backwards (_get_SEnvcfg_LPE (← (read_senvcfg ())))))
       else (pure (bool_bit_backwards (_get_MEnvcfg_LPE (← readReg menvcfg)))))
-  | .VirtualSupervisor =>
-    (internal_error "extensions/cfi/zicfilp_regs.sail" 31 "Hypervisor extension not supported")
-  | .VirtualUser =>
-    (internal_error "extensions/cfi/zicfilp_regs.sail" 32 "Hypervisor extension not supported")
+  | .VirtualSupervisor => (pure (bool_bit_backwards (_get_HEnvcfg_LPE (← (read_henvcfg ())))))
+  | .VirtualUser => (pure (bool_bit_backwards (_get_SEnvcfg_LPE (← (read_senvcfg ())))))
 termination_by (let _ := p
 2).toNat
 def is_hstateen_accessible (_ : Unit) : SailM Bool := do
-  if ((← (currentlyEnabled Ext_H)) : Bool)
-  then
-    (do
-      if ((← (currentlyEnabled Ext_Smstateen)) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_Ssstateen))
-  else (pure false)
+  ((currentlyEnabled Ext_H) <&&> (do
+    ((currentlyEnabled Ext_Smstateen) <||> (do
+      (currentlyEnabled Ext_Ssstateen)))))
 termination_by (let () := ()
 5).toNat
 def is_sstateen_accessible (_ : Unit) : SailM Bool := do
-  if ((← (currentlyEnabled Ext_S)) : Bool)
-  then
-    (do
-      if ((← (currentlyEnabled Ext_Smstateen)) : Bool)
-      then (pure true)
-      else (currentlyEnabled Ext_Ssstateen))
-  else (pure false)
+  ((currentlyEnabled Ext_S) <&&> (do
+    ((currentlyEnabled Ext_Smstateen) <||> (do
+      (currentlyEnabled Ext_Ssstateen)))))
 termination_by (let () := ()
 2).toNat
 def is_zfinx_enabled_by_stateen (_ : Unit) : SailM Bool := do
   (check_stateen_bit (← readReg cur_privilege) STATEEN_FCSR 0)
 termination_by (let () := ()
-8).toNat
-def virtual_memory_supported (_ : Unit) : SailM Bool := do
-  if ((← (currentlyEnabled Ext_Sv32)) : Bool)
-  then (pure true)
-  else
-    (do
-      if ((← (currentlyEnabled Ext_Sv39)) : Bool)
-      then (pure true)
-      else
-        (do
-          if ((← (currentlyEnabled Ext_Sv48)) : Bool)
-          then (pure true)
-          else (currentlyEnabled Ext_Sv57)))
-termination_by (let _ := ()
-3).toNat
+9).toNat
+def legalize_mstateen0 (m : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := do
+  let v := (Mk_Mstateen0 v)
+  (pure (_update_Mstateen0_C
+      (_update_Mstateen0_FCSR
+        (_update_Mstateen0_SRMCFG
+          (_update_Mstateen0_P1P13
+            (_update_Mstateen0_CONTEXT
+              (_update_Mstateen0_CSRIND
+                (_update_Mstateen0_ENVCFG
+                  (_update_Mstateen0_SE0 m
+                    (legalize_csr_bit mstateen0_se0 true (_get_Mstateen0_SE0 v)))
+                  (legalize_csr_bit mstateen0_envcfg (← (currentlyEnabled Ext_S))
+                    (_get_Mstateen0_ENVCFG v)))
+                (legalize_csr_bit mstateen0_csrind (← (currentlyEnabled Ext_Sscsrind))
+                  (_get_Mstateen0_CSRIND v)))
+              (legalize_csr_bit mstateen0_context
+                ((← (currentlyEnabled Ext_Sdtrig)) && (sdtrig_has_scontext || sdtrig_has_hcontext))
+                (_get_Mstateen0_CONTEXT v)))
+            (legalize_csr_bit mstateen0_p1p13
+              (←((pure delegh_csrs_are_defined) <&&> (do
+                (pure ((← (currentlyEnabled Ext_H)) && (xlen == 32)))))) (_get_Mstateen0_P1P13 v)))
+          (legalize_csr_bit mstateen0_srmcfg (← (currentlyEnabled Ext_Ssqosid))
+            (_get_Mstateen0_SRMCFG v)))
+        (legalize_csr_bit mstateen0_fcsr
+          (←((pure (hartSupports Ext_Zfinx)) <&&> (do
+            (pure ((_get_Misa_F (← readReg misa)) == 0#1))))) (_get_Mstateen0_FCSR v)))
+      (legalize_csr_bit mstateen0_c true (_get_Mstateen0_C v))))
+termination_by (let (_, _) := (m, v)
+5).toNat
+def read_mstateen0 (_ : Unit) : SailM (BitVec 64) := do
+  (legalize_mstateen0 (← readReg mstateen0) (← readReg mstateen0))
+termination_by (let () := ()
+6).toNat
 end
+
+def legalize_henvcfg (h : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := do
+  let v := (Mk_HEnvcfg v)
+  (pure (_update_HEnvcfg_FIOM
+      (_update_HEnvcfg_LPE
+        (_update_HEnvcfg_SSE
+          (_update_HEnvcfg_CBIE
+            (_update_HEnvcfg_CBCFE
+              (_update_HEnvcfg_CBZE
+                (_update_HEnvcfg_PMM
+                  (_update_HEnvcfg_DTE
+                    (_update_HEnvcfg_ADUE
+                      (_update_HEnvcfg_PBMTE
+                        (_update_HEnvcfg_STCE h
+                          (← (do
+                            if ((←((currentlyEnabled Ext_Sstc) <&&> (do
+                                 (pure ((_get_MEnvcfg_STCE (← readReg menvcfg)) == 1#1))))) : Bool)
+                            then (pure (_get_HEnvcfg_STCE v))
+                            else (pure 0#1))))
+                        (← (do
+                          if ((←((currentlyEnabled Ext_Svpbmt) <&&> (do
+                               (pure ((_get_MEnvcfg_PBMTE (← readReg menvcfg)) == 1#1))))) : Bool)
+                          then (pure (_get_HEnvcfg_PBMTE v))
+                          else (pure 0#1))))
+                      (← (do
+                        if ((←((currentlyEnabled Ext_Svadu) <&&> (do
+                             (pure ((_get_MEnvcfg_ADUE (← readReg menvcfg)) == 1#1))))) : Bool)
+                        then (pure (_get_HEnvcfg_ADUE v))
+                        else (pure 0#1))))
+                    (← (do
+                      if ((← (currentlyEnabled Ext_Ssdbltrp)) : Bool)
+                      then (pure (_get_HEnvcfg_DTE v))
+                      else (pure 0#1))))
+                  (← (do
+                    if (((← (currentlyEnabled Ext_Ssnpm)) && (is_supported_pmm PM_SSNPM
+                           (pmm_mode_backwards (_get_HEnvcfg_PMM v)))) : Bool)
+                    then (pure (_get_HEnvcfg_PMM v))
+                    else (pure (_get_HEnvcfg_PMM h)))))
+                (← (do
+                  if ((← (currentlyEnabled Ext_Zicboz)) : Bool)
+                  then (pure (_get_HEnvcfg_CBZE v))
+                  else (pure 0#1))))
+              (← (do
+                if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
+                then (pure (_get_HEnvcfg_CBCFE v))
+                else (pure 0#1))))
+            (← (do
+              if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
+              then
+                (legalize_xenvcfg_cbie henvcfg_legal_cbie (_get_HEnvcfg_CBIE h)
+                  (_get_HEnvcfg_CBIE v))
+              else (pure 0b00#2))))
+          (← (do
+            if ((←((currentlyEnabled Ext_Zicfiss) <&&> (do
+                 (pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1))))) : Bool)
+            then (pure (_get_HEnvcfg_SSE v))
+            else (pure 0#1))))
+        (if ((hartSupports Ext_Zicfilp) : Bool)
+        then (_get_HEnvcfg_LPE v)
+        else 0#1))
+      (if (sys_enable_writable_fiom : Bool)
+      then (_get_HEnvcfg_FIOM v)
+      else 0#1)))
 
 def legalize_menvcfg (o : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := do
   let v := (Mk_MEnvcfg v)
   (pure (_update_MEnvcfg_PBMTE
-      (_update_MEnvcfg_ADUE
-        (_update_MEnvcfg_PMM
-          (_update_MEnvcfg_STCE
-            (_update_MEnvcfg_CBIE
-              (_update_MEnvcfg_CBCFE
-                (_update_MEnvcfg_CBZE
-                  (_update_MEnvcfg_SSE
-                    (_update_MEnvcfg_LPE
-                      (_update_MEnvcfg_FIOM o
-                        (if (sys_enable_writable_fiom : Bool)
-                        then (_get_MEnvcfg_FIOM v)
+      (_update_MEnvcfg_CDE
+        (_update_MEnvcfg_ADUE
+          (_update_MEnvcfg_DTE
+            (_update_MEnvcfg_PMM
+              (_update_MEnvcfg_STCE
+                (_update_MEnvcfg_CBIE
+                  (_update_MEnvcfg_CBCFE
+                    (_update_MEnvcfg_CBZE
+                      (_update_MEnvcfg_SSE
+                        (_update_MEnvcfg_LPE
+                          (_update_MEnvcfg_FIOM o
+                            (if (sys_enable_writable_fiom : Bool)
+                            then (_get_MEnvcfg_FIOM v)
+                            else 0#1))
+                          (if ((hartSupports Ext_Zicfilp) : Bool)
+                          then (_get_MEnvcfg_LPE v)
+                          else 0#1))
+                        (if ((hartSupports Ext_Zicfiss) : Bool)
+                        then (_get_MEnvcfg_SSE v)
                         else 0#1))
-                      (if ((hartSupports Ext_Zicfilp) : Bool)
-                      then (_get_MEnvcfg_LPE v)
-                      else 0#1))
-                    (if ((hartSupports Ext_Zicfiss) : Bool)
-                    then (_get_MEnvcfg_SSE v)
-                    else 0#1))
-                  (← do
-                    if ((← (currentlyEnabled Ext_Zicboz)) : Bool)
-                    then (pure (_get_MEnvcfg_CBZE v))
-                    else (pure 0#1)))
-                (← do
-                  if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
-                  then (pure (_get_MEnvcfg_CBCFE v))
-                  else (pure 0#1)))
-              (← do
-                if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
-                then (legalize_xenvcfg_cbie (_get_MEnvcfg_CBIE v))
-                else (pure 0b00#2)))
-            (← do
-              if ((← (currentlyEnabled Ext_Sstc)) : Bool)
-              then (pure (_get_MEnvcfg_STCE v))
-              else (pure 0#1)))
-          (← do
-            if (((← (currentlyEnabled Ext_Smnpm)) && (is_supported_pmm PM_SMNPM
-                   (pmm_mode_backwards (_get_MEnvcfg_PMM v)))) : Bool)
-            then (pure (_get_MEnvcfg_PMM v))
-            else (pure (_get_MEnvcfg_PMM o))))
-        (← do
-          if ((← (currentlyEnabled Ext_Svadu)) : Bool)
-          then (pure (_get_MEnvcfg_ADUE v))
-          else (pure 0#1)))
-      (← do
+                      (← (do
+                        if ((← (currentlyEnabled Ext_Zicboz)) : Bool)
+                        then (pure (_get_MEnvcfg_CBZE v))
+                        else (pure 0#1))))
+                    (← (do
+                      if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
+                      then (pure (_get_MEnvcfg_CBCFE v))
+                      else (pure 0#1))))
+                  (← (do
+                    if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
+                    then
+                      (legalize_xenvcfg_cbie menvcfg_legal_cbie (_get_MEnvcfg_CBIE o)
+                        (_get_MEnvcfg_CBIE v))
+                    else (pure 0b00#2))))
+                (← (do
+                  if ((← (currentlyEnabled Ext_Sstc)) : Bool)
+                  then (pure (_get_MEnvcfg_STCE v))
+                  else (pure 0#1))))
+              (← (do
+                if (((← (currentlyEnabled Ext_Smnpm)) && (is_supported_pmm PM_SMNPM
+                       (pmm_mode_backwards (_get_MEnvcfg_PMM v)))) : Bool)
+                then (pure (_get_MEnvcfg_PMM v))
+                else (pure (_get_MEnvcfg_PMM o)))))
+            (if ((hartSupports Ext_Ssdbltrp) : Bool)
+            then (_get_MEnvcfg_DTE v)
+            else 0#1))
+          (← (do
+            if ((← (currentlyEnabled Ext_Svadu)) : Bool)
+            then (pure (_get_MEnvcfg_ADUE v))
+            else (pure 0#1))))
+        (← (do
+          if ((← (currentlyEnabled Ext_Smcdeleg)) : Bool)
+          then (pure (_get_MEnvcfg_CDE v))
+          else (pure 0#1))))
+      (← (do
         if ((← (currentlyEnabled Ext_Svpbmt)) : Bool)
         then (pure (_get_MEnvcfg_PBMTE v))
-        else (pure 0#1))))
+        else (pure 0#1)))))
 
 def legalize_mseccfg (o : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := do
   let sseed_read_only_zero ← do
-    if ((false : Bool) : Bool)
-    then (pure true)
-    else
-      (do
-        if ((not (← (currentlyEnabled Ext_S))) : Bool)
-        then (pure true)
-        else (pure (not (← (currentlyEnabled Ext_Zkr)))))
+    ((pure (false : Bool)) <||> (do
+      ((pure (not (← (currentlyEnabled Ext_S)))) <||> (do
+        (pure (not (← (currentlyEnabled Ext_Zkr))))))))
   let useed_read_only_zero ← do
-    if ((false : Bool) : Bool)
-    then (pure true)
-    else
-      (do
-        if ((not (← (currentlyEnabled Ext_U))) : Bool)
-        then (pure true)
-        else (pure (not (← (currentlyEnabled Ext_Zkr)))))
+    ((pure (false : Bool)) <||> (do
+      ((pure (not (← (currentlyEnabled Ext_U)))) <||> (do
+        (pure (not (← (currentlyEnabled Ext_Zkr))))))))
   let v := (Mk_Seccfg v)
   (pure (_update_Seccfg_USEED
       (_update_Seccfg_SSEED
         (_update_Seccfg_MLPE
           (_update_Seccfg_PMM o
-            (← do
+            (← (do
               if (((← (currentlyEnabled Ext_Smmpm)) && (is_supported_pmm PM_SMMPM
                      (pmm_mode_backwards (_get_Seccfg_PMM v)))) : Bool)
               then (pure (_get_Seccfg_PMM v))
-              else (pure (_get_Seccfg_PMM o))))
+              else (pure (_get_Seccfg_PMM o)))))
           (if ((hartSupports Ext_Zicfilp) : Bool)
           then (_get_Seccfg_MLPE v)
           else 0#1))
@@ -3150,77 +4692,73 @@ def legalize_mseccfg (o : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := 
 
 def legalize_senvcfg (o : (BitVec 64)) (v : (BitVec 64)) : SailM (BitVec 64) := do
   let v := (Mk_SEnvcfg v)
-  (pure (_update_SEnvcfg_PMM
-      (_update_SEnvcfg_CBIE
-        (_update_SEnvcfg_CBCFE
-          (_update_SEnvcfg_CBZE
-            (_update_SEnvcfg_SSE
-              (_update_SEnvcfg_LPE
-                (_update_SEnvcfg_FIOM o
-                  (if (sys_enable_writable_fiom : Bool)
-                  then (_get_SEnvcfg_FIOM v)
+  (pure (_update_SEnvcfg_UKTE
+      (_update_SEnvcfg_PMM
+        (_update_SEnvcfg_CBIE
+          (_update_SEnvcfg_CBCFE
+            (_update_SEnvcfg_CBZE
+              (_update_SEnvcfg_SSE
+                (_update_SEnvcfg_LPE
+                  (_update_SEnvcfg_FIOM o
+                    (if (sys_enable_writable_fiom : Bool)
+                    then (_get_SEnvcfg_FIOM v)
+                    else 0#1))
+                  (if ((hartSupports Ext_Zicfilp) : Bool)
+                  then (_get_SEnvcfg_LPE v)
                   else 0#1))
-                (if ((hartSupports Ext_Zicfilp) : Bool)
-                then (_get_SEnvcfg_LPE v)
+                (if ((hartSupports Ext_Zicfiss) : Bool)
+                then (_get_SEnvcfg_SSE v)
                 else 0#1))
-              (if ((hartSupports Ext_Zicfiss) : Bool)
-              then (_get_SEnvcfg_SSE v)
-              else 0#1))
-            (← do
-              if ((← (currentlyEnabled Ext_Zicboz)) : Bool)
-              then (pure (_get_SEnvcfg_CBZE v))
-              else (pure 0#1)))
-          (← do
+              (← (do
+                if ((← (currentlyEnabled Ext_Zicboz)) : Bool)
+                then (pure (_get_SEnvcfg_CBZE v))
+                else (pure 0#1))))
+            (← (do
+              if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
+              then (pure (_get_SEnvcfg_CBCFE v))
+              else (pure 0#1))))
+          (← (do
             if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
-            then (pure (_get_SEnvcfg_CBCFE v))
-            else (pure 0#1)))
-        (← do
-          if ((← (currentlyEnabled Ext_Zicbom)) : Bool)
-          then (legalize_xenvcfg_cbie (_get_SEnvcfg_CBIE v))
-          else (pure 0b00#2)))
-      (← do
-        if (((← (currentlyEnabled Ext_Ssnpm)) && (is_supported_pmm PM_SSNPM
-               (pmm_mode_backwards (_get_SEnvcfg_PMM v)))) : Bool)
-        then (pure (_get_SEnvcfg_PMM v))
-        else (pure (_get_SEnvcfg_PMM o)))))
+            then
+              (legalize_xenvcfg_cbie senvcfg_legal_cbie (_get_SEnvcfg_CBIE o) (_get_SEnvcfg_CBIE v))
+            else (pure 0b00#2))))
+        (← (do
+          if (((← (currentlyEnabled Ext_Ssnpm)) && (is_supported_pmm PM_SSNPM
+                 (pmm_mode_backwards (_get_SEnvcfg_PMM v)))) : Bool)
+          then (pure (_get_SEnvcfg_PMM v))
+          else (pure (_get_SEnvcfg_PMM o)))))
+      (← (do
+        if ((← (currentlyEnabled Ext_Svukte)) : Bool)
+        then (pure (_get_SEnvcfg_UKTE v))
+        else (pure 0#1)))))
 
 def amocas_odd_register_reserved_behavior : AmocasOddRegisterReservedBehavior := AMOCAS_Illegal
 
-/-- Type quantifiers: width : Nat, width ∈ {1, 2, 4, 8, 16} -/
+/-- Type quantifiers: width : Nat, List.elem width [1, 2, 4, 8, 16] -/
 def amo_encoding_valid (width : Nat) (op : amoop) (typ_2 : regidx) (typ_3 : regidx) : SailM Bool := do
   let .Regidx rs2 : regidx := typ_2
   let .Regidx rd : regidx := typ_3
-  if ((← do
-       if ((op == AMOCAS) : Bool)
-       then (currentlyEnabled Ext_Zacas)
-       else (currentlyEnabled Ext_Zaamo)) : Bool)
-  then
-    (do
-      if ((width <b 4) : Bool)
-      then (currentlyEnabled Ext_Zabha)
-      else
-        (do
-          if ((width ≤b xlen_bytes) : Bool)
-          then (pure true)
-          else
+  ((do
+    if ((op == AMOCAS) : Bool)
+    then (currentlyEnabled Ext_Zacas)
+    else (currentlyEnabled Ext_Zaamo)) <&&> (do
+    if ((width <b 4) : Bool)
+    then (currentlyEnabled Ext_Zabha)
+    else
+      ((pure (width ≤b xlen_bytes)) <||> (do
+        ((pure ((op == AMOCAS) && (width ≤b (xlen_bytes *i 2)))) <&&> (do
+          if ((((BitVec.access rs2 0) == 1#1) || ((BitVec.access rd 0) == 1#1)) : Bool)
+          then
             (do
-              if (((op == AMOCAS) && (width ≤b (xlen_bytes *i 2))) : Bool)
-              then
-                (do
-                  if ((((BitVec.access rs2 0) == 1#1) || ((BitVec.access rd 0) == 1#1)) : Bool)
-                  then
-                    (do
-                      match amocas_odd_register_reserved_behavior with
-                      | .AMOCAS_Fatal =>
-                        (reserved_behavior
-                          (HAppend.hAppend "AMOCAS.D/Q used an odd-numbered register (rs2 = "
-                            (HAppend.hAppend (Int.repr (BitVec.toNatInt rs2))
-                              (HAppend.hAppend ", rd = "
-                                (HAppend.hAppend (Int.repr (BitVec.toNatInt rd)) ").")))))
-                      | .AMOCAS_Illegal => (pure false))
-                  else (pure true))
-              else (pure false))))
-  else (pure false)
+              match amocas_odd_register_reserved_behavior with
+              | .AMOCAS_Fatal =>
+                (reserved_behavior
+                  (HAppend.hAppend "AMOCAS.D/Q used an odd-numbered register (rs2 = "
+                    (HAppend.hAppend (Int.repr (BitVec.toNatInt rs2))
+                      (HAppend.hAppend ", rd = "
+                        (HAppend.hAppend (Int.repr (BitVec.toNatInt rd)) ").")))))
+              | .AMOCAS_Illegal => (pure false))
+          else (pure true)))))))
 
 def encdec_amoop_forwards (arg_ : amoop) : (BitVec 5) :=
   match arg_ with
@@ -3234,6 +4772,11 @@ def encdec_amoop_forwards (arg_ : amoop) : (BitVec 5) :=
   | .AMOMINU => 0b11000#5
   | .AMOMAXU => 0b11100#5
   | .AMOCAS => 0b00101#5
+
+def encdec_biop_forwards (arg_ : biop) : (BitVec 3) :=
+  match arg_ with
+  | .BEQI => 0b010#3
+  | .BNEI => 0b011#3
 
 def encdec_bop_forwards (arg_ : bop) : (BitVec 3) :=
   match arg_ with
@@ -3262,6 +4805,10 @@ def encdec_csrop_forwards (arg_ : csrop) : (BitVec 2) :=
   | .CSRRS => 0b10#2
   | .CSRRC => 0b11#2
 
+def encdec_freg_forwards (arg_ : fregidx) : (BitVec 5) :=
+  match arg_ with
+  | .Fregidx r => r
+
 def encdec_iop_forwards (arg_ : iop) : (BitVec 3) :=
   match arg_ with
   | .ADDI => 0b000#3
@@ -3279,7 +4826,7 @@ def encdec_mul_op_forwards (arg_ : mul_op) : SailM (BitVec 3) := do
   | { result_part := .High, signed_rs1 := .Unsigned, signed_rs2 := .Unsigned } => (pure 0b011#3)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def encdec_ntl_forwards (arg_ : ntl_type) : (BitVec 5) :=
@@ -3288,6 +4835,15 @@ def encdec_ntl_forwards (arg_ : ntl_type) : (BitVec 5) :=
   | .NTL_PALL => 0b00011#5
   | .NTL_S1 => 0b00100#5
   | .NTL_ALL => 0b00101#5
+
+def encdec_rounding_mode_forwards (arg_ : rounding_mode) : (BitVec 3) :=
+  match arg_ with
+  | .RM_RNE => 0b000#3
+  | .RM_RTZ => 0b001#3
+  | .RM_RDN => 0b010#3
+  | .RM_RUP => 0b011#3
+  | .RM_RMM => 0b100#3
+  | .RM_DYN => 0b111#3
 
 def encdec_uop_forwards (arg_ : uop) : (BitVec 7) :=
   match arg_ with
@@ -3304,18 +4860,93 @@ def encdec_zicondop_forwards (arg_ : zicondop) : (BitVec 3) :=
   | .CZERO_EQZ => 0b101#3
   | .CZERO_NEZ => 0b111#3
 
-/-- Type quantifiers: width : Nat, width ∈ {1, 2, 4, 8} -/
+def encdec_zilx_mode_forwards (arg_ : zilx_mode) : (BitVec 5) :=
+  match arg_ with
+  | .ZILX_UNSCALED => 0b10010#5
+  | .ZILX_SCALED => 0b11010#5
+  | .ZILX_SCALED_UW => 0b11110#5
+
+/-- Type quantifiers: width : Nat, List.elem width [1, 2, 4, 8] -/
+def float_load_store_width_supported (width : Nat) : SailM Bool := do
+  match width with
+  | 1 => (pure false)
+  | 2 => ((currentlyEnabled Ext_Zfhmin) <||> (do (currentlyEnabled Ext_Zfbfmin)))
+  | 4 => (currentlyEnabled Ext_F)
+  | _ => (currentlyEnabled Ext_D)
+
+def haveDoubleFPU (_ : Unit) : SailM Bool := do
+  ((currentlyEnabled Ext_D) <||> (do
+    (currentlyEnabled Ext_Zdinx)))
+
+def haveHalfFPU (_ : Unit) : SailM Bool := do
+  ((currentlyEnabled Ext_Zfh) <||> (do
+    (currentlyEnabled Ext_Zhinx)))
+
+def haveHalfMin (_ : Unit) : SailM Bool := do
+  ((haveHalfFPU ()) <||> (do
+    ((currentlyEnabled Ext_Zfhmin) <||> (do
+      (currentlyEnabled Ext_Zhinxmin)))))
+
+def haveSingleFPU (_ : Unit) : SailM Bool := do
+  ((currentlyEnabled Ext_F) <||> (do
+    (currentlyEnabled Ext_Zfinx)))
+
+def Mk_Hstatus (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _update_Hstatus_VSXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 33 32 x)
+
+def _get_Hstatus_VSXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 33 32)
+
+def _get_Misa_MXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) (64 -i 2))
+
+def _get_Mstatus_SXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 35 34)
+
+def _get_Mstatus_UXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 33 32)
+
+def architecture_bits_backwards (arg_ : (BitVec 2)) : SailM Architecture := do
+  match (arg_ : BitVec 2) with
+  | 0b01 => (pure RV32)
+  | 0b10 => (pure RV64)
+  | 0b11 => (pure RV128)
+  | _ => (internal_error "core/types.sail" 62 "architecture(0b00) is invalid")
+
+def architecture (priv : Privilege) : SailM Architecture := do
+  (architecture_bits_backwards
+    (← (do
+      match priv with
+      | .Machine => (pure (_get_Misa_MXL (← readReg misa)))
+      | .Supervisor => (pure (_get_Mstatus_SXL (← readReg mstatus)))
+      | .User => (pure (_get_Mstatus_UXL (← readReg mstatus)))
+      | .VirtualSupervisor => (pure (_get_Hstatus_VSXL (← readReg hstatus)))
+      | .VirtualUser => (pure (_get_Mstatus_UXL (← readReg vsstatus))))))
+
+def in32BitMode (_ : Unit) : SailM Bool := do
+  (pure ((← (architecture (← readReg cur_privilege))) == RV32))
+
+/-- Type quantifiers: width : Nat, List.elem width [1, 2, 4, 8] -/
 def lrsc_width_valid (width : Nat) : Bool :=
   match width with
   | 4 => true
   | 8 => (xlen ≥b 64)
   | _ => false
 
-/-- Type quantifiers: k_ex673075_ : Bool, width : Nat, width ∈ {1, 2, 4, 8} -/
-def valid_load_encdec (width : Nat) (is_unsigned : Bool) : Bool :=
-  ((width <b xlen_bytes) || ((not is_unsigned) && (width ≤b xlen_bytes)))
+/-- Type quantifiers: n : Nat, n ≥ 0, n > 0 -/
+def validDoubleRegs {n : _} (regs : (Vector fregidx n)) : Bool :=
+  true
 
-/-- Type quantifiers: arg_ : Nat, arg_ ∈ {1, 2, 4, 8} -/
+def virtual_memory_supported (_ : Unit) : SailM Bool := do
+  ((currentlyEnabled Ext_Sv32) <||> (do
+    ((currentlyEnabled Ext_Sv39) <||> (do
+      ((currentlyEnabled Ext_Sv48) <||> (do
+        (currentlyEnabled Ext_Sv57)))))))
+
+/-- Type quantifiers: arg_ : Nat, List.elem arg_ [1, 2, 4, 8] -/
 def width_enc_forwards (arg_ : Nat) : (BitVec 2) :=
   match arg_ with
   | 1 => 0b00#2
@@ -3323,7 +4954,7 @@ def width_enc_forwards (arg_ : Nat) : (BitVec 2) :=
   | 4 => 0b10#2
   | _ => 0b11#2
 
-/-- Type quantifiers: arg_ : Nat, arg_ ∈ {1, 2, 4, 8, 16} -/
+/-- Type quantifiers: arg_ : Nat, List.elem arg_ [1, 2, 4, 8, 16] -/
 def width_enc_wide_forwards (arg_ : Nat) : (BitVec 3) :=
   match arg_ with
   | 1 => 0b000#3
@@ -3333,17 +4964,15 @@ def width_enc_wide_forwards (arg_ : Nat) : (BitVec 3) :=
   | _ => 0b100#3
 
 def zicfiss_xSSE (priv : Privilege) : SailM Bool := do
-  if ((← (currentlyEnabled Ext_S)) : Bool)
-  then
-    (do
-      match priv with
-      | .Machine => (pure false)
-      | .Supervisor => (pure (bool_bit_backwards (_get_MEnvcfg_SSE (← readReg menvcfg))))
-      | .VirtualSupervisor =>
-        (internal_error "extensions/cfi/zicfiss_regs.sail" 27 "Hypervisor extension not supported")
-      | .User => (pure (bool_bit_backwards (_get_SEnvcfg_SSE (← (read_senvcfg ())))))
-      | .VirtualUser => (pure (bool_bit_backwards (_get_SEnvcfg_SSE (← (read_senvcfg ()))))))
-  else (pure false)
+  ((currentlyEnabled Ext_S) <&&> (do
+    match priv with
+    | .Machine => (pure false)
+    | .Supervisor => (pure (bool_bit_backwards (_get_MEnvcfg_SSE (← readReg menvcfg))))
+    | .VirtualSupervisor =>
+      ((pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1)) <&&> (do
+        (pure ((_get_HEnvcfg_SSE (← (read_henvcfg ()))) == 1#1))))
+    | .User => (pure (bool_bit_backwards (_get_SEnvcfg_SSE (← (read_senvcfg ())))))
+    | .VirtualUser => (pure (bool_bit_backwards (_get_SEnvcfg_SSE (← (read_senvcfg ())))))))
 
 def ra : regidx := (Regidx (zero_extend (m := 5) 0b01#2))
 
@@ -3361,7 +4990,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                   rs1) +++ (0b110#3 +++ (0b00000#5 +++ 0b0010011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .NTL op =>
     (do
@@ -3370,7 +4999,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0000000#7 +++ ((encdec_ntl_forwards op) +++ (0b00000#5 +++ (0b000#3 +++ (0b00000#5 +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .PAUSE () =>
     (do
@@ -3379,7 +5008,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0000#4 +++ (0b0001#4 +++ (0b0000#4 +++ (0b00000#5 +++ (0b000#3 +++ (0b00000#5 +++ 0b0001111#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .LPAD lpl =>
     (do
@@ -3387,7 +5016,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
       then (pure ((lpl : (BitVec 20)) +++ (0b00000#5 +++ 0b0010111#7)))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .UTYPE (imm, rd, op) =>
     (pure ((imm : (BitVec 20)) +++ ((encdec_reg_forwards rd) +++ (encdec_uop_forwards op))))
@@ -3401,7 +5030,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                   imm 10 10) +++ ((Sail.BitVec.extractLsb imm 18 11) +++ ((encdec_reg_forwards rd) +++ 0b1101111#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .JALR (imm, rs1, rd) =>
     (pure ((imm : (BitVec 12)) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
@@ -3417,7 +5046,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                         imm 3 0) +++ ((Sail.BitVec.extractLsb imm 10 10) +++ 0b1100011#7)))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ITYPE (imm, rs1, rd, op) =>
     (pure ((imm : (BitVec 12)) +++ ((encdec_reg_forwards rs1) +++ ((encdec_iop_forwards op) +++ ((encdec_reg_forwards
@@ -3469,7 +5098,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                   is_unsigned) +++ ((width_enc_forwards width) +++ ((encdec_reg_forwards rd) +++ 0b0000011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .STORE (imm, rs2, rs1, width) =>
     (pure ((Sail.BitVec.extractLsb imm 11 5) +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
@@ -3523,7 +5152,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0001001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .AMO (op, aq, rl, rs2, rs1, size, rd) =>
     (do
@@ -3534,7 +5163,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                           rd) +++ 0b0101111#7))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .LOADRES (aq, rl, rs1, width, rd) =>
     (do
@@ -3544,7 +5173,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rs1) +++ (0#1 +++ ((width_enc_forwards width) +++ ((encdec_reg_forwards rd) +++ 0b0101111#7)))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .STORECON (aq, rl, rs2, rs1, width, rd) =>
     (do
@@ -3555,20 +5184,18 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                             rd) +++ 0b0101111#7)))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .MUL (rs2, rs1, rd, mul_op) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_M)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zmmul)) : Bool)
+      if ((←((currentlyEnabled Ext_M) <||> (do
+           (currentlyEnabled Ext_Zmmul)))) : Bool)
       then
         (pure (0b0000001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ ((← (encdec_mul_op_forwards
                       mul_op)) +++ ((encdec_reg_forwards rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .DIV (rs2, rs1, rd, is_unsigned) =>
     (do
@@ -3578,7 +5205,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       is_unsigned) +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .REM (rs2, rs1, rd, is_unsigned) =>
     (do
@@ -3588,50 +5215,41 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       is_unsigned) +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .MULW (rs2, rs1, rd) =>
     (do
-      if ((← do
-           if ((xlen == 64) : Bool)
-           then
-             (do
-               if ((← (currentlyEnabled Ext_M)) : Bool)
-               then (pure true)
-               else (currentlyEnabled Ext_Zmmul))
-           else (pure false)) : Bool)
+      if ((←((pure (xlen == 64)) <&&> (do
+           ((currentlyEnabled Ext_M) <||> (do
+             (currentlyEnabled Ext_Zmmul)))))) : Bool)
       then
         (pure (0b0000001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0111011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .DIVW (rs2, rs1, rd, is_unsigned) =>
     (do
-      if ((← do
-           if ((xlen == 64) : Bool)
-           then (currentlyEnabled Ext_M)
-           else (pure false)) : Bool)
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_M)))) : Bool)
       then
         (pure (0b0000001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b10#2 +++ ((bool_bit_forwards
                       is_unsigned) +++ ((encdec_reg_forwards rd) +++ 0b0111011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .REMW (rs2, rs1, rd, is_unsigned) =>
     (do
-      if ((← do
-           if ((xlen == 64) : Bool)
-           then (currentlyEnabled Ext_M)
-           else (pure false)) : Bool)
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_M)))) : Bool)
       then
         (pure (0b0000001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b11#2 +++ ((bool_bit_forwards
                       is_unsigned) +++ ((encdec_reg_forwards rd) +++ 0b0111011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SLLIUW (shamt, rs1, rd) =>
     (do
@@ -3641,144 +5259,111 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0011011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
-  | .ZBA_RTYPEUW (rs2, rs1, rd, 0b00) =>
+  | .ZBA_RTYPEUW (rs2, rs1, rd, b__0) =>
     (do
-      if (((← (currentlyEnabled Ext_Zba)) && (xlen == 64)) : Bool)
+      if ((((← (currentlyEnabled Ext_Zba)) && (xlen == 64)) && (b__0 == (0b00#2 : (BitVec 2)))) : Bool)
       then
         (pure (0b0000100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b00#2 +++ (0#1 +++ ((encdec_reg_forwards
                         rd) +++ 0b0111011#7)))))))
       else
-        (do
-          match (ZBA_RTYPEUW (rs2, rs1, rd, 0b00#2)) with
-          | .ZBA_RTYPEUW (rs2, rs1, rd, shamt) =>
-            (do
-              if (((← (currentlyEnabled Ext_Zba)) && ((xlen == 64) && (shamt != 0b00#2))) : Bool)
-              then
-                (pure (0b0010000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ ((shamt : (BitVec 2)) +++ (0#1 +++ ((encdec_reg_forwards
-                                rd) +++ 0b0111011#7)))))))
-              else
-                (do
-                  LeanRV64D.assert false "Pattern match failure at unknown location"
-                  throw Error.Exit))
-          | _ =>
-            (do
-              LeanRV64D.assert false "Pattern match failure at unknown location"
-              throw Error.Exit)))
-  | .ZBA_RTYPEUW (rs2, rs1, rd, shamt) =>
-    (do
-      if (((← (currentlyEnabled Ext_Zba)) && ((xlen == 64) && (shamt != 0b00#2))) : Bool)
+      (do
+      if (((← (currentlyEnabled Ext_Zba)) && ((xlen == 64) && (b__0 != 0b00#2))) : Bool)
       then
-        (pure (0b0010000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ ((shamt : (BitVec 2)) +++ (0#1 +++ ((encdec_reg_forwards
+        (pure (0b0010000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ ((b__0 : (BitVec 2)) +++ (0#1 +++ ((encdec_reg_forwards
                         rd) +++ 0b0111011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
-          throw Error.Exit))
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit)))
   | .ZBA_RTYPE (rs2, rs1, rd, shamt) =>
     (do
-      if ((← do
-           if ((shamt != 0b00#2) : Bool)
-           then (currentlyEnabled Ext_Zba)
-           else (pure false)) : Bool)
+      if ((←((pure (shamt != 0b00#2)) <&&> (do
+           (currentlyEnabled Ext_Zba)))) : Bool)
       then
         (pure (0b0010000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ ((shamt : (BitVec 2)) +++ (0#1 +++ ((encdec_reg_forwards
                         rd) +++ 0b0110011#7)))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .RORIW (shamt, rs1, rd) =>
     (do
-      if (((← do
-             if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-             then (pure true)
-             else (currentlyEnabled Ext_Zbkb)) && (xlen == 64)) : Bool)
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && (xlen == 64)) : Bool)
       then
         (pure (0b0110000#7 +++ ((shamt : (BitVec 5)) +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0011011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .RORI (shamt, rs1, rd) =>
     (do
-      if (((← do
-             if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-             then (pure true)
-             else (currentlyEnabled Ext_Zbkb)) && ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) : Bool)
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) : Bool)
       then
         (pure (0b011000#6 +++ ((shamt : (BitVec 6)) +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPEW (rs2, rs1, rd, .ROLW) =>
     (do
-      if (((← do
-             if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-             then (pure true)
-             else (currentlyEnabled Ext_Zbkb)) && (xlen == 64)) : Bool)
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && (xlen == 64)) : Bool)
       then
         (pure (0b0110000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0111011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPEW (rs2, rs1, rd, .RORW) =>
     (do
-      if (((← do
-             if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-             then (pure true)
-             else (currentlyEnabled Ext_Zbkb)) && (xlen == 64)) : Bool)
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && (xlen == 64)) : Bool)
       then
         (pure (0b0110000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0111011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .ANDN) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkb)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbb) <||> (do
+           (currentlyEnabled Ext_Zbkb)))) : Bool)
       then
         (pure (0b0100000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b111#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .ORN) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkb)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbb) <||> (do
+           (currentlyEnabled Ext_Zbkb)))) : Bool)
       then
         (pure (0b0100000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b110#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .XNOR) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkb)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbb) <||> (do
+           (currentlyEnabled Ext_Zbkb)))) : Bool)
       then
         (pure (0b0100000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .MAX) =>
     (do
@@ -3788,7 +5373,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .MAXU) =>
     (do
@@ -3798,7 +5383,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .MIN) =>
     (do
@@ -3808,7 +5393,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .MINU) =>
     (do
@@ -3818,33 +5403,29 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .ROL) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkb)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbb) <||> (do
+           (currentlyEnabled Ext_Zbkb)))) : Bool)
       then
         (pure (0b0110000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_RTYPE (rs2, rs1, rd, .ROR) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkb)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbb) <||> (do
+           (currentlyEnabled Ext_Zbkb)))) : Bool)
       then
         (pure (0b0110000#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_EXTOP (rs1, rd, .SEXTB) =>
     (do
@@ -3854,7 +5435,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_EXTOP (rs1, rd, .SEXTH) =>
     (do
@@ -3864,7 +5445,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBB_EXTOP (rs1, rd, .ZEXTH) =>
     (do
@@ -3873,37 +5454,33 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0000100#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
+      (do
+      if (((← (currentlyEnabled Ext_Zbb)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b0000100#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0111011#7))))))
+      else
         (do
-          if (((← (currentlyEnabled Ext_Zbb)) && (xlen == 64)) : Bool)
-          then
-            (pure (0b0000100#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
-                          rd) +++ 0b0111011#7))))))
-          else
-            (do
-              LeanRV64D.assert false "Pattern match failure at unknown location"
-              throw Error.Exit)))
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit)))
   | .REV8 (rs1, rd) =>
     (do
-      if (((← do
-             if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-             then (pure true)
-             else (currentlyEnabled Ext_Zbkb)) && (xlen == 32)) : Bool)
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && (xlen == 32)) : Bool)
       then
         (pure (0b011010011000#12 +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
                     rd) +++ 0b0010011#7)))))
       else
+      (do
+      if (((←((currentlyEnabled Ext_Zbb) <||> (do
+             (currentlyEnabled Ext_Zbkb)))) && (xlen == 64)) : Bool)
+      then
+        (pure (0b011010111000#12 +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                    rd) +++ 0b0010011#7)))))
+      else
         (do
-          if (((← do
-                 if ((← (currentlyEnabled Ext_Zbb)) : Bool)
-                 then (pure true)
-                 else (currentlyEnabled Ext_Zbkb)) && (xlen == 64)) : Bool)
-          then
-            (pure (0b011010111000#12 +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
-                        rd) +++ 0b0010011#7)))))
-          else
-            (do
-              LeanRV64D.assert false "Pattern match failure at unknown location"
-              throw Error.Exit)))
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit)))
   | .ORCB (rs1, rd) =>
     (do
       if ((← (currentlyEnabled Ext_Zbb)) : Bool)
@@ -3912,7 +5489,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                     rd) +++ 0b0010011#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CPOP (rs1, rd) =>
     (do
@@ -3922,7 +5499,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CPOPW (rs1, rd) =>
     (do
@@ -3932,7 +5509,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0011011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CLZ (rs1, rd) =>
     (do
@@ -3942,7 +5519,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CLZW (rs1, rd) =>
     (do
@@ -3952,7 +5529,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0011011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CTZ (rs1, rd) =>
     (do
@@ -3962,7 +5539,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CTZW (rs1, rd) =>
     (do
@@ -3972,33 +5549,29 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0011011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CLMUL (rs2, rs1, rd) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbc)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkc)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbc) <||> (do
+           (currentlyEnabled Ext_Zbkc)))) : Bool)
       then
         (pure (0b0000101#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CLMULH (rs2, rs1, rd) =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zbc)) : Bool)
-           then (pure true)
-           else (currentlyEnabled Ext_Zbkc)) : Bool)
+      if ((←((currentlyEnabled Ext_Zbc) <||> (do
+           (currentlyEnabled Ext_Zbkc)))) : Bool)
       then
         (pure (0b0000101#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b011#3 +++ ((encdec_reg_forwards
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CLMULR (rs2, rs1, rd) =>
     (do
@@ -4008,7 +5581,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_IOP (shamt, rs1, rd, .BCLRI) =>
     (do
@@ -4018,7 +5591,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_IOP (shamt, rs1, rd, .BEXTI) =>
     (do
@@ -4028,7 +5601,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_IOP (shamt, rs1, rd, .BINVI) =>
     (do
@@ -4038,7 +5611,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_IOP (shamt, rs1, rd, .BSETI) =>
     (do
@@ -4048,7 +5621,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0010011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_RTYPE (rs2, rs1, rd, .BCLR) =>
     (do
@@ -4058,7 +5631,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_RTYPE (rs2, rs1, rd, .BEXT) =>
     (do
@@ -4068,7 +5641,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_RTYPE (rs2, rs1, rd, .BINV) =>
     (do
@@ -4078,7 +5651,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZBS_RTYPE (rs2, rs1, rd, .BSET) =>
     (do
@@ -4088,7 +5661,1611 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HLVTYPE (width, .HLV, is_unsigned, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_H)) && (valid_load_encdec width is_unsigned)) : Bool)
+      then
+        (pure (0b0110#4 +++ ((width_enc_forwards width) +++ (0b00000#5 +++ ((bool_bit_forwards
+                    is_unsigned) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                          rd) +++ 0b1110011#7))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HLVTYPE (width, .HLVX, true, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_H)) && ((width == 2) || (width == 4))) : Bool)
+      then
+        (pure (0b0110#4 +++ ((width_enc_forwards width) +++ (0b000011#6 +++ ((encdec_reg_forwards
+                    rs1) +++ (0b100#3 +++ ((encdec_reg_forwards rd) +++ 0b1110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HSV (width, rs1, rs2) =>
+    (do
+      if (((← (currentlyEnabled Ext_H)) && (width ≤b xlen_bytes)) : Bool)
+      then
+        (pure (0b0110#4 +++ ((width_enc_forwards width) +++ (1#1 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                      rs1) +++ (0b100#3 +++ (0b00000#5 +++ 0b1110011#7))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HFENCE_VVMA (rs1, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_H)) : Bool)
+      then
+        (pure (0b0010001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HFENCE_GVMA (rs1, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_H)) : Bool)
+      then
+        (pure (0b0110001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .LOAD_FP (imm, rs1, rd, width) =>
+    (do
+      if ((← (float_load_store_width_supported width)) : Bool)
+      then
+        (pure ((imm : (BitVec 12)) +++ ((encdec_reg_forwards rs1) +++ (0#1 +++ ((width_enc_forwards
+                    width) +++ ((encdec_freg_forwards rd) +++ 0b0000111#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .STORE_FP (imm, rs2, rs1, width) =>
+    (do
+      if ((← (float_load_store_width_supported width)) : Bool)
+      then
+        (pure ((Sail.BitVec.extractLsb imm 11 5) +++ ((encdec_freg_forwards rs2) +++ ((encdec_reg_forwards
+                  rs1) +++ (0#1 +++ ((width_enc_forwards width) +++ ((Sail.BitVec.extractLsb imm 4 0) +++ 0b0100111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, .FMADD_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b00#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, .FMSUB_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b00#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, .FNMSUB_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b00#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_S (rs3, rs2, rs1, rm, rd, .FNMADD_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b00#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, .FADD_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0000000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, .FSUB_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0000100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, .FMUL_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0001000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_S (rs2, rs1, rm, rd, .FDIV_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0001100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_S (rs1, rm, rd, .FSQRT_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0101100#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, .FCVT_W_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1100000#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, .FCVT_WU_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1100000#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, .FCVT_S_W) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1101000#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, .FCVT_S_WU) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1101000#7 +++ (0b00001#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, .FCVT_L_S) =>
+    (do
+      if (((← (haveSingleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100000#7 +++ (0b00010#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_S (rs1, rm, rd, .FCVT_LU_S) =>
+    (do
+      if (((← (haveSingleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100000#7 +++ (0b00011#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, .FCVT_S_L) =>
+    (do
+      if (((← (haveSingleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101000#7 +++ (0b00010#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_S (rs1, rm, rd, .FCVT_S_LU) =>
+    (do
+      if (((← (haveSingleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101000#7 +++ (0b00011#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, .FSGNJ_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, .FSGNJN_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, .FSGNJX_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, .FMIN_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_F_S (rs2, rs1, rd, .FMAX_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_X_S (rs2, rs1, rd, .FEQ_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_X_S (rs2, rs1, rd, .FLT_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_TYPE_X_S (rs2, rs1, rd, .FLE_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_TYPE_X_S (rs1, rd, .FCLASS_S) =>
+    (do
+      if ((← (haveSingleFPU ())) : Bool)
+      then
+        (pure (0b1110000#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_TYPE_X_S (rs1, rd, .FMV_X_W) =>
+    (do
+      if ((← (currentlyEnabled Ext_F)) : Bool)
+      then
+        (pure (0b1110000#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_TYPE_F_S (rs1, rd, .FMV_W_X) =>
+    (do
+      if ((← (currentlyEnabled Ext_F)) : Bool)
+      then
+        (pure (0b1111000#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, .FMADD_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 4) #v[rd, rs1, rs2, rs3])) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b01#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, .FMSUB_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 4) #v[rd, rs1, rs2, rs3])) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b01#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, .FNMSUB_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 4) #v[rd, rs1, rs2, rs3])) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b01#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_D (rs3, rs2, rs1, rm, rd, .FNMADD_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 4) #v[rd, rs1, rs2, rs3])) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b01#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, .FADD_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0000001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, .FSUB_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0000101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, .FMUL_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0001001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_D (rs2, rs1, rm, rd, .FDIV_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0001101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_D (rs1, rm, rd, .FSQRT_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 2) #v[rd, rs1])) : Bool)
+      then
+        (pure (0b0101101#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, .FCVT_W_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rs1])) : Bool)
+      then
+        (pure (0b1100001#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, .FCVT_WU_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rs1])) : Bool)
+      then
+        (pure (0b1100001#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, .FCVT_D_W) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rd])) : Bool)
+      then
+        (pure (0b1101001#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, .FCVT_D_WU) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rd])) : Bool)
+      then
+        (pure (0b1101001#7 +++ (0b00001#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_D (rs1, rm, rd, .FCVT_S_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rs1])) : Bool)
+      then
+        (pure (0b0100000#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_D (rs1, rm, rd, .FCVT_D_S) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rd])) : Bool)
+      then
+        (pure (0b0100001#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, .FCVT_L_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100001#7 +++ (0b00010#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_D (rs1, rm, rd, .FCVT_LU_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100001#7 +++ (0b00011#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, .FCVT_D_L) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101001#7 +++ (0b00010#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_D (rs1, rm, rd, .FCVT_D_LU) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101001#7 +++ (0b00011#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, .FSGNJ_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, .FSGNJN_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, .FSGNJX_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, .FMIN_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0010101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_D (rs2, rs1, rd, .FMAX_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 3) #v[rd, rs1, rs2])) : Bool)
+      then
+        (pure (0b0010101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_D (rs2, rs1, rd, .FEQ_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 2) #v[rs1, rs2])) : Bool)
+      then
+        (pure (0b1010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_D (rs2, rs1, rd, .FLT_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 2) #v[rs1, rs2])) : Bool)
+      then
+        (pure (0b1010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_D (rs2, rs1, rd, .FLE_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 2) #v[rs1, rs2])) : Bool)
+      then
+        (pure (0b1010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_X_TYPE_D (rs1, rd, .FCLASS_D) =>
+    (do
+      if (((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rs1])) : Bool)
+      then
+        (pure (0b1110001#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_X_TYPE_D (rs1, rd, .FMV_X_D) =>
+    (do
+      if (((← (currentlyEnabled Ext_D)) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1110001#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_F_TYPE_D (rs1, rd, .FMV_D_X) =>
+    (do
+      if (((← (currentlyEnabled Ext_D)) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1111001#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, .FADD_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0000010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, .FSUB_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0000110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, .FMUL_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0001010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_RM_TYPE_H (rs2, rs1, rm, rd, .FDIV_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0001110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, .FMADD_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b10#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, .FMSUB_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b10#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1000111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, .FNMSUB_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b10#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_MADD_TYPE_H (rs3, rs2, rs1, rm, rd, .FNMADD_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure ((encdec_freg_forwards rs3) +++ (0b10#2 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards
+                    rs1) +++ ((encdec_rounding_mode_forwards rm) +++ ((encdec_freg_forwards rd) +++ 0b1001111#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, .FSGNJ_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, .FSGNJN_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, .FSGNJX_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, .FMIN_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0010110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_F_TYPE_H (rs2, rs1, rd, .FMAX_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0010110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_H (rs2, rs1, rd, .FEQ_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_H (rs2, rs1, rd, .FLT_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_BIN_X_TYPE_H (rs2, rs1, rd, .FLE_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, .FSQRT_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b0101110#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, .FCVT_W_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1100010#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, .FCVT_WU_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1100010#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, .FCVT_H_W) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1101010#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, .FCVT_H_WU) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1101010#7 +++ (0b00001#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, .FCVT_H_S) =>
+    (do
+      if ((← (haveHalfMin ())) : Bool)
+      then
+        (pure (0b0100010#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, .FCVT_H_D) =>
+    (do
+      if ((←((haveHalfMin ()) <&&> (do
+           (pure ((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rs1])))))) : Bool)
+      then
+        (pure (0b0100010#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, .FCVT_S_H) =>
+    (do
+      if ((← (haveHalfMin ())) : Bool)
+      then
+        (pure (0b0100000#7 +++ (0b00010#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FF_TYPE_H (rs1, rm, rd, .FCVT_D_H) =>
+    (do
+      if ((←((haveHalfMin ()) <&&> (do
+           (pure ((← (haveDoubleFPU ())) && (validDoubleRegs (n := 1) #v[rd])))))) : Bool)
+      then
+        (pure (0b0100001#7 +++ (0b00010#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, .FCVT_L_H) =>
+    (do
+      if (((← (haveHalfFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100010#7 +++ (0b00010#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_FX_TYPE_H (rs1, rm, rd, .FCVT_LU_H) =>
+    (do
+      if (((← (haveHalfFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1100010#7 +++ (0b00011#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_reg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, .FCVT_H_L) =>
+    (do
+      if (((← (haveHalfFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101010#7 +++ (0b00010#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_RM_XF_TYPE_H (rs1, rm, rd, .FCVT_H_LU) =>
+    (do
+      if (((← (haveHalfFPU ())) && (xlen ≥b 64)) : Bool)
+      then
+        (pure (0b1101010#7 +++ (0b00011#5 +++ ((encdec_reg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_X_TYPE_H (rs1, rd, .FCLASS_H) =>
+    (do
+      if ((← (haveHalfFPU ())) : Bool)
+      then
+        (pure (0b1110010#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_X_TYPE_H (rs1, rd, .FMV_X_H) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfhmin) <||> (do
+           (currentlyEnabled Ext_Zfbfmin)))) : Bool)
+      then
+        (pure (0b1110010#7 +++ (0b00000#5 +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .F_UN_F_TYPE_H (rs1, rd, .FMV_H_X) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfhmin) <||> (do
+           (currentlyEnabled Ext_Zfbfmin)))) : Bool)
+      then
+        (pure (0b1111010#7 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLI_H (constantidx, rd) =>
+    (do
+      if ((←((pure ((← (currentlyEnabled Ext_Zfh)) || (hartSupports Ext_Zvfh))) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1111010#7 +++ (0b00001#5 +++ ((constantidx : (BitVec 5)) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLI_S (constantidx, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b1111000#7 +++ (0b00001#5 +++ ((constantidx : (BitVec 5)) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLI_D (constantidx, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1111001#7 +++ (0b00001#5 +++ ((constantidx : (BitVec 5)) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMINM_H (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0010110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMAXM_H (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0010110#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b011#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMINM_S (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMAXM_S (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b011#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMINM_D (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0010101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b010#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMAXM_D (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0010101#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b011#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUND_H (rs1, rm, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0100010#7 +++ (0b00100#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUNDNX_H (rs1, rm, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0100010#7 +++ (0b00101#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUND_S (rs1, rm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b0100000#7 +++ (0b00100#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUNDNX_S (rs1, rm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b0100000#7 +++ (0b00101#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUND_D (rs1, rm, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0100001#7 +++ (0b00100#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FROUNDNX_D (rs1, rm, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b0100001#7 +++ (0b00101#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                    rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMVH_X_D (rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           ((currentlyEnabled Ext_Zfa) <&&> (do
+             (in32BitMode ())))))) : Bool)
+      then
+        (pure (0b1110001#7 +++ (0b00001#5 +++ ((encdec_freg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FMVP_D_X (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           ((currentlyEnabled Ext_Zfa) <&&> (do
+             (in32BitMode ())))))) : Bool)
+      then
+        (pure (0b1011001#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_freg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLEQ_H (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLTQ_H (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_Zfh) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1010010#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLEQ_S (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b1010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLTQ_S (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfa)) : Bool)
+      then
+        (pure (0b1010000#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLEQ_D (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FLTQ_D (rs2, rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1010001#7 +++ ((encdec_freg_forwards rs2) +++ ((encdec_freg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FCVTMOD_W_D (rs1, rd) =>
+    (do
+      if ((←((currentlyEnabled Ext_D) <&&> (do
+           (currentlyEnabled Ext_Zfa)))) : Bool)
+      then
+        (pure (0b1100001#7 +++ (0b01000#5 +++ ((encdec_freg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b1010011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA256SUM0 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zknh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA256SUM1 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zknh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00001#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA256SIG0 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zknh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00010#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA256SIG1 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zknh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00011#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES32ESMI (bs, rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zkne)) && (xlen == 32)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b10011#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES32ESI (bs, rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zkne)) && (xlen == 32)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b10001#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES32DSMI (bs, rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknd)) && (xlen == 32)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b10111#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES32DSI (bs, rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknd)) && (xlen == 32)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b10101#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SUM0R (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01000#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SUM1R (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01001#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG0L (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01010#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG0H (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01110#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG1L (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01011#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG1H (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b01111#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64KS1I (rnum, rs1, rd) =>
+    (do
+      if (((←((currentlyEnabled Ext_Zkne) <||> (do
+             (currentlyEnabled Ext_Zknd)))) && ((xlen == 64) && (zopz0zI_u rnum 0xB#4))) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11000#5 +++ (1#1 +++ ((rnum : (BitVec 4)) +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                          rd) +++ 0b0010011#7))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64IM (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknd)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11000#5 +++ (0b00000#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64KS2 (rs2, rs1, rd) =>
+    (do
+      if (((←((currentlyEnabled Ext_Zkne) <||> (do
+             (currentlyEnabled Ext_Zknd)))) && (xlen == 64)) : Bool)
+      then
+        (pure (0b01#2 +++ (0b11111#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64ESM (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zkne)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11011#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64ES (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zkne)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11001#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64DSM (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknd)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11111#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .AES64DS (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknd)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b11101#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SUM0 (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00100#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SUM1 (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00101#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG0 (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00110#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SHA512SIG1 (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zknh)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b00111#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SM3P0 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zksh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b01000#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SM3P1 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zksh)) : Bool)
+      then
+        (pure (0b00#2 +++ (0b01000#5 +++ (0b01001#5 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                        rd) +++ 0b0010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SM4ED (bs, rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zksed)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b11000#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .SM4KS (bs, rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zksed)) : Bool)
+      then
+        (pure ((bs : (BitVec 2)) +++ (0b11010#5 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ (0b000#3 +++ ((encdec_reg_forwards rd) +++ 0b0110011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZBKB_RTYPE (rs2, rs1, rd, .PACK) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zbkb)) : Bool)
+      then
+        (pure (0b0000100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZBKB_RTYPE (rs2, rs1, rd, .PACKH) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zbkb)) : Bool)
+      then
+        (pure (0b0000100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b111#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZBKB_PACKW (rs2, rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zbkb)) && (xlen == 64)) : Bool)
+      then
+        (pure (0b0000100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0111011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZIP (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zbkb)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b000010001111#12 +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                    rd) +++ 0b0010011#7)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .UNZIP (rs1, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zbkb)) && (xlen == 32)) : Bool)
+      then
+        (pure (0b000010001111#12 +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                    rd) +++ 0b0010011#7)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .BREV8 (rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zbkb)) : Bool)
+      then
+        (pure (0b011010000111#12 +++ ((encdec_reg_forwards rs1) +++ (0b101#3 +++ ((encdec_reg_forwards
+                    rd) +++ 0b0010011#7)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .XPERM8 (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zbkx)) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .XPERM4 (rs2, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zbkx)) : Bool)
+      then
+        (pure (0b0010100#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b010#3 +++ ((encdec_reg_forwards
+                      rd) +++ 0b0110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CSRReg (csr, rs1, rd, op) =>
     (do
@@ -4098,7 +7275,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                     op) +++ ((encdec_reg_forwards rd) +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .CSRImm (csr, imm, rd, op) =>
     (do
@@ -4108,7 +7285,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                       rd) +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SINVAL_VMA (rs1, rs2) =>
     (do
@@ -4117,7 +7294,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0001011#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SFENCE_W_INVAL () =>
     (do
@@ -4126,7 +7303,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0001100#7 +++ (0b00000#5 +++ (0b00000#5 +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SFENCE_INVAL_IR () =>
     (do
@@ -4135,7 +7312,27 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b0001100#7 +++ (0b00001#5 +++ (0b00000#5 +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HINVAL_VVMA (rs1, rs2) =>
+    (do
+      if ((←((currentlyEnabled Ext_Svinval) <&&> (do
+           (currentlyEnabled Ext_H)))) : Bool)
+      then
+        (pure (0b0010011#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .HINVAL_GVMA (rs1, rs2) =>
+    (do
+      if ((←((currentlyEnabled Ext_Svinval) <&&> (do
+           (currentlyEnabled Ext_H)))) : Bool)
+      then
+        (pure (0b0110011#7 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards rs1) +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .WRS op =>
     (do
@@ -4144,65 +7341,51 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure ((encdec_wrsop_forwards op) +++ (0b00000#5 +++ (0b000#3 +++ (0b00000#5 +++ 0b1110011#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SSPUSH rs2 =>
     (do
-      if ((← do
-           if (((rs2 == ra) || (rs2 == t0)) : Bool)
-           then
-             (do
-               if ((← (currentlyEnabled Ext_Zicfiss)) : Bool)
-               then (zicfiss_xSSE (← readReg cur_privilege))
-               else (pure false))
-           else (pure false)) : Bool)
+      if ((←((pure ((rs2 == ra) || (rs2 == t0))) <&&> (do
+           ((currentlyEnabled Ext_Zicfiss) <&&> (do
+             (zicfiss_xSSE (← readReg cur_privilege))))))) : Bool)
       then
         (pure (0b1100111#7 +++ ((encdec_reg_forwards rs2) +++ (0b00000#5 +++ (0b100#3 +++ (0b00000#5 +++ 0b1110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SSPOPCHK rs1 =>
     (do
-      if ((← do
-           if (((rs1 == ra) || (rs1 == t0)) : Bool)
-           then
-             (do
-               if ((← (currentlyEnabled Ext_Zicfiss)) : Bool)
-               then (zicfiss_xSSE (← readReg cur_privilege))
-               else (pure false))
-           else (pure false)) : Bool)
+      if ((←((pure ((rs1 == ra) || (rs1 == t0))) <&&> (do
+           ((currentlyEnabled Ext_Zicfiss) <&&> (do
+             (zicfiss_xSSE (← readReg cur_privilege))))))) : Bool)
       then
         (pure (0b110011011100#12 +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ (0b00000#5 +++ 0b1110011#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SSRDP rd =>
     (do
-      if ((← do
-           if ((← (currentlyEnabled Ext_Zicfiss)) : Bool)
-           then (zicfiss_xSSE (← readReg cur_privilege))
-           else (pure false)) : Bool)
+      if ((←((currentlyEnabled Ext_Zicfiss) <&&> (do
+           (zicfiss_xSSE (← readReg cur_privilege))))) : Bool)
       then
         (pure (0b110011011100#12 +++ (0b00000#5 +++ (0b100#3 +++ ((encdec_reg_forwards rd) +++ 0b1110011#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .SSAMOSWAP (aq, rl, rs2, rs1, width, rd) =>
     (do
-      if ((← do
-           if (((width == 4) || ((xlen == 64) && (width == 8))) : Bool)
-           then (currentlyEnabled Ext_Zicfiss)
-           else (pure false)) : Bool)
+      if ((←((pure ((width == 4) || ((xlen == 64) && (width == 8)))) <&&> (do
+           (currentlyEnabled Ext_Zicfiss)))) : Bool)
       then
         (pure (0b01001#5 +++ ((bool_bit_forwards aq) +++ ((bool_bit_forwards rl) +++ ((encdec_reg_forwards
                     rs2) +++ ((encdec_reg_forwards rs1) +++ (0#1 +++ ((width_enc_forwards width) +++ ((encdec_reg_forwards
                             rd) +++ 0b0101111#7)))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZICOND_RTYPE (rs2, rs1, rd, op) =>
     (do
@@ -4212,7 +7395,7 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
                     op) +++ ((encdec_reg_forwards rd) +++ 0b0110011#7))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZICBOM (cbop, rs1) =>
     (do
@@ -4221,7 +7404,20 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure ((encdec_cbop_forwards cbop) +++ ((encdec_reg_forwards rs1) +++ (0b010#3 +++ (0b00000#5 +++ 0b0001111#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .BITYPE (v__16, cimm, rs1, op) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zibi)) && ((Sail.BitVec.extractLsb v__16 0 0) == (0#1 : (BitVec 1)))) : Bool)
+      then
+        (let imm := (Sail.BitVec.extractLsb v__16 12 1)
+        let imm := (Sail.BitVec.extractLsb v__16 12 1)
+        (pure ((Sail.BitVec.extractLsb imm 11 11) +++ ((Sail.BitVec.extractLsb imm 9 4) +++ ((cimm : (BitVec 5)) +++ ((encdec_reg_forwards
+                    rs1) +++ ((encdec_biop_forwards op) +++ ((Sail.BitVec.extractLsb imm 3 0) +++ ((Sail.BitVec.extractLsb
+                          imm 10 10) +++ 0b1100011#7)))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ZICBOZ rs1 =>
     (do
@@ -4230,43 +7426,81 @@ noncomputable def encdec_forwards (arg_ : instruction) : SailM (BitVec 32) := do
         (pure (0b000000000100#12 +++ ((encdec_reg_forwards rs1) +++ (0b010#3 +++ (0b00000#5 +++ 0b0001111#7)))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
-  | .FENCEI (imm, rs, rd) =>
-    (pure ((imm : (BitVec 12)) +++ ((encdec_reg_forwards rs) +++ (0b001#3 +++ ((encdec_reg_forwards
-                rd) +++ 0b0001111#7)))))
-  | .ZIMOP_MOP_R (v__16, rs1, rd) =>
+  | .FENCEI (funct12, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zifencei)) : Bool)
+      then
+        (pure ((funct12 : (BitVec 12)) +++ ((encdec_reg_forwards rs1) +++ (0b001#3 +++ ((encdec_reg_forwards
+                    rd) +++ 0b0001111#7)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZILX_LOAD (mode, rs2, rs1, is_unsigned, width, rd) =>
+    (do
+      if (((← (currentlyEnabled Ext_Zilx)) && (zilx_encoding_valid mode width is_unsigned)) : Bool)
+      then
+        (pure ((encdec_zilx_mode_forwards mode) +++ (0b00#2 +++ ((encdec_reg_forwards rs2) +++ ((encdec_reg_forwards
+                    rs1) +++ ((bool_bit_forwards is_unsigned) +++ ((width_enc_forwards width) +++ ((encdec_reg_forwards
+                          rd) +++ 0b0101111#7))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FCVT_BF16_S (rs1, rm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfbfmin)) : Bool)
+      then
+        (pure (0b01000#5 +++ (0b10#2 +++ (0b01000#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                      rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .FCVT_S_BF16 (rs1, rm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zfbfmin)) : Bool)
+      then
+        (pure (0b01000#5 +++ (0b00#2 +++ (0b00110#5 +++ ((encdec_freg_forwards rs1) +++ ((encdec_rounding_mode_forwards
+                      rm) +++ ((encdec_freg_forwards rd) +++ 0b1010011#7)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .ZIMOP_MOP_R (v__18, rs1, rd) =>
     (do
       if ((← (currentlyEnabled Ext_Zimop)) : Bool)
       then
-        (let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__16 4 4)
-        let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__16 4 4)
-        let mop_27_26 : (BitVec 2) := (Sail.BitVec.extractLsb v__16 3 2)
-        let mop_21_20 : (BitVec 2) := (Sail.BitVec.extractLsb v__16 1 0)
+        (let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__18 4 4)
+        let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__18 4 4)
+        let mop_27_26 : (BitVec 2) := (Sail.BitVec.extractLsb v__18 3 2)
+        let mop_21_20 : (BitVec 2) := (Sail.BitVec.extractLsb v__18 1 0)
         (pure (1#1 +++ ((mop_30 : (BitVec 1)) +++ (0b00#2 +++ ((mop_27_26 : (BitVec 2)) +++ (0b0111#4 +++ ((mop_21_20 : (BitVec 2)) +++ ((encdec_reg_forwards
                           rs1) +++ (0b100#3 +++ ((encdec_reg_forwards rd) +++ 0b1110011#7)))))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
-  | .ZIMOP_MOP_RR (v__17, rs2, rs1, rd) =>
+  | .ZIMOP_MOP_RR (v__19, rs2, rs1, rd) =>
     (do
       if ((← (currentlyEnabled Ext_Zimop)) : Bool)
       then
-        (let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__17 2 2)
-        let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__17 2 2)
-        let mop_27_26 : (BitVec 2) := (Sail.BitVec.extractLsb v__17 1 0)
+        (let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__19 2 2)
+        let mop_30 : (BitVec 1) := (Sail.BitVec.extractLsb v__19 2 2)
+        let mop_27_26 : (BitVec 2) := (Sail.BitVec.extractLsb v__19 1 0)
         (pure (1#1 +++ ((mop_30 : (BitVec 1)) +++ (0b00#2 +++ ((mop_27_26 : (BitVec 2)) +++ (1#1 +++ ((encdec_reg_forwards
                         rs2) +++ ((encdec_reg_forwards rs1) +++ (0b100#3 +++ ((encdec_reg_forwards
                               rd) +++ 0b1110011#7)))))))))))
       else
         (do
-          LeanRV64D.assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
   | .ILLEGAL s => (pure s)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def instruction_to_str (insn : instruction) : SailM String := do
@@ -4290,6 +7524,24 @@ def interruptType_to_str (i : InterruptType) : String :=
   | .I_M_External => "machine-external-interrupt"
   | .I_SG_External => "supervisor guest-external-interrupt"
   | .I_COF => "counter-overflow interrupt"
+  | .I_Reserved_14 => "reserved-interrupt-14"
+  | .I_Reserved_15 => "reserved-interrupt-15"
+
+def loop_chain_state_name_backwards (arg_ : String) : SailM loop_chain_state := do
+  match arg_ with
+  | "not-in-chain" => (pure NotInChain)
+  | "in-chain-with-match" => (pure InChainWithMatch)
+  | "in-chain-without-match" => (pure InChainWithoutMatch)
+  | _ =>
+    (do
+      sail_assert false "Pattern match failure at unknown location"
+      throw Error.Exit)
+
+def loop_chain_state_name_forwards (arg_ : loop_chain_state) : String :=
+  match arg_ with
+  | .NotInChain => "not-in-chain"
+  | .InChainWithMatch => "in-chain-with-match"
+  | .InChainWithoutMatch => "in-chain-without-match"
 
 def memory_region_type_str_backwards (arg_ : String) : SailM MemoryRegionType := do
   match arg_ with
@@ -4297,7 +7549,7 @@ def memory_region_type_str_backwards (arg_ : String) : SailM MemoryRegionType :=
   | "IO memory" => (pure IOMemory)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def memory_region_type_str_forwards (arg_ : MemoryRegionType) : String :=
@@ -4409,6 +7661,8 @@ def ptw_error_to_str (e : PTW_Error) : String :=
   | .PTW_No_Permission () => "no-permission"
   | .PTW_Misaligned () => "misaligned-superpage"
   | .PTW_PTE_Needs_Update () => "pte-update-needed"
+  | .PTW_SSMP_Violation () => "shadow-stack-memory-protection-violation"
+  | .PTW_Implicit_Error _ => "implicit-pte-vs-stage-fault"
   | .PTW_Ext_Error _ => "extension-error"
 
 def reservability_str_backwards (arg_ : String) : SailM Reservability := do
@@ -4418,13 +7672,19 @@ def reservability_str_backwards (arg_ : String) : SailM Reservability := do
   | "RsrvEventual" => (pure RsrvEventual)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
+
+def translationStage_to_str (stage : TranslationStage) : String :=
+  match stage with
+  | .S_Stage => "S_Stage"
+  | .VS_Stage => "VS_Stage"
+  | .G_Stage => "G_Stage"
 
 def trapCause_to_str (t : TrapCause) : String :=
   match t with
   | .Interrupt i => (HAppend.hAppend "int#" (interruptType_to_str i))
-  | .Exception e => (HAppend.hAppend "exc#" (exceptionType_to_str e))
+  | .Exception e => (HAppend.hAppend "exc#" (exceptionType_to_str e.trap))
 
 def wait_name_backwards (arg_ : String) : SailM WaitReason := do
   match arg_ with
@@ -4433,7 +7693,7 @@ def wait_name_backwards (arg_ : String) : SailM WaitReason := do
   | "WAIT-WRS-NTO" => (pure WAIT_WRS_NTO)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def wait_name_forwards (arg_ : WaitReason) : String :=
@@ -4450,8 +7710,44 @@ def misaligned_exception_is_access_fault (e : (Option misaligned_exception)) : B
 def plat_misaligned_access : GlobalMisalignedExceptions :=
   { load_store := none
     vector := none
-    amo := (some AccessFault)
-    lrsc := AccessFault }
+    amo := none
+    lrsc := (some AccessFault) }
+
+def undefined_CSRBitConfig (_ : Unit) : SailM CSRBitConfig := do
+  (internal_pick [CSRBit_Writable, CSRBit_ReadOnlyZero, CSRBit_ReadOnlyOne])
+
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 2 -/
+def CSRBitConfig_of_num (arg_ : Nat) : CSRBitConfig :=
+  match arg_ with
+  | 0 => CSRBit_Writable
+  | 1 => CSRBit_ReadOnlyZero
+  | _ => CSRBit_ReadOnlyOne
+
+def num_of_CSRBitConfig (arg_ : CSRBitConfig) : Int :=
+  match arg_ with
+  | .CSRBit_Writable => 0
+  | .CSRBit_ReadOnlyZero => 1
+  | .CSRBit_ReadOnlyOne => 2
+
+def mstateen1_se1 : CSRBitConfig := CSRBit_Writable
+
+def mstateen2_se2 : CSRBitConfig := CSRBit_Writable
+
+def mstateen3_se3 : CSRBitConfig := CSRBit_Writable
+
+def hstateen0_envcfg : CSRBitConfig := CSRBit_Writable
+
+def hstateen0_csrind : CSRBitConfig := CSRBit_Writable
+
+def hstateen0_context : CSRBitConfig := CSRBit_Writable
+
+def hstateen0_fcsr : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def hstateen0_c : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def sstateen0_fcsr : CSRBitConfig := CSRBit_ReadOnlyZero
+
+def sstateen0_c : CSRBitConfig := CSRBit_ReadOnlyZero
 
 def undefined_ExtContextPolicy (_ : Unit) : SailM ExtContextPolicy := do
   (internal_pick [ExtContext_Off, ExtContext_TwoState, ExtContext_FourState])
@@ -4473,17 +7769,43 @@ def plat_mstatus_legal_fs : ExtContextPolicy := ExtContext_FourState
 
 def plat_mstatus_legal_vs : ExtContextPolicy := ExtContext_FourState
 
+def plat_hpmcounter_width_bits := 64
+
+def plat_hpmevent_width_bits := 56
+
+def plat_hpmcounter_increments_in_self_hpmevent_write : Bool := false
+
+def undefined_AllowedCBIE (_ : Unit) : SailM AllowedCBIE := do
+  (internal_pick [CBIE_None, CBIE_AllowFlush, CBIE_AllowInval, CBIE_AllowFlushAndInval])
+
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 3 -/
+def AllowedCBIE_of_num (arg_ : Nat) : AllowedCBIE :=
+  match arg_ with
+  | 0 => CBIE_None
+  | 1 => CBIE_AllowFlush
+  | 2 => CBIE_AllowInval
+  | _ => CBIE_AllowFlushAndInval
+
+def num_of_AllowedCBIE (arg_ : AllowedCBIE) : Int :=
+  match arg_ with
+  | .CBIE_None => 0
+  | .CBIE_AllowFlush => 1
+  | .CBIE_AllowInval => 2
+  | .CBIE_AllowFlushAndInval => 3
+
 def plat_have_clint : Bool := true
 
-def plat_clint_base : physaddrbits := unwrapValue ((to_bits_checked (l := 64) (33554432 : Int)))
+def plat_clint_base : physaddrbits := unwrapValue (do (to_bits_checked (l := 64) (33554432 : Int)))
 
-def plat_clint_size : physaddrbits := unwrapValue ((to_bits_checked (l := 64) (786432 : Int)))
+def plat_clint_size : physaddrbits := unwrapValue (do (to_bits_checked (l := 64) (49152 : Int)))
 
 def plat_have_sig : Bool := false
 
-def plat_sig_base : physaddrbits := unwrapValue ((to_bits_checked (l := 64) (201326592 : Int)))
+def plat_sig_base : physaddrbits := unwrapValue (do (to_bits_checked (l := 64) (201326592 : Int)))
 
 def plat_sig_size : physaddrbits := (zero_extend (m := 64) 0x20#8)
+
+def plat_invalid_physical_address : (Option xlenbits) := none
 
 def plat_insns_per_tick : nat1 := 2
 
@@ -4491,9 +7813,21 @@ def plat_wfi_available_to_usermode : Bool := false
 
 def max_wait_time : Nat := 10
 
+def plat_has_msi : Bool := true
+
+def plat_has_mti : Bool := true
+
+def plat_has_mei : Bool := true
+
+def plat_has_ssi : Bool := true
+
+def plat_has_sti : Bool := true
+
+def plat_has_sei : Bool := true
+
 def illegal_instruction_writes_xtval : Bool := true
 
-def virtual_instruction_writes_xtval : Bool := false
+def virtual_instruction_writes_xtval : Bool := true
 
 def software_breakpoint_writes_xtval : Bool := true
 
@@ -4505,7 +7839,7 @@ def load_access_fault_writes_xtval : Bool := true
 
 def load_page_fault_writes_xtval : Bool := true
 
-def load_guest_page_fault_writes_xtval : Bool := false
+def load_guest_page_fault_writes_xtval : Bool := true
 
 def misaligned_samo_writes_xtval : Bool := true
 
@@ -4513,7 +7847,7 @@ def samo_access_fault_writes_xtval : Bool := true
 
 def samo_page_fault_writes_xtval : Bool := true
 
-def samo_guest_page_fault_writes_xtval : Bool := false
+def samo_guest_page_fault_writes_xtval : Bool := true
 
 def misaligned_fetch_writes_xtval : Bool := true
 
@@ -4521,11 +7855,41 @@ def fetch_access_fault_writes_xtval : Bool := true
 
 def fetch_page_fault_writes_xtval : Bool := true
 
-def fetch_guest_page_fault_writes_xtval : Bool := false
+def fetch_guest_page_fault_writes_xtval : Bool := true
 
-def software_check_fault_writes_xtval : Bool := true
+def hardware_error_exception_writes_xtval : Bool := true
 
 def reserved_exceptions_write_xtval : Bool := false
+
+def sdtrig_max_chain_limit : Nat := 4
+
+def sdtrig_has_mcontext : Bool := true
+
+def sdtrig_has_textra : Bool := true
+
+def max_num_triggers := 128
+
+def num_triggers := 8
+
+def undefined_Sdtrig_breakpoint_reentrancy (_ : Unit) : SailM Sdtrig_breakpoint_reentrancy := do
+  (internal_pick [Use_tcontrol, Use_interrupt_enables, No_reentrancy_support])
+
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 2 -/
+def Sdtrig_breakpoint_reentrancy_of_num (arg_ : Nat) : Sdtrig_breakpoint_reentrancy :=
+  match arg_ with
+  | 0 => Use_tcontrol
+  | 1 => Use_interrupt_enables
+  | _ => No_reentrancy_support
+
+def num_of_Sdtrig_breakpoint_reentrancy (arg_ : Sdtrig_breakpoint_reentrancy) : Int :=
+  match arg_ with
+  | .Use_tcontrol => 0
+  | .Use_interrupt_enables => 1
+  | .No_reentrancy_support => 2
+
+def sdtrig_breakpoint_reentrancy : Sdtrig_breakpoint_reentrancy := Use_interrupt_enables
+
+def sdtrig_has_tcontrol : Bool := false
 
 def undefined_AmocasOddRegisterReservedBehavior (_ : Unit) : SailM AmocasOddRegisterReservedBehavior := do
   (internal_pick [AMOCAS_Fatal, AMOCAS_Illegal])
@@ -4556,32 +7920,36 @@ def num_of_FcsrRmReservedBehavior (arg_ : FcsrRmReservedBehavior) : Int :=
   | .Fcsr_RM_Illegal => 1
 
 def undefined_PmpWriteOnlyReservedBehavior (_ : Unit) : SailM PmpWriteOnlyReservedBehavior := do
-  (internal_pick [PMP_Fatal, PMP_ClearPermissions])
+  (internal_pick [PMP_Fatal, PMP_ClearPermissions, PMP_Ignore])
 
-/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 1 -/
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 2 -/
 def PmpWriteOnlyReservedBehavior_of_num (arg_ : Nat) : PmpWriteOnlyReservedBehavior :=
   match arg_ with
   | 0 => PMP_Fatal
-  | _ => PMP_ClearPermissions
+  | 1 => PMP_ClearPermissions
+  | _ => PMP_Ignore
 
 def num_of_PmpWriteOnlyReservedBehavior (arg_ : PmpWriteOnlyReservedBehavior) : Int :=
   match arg_ with
   | .PMP_Fatal => 0
   | .PMP_ClearPermissions => 1
+  | .PMP_Ignore => 2
 
 def undefined_XenvcfgCbieReservedBehavior (_ : Unit) : SailM XenvcfgCbieReservedBehavior := do
-  (internal_pick [Xenvcfg_Fatal, Xenvcfg_ClearPermissions])
+  (internal_pick [Xenvcfg_Fatal, Xenvcfg_ClearPermissions, Xenvcfg_Ignore])
 
-/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 1 -/
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 2 -/
 def XenvcfgCbieReservedBehavior_of_num (arg_ : Nat) : XenvcfgCbieReservedBehavior :=
   match arg_ with
   | 0 => Xenvcfg_Fatal
-  | _ => Xenvcfg_ClearPermissions
+  | 1 => Xenvcfg_ClearPermissions
+  | _ => Xenvcfg_Ignore
 
 def num_of_XenvcfgCbieReservedBehavior (arg_ : XenvcfgCbieReservedBehavior) : Int :=
   match arg_ with
   | .Xenvcfg_Fatal => 0
   | .Xenvcfg_ClearPermissions => 1
+  | .Xenvcfg_Ignore => 2
 
 def undefined_XtvecModeReservedBehavior (_ : Unit) : SailM XtvecModeReservedBehavior := do
   (internal_pick [Xtvec_Fatal, Xtvec_Ignore])
@@ -4596,6 +7964,20 @@ def num_of_XtvecModeReservedBehavior (arg_ : XtvecModeReservedBehavior) : Int :=
   match arg_ with
   | .Xtvec_Fatal => 0
   | .Xtvec_Ignore => 1
+
+def undefined_IllegalPrivilegeReservedBehavior (_ : Unit) : SailM IllegalPrivilegeReservedBehavior := do
+  (internal_pick [IllegalPriv_Lowest, IllegalPriv_Ignore])
+
+/-- Type quantifiers: arg_ : Nat, 0 ≤ arg_ ∧ arg_ ≤ 1 -/
+def IllegalPrivilegeReservedBehavior_of_num (arg_ : Nat) : IllegalPrivilegeReservedBehavior :=
+  match arg_ with
+  | 0 => IllegalPriv_Lowest
+  | _ => IllegalPriv_Ignore
+
+def num_of_IllegalPrivilegeReservedBehavior (arg_ : IllegalPrivilegeReservedBehavior) : Int :=
+  match arg_ with
+  | .IllegalPriv_Lowest => 0
+  | .IllegalPriv_Ignore => 1
 
 def undefined_RV32ZdinxOddRegisterReservedBehavior (_ : Unit) : SailM RV32ZdinxOddRegisterReservedBehavior := do
   (internal_pick [Zdinx_Fatal, Zdinx_Illegal])
@@ -4646,6 +8028,8 @@ def fcsr_rm_reserved_behavior : FcsrRmReservedBehavior := Fcsr_RM_Illegal
 def pmp_write_only_reserved_behavior : PmpWriteOnlyReservedBehavior := PMP_ClearPermissions
 
 def xtvec_mode_reserved_behavior : XtvecModeReservedBehavior := Xtvec_Ignore
+
+def illegal_privilege_reserved_behavior : IllegalPrivilegeReservedBehavior := IllegalPriv_Lowest
 
 def rv32zdinx_odd_register_reserved_behavior : RV32ZdinxOddRegisterReservedBehavior := Zdinx_Illegal
 

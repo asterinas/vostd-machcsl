@@ -30,7 +30,8 @@ import MachCSL.BvEnumSatp
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## §1 The page window (Rocq `in_one_page`) -/

@@ -9,6 +9,7 @@ behaviour.  Instruction rules (`WpMmode.lean`) instantiate the execute part;
 code files instantiate the fetch and decode parts.
 -/
 import MachCSL.WpCycleDefs
+import MachCSL.WpTrigger
 import MachCSL.WpStagesM
 import MachCSL.WpTick
 import MachCSL.Instr
@@ -16,7 +17,8 @@ import MachCSL.Instr
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -27,7 +29,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem fetchSpec_base4 (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (pc : BitVec 64) (w : BitVec 32)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : isRVC (BitVec.extractLsb' 0 16 w) = false) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : rvcEncoding (BitVec.extractLsb' 0 16 w) = false) :
     fetchSpec (GF := GF) cpu dq c pc (imgBytes pc 4 w) (FetchResult.F_Base w) := by
   intro Φ
   have := swp_fetch_m4_conf cpu dq c hok pc w hram hal Φ
@@ -36,7 +38,7 @@ theorem fetchSpec_base4 (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF
 
 theorem fetchSpec_rvc4 (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (pc : BitVec 64) (w : BitVec 32)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : isRVC (BitVec.extractLsb' 0 16 w) = true) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 0) (hc : rvcEncoding (BitVec.extractLsb' 0 16 w) = true) :
     fetchSpec (GF := GF) cpu dq c pc (imgBytes pc 4 w) (FetchResult.F_RVC (BitVec.extractLsb' 0 16 w)) := by
   intro Φ
   have := swp_fetch_m4_conf cpu dq c hok pc w hram hal Φ
@@ -45,7 +47,7 @@ theorem fetchSpec_rvc4 (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF 
 
 theorem fetchSpec_base2 (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (pc : BitVec 64) (lo hi : BitVec 16)
-    (hram : inRam pc 4) (hal : pc.toNat % 4 = 2) (hc : isRVC lo = false) :
+    (hram : inRam pc 4) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding lo = false) :
     fetchSpec (GF := GF) cpu dq c pc iprop(imgBytes pc 2 lo ∗ imgBytes (pc + 2#64) 2 hi)
       (FetchResult.F_Base (hi ++ lo)) := by
   intro Φ
@@ -73,21 +75,25 @@ macro "cycle_retire" : tactic =>
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 10
                  conf_intro HmConf
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HR HQ
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 5
                  conf_intro HmConf
                  iapply swp_tick_clock_cells (hp := hp')
                  iframe
                  inext
                  iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HR HQ))
 
@@ -104,7 +110,7 @@ theorem wpLoop_m_base (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
   iintro ⟨HmConf, Hclock, Hpc, HR, HP, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -114,6 +120,8 @@ theorem wpLoop_m_base (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   iapply swp_wpHart
   mconf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -122,19 +130,29 @@ theorem wpLoop_m_base (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   iframe Hhw
   iintro %mig
   swp_run 40
+  swp_triggers
+  swp_run 40
   mconf_intro HmConf
   iapply swp_bind
   iapply swp_dispatchInterrupt_conf (hok := hok.1)
   iframe
   inext
   iintro HmConf Hmip
+  mconf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  mconf_intro HmConf
   iapply swp_bind
   iapply (hfetch _)
   iframe
   inext
   iintro HmConf HPC HR
+  mconf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  mconf_intro HmConf
   iapply swp_bind
   iapply (hdec _)
   iframe
@@ -149,6 +167,8 @@ theorem wpLoop_m_base (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   inext
   iintro HmConf HPC HnextPC ⟨HQ, %ip', %mt', Hmip, Hmtime⟩
   conf_cases HmConf
+  swp_run 40
+  swp_triggers
   cycle_retire
 
 set_option maxHeartbeats 4000000 in
@@ -166,7 +186,7 @@ theorem wpLoop_m_rvc (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
   iintro ⟨HmConf, Hclock, Hpc, HR, HP, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -176,6 +196,8 @@ theorem wpLoop_m_rvc (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   iapply swp_wpHart
   mconf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -184,19 +206,29 @@ theorem wpLoop_m_rvc (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   iframe Hhw
   iintro %mig
   swp_run 40
+  swp_triggers
+  swp_run 40
   mconf_intro HmConf
   iapply swp_bind
   iapply swp_dispatchInterrupt_conf (hok := hok.1)
   iframe
   inext
   iintro HmConf Hmip
+  mconf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  mconf_intro HmConf
   iapply swp_bind
   iapply (hfetch _)
   iframe
   inext
   iintro HmConf HPC HR
+  mconf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  mconf_intro HmConf
   iapply swp_bind
   iapply (hdec _)
   iframe
@@ -213,11 +245,13 @@ theorem wpLoop_m_rvc (cpu : CPU) (dq : DFrac) (c : MConf) (p' : Privilege)
   inext
   iintro HmConf HPC HnextPC ⟨HQ, %ip', %mt', Hmip, Hmtime⟩
   conf_cases HmConf
+  swp_run 40
+  swp_triggers
   cycle_retire
 
 theorem fetchSpec_rvc2' (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (pc : BitVec 64) (lo : BitVec 16)
-    (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : isRVC lo = true) :
+    (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding lo = true) :
     fetchSpec (GF := GF) cpu dq c pc (imgBytes pc 2 lo) (FetchResult.F_RVC lo) :=
   fun Φ => swp_fetch_m2_rvc_conf cpu dq c hok pc lo hram hal hc Φ
 

@@ -11,6 +11,7 @@ prototype's `InstrBytes.instr`).
 -/
 import MachCSL.MConf
 import MachCSL.KMap
+import MachCSL.FetchedDefs
 
 namespace MachCSL
 
@@ -80,10 +81,10 @@ claims of the pages they sit in (a 32-bit instruction at a 2-aligned `pc`
 may straddle a page boundary: its second half is at `pc + 2`). -/
 def instrBytes (pc : BitVec 64) : FetchResult → IProp GF
   | .F_Base w => iprop%
-      ⌜inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ isRVC (BitVec.extractLsb' 0 16 w) = false⌝ ∗
+      ⌜inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ rvcEncoding (BitVec.extractLsb' 0 16 w) = false⌝ ∗
       kmapRx pc ∗ kmapRx (pc + 2#64) ∗ imgBytes pc 4 w
   | .F_RVC h => iprop%
-      ⌜inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ isRVC h = true⌝ ∗ kmapRx pc ∗
+      ⌜inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ rvcEncoding h = true⌝ ∗ kmapRx pc ∗
       ((⌜pc.toNat % 4 = 0⌝ ∗
           ∃ w : BitVec 32, ⌜BitVec.extractLsb' 0 16 w = h⌝ ∗ imgBytes pc 4 w) ∨
        (⌜pc.toNat % 4 = 2⌝ ∗ imgBytes pc 2 h))

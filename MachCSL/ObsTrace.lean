@@ -57,7 +57,7 @@ import MachCSL.Lang
 namespace MachCSL
 
 open Iris.ProgramLogic
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 /-! ## 1. The output projection, and the wire lemmas
@@ -439,7 +439,7 @@ theorem hartObsM_user (cpu : CPU) (m : SailM Unit) (σ : MState) :
           split <;> rfl
         · simp only [List.mem_singleton] at he
           subst he
-          rfl
+          split <;> rfl
         · simp at he
       · simp at he
     · simp at he
@@ -451,7 +451,7 @@ theorem hartObsPriv_cases (cpu : CPU) (f : RegFile) (p : Privilege) :
   unfold hartObsPriv
   split
   · exact Or.inr ⟨_, rfl, by unfold uExitOf; split <;> rfl⟩
-  · exact Or.inr ⟨_, rfl, rfl⟩
+  · split <;> exact Or.inr ⟨_, rfl, rfl⟩
   · exact Or.inl rfl
 
 /-- User-boundary events move no wire... -/
@@ -477,21 +477,21 @@ theorem obsIns_user (i : UartId) (κ : List Obs) (hκ : ∀ e ∈ κ, isUser e =
 /-- A hart node never moves a wire: register effects and RAM accesses do not
 touch the device fabric, and an MMIO transaction goes through
 `devRead`/`devWrite` (the Rocq `mnode_step_u_wire`). -/
-theorem evStep_wire (cpu : CPU) (o : Sail.ConcurrencyInterfaceV1.Outcome LeanRV64D.Register
-      LeanRV64D.RegisterType) (σ : MState) (v : o.ret) (σ' : MState) (h : evStep cpu o σ v σ')
+theorem evStep_wire (cpu : CPU) (o : Sail.ArchSem.InstructionEffect) (σ : MState) (v : o.ret) (σ' : MState) (h : evStep cpu o σ v σ')
     (j : UartId) : σ'.devs.wire j = σ.devs.wire j := by
   cases o
-  case memRead n _ req =>
+  case memRead req =>
+    obtain ⟨_, h⟩ := h
     rcases h with ⟨_, w, ds', hr, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ |
       ⟨_, _, _, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
     · exact devRead_wire _ _ _ _ _ hr j
     all_goals rfl
-  case memWrite n _ req =>
-    rcases h with ⟨_, w, ds', _, hw, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩
+  case memWrite req w tags =>
+    obtain ⟨_, h⟩ := h
+    rcases h with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
     · exact devWrite_wire _ _ _ _ _ hw j
     · rfl
-  case readRam => exact h.elim
-  case writeRam => exact h.elim
+  case memWriteAnnounce => obtain ⟨_, rfl⟩ := h; rfl
   case regRead => obtain ⟨_, rfl⟩ := h; rfl
   case getCycleCount => obtain ⟨_, rfl⟩ := h; rfl
   all_goals (have h' := h; simp only [evStep] at h'; subst h'; rfl)
@@ -503,30 +503,32 @@ theorem hartStep_wire (cpu : CPU) (m m' : SailM Unit) (σ σ' : MState) (h : har
   · obtain ⟨_, _, rfl⟩ := h; rfl
   · exact h.elim
   · rename_i o k
-    rcases h with ⟨v, _, hs⟩ | ⟨hb, _⟩
-    · exact evStep_wire cpu o σ v σ' hs j
+    rcases h with ⟨v, s, _, hs, rfl⟩ | ⟨hb, _⟩ | hcas
+    case inr.inr => rw [pteStep_devs hcas]
+    · exact evStep_wire cpu o σ v s hs j
     · unfold blockedStep at hb
       split at hb
       · obtain ⟨_, _, rfl⟩ := hb; rfl
       · obtain ⟨_, rfl⟩ := hb; rfl
       · exact hb.elim
+  · obtain ⟨_, _, rfl⟩ := h; rfl
 
 /-- ...and never makes a byte arrive (Rocq `mnode_step_u_recv`). -/
-theorem evStep_recvd (cpu : CPU) (o : Sail.ConcurrencyInterfaceV1.Outcome LeanRV64D.Register
-      LeanRV64D.RegisterType) (σ : MState) (v : o.ret) (σ' : MState) (h : evStep cpu o σ v σ')
+theorem evStep_recvd (cpu : CPU) (o : Sail.ArchSem.InstructionEffect) (σ : MState) (v : o.ret) (σ' : MState) (h : evStep cpu o σ v σ')
     (j : UartId) : σ'.devs.recvd j = σ.devs.recvd j := by
   cases o
-  case memRead n _ req =>
+  case memRead req =>
+    obtain ⟨_, h⟩ := h
     rcases h with ⟨_, w, ds', hr, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ |
       ⟨_, _, _, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
     · exact devRead_recvd _ _ _ _ _ hr j
     all_goals rfl
-  case memWrite n _ req =>
-    rcases h with ⟨_, w, ds', _, hw, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩
+  case memWrite req w tags =>
+    obtain ⟨_, h⟩ := h
+    rcases h with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
     · exact devWrite_recvd _ _ _ _ _ hw j
     · rfl
-  case readRam => exact h.elim
-  case writeRam => exact h.elim
+  case memWriteAnnounce => obtain ⟨_, rfl⟩ := h; rfl
   case regRead => obtain ⟨_, rfl⟩ := h; rfl
   case getCycleCount => obtain ⟨_, rfl⟩ := h; rfl
   all_goals (have h' := h; simp only [evStep] at h'; subst h'; rfl)
@@ -538,13 +540,15 @@ theorem hartStep_recvd (cpu : CPU) (m m' : SailM Unit) (σ σ' : MState) (h : ha
   · obtain ⟨_, _, rfl⟩ := h; rfl
   · exact h.elim
   · rename_i o k
-    rcases h with ⟨v, _, hs⟩ | ⟨hb, _⟩
-    · exact evStep_recvd cpu o σ v σ' hs j
+    rcases h with ⟨v, s, _, hs, rfl⟩ | ⟨hb, _⟩ | hcas
+    case inr.inr => rw [pteStep_devs hcas]
+    · exact evStep_recvd cpu o σ v s hs j
     · unfold blockedStep at hb
       split at hb
       · obtain ⟨_, _, rfl⟩ := hb; rfl
       · obtain ⟨_, rfl⟩ := hb; rfl
       · exact hb.elim
+  · obtain ⟨_, _, rfl⟩ := h; rfl
 
 /-- THE OBSERVATIONS ARE FAITHFUL: a device step's events are device events,
 and they grow every port's wire by exactly that port's output events -- a
@@ -964,13 +968,13 @@ theorem primStep_obsWf (e : Expr) (g : GState) (κ : List Obs) (e' : Expr) (g' :
     (hwf : obsWf h g) : obsWf (h ++ κ) g' := by
   obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
   cases e with
-  | hart gen cpu m =>
+  | hart gen cpu m point =>
     obtain ⟨rfl, hc⟩ := primStep_hart_inv hstep
     rcases hc with ⟨⟨hpw, _⟩, rfl, m', σ', rfl, hs, rfl⟩ | ⟨_, rfl, rfl, rfl⟩
     · -- a hart node: its events (only ever a user-boundary event) keep the
       -- power on and the boot count, skip the console segment, and it never
       -- moves a wire or a receiver
-      have hu := hartObsM_user cpu m g.m
+      have hu := hartObsM_user cpu m (g.withPoint cpu point).m
       rw [hpw] at hsh hbt
       refine ⟨?_, ?_, fun _ i => ?_, fun _ i => ?_⟩
       · show traceShape _ g.pow
@@ -980,10 +984,10 @@ theorem primStep_obsWf (e : Expr) (g : GState) (κ : List Obs) (e' : Expr) (g' :
         simpa using hbt
       · show _ = σ'.devs.wire i
         rw [openSeg_user h _ hu, hwire hpw i]
-        exact (hartStep_wire cpu m m' g.m σ' hs i).symm
+        exact (hartStep_wire cpu m m' (g.withPoint cpu point).m σ' hs i).symm
       · show _ = σ'.devs.recvd i
         rw [openSeg_user h _ hu, hrecv hpw i]
-        exact (hartStep_recvd cpu m m' g.m σ' hs i).symm
+        exact (hartStep_recvd cpu m m' (g.withPoint cpu point).m σ' hs i).symm
     · rw [List.append_nil]; exact ⟨hsh, hbt, hwire, hrecv⟩
   | dev gen d tid m =>
     rcases primStep_dev_inv hstep with ⟨⟨hpw, _⟩, m', σ', rfl, hs, rfl⟩ | ⟨_, rfl, rfl, rfl, rfl⟩

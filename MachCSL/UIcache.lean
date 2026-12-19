@@ -23,7 +23,8 @@ import MachCSL.URunX
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -145,24 +146,24 @@ theorem uic_ctxBytesX_read (m : FlatMem) (ξ : CtxId) (K : Nat) (pa : PAddr) (n 
 /-- **A5, THE FETCH GATE** (Rocq `ctx_phys_xfetch_ok`): an instruction fetch
 of stamped bytes, once the hart's instruction view has passed the stamp,
 returns exactly them. -/
-theorem swp_sail_mem_read_ifetch_x (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (K : Nat) (dq : DFrac) (w : BitVec (8 * n)) (hk : akIfetch req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    ctxBytesX ξ K req.pa n dq w ∗ iviewLb cpu K ∗ ▷ (ctxBytesX ξ K req.pa n dq w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit
+theorem swp_sail_mem_read_ifetch_x (cpu : CPU) (n : Nat)
+    (kind : AK) (pa : PAddr)
+    (ξ : CtxId) (K : Nat) (dq : DFrac) (w : BitVec (8 * n)) (hk : akIfetch kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    ctxBytesX ξ K pa n dq w ∗ iviewLb cpu K ∗ ▷ (ctxBytesX ξ K pa n dq w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
   iintro ⟨Hb, #Hiv, HΦ⟩
   have hex := akExcl_of_ifetch _ hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hex] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hrd : ⌜∀ (ag : Agent) (tvn : Nat), K ≤ tvn → σ.mem.readBytes ag tvn req.pa n w⌝ $$ [Hmem Hb]
-  · iapply uic_ctxBytesX_read σ.mem ξ K req.pa n dq w $$ [Hmem Hb]
+  ihave %hrd : ⌜∀ (ag : Agent) (tvn : Nat), K ≤ tvn → σ.mem.readBytes ag tvn pa n w⌝ $$ [Hmem Hb]
+  · iapply uic_ctxBytesX_read σ.mem ξ K pa n dq w $$ [Hmem Hb]
     iframe
   ihave %hK : ⌜K ≤ σ.itv cpu⌝ $$ [Hmm Hiv]
   · iapply uic_memModel_iviewLb _ σ cpu K $$ [Hmm Hiv]
@@ -170,15 +171,17 @@ theorem swp_sail_mem_read_ifetch_x (cpu : CPU) {n vasize : Nat}
     iexact Hiv
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  have hram : ramBytes req.pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd (ifetchAgent cpu) _ hK)
+  have hram : ramBytes pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd (ifetchAgent cpu) _ hK)
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    exact ⟨.Ok (w, none), σ, Or.inr (Or.inl
+    exact ⟨.ok (w, 0), σ, rfl, Or.inr (Or.inl
       ⟨hram, hk, σ.itv cpu, w, le_refl _, (hmm.2.1 cpu).2.1, hrd _ _ hK, rfl, rfl⟩)⟩
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, _, tvn, w', htvn, _, hrd', rfl, hσ⟩ |
     ⟨_, hpl, _⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
@@ -198,55 +201,57 @@ theorem swp_sail_mem_read_ifetch_x (cpu : CPU) {n vasize : Nat}
 
 /-- **A6, THE DATA GATE** (Rocq `ctx_phys_xload_ok`): a plain load of stamped
 bytes of the running context returns them, the stamp kept. -/
-theorem swp_sail_mem_read_plain_x (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (K : Nat) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    ownCtx cpu ξ ∗ ctxBytesX ξ K req.pa n dq w ∗
-    ▷ (ownCtx cpu ξ -∗ ctxBytesX ξ K req.pa n dq w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit
+theorem swp_sail_mem_read_plain_x (cpu : CPU) (n : Nat)
+    (kind : AK) (pa : PAddr)
+    (ξ : CtxId) (K : Nat) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    ownCtx cpu ξ ∗ ctxBytesX ξ K pa n dq w ∗
+    ▷ (ownCtx cpu ξ -∗ ctxBytesX ξ K pa n dq w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
   iintro ⟨Hctx, Hb, HΦ⟩
-  have hk' : akIfetch req.access_kind = false ∧ akExcl req.access_kind = false := by
+  have hk' : akIfetch kind = false ∧ akExcl kind = false := by
     unfold akPlain at hk
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hk
     exact hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hk'.2] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn req.pa n w⌝
+  ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn pa n w⌝
       $$ [Hmm Hctx Hmem Hb]
-  · iapply ctxBytes_readable σ cpu ξ req.pa n dq w $$ [Hmm Hctx Hmem Hb]
+  · iapply ctxBytes_readable σ cpu ξ pa n dq w $$ [Hmm Hctx Hmem Hb]
     iframe Hmm Hctx Hmem
     iapply ctxBytesX_forget $$ Hb
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  have hram : ramBytes req.pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd _ (Nat.le_refl _))
+  have hram : ramBytes pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd _ (Nat.le_refl _))
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    refine ⟨.Ok (w, none), σ.afterLoad cpu req.pa n σ.top, Or.inr (Or.inr (Or.inl
+    refine ⟨.ok (w, 0), σ.afterLoad cpu pa n σ.top, rfl, Or.inr (Or.inr (Or.inl
       ⟨hram, hk, σ.top, w, (hmm.2.1 cpu).1, le_refl _, ?_, hrd _ (hmm.2.1 cpu).1, rfl, rfl⟩))⟩
     intro j _
     exact (hmm.2.1 cpu).2.2.2 _
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, hif, _⟩ |
     ⟨_, _, tvn, w', htv, htop, _, hrd', rfl, rfl⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
   · rw [hk'.1] at hif
     exact absurd hif (by decide)
   · obtain rfl := readBytes_unique _ _ _ _ _ _ _ (hrd tvn htv) hrd'
-    imod memModel_load _ σ cpu req.pa n tvn htop $$ Hmm with Hmm
+    imod memModel_load _ σ cpu pa n tvn htop $$ Hmm with Hmm
     imod Hmask
     imodintro
     isplitl [Hregs Hmem Hmm Hclose]
-    · iapply Hclose $$ %(σ.afterLoad cpu req.pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iapply Hclose $$ %(σ.afterLoad cpu pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
     · iapply swp_ret
       iapply HΦ $$ Hctx Hb
   · rw [hk'.2] at hex'

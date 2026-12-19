@@ -18,7 +18,8 @@ import MachCSL.ModelFacts
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -37,9 +38,14 @@ theorem swp_dispatchInterrupt_S_off (cpu : CPU) (dq : DFrac) (c : MConf)
   iintro ⟨HmConf, Hmip, HΦ⟩
   conf_cases HmConf
   unfold dispatchInterrupt
-  swp_run 80
-  conf_intro HmConf
-  iapply HΦ $$ HmConf Hmip
+  swp_run 60
+  split
+  all_goals
+    swp_run 180
+    try simp only [BitVec.and_assoc, hmie, BitVec.and_zero, bne_self_eq_false, Bool.false_eq_true, ite_false]
+    swp_run 40
+    conf_intro HmConf
+    iapply HΦ $$ HmConf Hmip
 
 -- The PMP check (`swp_pmpCheck_ent0_S`, `pmpPassesS_ent0`, ...), the Bare
 -- translation mode and `SConfBare_sConfOf_bare` live in `MachCSL.WpSmodePmp`.
@@ -60,6 +66,7 @@ macro "checked_mem_read_S_proof" pa:ident n:num hram:ident hal:ident : tactic =>
     unfold checked_mem_read
     swp_run 60
     iapply swp_bind
+    iapply swpKeep_swp
     iapply (hpmp cpu dq $pa $n _ _ (by simp [kernelAccess]) (pmpOk_of_inRam $hram))
     iframe
     inext

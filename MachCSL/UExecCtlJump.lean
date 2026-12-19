@@ -23,7 +23,8 @@ import MachCSL.UTranslate
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -80,7 +81,8 @@ theorem uxc_jal (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (imm : 
 `Zicfilp` off (no landing-pad state), then the jump to `rs1 + imm` with bit 0
 cleared, then the link. -/
 theorem uxc_jalr_gen (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (imm : BitVec 12) (rs1 rd : regidx)
-    (z : Bool) (hlp : runRW D orc s (currentlyEnabled extension.Ext_Zicfilp) = some (false, s, orc))
+    (z : Bool) (hlp : ∀ t, runRW D orc (uxcNpc s t) (currentlyEnabled extension.Ext_Zicfilp) =
+      some (false, uxcNpc s t, orc))
     (hz : runRW D orc s (currentlyEnabled extension.Ext_Zca) = some (z, s, orc))
     (hok : ((uxcTgtR s imm rs1).getLsbD 1 && !z) = false) :
     runRW D orc s (execute (.JALR (imm, rs1, rd))) =
@@ -91,18 +93,20 @@ theorem uxc_jalr_gen (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (imm : BitVec 12) 
   show runRW D orc s (execute_JALR imm _ _) = _
   unfold uxcTgtR at hok ⊢
   simp only [uxaIdx] at h0 hok ⊢
-  simp only [execute_JALR, update_elp_state, runRW_bind, hlp, Option.bind, Bool.false_eq_true,
-    ↓reduceIte, runRW_pure, get_next_pc, MachCSL.utr_readReg D orc s _ hD.npcR, uxa_rX hD.alu,
+  simp only [execute_JALR, update_elp_state, runRW_bind, Option.bind,
+    runRW_pure, get_next_pc, MachCSL.utr_readReg D orc s _ hD.npcR, uxa_rX hD.alu,
     uxc_jump_to D orc s _ z hz h0 hok hD.npcW]
-  simp only [RETIRE_SUCCESS, uxa_wX hD.alu, runRW_bind, Option.bind]
-  rfl
+  simp only [RETIRE_SUCCESS, uxa_wX hD.alu, runRW_bind, Option.bind, hlp, Bool.false_eq_true, ↓reduceIte, runRW_pure]
 
 /-- **JALR at the user tier**: the jump retires. -/
 theorem uxc_jalr (hD : UxcFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (imm : BitVec 12)
     (rs1 rd : regidx) :
     runRW D orc s (execute (.JALR (imm, rs1, rd))) =
       some (RETIRE_SUCCESS, uxaWr (uxcNpc s (uxcTgtR s imm rs1)) (uxaIdx rd) (s.file .nextPC), orc) :=
-  uxc_jalr_gen hD orc s imm rs1 rd true (uxc_zicfilp hD orc s hU) (uxc_zca hD orc s hU)
+  uxc_jalr_gen hD orc s imm rs1 rd true (fun t => uxc_zicfilp hD orc _ (by
+    intro r v hr
+    rw [uxcNpc_file_other _ _ _ (by intro eq; subst r; cases hr)]
+    exact hU r v hr)) (uxc_zca hD orc s hU)
     (by simp only [Bool.not_true, Bool.and_false])
 
 /-! ## BTYPE -/

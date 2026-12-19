@@ -1,53 +1,39 @@
 /-
-MachCSL: **the hart's read-only hardware configuration** (Rocq
-`RiscvFetchExec.hw_config`, with the frozen cells Rocq spreads over
-`MinstretInv.minstret_res` (`mcountinhibit`/`minstretcfg`), `counter_caps`
-(`scounteren`/`mhpmcounter`) and `UserExec.user_cfg` (`senvcfg`,
-`mstateen0`/`sstateen0`) gathered into the one bundle).
+Persistent ownership of the hardware configuration for a hart. The
+configuration pins `hwVal` to the values required by the V2 proof rules
+and existentially quantifies the counter configuration. This lets the
+reads used by fetch, decode and translation share the same resources.
 
-`hwConfig cpu` holds, PERSISTENTLY (`↦ᵣ□`), every configuration register of
-hart `cpu` that nothing writes after reset: the platform constants the
-fetch/decode/translation paths read (`misa`, `mseccfg`, `pma_regions`,
-`htif_tohost_base`), the landing-pad state `elp` (only ever re-written with
-its own value, by the trap's `reset_elp`), the environment/state-enable pins
-a U-mode CSR access reads (`senvcfg`, `mstateen0`, `sstateen0`), and the
-counter configuration (`scounteren`, and the four cells the cycle reads:
-`mcountinhibit`, `minstretcfg`, `mcyclecfg`, `mhpmcounter`).  The pinned
-values (`hwVal`) are the values a run of the boot program derives
-(`MachCSL.resetValRun`).  The counter
-cells are EXISTENTIAL (`HwCounters`, Rocq `counter_caps` +
-`HartMCycle.mcycle_inc_flag`): the boot program never writes them,
-so they hold power-on garbage, and the rules are
-generic in them -- a read is answered at an arbitrary value
-(`swp_readReg_hwAny_bind`), so the minstret/mcycle increment flags are
-symbolic, and `scounteren` (Rocq `counter_caps`' `scen`) is symbolic too: a
-user `rdcycle`/`rdtime`/`rdinstret`/`rdhpmcounter` may RETIRE (Rocq
-`UserCsr.u_csr_readable`, `MachCSL.UExecCsr`).
+A boot client must establish the pinned values for its reset run before
+using `hwConfig_intro`. The `reset_all` test checks the concrete boot
+witness on every hart. The machine admits other successful reset runs too.
 
-It is minted once per hart, from the reset register file, by persisting
-those cells (`Xv6.BootConfig.mBoot_of_cells`), and every configuration
-bundle (`confCells`) carries it.  Being persistent it is shared, for free,
-by the kernel and the user tier: this is what lets `SpecUser.USER` take it
-as a premise (Rocq `hw_config -∗`).
-
-The rules: `swp_readReg_hw_bind` reads a frozen register off the bundle;
-`swp_writeReg_hw_bind` performs a same-value write (Rocq
-`reg_interp_set_same`, the trap's `reset_elp`), both without handing the
-bundle back (it is persistent).  `swp_run` dispatches to them for the
-registers of `hwVal` (MachCSL/Tactics.lean).
+`swp_readReg_hw_bind` reads a pinned value, `swp_readReg_hwAny_bind`
+handles an arbitrary counter configuration and `swp_writeReg_hw_bind`
+allows a write of the same pinned value.
 -/
 import MachCSL.Wp
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
+
+/-- V2 enables H alongside the RV64GC configuration. -/
+def resetMisa : BitVec 64 := 0x80000000001411AD#64
+
+/-- Obtain the PMA table from the generated register initialization.
+The ownership assertions below require this exact table. -/
+def bootPMA : List PMA_Region :=
+  match bootRun (sail_model_init ()) bootSeed with
+  | some (_, f) => f .pma_regions
+  | none => []
 
 /-- The registers frozen at reset, at their (pinned) value. -/
 def hwVal : (r : Register) → Option (RegisterType r)
-  | .misa => some 0x800000000014112D#64
+  | .misa => some resetMisa
   | .mseccfg => some 0#64
   | .pma_regions => some bootPMA
   | .htif_tohost_base => some none
@@ -55,6 +41,11 @@ def hwVal : (r : Register) → Option (RegisterType r)
   | .senvcfg => some 0#64
   | .mstateen0 => some 0#64
   | .sstateen0 => some 0#32
+  | .hstatus => some 0x200000000#64
+  | .htval => some 0#64
+  | .htinst => some 0#64
+  | .triggers => some (Vector.replicate 8 (.T_disabled default))
+  | .written_trigger_index => some none
   | _ => none
 
 /-- The frozen counter cells the cycle reads, at their power-on values (Rocq
@@ -64,8 +55,7 @@ structure HwCounters where
   mic : BitVec 64
   mcc : BitVec 64
   hpm : Vector (BitVec 64) 32
-  /-- `scounteren` (Rocq `counter_caps`' `scen`): nothing writes it, so it
-  holds power-on garbage. -/
+  /-- The proof rules allow any initial value of `scounteren`. -/
   scen : BitVec 32
 
 /-- The frozen counter registers, read at an ARBITRARY value. -/
@@ -78,7 +68,8 @@ def hwAny (r : Register) : Bool :=
 counter cells; `scounteren`, existential, keeps its historical slot). -/
 def hwRegs : List Register :=
   [.misa, .mseccfg, .pma_regions, .htif_tohost_base, .elp, .senvcfg, .scounteren, .mstateen0,
-   .sstateen0, .mcountinhibit, .minstretcfg, .mcyclecfg, .mhpmcounter]
+   .sstateen0, .hstatus, .htval, .htinst, .triggers, .written_trigger_index,
+   .mcountinhibit, .minstretcfg, .mcyclecfg, .mhpmcounter]
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
@@ -90,7 +81,7 @@ instance regPointsTo_discard_persistent (cpu : CPU) (r : Register) (v : Register
 persistent; the counter cells the cycle reads at SOME value (Rocq
 `counter_caps`). -/
 def hwConfig (cpu : CPU) : IProp GF := iprop%
-  Register.misa ↦ᵣ[cpu]□ 0x800000000014112D#64 ∗
+  Register.misa ↦ᵣ[cpu]□ resetMisa ∗
   Register.mseccfg ↦ᵣ[cpu]□ 0#64 ∗
   Register.pma_regions ↦ᵣ[cpu]□ bootPMA ∗
   Register.htif_tohost_base ↦ᵣ[cpu]□ none ∗
@@ -98,6 +89,11 @@ def hwConfig (cpu : CPU) : IProp GF := iprop%
   Register.senvcfg ↦ᵣ[cpu]□ 0#64 ∗
   Register.mstateen0 ↦ᵣ[cpu]□ 0#64 ∗
   Register.sstateen0 ↦ᵣ[cpu]□ 0#32 ∗
+  Register.hstatus ↦ᵣ[cpu]□ 0x200000000#64 ∗
+  Register.htval ↦ᵣ[cpu]□ 0#64 ∗
+  Register.htinst ↦ᵣ[cpu]□ 0#64 ∗
+  Register.triggers ↦ᵣ[cpu]□ (Vector.replicate 8 (.T_disabled default)) ∗
+  Register.written_trigger_index ↦ᵣ[cpu]□ none ∗
   ∃ ctr : HwCounters,
     Register.mcountinhibit ↦ᵣ[cpu]□ ctr.mci ∗ Register.minstretcfg ↦ᵣ[cpu]□ ctr.mic ∗
     Register.mcyclecfg ↦ᵣ[cpu]□ ctr.mcc ∗ Register.mhpmcounter ↦ᵣ[cpu]□ ctr.hpm ∗
@@ -114,9 +110,10 @@ theorem hwConfig_reg (cpu : CPU) (r : Register) (v : RegisterType r) (h : hwVal 
   all_goals subst h
   all_goals
     unfold hwConfig
-    iintro ⟨#H1, #H2, #H3, #H4, #H5, #H6, #H7, #H8, -⟩
+    iintro ⟨#H1, #H2, #H3, #H4, #H5, #H6, #H7, #H8, #H9, #H10, #H11, #H12, #H13, -⟩
     first
     | iexact H1 | iexact H2 | iexact H3 | iexact H4 | iexact H5 | iexact H6 | iexact H7 | iexact H8
+    | iexact H9 | iexact H10 | iexact H11 | iexact H12 | iexact H13
 
 /-- The existential counter cells, off the bundle. -/
 theorem hwConfig_counters (cpu : CPU) :
@@ -125,7 +122,7 @@ theorem hwConfig_counters (cpu : CPU) :
       Register.mcyclecfg ↦ᵣ[cpu]□ ctr.mcc ∗ Register.mhpmcounter ↦ᵣ[cpu]□ ctr.hpm ∗
       Register.scounteren ↦ᵣ[cpu]□ ctr.scen := by
   unfold hwConfig
-  iintro ⟨-, -, -, -, -, -, -, -, H⟩
+  iintro ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, H⟩
   iexact H
 
 /-- An existential counter cell (`hwAny`), at some value, off the bundle. -/
@@ -142,7 +139,7 @@ theorem hwConfig_any (cpu : CPU) (r : Register) (h : hwAny r = true) :
 /-- **Mint the bundle** (Rocq `hw_config_intro`): the pinned cells at their
 reset values and the counter cells at ANY values, persisted. -/
 theorem hwConfig_intro (cpu : CPU) (ctr : HwCounters) :
-    Register.misa ↦ᵣ[cpu] 0x800000000014112D#64 ∗
+    Register.misa ↦ᵣ[cpu] resetMisa ∗
     Register.mseccfg ↦ᵣ[cpu] 0#64 ∗
     Register.pma_regions ↦ᵣ[cpu] bootPMA ∗
     Register.htif_tohost_base ↦ᵣ[cpu] none ∗
@@ -154,9 +151,14 @@ theorem hwConfig_intro (cpu : CPU) (ctr : HwCounters) :
     Register.mcountinhibit ↦ᵣ[cpu] ctr.mci ∗
     Register.minstretcfg ↦ᵣ[cpu] ctr.mic ∗
     Register.mcyclecfg ↦ᵣ[cpu] ctr.mcc ∗
+    Register.hstatus ↦ᵣ[cpu] 0x200000000#64 ∗
+    Register.htval ↦ᵣ[cpu] 0#64 ∗
+    Register.htinst ↦ᵣ[cpu] 0#64 ∗
+    Register.triggers ↦ᵣ[cpu] (Vector.replicate 8 (.T_disabled default)) ∗
+    Register.written_trigger_index ↦ᵣ[cpu] none ∗
     Register.mhpmcounter ↦ᵣ[cpu] ctr.hpm ⊢@{IProp GF} |==> hwConfig cpu := by
   unfold hwConfig regPointsTo regPointsToAt
-  iintro ⟨H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H13⟩
+  iintro ⟨H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H14, H15, H16, H17, H18, H13⟩
   imod ghost_map_elem_persist _ _ _ _ $$ H1 with #H1
   imod ghost_map_elem_persist _ _ _ _ $$ H2 with #H2
   imod ghost_map_elem_persist _ _ _ _ $$ H3 with #H3
@@ -170,8 +172,13 @@ theorem hwConfig_intro (cpu : CPU) (ctr : HwCounters) :
   imod ghost_map_elem_persist _ _ _ _ $$ H11 with #H11
   imod ghost_map_elem_persist _ _ _ _ $$ H12 with #H12
   imod ghost_map_elem_persist _ _ _ _ $$ H13 with #H13
+  imod ghost_map_elem_persist _ _ _ _ $$ H14 with #H14
+  imod ghost_map_elem_persist _ _ _ _ $$ H15 with #H15
+  imod ghost_map_elem_persist _ _ _ _ $$ H16 with #H16
+  imod ghost_map_elem_persist _ _ _ _ $$ H17 with #H17
+  imod ghost_map_elem_persist _ _ _ _ $$ H18 with #H18
   imodintro
-  iframe H1 H2 H3 H4 H5 H6 H8 H9
+  iframe H1 H2 H3 H4 H5 H6 H8 H9 H14 H15 H16 H17 H18
   iexists ctr
   iframe H10 H11 H12 H13
   iexact H7
@@ -192,9 +199,9 @@ silent, NI M2-W1: no privilege crossing). -/
 theorem swp_writeReg_same (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r)
     (Φ : PUnit → IProp GF) :
     r ↦ᵣ[cpu]{dq} v ∗ ▷ (r ↦ᵣ[cpu]{dq} v -∗ Φ ()) ⊢ swp cpu (writeReg r v) Φ := by
-  unfold writeReg PreSail.writeReg PreSail.emit
+  unfold writeReg Sail.ArchSem.PreSail.writeReg
   iintro ⟨Hr, HΦ⟩
-  iapply swp_event_dep cpu (.regWrite r v) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
+  iapply swp_event_dep cpu (.regWrite r none v) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
   icases machInterp_acc σ cpu $$ Hσ with ⟨Hregs, Hclose⟩
   ihave %Hv : ⌜σ.regs cpu r = v⌝ $$ [Hregs Hr]
@@ -207,6 +214,8 @@ theorem swp_writeReg_same (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterT
     exact ⟨hartObs_regWrite_quiet cpu σ r v (Or.inr Hv), (), σ.setReg cpu r v, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod Hmask
   imodintro

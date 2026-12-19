@@ -1,0 +1,98 @@
+--- a/model/core/phys_mem_interface.sail
++++ b/model/core/phys_mem_interface.sail
+@@ -42,12 +42,16 @@
+ }
+ 
+ union access_kind = {
++  // Implicit atomic A/D update. The request carries the entire expected
++  // PTE, zero-extended for Sv32. The write data is the desired PTE.
++  AK_PTE_CAS : bits(64),
+   AK_Write : (write_kind, MemoryAccessType(mem_payload)),
+   AK_Read : (read_kind, MemoryAccessType(mem_payload)),
+ }
+ 
+ function ak_memory_access(acc : access_kind) -> MemoryAccessType(mem_payload) =
+   match acc {
++    AK_PTE_CAS(_) => Store(PageTableEntry),
+     AK_Write(_, access) => access,
+     AK_Read(_, access) => access,
+   }
+--- a/model/sys/vmem.sail
++++ b/model/sys/vmem.sail
+@@ -51,6 +51,33 @@
+ 
+ // ****************************************************************
+ // Page Table Walk (PTW)
++
++// MachCSL S-stage step 9. This is an implicit full-width operation, not
++// an LR/SC instruction. A compare miss resumes the step-2 read in the
++// machine. No normal continuation runs with a stale translation.
++private function cas_pte forall 'n, 'n in {4, 8} . (
++  paddr    : physaddr,
++  pte_size : int('n),
++  expected : bits('n * 8),
++  desired  : bits('n * 8),
++) -> result(option(bits('n * 8)), PTW_Error) = {
++  match phys_access_check(Store(PageTableEntry), PBMT_PMA, Supervisor, paddr, pte_size, false) {
++    Err(_) => Err(PTW_No_Access()),
++    Ok(_) => {
++      let request : Mem_request('n, 0, physaddrbits_len, unit, access_kind) = struct {
++        access_kind = AK_PTE_CAS(zero_extend(expected)),
++        address = bits_of(paddr),
++        address_space = (),
++        size = pte_size,
++        num_tag = 0,
++      };
++      match sail_mem_write(request, to_bytes_le(desired), []) {
++        Ok(_) => Ok(Some(desired)),
++        Err() => Err(PTW_No_Access()),
++      }
++    },
++  }
++}
+ 
+ // Write a Page Table Entry.
+ private function write_pte forall 'n, 'n in {4, 8} . (
+@@ -102,15 +129,17 @@
+ ) -> result(option(bits('pte_width * 8)), PTW_Error) =
+   match update_PTE_Bits(pte, access, stage) {
+     None()    => Ok(None()),
+-    Some(pte) => // The PTE has new A/D bits.
++    Some(updated) => // The PTE has new A/D bits.
+                  if hw_updates_pte(stage) then {
++                   if stage == S_Stage then
++                     return cas_pte(pteAddr, pteWidth, pte, updated);
+                    // Translate PTE address if performing a VS-stage access
+                    let write_paddr : physaddr = match translate_PTE_addr(bits_of(pteAddr), Store(PageTableEntry), stage, ext_ptw) {
+                      Ok(pa, _, _) => pa,
+                      Err(e, _)    => return Err(PTW_Implicit_Error(translationException(access, e), bits_of(pteAddr), Store(PageTableEntry))),
+                    };
+-                   match write_pte(write_paddr, pteWidth, pte) {
+-                     Ok(_)  => Ok(Some(pte)),
++                   match write_pte(write_paddr, pteWidth, updated) {
++                     Ok(_)  => Ok(Some(updated)),
+                      Err(_) => Err(PTW_No_Access()),
+                    }
+                  } else {
+@@ -486,7 +515,20 @@
+ ) -> TR_Result(ppn_bits('v), PTW_Error) = {
+   // On first reading, assume lookup_TLB returns None(), since TLBs
+   // are not part of RISC-V architecture spec (see TLB NOTE above)
+-  match lookup_TLB(sv_width, asid, vmid, vpn, stage) {
++  // A cached entry can satisfy a translation, but cannot provide the
++  // memory read for an S-stage hardware update. Rewalk in that case.
++  let hit = lookup_TLB(sv_width, asid, vmid, vpn, stage);
++  let usable : bool = match hit {
++    Some(_, ent) if stage == S_Stage => {
++      let 'size = if 'v == 32 | 'v == 34 then 4 else 8;
++      match update_PTE_Bits(tlb_get_pte(size, ent), access, stage) {
++        Some(_) => not(hw_updates_pte(stage)),
++        _ => true,
++      }
++    },
++    _ => true,
++  };
++  match (if usable then hit else None()) {
+     Some(index, ent) => translate_TLB_hit(sv_width, asid, vmid, vpn, access, priv,
+                                           mxr, do_sum, index, ent, stage, ext_ptw),
+     None()           => {

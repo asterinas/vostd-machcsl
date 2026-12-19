@@ -1,0 +1,5 @@
+tools/*.sh text eol=lf
+tools/*.py text eol=lf
+model/Lean_RV64D/LeanRV64D.lean text eol=lf linguist-generated=true
+model/Lean_RV64D/LeanRV64D/*.lean text eol=lf linguist-generated=true
+tools/patches/**/*.patch text eol=lf whitespace=-blank-at-eol

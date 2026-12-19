@@ -18,7 +18,8 @@ import MachCSL.CallConv
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -27,13 +28,13 @@ variable {lent : Bool}
 /-! ## The status facts across the flips -/
 
 theorem smFacts_clear (ms : BitVec 64) (sie : Bool) (h : smFacts ms sie) :
-    smFacts (ms &&& 0xFFFFFFFFFFFFFFFD#64) false := by
+    smFacts (ms &&& 0xFFFFFBFFFEFFFFFD#64) false := by
   unfold smFacts at h ⊢
   obtain ⟨-, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   simp only [Bool.false_eq_true, ite_false]
   bv_decide
 
-theorem smFacts_set (ms : BitVec 64) (sie : Bool) (h : smFacts ms sie) : smFacts (ms ||| 2#64) true := by
+theorem smFacts_set (ms : BitVec 64) (sie : Bool) (h : smFacts ms sie) : smFacts ((ms &&& 0xFFFFFBFFFEFFFFFF#64) ||| 2#64) true := by
   unfold smFacts at h ⊢
   obtain ⟨-, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   simp only [ite_true]
@@ -45,10 +46,10 @@ def sppOf (ms : BitVec 64) : Bool := decide (BitVec.extractLsb' 8 1 ms = 1#1)
 
 
 theorem sretFacts_clear (ms : BitVec 64) :
-    sretFacts (ms &&& 0xFFFFFFFFFFFFFFFD#64) false (spieOf ms) (sppOf ms) := by
+    sretFacts (ms &&& 0xFFFFFBFFFEFFFFFD#64) false (spieOf ms) (sppOf ms) := by
   intro _
-  have e5 : BitVec.extractLsb' 5 1 (ms &&& 0xFFFFFFFFFFFFFFFD#64) = BitVec.extractLsb' 5 1 ms := by bv_decide
-  have e8 : BitVec.extractLsb' 8 1 (ms &&& 0xFFFFFFFFFFFFFFFD#64) = BitVec.extractLsb' 8 1 ms := by bv_decide
+  have e5 : BitVec.extractLsb' 5 1 (ms &&& 0xFFFFFBFFFEFFFFFD#64) = BitVec.extractLsb' 5 1 ms := by bv_decide
+  have e8 : BitVec.extractLsb' 8 1 (ms &&& 0xFFFFFBFFFEFFFFFD#64) = BitVec.extractLsb' 8 1 ms := by bv_decide
   rw [e5, e8]
   unfold spieOf sppOf
   constructor
@@ -174,7 +175,7 @@ theorem wp_s_csrci_sstatus_x0 [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU)
     icases HT with ⟨Htrans, Htok⟩
     ihave HΦ' := wpNext_at _ _ _ cpu' _ hpin $$ HΦ
     simp only [sConfOf_setMs, sConfOf_mstatus]
-    ihave HConf := kConf_intro cpu' curTier k.root false (spieOf ms) (sppOf ms) (ms &&& 0xFFFFFFFFFFFFFFFD#64)
+    ihave HConf := kConf_intro cpu' curTier k.root false (spieOf ms) (sppOf ms) (ms &&& 0xFFFFFBFFFEFFFFFD#64)
       mdl mepc stc lf ⟨smFacts_clear ms k.sie hsm, sretFacts_clear ms, hmdl, hlf⟩ $$ HmConf
     have hpure : k.sie = false → spieOf ms = k.spie ∧ sppOf ms = k.spp := fun hs => by
       rw [hs] at hsr; exact sretFacts_pinned ms k.spie k.spp hsr
@@ -256,15 +257,15 @@ theorem wp_s_csrrci_sstatus_flip [CurCtx] [KernelGeom] [KernelImage GF] (cpu : C
     icases HT with ⟨Htrans, Htok⟩
     ihave HΦ' := wpNext_at _ _ _ cpu' _ hpin $$ HΦ
     simp only [sConfOf_setMs, sConfOf_mstatus]
-    ihave HConf := kConf_intro cpu' curTier k.root false (spieOf ms) (sppOf ms) (ms &&& 0xFFFFFFFFFFFFFFFD#64)
+    ihave HConf := kConf_intro cpu' curTier k.root false (spieOf ms) (sppOf ms) (ms &&& 0xFFFFFBFFFEFFFFFD#64)
       mdl mepc stc lf ⟨smFacts_clear ms k.sie hsm, sretFacts_clear ms, hmdl, hlf⟩ $$ HmConf
-    have hpure : (k.sie = false → spieOf ms = k.spie ∧ sppOf ms = k.spp) ∧ sstatusAt k.sie (lower_mstatus ms) :=
+    have hpure : (k.sie = false → spieOf ms = k.spie ∧ sppOf ms = k.spp) ∧ sstatusAt k.sie (lowerMstatus ms) :=
       ⟨fun hs => by rw [hs] at hsr; exact sretFacts_pinned ms k.spie k.spp hsr,
        by unfold sstatusAt; rw [lower_mstatus_sie]; exact hsm.1⟩
-    have htp := tpPin_set cpu' k.regs rd (lower_mstatus ms) hrdtp
-    have hsp := KCtx.setReg_sp (k.intrOff (spieOf ms) (sppOf ms)) rd (lower_mstatus ms) hrdsp
-    iapply HΦ' $$ %(spieOf ms) %(sppOf ms) %(lower_mstatus ms) %hpure [HConf HF Hstack Htrans Hcpu Htok Hclock] Hpc Harm
-    iapply (kctx_intro' cpu' ((k.intrOff (spieOf ms) (sppOf ms)).setReg rd (lower_mstatus ms))
+    have htp := tpPin_set cpu' k.regs rd (lowerMstatus ms) hrdtp
+    have hsp := KCtx.setReg_sp (k.intrOff (spieOf ms) (sppOf ms)) rd (lowerMstatus ms) hrdsp
+    iapply HΦ' $$ %(spieOf ms) %(sppOf ms) %(lowerMstatus ms) %hpure [HConf HF Hstack Htrans Hcpu Htok Hclock] Hpc Harm
+    iapply (kctx_intro' cpu' ((k.intrOff (spieOf ms) (sppOf ms)).setReg rd (lowerMstatus ms))
       ((KCtx.wf_setReg _ rd _).mpr (KCtx.wf_intrOff k _ _ hwf)))
     simp only [KCtx.setReg_regs, KCtx.setReg_sie, KCtx.setReg_spie, KCtx.setReg_spp, KCtx.setReg_avail,
       KCtx.setReg_noff, KCtx.setReg_intena, KCtx.setReg_locks, KCtx.setReg_tier, KCtx.setReg_root,
@@ -335,7 +336,7 @@ theorem wp_s_csrsi_sstatus_x0 [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU)
   icases HT with ⟨Htrans, Htok⟩
   ihave HΦ' := wpNext_off _ _ _ $$ HΦ
   simp only [sConfOf_setMs, sConfOf_mstatus]
-  ihave HConf := kConf_intro cpu curTier k.root true k.spie k.spp (ms ||| 2#64) mdl mepc stc lf
+  ihave HConf := kConf_intro cpu curTier k.root true k.spie k.spp ((ms &&& 0xFFFFFBFFFEFFFFFF#64) ||| 2#64) mdl mepc stc lf
     ⟨smFacts_set ms false hsm, sretFacts_on _ _ _, hmdl, hlf⟩ $$ HmConf
   have hn0 : k.noff = 0 := (hwf'.2.2.1 rfl).1
   ihave Hcpu := cpuOwn_zero cpu false false true k.noff k.intena true k.proc k.locks hn0 (fun h => nomatch h) $$ Hcpu
@@ -581,11 +582,11 @@ theorem KCtx.pushOffAt_popExit (k : KCtx) (a b : Bool) (hwf : k.wf) :
   obtain ⟨regs, sie, spie, spp, avail, noff, intena, locks, tier, root, proc⟩ := k
   simp only at w1 w2 w3
   cases sie
-  · simp only [KCtx.popExit_false, KCtx.pushOffAt, KCtx.popOff, KCtx.withSpie, 
+  · simp only [KCtx.popExit_false, KCtx.pushOffAt, KCtx.popOff, KCtx.withSpie,
       trapRes, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_sub_cancel]
   · obtain ⟨hn, hi, -, -⟩ := w3 rfl
     subst hn hi
-    simp only [KCtx.popExit_true, KCtx.pushOffAt, KCtx.popOff, KCtx.intrOn, KCtx.withSpie, 
+    simp only [KCtx.popExit_true, KCtx.pushOffAt, KCtx.popOff, KCtx.intrOn, KCtx.withSpie,
       trapRes, ite_true, Nat.add_sub_cancel_left]
 
 /-! ## The trap-CSR complement (Rocq `trap_csrs_ext` / `cpu_claim_ext`)

@@ -39,7 +39,8 @@ import MachCSL.WpSmodeFenceFloor
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -99,8 +100,8 @@ itself written. -/
 theorem swp_sail_barrier_pub (cpu : CPU) (b : barrier_kind) (hdrain : fenceDrains b = true)
     (T : Nat) (Φ : Unit → IProp GF) :
     authoredBy T (hartAgent cpu) ∗ ▷ (viewLb cpu T -∗ Φ ())
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_barrier b) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_barrier PreSail.sail_barrier PreSail.emit
+    ⊢ swp cpu (LeanRV64D.ArchSem.sail_barrier b) Φ := by
+  unfold LeanRV64D.ArchSem.sail_barrier Sail.ArchSem.PreSail.sail_barrier
   iintro ⟨#Hau, HΦ⟩
   iapply swp_event cpu (.barrier b) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
@@ -113,6 +114,8 @@ theorem swp_sail_barrier_pub (cpu : CPU) (b : barrier_kind) (hdrain : fenceDrain
   inext
   iintro %v' %σ' %Hev
   obtain rfl := Hev
+  change Unit at v'
+  cases v'
   imod memModel_fence_pub (MachGS.era (hlc := hlc) (GF := GF)) σ cpu b hdrain T $$ Hau Hmm
     with ⟨Hmm, #Hv⟩
   imod Hmask
@@ -148,7 +151,6 @@ theorem execSpecF_fence_iorw_iorw_pub (cpu : CPU) (dq : DFrac) (c : MConf) (sie 
   · iexact Hau
   inext
   iintro #Hv
-  iapply swp_ret
   swp_run 80
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC [HF Hv]

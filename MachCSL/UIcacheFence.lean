@@ -22,7 +22,8 @@ import MachCSL.UIcache
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -43,8 +44,8 @@ def ifenceStep (cpu : CPU) (P : IProp GF) (Q : Nat → IProp GF) : IProp GF := i
 at the raised instruction view `K`, whose receipt is handed out. -/
 theorem swp_sail_barrier_fencei (cpu : CPU) (P : IProp GF) (Q : Nat → IProp GF) (Φ : Unit → IProp GF) :
     ifenceStep cpu P Q ∗ P ∗ ▷ (∀ K, iviewLb cpu K -∗ Q K -∗ Φ ()) ⊢
-      swp cpu (ConcurrencyInterfaceV1.sail_barrier .Barrier_RISCV_i) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_barrier PreSail.sail_barrier PreSail.emit ifenceStep
+      swp cpu (LeanRV64D.ArchSem.sail_barrier .Barrier_RISCV_i) Φ := by
+  unfold LeanRV64D.ArchSem.sail_barrier Sail.ArchSem.PreSail.sail_barrier ifenceStep
   iintro ⟨Hs, HP, HΦ⟩
   iapply swp_event cpu (.barrier .Barrier_RISCV_i) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
@@ -56,6 +57,7 @@ theorem swp_sail_barrier_fencei (cpu : CPU) (P : IProp GF) (Q : Nat → IProp GF
     exact ⟨(), σ.fence cpu .Barrier_RISCV_i, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  cases v'
   obtain rfl := Hev
   imod memModel_fence _ σ cpu .Barrier_RISCV_i $$ Hmm with ⟨Hmm, _⟩
   icases uic_memModel_iviewLb_get _ (σ.fence cpu .Barrier_RISCV_i) cpu $$ Hmm with ⟨Hmm, #Hiv⟩

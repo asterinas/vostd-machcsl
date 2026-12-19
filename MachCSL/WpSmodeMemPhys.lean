@@ -10,7 +10,8 @@ import MachCSL.WpPmpTor
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -33,6 +34,7 @@ macro "checked_mem_read_S_load_proof" pa:ident n:num hram:ident hal:ident : tact
     unfold checked_mem_read
     swp_run 60
     iapply swp_bind
+    iapply swpKeep_swp
     iapply (hpmp cpu dq $pa $n _ _ (by simp [kernelAccess]) (pmpOk_of_inRam $hram))
     iframe
     inext
@@ -94,6 +96,7 @@ macro "checked_mem_write_S_proof" pa:ident n:num hram:ident hal:ident : tactic =
     unfold checked_mem_write
     swp_run 60
     iapply swp_bind
+    iapply swpKeep_swp
     iapply (hpmp cpu dq $pa $n _ _ (by simp [kernelAccess]) (pmpOk_of_inRam $hram))
     iframe
     inext

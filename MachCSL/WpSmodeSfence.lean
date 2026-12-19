@@ -1,26 +1,23 @@
 /-
-MachCSL: `sfence.vma zero, zero` in supervisor mode -- flushing the whole
-TLB (xv6's `sfence_vma`, in `kvminithart` and on every `satp` change).
+MachCSL proves `sfence.vma zero, zero` in supervisor mode.
 
-With both registers `x0` the fence has no address and no ASID, so the model
-empties every one of the 64 TLB slots (`flush_TLB none none`); in supervisor
-mode it is legal because `mstatus.TVM = 0` (part of `smFacts`).  The loop over
-the slots is not unrolled: a `SailM` loop lemma with an index-dependent
-invariant ("every slot below `i` is empty") reduces it to one symbolic run of
-the body, and the result is literally the reset TLB `vectorInit none`.
+The V2 TLB includes entries for several translation stages. With both
+registers `x0`, the fence invalidates all S-stage entries and preserves
+entries of other stages. The loop invariant describes the exact result
+after processing each prefix of the 64 slots.
 
-The `tlb` register rides in the bundle's translation slot at the kpt tier and
-client-side at the Bare tier, so there are two rules: `wp_s_sfence_vma_cell`
-takes and returns the cell, `wp_s_sfence_vma_kpt` opens the slot and closes it
-again (empty is sound for any table, `tlbOk_reset`).  Both need interrupts off:
-the TLB is per-hart, so the thread must not move.
+At the Bare tier the client owns the TLB register and gets the filtered
+value back. The kernel translation invariant ensures every occupied slot
+is an S-stage entry, so the Kpt rule recovers the empty TLB. Both rules
+use `mstatus.TVM = 0` and require interrupts off to stay on the same hart.
 -/
 import MachCSL.WpSmodeRules
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -142,21 +139,88 @@ theorem tlbClear_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
 
 /-! ### The flush -/
 
+/-- An S-stage fence only invalidates S-stage entries. Kernel slots contain
+only such entries by the page table invariant. -/
+def tlbSOnly (tlb : Tlb) : Prop :=
+  ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i]'hi = some ent → ent.stage = .S_Stage
+
+theorem tlbOk.sOnly {t : PTree} {tlb : Tlb} (h : tlbOk t tlb) : tlbSOnly tlb := by
+  intro i hi ent he
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h i hi ent he
+  rfl
+
+/-- Retain just the entries unaffected by an S-stage fence. -/
+def retainOtherStage : Option TLB_Entry → Option TLB_Entry
+  | none => none
+  | some ent => if ent.stage == .S_Stage then none else some ent
+
+/-- Filter slots below `n`, leaving the rest to be processed by the loop. -/
+def tlbSFlush (tlb0 : Tlb) (n : Nat) : Tlb :=
+  Vector.ofFn (fun j : Fin (2 ^ 6) => if (j : Nat) < n then retainOtherStage tlb0[j] else tlb0[j])
+
+theorem tlbSFlush_def (tlb0 : Tlb) (n : Nat) :
+    tlbSFlush tlb0 n = Vector.ofFn (fun j : Fin (2 ^ 6) =>
+      if (j : Nat) < n then retainOtherStage tlb0[j] else tlb0[j]) := rfl
+
+theorem tlbSFlush_get (tlb0 : Tlb) (n j : Nat) (hj : j < 2 ^ 6) :
+    (tlbSFlush tlb0 n)[j]'hj = if j < n then retainOtherStage (tlb0[j]'hj) else tlb0[j]'hj := by
+  simp [tlbSFlush]
+
+theorem tlbSFlush_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
+    (tlbSFlush tlb0 n)[i]! = if i.toNat < n then retainOtherStage (tlb0[i.toNat]'h) else tlb0[i.toNat]'h := by
+  show ((tlbSFlush tlb0 n)[i.toNat]! : Option TLB_Entry) = _
+  rw [tlb_get! _ _ h, tlbSFlush_get tlb0 n i.toNat h]
+
+theorem tlbSFlush_zero (tlb0 : Tlb) : tlbSFlush tlb0 0 = tlb0 := by
+  apply Vector.ext
+  intro j hj
+  rw [tlbSFlush_get]
+  simp
+
+theorem tlbSFlush_full (tlb0 : Tlb) (hs : tlbSOnly tlb0) : tlbSFlush tlb0 64 = vectorInit none := by
+  rw [← tlbClear_full' tlb0]
+  apply Vector.ext
+  intro j hj
+  rw [tlbSFlush_get, tlbClear_get]
+  cases he : tlb0[j]'hj with
+  | none => rfl
+  | some ent => simp only [retainOtherStage, hs j hj ent he]; rfl
+
+theorem tlbSFlush_succ (tlb0 : Tlb) (n : Nat) (hn : n < 2 ^ 6)
+    (h : retainOtherStage (tlb0[n]'hn) = none) :
+    vectorUpdate (tlbSFlush tlb0 n) n none = tlbSFlush tlb0 (n + 1) := by
+  apply Vector.ext
+  intro j hj
+  rw [tlbSFlush_get, vectorUpdate, Vector.getElem_set! hj, tlbSFlush_get]
+  by_cases he : n = j
+  · subst j
+    simp [h]
+  · simp only [ite_eq_right he, show j < n ↔ j < n + 1 by omega]
+
+theorem tlbSFlush_skip (tlb0 : Tlb) (n : Nat) (hn : n < 2 ^ 6)
+    (h : retainOtherStage (tlb0[n]'hn) = tlb0[n]'hn) : tlbSFlush tlb0 (n + 1) = tlbSFlush tlb0 n := by
+  apply Vector.ext
+  intro j hj
+  rw [tlbSFlush_get, tlbSFlush_get]
+  by_cases he : n = j
+  · subst j
+    simp [h]
+  · simp only [show j < n ↔ j < n + 1 by omega]
+
 set_option maxHeartbeats 4000000 in
-/-- `flush_TLB none none` empties every slot. -/
-theorem swp_flush_TLB_all (cpu : CPU) (tlb0 : Tlb) (Φ : Unit → IProp GF) :
-    Register.tlb ↦ᵣ[cpu] tlb0 ∗ ▷ (Register.tlb ↦ᵣ[cpu] (vectorInit none) -∗ Φ ())
-    ⊢ swp cpu (flush_TLB none none) Φ := by
+/-- The exact result of a supervisor fence on an arbitrary TLB. -/
+theorem swp_flush_TLB_S (cpu : CPU) (tlb0 : Tlb) (Φ : Unit → IProp GF) :
+    Register.tlb ↦ᵣ[cpu] tlb0 ∗ ▷ (Register.tlb ↦ᵣ[cpu] (tlbSFlush tlb0 64) -∗ Φ ())
+    ⊢ swp cpu (flush_TLB none none none .S_Stage) Φ := by
   iintro ⟨Htlb, HΦ⟩
   unfold flush_TLB
   swp_run 4
   simp only [IntRange.instForIn'IntInferInstanceMembershipOfMonad, IntRange.forIn'_eq]
   iapply swp_bind
   iapply swp_intrange_loop_inv cpu _ rfl _
-    (fun i => iprop(Register.tlb ↦ᵣ[cpu] tlbClear tlb0 i.toNat)) _ _ (by decide) (by decide) _
-  simp only [Int.toNat_zero, tlbClear_zero,
-    show ((({ stop := (63 : Int), step_pos := by omega } : IntRange)).stop + 1).toNat = 64 from rfl,
-    tlbClear_full']
+    (fun i => iprop(Register.tlb ↦ᵣ[cpu] tlbSFlush tlb0 i.toNat)) _ _ (by decide) (by decide) _
+  simp only [Int.toNat_zero, tlbSFlush_zero,
+    show ((({ stop := (63 : Int), step_pos := by omega } : IntRange)).stop + 1).toNat = 64 from rfl]
   iframe
   isplitl []
   · imodintro
@@ -166,35 +230,43 @@ theorem swp_flush_TLB_all (cpu : CPU) (tlb0 : Tlb) (Φ : Unit → IProp GF) :
     have hj64 : j.toNat < 2 ^ 6 := by show j.toNat < 64; omega
     have hsucc : (j + 1).toNat = j.toNat + 1 := by omega
     swp_run 4
-    simp only [← tlbClear_def]
-    rw [tlbClear_getInt tlb0 j.toNat j hj64, ite_eq_right (Nat.lt_irrefl _)]
+    simp only [← tlbSFlush_def]
+    rw [tlbSFlush_getInt tlb0 j.toNat j hj64, ite_eq_right (Nat.lt_irrefl _)]
     cases hcase : tlb0[j.toNat]'hj64 with
     | none =>
       try rw [hsucc]
-      rw [tlbClear_succ_none tlb0 _ hj64 hcase]
+      rw [tlbSFlush_skip tlb0 _ hj64 (by rw [hcase]; rfl)]
       swp_run 4
       iapply HΨ $$ Htlb
     | some entry =>
-      swp_run 10
-      try rw [hsucc]
-      rw [tlbClear_succ tlb0 _ hj64]
-      iapply HΨ $$ Htlb
+      cases he : entry.stage <;> swp_run 10 <;> try rw [hsucc]
+      all_goals
+        first
+          | rw [tlbSFlush_succ tlb0 _ hj64 (by rw [hcase, retainOtherStage, he]; rfl)]
+          | rw [tlbSFlush_skip tlb0 _ hj64 (by rw [hcase, retainOtherStage, he]; rfl)]
+        iapply HΨ $$ Htlb
   · iintro Htlb
     swp_run 4
     iapply HΦ $$ Htlb
+
+/-- A supervisor fence empties a TLB containing only S-stage entries. -/
+theorem swp_flush_TLB_all (cpu : CPU) (tlb0 : Tlb) (hs : tlbSOnly tlb0) (Φ : Unit → IProp GF) :
+    Register.tlb ↦ᵣ[cpu] tlb0 ∗ ▷ (Register.tlb ↦ᵣ[cpu] (vectorInit none) -∗ Φ ())
+    ⊢ swp cpu (flush_TLB none none none .S_Stage) Φ := by
+  rw [← tlbSFlush_full tlb0 hs]
+  exact swp_flush_TLB_S cpu tlb0 Φ
 
 /-! ### The execute stage -/
 
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sfence.vma zero, zero` in supervisor mode
-(`mstatus.TVM = 0`, from `smFacts`): the whole TLB is emptied, the file and
-the configuration are untouched. -/
+(`mstatus.TVM = 0`, from `smFacts`): only S-stage entries are invalidated. -/
 theorem execSpecF_sfence_vma (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
     (pc npc₀ : BitVec 64) (R : RegMap) (tlb0 : Tlb) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) Privilege.Supervisor c Privilege.Supervisor c
       (instruction.SFENCE_VMA (regidx.Regidx 0#5, regidx.Regidx 0#5)) pc npc₀ npc₀
       iprop(gprFile cpu R ∗ Register.tlb ↦ᵣ[cpu] tlb0)
-      iprop(gprFile cpu R ∗ Register.tlb ↦ᵣ[cpu] (vectorInit none)) := by
+      iprop(gprFile cpu R ∗ Register.tlb ↦ᵣ[cpu] (tlbSFlush tlb0 64)) := by
   intro Φ
   iintro ⟨HmConf, HPC, HnextPC, ⟨HF, Htlb⟩, HΦ⟩
   conf_cases HmConf
@@ -208,8 +280,8 @@ theorem execSpecF_sfence_vma (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPh
   -- the model's `asid` is `none` at the width `(asidlen - 1) + 1`; the leaf
   -- lemma is stated at 16, so the two `none`s are identified first
   have hasid : (none : Option (BitVec (((Functions.asidlen : Int) - 1).toNat + 1))) = (none : Option (BitVec 16)) := rfl
-  rw [hasid]
-  iapply (swp_flush_TLB_all cpu tlb0)
+  try rw [hasid]
+  iapply (swp_flush_TLB_S cpu tlb0)
   iframe
   inext
   iintro Htlb
@@ -237,6 +309,7 @@ theorem execSpecF_sfence_vma_kpt [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
   iframe HmConf HPC HnextPC HF Htlb
   inext
   iintro HmConf HPC HnextPC ⟨HF, Htlb⟩
+  rw [tlbSFlush_full tlb htlb.sOnly]
   iapply HΦ $$ HmConf HPC HnextPC
   isplitr [HF HE]
   · isplitl [Htlb]
@@ -254,15 +327,15 @@ theorem execSpecF_sfence_vma_kpt [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
 /-! ### The rules -/
 
 /-- `sfence.vma zero, zero` with the TLB cell held client-side (the Bare
-tier), interrupts off: the cell comes back empty.  The hart must not move,
-so the context's interrupts are off. -/
+tier). The returned cell keeps entries from other stages. Interrupts are
+off so execution stays on the same hart. -/
 theorem wp_s_sfence_vma_cell [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)
     (hsie : k.sie = false) (pc : BitVec 64) (is_rvc : Bool) (tlb0 : Tlb) :
     instr (GF := GF) pc is_rvc (instruction.SFENCE_VMA (regidx.Regidx 0#5, regidx.Regidx 0#5)) ∗
     kctxL lent cpu k ∗ pcIs cpu pc ∗ Register.tlb ↦ᵣ[cpu] tlb0 ∗
     ▷ wpNext k.sie k.proc cpu (fun cpu' =>
         iprop(kctxL lent cpu' k -∗ pcIs cpu' (pc + instrLen is_rvc) -∗
-          Register.tlb ↦ᵣ[cpu'] (vectorInit none) -∗ wpLoop cpu'))
+          Register.tlb ↦ᵣ[cpu'] (tlbSFlush tlb0 64) -∗ wpLoop cpu'))
     ⊢ wpLoop cpu :=
   wpLoop_k_keep cpu k pc _ is_rvc _ _ _
     (fun cpu' c hpin hok _ => by

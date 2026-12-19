@@ -9,7 +9,8 @@ import Std.Tactic.BVDecide
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ### Facts: the model's shift helpers and `x0` are Lean's -/

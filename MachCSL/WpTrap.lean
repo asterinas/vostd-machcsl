@@ -11,11 +11,13 @@ import MachCSL.ModelFacts
 import MachCSL.PlatformFacts
 import MachCSL.KCtx
 import MachCSL.Tactics
+import MachCSL.WpTrigger
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -83,12 +85,10 @@ set_option maxHeartbeats 4000000 in
 /-- Dispatch in supervisor mode, at any `SIE`, with no machine-level
 interrupt deliverable (`mie & ~mideleg = 0`).
 
-The pending word the model looks at is `mip` ORed with the interrupt PINS
-(`sig_meip`/`sig_seip`), which are NOT in the hart's frame -- they live in
-`wireInv` and the PLIC may drive them at any moment.  So the rule reads them
-off-frame (`swp_readReg_any`) and the answer is universally quantified: the
-continuation must hold for the dispatch decision at EVERY effective pending
-word `ip'`, not just at `mip`.  `mip` itself is still owned and unmoved. -/
+The V2 platform leaves the interrupt pins disabled. The hypervisor
+delegation register is read off-frame, so the proof quantifies over every
+effective word `ip'`, including `mip & ~hideleg`. The owned `mip` itself is
+unchanged. -/
 theorem swp_dispatchInterrupt_S (cpu : CPU) (dq : DFrac) (c : MConf) (hmie : c.mie &&& ~~~c.mideleg = 0#64)
     (ip : BitVec 64) (Φ : Option (InterruptType × Privilege) → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ Register.mip ↦ᵣ[cpu] ip ∗
@@ -96,18 +96,24 @@ theorem swp_dispatchInterrupt_S (cpu : CPU) (dq : DFrac) (c : MConf) (hmie : c.m
     ⊢ swp cpu (dispatchInterrupt Privilege.Supervisor) Φ := by
   iintro ⟨HmConf, Hmip, HΦ⟩
   conf_cases HmConf
-  have hext : ∀ (m s : BitVec 1) (v : BitVec 64),
-      Mk_Minterrupts (v ||| _update_Minterrupts_SEI (_update_Minterrupts_MEI (Mk_Minterrupts 0#64) m) s)
-        = v ||| ((~~~(1#64 <<< 9) &&& (BitVec.zeroExtend 64 m <<< 11)) ||| (BitVec.zeroExtend 64 s <<< 9)) := by
-    intro m s v
-    simp only [Mk_Minterrupts, _update_Minterrupts_SEI, _update_Minterrupts_MEI,
-      Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
-    bv_decide
   unfold dispatchInterrupt
   swp_run 80
-  simp only [hext]
-  generalize (ip ||| ((~~~(1#64 <<< 9) &&& (BitVec.zeroExtend 64 Hsig_meip <<< 11)) |||
-    (BitVec.zeroExtend 64 Hsig_seip <<< 9))) = ip'
+  by_cases hz : (c.mie == 0#64) = true
+  · simp only [hz, ite_true, pure_bind]
+    swp_run 10
+    conf_intro HmConf
+    ispecialize HΦ $$ %(0#64) HmConf Hmip
+    simp [dispatchS, pendingS]
+    iexact HΦ
+  rw [ite_eq_right hz]
+  swp_run 120
+  have hM : ip &&& c.mie &&& ~~~c.mideleg = 0#64 := by rw [BitVec.and_assoc, hmie, BitVec.and_zero]
+  have hS : ip &&& c.mie &&& (c.mideleg &&& ~~~Hhideleg) =
+      (ip &&& ~~~Hhideleg) &&& (c.mie &&& c.mideleg) := by bv_decide
+  erw [show ip ||| 0#64 = ip from BitVec.or_zero]
+  simp only [Mk_Minterrupts, hM, bne_self_eq_false, Bool.false_eq_true,
+    ite_false, hS, _get_Mstatus_SIE, Sail.BitVec.extractLsb, BitVec.extractLsb, Nat.reduceSub, Nat.reduceAdd]
+  generalize (ip &&& ~~~Hhideleg) = ip'
   ispecialize HΦ $$ %ip'
   unfold dispatchS pendingS
   by_cases hc : BitVec.extractLsb' 1 1 c.mstatus = 1#1 ∧ ip' &&& (c.mie &&& c.mideleg) ≠ 0#64
@@ -139,6 +145,12 @@ theorem swp_dispatchInterrupt_S (cpu : CPU) (dq : DFrac) (c : MConf) (hmie : c.m
 
 /-! ## The trap -/
 
+set_option maxRecDepth 65536
+@[sail_facts] theorem trap_hstatus : csr_name_map_backwards "hstatus" = pure 0x600#12 := rfl
+@[sail_facts] theorem trap_htval : csr_name_map_backwards "htval" = pure 0x643#12 := rfl
+@[sail_facts] theorem trap_htinst : csr_name_map_backwards "htinst" = pure 0x64a#12 := rfl
+@[sail_facts] theorem trap_mstatush : csr_name_map_backwards "mstatush" = pure 0x310#12 := rfl
+
 /-- A direct-mode `stvec` is its base. -/
 theorem stvecDirect_base (h : BitVec 64) (hd : stvecDirect h) :
     (BitVec.extractLsb' 2 62 h ++ 0#2 : BitVec 64) = h := by
@@ -149,8 +161,8 @@ theorem stvecDirect_base (h : BitVec 64) (hd : stvecDirect h) :
 theorem scause_of_trap (v : BitVec 64) (i : InterruptType) :
     Sail.BitVec.updateSubrange
       (Sail.BitVec.updateSubrange v 63 63 (bool_to_bit (trapCause_is_interrupt (TrapCause.Interrupt i)))) 62 0
-      (BitVec.setWidth 63 (trapCause_bits_forwards (TrapCause.Interrupt i))) = sCause i := by
-  unfold sCause trapCause_bits_forwards trapCause_is_interrupt bool_to_bit bool_bit_forwards
+      (BitVec.setWidth 63 (trapCause_bits (TrapCause.Interrupt i))) = sCause i := by
+  unfold sCause trapCause_bits trapCause_is_interrupt bool_to_bit bool_bit_forwards
   simp only [Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
   generalize interruptType_bits_forwards i = x
   bv_decide
@@ -175,15 +187,25 @@ theorem swp_handle_interrupt_S (cpu : CPU) (c : MConf) (i : InterruptType)
   have hms : Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange
       (Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange c.mstatus 23 23 0#1) 5 5
         (_get_Mstatus_SIE (Sail.BitVec.updateSubrange c.mstatus 23 23 0#1))) 1 1 0#1) 8 8 1#1 = trapMs c.mstatus := rfl
-  have ht : tval none = 0#64 := rfl
+  have ht : tval (some 0#64) = 0#64 := rfl
   unfold handle_interrupt
   swp_run 200
-  rw [show redirect_callback h = () from rfl]
-  unfold trapConf
-  ihave HmConf := confCells_intro _ _ _ { c with mstatus := trapMs c.mstatus } $$ [Hcur_privilege Hhart_state Hmstatus Hmie
-    Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren Hmtimecmp Hstimecmp Hpmpcfg_n
-    Hpmpaddr_n]
-  case' _ => (iframe; iexact Hhw)
-  iapply HΦ $$ HmConf HPC HnextPC Hstvec Hsepc Hscause Hstval
+  by_cases hd : (BitVec.extractLsb' 3 1 c.medeleg == 1#1) = true <;>
+    simp only [hd, Bool.false_eq_true, ↓reduceIte, bind_assoc, pure_bind]
+  all_goals
+    swp_run 10
+    swp_triggers
+    swp_triggers
+    swp_run 200
+    swp_triggers
+    swp_run 40
+    rw [show redirect_callback h = () from rfl]
+    try rw [ht]
+    unfold trapConf
+    ihave HmConf := confCells_intro _ _ _ { c with mstatus := trapMs c.mstatus } $$ [Hcur_privilege Hhart_state Hmstatus Hmie
+      Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren Hmtimecmp Hstimecmp Hpmpcfg_n
+      Hpmpaddr_n]
+    case' _ => (iframe; iexact Hhw)
+    iapply HΦ $$ HmConf HPC HnextPC Hstvec Hsepc Hscause Hstval
 
 end MachCSL

@@ -2,43 +2,25 @@
 MachCSL: **interrupt dispatch at User** (Rocq `HartRunFull.v` §1,
 `UserStep.v` §1).
 
-At User privilege both effective enables are unconditionally true
-(`priv < M`, `priv < S`): interrupts are architecturally UNMASKABLE, and the
-PLIC may raise a wire pin at any moment.  So every user-phase step begins
-with a genuine case split on the dispatch decision `dispatchU` over the
-CURRENT pending word: `some (i, Supervisor)` (take the interrupt trap,
-`MachCSL.UTrap.swp_handle_interrupt_U`) or `none` (fetch and execute).  The
-M-destined set is empty by the boot constant `mie &&& ~~~mideleg = 0` (Rocq
-`uc_mm`), so a dispatched interrupt always goes to Supervisor.
-
-As in WpTrap's `swp_dispatchInterrupt_S`, the pending word the model looks
-at is `mip` ORed with the interrupt PINS (`sig_meip`/`sig_seip`), which live
-in `wireInv`, not in the hart's frame: they are read off-frame and the
-answer is universally quantified (`∀ ip'`), with `mip` itself owned and
-unmoved.
+At User privilege the effective M and S enables are both true. The
+boot condition `mie &&& ~~~mideleg = 0` rules out machine interrupts.
+V2 reads `hideleg` with the H extension enabled, so the effective pending
+word is `mip &&& ~~~hideleg` on this platform (the interrupt pins are
+disabled). The walker in `UCycle` accounts for those reads.
 
 `dispatchOfPending` is Rocq's shared decision once the S-destined pending
 set is known; `dispatchU` (User, ungated) is it by definition and WpTrap's
 `dispatchS` (Supervisor, SIE-gated) is it behind the `SIE` gate
 (`dispatchS_eq_dispatchU`).
 
-**Deviation from Rocq (model, not proof).**  Rocq's `getPendingSet` walks
-`and_boolM`, which short-circuits at User, so `mstatus` is never read.  The
-Lean model's `(← readReg mstatus)` inside `(priv == Machine) && …` is HOISTED
-by `do`-notation and read unconditionally (twice).  So the rule takes an
-`mstatus` cell (any fraction, any value; handed back unmoved).  The user
-frame owns `mstatus`, so this costs nothing.
-
-`misa` is read (`currentlyEnabled Ext_S`), off the persistent `hwConfig`
-(Rocq `hw_config`, USER ruling D52).  `mie`/`mideleg` (Rocq `user_cfg`) and `mip`
-(the clock rider) are taken at any fraction and handed back.
 -/
 import MachCSL.WpTrap
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## The decision -/

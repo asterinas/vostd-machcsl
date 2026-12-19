@@ -21,7 +21,8 @@ import MachCSL.Tactics
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -29,26 +30,37 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 /-! ## The pieces -/
 
 set_option maxHeartbeats 4000000 in
-/-- `clint_dispatch false`: the timer-pending bits of `mip` are refreshed from
-the compares (whatever they are). -/
-theorem swp_clint_dispatch_off (cpu : CPU) (dq : DFrac) (envcfg tcmp scmp mtime mip : BitVec 64)
+/-- At the start of `try_step`, refresh the pending interrupt bits.
+All possible values of the software and virtual interrupt inputs are allowed. -/
+theorem swp_update_mip (cpu : CPU) (dq : DFrac) (envcfg tcmp scmp mtime mip : BitVec 64)
     (Φ : Unit → IProp GF) :
     hwConfig cpu ∗ Register.menvcfg ↦ᵣ[cpu]{dq} envcfg ∗ Register.mtimecmp ↦ᵣ[cpu]{dq} tcmp ∗
     Register.stimecmp ↦ᵣ[cpu]{dq} scmp ∗ Register.mtime ↦ᵣ[cpu] mtime ∗ Register.mip ↦ᵣ[cpu] mip ∗
     ▷ (∀ mip', Register.menvcfg ↦ᵣ[cpu]{dq} envcfg -∗ Register.mtimecmp ↦ᵣ[cpu]{dq} tcmp -∗
         Register.stimecmp ↦ᵣ[cpu]{dq} scmp -∗ Register.mtime ↦ᵣ[cpu] mtime -∗
         Register.mip ↦ᵣ[cpu] mip' -∗ Φ ())
-    ⊢ swp cpu (clint_dispatch false) Φ := by
+    ⊢ swp cpu (update_mip ()) Φ := by
   iintro ⟨#Hhw, Hmenvcfg, Hmtimecmp, Hstimecmp, Hmtime, Hmip, HΦ⟩
-  unfold clint_dispatch
-  swp_run 60
+  unfold update_mip
+  swp_run 120
   split
   all_goals
-    swp_run 60
-    split
-    all_goals
-      swp_run 60
-      iapply HΦ $$ %_ Hmenvcfg Hmtimecmp Hstimecmp Hmtime Hmip
+    swp_run 100
+    try split
+  all_goals
+    swp_run 120
+    try split
+  all_goals
+    swp_run 120
+    iapply HΦ $$ %_ Hmenvcfg Hmtimecmp Hstimecmp Hmtime Hmip
+
+set_option hygiene false in
+macro "swp_refresh_mip" : tactic => `(tactic| (
+  iapply swp_bind
+  iapply swp_update_mip
+  iframe Hhw Hmenvcfg Hmtimecmp Hstimecmp Hmtime Hmip
+  inext
+  iintro %mipRefreshed Hmenvcfg Hmtimecmp Hstimecmp Hmtime Hmip))
 
 /-- `should_inc_mcycle` at any privilege: the counter configuration is
 existential (`hwAny`), so the answer is arbitrary. -/
@@ -60,6 +72,7 @@ theorem swp_should_inc_mcycle (cpu : CPU) (p : Privilege) (Φ : Bool → IProp G
   iframe Hhw
   inext
   iintro %v
+  simp only [sail_andM, pure_bind]
   iapply (swp_gate_hwAny cpu Register.mcyclecfg rfl _ ?hm)
   case hm => exact ⟨_, _, rfl⟩
   iframe Hhw
@@ -69,7 +82,7 @@ theorem swp_should_inc_mcycle (cpu : CPU) (p : Privilege) (Φ : Bool → IProp G
 
 set_option maxHeartbeats 4000000 in
 /-- **The clock tick**, at any privilege and any configuration: `mcycle`
-(maybe) and `mtime` advance, the timer-pending bits are refreshed, no
+(maybe) and `mtime` advance, the stored interrupt bits are preserved, no
 interrupt is taken. -/
 theorem swp_tick_clock_core (cpu : CPU) (dq : DFrac) (p : Privilege)
     (envcfg tcmp scmp mcycle mtime mip : BitVec 64) (Φ : Unit → IProp GF) :
@@ -84,9 +97,7 @@ theorem swp_tick_clock_core (cpu : CPU) (dq : DFrac) (p : Privilege)
         Register.mip ↦ᵣ[cpu] mip' -∗ Φ ())
     ⊢ swp cpu (tick_clock ()) Φ := by
   iintro ⟨#Hhw, Hcur_privilege, Hmenvcfg, Hmtimecmp, Hstimecmp, Hmcycle, Hmtime, Hmip, HΦ⟩
-  unfold tick_clock
-  -- `swp_run` must stop in front of the two pieces rather than unfold them
-  generalize hcd : clint_dispatch false = cd
+  unfold tick_clock clint_tick_clock
   generalize hsi : should_inc_mcycle = si
   swp_run 10
   iapply swp_bind
@@ -98,12 +109,6 @@ theorem swp_tick_clock_core (cpu : CPU) (dq : DFrac) (p : Privilege)
   cases b
   all_goals
     swp_run 20
-    subst hcd
-    iapply swp_clint_dispatch_off
-    iframe
-    iframe Hhw
-    inext
-    iintro %mip' Hmenvcfg Hmtimecmp Hstimecmp Hmtime Hmip
     iapply HΦ $$ %_ %_ %_ Hcur_privilege Hmenvcfg Hmtimecmp Hstimecmp Hmcycle Hmtime Hmip
 
 /-! ## The configuration cells at an arbitrary hart state

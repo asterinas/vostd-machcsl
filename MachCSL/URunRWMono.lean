@@ -11,7 +11,8 @@ import MachCSL.UByteFrame
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -32,34 +33,52 @@ theorem runRW_preserves (D : UFoot) (R : UWSt → UWSt → Prop) (hrefl : ∀ s,
     exact hrefl s
   | impure call k ih =>
     intro orc s x s' orc' h
-    cases call with
-    | error e => simp [runRW] at h
-    | ok o =>
+    rcases call with (e | o) | n
+    · simp [runRW] at h
+    case inr =>
+      simp only [runRW] at h
+      split at h
+      · exact ih _ _ _ _ _ _ h
+      · cases h
+    case inl.ok =>
       cases o with
-      | regWrite r v =>
+      | regWrite r a v =>
+        cases a
+        case some => simp [runRW] at h
         simp only [runRW] at h
         split at h
         · rename_i hd
           exact htrans _ _ _ (hw s r v hd) (ih _ _ _ _ _ _ h)
         · simp at h
-      | memRead n vs req =>
+      | memRead req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h
         (repeat' split at h) <;> first
           | (simp at h; done)
           | exact htrans _ _ _ (hrv s) (ih _ _ _ _ _ _ h)
           | exact ih _ _ _ _ _ _ h
-      | memWrite n vs req =>
+      | memWrite req w tags =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        case succ => simp [runRW] at h
         simp only [runRW] at h
         (repeat' split at h) <;> first
           | (simp at h; done)
           | exact htrans _ _ _ (hm s _ n _ (by assumption) (by assumption)) (ih _ _ _ _ _ _ h)
-      | regRead r =>
+      | regRead r a =>
+        cases a
+        case some => simp [runRW] at h
         simp only [runRW] at h
         (repeat' split at h) <;> first
           | (simp at h; done)
           | exact ih _ _ _ _ _ _ h
-      | readRam => simp [runRW] at h
-      | writeRam => simp [runRW] at h
+      | memWriteAnnounce req =>
+        rcases req with ⟨kind, pa, u, n, t⟩
+        cases t
+        · exact ih _ _ _ _ _ _ h
+        · simp [runRW] at h
       | _ => simp only [runRW] at h; exact ih _ _ _ _ _ _ h
 
 /-- **A walk keeps the owned map's domain.** -/

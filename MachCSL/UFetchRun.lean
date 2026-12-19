@@ -31,43 +31,37 @@ import MachCSL.UFetchMem
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## §1 The walker -/
 
-/-- An oracle answer whose bit-vector choice at width `m` is `w`. -/
+/-- Encode a fetch word as a finite choice of one of the width's bit patterns. -/
+def UAns.bv (a : UAns) (m : Nat) : BitVec m := ⟨a.ch (2^m) (by exact Nat.pow_pos (by decide))⟩
+
 def UAns.setBv (a : UAns) (m : Nat) (w : BitVec m) : UAns where
   reg := a.reg
-  ch := fun p => match p with
-    | .bitvector m' => if h : m' = m then (h ▸ w : BitVec m') else a.ch (.bitvector m')
-    | .bool => a.ch .bool
-    | .bit => a.ch .bit
-    | .int => a.ch .int
-    | .nat => a.ch .nat
-    | .string => a.ch .string
-    | .fin k => a.ch (.fin k)
+  ch := fun p hp => if h : 2^m = p then Fin.cast h w.toFin else a.ch p hp
 
-@[simp] theorem UAns.setBv_ch (a : UAns) (m : Nat) (w : BitVec m) : (a.setBv m w).ch (.bitvector m) = w := by
-  simp [UAns.setBv]
+@[simp] theorem UAns.setBv_ch (a : UAns) (m : Nat) (w : BitVec m) :
+    (a.setBv m w).bv m = w := by
+  simp [UAns.setBv, UAns.bv]
 
-/-- Is the call an instruction-fetch read? -/
-def uftIsFetch : Eff RegisterType exception → Bool
-  | .ok (.memRead _ _ req) => akIfetch req.access_kind
+def uftIsFetch : ArchSem.Event → Bool
+  | .inl (.ok (.memRead ⟨kind, _, _, _, 0⟩)) => akIfetch kind
   | _ => false
 
-/-- **The walker with fetches.**  `runRW` at every node but a fetch; a fetch
-of `n` owned bytes answers the oracle's head `bitvector (8 * n)` choice. -/
 def uftRun {X : Type} (D : UFoot) : UOrc → UWSt → SailM X → Option (X × UWSt × UOrc)
   | orc, s, .pure x => some (x, s, orc)
-  | orc, s, .impure (.ok (.memRead n vasize req)) k =>
-    if akIfetch req.access_kind then
-      if n < 2 ^ 64 ∧ bmOwned s.mm req.pa n = true then
-        uftRun D orc.tail s (k (.Ok ((orc 0).ch (.bitvector (8 * n)), none)))
+  | orc, s, .impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k =>
+    if akIfetch kind then
+      if n < 2 ^ 64 ∧ bmOwned s.mm pa n = true then
+        uftRun D orc.tail s (k (.ok ((orc 0).bv (8 * n), 0)))
       else none
     else
-      (runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) FreeM.pure)).bind
+      (runRW D orc s (ArchSem.read kind pa n)).bind
         fun r => uftRun D r.2.2 r.2.1 (k r.1)
   | orc, s, .impure c k =>
     (runRW D orc s (FreeM.impure c FreeM.pure)).bind fun r => uftRun D r.2.2 r.2.1 (k r.1)
@@ -76,46 +70,48 @@ section walker
 variable (D : UFoot)
 
 /-- A non-fetch node is a one-node `runRW` walk, then the continuation. -/
-theorem uftRun_node {X : Type} (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uftRun_node {X : Type} (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) (hc : uftIsFetch c = false) :
     uftRun D orc s (FreeM.impure c k) =
       (runRW D orc s (FreeM.impure c FreeM.pure)).bind fun r => uftRun D r.2.2 r.2.1 (k r.1) := by
-  rcases c with e | op
-  · simp only [uftRun]
-  · cases op with
-    | memRead n vasize req =>
-      simp only [uftIsFetch] at hc
+  rcases c with (_ | op) | _ <;> try rfl
+  cases op <;> try rfl
+  case memRead req =>
+    rcases req with ⟨kind, pa, ⟨⟩, n, _ | t⟩
+    · change akIfetch kind = false at hc
       simp only [uftRun, hc, Bool.false_eq_true, ite_false]
-    | _ => simp only [uftRun]
+      rfl
+    · rfl
 
 /-- A fetch node: the owned bytes' check, then the oracle's answer. -/
-theorem uftRun_fetch {X : Type} (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : akIfetch req.access_kind = true) :
-    uftRun D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-      if n < 2 ^ 64 ∧ bmOwned s.mm req.pa n = true then
-        uftRun D orc.tail s (k (.Ok ((orc 0).ch (.bitvector (8 * n)), none)))
+theorem uftRun_fetch {X : Type} (orc : UOrc) (s : UWSt) {n : Nat}
+    (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : akIfetch kind = true) :
+    uftRun D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+      if n < 2 ^ 64 ∧ bmOwned s.mm pa n = true then
+        uftRun D orc.tail s (k (.ok ((orc 0).bv (8 * n), 0)))
       else none := by
   simp only [uftRun, hk, ite_true]
 
-theorem uftIsFetch_true {c : Eff RegisterType exception} (h : uftIsFetch c = true) :
-    ∃ (n vasize : Nat) (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak),
-      c = .ok (.memRead n vasize req) ∧ akIfetch req.access_kind = true := by
-  rcases c with e | op
-  · simp [uftIsFetch] at h
-  · cases op with
-    | memRead n vasize req => exact ⟨n, vasize, req, rfl, h⟩
-    | _ => simp [uftIsFetch] at h
+theorem uftIsFetch_true {c : ArchSem.Event} (h : uftIsFetch c = true) :
+    ∃ (n : Nat) (kind : AK) (pa : PAddr),
+      c = .inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩)) ∧ akIfetch kind = true := by
+  rcases c with (_ | op) | _ <;> try cases h
+  cases op <;> try cases h
+  case memRead req =>
+    rcases req with ⟨kind, pa, ⟨⟩, n, _ | t⟩
+    · exact ⟨n, kind, pa, rfl, h⟩
+    · cases h
 
 /-- `runRW` refuses a fetch node. -/
-theorem uft_runRW_fetch_none {X : Type} (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uft_runRW_fetch_none {X : Type} (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) (hc : uftIsFetch c = true) : runRW D orc s (FreeM.impure c k) = none := by
-  obtain ⟨n, vasize, req, rfl, hk⟩ := uftIsFetch_true hc
-  exact ufm_runRW_ifetch D orc s req k hk
+  obtain ⟨n, kind, pa, rfl, hk⟩ := uftIsFetch_true hc
+  exact ufm_runRW_ifetch D orc s n kind pa k hk
 
 /-- A node, for `runRW`: the one-node walk, then the continuation. -/
-theorem uft_runRW_node {X : Type} (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uft_runRW_node {X : Type} (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) :
     runRW D orc s (FreeM.impure c k) =
       (runRW D orc s (FreeM.impure c FreeM.pure)).bind fun r => runRW D r.2.2 r.2.1 (k r.1) := by
@@ -153,8 +149,8 @@ theorem uftRun_bind {X Y : Type} (m : SailM X) (f : X → SailM Y) :
     rw [e]
     cases hc : uftIsFetch c with
     | true =>
-      obtain ⟨n, vasize, req, rfl, hk⟩ := uftIsFetch_true hc
-      rw [uftRun_fetch D orc s req _ hk, uftRun_fetch D orc s req _ hk]
+      obtain ⟨n, kind, pa, rfl, hk⟩ := uftIsFetch_true hc
+      rw [uftRun_fetch D orc s kind pa _ hk, uftRun_fetch D orc s kind pa _ hk]
       split
       · exact ih _ _ _
       · rfl
@@ -174,24 +170,26 @@ theorem uftRun_bind_none {X Y : Type} (m : SailM X) (f : X → SailM Y) (orc : U
   rw [uftRun_bind, h]; rfl
 
 /-- **A fetch leaf, as a walk**: `n` owned bytes, the oracle's answer. -/
-theorem uftRun_sail_mem_read_ifetch (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : akIfetch req.access_kind = true) (hn : n < 2 ^ 64) (ho : bmOwned s.mm req.pa n = true) :
-    uftRun D orc s (ConcurrencyInterfaceV1.sail_mem_read req) =
-      some (.Ok ((orc 0).ch (.bitvector (8 * n)), none), s, orc.tail) := by
-  show uftRun D orc s (FreeM.impure (.ok (.memRead n vasize req)) FreeM.pure) = _
-  rw [uftRun_fetch D orc s req _ hk, ite_eq_left ⟨hn, ho⟩]
+theorem uftRun_sail_mem_read_ifetch (orc : UOrc) (s : UWSt) {n : Nat}
+    (kind : AK) (pa : PAddr)
+    (hk : akIfetch kind = true) (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) :
+    uftRun D orc s (ArchSem.read kind pa n) =
+      some (.ok ((orc 0).bv (8 * n), 0), s, orc.tail) := by
+  show uftRun D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) FreeM.pure) = _
+  rw [uftRun_fetch D orc s kind pa _ hk, ite_eq_left ⟨hn, ho⟩]
   rfl
 
 /-- The one-node walks can be re-run on any continuation of the oracle
 (a node consumes at most its head answer). -/
-theorem uft_runRW_node_shift (c : Eff RegisterType exception) (s : UWSt) (orc : UOrc) (v : ArchSem.Effect.ret c)
+theorem uft_runRW_node_shift (c : ArchSem.Event) (s : UWSt) (orc : UOrc) (v : ArchSem.Effect.ret c)
     (s' : UWSt) (orc' : UOrc) (h : runRW D orc s (FreeM.impure c FreeM.pure) = some (v, s', orc'))
     (o : UOrc) : ∃ orc₀, runRW D orc₀ s (FreeM.impure c FreeM.pure) = some (v, s', o) := by
-  rcases c with e | op
+  rcases c with (e | op) | p
   · cases h
   · cases op with
-    | regRead r =>
+    | regRead r flag =>
+      cases flag
+      case some => cases h
       by_cases hr : D.Dr r = true
       · refine ⟨o, ?_⟩
         rw [runRW_regRead_dr D orc s r _ hr] at h
@@ -211,16 +209,24 @@ theorem uft_runRW_node_shift (c : Eff RegisterType exception) (s : UWSt) (orc : 
         · have ha' : D.Dany r = false := by simpa using ha
           simp only [runRW, hr', ha', Bool.false_eq_true, ite_false] at h
           cases h
-    | choose p =>
-      refine ⟨UOrc.cons (orc 0) o, ?_⟩
-      have h' : (some ((orc 0).ch p, s, orc.tail) : Option (p.reflect × UWSt × UOrc)) = some (v, s', orc') := h
-      cases h'
-      rfl
+    | regWrite r flag val =>
+      cases flag <;> refine ⟨o, ?_⟩ <;> revert h <;> simp only [runRW] <;>
+        (repeat' split) <;> intro h <;> simp_all
+    | memRead q | memWrite q _ _ | memWriteAnnounce q =>
+      rcases q with ⟨kind, pa, _, n, _ | t⟩ <;> refine ⟨o, ?_⟩ <;> revert h <;>
+        simp only [runRW] <;> (repeat' split) <;> intro h <;> simp_all
     | _ =>
       refine ⟨o, ?_⟩
       revert h
       simp only [runRW]
-      (repeat' split) <;> intro h <;> simp_all
+      intro h
+      simp_all
+  · refine ⟨UOrc.cons (orc 0) o, ?_⟩
+    by_cases hp : (0 : Nat) < p
+    · simp only [runRW, hp, ↓reduceDIte, UOrc.tail_cons, UOrc.cons_zero] at h ⊢
+      cases h
+      rfl
+    · simp [runRW, hp] at h
 
 end walker
 
@@ -262,31 +268,31 @@ theorem swp_uftRun {X : Type} (m : SailM X) :
     intro s hok Φ
     cases hc : uftIsFetch c with
     | true =>
-      obtain ⟨n, vasize, req, rfl, hk⟩ := uftIsFetch_true hc
-      have hcond : n < 2 ^ 64 ∧ bmOwned s.mm req.pa n = true := by
+      obtain ⟨n, kind, pa, rfl, hk⟩ := uftIsFetch_true hc
+      have hcond : n < 2 ^ 64 ∧ bmOwned s.mm pa n = true := by
         have h := hok (UOrc.dflt s.rs)
-        rw [uftRun_fetch D _ s req k hk] at h
-        by_cases hn : n < 2 ^ 64 ∧ bmOwned s.mm req.pa n = true
+        rw [uftRun_fetch D _ s kind pa k hk] at h
+        by_cases hn : n < 2 ^ 64 ∧ bmOwned s.mm pa n = true
         · exact hn
         · rw [ite_eq_right hn] at h
           cases h
       -- the oracle that answers `w'` at the fetch, then continues with `o`
       have hstep : ∀ (w' : BitVec (8 * n)) (o : UOrc),
-          uftRun D (UOrc.cons ((o 0).setBv (8 * n) w') o) s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-            uftRun D o s (k (.Ok (w', none))) := by
+          uftRun D (UOrc.cons ((o 0).setBv (8 * n) w') o) s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+            uftRun D o s (k (.ok (w', 0))) := by
         intro w' o
-        rw [uftRun_fetch D _ s req k hk, ite_eq_left hcond, UOrc.tail_cons, UOrc.cons_zero, UAns.setBv_ch]
-      show uFr RF BF s ∗ uftPost RF BF s (FreeM.impure (.ok (.memRead n vasize req)) k) Φ ⊢
-        swp cpu (ConcurrencyInterfaceV1.sail_mem_read req >>= k) Φ
+        rw [uftRun_fetch D _ s kind pa k hk, ite_eq_left hcond, UOrc.tail_cons, UOrc.cons_zero, UAns.setBv_ch]
+      show uFr RF BF s ∗ uftPost RF BF s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) Φ ⊢
+        swp cpu (ArchSem.read kind pa n >>= k) Φ
       unfold uFr
       iintro ⟨⟨HF, HB, Hc, Hr⟩, HP⟩
-      iapply ufm_swp_ifetch_bind cpu BF s.mm req k hk hcond.1 hcond.2 Φ
+      iapply ufm_swp_ifetch_bind cpu BF s.mm n kind pa k hk hcond.1 hcond.2 Φ
       iframe HB
       inext
       iintro %w' HB
-      have hok' : ∀ o, (uftRun D o s (k (.Ok (w', none)))).isSome = true := fun o => by
+      have hok' : ∀ o, (uftRun D o s (k (.ok (w', 0)))).isSome = true := fun o => by
         rw [← hstep w' o]; exact hok _
-      iapply ih (.Ok (w', none)) s hok' Φ
+      iapply ih (.ok (w', 0)) s hok' Φ
       isplitl [HF HB Hc Hr]
       · unfold uFr; iframe
       iapply uftPost_step RF BF s s _ _ Φ (fun o => ⟨_, hstep w' o⟩) $$ HP

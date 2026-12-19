@@ -9,16 +9,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -59,9 +67,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -92,10 +104,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -141,6 +156,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -156,20 +172,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -184,12 +208,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -200,11 +230,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 /-- Type quantifiers: width : Nat, width > 0 -/
 def is_aligned_paddr (typ_0 : physaddr) (width : Nat) : Bool :=
@@ -227,7 +262,7 @@ def split_access (addr : (BitVec k_n)) (width : Nat) : SailM (Int × Int) := do
   let width_align := (BitVec.countTrailingZeros (to_bits (l := (12 +i 1)) width))
   let bytes_per_access := (2 ^i (Min.min addr_align width_align))
   let num_accesses := (Int.tdiv width bytes_per_access)
-  LeanRV64D.assert (width == (num_accesses *i bytes_per_access)) "sys/split_access_utils.sail:53.49-53.50"
+  sail_assert (width == (num_accesses *i bytes_per_access)) "sys/split_access_utils.sail:53.49-53.50"
   (pure (num_accesses, bytes_per_access))
 
 /-- Type quantifiers: width : Nat, 0 < width ∧ width ≤ max_mem_access -/
@@ -261,10 +296,10 @@ def split_misaligned (app_0 : physaddr) (width : Nat) (allowed_within_exp : Nat)
   if (do_not_split : Bool)
   then (pure (1, width))
   else
-    (do
-      if (sys_misaligned_byte_by_byte : Bool)
-      then (pure (width, 1))
-      else (split_access addr width))
+  (do
+  if (sys_misaligned_byte_by_byte : Bool)
+  then (pure (width, 1))
+  else (split_access addr width))
 
 /-- Type quantifiers: n : Int -/
 def misaligned_order (n : Int) : (Int × Int × Int) :=
@@ -273,7 +308,7 @@ def misaligned_order (n : Int) : (Int × Int × Int) :=
   else (0, (n -i 1), 1)
 
 /-- Type quantifiers: k_n : Nat, k_n ≥ 0, width : Nat, 13 ≤ k_n ∧ k_n ≤ 64 ∧
-  is_mem_width(width) -/
+  (is_mem_width width) -/
 def split_on_page_boundary (addr : (BitVec k_n)) (width : Nat) : SailM (Int × Int) := do
   let page_mask :=
     (Sail.BitVec.updateSubrange ((ones (n := (Sail.BitVec.length addr))) : (BitVec k_n))
@@ -286,10 +321,10 @@ def split_on_page_boundary (addr : (BitVec k_n)) (width : Nat) : SailM (Int × I
     (do
       let nbytes_to_boundary :=
         ((2 ^i 3) -i (BitVec.toNatInt (Sail.BitVec.extractLsb addr (3 -i 1) 0)))
-      LeanRV64D.assert (nbytes_to_boundary <b width) "sys/split_access_utils.sail:111.37-111.38"
+      sail_assert (nbytes_to_boundary <b width) "sys/split_access_utils.sail:111.37-111.38"
       (pure (nbytes_to_boundary, (width -i nbytes_to_boundary))))
 
-/-- Type quantifiers: width : Nat, is_mem_width(width) -/
+/-- Type quantifiers: width : Nat, (is_mem_width width) -/
 def prop_access_in_same_page (addr : (BitVec 16)) (width : Nat) : SailM Bool := do
   let (p, q) ← do (split_on_page_boundary addr width)
   let page_mask : (BitVec 16) := 0xF000#16
@@ -298,7 +333,7 @@ def prop_access_in_same_page (addr : (BitVec 16)) (width : Nat) : SailM Bool := 
         ((addr &&& page_mask) == ((BitVec.subInt (BitVec.addInt addr width) 1) &&& page_mask))
         (q == 0))))
 
-/-- Type quantifiers: width : Nat, is_mem_width(width) -/
+/-- Type quantifiers: width : Nat, (is_mem_width width) -/
 def prop_access_across_page_boundary (addr : (BitVec 16)) (width : Nat) : SailM Bool := do
   let (p, q) ← do (split_on_page_boundary addr width)
   let page_mask : (BitVec 16) := 0xF000#16

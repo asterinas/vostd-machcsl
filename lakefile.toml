@@ -1,5 +1,5 @@
 name = "vostd-machcsl"
-defaultTargets = ["MachCSL"]
+defaultTargets = ["MachCSL", "LeanRV64D"]
 testDriver = "Tests"
 
 [[require]]
@@ -9,18 +9,23 @@ rev = "v4.37.1"
 subDir = "Iris"
 
 [[require]]
-name = "Sail"
-path = "vendor/lean-sail"
-
-[[require]]
-name = "Lean_RV64D"
-path = "model/Lean_RV64D"
+name = "lean-sail"
+git = "https://github.com/rems-project/lean-sail"
+rev = "v10"
 
 [[lean_lib]]
 name = "Tests"
-roots = ["Tests.Smoke"]
+roots = ["Tests.Smoke", "Tests.ArchSem"]
 
 # Keep the elaboration behaviour assumed by the imported Iris proofs.
 [[lean_lib]]
 name = "MachCSL"
 leanOptions = { backward.isDefEq.respectTransparency = false, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
+
+[[lean_lib]]
+name = "LeanRV64D"
+srcDir = "model/Lean_RV64D"
+globs = ["LeanRV64D.**"]
+moreLeanArgs = ["--tstack=400000"]
+moreLeancArgs = ["-fbracket-depth=500"]
+leanOptions.weak.linter.style.nameCheck = false

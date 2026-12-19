@@ -39,8 +39,8 @@ import MachCSL.Resources
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
 
 section Fixed

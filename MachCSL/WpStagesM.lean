@@ -15,7 +15,8 @@ import MachCSL.Tactics
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -32,8 +33,12 @@ theorem swp_dispatchInterrupt_conf (cpu : CPU) (dq : DFrac) (c : MConf) (hok : c
   obtain ⟨hMIE, hMPRV⟩ := hok
   unfold dispatchInterrupt
   swp_run 60
-  mconf_intro HmConf
-  iapply HΦ $$ HmConf Hmip
+  split
+  all_goals
+    swp_run 180
+    swp_run 40
+    mconf_intro HmConf
+    iapply HΦ $$ HmConf Hmip
 
 -- The clock tick (`swp_tick_clock_cells`) lives in `MachCSL.WpTick`.
 
@@ -115,9 +120,9 @@ theorem swp_checked_mem_read_load8_conf [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c
 
 /-- The translation mode in machine mode: Bare, at once. -/
 theorem swp_translationMode_M (cpu : CPU) (Φ : SATPMode → IProp GF) :
-    Φ SATPMode.Bare ⊢ swp cpu (translationMode Privilege.Machine) Φ := by
+    Φ SATPMode.Bare ⊢ swp cpu (LeanRV64D.Functions.satp_mode Privilege.Machine) Φ := by
   iintro HΦ
-  unfold translationMode
+  unfold LeanRV64D.Functions.satp_mode
   swp_run 20
   iexact HΦ
 
@@ -134,7 +139,7 @@ theorem swp_transform_effective_address_M (cpu : CPU) (dq : DFrac) (c : MConf) (
     (va : BitVec 64) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (Φ : virtaddr → IProp GF) :
     mConf cpu dq c ∗ (mConf cpu dq c -∗ Φ (virtaddr.Virtaddr va))
-    ⊢ swp cpu (transform_effective_address (virtaddr.Virtaddr va) acc) Φ := by
+    ⊢ swp cpu (transform_effective_address (virtaddr.Virtaddr va) ⟨.Machine, 0, false⟩) Φ := by
   iintro ⟨HmConf, HΦ⟩
   mconf_cases HmConf
   obtain ⟨hMIE, hMPRV⟩ := hok.1
@@ -159,15 +164,18 @@ set_option maxHeartbeats 4000000 in
 /-- `translateAddr` in machine mode (`MPRV = 0`): the address itself. -/
 theorem swp_translateAddr_M (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (va : BitVec 64) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
-    (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionType × Unit) → IProp GF) :
+    (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
     mConf cpu dq c ∗
     (mConf cpu dq c -∗ Φ (.Ok (physaddr.Physaddr va, page_based_mem_type.PBMT_PMA, ())))
-    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc) Φ := by
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc Privilege.Machine) Φ := by
   iintro ⟨HmConf, HΦ⟩
   mconf_cases HmConf
   obtain ⟨hMIE, hMPRV⟩ := hok.1
   unfold translateAddr
   rw [is_shadow_stack_access_kernel acc hacc]
+  swp_run 60
+  iapply swp_bind
+  iapply swp_translationMode_M
   swp_run 60
   iapply swp_bind
   iapply swp_translationMode_M
@@ -204,9 +212,9 @@ theorem swp_fetch_m4_conf (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (
   iframe
   inext
   iintro HmConf Hbytes
-  -- the fetched bits' `isRVC` matters only from here: split after the shared
+  -- the fetched bits' `rvcEncoding` matters only from here: split after the shared
   -- walk (splitting first walked the translation and the read twice)
-  rcases Bool.eq_false_or_eq_true (isRVC (BitVec.extractLsb' 0 16 w)) with hc | hc
+  rcases Bool.eq_false_or_eq_true (rvcEncoding (BitVec.extractLsb' 0 16 w)) with hc | hc
   all_goals
     simp only [fetched4, hc, Bool.false_eq_true, ite_false, ite_true]
     swp_run 40
@@ -247,9 +255,9 @@ theorem swp_fetch_m2_conf (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (
   iframe
   inext
   iintro HmConf Hlo
-  -- the fetched bits' `isRVC` matters only from here: split after the shared
+  -- the fetched bits' `rvcEncoding` matters only from here: split after the shared
   -- walk (splitting first walked the translation and the read twice)
-  rcases Bool.eq_false_or_eq_true (isRVC lo) with hc | hc
+  rcases Bool.eq_false_or_eq_true (rvcEncoding lo) with hc | hc
   all_goals simp only [fetched2, hc, Bool.false_eq_true, ite_false, ite_true]
   · swp_run 40
     iapply HΦ $$ HmConf HPC Hlo Hhi
@@ -273,7 +281,7 @@ theorem swp_fetch_m2_conf (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (
 
 set_option maxHeartbeats 4000000 in
 theorem swp_fetch_m2_rvc_conf (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (pc : BitVec 64)
-    (lo : BitVec 16) (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : isRVC lo = true)
+    (lo : BitVec 16) (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding lo = true)
     (Φ : FetchResult → IProp GF) :
     mConf cpu dq c ∗ Register.PC ↦ᵣ[cpu] pc ∗ imgBytes pc 2 lo ∗
     ▷ (mConf cpu dq c -∗ Register.PC ↦ᵣ[cpu] pc -∗ imgBytes pc 2 lo -∗

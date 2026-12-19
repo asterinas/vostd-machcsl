@@ -16,7 +16,8 @@ import MachCSL.WordPointsTo
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -251,8 +252,18 @@ theorem execSpec_ld_same [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c : MConf) (hok 
   iintro HmConf
   mconf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   iapply swp_translationMode_M
+  swp_run 60
+  mconf_intro HmConf
+  iapply swp_bind
+  iapply (swp_transform_effective_address_M cpu dq c hok _ _ (Or.inr (Or.inl rfl)))
+  iframe HmConf
+  iintro HmConf
+  mconf_cases HmConf
   swp_run 60
   mconf_intro HmConf
   iapply swp_bind
@@ -269,6 +280,8 @@ theorem execSpec_ld_same [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c : MConf) (hok 
   iintro HmConf Htok Hbytes
   mconf_cases HmConf
   swp_run 60
+  swp_triggers
+  swp_run 50
   iapply swp_bind
   iapply swp_wX_bits (hrd := hrd)
   iframe

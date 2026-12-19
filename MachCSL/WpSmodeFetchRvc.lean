@@ -10,7 +10,8 @@ import MachCSL.Instr
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -20,7 +21,7 @@ set_option maxHeartbeats 4000000 in
 /-- A compressed instruction at a 2-aligned `pc`, in supervisor mode. -/
 theorem swp_fetch_s2_rvc_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie) (pc : BitVec 64)
-    (lo : BitVec 16) (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : isRVC lo = true)
+    (lo : BitVec 16) (hram : inRam pc 2) (hal : pc.toNat % 4 = 2) (hc : rvcEncoding lo = true)
     (Φ : FetchResult → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ Register.PC ↦ᵣ[cpu] pc ∗ kmapRx pc ∗ transTok cpu tier root ∗
     imgBytes pc 2 lo ∗

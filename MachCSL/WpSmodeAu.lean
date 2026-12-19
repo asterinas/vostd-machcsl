@@ -11,7 +11,8 @@ import MachCSL.WpPmpTor
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -34,7 +35,7 @@ theorem swp_checked_mem_read_load4_S_au (cpu : CPU) (dq : DFrac) (c : MConf) (si
   unfold checked_mem_read
   checked_mem_S_au_prefix pa 4 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_read_plain_au cpu _ rfl K ts)
+  iapply (swp_sail_mem_read_plain_au cpu _ _ _ rfl K ts)
   isplit
   · iexact HK
   iapply readAU_wand cpu pa 4 K ts Ψ $$ HAU
@@ -61,7 +62,7 @@ theorem swp_checked_mem_read_load8_S_au (cpu : CPU) (dq : DFrac) (c : MConf) (si
   unfold checked_mem_read
   checked_mem_S_au_prefix pa 8 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_read_plain_au cpu _ rfl K ts)
+  iapply (swp_sail_mem_read_plain_au cpu _ _ _ rfl K ts)
   isplit
   · iexact HK
   iapply readAU_wand cpu pa 8 K ts Ψ $$ HAU
@@ -88,7 +89,7 @@ theorem swp_checked_mem_write_store4_S_au (cpu : CPU) (dq : DFrac) (c : MConf) (
   unfold checked_mem_write
   checked_mem_S_au_prefix pa 4 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_write_plain_au cpu _ data rfl rfl r)
+  iapply (swp_sail_mem_write_plain_au cpu _ _ _ data rfl rfl r)
   iframe Hfrag
   iapply writeAU_wand cpu pa 4 data Ψ $$ HAU
   inext
@@ -114,7 +115,7 @@ theorem swp_checked_mem_write_store8_S_au (cpu : CPU) (dq : DFrac) (c : MConf) (
   unfold checked_mem_write
   checked_mem_S_au_prefix pa 8 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_write_plain_au cpu _ data rfl rfl r)
+  iapply (swp_sail_mem_write_plain_au cpu _ _ _ data rfl rfl r)
   iframe Hfrag
   iapply writeAU_wand cpu pa 8 data Ψ $$ HAU
   inext
@@ -144,7 +145,7 @@ theorem swp_checked_mem_read_amo4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie : 
   unfold checked_mem_read
   checked_mem_S_au_prefix pa 4 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_read_excl_au cpu _ true rfl rfl (by decide) r)
+  iapply (swp_sail_mem_read_excl_au cpu _ _ _ true rfl rfl (by decide) r)
   iframe Hfrag
   iapply exclReadAU_wand pa 4 _ _ $$ HAU
   inext
@@ -171,7 +172,7 @@ theorem swp_checked_mem_write_amo4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   unfold checked_mem_write
   checked_mem_S_au_prefix pa 4 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_write_excl_au cpu _ w0 data true rfl rfl (by decide))
+  iapply (swp_sail_mem_write_excl_au cpu _ _ _ w0 data true rfl (by decide))
   iframe Hfrag
   iapply exclWriteAU_wand cpu pa 4 true w0 data Ψ $$ HAU
   inext

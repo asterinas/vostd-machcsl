@@ -41,7 +41,8 @@ import MachCSL.UExecCsrTab
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -50,7 +51,7 @@ open LeanRV64D LeanRV64D.Functions
 /-- The default class: the check at the table is `CSR_Illegal`. -/
 theorem uxr_ccr_dflt (f : RegFile) (c : BitVec 12) (acc : CSRAccessType) (h : uxrDflt c = true) :
     runRead (uxrPin f) (check_CSR_result c Privilege.User acc) = some (CSRCheckResult.CSR_Illegal (), false) := by
-  simp only [check_CSR_result, check_CSR, uxr_isAcc_dflt _ _ _ h, pure_bind, bind_assoc,
+  simp only [check_CSR_result, check_CSR, uxr_isAcc_dflt _ _ _ h, sail_andM, pure_bind, bind_assoc,
     Bool.false_eq_true, ↓reduceIte, ite_self]
   kernel_rfl
 
@@ -66,6 +67,7 @@ theorem uxr_cE_F_off (hD : UxrFoot D) (hc : UxrCfg s) (orc : UOrc) :
   have hm := hc.misa
   have hfs := hc.fs
   uwk_run -bv
+  simp [hfs]
 
 /-- `Zfinx` is off (a closed walk at the table). -/
 theorem uxr_cE_Zfinx (hD : UxrFoot D) (hc : UxrCfg s) (orc : UOrc) :
@@ -80,14 +82,12 @@ accessibility `F || Zfinx`): the check walks to `CSR_Illegal`. -/
 theorem uxr_ccr_fs_of (hD : UxrFoot D) (hc : UxrCfg s) (orc : UOrc) (c : BitVec 12) (acc : CSRAccessType)
     (hp : check_CSR_priv c Privilege.User = pure true) (hacc : check_CSR_access c acc = true)
     (hia : is_CSR_accessible c Privilege.User acc =
-      (do if (← currentlyEnabled .Ext_F) then pure true else currentlyEnabled .Ext_Zfinx)) :
+      (do pure ((← currentlyEnabled .Ext_F) || hartSupports .Ext_Zfinx))) :
     runRW D orc s (check_CSR_result c Privilege.User acc) = some (CSRCheckResult.CSR_Illegal (), s, orc) := by
   unfold check_CSR_result check_CSR
-  simp only [hp, hacc, hia, pure_bind, bind_assoc, ↓reduceIte]
+  simp only [hp, hacc, hia, sail_andM, pure_bind, bind_assoc, ↓reduceIte]
   rw [runRW_bind_some D _ _ orc orc s s _ (uxr_cE_F_off hD hc orc)]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [runRW_bind_some D _ _ orc orc s s _ (uxr_cE_Zfinx hD hc orc)]
-  rfl
+  kernel_rfl
 
 /-- The `FS`-gated numbers: the check walks to `CSR_Illegal`. -/
 theorem uxr_ccr_fs (hD : UxrFoot D) (hc : UxrCfg s) (orc : UOrc) (c : BitVec 12)

@@ -11,7 +11,7 @@ import MachCSL.Boot
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -69,25 +69,27 @@ abbrev execSpec (cpu : CPU) (dq : DFrac) (c c' : MConf) (ast : instruction) (pc 
 
 theorem clockCells_cases (cpu : CPU) :
     clockCells (GF := GF) cpu ⊢
-    ∃ (mi : Bool) (minstret mcycle mtime mip : BitVec 64),
+    ∃ (mi : Bool) (minstret mcycle mtime mip : BitVec 64) (wi : Option (Nat × event_csr)),
       Register.minstret_increment ↦ᵣ[cpu] mi ∗
       Register.minstret ↦ᵣ[cpu] minstret ∗
       Register.mcycle ↦ᵣ[cpu] mcycle ∗
       Register.mtime ↦ᵣ[cpu] mtime ∗
-      Register.mip ↦ᵣ[cpu] mip := by
+      Register.mip ↦ᵣ[cpu] mip ∗
+      Register.written_event_index ↦ᵣ[cpu] wi := by
   unfold clockCells; exact .rfl
 
 /-- `clockCells` reassembled from its cells, curried: by name, no `iframe`
 search. -/
-theorem clockCells_introW (cpu : CPU) (mi : Bool) (minstret mcycle mtime mip : BitVec 64) :
+theorem clockCells_introW (cpu : CPU) (mi : Bool) (minstret mcycle mtime mip : BitVec 64) (wi : Option (Nat × event_csr)) :
     ⊢ Register.minstret_increment ↦ᵣ[cpu] mi -∗
     Register.minstret ↦ᵣ[cpu] minstret -∗
     Register.mcycle ↦ᵣ[cpu] mcycle -∗
     Register.mtime ↦ᵣ[cpu] mtime -∗
-    Register.mip ↦ᵣ[cpu] mip -∗ clockCells (GF := GF) cpu := by
-  iintro H1 H2 H3 H4 H5
+    Register.mip ↦ᵣ[cpu] mip -∗
+    Register.written_event_index ↦ᵣ[cpu] wi -∗ clockCells (GF := GF) cpu := by
+  iintro H1 H2 H3 H4 H5 H6
   unfold clockCells
-  iexists mi, minstret, mcycle, mtime, mip
+  iexists mi, minstret, mcycle, mtime, mip, wi
   iframe
 
 theorem pcIs_cases (cpu : CPU) (pc : BitVec 64) :

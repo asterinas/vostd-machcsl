@@ -29,7 +29,8 @@ import MachCSL.UExecCtlSys
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## The control subsets of the decode image -/

@@ -25,28 +25,29 @@ import MachCSL.UFetch
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
 /-- **The translation hypothesis of the fetch** (see the header). -/
 structure UftTr (D : UFoot) (I : UWSt → Prop) where
-  res : UWSt → BitVec 64 → Result (physaddr × page_based_mem_type × Unit) (ExceptionType × Unit)
+  res : UWSt → BitVec 64 → Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit)
   land : UWSt → BitVec 64 → UWSt
   walk : ∀ s va orc, I s →
-    runRW D orc s (translateAddr (.Virtaddr va) (.InstructionFetch ())) = some (res s va, land s va, orc)
+    runRW D orc s (translateAddr (.Virtaddr va) (.InstructionFetch ()) .User) = some (res s va, land s va, orc)
   inv : ∀ s va, I s → I (land s va)
   pc : ∀ s va, I s → (land s va).file .PC = s.file .PC
   pins : ∀ s, I s → UftPins D s
   page : ∀ s va pa pbmt n, I s → res s va = .Ok (.Physaddr pa, pbmt, ()) → (n = 2 ∨ n = 4) → va.toNat % n = 0 →
     pbmt = .PBMT_PMA ∧ inRam pa n ∧ pa.toNat % n = 0 ∧ bmOwned (land s va).mm pa n = true
-  exc : ∀ s va e, I s → res s va = .Err (e, ()) → uftExc e
+  exc : ∀ s va e, I s → res s va = .Err (e, ()) → uftExc e.trap
 
 /-- What the fetch says of its result, at a PC. -/
 def uftShape (pc : BitVec 64) : FetchResult → Prop
   | .F_Base _ => pc.getLsbD 0 = false
   | .F_RVC _ => pc.getLsbD 0 = false
-  | .F_Error (e, _) => uftExc e
+  | .F_Error e => uftExc e.trap
   | .F_Ext_Error _ => False
 
 /-- **Where a fetch lands**: `I` kept, the PC kept, the result's shape. -/
@@ -70,7 +71,7 @@ theorem uft_chunk (s : UWSt) (hI : I s) (fs gs : BitVec 64) (n : Nat) (hn : n = 
       uftRun D orc s (fetch_bytes fs gs n) = some (.FetchBytes_Exception e, T.land s gs, orc)) ∨
     (∃ pa, T.res s gs = .Ok (.Physaddr pa, .PBMT_PMA, ()) ∧
       uftRun D orc s (fetch_bytes fs gs n) =
-        some (.FetchBytes_Success ((orc 0).ch (.bitvector (8 * n))), T.land s gs, orc.tail)) := by
+        some (.FetchBytes_Success ((orc 0).bv (8 * n)), T.land s gs, orc.tail)) := by
   have hw := T.walk s gs orc hI
   cases hr : T.res s gs with
   | Err p =>
@@ -78,7 +79,7 @@ theorem uft_chunk (s : UWSt) (hI : I s) (fs gs : BitVec 64) (n : Nat) (hn : n = 
     cases u
     refine Or.inl ⟨e, rfl, uftRun_of_runRW D _ orc s _ ?_⟩
     rw [hr] at hw
-    exact uft_fetchBytes_err D orc s _ fs gs n e hw
+    exact uft_fetchBytes_err D orc s _ fs gs n (T.pins _ hI) e hw
   | Ok p =>
     obtain ⟨pa', pbmt, u⟩ := p
     cases u
@@ -90,12 +91,12 @@ theorem uft_chunk (s : UWSt) (hI : I s) (fs gs : BitVec 64) (n : Nat) (hn : n = 
       rw [hr] at hw
       have hP1 := T.pins _ (T.inv s gs hI)
       have hmr : uftRun D orc (T.land s gs)
-          (mem_read (.InstructionFetch ()) .PBMT_PMA (.Physaddr pa) n false false false) =
-          some (.Ok ((orc 0).ch (.bitvector (8 * n))), T.land s gs, orc.tail) := by
+          (mem_read (.InstructionFetch ()) .PBMT_PMA .User (.Physaddr pa) n false false false) =
+          some (.Ok ((orc 0).bv (8 * n)), T.land s gs, orc.tail) := by
         rcases hn with rfl | rfl
         · exact uft_memRead2 D orc _ hP1 pa hram hpal hown
         · exact uft_memRead4 D orc _ hP1 pa hram hpal hown
-      exact uft_fetchBytes_ok D orc orc.tail s _ fs gs pa n _ (uftRun_of_runRW D _ orc s _ hw) hmr
+      exact uft_fetchBytes_ok D orc orc.tail s _ fs gs pa n (T.pins _ hI) _ (uftRun_of_runRW D _ orc s _ hw) hmr
 
 /-- **The whole fetch** (Rocq `UserActiveClass`'s case tree): every
 oracle's fetch-walk lands in `uftOut`. -/
@@ -116,10 +117,10 @@ theorem uft_fetch_total (T : UftTr D I) (s : UWSt) (hI : I s) (orc : UOrc) :
       · rw [hpc1, hpcv]
       · rw [hpcv]; exact T.exc s pc e hI hr
     · have hpc1 : (T.land s pc).file .PC = s.file .PC := T.pc s pc hI
-      cases hrvc : isRVC (Sail.BitVec.extractLsb ((orc 0).ch (.bitvector (8 * 4))) 15 0)
-      · exact ⟨_, _, _, uft_fetch4_base D orc orc.tail s _ hP pc hpcv h4 _ hfb hrvc,
+      cases hrvc : rvcEncoding (Sail.BitVec.extractLsb ((orc 0).bv (8 * 4)) 15 0)
+      · exact ⟨_, _, _, uft_fetch4_base D orc orc.tail s _ hP pc (T.pins _ (T.inv s pc hI)) hpcv h4 _ hfb hrvc,
           T.inv s pc hI, hpc1, by rw [hpcv]; exact hlsb⟩
-      · exact ⟨_, _, _, uft_fetch4_rvc D orc orc.tail s _ hP pc hpcv h4 _ hfb hrvc,
+      · exact ⟨_, _, _, uft_fetch4_rvc D orc orc.tail s _ hP pc (T.pins _ (T.inv s pc hI)) hpcv h4 _ hfb hrvc,
           T.inv s pc hI, hpc1, by rw [hpcv]; exact hlsb⟩
   · -- 2 MOD 4
     have hmid : pc.toNat % 4 = 2 := by omega
@@ -130,22 +131,22 @@ theorem uft_fetch_total (T : UftTr D I) (s : UWSt) (hI : I s) (orc : UOrc) :
       · rw [hpcv]; exact T.exc s pc e hI hr
     · have hpc1 : (T.land s pc).file .PC = pc := by rw [T.pc s pc hI, hpcv]
       have hI1 := T.inv s pc hI
-      cases hrvc : isRVC ((orc 0).ch (.bitvector (8 * 2)))
+      cases hrvc : rvcEncoding ((orc 0).bv (8 * 2))
       · -- the straddle: a second translation, from where the first landed
         have hal2 := uft_addInt2_mod pc hmid
         rcases uft_chunk T _ hI1 pc (BitVec.addInt pc 2) 2 (Or.inl rfl) hal2 orc.tail with
           ⟨e, hr2, hfb2⟩ | ⟨pa2, hr2, hfb2⟩
         · have hpc2 : (T.land (T.land s pc) (BitVec.addInt pc 2)).file .PC = pc := by
             rw [T.pc _ _ hI1, hpc1]
-          refine ⟨_, _, _, uft_fetch2_err2 D orc orc.tail s _ _ hP pc hpcv hmid _ hfb hrvc hpc1 e
+          refine ⟨_, _, _, uft_fetch2_err2 D orc orc.tail s _ _ hP pc (T.pins _ (T.inv s pc hI)) hpcv hmid _ hfb hrvc hpc1 e
             hpc2 hfb2, T.inv _ _ hI1, ?_, ?_⟩
           · rw [hpc2, hpcv]
           · rw [hpcv]; exact T.exc _ _ e hI1 hr2
         · have hpc2 : (T.land (T.land s pc) (BitVec.addInt pc 2)).file .PC = pc := by
             rw [T.pc _ _ hI1, hpc1]
-          exact ⟨_, _, _, uft_fetch2_base D orc orc.tail orc.tail.tail s _ _ hP pc hpcv hmid _ hfb
+          exact ⟨_, _, _, uft_fetch2_base D orc orc.tail orc.tail.tail s _ _ hP pc (T.pins _ (T.inv s pc hI)) hpcv hmid _ hfb
             hrvc hpc1 _ hfb2, T.inv _ _ hI1, by rw [hpc2, hpcv], by rw [hpcv]; exact hlsb⟩
-      · exact ⟨_, _, _, uft_fetch2_rvc D orc orc.tail s _ hP pc hpcv hmid _ hfb hrvc,
+      · exact ⟨_, _, _, uft_fetch2_rvc D orc orc.tail s _ hP pc (T.pins _ (T.inv s pc hI)) hpcv hmid _ hfb hrvc,
           hI1, by rw [hpc1, hpcv], by rw [hpcv]; exact hlsb⟩
 
 end total

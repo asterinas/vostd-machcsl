@@ -1,29 +1,22 @@
 /-
 MachCSL: **the cause-generic U→S trap tower** (Rocq `UserTrap.v`).
 
-ONE tower serves every trap out of user mode: `trap_handler Supervisor c pc
-info none` writes the same register sequence for interrupts and synchronous
-exceptions; only `scause` (a function of the cause `c`) and `stval`
-(`tval info`) differ.  It is proven once over an abstract `c : TrapCause` and
-`info : Option (BitVec 64)` (`swp_trap_handler_U`); `handle_interrupt`,
-`exception_handler`, `handle_exception` and the execute-trap arm
-(`exception_handler … >>= set_next_pc`) are instances.  It mirrors WpTrap's
-supervisor tower (`swp_handle_interrupt_S`); the difference is the `SPP`
-write: trapping FROM User records `SPP := 0`, so the handler's `sret`
-returns to User.
+The V2 trap handler takes the full exception context in its cause. This
+rule covers interrupts and non-virtual exceptions with no secondary trap
+payload. These are precisely the cases in which the reset values of
+`htval`, `htinst` and the guest-address bit of `hstatus` survive the trap.
+The source privilege is User, so trapping records `SPP := 0` and the
+handler's `sret` returns to User.
 
 `utrapMs` is the delivered `mstatus` as a function of the pre-trap one
 (`SPELP := elp`, `SPIE := SIE`, `SIE := 0`, `SPP := 0`, in the model's
 update order), with the bit facts the `userTrapFrame` re-assembly needs
 (`trapMstatusOk_utrapMs`, Rocq `utrap_ms_ok`).
 
-**The frozen configuration (USER ruling D52).**  The two frozen cells the
-tower reads, `misa` and `elp`, come off the persistent `hwConfig` (Rocq
-`hw_config`; `elp` is pinned at `NO_LP_EXPECTED = 0`).  `elp` is also
-WRITTEN (`reset_elp`); as in Rocq (`swp_trap_handler_u`, split at
-`reset_elp`), that node is a write of the value already there
-(`swp_writeReg_hw_bind`).  The loop-constant cells (`stvec`, `medeleg`,
-Rocq's `user_cfg`) are taken at any fraction and handed back.
+**The frozen configuration.** `hwConfig` supplies the pinned values of
+`misa`, `elp` and the hypervisor trap registers, and disables triggers.
+The loop-constant cells (`stvec`, `medeleg`) are taken at any fraction
+and handed back.
 
 **The user boundary (M2-W1, 2026-10-01).**  The tower's last register
 write, `cur_privilege := Supervisor` over `User`, is the hart's `uExit`
@@ -48,7 +41,8 @@ import MachCSL.WpTrap
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## §1 The delivered `mstatus` and its bit facts (Rocq `UserTrap.v` §1) -/
@@ -66,15 +60,15 @@ halves written, so the old value is irrelevant: `utrapScause_eq`). -/
 def utrapScause (c : TrapCause) (sc : BitVec 64) : BitVec 64 :=
   Sail.BitVec.updateSubrange
     (Sail.BitVec.updateSubrange sc 63 63 (bool_to_bit (trapCause_is_interrupt c))) 62 0
-    (BitVec.setWidth 63 (trapCause_bits_forwards c))
+    (BitVec.setWidth 63 (trapCause_bits c))
 
 /-- The trap writes `scause` in full: interrupt bit and cause bits. -/
 theorem utrapScause_eq (c : TrapCause) (sc : BitVec 64) :
-    utrapScause c sc = bool_to_bit (trapCause_is_interrupt c) ++ BitVec.setWidth 63 (trapCause_bits_forwards c) := by
+    utrapScause c sc = bool_to_bit (trapCause_is_interrupt c) ++ BitVec.setWidth 63 (trapCause_bits c) := by
   unfold utrapScause
   simp only [Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
   generalize bool_to_bit (trapCause_is_interrupt c) = b
-  generalize trapCause_bits_forwards c = x
+  generalize trapCause_bits c = x
   bv_decide
 
 /-- An interrupt's `scause` is WpTrap's `sCause`. -/
@@ -164,8 +158,25 @@ theorem trapMstatusOk_utrapMs (e : BitVec 1) (ms : BitVec 64)
   · rw [utrapMs_MPP]; exact hMPP
   · rw [utrapMs_SPIE]; exact hSIE
 
+/-- Trap payloads allowed by the non-virtual user frame. -/
+def uTrapInfo (c : TrapCause) (info : Option (BitVec 64)) : Prop :=
+  match c with
+  | .Interrupt _ => info = none
+  | .Exception ctx => ctx.excinfo_is_gva = false ∧ ctx.excinfo2 = none ∧ ctx.excinst = none ∧
+      info = xtval_exception_value ctx.trap ctx.excinfo
+
 section swp
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+
+private theorem generate_trap_event_cases (c : TrapCause) :
+    generate_trap_event c = pure () ∨
+    generate_trap_event c = (readReg Register.cur_privilege >>= fun _ => pure ()) := by
+  cases c with
+  | Interrupt => exact .inl rfl
+  | Exception ctx =>
+    cases ctx with
+    | mk ex _ _ _ _ _ _ =>
+      cases ex <;> first | exact .inl rfl | exact .inr rfl
 
 /-! ## §2 The tower at `cur_privilege = User`, generic in the cause -/
 
@@ -174,7 +185,7 @@ set_option maxHeartbeats 4000000 in
 cause `c` and `tval` payload `info`.  The frozen cells `misa`/`elp` are the
 `hw_config` ones (persistent); `stvec` (direct mode) at any fraction. -/
 theorem swp_trap_handler_U (cpu : CPU) (c : TrapCause) (pc0 : BitVec 64) (info : Option (BitVec 64))
-    (ms sc stv sep h : BitVec 64) (hdir : stvecDirect h) (dqs : DFrac) (s : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF)
+    (hinfo : uTrapInfo c info) (ms sc stv sep h : BitVec 64) (hdir : stvecDirect h) (dqs : DFrac) (s : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF)
     (Φ : BitVec 64 → IProp GF) :
     hwConfig cpu ∗
     hartObsStep (.uExit cpu s (utrapScause c sc) pc0 gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
@@ -185,32 +196,39 @@ theorem swp_trap_handler_U (cpu : CPU) (c : TrapCause) (pc0 : BitVec 64) (info :
         Register.scause ↦ᵣ[cpu] utrapScause c sc -∗ Register.stval ↦ᵣ[cpu] tval info -∗
         Register.sepc ↦ᵣ[cpu] pc0 -∗ Register.stvec ↦ᵣ[cpu]{dqs} h -∗
         Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause c sc) pc0 gs))) -∗ Φ h)
-    ⊢ swp cpu (trap_handler Privilege.Supervisor c pc0 info none) Φ := by
+    ⊢ swp cpu (trap_handler Privilege.Supervisor c pc0) Φ := by
   iintro ⟨#Hhw, Hpriv, Hsatp, Hgprs, Hcur_privilege, Hmstatus, Hscause, Hstval, Hsepc, Hstvec, HΦ⟩
   have hbase := stvecDirect_base h hdir
   have hmode : BitVec.extractLsb' 0 2 h = 0#2 := hdir
-  unfold trap_handler zicfilp_preserve_elp_on_trap
-  generalize hR : reset_elp () = R
-  swp_run 40
-  -- the `reset_elp` node: a write of the value already there
-  subst hR
-  unfold reset_elp
-  iapply (swp_writeReg_hw_bind (r := Register.elp) (v := landing_pad_bits_backwards .NO_LP_EXPECTED)
-    (h := by rfl))
-  iframe Hhw
-  inext
   have hms : Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange (Sail.BitVec.updateSubrange
       (Sail.BitVec.updateSubrange ms 23 23 0#1) 5 5
       (_get_Mstatus_SIE (Sail.BitVec.updateSubrange ms 23 23 0#1)))
       1 1 0#1) 8 8 0#1 = utrapMs 0#1 ms := rfl
   have hsc : Sail.BitVec.updateSubrange
       (Sail.BitVec.updateSubrange sc 63 63 (bool_to_bit (trapCause_is_interrupt c))) 62 0
-      (BitVec.setWidth 63 (trapCause_bits_forwards c)) = utrapScause c sc := rfl
-  swp_run 200
-  -- the exit's read frame names the delivered cause (`utrapScause`)
-  rw [hsc]
-  swp_run 200
-  iapply HΦ $$ Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec Hsatp Hgprs Hout Hrcpt
+      (BitVec.setWidth 63 (trapCause_bits c)) = utrapScause c sc := rfl
+  have hgen := generate_trap_event_cases c
+  cases c
+  case' Interrupt => change info = none at hinfo; subst info
+  case' Exception ctx =>
+    rcases ctx with ⟨ex, gva, xv, xv2, inst, offset, ext⟩
+    simp only [uTrapInfo] at hinfo
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hinfo
+  all_goals
+    unfold trap_handler trap_handler_inner
+    try simp only [xtval_is_gva, Bool.false_and]
+    rcases hgen with hgen | hgen <;> rw [hgen]
+  all_goals
+    swp_run 200
+    swp_triggers
+    swp_triggers
+    swp_run 200
+    rw [hsc]
+    swp_run 200
+    swp_triggers
+    swp_run 40
+    try rw [show tval (some 0#64) = tval none from rfl]
+    iapply HΦ $$ Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec Hsatp Hgprs Hout Hrcpt
 
 set_option maxHeartbeats 4000000 in
 /-- **Rocq `exec_exception_delegatee_U`**: with the cause's `medeleg` bit
@@ -218,18 +236,23 @@ set (and S present), a synchronous exception from User delegates to
 Supervisor. -/
 theorem swp_exception_delegatee_U (cpu : CPU) (e : ExceptionType) (md : BitVec 64) (dqd : DFrac)
     (hdel : md.getLsbD (exceptionType_bits_forwards e).toNat = true) (Φ : Privilege → IProp GF) :
-    hwConfig cpu ∗ Register.medeleg ↦ᵣ[cpu]{dqd} md ∗
-    ▷ (Register.medeleg ↦ᵣ[cpu]{dqd} md -∗ Φ Privilege.Supervisor)
+    hwConfig cpu ∗ Register.medeleg ↦ᵣ[cpu]{dqd} md ∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.User ∗
+    ▷ (Register.medeleg ↦ᵣ[cpu]{dqd} md -∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.User -∗ Φ Privilege.Supervisor)
     ⊢ swp cpu (exception_delegatee e Privilege.User) Φ := by
-  iintro ⟨#Hhw, Hmedeleg, HΦ⟩
+  iintro ⟨#Hhw, Hmedeleg, Hcur_privilege, HΦ⟩
   unfold exception_delegatee
   generalize exceptionType_bits_forwards e = x at hdel ⊢
   have hb : (if _h : BitVec.ofBool md[x.toNat]! = 1#1 then true else false) = true := by
     rw [dite_eq_left]
     rw [getElem!_pos md x.toNat x.isLt, ← BitVec.getLsbD_eq_getElem, hdel]
     rfl
+  swp_run 1
+  iapply swp_readReg_any_bind
+  inext
+  iintro %hedeleg
   swp_run 40
-  iapply HΦ $$ Hmedeleg
+  split <;> swp_run 40
+  all_goals iapply HΦ $$ Hmedeleg Hcur_privilege
 
 set_option maxHeartbeats 4000000 in
 /-- **Rocq `swp_exception_handler_u`**: a synchronous exception from User,
@@ -239,28 +262,28 @@ theorem swp_exception_handler_U (cpu : CPU) (ex : ExceptionType) (xv pc0 : BitVe
     (hdel : md.getLsbD (exceptionType_bits_forwards ex).toNat = true) (s : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF)
     (Φ : BitVec 64 → IProp GF) :
     hwConfig cpu ∗
-    hartObsStep (.uExit cpu s (utrapScause (.Exception ex) sc) pc0 gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
+    hartObsStep (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc0 gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
     Register.cur_privilege ↦ᵣ[cpu] Privilege.User ∗ Register.mstatus ↦ᵣ[cpu] ms ∗
     Register.scause ↦ᵣ[cpu] sc ∗ Register.stval ↦ᵣ[cpu] stv ∗ Register.sepc ↦ᵣ[cpu] sep ∗
     Register.stvec ↦ᵣ[cpu]{dqs} h ∗ Register.medeleg ↦ᵣ[cpu]{dqd} md ∗
     ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor -∗ Register.mstatus ↦ᵣ[cpu] utrapMs 0#1 ms -∗
-        Register.scause ↦ᵣ[cpu] utrapScause (.Exception ex) sc -∗
+        Register.scause ↦ᵣ[cpu] utrapScause (.Exception (make_instr_exception_context ex xv)) sc -∗
         Register.stval ↦ᵣ[cpu] tval (xtval_exception_value ex xv) -∗
         Register.sepc ↦ᵣ[cpu] pc0 -∗ Register.stvec ↦ᵣ[cpu]{dqs} h -∗ Register.medeleg ↦ᵣ[cpu]{dqd} md -∗
-        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception ex) sc) pc0 gs))) -∗ Φ h)
-    ⊢ swp cpu (exception_handler Privilege.User (make_sync_exception ex xv) pc0) Φ := by
+        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc0 gs))) -∗ Φ h)
+    ⊢ swp cpu (exception_handler Privilege.User (make_instr_exception_context ex xv) pc0) Φ := by
   iintro ⟨#Hhw, Hpriv, Hsatp, Hgprs, Hcur_privilege, Hmstatus, Hscause, Hstval, Hsepc, Hstvec, Hmedeleg, HΦ⟩
   unfold exception_handler
-  dsimp only [make_sync_exception]
+  rw [show (make_instr_exception_context ex xv).trap = ex from rfl]
   iapply swp_bind
   iapply swp_exception_delegatee_U cpu ex md dqd hdel
-  iframe Hhw Hmedeleg
+  iframe Hhw Hmedeleg Hcur_privilege
   inext
-  iintro Hmedeleg
+  iintro Hmedeleg Hcur_privilege
   generalize hT : trap_handler = T
   swp_run 10
   subst hT
-  iapply swp_trap_handler_U cpu (.Exception ex) pc0 (xtval_exception_value ex xv) ms sc stv sep h hdir dqs
+  iapply swp_trap_handler_U cpu (.Exception (make_instr_exception_context ex xv)) pc0 (xtval_exception_value ex xv) ⟨rfl, rfl, rfl, rfl⟩ ms sc stv sep h hdir dqs
   iframe Hhw Hpriv Hsatp Hgprs Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec
   inext
   iintro Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec Hsatp Hgprs Hout Hrcpt
@@ -301,7 +324,7 @@ theorem swp_handle_interrupt_U (cpu : CPU) (i : InterruptType)
   inext
   iintro HPC
   iapply swp_bind
-  iapply swp_trap_handler_U cpu (.Interrupt i) pc none ms sc stv sep h hdir dqs
+  iapply swp_trap_handler_U cpu (.Interrupt i) pc none rfl ms sc stv sep h hdir dqs
   iframe Hhw Hpriv Hsatp Hgprs Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec
   inext
   iintro Hcur_privilege Hmstatus Hscause Hstval Hsepc Hstvec Hsatp Hgprs Hout Hrcpt
@@ -321,17 +344,17 @@ theorem swp_exec_trap_U (cpu : CPU) (ex : ExceptionType) (xv pc0 : BitVec 64)
     (hdel : md.getLsbD (exceptionType_bits_forwards ex).toNat = true) (s : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF)
     (Φ : Unit → IProp GF) :
     hwConfig cpu ∗
-    hartObsStep (.uExit cpu s (utrapScause (.Exception ex) sc) pc0 gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
+    hartObsStep (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc0 gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
     Register.cur_privilege ↦ᵣ[cpu] Privilege.User ∗ Register.mstatus ↦ᵣ[cpu] ms ∗
     Register.scause ↦ᵣ[cpu] sc ∗ Register.stval ↦ᵣ[cpu] stv ∗ Register.sepc ↦ᵣ[cpu] sep ∗
     Register.stvec ↦ᵣ[cpu]{dqs} h ∗ Register.medeleg ↦ᵣ[cpu]{dqd} md ∗ Register.nextPC ↦ᵣ[cpu] npc ∗
     ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor -∗ Register.mstatus ↦ᵣ[cpu] utrapMs 0#1 ms -∗
-        Register.scause ↦ᵣ[cpu] utrapScause (.Exception ex) sc -∗
+        Register.scause ↦ᵣ[cpu] utrapScause (.Exception (make_instr_exception_context ex xv)) sc -∗
         Register.stval ↦ᵣ[cpu] tval (xtval_exception_value ex xv) -∗
         Register.sepc ↦ᵣ[cpu] pc0 -∗ Register.stvec ↦ᵣ[cpu]{dqs} h -∗ Register.medeleg ↦ᵣ[cpu]{dqd} md -∗
         Register.nextPC ↦ᵣ[cpu] h -∗
-        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception ex) sc) pc0 gs))) -∗ Φ ())
-    ⊢ swp cpu (exception_handler Privilege.User (make_sync_exception ex xv) pc0 >>= set_next_pc) Φ := by
+        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc0 gs))) -∗ Φ ())
+    ⊢ swp cpu (exception_handler Privilege.User (make_instr_exception_context ex xv) pc0 >>= set_next_pc) Φ := by
   iintro ⟨#Hhw, Hpriv, Hsatp, Hgprs, Hcur_privilege, Hmstatus, Hscause, Hstval, Hsepc, Hstvec, Hmedeleg, HnextPC, HΦ⟩
   iapply swp_bind
   iapply swp_exception_handler_U cpu ex xv pc0 ms sc stv sep h md hdir dqs dqd hdel
@@ -353,18 +376,18 @@ theorem swp_handle_exception_U (cpu : CPU) (ex : ExceptionType) (xv : BitVec 64)
     (hdel : md.getLsbD (exceptionType_bits_forwards ex).toNat = true) (s : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF)
     (Φ : Unit → IProp GF) :
     hwConfig cpu ∗
-    hartObsStep (.uExit cpu s (utrapScause (.Exception ex) sc) pc gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
+    hartObsStep (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc gs) Out ∗ Register.satp ↦ᵣ[cpu] s ∗ gprCells cpu gs ∗
     Register.cur_privilege ↦ᵣ[cpu] Privilege.User ∗ Register.mstatus ↦ᵣ[cpu] ms ∗
     Register.scause ↦ᵣ[cpu] sc ∗ Register.stval ↦ᵣ[cpu] stv ∗ Register.sepc ↦ᵣ[cpu] sep ∗
     Register.stvec ↦ᵣ[cpu]{dqs} h ∗ Register.medeleg ↦ᵣ[cpu]{dqd} md ∗
     Register.PC ↦ᵣ[cpu]{dqp} pc ∗ Register.nextPC ↦ᵣ[cpu] npc ∗
     ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor -∗ Register.mstatus ↦ᵣ[cpu] utrapMs 0#1 ms -∗
-        Register.scause ↦ᵣ[cpu] utrapScause (.Exception ex) sc -∗
+        Register.scause ↦ᵣ[cpu] utrapScause (.Exception (make_instr_exception_context ex xv)) sc -∗
         Register.stval ↦ᵣ[cpu] tval (xtval_exception_value ex xv) -∗
         Register.sepc ↦ᵣ[cpu] pc -∗ Register.stvec ↦ᵣ[cpu]{dqs} h -∗ Register.medeleg ↦ᵣ[cpu]{dqd} md -∗
         Register.PC ↦ᵣ[cpu]{dqp} pc -∗ Register.nextPC ↦ᵣ[cpu] h -∗
-        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception ex) sc) pc gs))) -∗ Φ ())
-    ⊢ swp cpu (handle_exception xv ex) Φ := by
+        Register.satp ↦ᵣ[cpu] s -∗ gprCells cpu gs -∗ Out -∗ (∃ k, uRcpt (k, (.uExit cpu s (utrapScause (.Exception (make_instr_exception_context ex xv)) sc) pc gs))) -∗ Φ ())
+    ⊢ swp cpu (handle_exception (make_instr_exception_context ex xv)) Φ := by
   iintro ⟨#Hhw, Hpriv, Hsatp, Hgprs, Hcur_privilege, Hmstatus, Hscause, Hstval, Hsepc, Hstvec, Hmedeleg, HPC, HnextPC, HΦ⟩
   unfold handle_exception
   iapply swp_readReg_bind

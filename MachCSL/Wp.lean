@@ -44,13 +44,14 @@ rule `wp_dead`; the two remaining cases (unborn, current but powered off) are
 refuted by the certificate.  Above this lemma no rule ever sees a generation.
 -/
 import MachCSL.Ctx
+import MachCSL.ArchSem.Events
 import Iris.ProgramLogic.Lifting
 
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
 
 /-! ## The corpse rule -/
@@ -67,15 +68,15 @@ theorem eraCur_false {R : RegMapF EraGS} {g : GState} (h : g.pow = false) :
   unfold eraCur; rw [h]
 
 /-- The bare WP of a hart expression. -/
-def hartWP (gen : Nat) (cpu : CPU) (m : SailM Unit) : IProp GF :=
-  WP (Expr.hart gen cpu m) @ Stuckness.NotStuck; ⊤ {{ _v, True }}
+def hartWP (gen : Nat) (cpu : CPU) (m : SailM Unit) (point : Option WalkRead := none) : IProp GF :=
+  WP (Expr.hart gen cpu m point) @ Stuckness.NotStuck; ⊤ {{ _v, True }}
 
 /-- A dead generation's hart self-loops forever, from the death certificate
 alone: no era resources, any postcondition.  The base rule tails into this
 when it finds its generation has passed; it is why abandoning a generation's
 resources at power loss is sound. -/
-theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) :
-    genDead gen ⊢@{IProp GF} WP (Expr.hart gen cpu m) @ Stuckness.NotStuck; ⊤ {{ _v, True }} := by
+theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (point : Option WalkRead) :
+    genDead gen ⊢@{IProp GF} WP (Expr.hart gen cpu m point) @ Stuckness.NotStuck; ⊤ {{ _v, True }} := by
   iintro #Hdead
   iloeb as IH
   iapply wp_lift_step rfl
@@ -93,7 +94,7 @@ theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) :
   iintro Hclose
   isplit
   · ipureintro
-    exact ⟨[], .hart gen cpu m, g, [], primStep_hart_dead hnl⟩
+    exact ⟨[], .hart gen cpu m point, g, [], primStep_hart_dead hnl⟩
   inext
   iintro %e₂ %g₂ %eₜ %obs %obs' %hsplit %Hstep _
   subst future
@@ -131,6 +132,10 @@ abbrev machInterp (σ : MState) : IProp GF := iprop%
   ([∗list] cpu ∈ cpus, regInterp cpu (σ.regs cpu)) ∗ genHeapInterp σ.mem ∗ memModel σ ∗
   devInterp σ.devs
 
+theorem machInterp_recordWalk (σ : MState) (cpu : CPU) (o : InstructionEffect)
+    (m : SailM Unit) : machInterp (GF := GF) (σ.recordWalk cpu o m) = machInterp σ := by
+  rfl
+
 theorem eraInterp_ambient (σ : MState) :
     eraInterp (GF := GF) (MachGS.era (hlc := hlc) (GF := GF)) σ = machInterp σ := rfl
 
@@ -148,29 +153,33 @@ theorem machInterp_of_regs (σ : MState) (f : CPU → RegFile) :
 /-- Safety of the ambient generation's hart `cpu` with `m` left to run of its
 current cycle (and then forever), given the generation's certificate.  No
 postcondition: the hart never terminates. -/
+def wpHartAt (cpu : CPU) (m : SailM Unit) (point : Option WalkRead) : IProp GF := iprop%
+  genCert -∗ hartWP (genId (hlc := hlc) (GF := GF)) cpu m point
+
+/-- Ordinary instructions are safe for any incoming retry point. -/
 def wpHart (cpu : CPU) (m : SailM Unit) : IProp GF := iprop%
-  genCert -∗ hartWP (genId (hlc := hlc) (GF := GF)) cpu m
+  ∀ point, wpHartAt cpu m point
 
 /-- The paper's `wp CpuLoop`: it is safe to run hart `cpu` from a cycle boundary. -/
 def wpLoop (cpu : CPU) : IProp GF := wpHart (GF := GF) cpu (pure ())
 
 /-- A ghost update before the loop (the WP absorbs the basic update). -/
 theorem wpLoop_bupd (cpu : CPU) : (|==> wpLoop (GF := GF) cpu) ⊢ wpLoop cpu := by
-  unfold wpLoop wpHart hartWP
-  iintro H #Hcert
+  unfold wpLoop wpHart wpHartAt hartWP
+  iintro H %point #Hcert
   iapply fupd_wp
   imod H
   imodintro
-  iapply H $$ Hcert
+  iapply H $$ %point Hcert
 
 /-- A fancy update before the loop (the WP absorbs the fancy update at `⊤`). -/
 theorem wpLoop_fupd (cpu : CPU) : (|={⊤}=> wpLoop (GF := GF) cpu) ⊢ wpLoop cpu := by
-  unfold wpLoop wpHart hartWP
-  iintro H #Hcert
+  unfold wpLoop wpHart wpHartAt hartWP
+  iintro H %point #Hcert
   iapply fupd_wp
   imod H
   imodintro
-  iapply H $$ Hcert
+  iapply H $$ %point Hcert
 
 /-- **The generic lifting lemma for one hart event, OBSERVED** (NI M2-W1),
 and the single per-hart framing point.  The caller is handed the ambient
@@ -183,14 +192,14 @@ handing the history back extended by the step's own observations
 half of the history lives in the client's trace predicate, so a caller
 extending it is a caller with the client's consent (`swp_writeReg_uexit`/`_uenter`).
 The era bookkeeping is dispatched here. -/
-theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
-    (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
+theorem wpHartAt_lift_obs (cpu : CPU) (m : SailM Unit) (point : Option WalkRead) :
+    (∀ (g : GState) (h : List Obs), ⌜g.m.walk cpu = point ∧ obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
       ⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
       ▷ ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗
-        machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗ wpHart cpu m')
-    ⊢@{IProp GF} wpHart cpu m := by
-  unfold wpHart hartWP
+        machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗ wpHartAt cpu m' (σ'.walk cpu))
+    ⊢@{IProp GF} wpHartAt cpu m point := by
+  unfold wpHartAt hartWP
   iintro H #Hcert
   ihave #Hparts := genCert_parts $$ Hcert
   icases Hparts with ⟨Hborn, Hstarted, Hreg⟩
@@ -222,13 +231,16 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
     -- the history so far, lent to the callback
     unfold obsInterp
     icases Hobs with ⟨%h, %htot, %hwf, Ha⟩
-    imod H $$ %g %h %⟨hwf, hl⟩ [Hera Ha] with ⟨%Hred, H⟩
-    · iframe Hera Ha
+    have heq : (g.withPoint cpu point).m.walk cpu = point := by
+      simp only [updCpu, ↓reduceIte]
+    imod H $$ %(g.withPoint cpu point) %h %⟨heq, hwf, hl⟩ [Hera Ha] with ⟨%Hred, H⟩
+    · rw [show machInterp (GF := GF) (g.withPoint cpu point).m = machInterp g.m from rfl]
+      iframe Hera Ha
     imodintro
     isplit
     · ipureintro
       obtain ⟨m', σ', hs⟩ := Hred
-      exact ⟨_, .hart _ cpu m', { g with m := σ' }, [], primStep_hart_live hl hs⟩
+      exact ⟨_, .hart _ cpu m' (σ'.walk cpu), { g with m := σ' }, [], primStep_hart_live hl hs⟩
     inext
     iintro %e₂ %g₂ %eₜ %obs %obs' %hsplit %Hstep Hcred
     subst future
@@ -246,7 +258,7 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
       iframe Hgen Hstart
       -- the durable disk: a hart step never moves it
       have hdk : diskFixedInterp (hlc := hlc) (GF := GF) { g with m := σ' } = diskFixedInterp g := by
-        unfold diskFixedInterp; rw [show diskOf σ'.devs = diskOf g.m.devs from hartStep_diskOf hs]
+        unfold diskFixedInterp; rw [hartStep_diskOf hs]
       rw [hdk]
       iframe Hdisk
       isplitl [HR Hσ']
@@ -275,7 +287,7 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
     iintro Hclose
     isplit
     · ipureintro
-      exact ⟨[], .hart _ cpu m, g, [], primStep_hart_dead hnl⟩
+      exact ⟨[], .hart _ cpu m point, g, [], primStep_hart_dead hnl⟩
     inext
     iintro %e₂ %g₂ %eₜ %obs %obs' %hsplit %Hstep _
     subst future
@@ -298,6 +310,50 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
     · iapply wp_dead
       iexact Hdead
     · exact BigSepL.bigSepL_nil_intro
+
+theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
+    (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
+      machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
+      ⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
+      ▷ ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗
+        machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗ wpHart cpu m')
+    ⊢@{IProp GF} wpHart cpu m := by
+  iintro H
+  unfold wpHart
+  iintro %point
+  iapply wpHartAt_lift_obs
+  iintro %g %h %⟨_, hwf⟩ Hσ
+  imod H $$ %g %h %hwf Hσ with ⟨%hr, H⟩
+  imodintro
+  isplit
+  · ipureintro; exact hr
+  inext
+  iintro %m' %σ' %hs Hcred
+  imod H $$ %m' %σ' %hs Hcred with ⟨Hσ', Ha, Hwp⟩
+  imodintro
+  iframe Hσ' Ha
+  iapply Hwp
+
+/-- Silent single step with a specified retry point. -/
+theorem wpHartAt_lift (cpu : CPU) (m : SailM Unit) (point : Option WalkRead) :
+    (∀ (σ : MState), ⌜σ.walk cpu = point⌝ -∗ machInterp σ ={⊤,∅}=∗
+      ⌜hartObsM cpu m σ = [] ∧ ∃ m' σ', hartStep cpu m σ m' σ'⌝ ∗
+      ▷ ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗
+        machInterp σ' ∗ wpHartAt cpu m' (σ'.walk cpu))
+    ⊢@{IProp GF} wpHartAt cpu m point := by
+  iintro H
+  iapply wpHartAt_lift_obs
+  iintro %g %h %⟨hp, _⟩ ⟨Hσ, Ha⟩
+  imod H $$ %g.m %hp Hσ with ⟨%⟨hsil, Hred⟩, H⟩
+  imodintro
+  isplit
+  · ipureintro; exact Hred
+  inext
+  iintro %m' %σ' %hs Hcred
+  imod H $$ %m' %σ' %hs Hcred with ⟨Hσ', Hwp⟩
+  imodintro
+  rw [hsil, List.append_nil]
+  iframe Hσ' Ha Hwp
 
 /-- **The SILENT lifting lemma** (today's `wpHart_lift`, NI M2-W1): for a step
 that emits nothing -- the callback shows `hartObsM cpu m σ = []` at the
@@ -328,15 +384,15 @@ theorem wpHart_lift (cpu : CPU) (m : SailM Unit) :
 `fun m => m >>= f`, `sailTryCatch · h` and the `ExceptT` early-return
 wrappers are all contexts. -/
 def MCtx {X : Type} (C : SailM X → SailM Unit) : Prop :=
-  ∀ (o : Outcome Register RegisterType) (k : o.ret → SailM X),
-    C (.impure (.ok o) k) = .impure (.ok o) (fun v => C (k v))
+  ∀ (o : MachCSL.ArchSem.Event) (k : Sail.ArchSem.Effect.ret o → SailM X),
+    C (.impure o k) = .impure o (fun v => C (k v))
 
 theorem MCtx.id : MCtx (fun m : SailM Unit => m) := fun _ _ => rfl
 
 theorem MCtx.bind {X Y : Type} (f : X → SailM Y) (C : SailM Y → SailM Unit) (hC : MCtx C) :
     MCtx (fun m : SailM X => C (m >>= f)) := by
   intro o k
-  show C (FreeM.bind (.impure (.ok o) k) f) = _
+  show C (FreeM.bind (.impure o k) f) = _
   simp only [FreeM.bind]
   exact hC o (fun v => FreeM.bind (k v) f)
 
@@ -367,7 +423,8 @@ theorem swp_bind (cpu : CPU) {X Y : Type} (m : SailM X) (f : X → SailM Y) (Φ 
   iintro Hswp %C %hC H
   iapply Hswp $$ %(fun m' : SailM X => C (m' >>= f)) %(MCtx.bind f C hC)
   iintro %v Hinner
-  isimp only [pure_bind]
+  have hret (a : X) : (pure a >>= f) = f a := rfl
+  isimp only [hret]
   iapply Hinner $$ %C %hC H
 
 /-- Closing a whole cycle: a `swp` of the rest of the cycle whose
@@ -492,13 +549,13 @@ itself, when a memory event is blocked by another hart's reservation);
 /-- `swp_event_step` with the silence shown at the machine the callback is
 handed (a register write is silent or not according to the value it
 overwrites: `hartObs_regWrite_quiet`). -/
-theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
+theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF) :
     (∀ σ, machInterp σ ={⊤,∅}=∗
       ⌜hartObs cpu o σ = [] ∧ ((∃ v σ', evStep cpu o σ v σ') ∨ (∃ σ', blockedStep cpu o σ σ'))⌝ ∗
       ▷ ∀ σ', (∀ (v : o.ret), ⌜evStep cpu o σ v σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (k v) Φ) ∧
-              (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.ok o) k) Φ))
-    ⊢ swp cpu (.impure (.ok o) k) Φ := by
+              (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
+    ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
   iintro H %C %hC Hcont
   rw [hC]
@@ -510,16 +567,18 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : Outcome Register Register
   · ipureintro
     refine ⟨hsil, ?_⟩
     rcases Hred with ⟨v, σ', hs⟩ | ⟨σ', hb⟩
-    · exact ⟨C (k v), σ', Or.inl ⟨v, rfl, hs⟩⟩
-    · exact ⟨_, σ', Or.inr ⟨hb, rfl⟩⟩
+    · exact ⟨C (k v), _, Or.inl ⟨v, σ', rfl, hs, rfl⟩⟩
+    · exact ⟨_, σ', Or.inr (Or.inl ⟨hb, rfl⟩)⟩
   inext
   iintro %m' %σ' %Hs _
   unfold hartStep at Hs
-  rcases Hs with ⟨v, rfl, hs⟩ | ⟨hb, rfl⟩
-  · ispecialize H $$ %σ'
+  rcases Hs with ⟨v, s, rfl, hs, rfl⟩ | ⟨hb, rfl⟩ | hcas
+  case inr.inr => exact (pteStep_exclusive hcas Hred).elim
+  · ispecialize H $$ %s
     ihave H := BI.and_elim_l $$ H
     imod H $$ %v %hs with ⟨Hσ, Hswp⟩
     imodintro
+    rw [machInterp_recordWalk]
     iframe Hσ
     iapply Hswp $$ %C %hC Hcont
   · ispecialize H $$ %σ'
@@ -532,14 +591,14 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : Outcome Register Register
 
 /-- The per-event rule, for an event that is silent at every machine (every
 event but a register write, by computation: `hsil`'s default). -/
-theorem swp_event_step (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
+theorem swp_event_step (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF)
     (hsil : ∀ σ, hartObs cpu o σ = [] := by intro; rfl) :
     (∀ σ, machInterp σ ={⊤,∅}=∗
       ⌜(∃ v σ', evStep cpu o σ v σ') ∨ (∃ σ', blockedStep cpu o σ σ')⌝ ∗
       ▷ ∀ σ', (∀ (v : o.ret), ⌜evStep cpu o σ v σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (k v) Φ) ∧
-              (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.ok o) k) Φ))
-    ⊢ swp cpu (.impure (.ok o) k) Φ := by
+              (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
+    ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   iintro H
   iapply swp_event_step_dep cpu o k Φ
   iintro %σ Hσ
@@ -551,12 +610,12 @@ theorem swp_event_step (cpu : CPU) {X : Type} (o : Outcome Register RegisterType
 
 /-- The per-event rule for an event that is never blocked, the silence shown
 at the machine the callback is handed. -/
-theorem swp_event_dep (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
+theorem swp_event_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ') :
     (∀ σ, machInterp σ ={⊤,∅}=∗
       ⌜hartObs cpu o σ = [] ∧ ∃ v σ', evStep cpu o σ v σ'⌝ ∗
       ▷ ∀ (v : o.ret) σ', ⌜evStep cpu o σ v σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (k v) Φ)
-    ⊢ swp cpu (.impure (.ok o) k) Φ := by
+    ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   iintro H
   iapply swp_event_step_dep cpu o k Φ
   iintro %σ Hσ
@@ -575,13 +634,13 @@ theorem swp_event_dep (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
 
 /-- The per-event rule for an event that is never blocked (and silent at
 every machine: every event but a register write, `hsil`'s default). -/
-theorem swp_event (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
+theorem swp_event (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ')
     (hsil : ∀ σ, hartObs cpu o σ = [] := by intro; rfl) :
     (∀ σ, machInterp σ ={⊤,∅}=∗
       ⌜∃ v σ', evStep cpu o σ v σ'⌝ ∗
       ▷ ∀ (v : o.ret) σ', ⌜evStep cpu o σ v σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (k v) Φ)
-    ⊢ swp cpu (.impure (.ok o) k) Φ := by
+    ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   iintro H
   iapply swp_event_step cpu o k Φ hsil
   iintro %σ Hσ
@@ -609,9 +668,9 @@ the continuation `Φ` applied to the answer; `*_bind` forms handle the
 theorem swp_readReg (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r)
     (Φ : RegisterType r → IProp GF) :
     r ↦ᵣ[cpu]{dq} v ∗ ▷ (r ↦ᵣ[cpu]{dq} v -∗ Φ v) ⊢ swp cpu (readReg r) Φ := by
-  unfold readReg PreSail.readReg PreSail.emit
+  unfold readReg Sail.ArchSem.PreSail.readReg
   iintro ⟨Hr, HΦ⟩
-  iapply swp_event cpu (.regRead r) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
+  iapply swp_event cpu (.regRead r none) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
   icases machInterp_acc_read σ cpu $$ Hσ with ⟨Hregs, Hclose⟩
   ihave %Hv : ⌜σ.regs cpu r = v⌝ $$ [Hregs Hr]
@@ -648,9 +707,9 @@ wire invariant (`MachCSL/WireInv.lean`) and not in any hart's frame.  Rocq:
 `WpIntrCore.v:115-175` (`swp_read_reg_any`). -/
 theorem swp_readReg_any (cpu : CPU) (r : Register) (Φ : RegisterType r → IProp GF) :
     ▷ (∀ v : RegisterType r, Φ v) ⊢ swp cpu (readReg r) Φ := by
-  unfold readReg PreSail.readReg PreSail.emit
+  unfold readReg Sail.ArchSem.PreSail.readReg
   iintro HΦ
-  iapply swp_event cpu (.regRead r) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
+  iapply swp_event cpu (.regRead r none) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
   icases machInterp_acc_read σ cpu $$ Hσ with ⟨Hregs, Hclose⟩
   iapply fupd_mask_intro LawfulSet.empty_subset
@@ -683,9 +742,9 @@ already there (`hq`); the crossing write of `cur_privilege` is
 theorem swp_writeReg (cpu : CPU) (r : Register) (v w : RegisterType r)
     (hq : r ≠ .cur_privilege ∨ v = w) (Φ : PUnit → IProp GF) :
     r ↦ᵣ[cpu] v ∗ ▷ (r ↦ᵣ[cpu] w -∗ Φ ()) ⊢ swp cpu (writeReg r w) Φ := by
-  unfold writeReg PreSail.writeReg PreSail.emit
+  unfold writeReg Sail.ArchSem.PreSail.writeReg
   iintro ⟨Hr, HΦ⟩
-  iapply swp_event_dep cpu (.regWrite r w) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
+  iapply swp_event_dep cpu (.regWrite r none w) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
   icases machInterp_acc σ cpu $$ Hσ with ⟨Hregs, Hclose⟩
   ihave %Hv : ⌜σ.regs cpu r = v⌝ $$ [Hregs Hr]
@@ -702,6 +761,8 @@ theorem swp_writeReg (cpu : CPU) (r : Register) (v w : RegisterType r)
     · exact Or.inr (Hv.trans hq)
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod Hmask
   imodintro
@@ -724,14 +785,14 @@ theorem swp_writeReg_bind (cpu : CPU) {X : Type} (r : Register) (v w : RegisterT
 history's machine half `obsAuth h` (with `obsWf h g` and liveness) beside
 the interpretation at `g.m`, and hands it back extended by the event's own
 observations `hartObs cpu o g.m`. -/
-theorem swp_event_obs (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
+theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ') :
     (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
       ⌜∃ v σ', evStep cpu o g.m v σ'⌝ ∗
       ▷ ∀ (v : o.ret) σ', ⌜evStep cpu o g.m v σ'⌝ -∗
         |={∅,⊤}=> machInterp σ' ∗ obsAuth (h ++ hartObs cpu o g.m) ∗ swp cpu (k v) Φ)
-    ⊢ swp cpu (.impure (.ok o) k) Φ := by
+    ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
   iintro H %C %hC Hcont
   rw [hC]
@@ -743,15 +804,16 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : Outcome Register RegisterType)
   isplit
   · ipureintro
     obtain ⟨v, σ', hs⟩ := Hred
-    exact ⟨C (k v), σ', Or.inl ⟨v, rfl, hs⟩⟩
+    exact ⟨C (k v), _, Or.inl ⟨v, σ', rfl, hs, rfl⟩⟩
   inext
   iintro %m' %σ' %Hs _
   unfold hartStep at Hs
-  rcases Hs with ⟨v, rfl, hs⟩ | ⟨hb, _⟩
-  · imod H $$ %v %σ' %hs with ⟨Hσ, Ha, Hswp⟩
+  rcases Hs with ⟨v, s, rfl, hs, rfl⟩ | ⟨hb, _⟩ | hcas
+  case inr.inr => exact (pteStep_exclusive hcas (Or.inl Hred)).elim
+  · imod H $$ %v %s %hs with ⟨Hσ, Ha, Hswp⟩
     imodintro
-    have e : hartObsM cpu (FreeM.impure (.ok o) (fun v => C (k v))) g.m = hartObs cpu o g.m := rfl
-    rw [e]
+    have e : hartObsM cpu (FreeM.impure (.inl (.ok o)) (fun v => C (k v))) g.m = hartObs cpu o g.m := rfl
+    rw [e, machInterp_recordWalk]
     iframe Hσ
     isplitl [Ha]
     · iexact Ha
@@ -852,9 +914,9 @@ theorem swp_writeReg_uexit_cells (cpu : CPU) (s sc ep : BitVec 64) (gs : List (B
           Register.scause ↦ᵣ[cpu] sc -∗ Register.sepc ↦ᵣ[cpu] ep -∗ gprCells cpu gs -∗ Out -∗
           (∃ i, uRcpt (i, .uExit cpu s sc ep gs)) -∗ Φ ())
     ⊢ swp cpu (writeReg Register.cur_privilege Privilege.Supervisor) Φ := by
-  unfold writeReg PreSail.writeReg PreSail.emit hartObsStep
+  unfold writeReg Sail.ArchSem.PreSail.writeReg hartObsStep
   iintro ⟨Hperm, Hr, Hs, Hsc, Hep, Hg, HΦ⟩
-  iapply swp_event_obs cpu (.regWrite Register.cur_privilege Privilege.Supervisor) (fun v => FreeM.pure v) Φ
+  iapply swp_event_obs cpu (.regWrite Register.cur_privilege none Privilege.Supervisor) (fun v => FreeM.pure v) Φ
     (fun _ _ h => h)
   iintro %g %h %hf ⟨Hσ, Ha⟩
   icases machInterp_acc g.m cpu $$ Hσ with ⟨Hregs, Hclose⟩
@@ -873,7 +935,7 @@ theorem swp_writeReg_uexit_cells (cpu : CPU) (s sc ep : BitVec 64) (gs : List (B
   ihave %hg : ⌜hartGprs (g.m.regs cpu) = gs⌝ $$ [Hregs Hg]
   · icases gprCells_valid cpu (g.m.regs cpu) gs $$ [$Hregs $Hg] with %_
     itrivial
-  have he : hartObs cpu (.regWrite Register.cur_privilege Privilege.Supervisor) g.m =
+  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.Supervisor) g.m =
       [.uExit cpu s sc ep gs] := by
     show hartObsPriv cpu (g.m.regs cpu) Privilege.Supervisor = _
     simp only [hartObsPriv, Hv, privUser, uExitOf, hs, hsc, hep, hg]
@@ -886,6 +948,8 @@ theorem swp_writeReg_uexit_cells (cpu : CPU) (s sc ep : BitVec 64) (gs : List (B
     exact ⟨(), g.m.setReg cpu Register.cur_privilege Privilege.Supervisor, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod Hmask
   imod Hperm $$ %h %g %⟨hf.1, hf.2.1⟩ Ha with ⟨Ha, HOut⟩
@@ -943,9 +1007,9 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
           Register.sepc ↦ᵣ[cpu] ep -∗ gprCells cpu gs -∗ Out -∗
           (∃ i, uRcpt (i, .uEnter cpu s ep gs)) -∗ Φ ())
     ⊢ swp cpu (writeReg Register.cur_privilege Privilege.User) Φ := by
-  unfold writeReg PreSail.writeReg PreSail.emit hartObsStep
+  unfold writeReg Sail.ArchSem.PreSail.writeReg hartObsStep
   iintro ⟨Hperm, Hr, Hs, Hep, Hg, HΦ⟩
-  iapply swp_event_obs cpu (.regWrite Register.cur_privilege Privilege.User) (fun v => FreeM.pure v) Φ
+  iapply swp_event_obs cpu (.regWrite Register.cur_privilege none Privilege.User) (fun v => FreeM.pure v) Φ
     (fun _ _ h => h)
   iintro %g %h %hf ⟨Hσ, Ha⟩
   icases machInterp_acc g.m cpu $$ Hσ with ⟨Hregs, Hclose⟩
@@ -961,12 +1025,13 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
   ihave %hg : ⌜hartGprs (g.m.regs cpu) = gs⌝ $$ [Hregs Hg]
   · icases gprCells_valid cpu (g.m.regs cpu) gs $$ [$Hregs $Hg] with %_
     itrivial
-  have he : hartObs cpu (.regWrite Register.cur_privilege Privilege.User) g.m =
+  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.User) g.m =
       [.uEnter cpu s ep gs] := by
     show hartObsPriv cpu (g.m.regs cpu) Privilege.User = _
     unfold hartObsPriv
     rw [Hv, hp]
     simp only [privUser, uEnterOf, hs, hep, hg]
+    rfl
   imod reg_update cpu (g.m.regs cpu) Register.cur_privilege p Privilege.User $$ [$Hregs $Hr]
     with ⟨Hregs, Hr⟩
   iapply fupd_mask_intro LawfulSet.empty_subset
@@ -976,6 +1041,8 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
     exact ⟨(), g.m.setReg cpu Register.cur_privilege Privilege.User, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod Hmask
   imod Hperm $$ %h %g %⟨hf.1, hf.2.1⟩ Ha with ⟨Ha, HOut⟩
@@ -1029,9 +1096,9 @@ theorem swp_writeReg_priv_quiet (cpu : CPU) (p p' : Privilege) (Φ : PUnit → I
     Register.cur_privilege ↦ᵣ[cpu] p ∗ ⌜privUser p = privUser p'⌝ ∗
       ▷ (Register.cur_privilege ↦ᵣ[cpu] p' -∗ Φ ())
     ⊢ swp cpu (writeReg Register.cur_privilege p') Φ := by
-  unfold writeReg PreSail.writeReg PreSail.emit
+  unfold writeReg Sail.ArchSem.PreSail.writeReg
   iintro ⟨Hr, %hq, HΦ⟩
-  iapply swp_event_dep cpu (.regWrite Register.cur_privilege p') (fun v => FreeM.pure v) Φ
+  iapply swp_event_dep cpu (.regWrite Register.cur_privilege none p') (fun v => FreeM.pure v) Φ
     (fun _ _ h => h)
   iintro %σ Hσ
   icases machInterp_acc σ cpu $$ Hσ with ⟨Hregs, Hclose⟩
@@ -1047,6 +1114,8 @@ theorem swp_writeReg_priv_quiet (cpu : CPU) (p p' : Privilege) (Φ : PUnit → I
       σ.setReg cpu Register.cur_privilege p', rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod Hmask
   imodintro
@@ -1068,10 +1137,10 @@ theorem swp_writeReg_priv_quiet_bind (cpu : CPU) {X : Type} (p p' : Privilege) (
 
 /-- An event that leaves the state alone is silent: the only candidate, a
 register write, then writes the value already there. -/
-theorem hartObs_of_evStep_fix (cpu : CPU) (o : Outcome Register RegisterType) (u : o.ret)
+theorem hartObs_of_evStep_fix (cpu : CPU) (o : InstructionEffect) (u : o.ret)
     (h : ∀ σ v σ', evStep cpu o σ v σ' ↔ (v = u ∧ σ' = σ)) (σ : MState) : hartObs cpu o σ = [] := by
   cases o
-  case regWrite r w =>
+  case regWrite r flag w =>
     have hfix := ((h σ () (σ.setReg cpu r w)).1 rfl).2
     have hr := congrArg (fun s : MState => s.regs cpu r) hfix
     simp only [ite_true, RegFile.set_same] at hr
@@ -1079,10 +1148,10 @@ theorem hartObs_of_evStep_fix (cpu : CPU) (o : Outcome Register RegisterType) (u
   all_goals rfl
 
 /-- Events that leave the state alone and are answered with a fixed value. -/
-theorem swp_silent (cpu : CPU) (o : Outcome Register RegisterType) (u : o.ret)
+theorem swp_silent (cpu : CPU) (o : InstructionEffect) (u : o.ret)
     (h : ∀ σ v σ', evStep cpu o σ v σ' ↔ (v = u ∧ σ' = σ)) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ')
     (Φ : o.ret → IProp GF) :
-    ▷ Φ u ⊢ swp cpu (FreeM.impure (.ok o) (fun v => FreeM.pure v)) Φ := by
+    ▷ Φ u ⊢ swp cpu (FreeM.impure (.inl (.ok o)) (fun v => FreeM.pure v)) Φ := by
   iintro HΦ
   iapply swp_event cpu o (fun v => FreeM.pure v) Φ hnb (hartObs_of_evStep_fix cpu o u h)
   iintro %σ Hσ
@@ -1102,35 +1171,36 @@ theorem swp_silent (cpu : CPU) (o : Outcome Register RegisterType) (u : o.ret)
 
 theorem swp_cycle_count (cpu : CPU) (Φ : Unit → IProp GF) :
     ▷ Φ () ⊢ swp cpu (cycle_count ()) Φ :=
-  swp_silent cpu .cycleCount () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) Φ
+  swp_silent cpu .clockCycle () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) Φ
 
 theorem swp_get_cycle_count (cpu : CPU) (Φ : Nat → IProp GF) :
     ▷ Φ 0 ⊢ swp cpu (get_cycle_count ()) Φ :=
-  swp_silent cpu .getCycleCount 0 (fun _ _ _ => Iff.rfl) (fun _ _ h => h) Φ
+  swp_silent cpu .getCycleCount (0 : Nat) (fun _ _ _ => Iff.rfl) (fun _ _ h => h) Φ
 
 theorem swp_print_effect (cpu : CPU) (s : String) (Φ : Unit → IProp GF) :
     ▷ Φ () ⊢ swp cpu (print_effect s) Φ :=
-  swp_silent cpu (.message s) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) Φ
+  swp_silent cpu (.printMessage s) () (fun _ _ _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩) (fun _ _ h => h) Φ
 
-/-- A nondeterministic choice: the continuation must handle every answer. -/
-theorem swp_choose (cpu : CPU) (p : Sail.Primitive) (Φ : p.reflect → IProp GF) :
-    (∀ c, ▷ Φ c) ⊢ swp cpu (PreSail.choose p) Φ := by
-  unfold PreSail.choose PreSail.emit
-  iintro HΦ
-  iapply swp_event cpu (.choose p) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
+/-- ArchSem choices have finite arity. A zero-arity choice has no step. -/
+theorem swp_choose (cpu : CPU) (n : Nat) (hn : 0 < n) (Φ : Fin n → IProp GF) :
+    (∀ i, ▷ Φ i) ⊢ swp cpu (Sail.ArchSem.PreSail.choose_fin n) Φ := by
+  unfold swp Sail.ArchSem.PreSail.choose_fin
+  iintro HΦ %C %hC Hcont
+  rw [hC]
+  iapply wpHart_lift
   iintro %σ Hσ
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    exact ⟨trivialChoiceSource.choose p (), σ, rfl⟩
+    exact ⟨rfl, _, σ, ⟨0, hn⟩, rfl, rfl⟩
   inext
-  iintro %c %σ' %Hev
-  obtain rfl := Hev
+  iintro %m' %σ' %hs _
+  obtain ⟨i, rfl, rfl⟩ := hs
   imod Hmask
   imodintro
   iframe Hσ
-  iapply swp_ret
+  iapply Hcont
   iapply HΦ
 
 end MachCSL
@@ -1138,8 +1208,8 @@ end MachCSL
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
-open Sail Sail.ConcurrencyInterfaceV1
-open Sail.ArchSem (FreeM)
+open Sail
+open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
 
 variable {hlc : HasLC} {GF : BundledGFunctors}
@@ -1640,37 +1710,38 @@ theorem ctx_store (σ : MState) (cpu : CPU) (ξ : CtxId) (pa : PAddr) (n : Nat) 
 
 /-- An instruction fetch of never-written bytes (kernel text) returns them, at
 every instruction view. -/
-theorem swp_sail_mem_read_ifetch (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (w : BitVec (8 * n)) (hk : akIfetch req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    imgBytes req.pa n w ∗ ▷ (imgBytes req.pa n w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit
+theorem swp_sail_mem_read_ifetch (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (w : BitVec (8 * n)) (hk : akIfetch kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    imgBytes pa n w ∗ ▷ (imgBytes pa n w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
   iintro ⟨#Hb, HΦ⟩
   have hex := akExcl_of_ifetch _ hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hex] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hrd : ⌜∀ h tvn, σ.mem.readBytes h tvn req.pa n w⌝ $$ [Hmem Hb]
-  · iapply imgBytes_readable σ.mem req.pa n w $$ [Hmem Hb]
+  ihave %hrd : ⌜∀ h tvn, σ.mem.readBytes h tvn pa n w⌝ $$ [Hmem Hb]
+  · iapply imgBytes_readable σ.mem pa n w $$ [Hmem Hb]
     iframe Hmem
     iexact Hb
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  have hram : ramBytes req.pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd (ifetchAgent cpu) 0)
+  have hram : ramBytes pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd (ifetchAgent cpu) 0)
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    exact ⟨.Ok (w, none), σ, Or.inr (Or.inl
+    exact ⟨.ok (w, 0), σ, rfl, Or.inr (Or.inl
       ⟨hram, hk, σ.itv cpu, w, le_refl _, (hmm.2.1 cpu).2.1, hrd _ _, rfl, rfl⟩)⟩
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, _, tvn, w', _, _, hrd', rfl, hσ⟩ |
     ⟨_, hpl, _⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
@@ -1687,54 +1758,55 @@ theorem swp_sail_mem_read_ifetch (cpu : CPU) {n vasize : Nat}
     exact absurd hex' (by decide)
 
 /-- A plain load of the running context's bytes returns them. -/
-theorem swp_sail_mem_read_plain_ctx (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    ownCtx cpu ξ ∗ ctxBytes ξ req.pa n dq w ∗
-    ▷ (ownCtx cpu ξ -∗ ctxBytes ξ req.pa n dq w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_read PreSail.sail_mem_read PreSail.emit
+theorem swp_sail_mem_read_plain_ctx (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    ownCtx cpu ξ ∗ ctxBytes ξ pa n dq w ∗
+    ▷ (ownCtx cpu ξ -∗ ctxBytes ξ pa n dq w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
+  unfold ArchSem.read
   iintro ⟨Hctx, Hb, HΦ⟩
-  have hk' : akIfetch req.access_kind = false ∧ akExcl req.access_kind = false := by
+  have hk' : akIfetch kind = false ∧ akExcl kind = false := by
     unfold akPlain at hk
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hk
     exact hk
-  iapply swp_event cpu (.memRead n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event cpu (.memRead (ArchSem.request kind pa n)) (fun v => FreeM.pure v) Φ
     (fun _ _ hb => by
-      have h1 : akExcl req.access_kind = true := hb.1
+      have h1 : akExcl kind = true := hb.1
       rw [hk'.2] at h1
       exact absurd h1 (by decide))
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn req.pa n w⌝
+  ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn pa n w⌝
       $$ [Hmm Hctx Hmem Hb]
-  · iapply ctxBytes_readable σ cpu ξ req.pa n dq w $$ [Hmm Hctx Hmem Hb]
+  · iapply ctxBytes_readable σ cpu ξ pa n dq w $$ [Hmm Hctx Hmem Hb]
     iframe
   ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
   · iapply memModel_mmOk $$ Hmm
-  have hram : ramBytes req.pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd _ (Nat.le_refl _))
+  have hram : ramBytes pa n := ramBytes_of_readBytes hmm.2.2.2.1 (hrd _ (Nat.le_refl _))
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    refine ⟨.Ok (w, none), σ.afterLoad cpu req.pa n σ.top, Or.inr (Or.inr (Or.inl
+    refine ⟨.ok (w, 0), σ.afterLoad cpu pa n σ.top, rfl, Or.inr (Or.inr (Or.inl
       ⟨hram, hk, σ.top, w, (hmm.2.1 cpu).1, le_refl _, ?_, hrd _ (hmm.2.1 cpu).1, rfl, rfl⟩))⟩
     intro j _
     exact (hmm.2.1 cpu).2.2.2 _
   inext
   iintro %v' %σ' %Hev
+  obtain ⟨_, Hev⟩ := Hev
+  simp only [ArchSem.request] at Hev
   rcases Hev with ⟨hdev, w₀, ds₀, hdr, _, _⟩ | ⟨_, hif, _⟩ |
     ⟨_, _, tvn, w', htv, htop, _, hrd', rfl, rfl⟩ | ⟨_, hex', _⟩
   · exact absurd hdev (not_devBytes_of_ramBytes hram (devRead_pos hdr))
   · rw [hk'.1] at hif
     exact absurd hif (by decide)
   · obtain rfl := readBytes_unique _ _ _ _ _ _ _ (hrd tvn htv) hrd'
-    imod memModel_load _ σ cpu req.pa n tvn htop $$ Hmm with Hmm
+    imod memModel_load _ σ cpu pa n tvn htop $$ Hmm with Hmm
     imod Hmask
     imodintro
     isplitl [Hregs Hmem Hmm Hclose]
-    · iapply Hclose $$ %(σ.afterLoad cpu req.pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iapply Hclose $$ %(σ.afterLoad cpu pa n tvn) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
     · iapply swp_ret
       iapply HΦ $$ Hctx Hb
   · rw [hk'.2] at hex'
@@ -1742,16 +1814,15 @@ theorem swp_sail_mem_read_plain_ctx (cpu : CPU) {n vasize : Nat}
 
 /-- `swp_sail_mem_read_plain_ctx` over the whole memory token (what the
 stage lemmas thread). -/
-theorem swp_sail_mem_read_plain (cpu : CPU) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain req.access_kind = true)
-    (Φ : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → IProp GF) :
-    ctxTok cpu ξ ∗ ctxBytes ξ req.pa n dq w ∗
-    ▷ (ctxTok cpu ξ -∗ ctxBytes ξ req.pa n dq w -∗ Φ (.Ok (w, none)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_read req) Φ := by
+theorem swp_sail_mem_read_plain (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (ξ : CtxId) (dq : DFrac) (w : BitVec (8 * n)) (hk : akPlain kind = true)
+    (Φ : Except Unit (BitVec (8 * n) × BitVec 0) → IProp GF) :
+    ctxTok cpu ξ ∗ ctxBytes ξ pa n dq w ∗
+    ▷ (ctxTok cpu ξ -∗ ctxBytes ξ pa n dq w -∗ Φ (.ok (w, 0)))
+    ⊢ swp cpu (ArchSem.read kind pa n) Φ := by
   iintro ⟨Htok, Hb, HΦ⟩
   icases ctxTok_cases cpu ξ $$ Htok with ⟨Hctx, %r, Hfrag⟩
-  iapply swp_sail_mem_read_plain_ctx cpu req ξ dq w hk Φ
+  iapply swp_sail_mem_read_plain_ctx cpu kind pa n ξ dq w hk Φ
   iframe Hctx Hb
   inext
   iintro Hctx Hb
@@ -1761,25 +1832,24 @@ theorem swp_sail_mem_read_plain (cpu : CPU) {n vasize : Nat}
 
 /-- A plain store of the running context's bytes: full ownership is required,
 and is handed back at the new value (justified at ξ as ξ's own store). -/
-theorem swp_sail_mem_write_plain (cpu : CPU) {n vasize : Nat}
-    (req : Mem_write_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (ξ : CtxId) (w w' : BitVec (8 * n)) (hv : req.value = some w')
-    (hk : akExcl req.access_kind = false)
-    (Φ : Result (Option Bool) Arch.abort → IProp GF) :
-    ctxTok cpu ξ ∗ ctxBytes ξ req.pa n (DFrac.own 1) w ∗
-    ▷ (ctxTok cpu ξ -∗ ctxBytes ξ req.pa n (DFrac.own 1) w' -∗ Φ (.Ok (some true)))
-    ⊢ swp cpu (ConcurrencyInterfaceV1.sail_mem_write req) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_mem_write PreSail.sail_mem_write PreSail.emit
+theorem swp_sail_mem_write_plain (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (ξ : CtxId) (w w' : BitVec (8 * n))
+    (hk : akExcl kind = false) (hcas : pteExpected kind = none)
+    (Φ : Except Unit Unit → IProp GF) :
+    ctxTok cpu ξ ∗ ctxBytes ξ pa n (DFrac.own 1) w ∗
+    ▷ (ctxTok cpu ξ -∗ ctxBytes ξ pa n (DFrac.own 1) w' -∗ Φ (.ok ()))
+    ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  unfold ArchSem.write
   iintro ⟨Htok, Hb, HΦ⟩
   iloeb as IH
-  iapply swp_event_step cpu (.memWrite n vasize req) (fun v => FreeM.pure v) Φ
+  iapply swp_event_step cpu (.memWrite (ArchSem.request kind pa n) w' 0) (fun v => FreeM.pure v) Φ
   iintro %σ Hσ
   icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
-  ihave %hram : ⌜ramBytes req.pa n⌝ $$ [Htok Hb Hmem Hmm]
+  ihave %hram : ⌜ramBytes pa n⌝ $$ [Htok Hb Hmem Hmm]
   · icases ctxTok_cases cpu ξ $$ Htok with ⟨Hctx, %r, Hfrag⟩
-    ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn req.pa n w⌝
+    ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn pa n w⌝
         $$ [Hmm Hctx Hmem Hb]
-    · iapply ctxBytes_readable σ cpu ξ req.pa n (DFrac.own 1) w $$ [Hmm Hctx Hmem Hb]
+    · iapply ctxBytes_readable σ cpu ξ pa n (DFrac.own 1) w $$ [Hmm Hctx Hmem Hb]
       iframe
     ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
     · iapply memModel_mmOk $$ Hmm
@@ -1789,26 +1859,26 @@ theorem swp_sail_mem_write_plain (cpu : CPU) {n vasize : Nat}
   iintro Hmask
   isplit
   · ipureintro
-    by_cases hno : othersReserve σ.resv cpu req.pa n
+    by_cases hno : othersReserve σ.resv cpu pa n
     · exact Or.inr ⟨σ, hno, rfl⟩
-    · exact Or.inl ⟨.Ok (some true), _, Or.inr ⟨hram, w', hv, hno, rfl, rfl⟩⟩
+    · exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
   inext
   iintro %σ'
   isplit
   · iintro %v %Hev
-    rcases Hev with ⟨hdev, w₀, ds₀, _, hdw, _, _⟩ | ⟨_, w'', hv', hno, rfl, rfl⟩
+    obtain ⟨_, Hev⟩ := Hev
+    simp only [ArchSem.request] at Hev
+    rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, hno, rfl, rfl⟩
     · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
-    rw [hv] at hv'
-    obtain rfl := Option.some.inj hv'
     icases ctxTok_cases cpu ξ $$ Htok with ⟨Hctx, %r, Hfrag⟩
-    imod ctx_store σ cpu ξ req.pa n w' r hram hno $$ [$Hmm $Hctx $Hfrag] with ⟨Hmm, Hctx, Hfrag, #Hkey⟩
-    imod ctxBytes_update ξ σ.mem req.pa n w w' (σ.top + 1) (hartAgent cpu) $$ [$Hkey $Hmem $Hb]
+    imod ctx_store σ cpu ξ pa n w' r hram hno $$ [$Hmm $Hctx $Hfrag] with ⟨Hmm, Hctx, Hfrag, #Hkey⟩
+    imod ctxBytes_update ξ σ.mem pa n w w' (σ.top + 1) (hartAgent cpu) $$ [$Hkey $Hmem $Hb]
       with ⟨Hmem, Hb⟩
     imod Hmask
     imodintro
     rw [hk]
     isplitl [Hregs Hmem Hmm Hclose]
-    · iapply Hclose $$ %(σ.store cpu req.pa n w' false) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iapply Hclose $$ %(σ.store cpu pa n w' false) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
     · iapply swp_ret
       iapply HΦ $$ [Hctx Hfrag] Hb
       iapply ctxTok_introB cpu ξ none false
@@ -1826,8 +1896,8 @@ theorem swp_sail_mem_write_plain (cpu : CPU) {n vasize : Nat}
 
 /-- A fence: the hart's views move (`MState.fence`); nothing is required. -/
 theorem swp_sail_barrier (cpu : CPU) (b : barrier_kind) (Φ : Unit → IProp GF) :
-    ▷ Φ () ⊢ swp cpu (ConcurrencyInterfaceV1.sail_barrier b) Φ := by
-  unfold ConcurrencyInterfaceV1.sail_barrier PreSail.sail_barrier PreSail.emit
+    ▷ Φ () ⊢ swp cpu (LeanRV64D.ArchSem.sail_barrier b) Φ := by
+  unfold LeanRV64D.ArchSem.sail_barrier Sail.ArchSem.PreSail.sail_barrier
   iintro HΦ
   iapply swp_event cpu (.barrier b) (fun v => FreeM.pure v) Φ (fun _ _ h => h)
   iintro %σ Hσ
@@ -1839,6 +1909,8 @@ theorem swp_sail_barrier (cpu : CPU) (b : barrier_kind) (Φ : Unit → IProp GF)
     exact ⟨(), σ.fence cpu b, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change Unit at v'
+  cases v'
   obtain rfl := Hev
   imod memModel_fence _ σ cpu b $$ Hmm with ⟨Hmm, _⟩
   imod Hmask

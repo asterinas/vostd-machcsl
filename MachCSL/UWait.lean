@@ -16,8 +16,8 @@ whole cycle with NO fetch, so the parked step is ONE walk (`uw_tryStep`):
   bump (`ucEpi true`).  Nothing traps here: the pending interrupt is taken by
   the NEXT cycle's dispatch, which at User is unmaskable
   (`UCycle.uc_dispatch`, `sepc` the PC after the wait instruction).
-* STAY: nothing but the prelude's `minstret_increment` write moves
-  (`ucPreS`); the cycle returns `true`.
+* STAY leaves the hart in `ucPreS` after the prelude has sampled `mip` and
+  set `minstret_increment`. The cycle returns `true`.
 
 `valid_reservation ()` is the platform's opaque `platform_resv_is_valid` (a
 `Bool`, not a register): the walk takes it as it is, and `uwWake` names it,
@@ -32,7 +32,8 @@ import MachCSL.UCycle
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 open Register HartState Step ExecutionResult WaitReason
@@ -46,10 +47,10 @@ def uwIsWrs : WaitReason → Bool
 /-- **The wake test** of a parked hart at `exit_wait = false`: an enabled
 pending interrupt, or an invalid reservation under a `WRS` wait. -/
 def uwWake (wr : WaitReason) (ip ie : BitVec 64) : Bool :=
-  (ip &&& ie != 0#64) || (!Functions.valid_reservation () && uwIsWrs wr)
+  (ip &&& ie != 0#64) || (!LeanRV64D.valid_reservation () && uwIsWrs wr)
 
 /-- The step value of the parked body. -/
-def uwStep (wr : WaitReason) (ib : BitVec 32) (wake : Bool) : Step :=
+def uwStep (wr : WaitReason) (ib : instr_info) (wake : Bool) : Step :=
   if wake then Step_Execute (Retire_Success (), ib) else Step_Waiting wr
 
 /-- The state after the parked body. -/
@@ -66,19 +67,19 @@ variable {D : UFoot}
 /-- **The parked body** (Rocq `exec_run_hart_waiting_wake` /
 `_wake_resv` / `_stay`, one equation): wake or stay, by `uwWake`. -/
 theorem uw_runHartWaiting (hD : UcFoot D) (hW : UwFoot D) (orc : UOrc) (s : UWSt) (wr : WaitReason)
-    (ib : BitVec 32) :
+    (ib : instr_info) (hm : UcMisa D s) :
     runRW D orc s (run_hart_waiting 0 wr ib false) =
       some (uwStep wr ib (uwWake wr (s.file .mip) (s.file .mie)),
         uwBodyS s (uwWake wr (s.file .mip) (s.file .mie)), orc) := by
   simp only [run_hart_waiting, shouldWakeForInterrupt, bind_assoc, pure_bind,
-    MachCSL.uxa_readReg_bind D _ _ _ _ hW.rd_mip, MachCSL.uxa_readReg_bind D _ _ _ _ hW.rd_mie, get_config_print_instr,
+    uc_readMip hm _ hW.rd_mip hD.rd_hgeie, MachCSL.uxa_readReg_bind D _ _ _ _ hW.rd_mie, get_config_print_instr,
     Bool.false_eq_true, ite_false]
   unfold uwStep uwBodyS uwWake
   have ez : (zeros : BitVec 64) = 0#64 := rfl
   rw [ez]
   cases hw : (s.file .mip &&& s.file .mie != 0#64)
   · simp only [Bool.false_eq_true, ite_false, Bool.false_or]
-    cases hv : Functions.valid_reservation () <;> cases wr <;>
+    cases hv : LeanRV64D.valid_reservation () <;> cases wr <;>
       simp only [uwIsWrs, Bool.not_true, Bool.not_false, Bool.false_and, Bool.true_and,
         Bool.false_eq_true, ite_false, ite_true] <;>
       first
@@ -98,16 +99,17 @@ def uwLand (wr : WaitReason) (s : UWSt) : Bool × UWSt :=
 /-- **One cycle of a parked hart** (Rocq `swp_try_step_waiting`'s walk):
 the prelude, the parked body, the finish -- no fetch, ONE walk. -/
 theorem uw_tryStep (hD : UcFoot D) (hW : UwFoot D) (orc : UOrc) (s : UWSt) (wr : WaitReason)
-    (ib : BitVec 32) (h : s.file .hart_state = .HART_WAITING (wr, ib)) :
+    (ib : instr_info) (hm : UcMisa D s) (ht : UcTriggers D s) (h : s.file .hart_state = .HART_WAITING (wr, ib)) :
     runRW D orc s (try_step 0 false) = some ((uwLand wr s).1, (uwLand wr s).2, orc) := by
-  rw [uc_tryStep_eq, runRW_bind_some D _ _ orc orc s (ucPreS s) _ (uc_prelude hD orc s), h]
+  rw [uc_tryStep_eq, runRW_bind_some D _ _ orc orc s (ucPreS s) _ (uc_prelude hD orc s hm), h]
   show runRW D orc (ucPreS s) (run_hart_waiting 0 wr ib false >>= ucFinish) = _
-  rw [runRW_bind_some D _ _ orc orc _ _ _ (uw_runHartWaiting hD hW orc (ucPreS s) wr ib)]
+  rw [runRW_bind_some D _ _ orc orc _ _ _ (uw_runHartWaiting hD hW orc (ucPreS s) wr ib hm.preS)]
   unfold uwLand uwStep uwBodyS
   cases hw : uwWake wr ((ucPreS s).file .mip) ((ucPreS s).file .mie)
   · simp only [Bool.false_eq_true, ite_false]
-    exact uc_finish_waiting hD orc _ wr wr ib (by rw [ucPreS_file_other _ _ (by decide), h])
+    exact uc_finish_waiting hD orc _ wr wr ib (by rw [ucPreS_file_other _ _ (by decide) (by decide), h])
   · simp only [ite_true]
     exact uc_finish_retire hD orc _ ib (UWSt.setR_file_same _ _ _)
+      (ht.preS.setR _ _ (by decide) (by decide))
 
 end MachCSL

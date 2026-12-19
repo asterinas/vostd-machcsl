@@ -28,13 +28,15 @@ two GPR accesses are lane U1-X1's `uxa_rX`/`uxa_wX`.
 -/
 import MachCSL.UWalkRun
 import MachCSL.UTlb
+import MachCSL.UMemMisVmemR
 import MachCSL.UExecCtlBase
 import MachCSL.UTranslate
 import MachCSL.BvEnumSatp
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -64,7 +66,7 @@ asserts (`res = true`). -/
 theorem umo_pmaOk_ram (op : amoop) (aq rl : Bool) (w : Nat) (hw : w ≤ 16) :
     utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) (umoAcc op aq rl) w true = true := by
   have h : (w ≤b 16) = true := by simp [hw]
-  cases op <;> simp [utrPmaOk, override_PMA, ramRegion, bootPMA, pma_allows_atomic_op, h]
+  simp [utrPmaOk, override_PMA, ramRegion_attributes, pma_allows_atomic_op, h]
 
 /-! ## §1 The data-address front at User -/
 
@@ -91,8 +93,9 @@ theorem umo_get_pmlen {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU :
   have hms := hD.ms
   have ha : ∃ b, runRW D orc s (is_pmm_applicable acc .User) = some (b, s, orc) := by
     unfold is_pmm_applicable
-    repeat' split
-    all_goals exact ⟨_, by uwk_run⟩
+    sail_norm
+    simp only [runRW_bind, utr_readReg D orc s _ hms, Option.bind_some, runRW_pure]
+    exact ⟨_, rfl⟩
   obtain ⟨b, ha⟩ := ha
   unfold get_pmlen
   rw [runRW_bind, ha]
@@ -107,22 +110,29 @@ theorem umo_pm_transform_VA0 (v : BitVec 64) : pm_transform_VA (.Virtaddr v) 0 =
   change BitVec.signExtend 64 (BitVec.extractLsb' 0 64 v) = v
   bv_decide
 
+/-- V2 computes the effective privilege and pointer mask once for the
+whole access, before transforming the base register plus offset. -/
+theorem umo_default_info {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt)
+    (hU : UxcCfg s) (hp : UtrPins D s) (acc : MemoryAccessType mem_payload) :
+    runRW D orc s (default_access_info acc) = some (ummUser, s, orc) := by
+  unfold default_access_info
+  simp only [runRW_bind, utr_readReg D orc s _ hp.dms, utr_readReg D orc s _ hp.dcp,
+    Option.bind_some, hp.cp, utr_effPriv _ _ _ hp.ms.2, runRW_pure, umo_get_pmlen hD orc s hU acc]
+  try rfl
+
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **The data-address front at User** (Rocq's `Heff`/`Hpml`/`Htm` premises,
-discharged): the effective address is `x[rs1] + offset`; the state does not
-move. -/
+discharged): the effective address is `x[rs1] + offset` and the state is unchanged. -/
 theorem umo_gtda {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
     (i : BitVec 5) (off : BitVec 64) (acc : MemoryAccessType mem_payload) (w : Nat) :
-    runRW D orc s (get_transformed_data_addr (.Regidx i) off acc w) =
+    runRW D orc s (get_transformed_data_addr (.Regidx i) off acc ummUser w) =
       some (.Ext_DataAddr_OK (.Virtaddr (uxaXget s.file i + off)), s, orc) := by
-  have hpl := umo_get_pmlen hD orc s hU acc
   have hx := uxa_rX hD.ctl.alu orc s i
-  have htm := utr_translationMode_U D orc s hp.dms hp.dsatp hp.ms.1 hp.satp.1
-  have hcp := hp.cp
-  have hmprv := hp.ms.2
-  uwk_run [hpl, hx, htm, utr_effPriv]
-  rw [umo_pm_transform_VA0]
+  unfold get_transformed_data_addr ext_data_get_addr
+  sail_norm
+  simp only [runRW_bind, hx, Option.bind_some, umm_address hp orc, runRW_pure]
+  try rfl
 
 /-! ## §2 The GPR pair (`AMOCAS.Q`) -/
 

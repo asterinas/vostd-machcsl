@@ -3,7 +3,7 @@ MachCSL: the kernel's Sv39 page table, as a pure tree.
 
 The model's walk (`pt_walk`) descends three levels of 512-entry pages,
 indexing level `l` by `vpn[9l+8:9l]` and reading the 8-byte entry at
-`pt_base @ vpn_i @ 0b000`.  xv6 maps 4 KiB pages only, so leaves sit at
+`pt_base @ vpn_i @ 0b000`.  This tree models 4 KiB pages only, so leaves sit at
 level 0 and levels 2 and 1 hold pointer entries or zero.  `PTree` mirrors
 that shape: `walk` is the entry a hardware walk ends at, `setLeaf` the
 A/D write-back, `entries` the memory footprint the page-walk leaves own,
@@ -14,7 +14,7 @@ import LeanRV64D.VmemTlb
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D LeanRV64D.Functions
 
 /-! ## Entry addresses and page-table indices -/
@@ -23,6 +23,13 @@ open LeanRV64D LeanRV64D.Functions
 `pt_base @ vpn_i @ 0b000`, zero-extended. -/
 def pteAddr (base : BitVec 44) (i : BitVec 9) : BitVec 64 :=
   zero_extend (m := 64) (base ++ (i ++ 0#3))
+
+/-- Sail computes the offset by addition. The low twelve bits of the page
+base are zero, so this agrees with the concatenation in `pteAddr`. -/
+theorem pteAddr_add (b : BitVec 44) (i : BitVec 9) :
+    BitVec.setWidth 64 ((b +++ 0#12) + BitVec.setWidth 56 (i +++ 0#3)) = pteAddr b i := by
+  unfold pteAddr zero_extend Sail.BitVec.zeroExtend
+  bv_decide
 
 /-- Entry addresses determine the page and the index. -/
 theorem pteAddr_inj {b b' : BitVec 44} {i i' : BitVec 9} (h : pteAddr b i = pteAddr b' i') :
@@ -84,7 +91,7 @@ def PTree.kids : PTree → BitVec 9 → Option PTree | .node _ _ k => k
 
 /-- Well formed at level `lvl`: a child only above level 0 and only behind
 the pointer entry that names its page; a childless slot is invalid, or (only
-at level 0) a kernel leaf.  xv6 maps 4 KiB pages only, so leaves sit at
+at level 0) a kernel leaf.  This tree models 4 KiB pages only, so leaves sit at
 level 0. -/
 def PTree.wf : Nat → PTree → Prop
   | 0, t => ∀ i, t.kids i = none ∧
@@ -614,9 +621,9 @@ abbrev Tlb := Vector (Option TLB_Entry) (2 ^ 6)
 /-- The slot `vpn` hashes to. -/
 def tlbHash (vpn : BitVec 27) : Nat := (Sail.BitVec.extractLsb vpn 5 0).toNat
 
-theorem tlbHash_eq (vpn : BitVec 27) : tlb_hash 39 vpn = tlbHash vpn := by
+theorem tlbHash_eq (vpn : BitVec 27) : tlb_hash 39 vpn .S_Stage = tlbHash vpn := by
   unfold tlb_hash tlbHash Sail.BitVec.toNatInt Functions.num_tlb_entries_exp
-  simp
+  simp [zero_extend, Sail.BitVec.zeroExtend]
 
 theorem tlbHash_lt (vpn : BitVec 27) : tlbHash vpn < 2 ^ 6 :=
   (Sail.BitVec.extractLsb vpn 5 0).isLt
@@ -625,7 +632,8 @@ theorem tlbHash_lt (vpn : BitVec 27) : tlbHash vpn < 2 ^ 6 :=
 def tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44) (pte : BitVec 64)
     (addr : BitVec 64) : TLB_Entry :=
   { asid := asid, global := false, pte := pte, pteAddr := physaddr.Physaddr addr,
-    levelMask := 0#45, vpn := sign_extend (m := 45) vpn, ppn := ppn }
+    vmid := 0#14, stage := .S_Stage, pbmt := .PBMT_PMA,
+    levelMask := 0#47, vpn := sign_extend (m := 47) vpn, ppn := ppn }
 
 theorem zext64_self (x : BitVec 64) : zero_extend (m := 64) x = x := by
   unfold zero_extend Sail.BitVec.zeroExtend; simp
@@ -651,22 +659,17 @@ theorem tlb_get_ppn_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVe
   unfold tlb_get_ppn tlbEntryOf trunc Sail.BitVec.truncate zero_extend Sail.BitVec.zeroExtend
   simp
 
-/-- A cached level-0 entry has an empty level mask, so its level is 0. -/
-theorem tlb_get_level_zero (ent : TLB_Entry) (h : ent.levelMask = 0#45) :
-    tlb_get_level 39 ent = 0 := by
-  unfold tlb_get_level; simp only [h]; decide +kernel
-
-theorem tlb_get_level_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
-    (pte addr : BitVec 64) : tlb_get_level 39 (tlbEntryOf asid vpn ppn pte addr) = 0 :=
-  tlb_get_level_zero _ rfl
+/-- Level zero is represented by an empty level mask in ArchSem V2. -/
+theorem tlbEntryOf_levelMask (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
+    (pte addr : BitVec 64) : (tlbEntryOf asid vpn ppn pte addr).levelMask = 0#47 := rfl
 
 /-- A cached entry matches exactly its own `vpn` (ASID 0, not global). -/
 theorem match_tlbEntryOf (vpn vpn' : BitVec 27) (ppn : BitVec 44) (pte addr : BitVec 64) :
-    match_TLB_Entry (tlbEntryOf 0#16 vpn ppn pte addr) 0#16 (sign_extend (m := 45) vpn')
+    match_TLB_Entry (tlbEntryOf 0#16 vpn ppn pte addr) 0#16 0#14 (sign_extend (m := 47) vpn') .S_Stage
       = decide (vpn' = vpn) := by
   unfold match_TLB_Entry tlbEntryOf
-  simp only [sign_extend, Sail.BitVec.signExtend]
-  bv_decide
+  simp [sign_extend, Sail.BitVec.signExtend, show (TranslationStage.S_Stage == TranslationStage.S_Stage) = true from rfl]
+  <;> bv_decide
 
 theorem tlb_set_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
     (pte addr pte' : BitVec 64) :

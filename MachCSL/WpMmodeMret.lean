@@ -12,22 +12,27 @@ import MachCSL.WpMmodeCtl
 
 namespace MachCSL
 
+set_option maxRecDepth 65536
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-- `mstatus` after `mret` (from `MPP = S`): `MIE := MPIE`, `MPIE := 1`,
-`MPP := U (00)`, `MPRV := 0`, `MPELP := 0`. -/
+`MPP := U (00)`, `MPRV := 0`, `MPV := 0`, `MPELP := 0`. -/
 def mretMstatus (ms : BitVec 64) : BitVec 64 :=
   BitVec.updateSubrange
     (BitVec.updateSubrange
       (BitVec.updateSubrange
-        (~~~(1#64 <<< 7) &&&
+        (BitVec.updateSubrange
+          (~~~(1#64 <<< 7) &&&
             (~~~(1#64 <<< 3) &&& ms ||| BitVec.zeroExtend 64 (BitVec.extractLsb' 7 1 ms) <<< 3) |||
           1#64 <<< 7)
-        12 11 0#2)
+          12 11 0#2)
+        39 39 0#1)
       17 17 0#1)
     41 41 0#1
 
@@ -40,21 +45,35 @@ theorem mpp_after_mie_update (ms : BitVec 64) :
       (~~~(1#64 <<< 3) &&& ms ||| BitVec.zeroExtend 64 (BitVec.extractLsb' 7 1 ms) <<< 3) ||| 1#64 <<< 7) =
     BitVec.extractLsb' 11 2 ms := by bv_decide
 
+theorem mpv_after_mie_update (ms : BitVec 64) :
+    BitVec.extractLsb' 39 1 (~~~(1#64 <<< 7) &&&
+      (~~~(1#64 <<< 3) &&& ms ||| BitVec.zeroExtend 64 (BitVec.extractLsb' 7 1 ms) <<< 3) ||| 1#64 <<< 7) =
+    BitVec.extractLsb' 39 1 ms := by bv_decide
+
+/-- V2 copies the saved trigger enable back into `tcontrol` on MRET. -/
+def mretTcontrol (tc : BitVec 64) : BitVec 64 := _update_TControl_mte tc (_get_TControl_mpte tc)
+
+@[sail_facts] theorem mret_tcontrol : csr_name_map_backwards "tcontrol" = pure 0x7A5#12 := rfl
+@[sail_facts] theorem mret_mstatush : csr_name_map_backwards "mstatush" = pure 0x310#12 := rfl
+
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `mret` (`MPP = S`, `menvcfg.LPE = 0`): the hart
 leaves for supervisor mode at `mepc` (bit 0 cleared). -/
 theorem execSpecP_mret (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64)
     (hMPP : BitVec.extractLsb' 11 2 c.mstatus = 1#2)
+    (hMPV : BitVec.extractLsb' 39 1 c.mstatus = 0#1) (tc : BitVec 64)
     (hLPE : BitVec.extractLsb' 2 1 c.menvcfg = 0#1) :
     execSpecP (GF := GF) cpu (DFrac.own 1) c Privilege.Supervisor { c with mstatus := mretMstatus c.mstatus }
-      (instruction.MRET ()) pc npc₀ (c.mepc &&& 0xFFFFFFFFFFFFFFFE#64) iprop(⌜True⌝) iprop(⌜True⌝) := by
+      (instruction.MRET ()) pc npc₀ (c.mepc &&& 0xFFFFFFFFFFFFFFFE#64)
+      iprop(Register.tcontrol ↦ᵣ[cpu] tc) iprop(Register.tcontrol ↦ᵣ[cpu] mretTcontrol tc) := by
   intro Φ
-  iintro ⟨HmConf, HPC, HnextPC, _, HΦ⟩
+  iintro ⟨HmConf, HPC, HnextPC, Htcontrol, HΦ⟩
   mconf_cases HmConf
   have hmpp' := mpp_after_mie_update c.mstatus
+  have hmpv' := mpv_after_mie_update c.mstatus
   unfold execute
-  swp_run 200
-  simp only [update_bit0_eq]
+  swp_run 360
+  simp only [update_bit0_eq, mretTcontrol]
   ihave HS := confCells_intro cpu (DFrac.own 1) Privilege.Supervisor { c with mstatus := mretMstatus c.mstatus }
     $$ [Hcur_privilege Hhart_state Hmstatus Hmie Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren
         Hmtimecmp Hstimecmp Hpmpcfg_n Hpmpaddr_n]
@@ -62,28 +81,22 @@ theorem execSpecP_mret (cpu : CPU) (c : MConf) (pc npc₀ : BitVec 64)
     simp only [mretMstatus]
     iframe
     iexact Hhw
-  iapply HΦ $$ HS HPC HnextPC []
-  ipureintro
-  trivial
+  iapply HΦ $$ HS HPC HnextPC Htcontrol
 
 /-- `mret` to supervisor mode: the continuation runs at `mepc` under the same
 configuration with `mstatus` updated and `cur_privilege = Supervisor`. -/
 theorem wp_m_mret (cpu : CPU) (c : MConf) (hok : MConf.ok (GF := GF) c) (pc : BitVec 64)
     (is_rvc : Bool) (hMPP : BitVec.extractLsb' 11 2 c.mstatus = 1#2)
+    (hMPV : BitVec.extractLsb' 39 1 c.mstatus = 0#1) (tc : BitVec 64)
     (hLPE : BitVec.extractLsb' 2 1 c.menvcfg = 0#1) :
     instr (GF := GF) pc is_rvc (instruction.MRET ()) ∗ mConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗
-    pcIs cpu pc ∗
+    pcIs cpu pc ∗ Register.tcontrol ↦ᵣ[cpu] tc ∗
     ▷ (sConf cpu (DFrac.own 1) { c with mstatus := mretMstatus c.mstatus } -∗ clockCells cpu -∗
-        pcIs cpu (c.mepc &&& 0xFFFFFFFFFFFFFFFE#64) -∗ wpLoop cpu)
+        pcIs cpu (c.mepc &&& 0xFFFFFFFFFFFFFFFE#64) -∗ Register.tcontrol ↦ᵣ[cpu] mretTcontrol tc -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
-  iintro ⟨HI, HmConf, Hclock, Hpc, HΦ⟩
+  iintro ⟨HI, HmConf, Hclock, Hpc, Htcontrol, HΦ⟩
   iapply wpLoop_m_instrP cpu (DFrac.own 1) c Privilege.Supervisor (Or.inr rfl) _ hok pc _ is_rvc _ _ _
-    (execSpecP_mret cpu c pc _ hMPP hLPE)
+    (execSpecP_mret cpu c pc _ hMPP hMPV tc hLPE)
   iframe
-  isplitl []
-  · ipureintro; trivial
-  inext
-  iintro HS Hclock Hpc _
-  iapply HΦ $$ HS Hclock Hpc
 
 end MachCSL

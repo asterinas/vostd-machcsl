@@ -17,7 +17,7 @@ import MachCSL.Lang
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
 open LeanRV64D
 
 /-- The durable disk image of a device state vector. -/
@@ -138,7 +138,8 @@ theorem hartStep_diskOf {cpu : CPU} {m : SailM Unit} {σ : MState} {m' : SailM U
   · obtain ⟨_, _, rfl⟩ := h; rfl
   · exact h.elim
   · rename_i o k
-    rcases h with ⟨v, _, hev⟩ | ⟨hb, _⟩
+    rcases h with ⟨v, s, _, hev, rfl⟩ | ⟨hb, _⟩ | hcas
+    case inr.inr => rw [pteStep_devs hcas]
     · cases o <;> simp only [evStep] at hev
       all_goals first
         | (obtain rfl := hev; rfl)
@@ -146,18 +147,21 @@ theorem hartStep_diskOf {cpu : CPU} {m : SailM Unit} {σ : MState} {m' : SailM U
         | exact hev.elim
         | skip
       · -- a load: MMIO or DRAM
+        obtain ⟨_, hev⟩ := hev
         rcases hev with ⟨_, w, ds', hr, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, rfl⟩ |
           ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
         · exact devRead_diskOf _ _ _ _ _ hr
         all_goals rfl
       · -- a store: MMIO or DRAM
-        rcases hev with ⟨_, w, ds', _, hw, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩
+        obtain ⟨_, hev⟩ := hev
+        rcases hev with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
         · exact devWrite_diskOf _ _ _ _ _ hw
         · rfl
     · cases o <;> simp only [blockedStep] at hb
       all_goals first
         | exact hb.elim
         | (obtain ⟨_, _, rfl⟩ := hb; rfl)
+  · obtain ⟨_, _, rfl⟩ := h; rfl
 
 /-! ## A device step frames the image, unless it is the disk's own -/
 

@@ -2,7 +2,7 @@
 MachCSL: proof automation for symbolic execution of the Sail model.
 
 `sail_norm` normalises the head of the hart's remaining computation: it
-associates binds to the right, eliminates `pure`s, pushes `ExceptT.run`
+associates binds to the right, eliminates `pure`s, pushes `runE`
 (the model's early-return blocks) through binds, reduces `match`/`if` on
 constructors and closed conditions.
 
@@ -12,29 +12,38 @@ cell from the context and re-introducing it after the later; or, if the head
 is a call of a model function, unfolds that function.  `swp_run n` repeats
 this up to `n` times.
 -/
-import MachCSL.HwConfig
+import MachCSL.WpCheckpoint
+import MachCSL.FetchedDefs
+import MachCSL.SailMonad
+import MachCSL.SimpAttr
+import MachCSL.SailMemory
 
 namespace MachCSL
 
 open Lean Elab Tactic Meta
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D
 
 /-! ## Normalisation lemmas -/
 
-theorem run_liftM {ε : Type} {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type} (x : m α) :
-    ExceptT.run (liftM x : ExceptT ε m α) = x >>= fun a => pure (.ok a) := by
-  show ExceptT.run (ExceptT.lift x) = _
-  rw [ExceptT.run_lift, map_eq_pure_bind]
+@[sail_facts] theorem freePure {α : Type} (v : α) :
+    (Sail.ArchSem.FreeM.pure v : SailM α) = pure v := rfl
 
-theorem run_SailME_throw {α β : Type} (e : α) :
-    ExceptT.run (SailME.throw e : SailME α β) = pure (.error (.inr e)) := rfl
+@[sail_facts] theorem sail_andM {m : Type → Type} [Monad m] (x y : m Bool) :
+    (x <&&> y) = (do if ← x then y else pure false) := by
+  unfold andM
+  congr 1
+  funext b
+  cases b <;> rfl
 
-theorem bindCont_ok {ε : Type} {m : Type → Type} [Monad m] {α β : Type}
-    (f : α → ExceptT ε m β) (a : α) : ExceptT.bindCont f (.ok a) = ExceptT.run (f a) := rfl
+@[sail_facts] theorem sail_orM {m : Type → Type} [Monad m] (x y : m Bool) :
+    (x <||> y) = (do if ← x then pure true else y) := by
+  unfold orM
+  congr 1
+  funext b
+  cases b <;> rfl
 
-theorem bindCont_error {ε : Type} {m : Type → Type} [Monad m] {α β : Type}
-    (f : α → ExceptT ε m β) (e : ε) : ExceptT.bindCont f (.error e) = pure (.error e) := rfl
 
 @[sail_facts] theorem addInt_zero {w : Nat} (x : BitVec w) : Sail.BitVec.addInt x 0 = x := by
   simp [Sail.BitVec.addInt]
@@ -144,7 +153,7 @@ bit-vector width, a dependent position `simp` cannot rewrite into once the
 value is there, so it is inlined only after the outer binders are gone and
 the value has been simplified.  Registered as pre- and post-step in place
 of `pure_bind` (a `pure` exposed by a post-rewrite of the action, e.g.
-`ExceptT.run_pure`, would otherwise be inlined by the lemma first).  A
+`runE_pure`, would otherwise be inlined by the lemma first).  A
 catch-all pattern: the bind may be the raw projection form. -/
 def pureBindValueCore (e : Lean.Expr) : SimpM Simp.Step := do
   let some (ix, ik) :=
@@ -209,8 +218,8 @@ macro "sail_norm" : tactic =>
   `(tactic| simp only [reduceClosedBEq, reduceClosedBNe, reduceClosedNot, reduceClosedAnd,
       reduceClosedOr, reduceClosedDecide, reduceClosedIte, reduceClosedDIte, reduceClosedEq, reduceClosedNe, reduceClosedLe,
       reduceClosedLt, reduceClosedMem,
-      sail_facts, ↓ pureBindValue, pureBindValue, bind_assoc, bind_pure, map_eq_pure_bind,
-BitVec.reduceNeg, BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.reduceXOr,
+      sail_facts, MachCSL.isRVC_encoding, ↓ pureBindValue, pureBindValue, bind_assoc, bind_pure, map_eq_pure_bind,
+      BitVec.reduceNeg, BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.reduceXOr,
       BitVec.reduceAdd, BitVec.reduceMul, BitVec.reduceSub, BitVec.reduceShiftLeft,
       BitVec.reduceUShiftRight, BitVec.reduceSShiftRight, BitVec.reduceAppend, BitVec.reduceToNat,
       BitVec.reduceToInt, BitVec.reduceOfInt, BitVec.reduceOfNat, BitVec.reduceEq, BitVec.reduceNe,
@@ -221,19 +230,19 @@ BitVec.reduceNeg, BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.re
       BitVec.and_zero, BitVec.zero_and, BitVec.or_zero, BitVec.zero_or, BitVec.zero_eq,
       bne_self_eq_false, beq_self_eq_true, Sail.BitVec.extractLsb, BitVec.extractLsb,
       Int.reduceToNat, Int.reduceMul, Int.reduceAdd, Int.reduceSub, Int.reduceNeg,
-      Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reduceMod,
+      Nat.zero_min, Nat.min_zero, Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reduceMod,
       Int.cast_ofNat_Int, Nat.sub_zero, Nat.add_zero, Nat.zero_add, BitVec.toNat_ofNat,
       LeanRV64D.Functions.regval_into_reg, LeanRV64D.Functions.regval_from_reg,
       LeanRV64D.Functions.misaligned_order, LeanRV64D.Functions.sys_misaligned_order_decreasing,
       LeanRV64D.Functions.zeros, LeanRV64D.Functions.default_meta, BitVec.setWidth_eq,
       Int.ofNat_eq_natCast, Int.toNat_natCast, Int.natCast_zero, Int.zero_mul, Int.mul_zero,
       BitVec.add_zero, MachCSL.addInt_zero,
-      LeanRV64D.SailME.run, Sail.ConcurrencyInterfaceV1.PreSail.PreSailME.run,
-      ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_mk,
+      MachCSL.sailME_run, MachCSL.escape_ok, MachCSL.escape_error,
+      runE_bind, runE_pure,
       MachCSL.run_liftM, MachCSL.run_SailME_throw, MachCSL.bindCont_ok, MachCSL.bindCont_error,
       ite_true, ite_false, dite_true, dite_false, Bool.true_and, Bool.and_true,
       Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false,
-      Bool.not_true, Bool.not_false, LeanRV64D.Functions.not,
+      Bool.not_true, Bool.not_false, LeanRV64D.not,
       LeanRV64D.Functions.get_config_rvfi, LeanRV64D.Functions.get_config_print_instr,
       LeanRV64D.Functions.get_config_print_pmp, LeanRV64D.Functions.get_config_print_exception, LeanRV64D.Functions.get_config_print_interrupt,
       LeanRV64D.Functions.get_config_print_clint])
@@ -241,8 +250,18 @@ BitVec.reduceNeg, BitVec.reduceNot, BitVec.reduceAnd, BitVec.reduceOr, BitVec.re
 /-! ## The step tactic -/
 
 /-- Find the `swp cpu m Φ` in the goal and return `m`. -/
+def isSwp (t : Lean.Expr) : Bool :=
+  t.isAppOfArity ``MachCSL.swp 7 || t.isAppOfArity ``MachCSL.swpKeep 7 ||
+    t.isAppOfArity ``MachCSL.swpRetry 9
+
+partial def swpConclusion (e : Lean.Expr) : Option Lean.Expr :=
+  if e.isMData then swpConclusion e.mdataExpr!
+  else if isSwp e then some e
+  else if e.isApp then swpConclusion e.appArg!
+  else none
+
 def findSwp (e : Lean.Expr) : Option Lean.Expr :=
-  (e.find? fun t => t.isAppOfArity ``MachCSL.swp 7).map fun t => t.getAppArgs[5]!
+  (swpConclusion e).map fun t => t.getAppArgs[t.getAppNumArgs - 2]!
 
 /-- The head action of `m`: for `x >>= k` it is `x`, otherwise `m` itself. -/
 def headAction (m : Lean.Expr) : Lean.Expr :=
@@ -255,7 +274,8 @@ def headAction (m : Lean.Expr) : Lean.Expr :=
 def isHwReg (r : Lean.Expr) : Bool :=
   [``LeanRV64D.Register.misa, ``LeanRV64D.Register.mseccfg, ``LeanRV64D.Register.pma_regions,
    ``LeanRV64D.Register.htif_tohost_base, ``LeanRV64D.Register.elp, ``LeanRV64D.Register.senvcfg,
-   ``LeanRV64D.Register.mstateen0, ``LeanRV64D.Register.sstateen0].any r.isConstOf
+   ``LeanRV64D.Register.mstateen0, ``LeanRV64D.Register.sstateen0,
+   ``LeanRV64D.Register.hstatus, ``LeanRV64D.Register.htval, ``LeanRV64D.Register.htinst, ``LeanRV64D.Register.triggers, ``LeanRV64D.Register.written_trigger_index].any r.isConstOf
 
 /-- The frozen counter registers the cycle reads (`MachCSL.hwAny`): cells of
 the persistent `hwConfig` bundle at an EXISTENTIAL value, so a read is
@@ -274,23 +294,23 @@ def regHypName (r : Lean.Expr) : Name :=
 argument at each level (the proof-mode entailment's conclusion is its last
 argument), so that neither finding nor rewriting it traverses the context. -/
 partial def getSwp (tgt : Lean.Expr) : Option Lean.Expr :=
-  if tgt.isAppOfArity ``MachCSL.swp 7 then some tgt.getAppArgs[5]!
+  if isSwp tgt then some tgt.getAppArgs[tgt.getAppNumArgs - 2]!
   else if tgt.isApp then getSwp tgt.appArg!
   else none
 
 /-- Rewrite the `swp` computation of a goal (see `getSwp`); a full traversal
 if it is not on the last-argument path. -/
 partial def mapSwp (tgt : Lean.Expr) (f : Lean.Expr → Lean.Expr) : Lean.Expr :=
-  if tgt.isAppOfArity ``MachCSL.swp 7 then
+  if isSwp tgt then
     let args := tgt.getAppArgs
-    mkAppN tgt.getAppFn (args.set! 5 (f args[5]!))
+    mkAppN tgt.getAppFn (args.set! (args.size - 2) (f args[args.size - 2]!))
   else if tgt.isApp && (getSwp tgt.appArg!).isSome then
     tgt.updateApp! tgt.appFn! (mapSwp tgt.appArg! f)
   else
     tgt.replace fun s =>
-      if s.isAppOfArity ``MachCSL.swp 7 then
+      if isSwp s then
         let args := s.getAppArgs
-        some (mkAppN s.getAppFn (args.set! 5 (f args[5]!)))
+        some (mkAppN s.getAppFn (args.set! (args.size - 2) (f args[args.size - 2]!)))
       else none
 
 /-- The normaliser's simp context, built once per `swp_run` (`sailNormCtx`
@@ -342,7 +362,7 @@ def sailNormFocused : TacticM Unit := withMainContext do
 the model's type-level names. -/
 def unfoldDenylist : List Name :=
   [``LeanRV64D.readReg, ``LeanRV64D.writeReg, ``LeanRV64D.readRegRef, ``LeanRV64D.writeRegRef,
-   ``LeanRV64D.reg_deref, ``LeanRV64D.assert, ``LeanRV64D.cycle_count, ``LeanRV64D.get_cycle_count,
+   ``LeanRV64D.reg_deref, ``LeanRV64D.sail_assert, ``LeanRV64D.cycle_count, ``LeanRV64D.get_cycle_count,
    ``LeanRV64D.print_effect, ``LeanRV64D.print_int_effect, ``LeanRV64D.print_bits_effect,
    ``LeanRV64D.print_endline_effect, ``LeanRV64D.internal_pick, ``LeanRV64D.sailTryCatch,
    ``LeanRV64D.sailThrow, ``LeanRV64D.sailTryCatchE, ``LeanRV64D.SailM, ``LeanRV64D.SailME,
@@ -357,7 +377,7 @@ def neverUnfold : List Name :=
    -- string-keyed maps: unfolding them makes `simp` decide hundreds of string
    -- equalities (minutes); each name needs a `sail_facts` equation instead
    ``LeanRV64D.Functions.csr_name_map_backwards, ``LeanRV64D.Functions.csr_name_map_forwards,
-   ``LeanRV64D.Functions.csr_name_write_callback, ``LeanRV64D.Functions.long_csr_write_callback,
+   ``LeanRV64D.Functions.csr_write_callback, ``LeanRV64D.Functions.long_csr_write_callback,
    -- the register-map vocabulary of the kernel context: values, never code
    `MachCSL.RegMap.get, `MachCSL.RegMap.set, `MachCSL.tpPin, `MachCSL.hartId, `MachCSL.rget]
 
@@ -365,9 +385,9 @@ def neverUnfold : List Name :=
 constants, or the Sail support library that may be unfolded in a condition. -/
 def isUnfoldable (env : Environment) (n : Name) : Bool :=
   let inNs := (`LeanRV64D).isPrefixOf n || (`MachCSL).isPrefixOf n ||
-    ((`Sail).isPrefixOf n && !(`Sail.ConcurrencyInterfaceV1).isPrefixOf n &&
+    ((`Sail).isPrefixOf n && !(`Sail.ArchSem).isPrefixOf n &&
       !(`Sail.ArchSem).isPrefixOf n)
-  inNs && !(`LeanRV64D.ConcurrencyInterfaceV1).isPrefixOf n && !unfoldDenylist.contains n &&
+  inNs && !(`LeanRV64D.ArchSem).isPrefixOf n && !unfoldDenylist.contains n &&
     !neverUnfold.contains n &&
     n != `MachCSL.bootPmpcfg && n != `MachCSL.bootPmpaddr && n != `MachCSL.bootPMA &&
     !(`MachCSL.swp).isPrefixOf n &&
@@ -406,7 +426,7 @@ def reduceClosedCond (x : Lean.Expr) : MetaM (Option Lean.Expr) := do
 each closed decided `if` by its branch, definitionally.  The model's
 `BitVec (if sv_width = 32 then 22 else 44)` types at `sv_width = 39` are
 otherwise reduced by `simp` in the explicit arguments only, never inside the
-`Monad` instances, after which `ExceptT.run_bind` and the event rules no
+`Monad` instances, after which `runE_bind` and the event rules no
 longer match syntactically. -/
 def closedNatHeads : List Name := [``Int.toNat, ``HMul.hMul, ``HAdd.hAdd, ``HSub.hSub]
 
@@ -493,7 +513,7 @@ def unfoldModelIn (e : Lean.Expr) : TacticM Unit := do
       BitVec.and_zero, BitVec.zero_and, BitVec.or_zero, BitVec.zero_or, BitVec.zero_eq,
       bne_self_eq_false, beq_self_eq_true, Sail.BitVec.extractLsb, BitVec.extractLsb,
       Int.reduceToNat, Int.reduceMul, Int.reduceAdd, Int.reduceSub, Int.reduceNeg,
-      Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reduceMod,
+      Nat.zero_min, Nat.min_zero, Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reduceMod,
       Int.cast_ofNat_Int, Nat.sub_zero, Nat.add_zero, Nat.zero_add, BitVec.toNat_ofNat,
       LeanRV64D.Functions.regval_into_reg, LeanRV64D.Functions.regval_from_reg,
       LeanRV64D.Functions.misaligned_order, LeanRV64D.Functions.sys_misaligned_order_decreasing,
@@ -532,7 +552,7 @@ def rewriteWithHyps : TacticM Bool := withMainContext do
 
 /-- The condition/scrutinee that decides the head of `e`, if any. -/
 def headCondition (e : Lean.Expr) : MetaM (Option Lean.Expr) := do
-  let e := if e.isAppOfArity ``ExceptT.run 4 then e.getAppArgs[3]! else e
+  let e := if e.isAppOfArity ``MachCSL.runE 3 then e.getAppArgs[2]! else e
   if e.isAppOfArity ``ite 5 then return some e.getAppArgs[1]!
   if e.isAppOfArity ``dite 5 then return some e.getAppArgs[1]!
   -- a raw recursor / casesOn application: the discriminant is the major premise
@@ -556,25 +576,20 @@ def headCondition (e : Lean.Expr) : MetaM (Option Lean.Expr) := do
 /-- Names that are never unfolded as a head: the monad plumbing the
 normaliser handles. -/
 def plumbing : List Name :=
-  [``ExceptT.run, ``Bind.bind, ``Pure.pure, ``liftM, ``MonadLiftT.monadLift, ``MonadLift.monadLift,
-   ``ExceptT.lift, ``ExceptT.mk, ``ExceptT.bindCont]
+  [``MachCSL.runE, ``Bind.bind, ``Pure.pure, ``liftM, ``MonadLiftT.monadLift, ``MonadLift.monadLift, ``MachCSL.bindCont]
 
 /-- Expose the next event of the action `x` by unfolding whatever is at its
 head: a model function, an instance projection (e.g. `ForIn.forIn`), a loop
 combinator, or the functions inside the condition/scrutinee that decides it.
-Descends into `ExceptT.run` (never unfolding the wrapper itself). -/
+Descends into `runE` (never unfolding the wrapper itself). -/
 partial def unfoldHead (x : Lean.Expr) : TacticM Unit := do
   let fn := x.getAppFn
   match fn with
   | .const n _ =>
-    if n == ``ExceptT.run then
-      unfoldHead x.getAppArgs[3]!
+    if n == ``MachCSL.runE then
+      unfoldHead x.getAppArgs[2]!
     else if n == ``Bind.bind then
-      -- an early-return block whose `ExceptT.run` wrapper got unfolded away:
-      -- put it back (definitionally) so the `ExceptT.run_*` lemmas apply
-      let stx ← Lean.Elab.Term.exprToSyntax x
-      evalTactic (← `(tactic| rw [show ($stx) = ExceptT.run ($stx) from rfl]))
-      evalTactic (← `(tactic| sail_norm))
+      sailNormFocused
     else if plumbing.contains n then
       sailNormFocused
     else if neverUnfold.contains n then
@@ -593,9 +608,7 @@ partial def unfoldHead (x : Lean.Expr) : TacticM Unit := do
       evalTactic (← `(tactic| first | unfold $f:ident | simp only [$f:ident]))
   | .proj S _ e =>
     if S == ``Bind then
-      let stx ← Lean.Elab.Term.exprToSyntax x
-      evalTactic (← `(tactic| rw [show ($stx) = ExceptT.run ($stx) from rfl]))
-      evalTactic (← `(tactic| sail_norm))
+      sailNormFocused
     else
       -- a projection of an instance constant (e.g. `ForIn.forIn`): unfold the instance
       match e.getAppFn with
@@ -625,10 +638,30 @@ def swpStepCore (x fn : Lean.Expr) (bind : Bool) : TacticM Unit := do
       -- the interrupt pins are NOT in any hart's frame (they live in
       -- `wireInv`, `MachCSL/WireInv.lean`): read them off-frame, which
       -- quantifies over the answer instead of pinning it
-      if rE.isAppOf ``LeanRV64D.Register.sig_seip || rE.isAppOf ``LeanRV64D.Register.sig_meip then
+      let op := swpConclusion (← instantiateMVars (← getMainTarget))
+      if op.any (fun t => !t.isAppOf ``MachCSL.swp) then
+        let rStx ← Lean.Elab.Term.exprToSyntax rE
+        let hw := mkIdent `Hhw
+        if op.any (·.isAppOf ``MachCSL.swpRetry) then
+          evalTactic (← `(tactic| iapply swpRetry_prefix))
+        else
+          evalTactic (← `(tactic| iapply swpKeep_bind))
+        if isHwReg rE then
+          evalTactic (← `(tactic| (iapply (swpKeep_readReg_hw (r := $rStx) (h := rfl)); iframe $hw:ident; try inext)))
+        else
+          evalTactic (← `(tactic| (iapply swpKeep_readReg; (first | iframe $h:ident | iframe); try (inext; iintro $h:ident))))
+      else if rE.isAppOf ``LeanRV64D.Register.sig_seip || rE.isAppOf ``LeanRV64D.Register.sig_meip then
         evalTactic (← `(tactic| (iapply swp_readReg_any_bind; try (inext; iintro %$h:ident))))
       -- the frozen configuration registers are read off the persistent
       -- `hwConfig` bundle (`Hhw`), at their pinned value
+      else if [``LeanRV64D.Register.mhartid, ``LeanRV64D.Register.hcounteren, ``LeanRV64D.Register.hideleg, ``LeanRV64D.Register.hgeie,
+          ``LeanRV64D.Register.msip, ``LeanRV64D.Register.hvip, ``LeanRV64D.Register.henvcfg,
+          ``LeanRV64D.Register.vstimecmp, ``LeanRV64D.Register.htimedelta, ``LeanRV64D.Register.sig_msip].any rE.isConstOf then
+        -- A RAM access ignores the CLINT result after the hart-id read.
+        -- An explicit CSR read still uses the owned cell, when available.
+        evalTactic (← `(tactic| first
+          | (iapply swp_readReg_bind; iframe $h:ident; try (inext; iintro $h:ident))
+          | (iapply swp_readReg_any_bind; try (inext; iintro %$h:ident))))
       else if isHwReg rE then
         let rStx ← Lean.Elab.Term.exprToSyntax rE
         let hw := mkIdent `Hhw
@@ -686,51 +719,24 @@ def swpStepCore (x fn : Lean.Expr) (bind : Bool) : TacticM Unit := do
              try (inext; iintro $h:ident $hs:ident $hep:ident $hg:ident $ho:ident $hr:ident))))
       else
         evalTactic (← `(tactic| (iapply (swp_writeReg_bind (r := $rStx) (w := $wStx) (hq := Or.inl (by decide))); (first | iframe $h:ident | iframe); try (inext; iintro $h:ident))))
-    else if n == ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_read then
-      -- normalise the request's address arithmetic so the bytes frame, then
-      -- read the access kind off the request: a fetch reads image bytes
-      -- (`swp_sail_mem_read_ifetch`), a plain load the running context's
-      -- bytes (`swp_sail_mem_read_plain`, which threads the context token)
-      try unfoldModelIn x catch _ => pure ()
-      let tgt ← instantiateMVars (← getMainTarget)
-      let some m := findSwp tgt | throwError "swp_step: no swp goal"
-      let bind := isBind m
-      let x := headAction m
-      let x := if x.isAppOfArity ``ExceptT.run 4 then x.getAppArgs[3]! else x
-      let req := x.getAppArgs.back!
-      let akE ← withDefault <| whnf (← mkProjection req `access_kind)
-      let reqStx ← Lean.Elab.Term.exprToSyntax req
-      if akE.isAppOf ``Sail.ConcurrencyInterfaceV1.Access_kind.AK_ifetch then
-        if bind then
-          evalTactic (← `(tactic| (iapply swp_bind; iapply (swp_sail_mem_read_ifetch _ $reqStx _ rfl); iframe; try (inext; iintro $(mkIdent `Hbytes):ident))))
-        else
-          evalTactic (← `(tactic| (iapply (swp_sail_mem_read_ifetch _ $reqStx _ rfl); iframe; try (inext; iintro $(mkIdent `Hbytes):ident))))
+    else if n == ``LeanRV64D.ArchSem.sail_mem_read then
+      evalTactic (← `(tactic| rw [sail_read_event]))
+    else if n == ``LeanRV64D.ArchSem.sail_mem_write then
+      evalTactic (← `(tactic| rw [sail_write_event]))
+    else if n == ``MachCSL.ArchSem.read then
+      if bind then evalTactic (← `(tactic| iapply swp_bind))
+      let kind := x.getAppArgs[0]!
+      let kindStx ← Lean.Elab.Term.exprToSyntax kind
+      if (← withDefault <| whnf (mkApp (mkConst ``akIfetch) kind)).isConstOf ``Bool.true then
+        evalTactic (← `(tactic| (iapply (swp_sail_mem_read_ifetch _ $kindStx _ _ _ rfl); iframe; try (inext; iintro $(mkIdent `Hbytes):ident))))
       else
-        if bind then
-          evalTactic (← `(tactic| (iapply swp_bind; iapply (swp_sail_mem_read_plain _ $reqStx _ _ _ rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
-        else
-          evalTactic (← `(tactic| (iapply (swp_sail_mem_read_plain _ $reqStx _ _ _ rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
-    else if n == ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write then
-      -- normalise the request, then read the written value off its `value`
-      -- field: the rule takes the value and the equation explicitly
-      try unfoldModelIn x catch _ => pure ()
-      let tgt ← instantiateMVars (← getMainTarget)
-      let some m := findSwp tgt | throwError "swp_step: no swp goal"
-      let bind := isBind m
-      let x := headAction m
-      let x := if x.isAppOfArity ``ExceptT.run 4 then x.getAppArgs[3]! else x
-      let req := x.getAppArgs.back!
-      let valE ← withDefault <| whnf (← mkProjection req `value)
-      unless valE.isAppOfArity ``Option.some 2 do
-        throwError "swp_step: memory write with no value:{indentExpr valE}"
-      let reqStx ← Lean.Elab.Term.exprToSyntax req
-      let wStx ← Lean.Elab.Term.exprToSyntax valE.getAppArgs[1]!
-      if bind then
-        evalTactic (← `(tactic| (iapply swp_bind; iapply (swp_sail_mem_write_plain _ $reqStx _ _ $wStx rfl rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
-      else
-        evalTactic (← `(tactic| (iapply (swp_sail_mem_write_plain _ $reqStx _ _ $wStx rfl rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
-    else if n == ``LeanRV64D.ConcurrencyInterfaceV1.sail_barrier then
-      evalTactic (← `(tactic| (iapply swp_bind; iapply swp_sail_barrier; inext; iapply swp_ret)))
+        evalTactic (← `(tactic| (iapply (swp_sail_mem_read_plain _ $kindStx _ _ _ _ _ rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
+    else if n == ``MachCSL.ArchSem.write then
+      if bind then evalTactic (← `(tactic| iapply swp_bind))
+      let kindStx ← Lean.Elab.Term.exprToSyntax x.getAppArgs[0]!
+      evalTactic (← `(tactic| (iapply (swp_sail_mem_write_plain _ $kindStx _ _ _ _ _ rfl rfl); iframe; try (inext; iintro $(mkIdent `Htok):ident $(mkIdent `Hbytes):ident))))
+    else if n == ``LeanRV64D.ArchSem.sail_barrier then
+      evalTactic (← `(tactic| (iapply swp_bind; iapply swp_sail_barrier; inext)))
     else if n == ``LeanRV64D.cycle_count then
       evalTactic (← `(tactic| (iapply swp_bind; iapply swp_cycle_count; inext; iapply swp_ret)))
     else if n == ``LeanRV64D.get_cycle_count then
@@ -738,7 +744,7 @@ def swpStepCore (x fn : Lean.Expr) (bind : Bool) : TacticM Unit := do
     else if n == ``LeanRV64D.print_effect then
       evalTactic (← `(tactic| (iapply swp_bind; iapply swp_print_effect; inext; iapply swp_ret)))
     else if n == ``Pure.pure && !bind then
-      evalTactic (← `(tactic| iapply swp_ret))
+      evalTactic (← `(tactic| first | iapply swp_ret | iapply swpKeep_ret | (iapply swpRetry_of_swp; iapply swp_ret)))
     else
       unfoldHead x
   | _ => unfoldHead x
@@ -755,14 +761,18 @@ def specced : List Name :=
    ``LeanRV64D.Functions.wX_bits, ``LeanRV64D.Functions.rX_bits,
    ``LeanRV64D.Functions.wX, ``LeanRV64D.Functions.rX,
    -- the page walk
-   ``LeanRV64D.Functions.read_pte, ``LeanRV64D.Functions.read_pte_exclusive,
-   ``LeanRV64D.Functions.write_pte_conditional, ``LeanRV64D.Functions.pt_walk,
-   ``LeanRV64D.Functions.check_leaf_pte, ``LeanRV64D.Functions.pte_is_invalid,
+   ``LeanRV64D.Functions.find_highest_priority_pending_trigger, ``LeanRV64D.Functions.match_memory_trigger_before,
+   ``LeanRV64D.Functions.match_memory_trigger_after, ``LeanRV64D.Functions.match_icount_triggers,
+   ``LeanRV64D.Functions.update_triggers, ``LeanRV64D.Functions.clear_mcontrol6_matches,
+   ``LeanRV64D.Functions.match_itrigger_triggers, ``LeanRV64D.Functions.match_etrigger_triggers,
+   ``LeanRV64D.Functions.read_pte, ``LeanRV64D.Functions.write_pte,
+   ``LeanRV64D.Functions.pt_walk,
+   ``LeanRV64D.Functions.pte_is_invalid,
    ``LeanRV64D.Functions.check_PTE_permission, ``LeanRV64D.Functions.update_and_write_pte,
    ``LeanRV64D.Functions.translate_TLB_hit, ``LeanRV64D.Functions.translate_TLB_miss,
    ``LeanRV64D.Functions.lookup_TLB, ``LeanRV64D.Functions.add_to_TLB,
-   ``LeanRV64D.Functions.translateAddr, ``LeanRV64D.Functions.transform_effective_address,
-   ``LeanRV64D.Functions.translationMode, ``LeanRV64D.Functions.handle_interrupt]
+   ``LeanRV64D.Functions.satp_mode, ``LeanRV64D.Functions.translateAddr, ``LeanRV64D.Functions.transform_effective_address,
+   ``LeanRV64D.Functions.handle_interrupt]
 
 /-- Succeeds (doing nothing) iff the head of the `swp` goal is a call of a
 function with its own stage spec, so that `swp_run` stops there. -/
@@ -774,19 +784,19 @@ elab "swp_at_spec" : tactic => withMainContext do
   let some m := findSwp tgt | throwError "swp_at_spec: no swp goal"
   let mut x := headAction m
   -- look through the wrappers the monad plumbing puts around a call: the
-  -- `ExceptT.run` of an early-return block, the binds inside it, the lift
+  -- `runE` of an early-return block, the binds inside it, the lift
   for _ in [0:6] do
     x := headAction x
-    if x.isAppOfArity ``ExceptT.run 4 then x := x.getAppArgs[3]!
+    if x.isAppOfArity ``MachCSL.runE 3 then x := x.getAppArgs[2]!
     else if let .const n _ := x.getAppFn then
-      if (n == ``liftM || n == ``MonadLiftT.monadLift || n == ``MonadLift.monadLift || n == ``ExceptT.lift) &&
+      if (n == ``liftM || n == ``MonadLiftT.monadLift || n == ``MonadLift.monadLift) &&
           x.getAppNumArgs > 0 then
         x := x.getAppArgs.back!
   if let .const n _ := x.getAppFn then
     if specced.contains n then return
     if (← getOptions).getBool `swp_run.memStop then
-      if n == ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_read ||
-          n == ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write then return
+      if n == ``MachCSL.ArchSem.read ||
+          n == ``MachCSL.ArchSem.write then return
   throwError "swp_at_spec: not at a spec'd call"
 
 /-- Is there an `swp` goal at all? (`swp_run` stops quietly when the
@@ -813,7 +823,7 @@ def headIsRegEvent : TacticM Bool := withMainContext do
   let tgt ← instantiateMVars (← getMainTarget)
   let some m := findSwp tgt | return false
   -- only a top-level `readReg r >>= k` / `writeReg r v >>= k` (not wrapped in
-  -- `ExceptT.run`/`liftM`, which the normaliser must strip first)
+  -- `runE`/`liftM`, which the normaliser must strip first)
   unless isBind m do return false
   let hd := (headAction m).getAppFn
   return hd.isConstOf ``LeanRV64D.readReg || hd.isConstOf ``LeanRV64D.writeReg
@@ -838,7 +848,7 @@ def branchesOf (x : Lean.Expr) : Array Lean.Expr :=
 (the continuation of the head bind, and the branches of a conditional at the
 head). -/
 def contsOf (m : Lean.Expr) : Array Lean.Expr :=
-  let m := if m.isAppOfArity ``ExceptT.run 4 then m.getAppArgs[3]! else m
+  let m := if m.isAppOfArity ``MachCSL.runE 3 then m.getAppArgs[2]! else m
   if m.isAppOfArity ``Bind.bind 6 then branchesOf m.getAppArgs[4]! |>.push m.getAppArgs[5]!
   else if isBind m then branchesOf m.getAppArgs[2]! |>.push m.getAppArgs[3]!
   else branchesOf m
@@ -865,18 +875,18 @@ partial def normHeadAction (x : Lean.Expr) : MetaM Lean.Expr := do
   | .mdata _ e => normHeadAction e
   | _ =>
     if x.isHeadBetaTarget then return ← normHeadAction x.headBeta
-    if x.isAppOfArity ``ExceptT.run 4 then
-      let inner ← normHeadAction x.getAppArgs[3]!
-      return mkAppN x.getAppFn (x.getAppArgs.set! 3 inner)
+    if x.isAppOfArity ``MachCSL.runE 3 then
+      let inner ← normHeadAction x.getAppArgs[2]!
+      return mkAppN x.getAppFn (x.getAppArgs.set! 2 inner)
     if let some x' ← reduceClosedCond x then return ← normHeadAction x'
     return x
 
 /-- Normalise the head of the computation `m` (its head action, through the
 bind spine), without a `simp` pass. -/
 partial def normHead (m : Lean.Expr) : MetaM Lean.Expr := do
-  if m.isAppOfArity ``ExceptT.run 4 then
-    let inner ← normHead m.getAppArgs[3]!
-    return mkAppN m.getAppFn (m.getAppArgs.set! 3 inner)
+  if m.isAppOfArity ``MachCSL.runE 3 then
+    let inner ← normHead m.getAppArgs[2]!
+    return mkAppN m.getAppFn (m.getAppArgs.set! 2 inner)
   if m.isAppOfArity ``Bind.bind 6 then
     let x ← normHead m.getAppArgs[4]!
     return mkAppN m.getAppFn (m.getAppArgs.set! 4 x)
@@ -885,7 +895,7 @@ partial def normHead (m : Lean.Expr) : MetaM Lean.Expr := do
     return mkAppN m.getAppFn (m.getAppArgs.set! 2 x)
   let x ← normHeadAction m
   -- the head action may have become a bind (a `let`/`if` around a `do`)
-  if x != m && (x.isAppOfArity ``Bind.bind 6 || isBind x || x.isAppOfArity ``ExceptT.run 4) then
+  if x != m && (x.isAppOfArity ``Bind.bind 6 || isBind x || x.isAppOfArity ``MachCSL.runE 3) then
     normHead x
   else
     return x
@@ -910,7 +920,7 @@ partial def headLetValue (m : Lean.Expr) : Option Lean.Expr :=
   | .letE _ _ v _ _ => some v
   | .mdata _ e => headLetValue e
   | _ =>
-    if m.isAppOfArity ``ExceptT.run 4 then headLetValue m.getAppArgs[3]!
+    if m.isAppOfArity ``MachCSL.runE 3 then headLetValue m.getAppArgs[2]!
     else if m.isAppOfArity ``Bind.bind 6 then
       let x := m.getAppArgs[4]!
       if x.isAppOfArity ``Pure.pure 4 then some x.getAppArgs[3]! else headLetValue x
@@ -1036,8 +1046,9 @@ register_option swp_run.trace : Bool := { defValue := false, descr := "trace swp
 
 /-- Heads `swp_step` consumes directly (no normalisation pass needed first). -/
 def stepableHeads : List Name :=
-  [``LeanRV64D.readReg, ``LeanRV64D.writeReg, ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_read,
-   ``LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, ``LeanRV64D.ConcurrencyInterfaceV1.sail_barrier,
+  [``LeanRV64D.readReg, ``LeanRV64D.writeReg, ``LeanRV64D.ArchSem.sail_mem_read, ``LeanRV64D.ArchSem.sail_mem_write,
+   ``MachCSL.ArchSem.read,
+   ``MachCSL.ArchSem.write, ``LeanRV64D.ArchSem.sail_barrier,
    ``LeanRV64D.cycle_count, ``LeanRV64D.get_cycle_count, ``LeanRV64D.print_effect]
 
 /-- Normalise, then step; repeat up to `n` times, each time with the head's
@@ -1087,7 +1098,7 @@ elab "swp_run " n:num : tactic => withSailNormCtx do
         let some m ← exposeHead | break
         let x := headAction m
         if trace then logInfo m!"swp_run: after pass head action = {x}\n  fn={x.getAppFn}"
-        let x := if x.isAppOfArity ``ExceptT.run 4 then x.getAppArgs[3]! else x
+        let x := if x.isAppOfArity ``MachCSL.runE 3 then x.getAppArgs[2]! else x
         if let .const n _ := x.getAppFn then
           if stepableHeads.contains n then break
     -- the checks below look at the head: expose it first

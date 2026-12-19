@@ -25,7 +25,8 @@ import MachCSL.WpSmodeDev
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 open Sail.ArchSem (FreeM)
 
@@ -83,13 +84,14 @@ theorem swp_checked_mem_read_dev4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie : 
   have halign := is_aligned_paddr_of pa 4 (by decide) hio.2.1
   swp_run 60
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq pa 4 _ _ (by simp [kernelAccess]) (devWordOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_read_dev cpu _ pa rfl d off hdec (devWordOk_devBytes hio) (by decide) rfl Ψ)
+  iapply (swp_sail_mem_read_dev cpu _ pa 4 d off hdec (devWordOk_devBytes hio) (by decide) rfl Ψ)
   iframe HAU
   inext
   iintro %w HΨ
@@ -120,13 +122,14 @@ theorem swp_checked_mem_write_dev4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   have halign := is_aligned_paddr_of pa 4 (by decide) hio.2.1
   swp_run 60
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq pa 4 _ _ (by simp [kernelAccess]) (devWordOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_write_dev cpu _ pa rfl d off hdec (devWordOk_devBytes hio) (by decide) data rfl Ψ)
+  iapply (swp_sail_mem_write_dev cpu _ pa 4 d off hdec (devWordOk_devBytes hio) (by decide) data rfl Ψ)
   iframe HAU
   inext
   iintro HΨ
@@ -178,9 +181,20 @@ theorem execSpecF_lw_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inl rfl)))
   iframe HmConf
   inext
   iintro HmConf
@@ -204,6 +218,8 @@ theorem execSpecF_lw_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   inext
   iintro HmConf %w HΨ
   conf_cases HmConf
+  swp_run 60
+  swp_triggers
   swp_run 60
   iapply swp_bind
   iapply swp_wX_file (hrd := hrd)
@@ -267,9 +283,20 @@ theorem execSpecF_sw_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu dq c sie curTier root hok)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu dq c sie curTier root hok _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -287,10 +314,19 @@ theorem execSpecF_sw_dev [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bo
   conf_cases HmConf
   swp_run 40
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu dq _ 4 _ _ (by simp [kernelAccess]) (devWordOk_pmpOk hio))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
+  swp_run 100
+  iapply swp_bind
+  have hann := MachCSL.ArchSem.swp_announce (GF := GF) cpu
+    (.AK_Write (.Write_plain, .Store .Data)) (RegMap.get R rs1 + BitVec.signExtend 64 imm) 4
+  unfold MachCSL.ArchSem.request at hann
+  simp only [Sail.ArchSem.Mem_request.toArchSem]
+  iapply hann
+  inext
   swp_run 100
   iapply swp_bind
   conf_intro HmConf

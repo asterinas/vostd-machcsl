@@ -1,25 +1,36 @@
 import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
+import LeanRV64D.Xlen
 import LeanRV64D.Vlen
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Types
 import LeanRV64D.Callbacks
+import LeanRV64D.SysRegs
 
 set_option maxHeartbeats 1_000_000_000
 set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -60,9 +71,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -93,10 +108,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -142,6 +160,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -157,20 +176,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -185,12 +212,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -201,11 +234,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def vregidx_to_vregno (app_0 : vregidx) : vregno :=
   let .Vregidx b := app_0
@@ -224,7 +262,7 @@ def encdec_vreg_forwards (arg_ : vregidx) : (BitVec 5) :=
   | .Vregidx r => r
 
 def encdec_vreg_backwards (arg_ : (BitVec 5)) : vregidx :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | r => (Vregidx r)
 
 def encdec_vreg_forwards_matches (arg_ : vregidx) : Bool :=
@@ -232,7 +270,7 @@ def encdec_vreg_forwards_matches (arg_ : vregidx) : Bool :=
   | .Vregidx r => true
 
 def encdec_vreg_backwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | r => true
 
 def vreg_write_callback (x_0 : vregidx) (x_1 : (BitVec (2 ^ 8))) : Unit :=
@@ -241,7 +279,7 @@ def vreg_write_callback (x_0 : vregidx) (x_1 : (BitVec (2 ^ 8))) : Unit :=
 def zvreg : vregidx := (Vregidx 0b00000#5)
 
 def vreg_name_raw_forwards (arg_ : (BitVec 5)) : String :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => "v0"
   | 0b00001 => "v1"
   | 0b00010 => "v2"
@@ -311,11 +349,11 @@ def vreg_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
   | "v31" => (pure 0b11111#5)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def vreg_name_raw_forwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => true
   | 0b00001 => true
   | 0b00010 => true
@@ -392,18 +430,18 @@ def vreg_name_forwards (arg_ : vregidx) : String :=
 
 def vreg_name_backwards (arg_ : String) : SailM vregidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((vreg_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (vreg_name_raw_backwards mapping0_)) with
+        match ((← (vreg_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some (Vregidx i))))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def vreg_name_forwards_matches (arg_ : vregidx) : Bool :=
@@ -412,14 +450,14 @@ def vreg_name_forwards_matches (arg_ : vregidx) : Bool :=
 
 def vreg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((vreg_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (vreg_name_raw_backwards mapping0_)) with
+        match ((← (vreg_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some true)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (match head_exp_ with
@@ -462,47 +500,58 @@ def rV (app_0 : vregno) : SailM (BitVec (2 ^ 8)) := do
   | _ => readReg vr31
 
 def dirty_v_context (_ : Unit) : SailM Unit := do
-  LeanRV64D.assert (hartSupports Ext_Zve32x) "extensions/V/vext_regs.sail:138.33-138.34"
+  sail_assert (hartSupports Ext_Zve32x) "extensions/V/vext_regs.sail:138.33-138.34"
   writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 10 9
     (extStatus_map_forwards Dirty))
   writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) (64 -i 1) (64 -i 1) 1#1)
-  (long_csr_write_callback "mstatus" "mstatush" (← readReg mstatus))
+  (pure (long_csr_write_callback (← (csr_name_map_backwards "mstatus"))
+      (← (csr_name_map_backwards "mstatush")) (← (read_mstatus ()))))
+  if ((← (inVirtualPrivilege ())) : Bool)
+  then
+    (do
+      writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) 10 9
+        (extStatus_map_forwards Dirty))
+      writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) (64 -i 1) (64 -i 1) 1#1)
+      (pure (csr_write_callback (← (csr_name_map_backwards "vsstatus"))
+          (Sail.BitVec.extractLsb (← readReg vsstatus) (xlen -i 1) 0))))
+  else (pure ())
 
 def wV (typ_0 : vregno) (v : (BitVec (2 ^ 8))) : SailM Unit := do
   let .Vregno r : vregno := typ_0
-  match r with
-  | 0 => writeReg vr0 v
-  | 1 => writeReg vr1 v
-  | 2 => writeReg vr2 v
-  | 3 => writeReg vr3 v
-  | 4 => writeReg vr4 v
-  | 5 => writeReg vr5 v
-  | 6 => writeReg vr6 v
-  | 7 => writeReg vr7 v
-  | 8 => writeReg vr8 v
-  | 9 => writeReg vr9 v
-  | 10 => writeReg vr10 v
-  | 11 => writeReg vr11 v
-  | 12 => writeReg vr12 v
-  | 13 => writeReg vr13 v
-  | 14 => writeReg vr14 v
-  | 15 => writeReg vr15 v
-  | 16 => writeReg vr16 v
-  | 17 => writeReg vr17 v
-  | 18 => writeReg vr18 v
-  | 19 => writeReg vr19 v
-  | 20 => writeReg vr20 v
-  | 21 => writeReg vr21 v
-  | 22 => writeReg vr22 v
-  | 23 => writeReg vr23 v
-  | 24 => writeReg vr24 v
-  | 25 => writeReg vr25 v
-  | 26 => writeReg vr26 v
-  | 27 => writeReg vr27 v
-  | 28 => writeReg vr28 v
-  | 29 => writeReg vr29 v
-  | 30 => writeReg vr30 v
-  | _ => writeReg vr31 v
+  let _ ← (( do
+    match r with
+    | 0 => writeReg vr0 v
+    | 1 => writeReg vr1 v
+    | 2 => writeReg vr2 v
+    | 3 => writeReg vr3 v
+    | 4 => writeReg vr4 v
+    | 5 => writeReg vr5 v
+    | 6 => writeReg vr6 v
+    | 7 => writeReg vr7 v
+    | 8 => writeReg vr8 v
+    | 9 => writeReg vr9 v
+    | 10 => writeReg vr10 v
+    | 11 => writeReg vr11 v
+    | 12 => writeReg vr12 v
+    | 13 => writeReg vr13 v
+    | 14 => writeReg vr14 v
+    | 15 => writeReg vr15 v
+    | 16 => writeReg vr16 v
+    | 17 => writeReg vr17 v
+    | 18 => writeReg vr18 v
+    | 19 => writeReg vr19 v
+    | 20 => writeReg vr20 v
+    | 21 => writeReg vr21 v
+    | 22 => writeReg vr22 v
+    | 23 => writeReg vr23 v
+    | 24 => writeReg vr24 v
+    | 25 => writeReg vr25 v
+    | 26 => writeReg vr26 v
+    | 27 => writeReg vr27 v
+    | 28 => writeReg vr28 v
+    | 29 => writeReg vr29 v
+    | 30 => writeReg vr30 v
+    | _ => writeReg vr31 v ) : SailM Unit )
   (dirty_v_context ())
   (pure (vreg_write_callback (vregno_to_vregidx (Vregno r)) v))
 
@@ -575,13 +624,13 @@ def _set_PTE_Ext_reserved (r_ref : (RegisterRef (BitVec 10))) (v : (BitVec 5)) :
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_PTE_Ext_reserved r v)
 
-def _get_Vtype_vill (v : (BitVec 64)) : (BitVec (64 - 1 - (64 - 1) + 1)) :=
+def _get_Vtype_vill (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v (64 -i 1) (64 -i 1))
 
-def _update_Vtype_vill (v : (BitVec 64)) (x : (BitVec (64 - 1 - (64 - 1) + 1))) : (BitVec 64) :=
+def _update_Vtype_vill (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v (64 -i 1) (64 -i 1) x)
 
-def _set_Vtype_vill (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec (64 - 1 - (64 - 1) + 1))) : SailM Unit := do
+def _set_Vtype_vill (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Vtype_vill r v)
 
@@ -633,7 +682,7 @@ def is_invalid_lmul_pow (v : (BitVec 3)) : Bool :=
 
 def get_sew_pow (_ : Unit) : SailM Nat := do
   let sew_pow ← do (pure (BitVec.toNatInt (_get_Vtype_vsew (← readReg vtype))))
-  LeanRV64D.assert (sew_pow <b 4) "Reserved SEW stored in vtype register. This should be impossible."
+  sail_assert (sew_pow <b 4) "Reserved SEW stored in vtype register. This should be impossible."
   (pure (sew_pow +i 3))
 
 def get_sew (_ : Unit) : SailM Int := do
@@ -644,7 +693,7 @@ def get_sew_bytes (_ : Unit) : SailM Int := do
 
 def get_lmul_pow (_ : Unit) : SailM Int := do
   let lmul_pow ← do (pure (BitVec.toInt (_get_Vtype_vlmul (← readReg vtype))))
-  LeanRV64D.assert (lmul_pow >b (Neg.neg 4)) "Reserved LMUL stored in vtype register. This should be impossible."
+  sail_assert (lmul_pow >b (Neg.neg 4)) "Reserved LMUL stored in vtype register. This should be impossible."
   (pure lmul_pow)
 
 def undefined_agtype (_ : Unit) : SailM agtype := do
@@ -662,7 +711,7 @@ def num_of_agtype (arg_ : agtype) : Int :=
   | .AGNOSTIC => 1
 
 def decode_agtype (ag : (BitVec 1)) : agtype :=
-  match ag with
+  match (ag : BitVec 1) with
   | 0 => UNDISTURBED
   | _ => AGNOSTIC
 
@@ -700,8 +749,9 @@ def _set_Vcsr_vxsat (r_ref : (RegisterRef (BitVec 3))) (v : (BitVec 1)) : SailM 
 
 def set_vstart (value : (BitVec 16)) : SailM Unit := do
   (dirty_v_context ())
-  writeReg vstart (zero_extend (m := 64) (Sail.BitVec.extractLsb value (vlen_exp -i 1) 0))
-  (csr_name_write_callback "vstart" (← readReg vstart))
+  writeReg vstart (Sail.BitVec.extractLsb value (vlen_exp -i 1) 0)
+  (pure (csr_write_callback (← (csr_name_map_backwards "vstart"))
+      (zero_extend (m := 64) (← readReg vstart))))
 
 def write_vcsr (vxrm_val : (BitVec 2)) (vxsat_val : (BitVec 1)) : SailM Unit := do
   writeReg vcsr (Sail.BitVec.updateSubrange (← readReg vcsr) 2 1 vxrm_val)
@@ -709,12 +759,15 @@ def write_vcsr (vxrm_val : (BitVec 2)) (vxsat_val : (BitVec 1)) : SailM Unit := 
   (dirty_v_context ())
 
 def write_vxsat (vxsat_val : (BitVec 1)) : SailM Unit := do
-  if (((_get_Vcsr_vxsat (← readReg vcsr)) != vxsat_val) : Bool)
-  then
-    (do
-      writeReg vcsr (Sail.BitVec.updateSubrange (← readReg vcsr) 0 0 vxsat_val)
-      (dirty_v_context ()))
-  else (pure ())
-  (csr_name_write_callback "vxsat" (zero_extend (m := 64) (_get_Vcsr_vxsat (← readReg vcsr))))
-  (csr_name_write_callback "vcsr" (zero_extend (m := 64) (← readReg vcsr)))
+  let _ ← (( do
+    if (((_get_Vcsr_vxsat (← readReg vcsr)) != vxsat_val) : Bool)
+    then
+      (do
+        writeReg vcsr (Sail.BitVec.updateSubrange (← readReg vcsr) 0 0 vxsat_val)
+        (dirty_v_context ()))
+    else (pure ()) ) : SailM Unit )
+  (pure (csr_write_callback (← (csr_name_map_backwards "vxsat"))
+      (zero_extend (m := 64) (_get_Vcsr_vxsat (← readReg vcsr)))))
+  (pure (csr_write_callback (← (csr_name_map_backwards "vcsr"))
+      (zero_extend (m := 64) (← readReg vcsr))))
 

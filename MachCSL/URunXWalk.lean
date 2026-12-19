@@ -18,13 +18,14 @@ import MachCSL.UFetchRun
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
 /-- Is the call a read the text map answers? -/
-def uxwIsText (T : BMap) : Eff RegisterType exception → Bool
-  | .ok (.memRead _ _ req) => uxTextRead T req
+def uxwIsText (T : BMap) : ArchSem.Event → Bool
+  | .inl (.ok (.memRead ⟨kind, pa, _, n, 0⟩)) => uxTextRead T kind pa n
   | _ => false
 
 /-- The walker's map misses the text map. -/
@@ -35,51 +36,47 @@ variable (D : UFoot) (T : BMap)
 
 /-- A node the text map does not answer: a one-node `runRW` walk, then the
 continuation. -/
-theorem uxw_node {X : Type} (orc : UOrc) (s : UWSt) (c : Eff RegisterType exception)
+theorem uxw_node {X : Type} (orc : UOrc) (s : UWSt) (c : ArchSem.Event)
     (k : ArchSem.Effect.ret c → SailM X) (hc : uxwIsText T c = false) :
     uxRun D T orc s (FreeM.impure c k) =
       (runRW D orc s (FreeM.impure c FreeM.pure)).bind fun r => uxRun D T r.2.2 r.2.1 (k r.1) := by
-  rcases c with e | op
-  · simp only [uxRun]
-  · cases op with
-    | memRead n vasize req =>
-      simp only [uxwIsText] at hc
+  rcases c with (_ | op) | _ <;> try rfl
+  cases op <;> try rfl
+  case memRead q =>
+    rcases q with ⟨kind, pa, ⟨⟩, n, _ | t⟩
+    · change uxTextRead T kind pa n = false at hc
       simp only [uxRun, hc, Bool.false_eq_true, ite_false]
-    | _ => simp only [uxRun]
+    · rfl
 
 /-- A text read: the text map's bytes. -/
-theorem uxw_text {X : Type} (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : uxTextRead T req = true) :
-    uxRun D T orc s (FreeM.impure (.ok (.memRead n vasize req)) k) =
-      match bmRead T req.pa n with
-      | some w => uxRun D T orc s (k (.Ok (w, none)))
+theorem uxw_text {X : Type} (orc : UOrc) (s : UWSt) {n : Nat} (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : uxTextRead T kind pa n = true) :
+    uxRun D T orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) =
+      match bmRead T pa n with
+      | some w => uxRun D T orc s (k (.ok (w, 0)))
       | none => none := by
   simp only [uxRun, hk, ite_true]
-  cases bmRead T req.pa n <;> rfl
+  cases bmRead T pa n <;> rfl
 
 /-- **The T-read node**: a text read of bytes `w` of the text map. -/
-theorem uxw_text_some {X : Type} (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : uxTextRead T req = true) (w : BitVec (8 * n)) (hw : bmRead T req.pa n = some w) :
-    uxRun D T orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = uxRun D T orc s (k (.Ok (w, none))) := by
-  rw [uxw_text D T orc s req k hk, hw]
+theorem uxw_text_some {X : Type} (orc : UOrc) (s : UWSt) {n : Nat} (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : uxTextRead T kind pa n = true) (w : BitVec (8 * n)) (hw : bmRead T pa n = some w) :
+    uxRun D T orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = uxRun D T orc s (k (.ok (w, 0))) := by
+  rw [uxw_text D T orc s kind pa k hk, hw]
 
 /-- The leaf: a text read of `w`. -/
-theorem uxw_sail_mem_read_text (orc : UOrc) (s : UWSt) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : uxTextRead T req = true) (w : BitVec (8 * n)) (hw : bmRead T req.pa n = some w) :
-    uxRun D T orc s (ConcurrencyInterfaceV1.sail_mem_read req) = some (.Ok (w, none), s, orc) := by
-  show uxRun D T orc s (FreeM.impure (.ok (.memRead n vasize req)) FreeM.pure) = _
-  rw [uxw_text_some D T orc s req _ hk w hw]
+theorem uxw_sail_mem_read_text (orc : UOrc) (s : UWSt) {n : Nat} (kind : AK) (pa : PAddr)
+    (hk : uxTextRead T kind pa n = true) (w : BitVec (8 * n)) (hw : bmRead T pa n = some w) :
+    uxRun D T orc s (MachCSL.ArchSem.read kind pa n) = some (.ok (w, 0), s, orc) := by
+  show uxRun D T orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) FreeM.pure) = _
+  rw [uxw_text_some D T orc s kind pa _ hk w hw]
   rfl
 
 /-- A read the text map answers, windowed: non-empty, in `T` at its base. -/
-theorem uxTextRead_base {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (hk : uxTextRead T req = true) : 0 < n ∧ (T req.pa).isSome = true := by
+theorem uxTextRead_base {n : Nat} (kind : AK) (pa : PAddr)
+    (hk : uxTextRead T kind pa n = true) : 0 < n ∧ (T pa).isSome = true := by
   simp only [uxTextRead, Bool.and_eq_true, decide_eq_true_eq] at hk
   obtain ⟨⟨⟨hn, -⟩, -⟩, ho⟩ := hk
   refine ⟨hn, ?_⟩
@@ -88,29 +85,29 @@ theorem uxTextRead_base {n vasize : Nat}
   have := ho 0 (List.mem_range.2 hn)
   simpa using this
 
-theorem uxwIsText_true {c : Eff RegisterType exception} (h : uxwIsText T c = true) :
-    ∃ (n vasize : Nat) (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak),
-      c = .ok (.memRead n vasize req) ∧ uxTextRead T req = true := by
-  rcases c with e | op
-  · simp [uxwIsText] at h
-  · cases op with
-    | memRead n vasize req => exact ⟨n, vasize, req, rfl, h⟩
-    | _ => simp [uxwIsText] at h
+theorem uxwIsText_true {c : ArchSem.Event} (h : uxwIsText T c = true) :
+    ∃ (n : Nat) (kind : AK) (pa : PAddr),
+      c = .inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩)) ∧ uxTextRead T kind pa n = true := by
+  rcases c with (_ | op) | _ <;> try cases h
+  cases op <;> try cases h
+  case memRead q =>
+    rcases q with ⟨kind, pa, ⟨⟩, n, _ | t⟩
+    · exact ⟨n, kind, pa, rfl, h⟩
+    · cases h
 
 /-- `runRW` refuses a text read when its map misses the text map. -/
-theorem uxw_runRW_text_none {X : Type} (orc : UOrc) (s : UWSt) (hd : UxwDisj T s) {n vasize : Nat}
-    (req : Mem_read_request n vasize Arch.pa Arch.translation Arch.arch_ak)
-    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
-    (hk : uxTextRead T req = true) :
-    runRW D orc s (FreeM.impure (.ok (.memRead n vasize req)) k) = none := by
-  obtain ⟨hn, hT⟩ := uxTextRead_base T req hk
-  have hb : bmRead s.mm req.pa n = none := by
-    cases hb : bmRead s.mm req.pa n with
+theorem uxw_runRW_text_none {X : Type} (orc : UOrc) (s : UWSt) (hd : UxwDisj T s) {n : Nat} (kind : AK) (pa : PAddr)
+    (k : Except Unit (BitVec (8 * n) × BitVec 0) → SailM X)
+    (hk : uxTextRead T kind pa n = true) :
+    runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = none := by
+  obtain ⟨hn, hT⟩ := uxTextRead_base T kind pa hk
+  have hb : bmRead s.mm pa n = none := by
+    cases hb : bmRead s.mm pa n with
     | none => rfl
     | some w =>
       exfalso
-      have h0 := bmRead_spec s.mm req.pa n w hb 0 hn
-      have h1 := hd req.pa hT
+      have h0 := bmRead_spec s.mm pa n w hb 0 hn
+      have h1 := hd pa hT
       simp only [BitVec.add_zero] at h0
       rw [h0] at h1
       cases h1
@@ -135,8 +132,8 @@ theorem uxw_of_runRW' {X : Type} (m : SailM X) :
     intro orc s r hd h
     cases hc : uxwIsText T c with
     | true =>
-      obtain ⟨n, vasize, req, rfl, hk⟩ := uxwIsText_true T hc
-      rw [uxw_runRW_text_none D T orc s hd req k hk] at h
+      obtain ⟨n, kind, pa, rfl, hk⟩ := uxwIsText_true T hc
+      rw [uxw_runRW_text_none D T orc s hd kind pa k hk] at h
       cases h
     | false =>
       rw [uxw_node D T orc s c k hc]
@@ -166,9 +163,9 @@ theorem uxw_bind {X Y : Type} (m : SailM X) (f : X → SailM Y) :
     rw [e]
     cases hc : uxwIsText T c with
     | true =>
-      obtain ⟨n, vasize, req, rfl, hk⟩ := uxwIsText_true T hc
-      rw [uxw_text D T orc s req _ hk, uxw_text D T orc s req _ hk]
-      cases bmRead T req.pa n with
+      obtain ⟨n, kind, pa, rfl, hk⟩ := uxwIsText_true T hc
+      rw [uxw_text D T orc s kind pa _ hk, uxw_text D T orc s kind pa _ hk]
+      cases bmRead T pa n with
       | some w => exact ih _ _ _
       | none => rfl
     | false =>

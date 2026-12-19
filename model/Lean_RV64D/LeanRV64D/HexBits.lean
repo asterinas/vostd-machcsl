@@ -1,8 +1,7 @@
 import Sail
 import LeanRV64D.Defs
-import LeanRV64D.SpecializationV1
+import LeanRV64D.SpecializationArchSem
 import LeanRV64D.FakeReal
-import LeanRV64D.PlatformHooks
 import LeanRV64D.RiscvExtras
 
 set_option maxHeartbeats 1_000_000_000
@@ -10,16 +9,24 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
 namespace LeanRV64D
 
-open ConcurrencyInterfaceV1
+open ArchSem
 
 namespace Functions
 
+open zilx_mode
 open zicondop
 open xRET_type
 open wxfunct6
@@ -60,9 +67,13 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
+open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -93,10 +104,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -142,6 +156,7 @@ open f_bin_f_op_D
 open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -157,20 +172,28 @@ open brop_zbb
 open breakpoint_cause
 open bop
 open biop_zbs
+open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
 open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
@@ -185,12 +208,18 @@ open PTW_Error
 open PTE_Check
 open PM_Ext
 open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
 open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
 open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
@@ -201,11 +230,16 @@ open ExtStatus
 open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 /-- Type quantifiers: k_n : Nat, k_n ≥ 0, k_n > 0 -/
 def hex_bits_forwards (bv : (BitVec k_n)) : (Nat × String) :=
@@ -227,7 +261,7 @@ def hex_bits_backwards_matches (tuple_0 : (Nat × String)) : Bool :=
 
 def hex_bits_1_forwards (arg_ : (BitVec 1)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 1) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -238,7 +272,7 @@ def hex_bits_1_forwards (arg_ : (BitVec 1)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_1_backwards (arg_ : String) : SailM (BitVec 1) := do
@@ -247,12 +281,12 @@ def hex_bits_1_backwards (arg_ : String) : SailM (BitVec 1) := do
   then (pure (hex_bits_backwards (1, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_1_forwards_matches (arg_ : (BitVec 1)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 1) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -262,7 +296,7 @@ def hex_bits_1_forwards_matches (arg_ : (BitVec 1)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 1) with
     | _ => (pure false))
 
 def hex_bits_1_backwards_matches (arg_ : String) : Bool :=
@@ -273,7 +307,7 @@ def hex_bits_1_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_2_forwards (arg_ : (BitVec 2)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 2) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -284,7 +318,7 @@ def hex_bits_2_forwards (arg_ : (BitVec 2)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_2_backwards (arg_ : String) : SailM (BitVec 2) := do
@@ -293,12 +327,12 @@ def hex_bits_2_backwards (arg_ : String) : SailM (BitVec 2) := do
   then (pure (hex_bits_backwards (2, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_2_forwards_matches (arg_ : (BitVec 2)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 2) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -308,7 +342,7 @@ def hex_bits_2_forwards_matches (arg_ : (BitVec 2)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 2) with
     | _ => (pure false))
 
 def hex_bits_2_backwards_matches (arg_ : String) : Bool :=
@@ -319,7 +353,7 @@ def hex_bits_2_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_3_forwards (arg_ : (BitVec 3)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 3) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -330,7 +364,7 @@ def hex_bits_3_forwards (arg_ : (BitVec 3)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_3_backwards (arg_ : String) : SailM (BitVec 3) := do
@@ -339,12 +373,12 @@ def hex_bits_3_backwards (arg_ : String) : SailM (BitVec 3) := do
   then (pure (hex_bits_backwards (3, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_3_forwards_matches (arg_ : (BitVec 3)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 3) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -354,7 +388,7 @@ def hex_bits_3_forwards_matches (arg_ : (BitVec 3)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 3) with
     | _ => (pure false))
 
 def hex_bits_3_backwards_matches (arg_ : String) : Bool :=
@@ -365,7 +399,7 @@ def hex_bits_3_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_4_forwards (arg_ : (BitVec 4)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 4) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -376,7 +410,7 @@ def hex_bits_4_forwards (arg_ : (BitVec 4)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_4_backwards (arg_ : String) : SailM (BitVec 4) := do
@@ -385,12 +419,12 @@ def hex_bits_4_backwards (arg_ : String) : SailM (BitVec 4) := do
   then (pure (hex_bits_backwards (4, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_4_forwards_matches (arg_ : (BitVec 4)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 4) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -400,7 +434,7 @@ def hex_bits_4_forwards_matches (arg_ : (BitVec 4)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 4) with
     | _ => (pure false))
 
 def hex_bits_4_backwards_matches (arg_ : String) : Bool :=
@@ -411,7 +445,7 @@ def hex_bits_4_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_5_forwards (arg_ : (BitVec 5)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 5) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -422,7 +456,7 @@ def hex_bits_5_forwards (arg_ : (BitVec 5)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_5_backwards (arg_ : String) : SailM (BitVec 5) := do
@@ -431,12 +465,12 @@ def hex_bits_5_backwards (arg_ : String) : SailM (BitVec 5) := do
   then (pure (hex_bits_backwards (5, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_5_forwards_matches (arg_ : (BitVec 5)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 5) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -446,7 +480,7 @@ def hex_bits_5_forwards_matches (arg_ : (BitVec 5)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 5) with
     | _ => (pure false))
 
 def hex_bits_5_backwards_matches (arg_ : String) : Bool :=
@@ -457,7 +491,7 @@ def hex_bits_5_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_6_forwards (arg_ : (BitVec 6)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 6) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -468,7 +502,7 @@ def hex_bits_6_forwards (arg_ : (BitVec 6)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_6_backwards (arg_ : String) : SailM (BitVec 6) := do
@@ -477,12 +511,12 @@ def hex_bits_6_backwards (arg_ : String) : SailM (BitVec 6) := do
   then (pure (hex_bits_backwards (6, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_6_forwards_matches (arg_ : (BitVec 6)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 6) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -492,7 +526,7 @@ def hex_bits_6_forwards_matches (arg_ : (BitVec 6)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 6) with
     | _ => (pure false))
 
 def hex_bits_6_backwards_matches (arg_ : String) : Bool :=
@@ -503,7 +537,7 @@ def hex_bits_6_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_7_forwards (arg_ : (BitVec 7)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 7) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -514,7 +548,7 @@ def hex_bits_7_forwards (arg_ : (BitVec 7)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_7_backwards (arg_ : String) : SailM (BitVec 7) := do
@@ -523,12 +557,12 @@ def hex_bits_7_backwards (arg_ : String) : SailM (BitVec 7) := do
   then (pure (hex_bits_backwards (7, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_7_forwards_matches (arg_ : (BitVec 7)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 7) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -538,7 +572,7 @@ def hex_bits_7_forwards_matches (arg_ : (BitVec 7)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 7) with
     | _ => (pure false))
 
 def hex_bits_7_backwards_matches (arg_ : String) : Bool :=
@@ -549,7 +583,7 @@ def hex_bits_7_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_8_forwards (arg_ : (BitVec 8)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 8) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -560,7 +594,7 @@ def hex_bits_8_forwards (arg_ : (BitVec 8)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_8_backwards (arg_ : String) : SailM (BitVec 8) := do
@@ -569,12 +603,12 @@ def hex_bits_8_backwards (arg_ : String) : SailM (BitVec 8) := do
   then (pure (hex_bits_backwards (8, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_8_forwards_matches (arg_ : (BitVec 8)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 8) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -584,7 +618,7 @@ def hex_bits_8_forwards_matches (arg_ : (BitVec 8)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 8) with
     | _ => (pure false))
 
 def hex_bits_8_backwards_matches (arg_ : String) : Bool :=
@@ -595,7 +629,7 @@ def hex_bits_8_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_9_forwards (arg_ : (BitVec 9)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 9) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -606,7 +640,7 @@ def hex_bits_9_forwards (arg_ : (BitVec 9)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_9_backwards (arg_ : String) : SailM (BitVec 9) := do
@@ -615,12 +649,12 @@ def hex_bits_9_backwards (arg_ : String) : SailM (BitVec 9) := do
   then (pure (hex_bits_backwards (9, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_9_forwards_matches (arg_ : (BitVec 9)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 9) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -630,7 +664,7 @@ def hex_bits_9_forwards_matches (arg_ : (BitVec 9)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 9) with
     | _ => (pure false))
 
 def hex_bits_9_backwards_matches (arg_ : String) : Bool :=
@@ -641,7 +675,7 @@ def hex_bits_9_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_10_forwards (arg_ : (BitVec 10)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 10) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -652,7 +686,7 @@ def hex_bits_10_forwards (arg_ : (BitVec 10)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_10_backwards (arg_ : String) : SailM (BitVec 10) := do
@@ -661,12 +695,12 @@ def hex_bits_10_backwards (arg_ : String) : SailM (BitVec 10) := do
   then (pure (hex_bits_backwards (10, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_10_forwards_matches (arg_ : (BitVec 10)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 10) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -676,7 +710,7 @@ def hex_bits_10_forwards_matches (arg_ : (BitVec 10)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 10) with
     | _ => (pure false))
 
 def hex_bits_10_backwards_matches (arg_ : String) : Bool :=
@@ -687,7 +721,7 @@ def hex_bits_10_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_11_forwards (arg_ : (BitVec 11)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 11) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -698,7 +732,7 @@ def hex_bits_11_forwards (arg_ : (BitVec 11)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_11_backwards (arg_ : String) : SailM (BitVec 11) := do
@@ -707,12 +741,12 @@ def hex_bits_11_backwards (arg_ : String) : SailM (BitVec 11) := do
   then (pure (hex_bits_backwards (11, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_11_forwards_matches (arg_ : (BitVec 11)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 11) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -722,7 +756,7 @@ def hex_bits_11_forwards_matches (arg_ : (BitVec 11)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 11) with
     | _ => (pure false))
 
 def hex_bits_11_backwards_matches (arg_ : String) : Bool :=
@@ -733,7 +767,7 @@ def hex_bits_11_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_12_forwards (arg_ : (BitVec 12)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 12) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -744,7 +778,7 @@ def hex_bits_12_forwards (arg_ : (BitVec 12)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_12_backwards (arg_ : String) : SailM (BitVec 12) := do
@@ -753,12 +787,12 @@ def hex_bits_12_backwards (arg_ : String) : SailM (BitVec 12) := do
   then (pure (hex_bits_backwards (12, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_12_forwards_matches (arg_ : (BitVec 12)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 12) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -768,7 +802,7 @@ def hex_bits_12_forwards_matches (arg_ : (BitVec 12)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 12) with
     | _ => (pure false))
 
 def hex_bits_12_backwards_matches (arg_ : String) : Bool :=
@@ -779,7 +813,7 @@ def hex_bits_12_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_13_forwards (arg_ : (BitVec 13)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 13) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -790,7 +824,7 @@ def hex_bits_13_forwards (arg_ : (BitVec 13)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_13_backwards (arg_ : String) : SailM (BitVec 13) := do
@@ -799,12 +833,12 @@ def hex_bits_13_backwards (arg_ : String) : SailM (BitVec 13) := do
   then (pure (hex_bits_backwards (13, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_13_forwards_matches (arg_ : (BitVec 13)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 13) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -814,7 +848,7 @@ def hex_bits_13_forwards_matches (arg_ : (BitVec 13)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 13) with
     | _ => (pure false))
 
 def hex_bits_13_backwards_matches (arg_ : String) : Bool :=
@@ -825,7 +859,7 @@ def hex_bits_13_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_14_forwards (arg_ : (BitVec 14)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 14) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -836,7 +870,7 @@ def hex_bits_14_forwards (arg_ : (BitVec 14)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_14_backwards (arg_ : String) : SailM (BitVec 14) := do
@@ -845,12 +879,12 @@ def hex_bits_14_backwards (arg_ : String) : SailM (BitVec 14) := do
   then (pure (hex_bits_backwards (14, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_14_forwards_matches (arg_ : (BitVec 14)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 14) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -860,7 +894,7 @@ def hex_bits_14_forwards_matches (arg_ : (BitVec 14)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 14) with
     | _ => (pure false))
 
 def hex_bits_14_backwards_matches (arg_ : String) : Bool :=
@@ -871,7 +905,7 @@ def hex_bits_14_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_15_forwards (arg_ : (BitVec 15)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 15) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -882,7 +916,7 @@ def hex_bits_15_forwards (arg_ : (BitVec 15)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_15_backwards (arg_ : String) : SailM (BitVec 15) := do
@@ -891,12 +925,12 @@ def hex_bits_15_backwards (arg_ : String) : SailM (BitVec 15) := do
   then (pure (hex_bits_backwards (15, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_15_forwards_matches (arg_ : (BitVec 15)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 15) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -906,7 +940,7 @@ def hex_bits_15_forwards_matches (arg_ : (BitVec 15)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 15) with
     | _ => (pure false))
 
 def hex_bits_15_backwards_matches (arg_ : String) : Bool :=
@@ -917,7 +951,7 @@ def hex_bits_15_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_16_forwards (arg_ : (BitVec 16)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 16) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -928,7 +962,7 @@ def hex_bits_16_forwards (arg_ : (BitVec 16)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_16_backwards (arg_ : String) : SailM (BitVec 16) := do
@@ -937,12 +971,12 @@ def hex_bits_16_backwards (arg_ : String) : SailM (BitVec 16) := do
   then (pure (hex_bits_backwards (16, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_16_forwards_matches (arg_ : (BitVec 16)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 16) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -952,7 +986,7 @@ def hex_bits_16_forwards_matches (arg_ : (BitVec 16)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 16) with
     | _ => (pure false))
 
 def hex_bits_16_backwards_matches (arg_ : String) : Bool :=
@@ -963,7 +997,7 @@ def hex_bits_16_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_17_forwards (arg_ : (BitVec 17)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 17) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -974,7 +1008,7 @@ def hex_bits_17_forwards (arg_ : (BitVec 17)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_17_backwards (arg_ : String) : SailM (BitVec 17) := do
@@ -983,12 +1017,12 @@ def hex_bits_17_backwards (arg_ : String) : SailM (BitVec 17) := do
   then (pure (hex_bits_backwards (17, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_17_forwards_matches (arg_ : (BitVec 17)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 17) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -998,7 +1032,7 @@ def hex_bits_17_forwards_matches (arg_ : (BitVec 17)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 17) with
     | _ => (pure false))
 
 def hex_bits_17_backwards_matches (arg_ : String) : Bool :=
@@ -1009,7 +1043,7 @@ def hex_bits_17_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_18_forwards (arg_ : (BitVec 18)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 18) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1020,7 +1054,7 @@ def hex_bits_18_forwards (arg_ : (BitVec 18)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_18_backwards (arg_ : String) : SailM (BitVec 18) := do
@@ -1029,12 +1063,12 @@ def hex_bits_18_backwards (arg_ : String) : SailM (BitVec 18) := do
   then (pure (hex_bits_backwards (18, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_18_forwards_matches (arg_ : (BitVec 18)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 18) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1044,7 +1078,7 @@ def hex_bits_18_forwards_matches (arg_ : (BitVec 18)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 18) with
     | _ => (pure false))
 
 def hex_bits_18_backwards_matches (arg_ : String) : Bool :=
@@ -1055,7 +1089,7 @@ def hex_bits_18_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_19_forwards (arg_ : (BitVec 19)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 19) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1066,7 +1100,7 @@ def hex_bits_19_forwards (arg_ : (BitVec 19)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_19_backwards (arg_ : String) : SailM (BitVec 19) := do
@@ -1075,12 +1109,12 @@ def hex_bits_19_backwards (arg_ : String) : SailM (BitVec 19) := do
   then (pure (hex_bits_backwards (19, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_19_forwards_matches (arg_ : (BitVec 19)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 19) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1090,7 +1124,7 @@ def hex_bits_19_forwards_matches (arg_ : (BitVec 19)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 19) with
     | _ => (pure false))
 
 def hex_bits_19_backwards_matches (arg_ : String) : Bool :=
@@ -1101,7 +1135,7 @@ def hex_bits_19_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_20_forwards (arg_ : (BitVec 20)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 20) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1112,7 +1146,7 @@ def hex_bits_20_forwards (arg_ : (BitVec 20)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_20_backwards (arg_ : String) : SailM (BitVec 20) := do
@@ -1121,12 +1155,12 @@ def hex_bits_20_backwards (arg_ : String) : SailM (BitVec 20) := do
   then (pure (hex_bits_backwards (20, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_20_forwards_matches (arg_ : (BitVec 20)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 20) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1136,7 +1170,7 @@ def hex_bits_20_forwards_matches (arg_ : (BitVec 20)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 20) with
     | _ => (pure false))
 
 def hex_bits_20_backwards_matches (arg_ : String) : Bool :=
@@ -1147,7 +1181,7 @@ def hex_bits_20_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_21_forwards (arg_ : (BitVec 21)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 21) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1158,7 +1192,7 @@ def hex_bits_21_forwards (arg_ : (BitVec 21)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_21_backwards (arg_ : String) : SailM (BitVec 21) := do
@@ -1167,12 +1201,12 @@ def hex_bits_21_backwards (arg_ : String) : SailM (BitVec 21) := do
   then (pure (hex_bits_backwards (21, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_21_forwards_matches (arg_ : (BitVec 21)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 21) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1182,7 +1216,7 @@ def hex_bits_21_forwards_matches (arg_ : (BitVec 21)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 21) with
     | _ => (pure false))
 
 def hex_bits_21_backwards_matches (arg_ : String) : Bool :=
@@ -1193,7 +1227,7 @@ def hex_bits_21_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_22_forwards (arg_ : (BitVec 22)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 22) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1204,7 +1238,7 @@ def hex_bits_22_forwards (arg_ : (BitVec 22)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_22_backwards (arg_ : String) : SailM (BitVec 22) := do
@@ -1213,12 +1247,12 @@ def hex_bits_22_backwards (arg_ : String) : SailM (BitVec 22) := do
   then (pure (hex_bits_backwards (22, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_22_forwards_matches (arg_ : (BitVec 22)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 22) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1228,7 +1262,7 @@ def hex_bits_22_forwards_matches (arg_ : (BitVec 22)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 22) with
     | _ => (pure false))
 
 def hex_bits_22_backwards_matches (arg_ : String) : Bool :=
@@ -1239,7 +1273,7 @@ def hex_bits_22_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_23_forwards (arg_ : (BitVec 23)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 23) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1250,7 +1284,7 @@ def hex_bits_23_forwards (arg_ : (BitVec 23)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_23_backwards (arg_ : String) : SailM (BitVec 23) := do
@@ -1259,12 +1293,12 @@ def hex_bits_23_backwards (arg_ : String) : SailM (BitVec 23) := do
   then (pure (hex_bits_backwards (23, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_23_forwards_matches (arg_ : (BitVec 23)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 23) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1274,7 +1308,7 @@ def hex_bits_23_forwards_matches (arg_ : (BitVec 23)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 23) with
     | _ => (pure false))
 
 def hex_bits_23_backwards_matches (arg_ : String) : Bool :=
@@ -1285,7 +1319,7 @@ def hex_bits_23_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_24_forwards (arg_ : (BitVec 24)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 24) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1296,7 +1330,7 @@ def hex_bits_24_forwards (arg_ : (BitVec 24)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_24_backwards (arg_ : String) : SailM (BitVec 24) := do
@@ -1305,12 +1339,12 @@ def hex_bits_24_backwards (arg_ : String) : SailM (BitVec 24) := do
   then (pure (hex_bits_backwards (24, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_24_forwards_matches (arg_ : (BitVec 24)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 24) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1320,7 +1354,7 @@ def hex_bits_24_forwards_matches (arg_ : (BitVec 24)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 24) with
     | _ => (pure false))
 
 def hex_bits_24_backwards_matches (arg_ : String) : Bool :=
@@ -1331,7 +1365,7 @@ def hex_bits_24_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_25_forwards (arg_ : (BitVec 25)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 25) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1342,7 +1376,7 @@ def hex_bits_25_forwards (arg_ : (BitVec 25)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_25_backwards (arg_ : String) : SailM (BitVec 25) := do
@@ -1351,12 +1385,12 @@ def hex_bits_25_backwards (arg_ : String) : SailM (BitVec 25) := do
   then (pure (hex_bits_backwards (25, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_25_forwards_matches (arg_ : (BitVec 25)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 25) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1366,7 +1400,7 @@ def hex_bits_25_forwards_matches (arg_ : (BitVec 25)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 25) with
     | _ => (pure false))
 
 def hex_bits_25_backwards_matches (arg_ : String) : Bool :=
@@ -1377,7 +1411,7 @@ def hex_bits_25_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_26_forwards (arg_ : (BitVec 26)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 26) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1388,7 +1422,7 @@ def hex_bits_26_forwards (arg_ : (BitVec 26)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_26_backwards (arg_ : String) : SailM (BitVec 26) := do
@@ -1397,12 +1431,12 @@ def hex_bits_26_backwards (arg_ : String) : SailM (BitVec 26) := do
   then (pure (hex_bits_backwards (26, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_26_forwards_matches (arg_ : (BitVec 26)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 26) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1412,7 +1446,7 @@ def hex_bits_26_forwards_matches (arg_ : (BitVec 26)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 26) with
     | _ => (pure false))
 
 def hex_bits_26_backwards_matches (arg_ : String) : Bool :=
@@ -1423,7 +1457,7 @@ def hex_bits_26_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_27_forwards (arg_ : (BitVec 27)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 27) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1434,7 +1468,7 @@ def hex_bits_27_forwards (arg_ : (BitVec 27)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_27_backwards (arg_ : String) : SailM (BitVec 27) := do
@@ -1443,12 +1477,12 @@ def hex_bits_27_backwards (arg_ : String) : SailM (BitVec 27) := do
   then (pure (hex_bits_backwards (27, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_27_forwards_matches (arg_ : (BitVec 27)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 27) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1458,7 +1492,7 @@ def hex_bits_27_forwards_matches (arg_ : (BitVec 27)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 27) with
     | _ => (pure false))
 
 def hex_bits_27_backwards_matches (arg_ : String) : Bool :=
@@ -1469,7 +1503,7 @@ def hex_bits_27_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_28_forwards (arg_ : (BitVec 28)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 28) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1480,7 +1514,7 @@ def hex_bits_28_forwards (arg_ : (BitVec 28)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_28_backwards (arg_ : String) : SailM (BitVec 28) := do
@@ -1489,12 +1523,12 @@ def hex_bits_28_backwards (arg_ : String) : SailM (BitVec 28) := do
   then (pure (hex_bits_backwards (28, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_28_forwards_matches (arg_ : (BitVec 28)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 28) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1504,7 +1538,7 @@ def hex_bits_28_forwards_matches (arg_ : (BitVec 28)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 28) with
     | _ => (pure false))
 
 def hex_bits_28_backwards_matches (arg_ : String) : Bool :=
@@ -1515,7 +1549,7 @@ def hex_bits_28_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_29_forwards (arg_ : (BitVec 29)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 29) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1526,7 +1560,7 @@ def hex_bits_29_forwards (arg_ : (BitVec 29)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_29_backwards (arg_ : String) : SailM (BitVec 29) := do
@@ -1535,12 +1569,12 @@ def hex_bits_29_backwards (arg_ : String) : SailM (BitVec 29) := do
   then (pure (hex_bits_backwards (29, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_29_forwards_matches (arg_ : (BitVec 29)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 29) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1550,7 +1584,7 @@ def hex_bits_29_forwards_matches (arg_ : (BitVec 29)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 29) with
     | _ => (pure false))
 
 def hex_bits_29_backwards_matches (arg_ : String) : Bool :=
@@ -1561,7 +1595,7 @@ def hex_bits_29_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_30_forwards (arg_ : (BitVec 30)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 30) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1572,7 +1606,7 @@ def hex_bits_30_forwards (arg_ : (BitVec 30)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_30_backwards (arg_ : String) : SailM (BitVec 30) := do
@@ -1581,12 +1615,12 @@ def hex_bits_30_backwards (arg_ : String) : SailM (BitVec 30) := do
   then (pure (hex_bits_backwards (30, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_30_forwards_matches (arg_ : (BitVec 30)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 30) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1596,7 +1630,7 @@ def hex_bits_30_forwards_matches (arg_ : (BitVec 30)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 30) with
     | _ => (pure false))
 
 def hex_bits_30_backwards_matches (arg_ : String) : Bool :=
@@ -1607,7 +1641,7 @@ def hex_bits_30_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_31_forwards (arg_ : (BitVec 31)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 31) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1618,7 +1652,7 @@ def hex_bits_31_forwards (arg_ : (BitVec 31)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_31_backwards (arg_ : String) : SailM (BitVec 31) := do
@@ -1627,12 +1661,12 @@ def hex_bits_31_backwards (arg_ : String) : SailM (BitVec 31) := do
   then (pure (hex_bits_backwards (31, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_31_forwards_matches (arg_ : (BitVec 31)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 31) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1642,7 +1676,7 @@ def hex_bits_31_forwards_matches (arg_ : (BitVec 31)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 31) with
     | _ => (pure false))
 
 def hex_bits_31_backwards_matches (arg_ : String) : Bool :=
@@ -1653,7 +1687,7 @@ def hex_bits_31_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_32_forwards (arg_ : (BitVec 32)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 32) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1664,7 +1698,7 @@ def hex_bits_32_forwards (arg_ : (BitVec 32)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_32_backwards (arg_ : String) : SailM (BitVec 32) := do
@@ -1673,12 +1707,12 @@ def hex_bits_32_backwards (arg_ : String) : SailM (BitVec 32) := do
   then (pure (hex_bits_backwards (32, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_32_forwards_matches (arg_ : (BitVec 32)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 32) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1688,7 +1722,7 @@ def hex_bits_32_forwards_matches (arg_ : (BitVec 32)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 32) with
     | _ => (pure false))
 
 def hex_bits_32_backwards_matches (arg_ : String) : Bool :=
@@ -1699,7 +1733,7 @@ def hex_bits_32_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_33_forwards (arg_ : (BitVec 33)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 33) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1710,7 +1744,7 @@ def hex_bits_33_forwards (arg_ : (BitVec 33)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_33_backwards (arg_ : String) : SailM (BitVec 33) := do
@@ -1719,12 +1753,12 @@ def hex_bits_33_backwards (arg_ : String) : SailM (BitVec 33) := do
   then (pure (hex_bits_backwards (33, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_33_forwards_matches (arg_ : (BitVec 33)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 33) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1734,7 +1768,7 @@ def hex_bits_33_forwards_matches (arg_ : (BitVec 33)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 33) with
     | _ => (pure false))
 
 def hex_bits_33_backwards_matches (arg_ : String) : Bool :=
@@ -1745,7 +1779,7 @@ def hex_bits_33_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_34_forwards (arg_ : (BitVec 34)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 34) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1756,7 +1790,7 @@ def hex_bits_34_forwards (arg_ : (BitVec 34)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_34_backwards (arg_ : String) : SailM (BitVec 34) := do
@@ -1765,12 +1799,12 @@ def hex_bits_34_backwards (arg_ : String) : SailM (BitVec 34) := do
   then (pure (hex_bits_backwards (34, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_34_forwards_matches (arg_ : (BitVec 34)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 34) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1780,7 +1814,7 @@ def hex_bits_34_forwards_matches (arg_ : (BitVec 34)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 34) with
     | _ => (pure false))
 
 def hex_bits_34_backwards_matches (arg_ : String) : Bool :=
@@ -1791,7 +1825,7 @@ def hex_bits_34_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_35_forwards (arg_ : (BitVec 35)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 35) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1802,7 +1836,7 @@ def hex_bits_35_forwards (arg_ : (BitVec 35)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_35_backwards (arg_ : String) : SailM (BitVec 35) := do
@@ -1811,12 +1845,12 @@ def hex_bits_35_backwards (arg_ : String) : SailM (BitVec 35) := do
   then (pure (hex_bits_backwards (35, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_35_forwards_matches (arg_ : (BitVec 35)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 35) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1826,7 +1860,7 @@ def hex_bits_35_forwards_matches (arg_ : (BitVec 35)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 35) with
     | _ => (pure false))
 
 def hex_bits_35_backwards_matches (arg_ : String) : Bool :=
@@ -1837,7 +1871,7 @@ def hex_bits_35_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_36_forwards (arg_ : (BitVec 36)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 36) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1848,7 +1882,7 @@ def hex_bits_36_forwards (arg_ : (BitVec 36)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_36_backwards (arg_ : String) : SailM (BitVec 36) := do
@@ -1857,12 +1891,12 @@ def hex_bits_36_backwards (arg_ : String) : SailM (BitVec 36) := do
   then (pure (hex_bits_backwards (36, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_36_forwards_matches (arg_ : (BitVec 36)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 36) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1872,7 +1906,7 @@ def hex_bits_36_forwards_matches (arg_ : (BitVec 36)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 36) with
     | _ => (pure false))
 
 def hex_bits_36_backwards_matches (arg_ : String) : Bool :=
@@ -1883,7 +1917,7 @@ def hex_bits_36_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_37_forwards (arg_ : (BitVec 37)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 37) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1894,7 +1928,7 @@ def hex_bits_37_forwards (arg_ : (BitVec 37)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_37_backwards (arg_ : String) : SailM (BitVec 37) := do
@@ -1903,12 +1937,12 @@ def hex_bits_37_backwards (arg_ : String) : SailM (BitVec 37) := do
   then (pure (hex_bits_backwards (37, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_37_forwards_matches (arg_ : (BitVec 37)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 37) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1918,7 +1952,7 @@ def hex_bits_37_forwards_matches (arg_ : (BitVec 37)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 37) with
     | _ => (pure false))
 
 def hex_bits_37_backwards_matches (arg_ : String) : Bool :=
@@ -1929,7 +1963,7 @@ def hex_bits_37_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_38_forwards (arg_ : (BitVec 38)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 38) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1940,7 +1974,7 @@ def hex_bits_38_forwards (arg_ : (BitVec 38)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_38_backwards (arg_ : String) : SailM (BitVec 38) := do
@@ -1949,12 +1983,12 @@ def hex_bits_38_backwards (arg_ : String) : SailM (BitVec 38) := do
   then (pure (hex_bits_backwards (38, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_38_forwards_matches (arg_ : (BitVec 38)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 38) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1964,7 +1998,7 @@ def hex_bits_38_forwards_matches (arg_ : (BitVec 38)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 38) with
     | _ => (pure false))
 
 def hex_bits_38_backwards_matches (arg_ : String) : Bool :=
@@ -1975,7 +2009,7 @@ def hex_bits_38_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_39_forwards (arg_ : (BitVec 39)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 39) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -1986,7 +2020,7 @@ def hex_bits_39_forwards (arg_ : (BitVec 39)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_39_backwards (arg_ : String) : SailM (BitVec 39) := do
@@ -1995,12 +2029,12 @@ def hex_bits_39_backwards (arg_ : String) : SailM (BitVec 39) := do
   then (pure (hex_bits_backwards (39, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_39_forwards_matches (arg_ : (BitVec 39)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 39) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2010,7 +2044,7 @@ def hex_bits_39_forwards_matches (arg_ : (BitVec 39)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 39) with
     | _ => (pure false))
 
 def hex_bits_39_backwards_matches (arg_ : String) : Bool :=
@@ -2021,7 +2055,7 @@ def hex_bits_39_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_40_forwards (arg_ : (BitVec 40)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 40) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2032,7 +2066,7 @@ def hex_bits_40_forwards (arg_ : (BitVec 40)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_40_backwards (arg_ : String) : SailM (BitVec 40) := do
@@ -2041,12 +2075,12 @@ def hex_bits_40_backwards (arg_ : String) : SailM (BitVec 40) := do
   then (pure (hex_bits_backwards (40, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_40_forwards_matches (arg_ : (BitVec 40)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 40) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2056,7 +2090,7 @@ def hex_bits_40_forwards_matches (arg_ : (BitVec 40)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 40) with
     | _ => (pure false))
 
 def hex_bits_40_backwards_matches (arg_ : String) : Bool :=
@@ -2067,7 +2101,7 @@ def hex_bits_40_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_41_forwards (arg_ : (BitVec 41)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 41) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2078,7 +2112,7 @@ def hex_bits_41_forwards (arg_ : (BitVec 41)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_41_backwards (arg_ : String) : SailM (BitVec 41) := do
@@ -2087,12 +2121,12 @@ def hex_bits_41_backwards (arg_ : String) : SailM (BitVec 41) := do
   then (pure (hex_bits_backwards (41, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_41_forwards_matches (arg_ : (BitVec 41)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 41) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2102,7 +2136,7 @@ def hex_bits_41_forwards_matches (arg_ : (BitVec 41)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 41) with
     | _ => (pure false))
 
 def hex_bits_41_backwards_matches (arg_ : String) : Bool :=
@@ -2113,7 +2147,7 @@ def hex_bits_41_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_42_forwards (arg_ : (BitVec 42)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 42) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2124,7 +2158,7 @@ def hex_bits_42_forwards (arg_ : (BitVec 42)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_42_backwards (arg_ : String) : SailM (BitVec 42) := do
@@ -2133,12 +2167,12 @@ def hex_bits_42_backwards (arg_ : String) : SailM (BitVec 42) := do
   then (pure (hex_bits_backwards (42, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_42_forwards_matches (arg_ : (BitVec 42)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 42) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2148,7 +2182,7 @@ def hex_bits_42_forwards_matches (arg_ : (BitVec 42)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 42) with
     | _ => (pure false))
 
 def hex_bits_42_backwards_matches (arg_ : String) : Bool :=
@@ -2159,7 +2193,7 @@ def hex_bits_42_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_43_forwards (arg_ : (BitVec 43)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 43) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2170,7 +2204,7 @@ def hex_bits_43_forwards (arg_ : (BitVec 43)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_43_backwards (arg_ : String) : SailM (BitVec 43) := do
@@ -2179,12 +2213,12 @@ def hex_bits_43_backwards (arg_ : String) : SailM (BitVec 43) := do
   then (pure (hex_bits_backwards (43, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_43_forwards_matches (arg_ : (BitVec 43)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 43) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2194,7 +2228,7 @@ def hex_bits_43_forwards_matches (arg_ : (BitVec 43)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 43) with
     | _ => (pure false))
 
 def hex_bits_43_backwards_matches (arg_ : String) : Bool :=
@@ -2205,7 +2239,7 @@ def hex_bits_43_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_44_forwards (arg_ : (BitVec 44)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 44) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2216,7 +2250,7 @@ def hex_bits_44_forwards (arg_ : (BitVec 44)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_44_backwards (arg_ : String) : SailM (BitVec 44) := do
@@ -2225,12 +2259,12 @@ def hex_bits_44_backwards (arg_ : String) : SailM (BitVec 44) := do
   then (pure (hex_bits_backwards (44, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_44_forwards_matches (arg_ : (BitVec 44)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 44) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2240,7 +2274,7 @@ def hex_bits_44_forwards_matches (arg_ : (BitVec 44)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 44) with
     | _ => (pure false))
 
 def hex_bits_44_backwards_matches (arg_ : String) : Bool :=
@@ -2251,7 +2285,7 @@ def hex_bits_44_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_45_forwards (arg_ : (BitVec 45)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 45) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2262,7 +2296,7 @@ def hex_bits_45_forwards (arg_ : (BitVec 45)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_45_backwards (arg_ : String) : SailM (BitVec 45) := do
@@ -2271,12 +2305,12 @@ def hex_bits_45_backwards (arg_ : String) : SailM (BitVec 45) := do
   then (pure (hex_bits_backwards (45, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_45_forwards_matches (arg_ : (BitVec 45)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 45) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2286,7 +2320,7 @@ def hex_bits_45_forwards_matches (arg_ : (BitVec 45)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 45) with
     | _ => (pure false))
 
 def hex_bits_45_backwards_matches (arg_ : String) : Bool :=
@@ -2297,7 +2331,7 @@ def hex_bits_45_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_46_forwards (arg_ : (BitVec 46)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 46) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2308,7 +2342,7 @@ def hex_bits_46_forwards (arg_ : (BitVec 46)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_46_backwards (arg_ : String) : SailM (BitVec 46) := do
@@ -2317,12 +2351,12 @@ def hex_bits_46_backwards (arg_ : String) : SailM (BitVec 46) := do
   then (pure (hex_bits_backwards (46, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_46_forwards_matches (arg_ : (BitVec 46)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 46) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2332,7 +2366,7 @@ def hex_bits_46_forwards_matches (arg_ : (BitVec 46)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 46) with
     | _ => (pure false))
 
 def hex_bits_46_backwards_matches (arg_ : String) : Bool :=
@@ -2343,7 +2377,7 @@ def hex_bits_46_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_47_forwards (arg_ : (BitVec 47)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 47) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2354,7 +2388,7 @@ def hex_bits_47_forwards (arg_ : (BitVec 47)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_47_backwards (arg_ : String) : SailM (BitVec 47) := do
@@ -2363,12 +2397,12 @@ def hex_bits_47_backwards (arg_ : String) : SailM (BitVec 47) := do
   then (pure (hex_bits_backwards (47, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_47_forwards_matches (arg_ : (BitVec 47)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 47) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2378,7 +2412,7 @@ def hex_bits_47_forwards_matches (arg_ : (BitVec 47)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 47) with
     | _ => (pure false))
 
 def hex_bits_47_backwards_matches (arg_ : String) : Bool :=
@@ -2389,7 +2423,7 @@ def hex_bits_47_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_48_forwards (arg_ : (BitVec 48)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 48) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2400,7 +2434,7 @@ def hex_bits_48_forwards (arg_ : (BitVec 48)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_48_backwards (arg_ : String) : SailM (BitVec 48) := do
@@ -2409,12 +2443,12 @@ def hex_bits_48_backwards (arg_ : String) : SailM (BitVec 48) := do
   then (pure (hex_bits_backwards (48, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_48_forwards_matches (arg_ : (BitVec 48)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 48) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2424,7 +2458,7 @@ def hex_bits_48_forwards_matches (arg_ : (BitVec 48)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 48) with
     | _ => (pure false))
 
 def hex_bits_48_backwards_matches (arg_ : String) : Bool :=
@@ -2435,7 +2469,7 @@ def hex_bits_48_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_49_forwards (arg_ : (BitVec 49)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 49) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2446,7 +2480,7 @@ def hex_bits_49_forwards (arg_ : (BitVec 49)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_49_backwards (arg_ : String) : SailM (BitVec 49) := do
@@ -2455,12 +2489,12 @@ def hex_bits_49_backwards (arg_ : String) : SailM (BitVec 49) := do
   then (pure (hex_bits_backwards (49, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_49_forwards_matches (arg_ : (BitVec 49)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 49) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2470,7 +2504,7 @@ def hex_bits_49_forwards_matches (arg_ : (BitVec 49)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 49) with
     | _ => (pure false))
 
 def hex_bits_49_backwards_matches (arg_ : String) : Bool :=
@@ -2481,7 +2515,7 @@ def hex_bits_49_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_50_forwards (arg_ : (BitVec 50)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 50) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2492,7 +2526,7 @@ def hex_bits_50_forwards (arg_ : (BitVec 50)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_50_backwards (arg_ : String) : SailM (BitVec 50) := do
@@ -2501,12 +2535,12 @@ def hex_bits_50_backwards (arg_ : String) : SailM (BitVec 50) := do
   then (pure (hex_bits_backwards (50, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_50_forwards_matches (arg_ : (BitVec 50)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 50) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2516,7 +2550,7 @@ def hex_bits_50_forwards_matches (arg_ : (BitVec 50)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 50) with
     | _ => (pure false))
 
 def hex_bits_50_backwards_matches (arg_ : String) : Bool :=
@@ -2527,7 +2561,7 @@ def hex_bits_50_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_51_forwards (arg_ : (BitVec 51)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 51) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2538,7 +2572,7 @@ def hex_bits_51_forwards (arg_ : (BitVec 51)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_51_backwards (arg_ : String) : SailM (BitVec 51) := do
@@ -2547,12 +2581,12 @@ def hex_bits_51_backwards (arg_ : String) : SailM (BitVec 51) := do
   then (pure (hex_bits_backwards (51, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_51_forwards_matches (arg_ : (BitVec 51)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 51) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2562,7 +2596,7 @@ def hex_bits_51_forwards_matches (arg_ : (BitVec 51)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 51) with
     | _ => (pure false))
 
 def hex_bits_51_backwards_matches (arg_ : String) : Bool :=
@@ -2573,7 +2607,7 @@ def hex_bits_51_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_52_forwards (arg_ : (BitVec 52)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 52) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2584,7 +2618,7 @@ def hex_bits_52_forwards (arg_ : (BitVec 52)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_52_backwards (arg_ : String) : SailM (BitVec 52) := do
@@ -2593,12 +2627,12 @@ def hex_bits_52_backwards (arg_ : String) : SailM (BitVec 52) := do
   then (pure (hex_bits_backwards (52, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_52_forwards_matches (arg_ : (BitVec 52)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 52) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2608,7 +2642,7 @@ def hex_bits_52_forwards_matches (arg_ : (BitVec 52)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 52) with
     | _ => (pure false))
 
 def hex_bits_52_backwards_matches (arg_ : String) : Bool :=
@@ -2619,7 +2653,7 @@ def hex_bits_52_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_53_forwards (arg_ : (BitVec 53)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 53) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2630,7 +2664,7 @@ def hex_bits_53_forwards (arg_ : (BitVec 53)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_53_backwards (arg_ : String) : SailM (BitVec 53) := do
@@ -2639,12 +2673,12 @@ def hex_bits_53_backwards (arg_ : String) : SailM (BitVec 53) := do
   then (pure (hex_bits_backwards (53, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_53_forwards_matches (arg_ : (BitVec 53)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 53) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2654,7 +2688,7 @@ def hex_bits_53_forwards_matches (arg_ : (BitVec 53)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 53) with
     | _ => (pure false))
 
 def hex_bits_53_backwards_matches (arg_ : String) : Bool :=
@@ -2665,7 +2699,7 @@ def hex_bits_53_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_54_forwards (arg_ : (BitVec 54)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 54) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2676,7 +2710,7 @@ def hex_bits_54_forwards (arg_ : (BitVec 54)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_54_backwards (arg_ : String) : SailM (BitVec 54) := do
@@ -2685,12 +2719,12 @@ def hex_bits_54_backwards (arg_ : String) : SailM (BitVec 54) := do
   then (pure (hex_bits_backwards (54, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_54_forwards_matches (arg_ : (BitVec 54)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 54) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2700,7 +2734,7 @@ def hex_bits_54_forwards_matches (arg_ : (BitVec 54)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 54) with
     | _ => (pure false))
 
 def hex_bits_54_backwards_matches (arg_ : String) : Bool :=
@@ -2711,7 +2745,7 @@ def hex_bits_54_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_55_forwards (arg_ : (BitVec 55)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 55) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2722,7 +2756,7 @@ def hex_bits_55_forwards (arg_ : (BitVec 55)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_55_backwards (arg_ : String) : SailM (BitVec 55) := do
@@ -2731,12 +2765,12 @@ def hex_bits_55_backwards (arg_ : String) : SailM (BitVec 55) := do
   then (pure (hex_bits_backwards (55, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_55_forwards_matches (arg_ : (BitVec 55)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 55) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2746,7 +2780,7 @@ def hex_bits_55_forwards_matches (arg_ : (BitVec 55)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 55) with
     | _ => (pure false))
 
 def hex_bits_55_backwards_matches (arg_ : String) : Bool :=
@@ -2757,7 +2791,7 @@ def hex_bits_55_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_56_forwards (arg_ : (BitVec 56)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 56) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2768,7 +2802,7 @@ def hex_bits_56_forwards (arg_ : (BitVec 56)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_56_backwards (arg_ : String) : SailM (BitVec 56) := do
@@ -2777,12 +2811,12 @@ def hex_bits_56_backwards (arg_ : String) : SailM (BitVec 56) := do
   then (pure (hex_bits_backwards (56, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_56_forwards_matches (arg_ : (BitVec 56)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 56) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2792,7 +2826,7 @@ def hex_bits_56_forwards_matches (arg_ : (BitVec 56)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 56) with
     | _ => (pure false))
 
 def hex_bits_56_backwards_matches (arg_ : String) : Bool :=
@@ -2803,7 +2837,7 @@ def hex_bits_56_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_57_forwards (arg_ : (BitVec 57)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 57) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2814,7 +2848,7 @@ def hex_bits_57_forwards (arg_ : (BitVec 57)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_57_backwards (arg_ : String) : SailM (BitVec 57) := do
@@ -2823,12 +2857,12 @@ def hex_bits_57_backwards (arg_ : String) : SailM (BitVec 57) := do
   then (pure (hex_bits_backwards (57, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_57_forwards_matches (arg_ : (BitVec 57)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 57) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2838,7 +2872,7 @@ def hex_bits_57_forwards_matches (arg_ : (BitVec 57)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 57) with
     | _ => (pure false))
 
 def hex_bits_57_backwards_matches (arg_ : String) : Bool :=
@@ -2849,7 +2883,7 @@ def hex_bits_57_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_58_forwards (arg_ : (BitVec 58)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 58) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2860,7 +2894,7 @@ def hex_bits_58_forwards (arg_ : (BitVec 58)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_58_backwards (arg_ : String) : SailM (BitVec 58) := do
@@ -2869,12 +2903,12 @@ def hex_bits_58_backwards (arg_ : String) : SailM (BitVec 58) := do
   then (pure (hex_bits_backwards (58, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_58_forwards_matches (arg_ : (BitVec 58)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 58) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2884,7 +2918,7 @@ def hex_bits_58_forwards_matches (arg_ : (BitVec 58)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 58) with
     | _ => (pure false))
 
 def hex_bits_58_backwards_matches (arg_ : String) : Bool :=
@@ -2895,7 +2929,7 @@ def hex_bits_58_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_59_forwards (arg_ : (BitVec 59)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 59) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2906,7 +2940,7 @@ def hex_bits_59_forwards (arg_ : (BitVec 59)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_59_backwards (arg_ : String) : SailM (BitVec 59) := do
@@ -2915,12 +2949,12 @@ def hex_bits_59_backwards (arg_ : String) : SailM (BitVec 59) := do
   then (pure (hex_bits_backwards (59, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_59_forwards_matches (arg_ : (BitVec 59)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 59) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2930,7 +2964,7 @@ def hex_bits_59_forwards_matches (arg_ : (BitVec 59)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 59) with
     | _ => (pure false))
 
 def hex_bits_59_backwards_matches (arg_ : String) : Bool :=
@@ -2941,7 +2975,7 @@ def hex_bits_59_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_60_forwards (arg_ : (BitVec 60)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 60) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2952,7 +2986,7 @@ def hex_bits_60_forwards (arg_ : (BitVec 60)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_60_backwards (arg_ : String) : SailM (BitVec 60) := do
@@ -2961,12 +2995,12 @@ def hex_bits_60_backwards (arg_ : String) : SailM (BitVec 60) := do
   then (pure (hex_bits_backwards (60, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_60_forwards_matches (arg_ : (BitVec 60)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 60) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2976,7 +3010,7 @@ def hex_bits_60_forwards_matches (arg_ : (BitVec 60)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 60) with
     | _ => (pure false))
 
 def hex_bits_60_backwards_matches (arg_ : String) : Bool :=
@@ -2987,7 +3021,7 @@ def hex_bits_60_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_61_forwards (arg_ : (BitVec 61)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 61) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -2998,7 +3032,7 @@ def hex_bits_61_forwards (arg_ : (BitVec 61)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_61_backwards (arg_ : String) : SailM (BitVec 61) := do
@@ -3007,12 +3041,12 @@ def hex_bits_61_backwards (arg_ : String) : SailM (BitVec 61) := do
   then (pure (hex_bits_backwards (61, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_61_forwards_matches (arg_ : (BitVec 61)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 61) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3022,7 +3056,7 @@ def hex_bits_61_forwards_matches (arg_ : (BitVec 61)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 61) with
     | _ => (pure false))
 
 def hex_bits_61_backwards_matches (arg_ : String) : Bool :=
@@ -3033,7 +3067,7 @@ def hex_bits_61_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_62_forwards (arg_ : (BitVec 62)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 62) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3044,7 +3078,7 @@ def hex_bits_62_forwards (arg_ : (BitVec 62)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_62_backwards (arg_ : String) : SailM (BitVec 62) := do
@@ -3053,12 +3087,12 @@ def hex_bits_62_backwards (arg_ : String) : SailM (BitVec 62) := do
   then (pure (hex_bits_backwards (62, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_62_forwards_matches (arg_ : (BitVec 62)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 62) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3068,7 +3102,7 @@ def hex_bits_62_forwards_matches (arg_ : (BitVec 62)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 62) with
     | _ => (pure false))
 
 def hex_bits_62_backwards_matches (arg_ : String) : Bool :=
@@ -3079,7 +3113,7 @@ def hex_bits_62_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_63_forwards (arg_ : (BitVec 63)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 63) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3090,7 +3124,7 @@ def hex_bits_63_forwards (arg_ : (BitVec 63)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_63_backwards (arg_ : String) : SailM (BitVec 63) := do
@@ -3099,12 +3133,12 @@ def hex_bits_63_backwards (arg_ : String) : SailM (BitVec 63) := do
   then (pure (hex_bits_backwards (63, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_63_forwards_matches (arg_ : (BitVec 63)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 63) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3114,7 +3148,7 @@ def hex_bits_63_forwards_matches (arg_ : (BitVec 63)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 63) with
     | _ => (pure false))
 
 def hex_bits_63_backwards_matches (arg_ : String) : Bool :=
@@ -3125,7 +3159,7 @@ def hex_bits_63_backwards_matches (arg_ : String) : Bool :=
 
 def hex_bits_64_forwards (arg_ : (BitVec 64)) : SailM String := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 64) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3136,7 +3170,7 @@ def hex_bits_64_forwards (arg_ : (BitVec 64)) : SailM String := do
   | .some result => (pure result)
   | _ =>
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_64_backwards (arg_ : String) : SailM (BitVec 64) := do
@@ -3145,12 +3179,12 @@ def hex_bits_64_backwards (arg_ : String) : SailM (BitVec 64) := do
   then (pure (hex_bits_backwards (64, s)))
   else
     (do
-      LeanRV64D.assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def hex_bits_64_forwards_matches (arg_ : (BitVec 64)) : SailM Bool := do
   let head_exp_ := arg_
-  match (match head_exp_ with
+  match (match (head_exp_ : BitVec 64) with
   | mapping0_ =>
     (if ((hex_bits_forwards_matches mapping0_) : Bool)
     then
@@ -3160,7 +3194,7 @@ def hex_bits_64_forwards_matches (arg_ : (BitVec 64)) : SailM Bool := do
     else none)) with
   | .some result => (pure result)
   | none =>
-    (match head_exp_ with
+    (match (head_exp_ : BitVec 64) with
     | _ => (pure false))
 
 def hex_bits_64_backwards_matches (arg_ : String) : Bool :=

@@ -12,7 +12,8 @@ import MachCSL.WpPmpTor
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -30,7 +31,7 @@ theorem swp_pmpCheck_ent0_S (cpu : CPU) (dq : DFrac) (addr : BitVec 64) (width :
     (hacc : kernelAccess acc) (hram : pmpOk addr width) :
     Register.pmpcfg_n ↦ᵣ[cpu]{dq} cfg ∗ Register.pmpaddr_n ↦ᵣ[cpu]{dq} paddr ∗
     ▷ (Register.pmpcfg_n ↦ᵣ[cpu]{dq} cfg -∗ Register.pmpaddr_n ↦ᵣ[cpu]{dq} paddr -∗ Φ none)
-    ⊢ swp cpu (pmpCheck (physaddr.Physaddr addr) width acc Privilege.Supervisor) Φ := by
+    ⊢ swpKeep cpu (pmpCheck (physaddr.Physaddr addr) width acc Privilege.Supervisor) Φ := by
   iintro ⟨Hpmpcfg_n, Hpmpaddr_n, HΦ⟩
   have hrange := pmpRangeMatch_tor' addr width hram
   have hc0 : cfg[(0 : Int)]! = 0x0f#8 := h0.cfgInt
@@ -64,12 +65,12 @@ set_option maxHeartbeats 4000000 in
 theorem swp_translationMode_bare (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfBare (GF := GF) c sie) (Φ : SATPMode → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ ▷ (confCells cpu dq Privilege.Supervisor c -∗ Φ SATPMode.Bare)
-    ⊢ swp cpu (translationMode Privilege.Supervisor) Φ := by
+    ⊢ swp cpu (LeanRV64D.Functions.satp_mode Privilege.Supervisor) Φ := by
   iintro ⟨HmConf, HΦ⟩
   obtain ⟨⟨hpmp, hms, hpmm, hlpe⟩, hmode⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
   conf_cases HmConf
-  unfold translationMode
+  unfold LeanRV64D.Functions.satp_mode
   swp_run 80
   conf_intro HmConf
   iapply HΦ $$ HmConf

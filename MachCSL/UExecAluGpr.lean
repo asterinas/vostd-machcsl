@@ -29,7 +29,8 @@ import MachCSL.URunRW
 
 namespace MachCSL
 
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
 open LeanRV64D LeanRV64D.Functions
 
@@ -154,7 +155,7 @@ theorem uxa_readReg_bind {X : Type} (orc : UOrc) (s : UWSt) (r : Register)
 theorem uxa_writeReg_bind {X : Type} (orc : UOrc) (s : UWSt) (r : Register) (v : RegisterType r)
     (k : PUnit → SailM X) (h : D.Dw r = true) :
     runRW D orc s (writeReg r v >>= k) = runRW D orc { s with pin := s.pin.set r v } (k ()) := by
-  show runRW D orc s (FreeM.impure (.ok (.regWrite r v)) k) = _
+  show runRW D orc s (FreeM.impure (.inl (.ok (.regWrite r none v))) k) = _
   simp only [runRW, h, ite_true]
 
 end leaves
@@ -278,7 +279,7 @@ theorem uxa_creg2reg_idx (c : cregidx) : creg2reg_idx c = regidx.Regidx (uxaCIdx
 
 /-- `execute` followed by the one `ExecuteAs` redirect of `run_hart_active`
 (the compressed ALU forms retire through it), in `SailM`. -/
-def uxaExecAs (ast : instruction) : SailM ExecutionResult := do
+noncomputable def uxaExecAs (ast : instruction) : SailM ExecutionResult := do
   match ← execute ast with
   | .ExecuteAs i => execute i
   | r => pure r

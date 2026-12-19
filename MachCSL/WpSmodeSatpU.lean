@@ -35,7 +35,8 @@ import MachCSL.WpSmodeFrame
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -44,11 +45,11 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 instruction-fetch translation of `va` lands on `pa`, handing the translation
 resource `T` back. -/
 def transSpecX (cpu : CPU) (c : MConf) (T : IProp GF) (va pa : BitVec 64) : Prop :=
-  ∀ Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionType × Unit) → IProp GF,
+  ∀ Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF,
     confCells cpu (DFrac.own 1) Privilege.Supervisor c ∗ T ∗
     (confCells cpu (DFrac.own 1) Privilege.Supervisor c -∗ T -∗
       Φ (.Ok (physaddr.Physaddr pa, page_based_mem_type.PBMT_PMA, ())))
-    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) (MemoryAccessType.InstructionFetch ())) Φ
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) (MemoryAccessType.InstructionFetch ()) .Supervisor) Φ
 
 /-! ## The fetch through an abstract translation -/
 
@@ -83,9 +84,9 @@ theorem swp_fetch_s4X (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (GF 
   iframe
   inext
   iintro HmConf Hbytes
-  -- the fetched word's `isRVC` matters only from here: split here, not
+  -- the fetched word's `rvcEncoding` matters only from here: split here, not
   -- before the walk (the translation and the read were walked twice)
-  rcases Bool.eq_false_or_eq_true (isRVC (BitVec.extractLsb' 0 16 w)) with hc | hc
+  rcases Bool.eq_false_or_eq_true (rvcEncoding (BitVec.extractLsb' 0 16 w)) with hc | hc
   all_goals
     simp only [fetched4, hc, Bool.false_eq_true, ite_false, ite_true]
     swp_run 40
@@ -131,8 +132,8 @@ theorem swp_fetch_s2X (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (GF 
   iframe
   inext
   iintro HmConf Hlo
-  -- the low half's `isRVC` matters only from here (split after the shared walk)
-  rcases Bool.eq_false_or_eq_true (isRVC lo) with hc | hc
+  -- the low half's `rvcEncoding` matters only from here (split after the shared walk)
+  rcases Bool.eq_false_or_eq_true (rvcEncoding lo) with hc | hc
   all_goals simp only [fetched2, hc, Bool.false_eq_true, ite_false, ite_true]
   · swp_run 40
     iapply HΦ $$ HmConf HPC HT Hlo Hhi
@@ -159,7 +160,7 @@ set_option maxHeartbeats 4000000 in
 theorem swp_fetch_s2_rvcX (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
     (T : IProp GF) (pc pa : BitVec 64) (htr : transSpecX cpu c T pc pa)
     (lo : BitVec 16) (hram : inRam pa 2) (hal : pc.toNat % 4 = 2) (hpal : pa.toNat % 2 = 0)
-    (hc : isRVC lo = true) (Φ : FetchResult → IProp GF) :
+    (hc : rvcEncoding lo = true) (Φ : FetchResult → IProp GF) :
     confCells cpu (DFrac.own 1) Privilege.Supervisor c ∗ Register.PC ↦ᵣ[cpu] pc ∗ T ∗ imgBytes pa 2 lo ∗
     ▷ (confCells cpu (DFrac.own 1) Privilege.Supervisor c -∗ Register.PC ↦ᵣ[cpu] pc -∗ T -∗
         imgBytes pa 2 lo -∗ Φ (FetchResult.F_RVC lo))
@@ -195,10 +196,10 @@ is translated so that `pc` lands on physical `pa` (same page offset, so the
 same alignment): the non-identity `instrBytes`. -/
 def instrBytesX (pc pa : BitVec 64) : FetchResult → IProp GF
   | .F_Base w => iprop%
-      ⌜inRam pa 4 ∧ pc.toNat % 2 = 0 ∧ pa.toNat % 4 = pc.toNat % 4 ∧ isRVC (BitVec.extractLsb' 0 16 w) = false⌝ ∗
+      ⌜inRam pa 4 ∧ pc.toNat % 2 = 0 ∧ pa.toNat % 4 = pc.toNat % 4 ∧ rvcEncoding (BitVec.extractLsb' 0 16 w) = false⌝ ∗
       imgBytes pa 4 w
   | .F_RVC h => iprop%
-      ⌜inRam pa 4 ∧ pc.toNat % 2 = 0 ∧ pa.toNat % 4 = pc.toNat % 4 ∧ isRVC h = true⌝ ∗
+      ⌜inRam pa 4 ∧ pc.toNat % 2 = 0 ∧ pa.toNat % 4 = pc.toNat % 4 ∧ rvcEncoding h = true⌝ ∗
       ((⌜pc.toNat % 4 = 0⌝ ∗ ∃ w : BitVec 32, ⌜BitVec.extractLsb' 0 16 w = h⌝ ∗ imgBytes pa 4 w) ∨
        (⌜pc.toNat % 4 = 2⌝ ∗ imgBytes pa 2 h))
   | _ => iprop% False
@@ -334,11 +335,11 @@ access then uses). -/
 `pa`. -/
 def transSpecA (cpu : CPU) (c : MConf) (T : IProp GF) (va : BitVec 64) (acc : MemoryAccessType mem_payload)
     (pa : BitVec 64) : Prop :=
-  ∀ Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionType × Unit) → IProp GF,
+  ∀ Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF,
     confCells cpu (DFrac.own 1) Privilege.Supervisor c ∗ T ∗
     (confCells cpu (DFrac.own 1) Privilege.Supervisor c -∗ T -∗
       Φ (.Ok (physaddr.Physaddr pa, page_based_mem_type.PBMT_PMA, ())))
-    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc) Φ
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -381,9 +382,20 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie KTier.kpt root hokA)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _ (Or.inr (Or.inl rfl)))
   iframe HmConf
   inext
   iintro HmConf
@@ -405,6 +417,8 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   inext
   iintro HmConf Htok Hbytes
   conf_cases HmConf
+  swp_run 60
+  swp_triggers
   swp_run 60
   iapply swp_bind
   iapply swp_wX_file (hrd := hrd)
@@ -465,9 +479,20 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   iintro HmConf
   conf_cases HmConf
   swp_run 100
+  swp_triggers
+  simp only [hsplit]
+  swp_run 100
   iapply swp_bind
   conf_intro HmConf
   iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie KTier.kpt root hokA)
+  iframe HmConf
+  inext
+  iintro HmConf
+  conf_cases HmConf
+  swp_run 100
+  iapply swp_bind
+  conf_intro HmConf
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -483,10 +508,18 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   conf_cases HmConf
   swp_run 40
   iapply swp_bind
+  iapply swpKeep_swp
   iapply (hpmp cpu (DFrac.own 1) _ 8 _ _ (by simp [kernelAccess]) (pmpOk_of_inRam hram))
   iframe
   inext
   iintro Hpmpcfg_n Hpmpaddr_n
+  swp_run 100
+  iapply swp_bind
+  have hann := MachCSL.ArchSem.swp_announce (GF := GF) cpu (.AK_Write (.Write_plain, .Store .Data)) pa 8
+  unfold MachCSL.ArchSem.request at hann
+  simp only [Sail.ArchSem.Mem_request.toArchSem]
+  iapply hann
+  inext
   swp_run 100
   iapply swp_bind
   conf_intro HmConf

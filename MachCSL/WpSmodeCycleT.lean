@@ -22,7 +22,8 @@ import MachCSL.WpSmodeCycle
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
-open Sail Sail.ConcurrencyInterfaceV1
+open Sail
+open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -46,21 +47,25 @@ macro "cycle_retire_su" : tactic =>
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 10
                  conf_intro HmConf
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HR HQ
              · swp_run 40
                (try split)
                all_goals
+                 swp_run 20
+                 swp_triggers
                  swp_run 5
                  conf_intro HmConf
                  iapply swp_tick_clock_cells_SU (hp := hp')
                  iframe
                  inext
                  iintro %mcycle' %mtime' %mip' HmConf Hmcycle Hmtime Hmip
-                 ihave Hclock := clockCells_introW _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip
+                 ihave Hclock := clockCells_introW _ _ _ _ _ _ _ $$ Hminstret_increment Hminstret Hmcycle Hmtime Hmip Hwritten_event_index
                  ihave Hpc := pcIs_introW _ _ $$ HPC HnextPC
                  iapply HΦ $$ HmConf Hclock Hpc HR HQ))
 
@@ -81,7 +86,7 @@ theorem wpLoop_sT_base (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c 
     ▷ (confCells cpu (DFrac.own 1) p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
   iintro ⟨HmConf, Hclock, Hpc, HT, HR, HP, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -91,6 +96,8 @@ theorem wpLoop_sT_base (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c 
   iapply swp_wpHart
   conf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -98,6 +105,8 @@ theorem wpLoop_sT_base (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c 
   case hm => exact ⟨_, _, rfl⟩
   iframe Hhw
   iintro %mig
+  swp_run 40
+  swp_triggers
   swp_run 40
   conf_intro HmConf
   iapply swp_bind
@@ -107,13 +116,26 @@ theorem wpLoop_sT_base (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c 
   iintro %ipw HmConf Hmip
   have hd := dispatchS_off c ipw (by simpa using hok.2.1.1)
   try simp only [hd]
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  iapply swp_bind
+  iapply swp_fetch_reentrance_S cpu c.medeleg c.mstatus
+  iframe Hmstatus
+  iintro %reentrant Hmstatus
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hfetch _)
   iframe
   inext
   iintro HmConf HPC HT HR
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hdec _)
   iframe
@@ -128,6 +150,8 @@ theorem wpLoop_sT_base (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c 
   inext
   iintro HmConf HPC HnextPC ⟨HQ, %ip', %mt', Hmip, Hmtime⟩
   conf_cases HmConf
+  swp_run 40
+  swp_triggers
   cycle_retire_su
 
 set_option maxHeartbeats 4000000 in
@@ -146,7 +170,7 @@ theorem wpLoop_sT_rvc (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c f
     ▷ (confCells cpu (DFrac.own 1) p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
   iintro ⟨HmConf, Hclock, Hpc, HT, HR, HP, HΦ⟩
-  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip⟩ :=
+  ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, %wi, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Hwritten_event_index⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨HPC, HnextPC⟩ := pcIs_cases _ _ $$ Hpc
   iapply wpLoop_restart
@@ -156,6 +180,8 @@ theorem wpLoop_sT_rvc (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c f
   iapply swp_wpHart
   conf_cases HmConf
   unfold try_step
+  isimp only [bind_assoc]
+  swp_refresh_mip
   swp_run 40
   -- `should_inc_minstret`: `minstretcfg` is read only under `mcountinhibit.IR = 0`
   iapply swp_bind
@@ -163,6 +189,8 @@ theorem wpLoop_sT_rvc (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c f
   case hm => exact ⟨_, _, rfl⟩
   iframe Hhw
   iintro %mig
+  swp_run 40
+  swp_triggers
   swp_run 40
   conf_intro HmConf
   iapply swp_bind
@@ -172,13 +200,26 @@ theorem wpLoop_sT_rvc (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c f
   iintro %ipw HmConf Hmip
   have hd := dispatchS_off c ipw (by simpa using hok.2.1.1)
   try simp only [hd]
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  iapply swp_bind
+  iapply swp_fetch_reentrance_S cpu c.medeleg c.mstatus
+  iframe Hmstatus
+  iintro %reentrant Hmstatus
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hfetch _)
   iframe
   inext
   iintro HmConf HPC HT HR
+  conf_cases HmConf
   swp_run 40
+  swp_triggers
+  swp_run 40
+  conf_intro HmConf
   iapply swp_bind
   iapply (hdec _)
   iframe
@@ -195,6 +236,8 @@ theorem wpLoop_sT_rvc (cpu : CPU) (c c' : MConf) (hok : SConfPhys (GF := GF) c f
   inext
   iintro HmConf HPC HnextPC ⟨HQ, %ip', %mt', Hmip, Hmtime⟩
   conf_cases HmConf
+  swp_run 40
+  swp_triggers
   cycle_retire_su
 
 end MachCSL
