@@ -1,0 +1,26 @@
+name = "vostd-machcsl"
+defaultTargets = ["MachCSL"]
+testDriver = "Tests"
+
+[[require]]
+name = "iris"
+git = "https://github.com/leanprover-community/iris-lean"
+rev = "v4.37.1"
+subDir = "Iris"
+
+[[require]]
+name = "Sail"
+path = "vendor/lean-sail"
+
+[[require]]
+name = "Lean_RV64D"
+path = "model/Lean_RV64D"
+
+[[lean_lib]]
+name = "Tests"
+roots = ["Tests.Smoke"]
+
+# Keep the elaboration behaviour assumed by the imported Iris proofs.
+[[lean_lib]]
+name = "MachCSL"
+leanOptions = { backward.isDefEq.respectTransparency = false, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
