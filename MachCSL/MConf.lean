@@ -7,8 +7,8 @@ writes (mstatus, mie, mideleg, medeleg, mepc, satp, menvcfg, mcounteren,
 mtimecmp, stimecmp, the PMP tables) at the values in `c`, at fraction `dq`,
 and carries the frozen ones (misa, mseccfg, PMA table, ...) as the
 persistent read-only bundle `hwConfig` (MachCSL/HwConfig.lean, Rocq
-`hw_config`).  `mBoot cpu dq` is the
-instance at the reset configuration `bootConf`.  `MConf.ok c` collects what
+`hw_config`).  `mBoot cpu dq` uses `bootConfOf` with the
+mutable values left by this run.  `MConf.ok c` collects what
 the machine-mode stage lemmas need of `c`: interrupts globally disabled
 (`mstatus.MIE = 0`), no modified privilege for data accesses (`MPRV = 0`), and
 the PMP check passing for RAM accesses.
@@ -37,11 +37,12 @@ structure MConf where
   pmpcfg : Vector (BitVec 8) 64
   pmpaddr : Vector (BitVec 64) 64
 
-/-- The reset configuration. -/
+/-- Reference configuration for the stage lemmas. Its interrupt values
+correspond to zero inputs. An arbitrary reset uses `bootConfOf`. -/
 def bootConf : MConf where
   mstatus := 0xA00000000#64
   mie := 0#64
-  mideleg := 0#64
+  mideleg := 0x1444#64
   medeleg := 0#64
   mepc := 0#64
   satp := 0#64
@@ -54,7 +55,7 @@ def bootConf : MConf where
 
 @[sail_facts] theorem bootConf_mstatus : bootConf.mstatus = 0xA00000000#64 := rfl
 @[sail_facts] theorem bootConf_mie : bootConf.mie = 0#64 := rfl
-@[sail_facts] theorem bootConf_mideleg : bootConf.mideleg = 0#64 := rfl
+@[sail_facts] theorem bootConf_mideleg : bootConf.mideleg = 0x1444#64 := rfl
 @[sail_facts] theorem bootConf_medeleg : bootConf.medeleg = 0#64 := rfl
 @[sail_facts] theorem bootConf_mepc : bootConf.mepc = 0#64 := rfl
 @[sail_facts] theorem bootConf_satp : bootConf.satp = 0#64 := rfl
@@ -65,9 +66,10 @@ def bootConf : MConf where
 @[sail_facts] theorem bootConf_pmpcfg : bootConf.pmpcfg = bootPmpcfg := rfl
 @[sail_facts] theorem bootConf_pmpaddr : bootConf.pmpaddr = bootPmpaddr := rfl
 
-/-- The configuration cells the boot program leaves at their POWER-ON
-values (Rocq: `wp_entry_boot` / `wp_start` take them at ANY value -- the
-boot program (`MachCSL.bootProg`) never writes them).
+/-- The mutable CSR values left by one successful reset. In particular,
+reset can preserve enabled interrupts in `mie` and delegation bits in
+`mideleg`. These fields hold the results *after* reset, including any
+hardwired delegation bits.
 `start()` overwrites `medeleg`, `mepc`, `satp` and `stimecmp` before reading
 them; it never writes `mtimecmp`, ORs `TM` into `mcounteren`, and writes only
 entry 0 of the PMP address table and the first eight entries of the
@@ -76,6 +78,8 @@ the kernel (`SLeft`).  Of the PMP configuration only `pmpAllOff` is known:
 the privileged spec's `reset_pmp` clears A and L of every entry
 (`MachCSL.bootFin_reset_pmp`, Rocq `pmp_all_off`). -/
 structure BootGarb where
+  mie : BitVec 64
+  mideleg : BitVec 64
   medeleg : BitVec 64
   mepc : BitVec 64
   satp : BitVec 64
@@ -86,17 +90,16 @@ structure BootGarb where
   pmpaddr : Vector (BitVec 64) 64
   pmpOff : pmpAllOff pmpcfg
 
-/-- The configuration a booted hart is in: the values the boot program
-establishes (`bootConf`'s), and the power-on garbage `z` in the cells it
-does not touch. -/
+/-- Combine the common reset pins with the mutable values of this run. -/
 def bootConfOf (z : BootGarb) : MConf :=
   { bootConf with
+    mie := z.mie, mideleg := z.mideleg,
     medeleg := z.medeleg, mepc := z.mepc, satp := z.satp, stimecmp := z.stimecmp,
     mcounteren := z.mcounteren, mtimecmp := z.mtimecmp, pmpcfg := z.pmpcfg, pmpaddr := z.pmpaddr }
 
 @[sail_facts] theorem bootConfOf_mstatus (z : BootGarb) : (bootConfOf z).mstatus = 0xA00000000#64 := rfl
-@[sail_facts] theorem bootConfOf_mie (z : BootGarb) : (bootConfOf z).mie = 0#64 := rfl
-@[sail_facts] theorem bootConfOf_mideleg (z : BootGarb) : (bootConfOf z).mideleg = 0#64 := rfl
+@[sail_facts] theorem bootConfOf_mie (z : BootGarb) : (bootConfOf z).mie = z.mie := rfl
+@[sail_facts] theorem bootConfOf_mideleg (z : BootGarb) : (bootConfOf z).mideleg = z.mideleg := rfl
 @[sail_facts] theorem bootConfOf_medeleg (z : BootGarb) : (bootConfOf z).medeleg = z.medeleg := rfl
 @[sail_facts] theorem bootConfOf_mepc (z : BootGarb) : (bootConfOf z).mepc = z.mepc := rfl
 @[sail_facts] theorem bootConfOf_satp (z : BootGarb) : (bootConfOf z).satp = z.satp := rfl
@@ -285,7 +288,7 @@ macro "mconf_intro " h:ident : tactic =>
 /-- The machine-mode boot configuration of a hart (Rocq `mmode_config`,
 which carries `hw_config` as `confCells` does, together with the cells
 `wp_entry_boot` takes at any value): the configuration cells at SOME
-power-on garbage `z` in the cells the boot program does not write. -/
+post-reset values `z` for the mutable cells. -/
 abbrev mBoot (cpu : CPU) (dq : DFrac) : IProp GF := iprop(∃ z : BootGarb, mConf cpu dq (bootConfOf z))
 
 /-! ### What the stage lemmas need of a configuration -/

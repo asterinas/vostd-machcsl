@@ -3,6 +3,8 @@ Persistent ownership of the hardware configuration for a hart. The
 configuration pins `hwVal` to the values required by the V2 proof rules
 and existentially quantifies the counter configuration. This lets the
 reads used by fetch, decode and translation share the same resources.
+The writable trap payloads `htval` and `htinst` belong to `htTrapCells`
+in MachCSL/KCtx.lean.
 
 A boot client must establish the pinned values for its reset run before
 using `hwConfig_intro`. The `reset_all` test checks the concrete boot
@@ -20,9 +22,6 @@ open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
-
-/-- V2 enables H alongside the RV64GC configuration. -/
-def resetMisa : BitVec 64 := 0x80000000001411AD#64
 
 /-- Obtain the PMA table from the generated register initialization.
 The ownership assertions below require this exact table. -/
@@ -42,8 +41,6 @@ def hwVal : (r : Register) → Option (RegisterType r)
   | .mstateen0 => some 0#64
   | .sstateen0 => some 0#32
   | .hstatus => some 0x200000000#64
-  | .htval => some 0#64
-  | .htinst => some 0#64
   | .triggers => some (Vector.replicate 8 (.T_disabled default))
   | .written_trigger_index => some none
   | _ => none
@@ -68,7 +65,7 @@ def hwAny (r : Register) : Bool :=
 counter cells; `scounteren`, existential, keeps its historical slot). -/
 def hwRegs : List Register :=
   [.misa, .mseccfg, .pma_regions, .htif_tohost_base, .elp, .senvcfg, .scounteren, .mstateen0,
-   .sstateen0, .hstatus, .htval, .htinst, .triggers, .written_trigger_index,
+   .sstateen0, .hstatus, .triggers, .written_trigger_index,
    .mcountinhibit, .minstretcfg, .mcyclecfg, .mhpmcounter]
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -90,8 +87,6 @@ def hwConfig (cpu : CPU) : IProp GF := iprop%
   Register.mstateen0 ↦ᵣ[cpu]□ 0#64 ∗
   Register.sstateen0 ↦ᵣ[cpu]□ 0#32 ∗
   Register.hstatus ↦ᵣ[cpu]□ 0x200000000#64 ∗
-  Register.htval ↦ᵣ[cpu]□ 0#64 ∗
-  Register.htinst ↦ᵣ[cpu]□ 0#64 ∗
   Register.triggers ↦ᵣ[cpu]□ (Vector.replicate 8 (.T_disabled default)) ∗
   Register.written_trigger_index ↦ᵣ[cpu]□ none ∗
   ∃ ctr : HwCounters,
@@ -110,10 +105,10 @@ theorem hwConfig_reg (cpu : CPU) (r : Register) (v : RegisterType r) (h : hwVal 
   all_goals subst h
   all_goals
     unfold hwConfig
-    iintro ⟨#H1, #H2, #H3, #H4, #H5, #H6, #H7, #H8, #H9, #H10, #H11, #H12, #H13, -⟩
+    iintro ⟨#H1, #H2, #H3, #H4, #H5, #H6, #H7, #H8, #H9, #H10, #H11, -⟩
     first
     | iexact H1 | iexact H2 | iexact H3 | iexact H4 | iexact H5 | iexact H6 | iexact H7 | iexact H8
-    | iexact H9 | iexact H10 | iexact H11 | iexact H12 | iexact H13
+    | iexact H9 | iexact H10 | iexact H11
 
 /-- The existential counter cells, off the bundle. -/
 theorem hwConfig_counters (cpu : CPU) :
@@ -122,7 +117,7 @@ theorem hwConfig_counters (cpu : CPU) :
       Register.mcyclecfg ↦ᵣ[cpu]□ ctr.mcc ∗ Register.mhpmcounter ↦ᵣ[cpu]□ ctr.hpm ∗
       Register.scounteren ↦ᵣ[cpu]□ ctr.scen := by
   unfold hwConfig
-  iintro ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, H⟩
+  iintro ⟨-, -, -, -, -, -, -, -, -, -, -, H⟩
   iexact H
 
 /-- An existential counter cell (`hwAny`), at some value, off the bundle. -/
@@ -152,13 +147,11 @@ theorem hwConfig_intro (cpu : CPU) (ctr : HwCounters) :
     Register.minstretcfg ↦ᵣ[cpu] ctr.mic ∗
     Register.mcyclecfg ↦ᵣ[cpu] ctr.mcc ∗
     Register.hstatus ↦ᵣ[cpu] 0x200000000#64 ∗
-    Register.htval ↦ᵣ[cpu] 0#64 ∗
-    Register.htinst ↦ᵣ[cpu] 0#64 ∗
     Register.triggers ↦ᵣ[cpu] (Vector.replicate 8 (.T_disabled default)) ∗
     Register.written_trigger_index ↦ᵣ[cpu] none ∗
     Register.mhpmcounter ↦ᵣ[cpu] ctr.hpm ⊢@{IProp GF} |==> hwConfig cpu := by
   unfold hwConfig regPointsTo regPointsToAt
-  iintro ⟨H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H14, H15, H16, H17, H18, H13⟩
+  iintro ⟨H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H14, H15, H16, H13⟩
   imod ghost_map_elem_persist _ _ _ _ $$ H1 with #H1
   imod ghost_map_elem_persist _ _ _ _ $$ H2 with #H2
   imod ghost_map_elem_persist _ _ _ _ $$ H3 with #H3
@@ -175,10 +168,8 @@ theorem hwConfig_intro (cpu : CPU) (ctr : HwCounters) :
   imod ghost_map_elem_persist _ _ _ _ $$ H14 with #H14
   imod ghost_map_elem_persist _ _ _ _ $$ H15 with #H15
   imod ghost_map_elem_persist _ _ _ _ $$ H16 with #H16
-  imod ghost_map_elem_persist _ _ _ _ $$ H17 with #H17
-  imod ghost_map_elem_persist _ _ _ _ $$ H18 with #H18
   imodintro
-  iframe H1 H2 H3 H4 H5 H6 H8 H9 H14 H15 H16 H17 H18
+  iframe H1 H2 H3 H4 H5 H6 H8 H9 H14 H15 H16
   iexists ctr
   iframe H10 H11 H12 H13
   iexact H7

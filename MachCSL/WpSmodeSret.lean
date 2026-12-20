@@ -146,7 +146,7 @@ theorem wp_s_sret [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx) 
   simp only [ite_true] at hspie' hspp'
   have hok := SConfAt_sConfOf (GF := GF) curTier k.root ms mdl mepc stc lf false hsm hlf
   unfold trapCsrsAt
-  icases Hcsrs with ⟨Hsepc, Hscause, Hstval⟩
+  icases Hcsrs with ⟨Hsepc, Hscause, Hstval, Hht⟩
   have hexec := (execSpecF_sret (GF := GF) cpu (sConfOf curTier k.root ms mdl mepc stc lf) hok.phys hspie' hspp'
     pc (pc + instrLen is_rvc) epc (tpPin cpu k.regs)).frameL (transTok cpu curTier k.root)
   iapply (wpLoop_s_instr cpu _ _ curTier k.root false hok hmdl rfl rfl pc _ is_rvc _ _ _ hexec)
@@ -171,8 +171,8 @@ theorem wp_s_sret [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx) 
   -- the arm, from the trap CSRs, the claim and the handler
   unfold intrRes intrResP
   icases Hres with ⟨%E, %h, %hd, Hstv, #HS, #Henv⟩
-  ihave Hcsrs := trapCsrs_intro cpu epc sc tv $$ [Hsepc Hscause Hstval]
-  case' _ => unfold trapCsrsAt; iframe Hsepc Hscause Hstval
+  ihave Hcsrs := trapCsrs_intro cpu epc sc tv $$ [Hsepc Hscause Hstval Hht]
+  case' _ => unfold trapCsrsAt; iframe Hsepc Hscause Hstval Hht
   ihave HarmOn := sieArm_on_intro cpu E k.proc h hd $$ [Hcsrs Hclaim Hstv HS Henv]
   case' _ => iframe Hcsrs Hclaim Hstv HS Henv
   iapply HΦ $$ [HConf HF Hstack Htrans HarmOn Hcpu Htok Hclock] Hpc

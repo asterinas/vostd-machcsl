@@ -1,4 +1,5 @@
 import MachCSL.ArchSem
+import MachCSL.BootRunFacts
 import MachCSL.DecodeBridge
 import MachCSL.PmpTorDefs
 import MachCSL.Pte
@@ -68,6 +69,126 @@ theorem reset_nonzero_interrupts :
     (bootRun (bootProg 0#64) initial).map (fun (_, f) => (f .mie, f .mideleg)) =
       some (0x8#64, 0x1666#64) := by
   decide +kernel
+
+section ResetAndReturn
+open LeanRV64D
+
+private abbrev cpu0 : CPU := ⟨0, by decide⟩
+
+/-- The template agrees with the zero seed on both interrupt registers. -/
+example (cpu : CPU) :
+    bootLand cpu .mie = bootConf.mie ∧ bootLand cpu .mideleg = bootConf.mideleg :=
+  bootLand_interrupts cpu
+
+/-- The actual machine configuration can be recovered from every boot. -/
+example (image : BootImage) (σ : MState) (h : bootFacts image σ) (cpu : CPU) :
+    ∃ z : BootGarb, (bootConfOf z).mie = σ.regs cpu .mie ∧
+      (bootConfOf z).mideleg = σ.regs cpu .mideleg := by
+  obtain ⟨z, hz⟩ := bootFacts_bootConfOf h cpu
+  exact ⟨z, by rw [hz]; exact ⟨rfl, rfl⟩⟩
+
+private def nonzeroSeed : RegFile :=
+  (((bootSeed.set .mie 0x8#64).set .mideleg 0x222#64).set .htval 1#64).set .htinst 2#64
+
+/-- Construct the same configuration that mBoot quantifies over. -/
+private def resetSnapshot (initial : RegFile) : Option (BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64) :=
+  match hr : bootRun (bootProg (bootHid cpu0)) initial with
+  | some ((), f) =>
+    let h := resetRegsRun_of_run cpu0 initial f hr
+    let c := bootConfOf (BootGarb.ofRegs f h.2)
+    some (c.mie, c.mideleg, f .htval, f .htinst)
+  | none => none
+
+theorem reset_mutable_csrs :
+    resetSnapshot nonzeroSeed = some (0x8#64, 0x1666#64, 1#64, 2#64) := by decide +kernel
+
+example : hwVal .htval = none ∧ hwVal .htinst = none ∧
+    Register.htval ∉ hwRegs ∧ Register.htinst ∉ hwRegs := by decide +kernel
+
+theorem interrupt_overwrites_payload :
+    (do
+      let (_, f) ← bootRun (bootProg 0#64) nonzeroSeed
+      let (_, g) ← bootRun (handle_interrupt .I_S_Timer .Supervisor) (f.set .cur_privilege .Supervisor)
+      pure (g .htval, g .htinst)) = some (0#64, 0#64) := by decide +kernel
+
+/- Replay the generated instructions one register event at a time. Observe
+each node with hartObsM and independently apply the actual writes, including
+nextPC. Unexpected effects, failed retirement and missing events fail the test. -/
+private def runReturn : Nat → SailM Unit → MState → List Obs → Option (MState × List Obs)
+  | 0, _, _, _ => none
+  | n+1, m, σ, log =>
+    let log' := log ++ hartObsM cpu0 m σ
+    match m with
+    | .pure () => some (σ, log')
+    | .impure (.inl (.ok (.regRead r _))) k => runReturn n (k (σ.regs cpu0 r)) σ log'
+    | .impure (.inl (.ok (.regWrite r _ v))) k => runReturn n (k ()) (σ.setReg cpu0 r v) log'
+    | .impure (.inl (.ok .returnException)) k => runReturn n (k ()) σ log'
+    | .impure (.inl (.ok (.printMessage _))) k => runReturn n (k ()) σ log'
+    | _ => none
+
+private def returnTarget (dest : Privilege) (m : SailM ExecutionResult) (f : RegFile) :
+    Option (BitVec 64 × BitVec 64 × BitVec 64) := do
+  let σ : MState := ⟨fun _ => f, ∅, [], fun _ => 0, fun _ => 0, fun _ => HRead.zero,
+    fun _ => none, ⟨fun _ => default⟩, fun _ => DevRt.init, fun _ => none⟩
+  let code : SailM Unit := do
+    let .Retire_Success () ← m | throw .Unreachable
+    pure ()
+  let (σ', [.uEnter _ root pc _]) ← runReturn 128 code σ [] | none
+  guard (σ'.regs cpu0 .cur_privilege == dest)
+  return (σ'.regs cpu0 .nextPC, pc, root)
+
+private def returnRegs (p : Privilege) : RegFile :=
+  let f := ((bootSeed.set .cur_privilege p).set .misa resetMisa).set .mstatus 0xA00000000#64
+  let f := ((f.set .mepc 0x80001000#64).set .sepc 0x80002000#64).set .vsepc 0x80003000#64
+  (f.set .satp 0x8000000000000001#64).set .vsatp 0x8000000000000002#64
+
+theorem mret_m_to_u :
+    returnTarget .User (execute_MRET ()) (returnRegs .Machine) =
+      some (0x80001000#64, 0x80001000#64, 0x8000000000000001#64) := by decide +kernel
+
+theorem sret_hs_to_vu :
+    returnTarget .VirtualUser (execute_SRET ()) ((returnRegs .Supervisor).set .hstatus 0x200000080#64) =
+      some (0x80002000#64, 0x80002000#64, 0x8000000000000002#64) := by decide +kernel
+
+theorem sret_vs_to_vu :
+    returnTarget .VirtualUser (execute_SRET ()) (returnRegs .VirtualSupervisor) =
+      some (0x80003000#64, 0x80003000#64, 0x8000000000000002#64) := by decide +kernel
+
+theorem sret_m_to_u :
+    returnTarget .User (execute_SRET ()) (returnRegs .Machine) =
+      some (0x80002000#64, 0x80002000#64, 0x8000000000000001#64) := by decide +kernel
+
+theorem sret_m_to_vu :
+    returnTarget .VirtualUser (execute_SRET ()) ((returnRegs .Machine).set .hstatus 0x200000080#64) =
+      some (0x80002000#64, 0x80002000#64, 0x8000000000000002#64) := by decide +kernel
+
+theorem mret_m_to_vu :
+    returnTarget .VirtualUser (execute_MRET ()) ((returnRegs .Machine).set .mstatus 0x8A00000000#64) =
+      some (0x80001000#64, 0x80001000#64, 0x8000000000000002#64) := by decide +kernel
+
+theorem sret_hs_to_u_aligned :
+    returnTarget .User (execute_SRET ()) ((returnRegs .Supervisor).set .sepc 0x80002003#64) =
+      some (0x80002002#64, 0x80002002#64, 0x8000000000000001#64) := by decide +kernel
+
+/- The register-write observer also agrees with the generated EPC
+selection on arbitrary files, without running a particular instruction. -/
+theorem mret_register_target (cpu : CPU) (f : RegFile) (h : f .cur_privilege = .Machine) :
+    (bootRun (prepare_xret_target .Machine) f).map (fun (pc, _) =>
+      [Obs.uEnter cpu (f .satp) pc (hartGprs f)]) = some (hartObsW cpu f .cur_privilege .User) := by
+  change (bootRun (align_pc (f .mepc)) f).map _ = some (hartObsPriv cpu f .User)
+  rw [align_pc_xretPC]
+  simp only [hartObsPriv, privUser, h, uEnterOf]
+  rfl
+
+theorem sret_hs_register_target (cpu : CPU) (f : RegFile) (h : f .cur_privilege = .Supervisor) :
+    (bootRun (prepare_xret_target .Supervisor) f).map (fun (pc, _) =>
+      [Obs.uEnter cpu (f .vsatp) pc (hartGprs f)]) = some (hartObsW cpu f .cur_privilege .VirtualUser) := by
+  change (bootRun (align_pc (f .sepc)) f).map _ = some (hartObsPriv cpu f .VirtualUser)
+  rw [align_pc_xretPC]
+  simp only [hartObsPriv, privUser, h, uEnterOf]
+  rfl
+
+end ResetAndReturn
 
 private def supply (pc : BitVec 64) (insn : BitVec 32) (m : Trace) (next : Trace → Bool) : Bool :=
   match m with

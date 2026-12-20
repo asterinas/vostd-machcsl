@@ -27,17 +27,12 @@ image and forks the new generation's harts.  Both are observed
 (`Obs.powerOff` / `Obs.powerOn`), so a trace property can segment the run by
 power cycle.
 
-The user boundary (M2-W1, 2026-10-01).  A hart is silent except at ONE
-event: the write of `cur_privilege` that crosses between User and a higher
-privilege (`hartObs`).  Leaving User (a trap) emits `Obs.uExit`, entering it
-(an `sret` to User) emits `Obs.uEnter`; each names the address space
-(`satp`), the epc (and on exit the cause) and the 31 GPRs, read off the
-register file at that write.  The privilege write is the node because the
-model makes it last (after the trap CSRs in `trap_handler`, after `mstatus`
-in `sret`), so the file holds everything the event names, and because it is
-the one event of the cycle that changes which side of the boundary runs.  A
-write of the value already there, or a move between two non-User privileges
-(S→S `sret`, a supervisor trap, M-mode), stays silent.
+A hart emits a boundary event when a write of `cur_privilege` crosses
+between user and privileged execution. A trap emits `Obs.uExit`. A return
+to U or VU emits `Obs.uEnter`. The event names the address space, the trap
+or return PC, the GPRs, and the cause on exit. Both MRET and SRET can
+return from M, so `hartObsM` consults the register-only continuation to
+resolve that return PC. All other writes stay silent.
 
 Shared memory is the TSO machine of `MachCSL.TsoMem` (the Rocq prototype's
 `mnode_step`): per-byte write histories, per-hart data and instruction views,
@@ -236,17 +231,10 @@ def Loop (gen : Nat) (cpu : CPU) : Expr := .hart gen cpu (pure ()) none
 /-- No expression is a value: the machine runs forever. -/
 abbrev Val := Empty
 
-/-- Observations: the power events (`powerOn`, `powerOff`), the devices'
-wire events (`dev`), and THE USER BOUNDARY (NI M2-W1): `uEnter` when hart
-`cpu` drops into user mode (the `sret` that leaves Supervisor for User) and
-`uExit` when it leaves user mode (a trap out of User).  Each names the
-address space (`satp`), the program counter the user side is resumed at /
-trapped from (`sepc`; the cause register beside it on exit) and the 31
-general-purpose registers `x1..x31` (`hartGprs`), all read off the hart's
-register file at the privilege-crossing write of `cur_privilege` -- the
-model writes that register LAST in `trap_handler` (after the cause and the
-epc) and after `mstatus` in `sret`, so the file already holds what the event
-names (`hartObs`). -/
+/-- Power and device events, and the two user boundary events.
+`uEnter` carries the destination address space and the aligned return PC.
+`uExit` carries the trap cause and the PC saved by the handler. Both
+capture the GPRs at the privilege-crossing write. -/
 inductive Obs where
   | powerOn
   | powerOff
@@ -402,15 +390,10 @@ abbrev blockedStep (cpu : CPU) (o : InstructionEffect) (σ σ' : MState) : Prop 
 
 /-! ## The user boundary (NI M2-W1)
 
-A hart's event is SILENT except at one node: the write of `cur_privilege`
-that crosses the user boundary.  The two privilege writes the model makes
-there are the last register writes of the crossing (`trap_handler` writes
-the cause, `tval` and `epc`, then `cur_privilege`; `sret` writes `mstatus`,
-then `cur_privilege`, and only later the next pc), so the register file at
-that write (the state BEFORE it) already holds everything the event names.
-The node is the privilege write, not the instruction, because it is the one
-event of the cycle that changes WHO runs: every event before it runs on the
-old side of the boundary and every event after it on the new one. -/
+The privilege write marks the change of execution mode. Traps have
+already saved their cause and PC by that point. Returns set nextPC later
+in the instruction, so entry observations must account for the return
+instruction and the alignment applied to its target. -/
 
 /-- Whether a privilege is user mode. -/
 def privUser : Privilege → Bool
@@ -423,10 +406,64 @@ def hartGprs (f : RegFile) : List (BitVec 64) :=
    f .x14, f .x15, f .x16, f .x17, f .x18, f .x19, f .x20, f .x21, f .x22, f .x23, f .x24, f .x25,
    f .x26, f .x27, f .x28, f .x29, f .x30, f .x31]
 
-/-- The event of entering user mode, read off the register file at the
-privilege write: the address space, the resumed pc (`sepc`) and the GPRs. -/
-def uEnterOf (cpu : CPU) (f : RegFile) : Obs :=
-  .uEnter cpu (f .satp) (f .sepc) (hartGprs f)
+/-- V2 enables H alongside the RV64GC configuration. -/
+def resetMisa : BitVec 64 := 0x80000000001411AD#64
+
+/-- The generated model's `align_pc` for this hart, with Zca controlled by misa.C. -/
+def xretPC (misa epc : BitVec 64) : BitVec 64 :=
+  if LeanRV64D.Functions._get_Misa_C misa == 1#1 then BitVec.update epc 0 0#1
+  else Sail.BitVec.updateSubrange epc 1 0 0#2
+
+/-- Check the pure alignment calculation against generated Sail for any
+misa and any proposed PC, including the case with compressed code disabled. -/
+theorem align_pc_xretPC (f : RegFile) (ep : BitVec 64) :
+    bootRun (Functions.align_pc ep) f = some (xretPC (f .misa) ep, f) := by
+  have h : bootRun (Functions.currentlyEnabled .Ext_Zca) f =
+      some (((Functions._get_Misa_C (f .misa) == 1#1) || false), f) := by
+    rw [Functions.currentlyEnabled, Functions.currentlyEnabled, show Functions.hartSupports .Ext_Zca = true by decide +kernel,
+      show Functions.hartSupports .Ext_C = true by decide +kernel]
+    rfl
+  simp only [Bool.or_false] at h
+  unfold Functions.align_pc
+  change bootRun (FreeM.bind (Functions.currentlyEnabled .Ext_Zca) (fun c =>
+    if c then pure (Sail.BitVec.update ep 0 0#1) else pure (Sail.BitVec.updateSubrange ep 1 0 0#2))) f = _
+  rw [bootRun_bind _ _ _ _ _ h]
+  unfold xretPC
+  split <;> rfl
+
+/-- Both MRET and SRET can cross the boundary from M. At the privilege
+write their register files alone need not distinguish them. Follow the
+register-only tail on a private copy up to the first nextPC write.
+Stop at any other effect that could depend on the environment. -/
+private def xretEvent : (e : (Except (Sail.Error LeanRV64D.exception) InstructionEffect) ⊕
+    Sail.ArchSem.FinChoice) → StateT RegFile (Except (Option (BitVec 64))) (Sail.ArchSem.Effect.ret e)
+  | .inl (.ok (.regRead r _)) => fun f => .ok (f r, f)
+  | .inl (.ok (.regWrite .nextPC _ pc)) => fun _ => .error (some pc)
+  | .inl (.ok (.regWrite r _ v)) => fun f => .ok ((), f.set r v)
+  | .inl (.ok .returnException) | .inl (.ok (.printMessage _)) => pure ()
+  | _ => fun _ => .error none
+
+def machineReturnPC {X : Type} (f : RegFile) : (o : InstructionEffect) →
+    (o.ret → SailM X) → Option (BitVec 64)
+  | .regWrite .cur_privilege _ p, k =>
+    if f .cur_privilege == .Machine && privUser p then
+      match FreeM.liftM xretEvent (k ()) (f.set .cur_privilege p) with
+      | .error pc => pc
+      | .ok _ => none
+    else none
+  | _, _ => none
+
+/-- The destination selects the address space. HS returns through sepc
+even when entering VU, VS uses vsepc. A standalone M-mode write defaults to
+MRET, while hartObsM supplies the actual target for either return from M. -/
+def uEnterOf (cpu : CPU) (f : RegFile) (p : Privilege := .User)
+    (mPC : Option (BitVec 64) := none) : Obs :=
+  let root := if p == .VirtualUser then f .vsatp else f .satp
+  let pc := match f .cur_privilege with
+    | .Machine => mPC.getD (xretPC (f .misa) (f .mepc))
+    | .VirtualSupervisor => xretPC (f .misa) (f .vsepc)
+    | _ => xretPC (f .misa) (f .sepc)
+  .uEnter cpu root pc (hartGprs f)
 
 /-- The event of leaving user mode for privilege `p`, read off the register
 file at the privilege write: the address space, the handling mode's cause
@@ -440,23 +477,26 @@ def uExitOf (cpu : CPU) (f : RegFile) (p : Privilege) : Obs :=
 
 /-- What a write of `p` to `cur_privilege` emits, from the file `f` it
 overwrites: `uExit` out of User, `uEnter` into it, nothing otherwise. -/
-def hartObsPriv (cpu : CPU) (f : RegFile) (p : Privilege) : List Obs :=
+def hartObsPriv (cpu : CPU) (f : RegFile) (p : Privilege) (mPC : Option (BitVec 64) := none) : List Obs :=
   match privUser (f .cur_privilege), privUser p with
   | true, false => [uExitOf cpu f p]
-  | false, true => [if p == .VirtualUser then .uEnter cpu (f .vsatp) (f .vsepc) (hartGprs f) else uEnterOf cpu f]
+  | false, true => [uEnterOf cpu f p mPC]
   | _, _ => []
 
 /-- What a register write emits: only `cur_privilege` can. -/
-def hartObsW (cpu : CPU) (f : RegFile) : (r : Register) → RegisterType r → List Obs
-  | .cur_privilege, p => hartObsPriv cpu f p
+def hartObsW (cpu : CPU) (f : RegFile) (r : Register) (v : RegisterType r)
+    (mPC : Option (BitVec 64) := none) : List Obs :=
+  match r, v with
+  | .cur_privilege, p => hartObsPriv cpu f p mPC
   | _, _ => []
 
 /-- **THE HART'S OBSERVATIONS** at event `o` in state `σ`: the boundary
 event at a privilege-crossing write of `cur_privilege`, nothing at every
 other event. -/
-def hartObs (cpu : CPU) (o : InstructionEffect) (σ : MState) : List Obs :=
+def hartObs (cpu : CPU) (o : InstructionEffect) (σ : MState)
+    (mPC : Option (BitVec 64) := none) : List Obs :=
   match o with
-  | .regWrite r _ v => hartObsW cpu (σ.regs cpu) r v
+  | .regWrite r _ v => hartObsW cpu (σ.regs cpu) r v mPC
   | _ => []
 
 /-- The observations of hart `cpu`'s next step with `m` left to run: its
@@ -464,8 +504,18 @@ head event's (a blocked step's event is a memory access, which is silent;
 the cycle boundary is silent). -/
 def hartObsM (cpu : CPU) (m : SailM Unit) (σ : MState) : List Obs :=
   match m with
-  | .impure (.inl (.ok o)) _ => hartObs cpu o σ
+  | .impure (.inl (.ok o)) k => hartObs cpu o σ (machineReturnPC (σ.regs cpu) o k)
   | _ => []
+
+/-- Resolving the M-mode target can only change the payload of an entry. -/
+theorem hartObs_silent (cpu : CPU) (o : InstructionEffect) (σ : MState)
+    (h : hartObs cpu o σ = []) (mPC : Option (BitVec 64)) : hartObs cpu o σ mPC = [] := by
+  unfold hartObs at *
+  split at * <;> try rfl
+  unfold hartObsW at *
+  split at * <;> try rfl
+  unfold hartObsPriv at *
+  split at * <;> first | rfl | contradiction
 
 /-- A privilege write that stays on one side of the boundary is silent. -/
 theorem hartObsPriv_quiet (cpu : CPU) (f : RegFile) (p : Privilege)

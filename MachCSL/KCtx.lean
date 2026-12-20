@@ -422,32 +422,46 @@ pinned accordingly). -/
 def transSlot [CurCtx] (cpu : CPU) (tier : KTier) (root : BitVec 44) : IProp GF := iprop%
   ⌜tier = curTier⌝ ∗ transSlotAt cpu tier root
 
-/-- The trap CSRs at given values (what a trap leaves: `sepc`, `scause`,
-`stval`). -/
-def trapCsrsAt (cpu : CPU) (epc cause tv : BitVec 64) : IProp GF := iprop%
-  Register.sepc ↦ᵣ[cpu] epc ∗ Register.scause ↦ᵣ[cpu] cause ∗ Register.stval ↦ᵣ[cpu] tv
+/-- S-mode trap delivery overwrites these cells even without a guest
+payload. Their previous values are arbitrary, and ownership stays writable. -/
+def htTrapCells (cpu : CPU) : IProp GF := iprop%
+  ∃ tv ti : BitVec 64, Register.htval ↦ᵣ[cpu] tv ∗ Register.htinst ↦ᵣ[cpu] ti
 
-/-- The trap CSRs a trap scribbles; owned by the enabled arm. -/
+theorem htTrapCells_cases (cpu : CPU) :
+    htTrapCells (GF := GF) cpu ⊢ ∃ tv ti : BitVec 64,
+      Register.htval ↦ᵣ[cpu] tv ∗ Register.htinst ↦ᵣ[cpu] ti := by
+  unfold htTrapCells
+  iintro H
+  iexact H
+
+theorem htTrapCells_intro (cpu : CPU) (tv ti : BitVec 64) :
+    Register.htval ↦ᵣ[cpu] tv ∗ Register.htinst ↦ᵣ[cpu] ti ⊢ htTrapCells (GF := GF) cpu := by
+  unfold htTrapCells
+  iintro H
+  iexists tv, ti
+  iexact H
+
+/-- The supervisor trap frame exposes sepc, scause and stval and retains
+ownership of the two hypervisor trap payload registers. -/
+def trapCsrsAt (cpu : CPU) (epc cause tv : BitVec 64) : IProp GF := iprop%
+  Register.sepc ↦ᵣ[cpu] epc ∗ Register.scause ↦ᵣ[cpu] cause ∗ Register.stval ↦ᵣ[cpu] tv ∗
+  htTrapCells cpu
+
+/-- The enabled arm owns all five trap CSRs at arbitrary values. -/
 def trapCsrs (cpu : CPU) : IProp GF := iprop%
-  (∃ v : BitVec 64, Register.sepc ↦ᵣ[cpu] v) ∗
-  (∃ v : BitVec 64, Register.scause ↦ᵣ[cpu] v) ∗
-  (∃ v : BitVec 64, Register.stval ↦ᵣ[cpu] v)
+  ∃ a b c : BitVec 64, trapCsrsAt cpu a b c
 
 theorem trapCsrs_cases (cpu : CPU) :
     trapCsrs (GF := GF) cpu ⊢ ∃ a b c : BitVec 64, trapCsrsAt cpu a b c := by
-  unfold trapCsrs trapCsrsAt
-  iintro ⟨⟨%a, Ha⟩, ⟨%b, Hb⟩, ⟨%c, Hc⟩⟩
-  iexists a, b, c
-  iframe
+  unfold trapCsrs
+  iintro H
+  iexact H
 
 theorem trapCsrs_intro (cpu : CPU) (a b c : BitVec 64) : trapCsrsAt (GF := GF) cpu a b c ⊢ trapCsrs cpu := by
-  unfold trapCsrs trapCsrsAt
-  iintro ⟨Ha, Hb, Hc⟩
-  isplitl [Ha]
-  · iexists a; iexact Ha
-  isplitl [Hb]
-  · iexists b; iexact Hb
-  · iexists c; iexact Hc
+  unfold trapCsrs
+  iintro H
+  iexists a, b, c
+  iexact H
 
 /-- The index of the trap handler's contract: the ENVIRONMENT the handler
 closes over (Rocq `ihs kt E`: the contract is a family over environments),

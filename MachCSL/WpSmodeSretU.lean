@@ -14,17 +14,12 @@ What this file provides:
 
 * `execSpecF_sretU` -- the execute stage (S → U).
 
-The user boundary (M2-W1, 2026-10-01).  The `sret`'s write of
-`cur_privilege` from Supervisor to User is the hart's `uEnter` event
-(`MachCSL.hartObs`): the model makes it after `mstatus` and before the next
-pc, so the file holds the user GPRs, `sepc` and `satp` the event names.  It
-is the observed rule `swp_writeReg_uenter` (M2-W2a), so the statement here
-takes the client's consent for EXACTLY that event, `hartObsStep (.uEnter cpu
-c.satp epc (gprList R)) Out` (in the execute stage's input frame), and hands
-`Out` back; `swp_run` finds it under the
-name `Hpriv`, with the read frame `Hsatp` (in `confCells`), `Hsepc` and the
-file as `Hgprs`.  The entry's receipt is dropped here.  The S→S return (`WpSmodeSret`) writes the
-privilege already there and stays silent.
+The privilege write emits `uEnter` before Sail writes nextPC. The
+observation and the execute postcondition both use the aligned return
+address. The observed rule takes the client's consent `Hpriv` for this
+event and reads `Hsatp`, `Hsepc`, `Hgprs` and the frozen `Hmisa`. It
+returns `Out`. The entry receipt is dropped here. A return to Supervisor
+stays silent.
 -/
 import MachCSL.WpSmodeSret
 
@@ -46,13 +41,14 @@ theorem execSpecF_sretU (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPhys (G
     (pc npc₀ epc : BitVec 64) (R : RegMap) (Out : IProp GF) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) Privilege.Supervisor c Privilege.User
       { c with mstatus := sretMs c.mstatus } (instruction.SRET ()) pc npc₀ (epc &&& 0xFFFFFFFFFFFFFFFE#64)
-      iprop(hartObsStep (.uEnter cpu c.satp epc (gprList R)) Out ∗ gprFile cpu R ∗
+      iprop(hartObsStep (.uEnter cpu c.satp (xretPC resetMisa epc) (gprList R)) Out ∗ gprFile cpu R ∗
         Register.sepc ↦ᵣ[cpu] epc)
       iprop(gprFile cpu R ∗ Register.sepc ↦ᵣ[cpu] epc ∗ Out) := by
   intro Φ
   iintro ⟨HmConf, HPC, HnextPC, ⟨Hpriv, HF, Hsepc⟩, HΦ⟩
   ihave Hgprs := (gprFile_gprCells cpu R).1 $$ HF
   conf_cases HmConf
+  ihave #Hmisa := hwConfig_reg cpu Register.misa resetMisa rfl $$ Hhw
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
   unfold execute

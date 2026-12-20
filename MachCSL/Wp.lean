@@ -565,7 +565,7 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
   imodintro
   isplit
   · ipureintro
-    refine ⟨hsil, ?_⟩
+    refine ⟨hartObs_silent cpu o σ hsil _, ?_⟩
     rcases Hred with ⟨v, σ', hs⟩ | ⟨σ', hb⟩
     · exact ⟨C (k v), _, Or.inl ⟨v, σ', rfl, hs, rfl⟩⟩
     · exact ⟨_, σ', Or.inr (Or.inl ⟨hb, rfl⟩)⟩
@@ -784,21 +784,22 @@ theorem swp_writeReg_bind (cpu : CPU) {X : Type} (r : Register) (v w : RegisterT
 /-- **The per-event rule, OBSERVED**: the event's callback is handed the
 history's machine half `obsAuth h` (with `obsWf h g` and liveness) beside
 the interpretation at `g.m`, and hands it back extended by the event's own
-observations `hartObs cpu o g.m`. -/
+observations for any M-mode target supplied by the continuation. -/
 theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
     (k : o.ret → SailM X) (Φ : X → IProp GF) (hnb : ∀ σ σ', ¬ blockedStep cpu o σ σ') :
-    (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
+    (∀ (g : GState) (h : List Obs) (mPC : Option (BitVec 64)), ⌜obsWf h g ∧ threadLive g (genId (hlc := hlc) (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
       ⌜∃ v σ', evStep cpu o g.m v σ'⌝ ∗
       ▷ ∀ (v : o.ret) σ', ⌜evStep cpu o g.m v σ'⌝ -∗
-        |={∅,⊤}=> machInterp σ' ∗ obsAuth (h ++ hartObs cpu o g.m) ∗ swp cpu (k v) Φ)
+        |={∅,⊤}=> machInterp σ' ∗ obsAuth (h ++ hartObs cpu o g.m mPC) ∗ swp cpu (k v) Φ)
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
   iintro H %C %hC Hcont
   rw [hC]
   iapply wpHart_lift_obs
   iintro %g %h %hf ⟨Hσ, Ha⟩
-  imod H $$ %g %h %hf [Hσ Ha] with ⟨%Hred, H⟩
+  let mPC := machineReturnPC (g.m.regs cpu) o (fun v => C (k v))
+  imod H $$ %g %h %mPC %hf [Hσ Ha] with ⟨%Hred, H⟩
   · iframe Hσ Ha
   imodintro
   isplit
@@ -812,7 +813,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
   case inr.inr => exact (pteStep_exclusive hcas (Or.inl Hred)).elim
   · imod H $$ %v %s %hs with ⟨Hσ, Ha, Hswp⟩
     imodintro
-    have e : hartObsM cpu (FreeM.impure (.inl (.ok o)) (fun v => C (k v))) g.m = hartObs cpu o g.m := rfl
+    have e : hartObsM cpu (FreeM.impure (.inl (.ok o)) (fun v => C (k v))) g.m = hartObs cpu o g.m mPC := rfl
     rw [e, machInterp_recordWalk]
     iframe Hσ
     isplitl [Ha]
@@ -918,7 +919,7 @@ theorem swp_writeReg_uexit_cells (cpu : CPU) (s sc ep : BitVec 64) (gs : List (B
   iintro ⟨Hperm, Hr, Hs, Hsc, Hep, Hg, HΦ⟩
   iapply swp_event_obs cpu (.regWrite Register.cur_privilege none Privilege.Supervisor) (fun v => FreeM.pure v) Φ
     (fun _ _ h => h)
-  iintro %g %h %hf ⟨Hσ, Ha⟩
+  iintro %g %h %mPC %hf ⟨Hσ, Ha⟩
   icases machInterp_acc g.m cpu $$ Hσ with ⟨Hregs, Hclose⟩
   ihave %Hv : ⌜g.m.regs cpu Register.cur_privilege = Privilege.User⌝ $$ [Hregs Hr]
   · icases reg_valid cpu (g.m.regs cpu) Register.cur_privilege (DFrac.own 1) Privilege.User $$ [$Hregs $Hr] with %_
@@ -935,9 +936,9 @@ theorem swp_writeReg_uexit_cells (cpu : CPU) (s sc ep : BitVec 64) (gs : List (B
   ihave %hg : ⌜hartGprs (g.m.regs cpu) = gs⌝ $$ [Hregs Hg]
   · icases gprCells_valid cpu (g.m.regs cpu) gs $$ [$Hregs $Hg] with %_
     itrivial
-  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.Supervisor) g.m =
+  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.Supervisor) g.m mPC =
       [.uExit cpu s sc ep gs] := by
-    show hartObsPriv cpu (g.m.regs cpu) Privilege.Supervisor = _
+    show hartObsPriv cpu (g.m.regs cpu) Privilege.Supervisor mPC = _
     simp only [hartObsPriv, Hv, privUser, uExitOf, hs, hsc, hep, hg]
   imod reg_update cpu (g.m.regs cpu) Register.cur_privilege Privilege.User Privilege.Supervisor $$ [$Hregs $Hr]
     with ⟨Hregs, Hr⟩
@@ -999,22 +1000,26 @@ theorem swp_writeReg_uexit_bind (cpu : CPU) {X : Type} (s sc ep : BitVec 64) (gs
   iexact H
 
 /-- **The S→U privilege write, OBSERVED, cell form.** -/
-theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p = false)
+theorem swp_writeReg_uenter_cells (cpu : CPU)
     (s ep : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF) (Φ : PUnit → IProp GF) :
-    hartObsStep (.uEnter cpu s ep gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] p ∗
+    hartObsStep (.uEnter cpu s (xretPC resetMisa ep) gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor ∗
+      Register.misa ↦ᵣ[cpu]□ resetMisa ∗
       Register.satp ↦ᵣ[cpu] s ∗ Register.sepc ↦ᵣ[cpu] ep ∗ gprCells cpu gs ∗
       ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.User -∗ Register.satp ↦ᵣ[cpu] s -∗
           Register.sepc ↦ᵣ[cpu] ep -∗ gprCells cpu gs -∗ Out -∗
-          (∃ i, uRcpt (i, .uEnter cpu s ep gs)) -∗ Φ ())
+          (∃ i, uRcpt (i, .uEnter cpu s (xretPC resetMisa ep) gs)) -∗ Φ ())
     ⊢ swp cpu (writeReg Register.cur_privilege Privilege.User) Φ := by
   unfold writeReg Sail.ArchSem.PreSail.writeReg hartObsStep
-  iintro ⟨Hperm, Hr, Hs, Hep, Hg, HΦ⟩
+  iintro ⟨Hperm, Hr, Hmisa, Hs, Hep, Hg, HΦ⟩
   iapply swp_event_obs cpu (.regWrite Register.cur_privilege none Privilege.User) (fun v => FreeM.pure v) Φ
     (fun _ _ h => h)
-  iintro %g %h %hf ⟨Hσ, Ha⟩
+  iintro %g %h %mPC %hf ⟨Hσ, Ha⟩
   icases machInterp_acc g.m cpu $$ Hσ with ⟨Hregs, Hclose⟩
-  ihave %Hv : ⌜g.m.regs cpu Register.cur_privilege = p⌝ $$ [Hregs Hr]
-  · icases reg_valid cpu (g.m.regs cpu) Register.cur_privilege (DFrac.own 1) p $$ [$Hregs $Hr] with %_
+  ihave %Hv : ⌜g.m.regs cpu Register.cur_privilege = Privilege.Supervisor⌝ $$ [Hregs Hr]
+  · icases reg_valid cpu (g.m.regs cpu) Register.cur_privilege (DFrac.own 1) Privilege.Supervisor $$ [$Hregs $Hr] with %_
+    itrivial
+  ihave %hm : ⌜g.m.regs cpu Register.misa = resetMisa⌝ $$ [Hregs Hmisa]
+  · icases reg_valid cpu (g.m.regs cpu) Register.misa DFrac.discard resetMisa $$ [$Hregs $Hmisa] with %_
     itrivial
   ihave %hs : ⌜g.m.regs cpu Register.satp = s⌝ $$ [Hregs Hs]
   · icases reg_valid cpu (g.m.regs cpu) Register.satp (DFrac.own 1) s $$ [$Hregs $Hs] with %_
@@ -1025,14 +1030,12 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
   ihave %hg : ⌜hartGprs (g.m.regs cpu) = gs⌝ $$ [Hregs Hg]
   · icases gprCells_valid cpu (g.m.regs cpu) gs $$ [$Hregs $Hg] with %_
     itrivial
-  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.User) g.m =
-      [.uEnter cpu s ep gs] := by
-    show hartObsPriv cpu (g.m.regs cpu) Privilege.User = _
-    unfold hartObsPriv
-    rw [Hv, hp]
-    simp only [privUser, uEnterOf, hs, hep, hg]
+  have he : hartObs cpu (.regWrite Register.cur_privilege none Privilege.User) g.m mPC =
+      [.uEnter cpu s (xretPC resetMisa ep) gs] := by
+    show hartObsPriv cpu (g.m.regs cpu) Privilege.User mPC = _
+    simp only [hartObsPriv, Hv, privUser, uEnterOf, hm, hs, hep, hg]
     rfl
-  imod reg_update cpu (g.m.regs cpu) Register.cur_privilege p Privilege.User $$ [$Hregs $Hr]
+  imod reg_update cpu (g.m.regs cpu) Register.cur_privilege Privilege.Supervisor Privilege.User $$ [$Hregs $Hr]
     with ⟨Hregs, Hr⟩
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
@@ -1046,7 +1049,7 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
   obtain rfl := Hev
   imod Hmask
   imod Hperm $$ %h %g %⟨hf.1, hf.2.1⟩ Ha with ⟨Ha, HOut⟩
-  icases obsAuth_lb (h ++ [.uEnter cpu s ep gs]) $$ Ha with ⟨Ha, #Hlb⟩
+  icases obsAuth_lb (h ++ [.uEnter cpu s (xretPC resetMisa ep) gs]) $$ Ha with ⟨Ha, #Hlb⟩
   imodintro
   rw [he]
   isplitl [Hregs Hclose]
@@ -1058,35 +1061,37 @@ theorem swp_writeReg_uenter_cells (cpu : CPU) (p : Privilege) (hp : privUser p =
     iapply uRcpt_of_lb $$ Hlb
 
 /-- **The S→U privilege write, OBSERVED** (NI M2-W2a, design §3): the dual
-of `swp_writeReg_uexit` -- `User` over a non-user `p`, the entry's read
+of `swp_writeReg_uexit` -- `User` over `Supervisor`, the entry's read
 frame `hartRdE`. -/
-theorem swp_writeReg_uenter (cpu : CPU) (p : Privilege) (hp : privUser p = false)
+theorem swp_writeReg_uenter (cpu : CPU)
     (s ep : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF) (Φ : PUnit → IProp GF) :
-    hartObsStep (.uEnter cpu s ep gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] p ∗
+    hartObsStep (.uEnter cpu s (xretPC resetMisa ep) gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor ∗
+      Register.misa ↦ᵣ[cpu]□ resetMisa ∗
       hartRdE cpu s ep gs ∗
       ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.User -∗ hartRdE cpu s ep gs -∗ Out -∗
-          (∃ i, uRcpt (i, .uEnter cpu s ep gs)) -∗ Φ ())
+          (∃ i, uRcpt (i, .uEnter cpu s (xretPC resetMisa ep) gs)) -∗ Φ ())
     ⊢ swp cpu (writeReg Register.cur_privilege Privilege.User) Φ := by
   unfold hartRdE
-  iintro ⟨Hperm, Hr, ⟨Hs, Hep, Hg⟩, HΦ⟩
-  iapply swp_writeReg_uenter_cells cpu p hp s ep gs Out Φ
-  iframe Hperm Hr Hs Hep Hg
+  iintro ⟨Hperm, Hr, Hmisa, ⟨Hs, Hep, Hg⟩, HΦ⟩
+  iapply swp_writeReg_uenter_cells cpu s ep gs Out Φ
+  iframe Hperm Hr Hmisa Hs Hep Hg
   inext
   iintro Hr Hs Hep Hg HOut HR
   iapply HΦ $$ Hr [Hs Hep Hg] HOut HR
   iframe
 
-theorem swp_writeReg_uenter_bind (cpu : CPU) {X : Type} (p : Privilege) (hp : privUser p = false)
+theorem swp_writeReg_uenter_bind (cpu : CPU) {X : Type}
     (s ep : BitVec 64) (gs : List (BitVec 64)) (Out : IProp GF) (f : PUnit → SailM X) (Φ : X → IProp GF) :
-    hartObsStep (.uEnter cpu s ep gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] p ∗
+    hartObsStep (.uEnter cpu s (xretPC resetMisa ep) gs) Out ∗ Register.cur_privilege ↦ᵣ[cpu] Privilege.Supervisor ∗
+      Register.misa ↦ᵣ[cpu]□ resetMisa ∗
       Register.satp ↦ᵣ[cpu] s ∗ Register.sepc ↦ᵣ[cpu] ep ∗ gprCells cpu gs ∗
       ▷ (Register.cur_privilege ↦ᵣ[cpu] Privilege.User -∗ Register.satp ↦ᵣ[cpu] s -∗
           Register.sepc ↦ᵣ[cpu] ep -∗ gprCells cpu gs -∗ Out -∗
-          (∃ i, uRcpt (i, .uEnter cpu s ep gs)) -∗ swp cpu (f ()) Φ)
+          (∃ i, uRcpt (i, .uEnter cpu s (xretPC resetMisa ep) gs)) -∗ swp cpu (f ()) Φ)
     ⊢ swp cpu (writeReg Register.cur_privilege Privilege.User >>= f) Φ := by
   iintro H
   iapply swp_bind
-  iapply (swp_writeReg_uenter_cells cpu p hp s ep gs Out (fun _ => swp cpu (f ()) Φ))
+  iapply (swp_writeReg_uenter_cells cpu s ep gs Out (fun _ => swp cpu (f ()) Φ))
   iexact H
 
 /-- **A privilege write that crosses nothing** (NI M2-W1): `p` and `p'` on

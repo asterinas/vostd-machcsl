@@ -275,7 +275,7 @@ def isHwReg (r : Lean.Expr) : Bool :=
   [``LeanRV64D.Register.misa, ``LeanRV64D.Register.mseccfg, ``LeanRV64D.Register.pma_regions,
    ``LeanRV64D.Register.htif_tohost_base, ``LeanRV64D.Register.elp, ``LeanRV64D.Register.senvcfg,
    ``LeanRV64D.Register.mstateen0, ``LeanRV64D.Register.sstateen0,
-   ``LeanRV64D.Register.hstatus, ``LeanRV64D.Register.htval, ``LeanRV64D.Register.htinst, ``LeanRV64D.Register.triggers, ``LeanRV64D.Register.written_trigger_index].any r.isConstOf
+   ``LeanRV64D.Register.hstatus, ``LeanRV64D.Register.triggers, ``LeanRV64D.Register.written_trigger_index].any r.isConstOf
 
 /-- The frozen counter registers the cycle reads (`MachCSL.hwAny`): cells of
 the persistent `hwConfig` bundle at an EXISTENTIAL value, so a read is
@@ -698,8 +698,9 @@ def swpStepCore (x fn : Lean.Expr) (bind : Bool) : TacticM Unit := do
         -- one side of the boundary is silent; a crossing write needs the
         -- client's consent for the exact event, `Hpriv : hartObsStep e Out`,
         -- and the event's read frame (`Hsatp`, `Hscause` at an exit, `Hsepc`,
-        -- the GPR cells `Hgprs`); it hands back the frame, `Hout` and the
+        -- `Hmisa` at an entry and the GPR cells `Hgprs`). It hands back the frame, `Hout` and the
         -- receipt `Hrcpt`
+        let hm := mkIdent `Hmisa
         let hp := mkIdent `Hpriv
         let hs := mkIdent `Hsatp
         let hsc := mkIdent `Hscause
@@ -711,11 +712,8 @@ def swpStepCore (x fn : Lean.Expr) (bind : Bool) : TacticM Unit := do
           | (iapply swp_writeReg_priv_quiet_bind; iframe $h:ident; isplitl []; (ipureintro; rfl); try (inext; iintro $h:ident))
           | (iapply swp_writeReg_uexit_bind; iframe $hp:ident $h:ident $hs:ident $hsc:ident $hep:ident $hg:ident;
              try (inext; iintro $h:ident $hs:ident $hsc:ident $hep:ident $hg:ident $ho:ident $hr:ident))
-          | (iapply (swp_writeReg_uenter_bind (p := Privilege.Supervisor) (hp := rfl));
-             iframe $hp:ident $h:ident $hs:ident $hep:ident $hg:ident;
-             try (inext; iintro $h:ident $hs:ident $hep:ident $hg:ident $ho:ident $hr:ident))
-          | (iapply (swp_writeReg_uenter_bind (p := Privilege.Machine) (hp := rfl));
-             iframe $hp:ident $h:ident $hs:ident $hep:ident $hg:ident;
+          | (iapply swp_writeReg_uenter_bind;
+             iframe $hp:ident $h:ident $hm:ident $hs:ident $hep:ident $hg:ident;
              try (inext; iintro $h:ident $hs:ident $hep:ident $hg:ident $ho:ident $hr:ident))))
       else
         evalTactic (← `(tactic| (iapply (swp_writeReg_bind (r := $rStx) (w := $wStx) (hq := Or.inl (by decide))); (first | iframe $h:ident | iframe); try (inext; iintro $h:ident))))

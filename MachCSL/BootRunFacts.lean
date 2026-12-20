@@ -1,6 +1,7 @@
 import MachCSL.BootInitModel
 import MachCSL.BootReset
 import MachCSL.UTrigger
+import MachCSL.MConf
 
 /-! Compose the board, ISA reset and firmware proofs. The V2 board
 initializer preserves the initial mie and mideleg before ISA reset.
@@ -109,6 +110,46 @@ theorem bootFacts_resetRegsRun {image : BootImage} {σ : MState} (h : bootFacts 
   obtain ⟨initial, hr⟩ := h.2.2.2.1 cpu
   exact resetRegsRun_of_run cpu initial _ hr
 
+/-- Project the mutable machine configuration directly from a register file. -/
+def MConf.ofRegs (f : RegFile) : MConf where
+  mstatus := f .mstatus
+  mie := f .mie
+  mideleg := f .mideleg
+  medeleg := f .medeleg
+  mepc := f .mepc
+  satp := f .satp
+  menvcfg := f .menvcfg
+  mcounteren := f .mcounteren
+  mtimecmp := f .mtimecmp
+  stimecmp := f .stimecmp
+  pmpcfg := f .pmpcfg_n
+  pmpaddr := f .pmpaddr_n
+
+def BootGarb.ofRegs (f : RegFile) (off : pmpAllOff (f .pmpcfg_n)) : BootGarb where
+  mie := f .mie
+  mideleg := f .mideleg
+  medeleg := f .medeleg
+  mepc := f .mepc
+  satp := f .satp
+  stimecmp := f .stimecmp
+  mcounteren := f .mcounteren
+  mtimecmp := f .mtimecmp
+  pmpcfg := f .pmpcfg_n
+  pmpaddr := f .pmpaddr_n
+  pmpOff := off
+
+/-- The full configuration, including both interrupt registers, agrees
+with the register file for every reset satisfying the common facts. -/
+theorem bootConfOf_resetRegsRun {cpu : CPU} {f : RegFile} (h : resetRegsRun cpu f) :
+    bootConfOf (BootGarb.ofRegs f h.2) = MConf.ofRegs f := by
+  unfold MConf.ofRegs
+  rw [h.1 .mstatus 0xA00000000#64 rfl, h.1 .menvcfg 0#64 rfl]
+  rfl
+
+theorem bootFacts_bootConfOf {image : BootImage} {σ : MState} (h : bootFacts image σ) (cpu : CPU) :
+    ∃ z : BootGarb, bootConfOf z = MConf.ofRegs (σ.regs cpu) :=
+  ⟨_, bootConfOf_resetRegsRun (bootFacts_resetRegsRun h cpu)⟩
+
 theorem bootLand_resetRegsRun (cpu : CPU) : resetRegsRun cpu (bootLand cpu) :=
   resetRegsRun_of_run cpu bootSeed _ (bootRun_bootLand cpu)
 
@@ -117,10 +158,10 @@ theorem bootWitness_resetRegsRun (image : BootImage) (g : GState) (cpu : CPU) :
   bootLand_resetRegsRun cpu
 
 /-- In addition to the common reset facts, the concrete witness has no
-pending trigger write and the hypervisor registers required by `hwVal`. -/
+pending trigger write and the `hstatus` required by `hwVal`. -/
 private theorem bootLand_extra :
     ∀ cpu : CPU, let f := bootLand cpu
-      f .hstatus = 0x200000000#64 ∧ f .htval = 0#64 ∧ f .htinst = 0#64 ∧
+      f .hstatus = 0x200000000#64 ∧
       (f .written_trigger_index).isNone = true := by
   unfold CPU NCPU
   decide +kernel
@@ -130,7 +171,7 @@ A client of an arbitrary power-on state must establish those separately. -/
 theorem bootLand_hwVal (cpu : CPU) (r : Register) (v : RegisterType r)
     (hv : hwVal r = some v) : bootLand cpu r = v := by
   have pins := (bootLand_resetRegsRun cpu).1
-  obtain ⟨hs, ht, hi, hw⟩ := bootLand_extra cpu
+  obtain ⟨hs, hw⟩ := bootLand_extra cpu
   have hn := Option.isNone_iff_eq_none.mp hw
   unfold hwVal at hv
   split at hv <;> simp only [Option.some.injEq, reduceCtorEq] at hv <;> subst hv

@@ -2,7 +2,7 @@
 MachCSL: the supervisor-mode interrupt path.  Dispatch at any `SIE`
 (`swp_dispatchInterrupt_S`: the pending supervisor interrupts, if `SIE` is
 set), and the trap an interrupt takes (`swp_handle_interrupt_S`): `sepc`,
-`scause`, `stval` written, `mstatus` moved to `trapMs` (`SPIE := SIE`,
+`scause`, `stval`, `htval` and `htinst` written, `mstatus` moved to `trapMs` (`SPIE := SIE`,
 `SIE := 0`, `SPP := S`), `nextPC := stvec` (direct mode).  The pure
 vocabulary (`trapMs`, `trapConf`, `sCause`, `sCauseOk`, `stvecDirect`) is
 in `MachCSL.KCtx`, where the handler contract needs it.
@@ -173,12 +173,14 @@ set_option maxHeartbeats 4000000 in
 theorem swp_handle_interrupt_S (cpu : CPU) (c : MConf) (i : InterruptType)
     (pc npc h : BitVec 64) (hdir : stvecDirect h) (v1 v2 v3 : BitVec 64) (Φ : Unit → IProp GF) :
     confCells cpu (DFrac.own 1) Privilege.Supervisor c ∗ Register.PC ↦ᵣ[cpu] pc ∗ Register.nextPC ↦ᵣ[cpu] npc ∗
-    Register.stvec ↦ᵣ[cpu] h ∗ Register.sepc ↦ᵣ[cpu] v1 ∗ Register.scause ↦ᵣ[cpu] v2 ∗ Register.stval ↦ᵣ[cpu] v3 ∗
+    Register.stvec ↦ᵣ[cpu] h ∗ Register.sepc ↦ᵣ[cpu] v1 ∗ Register.scause ↦ᵣ[cpu] v2 ∗
+    Register.stval ↦ᵣ[cpu] v3 ∗ htTrapCells cpu ∗
     ▷ (confCells cpu (DFrac.own 1) Privilege.Supervisor (trapConf c) -∗ Register.PC ↦ᵣ[cpu] pc -∗
         Register.nextPC ↦ᵣ[cpu] h -∗ Register.stvec ↦ᵣ[cpu] h -∗ Register.sepc ↦ᵣ[cpu] pc -∗
-        Register.scause ↦ᵣ[cpu] (sCause i) -∗ Register.stval ↦ᵣ[cpu] 0#64 -∗ Φ ())
+        Register.scause ↦ᵣ[cpu] (sCause i) -∗ Register.stval ↦ᵣ[cpu] 0#64 -∗ htTrapCells cpu -∗ Φ ())
     ⊢ swp cpu (handle_interrupt i Privilege.Supervisor) Φ := by
-  iintro ⟨HmConf, HPC, HnextPC, Hstvec, Hsepc, Hscause, Hstval, HΦ⟩
+  iintro ⟨HmConf, HPC, HnextPC, Hstvec, Hsepc, Hscause, Hstval, Hht, HΦ⟩
+  icases htTrapCells_cases cpu $$ Hht with ⟨%htv, %hti, Hhtval, Hhtinst⟩
   conf_cases HmConf
   have hmode : BitVec.extractLsb' 0 2 h = 0#2 := hdir
   have hbase := stvecDirect_base h hdir
@@ -206,6 +208,8 @@ theorem swp_handle_interrupt_S (cpu : CPU) (c : MConf) (i : InterruptType)
       Hmideleg Hmedeleg Hmepc Hsatp Hmenvcfg Hmcounteren Hmtimecmp Hstimecmp Hpmpcfg_n
       Hpmpaddr_n]
     case' _ => (iframe; iexact Hhw)
-    iapply HΦ $$ HmConf HPC HnextPC Hstvec Hsepc Hscause Hstval
+    ihave Hht := htTrapCells_intro cpu (tval none) (tval none) $$ [Hhtval Hhtinst]
+    case' _ => iframe Hhtval Hhtinst
+    iapply HΦ $$ HmConf HPC HnextPC Hstvec Hsepc Hscause Hstval Hht
 
 end MachCSL

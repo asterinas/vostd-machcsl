@@ -84,11 +84,11 @@ def trapBranch [CurCtx] (cpu : CPU) (c : MConf) (tier : KTier) (root : BitVec 44
         Register.stvec ↦ᵣ[cpu] h -∗ wpLoop cpu)
 
 theorem trapCsrsAt_cases (cpu : CPU) (a b c : BitVec 64) :
-    trapCsrsAt (GF := GF) cpu a b c ⊢ Register.sepc ↦ᵣ[cpu] a ∗ Register.scause ↦ᵣ[cpu] b ∗ Register.stval ↦ᵣ[cpu] c := by
+    trapCsrsAt (GF := GF) cpu a b c ⊢ Register.sepc ↦ᵣ[cpu] a ∗ Register.scause ↦ᵣ[cpu] b ∗ Register.stval ↦ᵣ[cpu] c ∗ htTrapCells cpu := by
   unfold trapCsrsAt; iintro H; iexact H
 
 theorem trapCsrsAt_intro (cpu : CPU) (a b c : BitVec 64) :
-    Register.sepc ↦ᵣ[cpu] a ∗ Register.scause ↦ᵣ[cpu] b ∗ Register.stval ↦ᵣ[cpu] c ⊢ trapCsrsAt (GF := GF) cpu a b c := by
+    Register.sepc ↦ᵣ[cpu] a ∗ Register.scause ↦ᵣ[cpu] b ∗ Register.stval ↦ᵣ[cpu] c ∗ htTrapCells cpu ⊢ trapCsrsAt (GF := GF) cpu a b c := by
   unfold trapCsrsAt; iintro H; iexact H
 
 -- Only the (disabled) trigger checks use this Boolean. Preserve both CSRs
@@ -184,13 +184,13 @@ macro "cycle_trap" w:ident : tactic =>
              ispecialize HTrap $$ %hs
              icases HTrap with ⟨%h, %hdir, Hcsrs, Hstv, HK⟩
              icases trapCsrs_cases cpu $$ Hcsrs with ⟨%a, %b, %c0, Hcsrs⟩
-             ihave ⟨Hsepc, Hscause, Hstval⟩ := trapCsrsAt_cases cpu a b c0 $$ Hcsrs
+             ihave ⟨Hsepc, Hscause, Hstval, Hht⟩ := trapCsrsAt_cases cpu a b c0 $$ Hcsrs
              iapply swp_bind
              iapply (swp_handle_interrupt_S cpu c i pc pc h hdir a b c0)
-             iframe HmConf HPC HnextPC Hstv Hsepc Hscause Hstval
+             iframe HmConf HPC HnextPC Hstv Hsepc Hscause Hstval Hht
              inext
-             iintro HmConf HPC HnextPC Hstv Hsepc Hscause Hstval
-             ihave Hcsrs := trapCsrsAt_intro cpu pc (sCause i) 0#64 $$ [Hsepc Hscause Hstval]
+             iintro HmConf HPC HnextPC Hstv Hsepc Hscause Hstval Hht
+             ihave Hcsrs := trapCsrsAt_intro cpu pc (sCause i) 0#64 $$ [Hsepc Hscause Hstval Hht]
              case' _ => iframe
              conf_cases HmConf
              cycle_retire_trap))

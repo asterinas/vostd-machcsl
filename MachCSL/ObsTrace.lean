@@ -439,7 +439,7 @@ theorem hartObsM_user (cpu : CPU) (m : SailM Unit) (σ : MState) :
           split <;> rfl
         · simp only [List.mem_singleton] at he
           subst he
-          split <;> rfl
+          rfl
         · simp at he
       · simp at he
     · simp at he
@@ -451,7 +451,7 @@ theorem hartObsPriv_cases (cpu : CPU) (f : RegFile) (p : Privilege) :
   unfold hartObsPriv
   split
   · exact Or.inr ⟨_, rfl, by unfold uExitOf; split <;> rfl⟩
-  · split <;> exact Or.inr ⟨_, rfl, rfl⟩
+  · exact Or.inr ⟨_, rfl, rfl⟩
   · exact Or.inl rfl
 
 /-- User-boundary events move no wire... -/
