@@ -24,8 +24,8 @@ iteration is
   reservation bit);
 * writes: `within_mmio_writable (Physaddr pa') b` -- `uma_within_mmio_writable_ram`,
   then `write_ram wk access (Physaddr pa') b v ()` -- `uma_write_ram_plain`
-  (`Write_plain`) / `uma_write_ram_cond` (the three conditional kinds, from
-  any reservation state -- Rocq `resv_any`);
+  (`Write_plain`), `uma_write_ram_cond` (AMO), or `uma_write_ram_sc` (SC,
+  consuming the oracle's answer and clearing the walker's hint);
 * `mem_write_ea`'s iteration is `pmpCheck` and the pure `write_ram_ea`.
 
 Each atom is WIDTH-GENERIC (any `b < 2^64`; `inRam pa' b` for the MMIO ones)
@@ -87,10 +87,10 @@ theorem uma_mrdx (D : UFoot) (orc : UOrc) (s : UWSt) (kind : AK) (pa : PAddr) (n
 has a different access kind and its own expected-word check. -/
 theorem uma_mwr (D : UFoot) (orc : UOrc) (s : UWSt) (wk : write_kind)
     (a : MemoryAccessType mem_payload) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
-    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) :
+    (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hsc : akSC (.AK_Write (wk, a)) = false) :
     runRW D orc s (ArchSem.write (.AK_Write (wk, a)) pa n w) =
       some (.ok (), { s with mm := bmWrite s.mm pa n w, rv := false }, orc) := by
-  simp only [ArchSem.write, ArchSem.request, runRW, uwWriteOk, pteExpected, hn, ho, ↓reduceIte]
+  simp only [ArchSem.write, ArchSem.request, runRW, uwWriteOk, pteExpected, hn, ho, hsc, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## §2 Physical RAM accesses
 
@@ -136,7 +136,7 @@ theorem uma_write_ram_plain (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64)
     (hn : n < 2 ^ 64) (v : BitVec (8 * n)) (ho : bmOwned s.mm pa n = true) :
     runRW D orc s (write_ram .Write_plain (.Store .Data) (.Physaddr pa) n v ()) =
       some (true, { s with mm := bmWrite s.mm pa n (Sail.vecbytes_to_bitvec (to_bytes_le v)), rv := false }, orc) := by
-  rw [ArchSem.write_ram_plain, runRW_bind, uma_mwr D orc s _ _ _ _ _ hn ho]
+  rw [ArchSem.write_ram_plain, runRW_bind, uma_mwr D orc s _ _ _ _ _ hn ho rfl]
   rfl
 
 /-- The write kinds of a store-conditional. -/
@@ -146,12 +146,10 @@ def umaCondWk : write_kind → Bool
   | .Write_RISCV_conditional_strong_release => true
   | _ => false
 
-/-- **A conditional RAM write** (`sc`, any ordering), from ANY reservation
-state (Rocq `resv_any`; the model's `match_reservation` already let the SC
-through): the map updated, the reservation bit dropped. -/
+/-- An AMO uses a conditional write kind but its memory access is Atomic. -/
 theorem uma_write_ram_cond (D : UFoot) (orc : UOrc) (s : UWSt) (wk : write_kind) (hwk : umaCondWk wk = true)
     (a : MemoryAccessType mem_payload) (pa : BitVec 64) (n : Nat) (hn : n < 2 ^ 64)
-    (v : BitVec (8 * n)) (ho : bmOwned s.mm pa n = true) :
+    (v : BitVec (8 * n)) (ho : bmOwned s.mm pa n = true) (hsc : akSC (.AK_Write (wk, a)) = false) :
     runRW D orc s (write_ram wk a (.Physaddr pa) n v ()) =
       some (true, { s with mm := bmWrite s.mm pa n (Sail.vecbytes_to_bitvec (to_bytes_le v)), rv := false }, orc) := by
   have he : write_ram wk a (.Physaddr pa) n v () =
@@ -162,8 +160,30 @@ theorem uma_write_ram_cond (D : UFoot) (orc : UOrc) (s : UWSt) (wk : write_kind)
       funext r
       change Except Unit Unit at r
       cases r <;> rfl
-  rw [he, runRW_bind, uma_mwr D orc s _ _ _ _ _ hn ho]
+  rw [he, runRW_bind, uma_mwr D orc s _ _ _ _ _ hn ho hsc]
   rfl
+
+/-- An SC consumes the response of the physical store. -/
+theorem uma_write_ram_sc (D : UFoot) (orc : UOrc) (s : UWSt) (wk : write_kind) (hwk : umaCondWk wk = true)
+    (aq rl : Bool) (pa : BitVec 64) (n : Nat) (hn : n < 2 ^ 64)
+    (v : BitVec (8 * n)) (ho : bmOwned s.mm pa n = true) :
+    runRW D orc s (write_ram wk (.StoreConditional (aq, rl, .Data)) (.Physaddr pa) n v ()) =
+      some ((orc 0).reg .reservation_valid,
+        if (orc 0).reg .reservation_valid then
+          { s with mm := bmWrite s.mm pa n (Sail.vecbytes_to_bitvec (to_bytes_le v)), rv := false }
+        else { s with rv := false }, orc.tail) := by
+  have he : write_ram wk (.StoreConditional (aq, rl, .Data)) (.Physaddr pa) n v () =
+      (ArchSem.write (.AK_Write (wk, .StoreConditional (aq, rl, .Data))) pa n (Sail.vecbytes_to_bitvec (to_bytes_le v)) >>= ArchSem.writeDone) := by
+    cases wk <;> simp only [umaCondWk, Bool.false_eq_true] at hwk
+    all_goals
+      apply congrArg (FreeM.impure (Eff := ArchSem.Event) (.inl (.ok (.memWrite _ _ _))))
+      funext r
+      change Except Unit Unit at r
+      cases r <;> rfl
+  rw [he, runRW_bind]
+  cases hv : (orc 0).reg .reservation_valid <;>
+    simp only [ArchSem.write, ArchSem.request, runRW, uwWriteOk, pteExpected, hn, ho, akSC,
+      ak_memory_access, hv, Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 theorem uma_within_sig (pa : BitVec 64) (n : Nat) : within_sig (.Physaddr pa) n = pure false := by
   simp only [within_sig, plat_have_sig]; rfl

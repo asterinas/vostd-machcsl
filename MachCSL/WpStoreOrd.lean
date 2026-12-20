@@ -62,6 +62,7 @@ theorem swp_sail_mem_write_plain_auT (cpu : CPU) (kind : AK) (pa : PAddr) (n : N
     resvFragAny cpu r ∗
     writeAUT cpu pa n w' iprop(resvFrag cpu none false -∗ Φ (.ok ()))
     ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  have hsc := not_sc_of_plain hk
   unfold ArchSem.write writeAUT
   iintro ⟨Hfrag, H⟩
   iloeb as IH
@@ -82,7 +83,7 @@ theorem swp_sail_mem_write_plain_auT (cpu : CPU) (kind : AK) (pa : PAddr) (n : N
     isplit
     · iintro %v %Hev
       obtain ⟨_, Hev⟩ := Hev
-      simp only [ArchSem.request] at Hev
+      simp only [ArchSem.request, hsc, Bool.false_eq_true, ↓reduceIte] at Hev
       rcases Hev with ⟨hdev, _⟩ | ⟨_, hno', _, _⟩
       · exact absurd hdev (not_devBytes_of_othersReserve hmm.2.2.1 hmm.2.2.2.1 hno)
       · exact absurd hno hno'
@@ -106,13 +107,15 @@ theorem swp_sail_mem_write_plain_auT (cpu : CPU) (kind : AK) (pa : PAddr) (n : N
     imodintro
     isplit
     · ipureintro
-      exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
+      refine Or.inl ⟨.ok (), σ.store cpu pa n w' (akExcl kind), ⟨rfl, hcas⟩, ?_⟩
+      rw [ite_eq_right (show akSC (ArchSem.request kind pa n).accessKind ≠ true by simp [ArchSem.request, hsc])]
+      exact Or.inr ⟨hram, hno, rfl, rfl⟩
     inext
     iintro %σ'
     isplit
     · iintro %v %Hev
       obtain ⟨_, Hev⟩ := Hev
-      simp only [ArchSem.request] at Hev
+      simp only [ArchSem.request, hsc, Bool.false_eq_true, ↓reduceIte] at Hev
       rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, _, rfl, rfl⟩
       · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
       icases resvFragAny_cases cpu r $$ Hfrag with ⟨%b, Hfrag⟩

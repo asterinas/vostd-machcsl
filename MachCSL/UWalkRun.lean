@@ -143,15 +143,14 @@ theorem uwk_mrdx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind 
     runRW D orc s (FreeM.impure (.inl (.ok (.memRead ⟨kind, pa, (), n, 0⟩))) k) = res :=
   uwk_mrdxA X D orc s n kind pa k res w hif hn hex hr h
 
-/-- A write of owned bytes, plain or exclusive, from any reservation state
-(Rocq `resv_any`). -/
+/-- A plain or AMO write of owned bytes. SC consumes an oracle answer. -/
 theorem uwk_mwrA (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
     (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
     (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
-    (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    (hsc : akSC kind = false) (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
-  rw [← h]; simp only [runRW, uwWriteOk, hcas, hn, ho, ↓reduceIte]
+  rw [← h]; simp only [runRW, uwWriteOk, hcas, hn, ho, hsc, Bool.false_eq_true, ↓reduceIte]
 
 /-- `uwk_mwrA` at a plain write (the stepper's first choice; the fetch
 walker's twin lemmas mirror this shape and `uwk_mwrx`'s). -/
@@ -162,17 +161,17 @@ theorem uwk_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind :
     (_hex : akExcl kind = false)
     (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
-  uwk_mwrA X D orc s n kind pa k res w hn ho hcas h
+  uwk_mwrA X D orc s n kind pa k res w hn ho hcas (not_sc_of_plain _hex) h
 
 /-- `uwk_mwrA` at an exclusive write whose walk took the reservation bit. -/
 theorem uwk_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
     (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
     (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
-    (_hex : akExcl kind = true) (_hrv : s.rv = true)
+    (_hex : akExcl kind = true) (hsc : akSC kind = false) (_hrv : s.rv = true)
     (h : runRW D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
-  uwk_mwrA X D orc s n kind pa k res w hn ho hcas h
+  uwk_mwrA X D orc s n kind pa k res w hn ho hcas hsc h
 
 theorem uwk_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Nat)
     (k : Fin p → SailM X) (res : Option (X × UWSt × UOrc))

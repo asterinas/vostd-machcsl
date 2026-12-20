@@ -113,6 +113,12 @@ theorem wpLoop_wait_wfi (cpu : CPU) (p : Privilege)
   iframe Hhw
   iintro %mig
   swp_run 40
+  -- WFI ignores the sampled reservation bit. Only WRS uses it to wake.
+  iapply swp_bind
+  iapply swp_platformRead cpu .reservation_valid
+  inext
+  iintro %valid
+  swp_run 40
   split
   · -- `mip &&& mie ≠ 0`: the hart wakes, the instruction retires, `PC := nextPC`
     swp_run 60

@@ -139,12 +139,12 @@ theorem ukf_mwrA (T : BMap) (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : 
     (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
     (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
-    (h : ukfRun T D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
+    (hsc : akSC kind = false) (h : ukfRun T D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     ukfRun T D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
   rw [← h]
   exact ukf_node_of T D orc s (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k rfl
     (.ok () : Except Unit Unit) _ orc
-    (by simp only [runRW, uwWriteOk, hn, hcas, ho, ↓reduceIte])
+    (by simp only [runRW, uwWriteOk, hn, hcas, ho, hsc, Bool.false_eq_true, ↓reduceIte])
 
 theorem ukf_mwr (T : BMap) (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
     (k : Except Unit Unit → SailM X)
@@ -153,16 +153,16 @@ theorem ukf_mwr (T : BMap) (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : N
     (_hex : akExcl kind = false)
     (h : ukfRun T D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     ukfRun T D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
-  ukf_mwrA T X D orc s n kind pa k res w hn ho hcas h
+  ukf_mwrA T X D orc s n kind pa k res w hn ho hcas (not_sc_of_plain _hex) h
 
 theorem ukf_mwrx (T : BMap) (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
     (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
     (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
-    (_hex : akExcl kind = true) (_hrv : s.rv = true)
+    (_hex : akExcl kind = true) (hsc : akSC kind = false) (_hrv : s.rv = true)
     (h : ukfRun T D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     ukfRun T D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res :=
-  ukf_mwrA T X D orc s n kind pa k res w hn ho hcas h
+  ukf_mwrA T X D orc s n kind pa k res w hn ho hcas hsc h
 
 theorem ukf_choose (T : BMap) (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Nat)
     (k : Fin p → SailM X) (res : Option (X × UWSt × UOrc))

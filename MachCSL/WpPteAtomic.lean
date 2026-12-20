@@ -33,8 +33,8 @@ theorem topBytes_of_read_at_top (σ : MState) (cpu : CPU) (pa : PAddr)
       exact h
 
 /-- The ghost store already records the new bytes and their author. Bring
-the reservation map to the value of the implicit update, which may preserve
-an existing LR and its pending acquire. -/
+the AMO snapshot map and pending acquire bit into sync with the implicit
+update. Hardware LR sets are tracked separately in the machine. -/
 theorem sync_pte_reservation [MachFixedGS hlc GF] (E : EraGS)
     (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat) (w : BitVec (8*n))
     (ok : mmOk (σ.publishPte cpu pa n w)) :

@@ -269,6 +269,7 @@ open AllowedCBIE
 
 /-- Type quantifiers: k_ex21465474_ : Bool, _step_no : Nat, 0 ≤ _step_no -/
 def run_hart_waiting (_step_no : Nat) (wr : WaitReason) (instr_info : instr_info) (exit_wait : Bool) : SailM Step := do
+  let reservationValid ← valid_reservation ()
   if ((← (shouldWakeForInterrupt ())) : Bool)
   then
     (do
@@ -284,7 +285,7 @@ def run_hart_waiting (_step_no : Nat) (wr : WaitReason) (instr_info : instr_info
       (pure (Step_Execute ((Retire_Success ()), instr_info))))
   else
     (do
-      match (wr, (valid_reservation ()), exit_wait) with
+      match (wr, reservationValid, exit_wait) with
       | (.WAIT_WRS_STO, false, _) =>
         (do
           let _ ← (( do

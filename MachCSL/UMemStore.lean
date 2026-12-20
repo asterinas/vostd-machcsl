@@ -1,11 +1,9 @@
 /-
 Aligned user stores and store-conditionals
 
-The V2 model translates a store-conditional before testing the reservation
-at the physical address. A matching reservation permits the exclusive write.
-On a mismatch the physical access check still runs, the instruction reports
-failure and the bytes stay unchanged. `PlatformHooks.match_reservation`
-is opaque, so the two results are proved separately.
+The V2 model translates and checks an SC before the ArchSem write.
+The memory event tests the issuing hart's live reservation atomically.
+The walker covers both possible responses with one oracle answer.
 -/
 import MachCSL.UMemAccess
 
@@ -83,47 +81,22 @@ theorem uma_vmem_write_of_translated (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt)
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **The aligned write, the bytes landing** (Rocq §1b / §1c's
-`match_reservation = true` arm; res-generic: STORE at `res = false`, SC at
-`res = true`): the translation, the announce, the value write.  The value
-write is taken for every value (`hwv`, landing in `S d`): the stored value is
-the instruction's `data`. -/
-theorem uma_vmem_write_addr_al (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
+/-- Translate and announce the access, then propagate its commit response. -/
+theorem uma_vmem_write_addr_al (D : UFoot) (orc orc1 out : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
     (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (data : BitVec (8 * w))
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool) (hsc : is_store_conditional acc = res)
-    (pa : BitVec 64) (hm : (res && !LeanRV64D.match_reservation pa) = false) (b : Bool) (S : BitVec (8 * w) → UWSt)
+    (pa : BitVec 64) (b : Bool) (S : BitVec (8 * w) → UWSt)
     (htr : runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Ok (.Physaddr pa, .PBMT_PMA, ()), s1, orc1))
     (hea : runRW D orc1 s1 (mem_write_ea (.Physaddr pa) w .User acc .PBMT_PMA aq rl res) = some (.Ok (), s1, orc1))
     (hwv : ∀ d, runRW D orc1 s1 (mem_write_value (.Physaddr pa) w d .User acc .PBMT_PMA aq rl res) =
-      some (.Ok b, S d, orc1)) :
-    runRW D orc s (vmem_write_addr (.Virtaddr va) w data acc ummUser aq rl res) = some (.Ok b, S data, orc1) := by
-  apply uma_vmem_write_of_translated D orc orc1 s _ hp ht va w hw hal data acc aq rl res hsc.symm
+      some (.Ok b, S d, out)) :
+    runRW D orc s (vmem_write_addr (.Virtaddr va) w data acc ummUser aq rl res) = some (.Ok b, S data, out) := by
+  apply uma_vmem_write_of_translated D orc out s _ hp ht va w hw hal data acc aq rl res hsc.symm
   unfold translate_and_write_value
   simp only [show ummUser.eff_privilege = Privilege.User from rfl]
   rw [runRW_bind, htr, Option.bind_some]
   dsimp only [bits_of_physaddr, LeanRV64D.not]
-  simp only [hm, umm_ite_false, runRW_bind, hea, Option.bind_some, hwv]
-  try rfl
-
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-/-- **An SC whose reservation does not match** (Rocq §1c's
-`match_reservation = false` arm): the access is still checked (PMP, PMA),
-nothing is written, the SC answers `false`; the state is the translation's. -/
-theorem uma_vmem_write_addr_sc_nomatch (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
-    (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (data : BitVec (8 * w))
-    (acc : MemoryAccessType mem_payload) (aq rl : Bool) (hsc : is_store_conditional acc = true)
-    (pa : BitVec 64) (hm : LeanRV64D.match_reservation pa = false) (plan : Phys_Mem_Access_Info)
-    (htr : runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Ok (.Physaddr pa, .PBMT_PMA, ()), s1, orc1))
-    (hpac : runRW D orc1 s1 (phys_access_check acc .PBMT_PMA .User (.Physaddr pa) w true) =
-      some (.Ok plan, s1, orc1)) :
-    runRW D orc s (vmem_write_addr (.Virtaddr va) w data acc ummUser aq rl true) = some (.Ok false, s1, orc1) := by
-  apply uma_vmem_write_of_translated D orc orc1 s _ hp ht va w hw hal data acc aq rl true hsc.symm
-  unfold translate_and_write_value
-  simp only [show ummUser.eff_privilege = Privilege.User from rfl]
-  rw [runRW_bind, htr, Option.bind_some]
-  dsimp only [bits_of_physaddr, LeanRV64D.not]
-  simp only [hm, Bool.not_false, Bool.true_and, ite_true, runRW_bind, hpac, Option.bind_some]
+  simp only [LeanRV64D.match_reservation, Bool.not_true, Bool.and_false, umm_ite_false, runRW_bind, hea, Option.bind_some, hwv]
   try rfl
 
 set_option maxHeartbeats 4000000 in
@@ -163,35 +136,25 @@ theorem uma_vmem_write_addr_sc_mis (D : UFoot) (hD : UmaTrapFoot D) (orc : UOrc)
 
 /-! ## The composed arms -/
 
-/-- **An aligned SC whose reservation matches** (from any reservation
-state): the bytes land, the SC answers `true`, the reservation bit drops. -/
-theorem uma_vmem_write_addr_sc_ok (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
+/-- Both SC outcomes after a successful translation and physical check. -/
+theorem uma_vmem_write_addr_sc (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
     (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va)
     (data : BitVec (8 * w)) (aq rl : Bool) (ppn : BitVec 44)
     (htr : runRW D orc s (utrTranslate s va (.StoreConditional (aq, rl, .Data))) =
       some (.Ok (ppn, .PBMT_PMA, ()), s1, orc1))
-    (hr : UmaRam (paOf ppn va) w) (hm : LeanRV64D.match_reservation (paOf ppn va) = true)
+    (hr : UmaRam (paOf ppn va) w)
     (ho : bmOwned s1.mm (paOf ppn va) w = true) :
     runRW D orc s (vmem_write_addr (.Virtaddr va) w data (.StoreConditional (aq, rl, .Data)) ummUser (aq && rl) rl true) =
-      some (.Ok true, { s1 with mm := bmWrite s1.mm (paOf ppn va) w data, rv := false }, orc1) :=
-  uma_vmem_write_addr_al D orc orc1 s s1 hp ht va w hw hal data _ (aq && rl) rl true rfl
-    (paOf ppn va) (by rw [hm]; rfl) true (fun d => { s1 with mm := bmWrite s1.mm (paOf ppn va) w d, rv := false })
+      some (.Ok ((orc1 0).reg .reservation_valid),
+        if (orc1 0).reg .reservation_valid then { s1 with mm := bmWrite s1.mm (paOf ppn va) w data, rv := false }
+        else { s1 with rv := false },
+        orc1.tail) :=
+  uma_vmem_write_addr_al D orc orc1 orc1.tail s s1 hp ht va w hw hal data _ (aq && rl) rl true rfl
+    (paOf ppn va) ((orc1 0).reg .reservation_valid)
+    (fun d => if (orc1 0).reg .reservation_valid then { s1 with mm := bmWrite s1.mm (paOf ppn va) w d, rv := false }
+      else { s1 with rv := false })
     (uma_translateAddr_ok D orc orc1 s s1 hp va _ rfl hc ppn htr)
     (uma_mem_write_ea_sc D orc1 s1 hp1 (paOf ppn va) w hw hr aq rl)
     (fun d => uma_mem_write_value_sc D orc1 s1 hp1 (paOf ppn va) w hw hr aq rl d ho)
-
-/-- **An aligned SC whose reservation does not match**: checked, nothing
-written, the SC answers `false`; the reservation bit is untouched. -/
-theorem uma_vmem_write_addr_sc_fail (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
-    (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va)
-    (data : BitVec (8 * w)) (aq rl : Bool) (ppn : BitVec 44)
-    (htr : runRW D orc s (utrTranslate s va (.StoreConditional (aq, rl, .Data))) =
-      some (.Ok (ppn, .PBMT_PMA, ()), s1, orc1))
-    (hr : UmaRam (paOf ppn va) w) (hm : LeanRV64D.match_reservation (paOf ppn va) = false) :
-    runRW D orc s (vmem_write_addr (.Virtaddr va) w data (.StoreConditional (aq, rl, .Data)) ummUser (aq && rl) rl true) =
-      some (.Ok false, s1, orc1) :=
-  uma_vmem_write_addr_sc_nomatch D orc orc1 s s1 hp ht hp1 va w hw hal data _ (aq && rl) rl rfl (paOf ppn va) hm _
-    (uma_translateAddr_ok D orc orc1 s s1 hp va _ rfl hc ppn htr)
-    (uma_phys_access_check D orc1 s1 hp1 (paOf ppn va) w hw hr _ rfl true (by kernel_rfl))
 
 end MachCSL

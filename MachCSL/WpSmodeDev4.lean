@@ -129,7 +129,7 @@ theorem swp_checked_mem_write_dev4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_write_dev cpu _ pa 4 d off hdec (devWordOk_devBytes hio) (by decide) data rfl Ψ)
+  iapply (swp_sail_mem_write_dev cpu _ pa 4 d off hdec (devWordOk_devBytes hio) (by decide) data rfl rfl Ψ)
   iframe HAU
   inext
   iintro HΨ

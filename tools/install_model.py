@@ -6,7 +6,34 @@ MODEL = Path(__file__).resolve().parents[1] / "model"
 OUTPUT = MODEL / "Lean_RV64D"
 
 
+def replace_once(text: str, before: str, after: str) -> str:
+    if text.count(before) != 1:
+        raise ValueError("review the reservation interface in the generated model")
+    return text.replace(before, after)
+
+
 def adjust(name: str, text: str) -> str:
+    # Read WRS validity through ArchSem at each parked step. Keep the
+    # register numbers of every generated register unchanged.
+    if name == "Defs.lean":
+        text = replace_once(
+            text,
+            "  | fp_rounding_global\n  deriving DecidableEq, Hashable, Repr",
+            "  | fp_rounding_global\n  | reservation_valid\n  deriving DecidableEq, Hashable, Repr",
+        )
+        last_type = "  | .fp_rounding_global => (BitVec 5)"
+        text = replace_once(text, last_type, last_type + "\n  | .reservation_valid => Bool")
+    if name == "Step.lean":
+        entry = " (exit_wait : Bool) : SailM Step := do\n"
+        check = "  if ((← (shouldWakeForInterrupt ()))"
+        text = replace_once(
+            text, entry + check, entry + "  let reservationValid ← valid_reservation ()\n" + check
+        )
+        text = replace_once(
+            text,
+            "match (wr, (valid_reservation ()), exit_wait) with",
+            "match (wr, reservationValid, exit_wait) with",
+        )
     # Keep the platform hooks and Sail externs inside the model namespace.
     if name == "RiscvExtras.lean":
         text = text.replace("open LeanRV64D\n", "namespace LeanRV64D\n", 1)

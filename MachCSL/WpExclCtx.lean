@@ -166,15 +166,10 @@ theorem ctx_store_excl (σ : MState) (cpu : CPU) (ξ : CtxId) (pa : PAddr) (n : 
 
 /-! ## The memory leaves -/
 
-/-- **The write half of an exclusive pair, on owned bytes**: full ownership
-and the hart's reservation fragment in ANY state (Rocq `resv_any`: the read
-half's snapshot, none -- an `SC` whose `LR` a store or a trap already spent,
-the model's `match_reservation` having let it through -- or a pending
-acquire); the bytes come back at the new value, justified at ξ as ξ's own
-store. -/
+/-- The AMO write half always updates the owned bytes when unblocked. -/
 theorem swp_sail_mem_write_excl_ctx (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
     (ξ : CtxId) (r : Option Resv) (w w' : BitVec (8 * n))
-    (hk : akExcl kind = true)
+    (hk : akExcl kind = true) (hsc : akSC kind = false)
     (Φ : Except Unit Unit → IProp GF) :
     ownCtx cpu ξ ∗ resvFragAny cpu r ∗ ctxBytes ξ pa n (DFrac.own 1) w ∗
     ▷ (ownCtx cpu ξ -∗ resvFrag cpu none false -∗ ctxBytes ξ pa n (DFrac.own 1) w' -∗ Φ (.ok ()))
@@ -200,13 +195,15 @@ theorem swp_sail_mem_write_excl_ctx (cpu : CPU) (kind : AK) (pa : PAddr) (n : Na
   · ipureintro
     by_cases hno : othersReserve σ.resv cpu pa n
     · exact Or.inr ⟨σ, hno, rfl⟩
-    · exact Or.inl ⟨.ok (), _, ⟨rfl, not_cas_of_excl hk⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
+    · refine Or.inl ⟨.ok (), σ.store cpu pa n w' (akExcl kind), ⟨rfl, not_cas_of_excl hk⟩, ?_⟩
+      rw [ite_eq_right (show akSC (ArchSem.request kind pa n).accessKind ≠ true by simp [ArchSem.request, hsc])]
+      exact Or.inr ⟨hram, hno, rfl, rfl⟩
   inext
   iintro %σ'
   isplit
   · iintro %v %Hev
     obtain ⟨_, Hev⟩ := Hev
-    simp only [ArchSem.request] at Hev
+    simp only [ArchSem.request, hsc, Bool.false_eq_true, ↓reduceIte] at Hev
     rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, hno, rfl, rfl⟩
     · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
     imod ctx_store_excl σ cpu ξ pa n w' r hram hno $$ [$Hmm $Hctx $Hfrag] with ⟨Hmm, Hctx, Hfrag, #Hkey⟩
@@ -219,6 +216,89 @@ theorem swp_sail_mem_write_excl_ctx (cpu : CPU) (kind : AK) (pa : PAddr) (n : Na
     · iapply Hclose $$ %(σ.store cpu pa n w' true) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
     · iapply swp_ret
       iapply HΦ $$ Hctx Hfrag Hb
+  · iintro %Hbk
+    obtain ⟨_, hσ⟩ := Hbk
+    subst σ'
+    imod Hmask
+    imodintro
+    isplitl [Hregs Hmem Hmm Hclose]
+    · iapply Hclose $$ %σ %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iapply IH $$ Hctx Hfrag Hb
+      inext
+      iexact HΦ
+
+/-- SC checks the concrete LR at commit. An owner of the bytes can
+reason about either response. Only success spends the write update. -/
+theorem swp_sail_mem_sc_ctx (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
+    (ξ : CtxId) (r : Option Resv) (w w' : BitVec (8 * n))
+    (hk : akExcl kind = true) (hsc : akSC kind = true)
+    (Φ : Except Unit Unit → IProp GF) :
+    ownCtx cpu ξ ∗ resvFragAny cpu r ∗ ctxBytes ξ pa n (DFrac.own 1) w ∗
+    ▷ (∀ ok : Bool, ownCtx cpu ξ -∗ (∃ r' : Option Resv, resvFragAny cpu r') -∗
+       ctxBytes ξ pa n (DFrac.own 1) (if ok then w' else w) -∗ Φ (if ok then .ok () else .error ()))
+    ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  unfold ArchSem.write
+  iintro ⟨Hctx, Hfrag, Hb, HΦ⟩
+  iloeb as IH
+  iapply swp_event_step cpu (.memWrite (ArchSem.request kind pa n) w' 0) (fun v => FreeM.pure v) Φ
+  iintro %σ Hσ
+  icases machInterp_acc_mem σ cpu $$ Hσ with ⟨Hregs, Hmem, Hmm, Hclose⟩
+  ihave %hram : ⌜ramBytes pa n⌝ $$ [Hctx Hb Hmem Hmm]
+  · ihave %hrd : ⌜∀ tvn, σ.tv cpu ≤ tvn → σ.mem.readBytes (hartAgent cpu) tvn pa n w⌝
+        $$ [Hmm Hctx Hmem Hb]
+    · iapply ctxBytes_readable σ cpu ξ pa n (DFrac.own 1) w $$ [Hmm Hctx Hmem Hb]
+      iframe
+    ihave %hmm : ⌜mmOk σ⌝ $$ [Hmm]
+    · iapply memModel_mmOk $$ Hmm
+    ipureintro
+    exact ramBytes_of_readBytes hmm.2.2.2.1 (hrd _ (Nat.le_refl _))
+  iapply fupd_mask_intro LawfulSet.empty_subset
+  iintro Hmask
+  isplit
+  · ipureintro
+    by_cases hno : othersReserve σ.resv cpu pa n
+    · exact Or.inr ⟨σ, hno, rfl⟩
+    · apply Or.inl
+      simp only [evStep, ArchSem.request, hsc, ↓reduceIte, scStep]
+      cases hm : lrMatches (σ.lr cpu) pa n
+      · exact ⟨.error (), _, ⟨trivial, not_cas_of_excl hk⟩, hram, hno, rfl, rfl⟩
+      · exact ⟨.ok (), _, ⟨trivial, not_cas_of_excl hk⟩, hram, hno, rfl, rfl⟩
+  inext
+  iintro %σ'
+  isplit
+  · iintro %v %Hev
+    simp only [evStep, ArchSem.request, hsc, ↓reduceIte, scStep] at Hev
+    obtain ⟨_, _, hno, h⟩ := Hev
+    split at h
+    case isFalse =>
+      obtain ⟨rfl, rfl⟩ := h
+      imod Hmask
+      imodintro
+      isplitl [Hregs Hmem Hmm Hclose]
+      · rw [show machInterp (GF := GF) (σ.clearLR cpu) = machInterp σ from rfl]
+        iapply Hclose $$ %σ %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+      · iapply swp_ret
+        ispecialize HΦ $$ %false
+        isimp only [Bool.false_eq_true, ↓reduceIte] at HΦ
+        iapply HΦ $$ Hctx [Hfrag] Hb
+        iexists r
+        iexact Hfrag
+    obtain ⟨rfl, rfl⟩ := h
+    imod ctx_store_excl σ cpu ξ pa n w' r hram hno $$ [$Hmm $Hctx $Hfrag] with ⟨Hmm, Hctx, Hfrag, #Hkey⟩
+    imod ctxBytes_update ξ σ.mem pa n w w' (σ.top + 1) (hartAgent cpu) $$ [$Hkey $Hmem $Hb]
+      with ⟨Hmem, Hb⟩
+    imod Hmask
+    imodintro
+    isplitl [Hregs Hmem Hmm Hclose]
+    · rw [show machInterp (GF := GF) ((σ.store cpu pa n w' true).clearLR cpu) =
+            machInterp (σ.store cpu pa n w' true) from rfl]
+      iapply Hclose $$ %(σ.store cpu pa n w' true) %⟨fun _ _ => rfl, rfl⟩ Hregs Hmem Hmm
+    · iapply swp_ret
+      ispecialize HΦ $$ %true
+      isimp only [↓reduceIte] at HΦ
+      iapply HΦ $$ Hctx [Hfrag] Hb
+      iexists (none : Option Resv)
+      iapply resvFragAny_of cpu none false $$ Hfrag
   · iintro %Hbk
     obtain ⟨_, hσ⟩ := Hbk
     subst σ'

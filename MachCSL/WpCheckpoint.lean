@@ -69,7 +69,7 @@ theorem swpKeep_readReg (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterTyp
     · iapply Hclose $$ Hregs
     · rw [Hv]
       subst point
-      isimp only [MState.recordWalk, walkAfter, show FreeM.pure v = (pure v : SailM (RegisterType r)) from rfl]
+      isimp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, MState.recordWalk, walkAfter, show FreeM.pure v = (pure v : SailM (RegisterType r)) from rfl]
       iapply HK $$ %v
       iapply HΦ $$ Hr
   · exact hb.elim

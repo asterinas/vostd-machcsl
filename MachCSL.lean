@@ -60,6 +60,7 @@ import MachCSL.KMap
 import MachCSL.KNormCache
 import MachCSL.KptInv
 import MachCSL.Lang
+import MachCSL.LRSC
 import MachCSL.LogEntryDefs
 import MachCSL.MConf
 import MachCSL.MConfBoot

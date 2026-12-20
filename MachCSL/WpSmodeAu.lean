@@ -150,6 +150,7 @@ theorem swp_checked_mem_read_amo4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie : 
   iapply exclReadAU_wand pa 4 _ _ $$ HAU
   inext
   iintro %w HΨ Hfrag
+  isimp only [exclSnapshot, akLR, ak_memory_access, amoswapAq, Bool.false_eq_true, ↓reduceIte] at Hfrag
   swp_run 60
   conf_intro HmConf
   iapply HΦ $$ HmConf %w
@@ -172,7 +173,7 @@ theorem swp_checked_mem_write_amo4_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   unfold checked_mem_write
   checked_mem_S_au_prefix pa 4 hram hal
   iapply swp_bind
-  iapply (swp_sail_mem_write_excl_au cpu _ _ _ w0 data true rfl (by decide))
+  iapply (swp_sail_mem_write_excl_au cpu _ _ _ w0 data true rfl rfl (by decide))
   iframe Hfrag
   iapply exclWriteAU_wand cpu pa 4 true w0 data Ψ $$ HAU
   inext

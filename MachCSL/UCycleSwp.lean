@@ -342,10 +342,16 @@ theorem swp_ucTryStep_U (hD : UcFoot D) (hDd : UcDispFoot D) (s : UWSt) (hm : Uc
 wakes and retires the wait instruction (`false`, ACTIVE, ticked). -/
 theorem swp_uwTryStep (hD : UcFoot D) (hW : UwFoot D) (s : UWSt) (wr : WaitReason) (ib : instr_info)
     (hm : UcMisa D s) (ht : UcTriggers D s) (h : s.file .hart_state = .HART_WAITING (wr, ib)) (Φ : Bool → IProp GF) :
-    uFr RF BF s ∗ (uFr RF BF (uwLand wr s).2 -∗ Φ (uwLand wr s).1)
-    ⊢ swp cpu (try_step 0 false) Φ :=
-  swp_ucWalk_const RF BF _ s (uwLand wr s).2 (uwLand wr s).1
-    (fun orc => ⟨orc, uw_tryStep hD hW orc s wr ib hm ht h⟩) Φ
+    uFr RF BF s ∗ (∀ valid : Bool, uFr RF BF (uwLand valid wr s).2 -∗ Φ (uwLand valid wr s).1)
+    ⊢ swp cpu (try_step 0 false) Φ := by
+  iintro ⟨Hfr, HK⟩
+  iapply swp_ucWalk RF BF _ s
+    (fun orc => ((uwLand ((orc 0).reg .reservation_valid) wr s).1,
+      (uwLand ((orc 0).reg .reservation_valid) wr s).2, orc.tail))
+    (fun orc => uw_tryStep hD hW orc s wr ib hm ht h) Φ
+  iframe Hfr
+  iintro %orc
+  iapply HK $$ %((orc 0).reg .reservation_valid)
 
 /-! ## The tick and the loop (Rocq `swp_exec_step_waiting`) -/
 
@@ -383,7 +389,7 @@ theorem wpLoop_ucStep :
   iapply swp_bind
   iexact H
 
-theorem uwLand_misa (wr : WaitReason) (s : UWSt) : (uwLand wr s).2.file .misa = s.file .misa := by
+theorem uwLand_misa (valid : Bool) (wr : WaitReason) (s : UWSt) : (uwLand valid wr s).2.file .misa = s.file .misa := by
   unfold uwLand
   split
   · rw [ucEpi_file_other _ _ _ (by decide) (by decide) (by decide), UWSt.setR_file_other _ _ _ _ (by decide),
@@ -396,16 +402,17 @@ tick; the next boundary sees a state agreeing with `uwLand` off the clock
 cells. -/
 theorem wpLoop_uwStep (hD : UcFoot D) (hW : UwFoot D) (hT : UcTickFoot D) (s : UWSt) (hm : UcMisa D s)
     (wr : WaitReason) (ib : instr_info) (ht : UcTriggers D s) (h : s.file .hart_state = .HART_WAITING (wr, ib)) :
-    uFr RF BF s ∗ ▷ (∀ s3, ⌜ucClockAgree (uwLand wr s).2 s3⌝ -∗ uFr RF BF s3 -∗ wpLoop cpu)
+    uFr RF BF s ∗ ▷ (∀ (valid : Bool) s3, ⌜ucClockAgree (uwLand valid wr s).2 s3⌝ -∗ uFr RF BF s3 -∗ wpLoop cpu)
     ⊢ wpLoop cpu := by
-  have hmL : UcMisa D (uwLand wr s).2 := ⟨hm.rd, by rw [uwLand_misa, hm.val]⟩
   iintro ⟨Hfr, HK⟩
   iapply wpLoop_ucStep
   iintro %tick
   inext
   iapply swp_uwTryStep RF BF hD hW s wr ib hm ht h
   iframe Hfr
-  iintro Hfr
+  iintro %valid Hfr
+  ispecialize HK $$ %valid
+  have hmL : UcMisa D (uwLand valid wr s).2 := ⟨hm.rd, by rw [uwLand_misa, hm.val]⟩
   cases tick with
   | false =>
     simp only [Bool.false_eq_true, ite_false]

@@ -20,7 +20,7 @@ open LeanRV64D LeanRV64D.Functions
 theorem runRW_preserves (D : UFoot) (R : UWSt → UWSt → Prop) (hrefl : ∀ s, R s s)
     (htrans : ∀ s₁ s₂ s₃, R s₁ s₂ → R s₂ s₃ → R s₁ s₃)
     (hw : ∀ (s : UWSt) (r : Register) (v : RegisterType r), D.Dw r = true → R s { s with pin := s.pin.set r v })
-    (hrv : ∀ (s : UWSt), R s { s with rv := true })
+    (hrv : ∀ (s : UWSt) (v : Bool), R s { s with rv := v })
     (hm : ∀ (s : UWSt) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)), n < 2 ^ 64 → bmOwned s.mm pa n = true →
       R s { s with mm := bmWrite s.mm pa n w, rv := false })
     {X : Type} (m : SailM X) :
@@ -57,7 +57,7 @@ theorem runRW_preserves (D : UFoot) (R : UWSt → UWSt → Prop) (hrefl : ∀ s,
         simp only [runRW] at h
         (repeat' split at h) <;> first
           | (simp at h; done)
-          | exact htrans _ _ _ (hrv s) (ih _ _ _ _ _ _ h)
+          | exact htrans _ _ _ (hrv s true) (ih _ _ _ _ _ _ h)
           | exact ih _ _ _ _ _ _ h
       | memWrite req w tags =>
         rcases req with ⟨kind, pa, u, n, t⟩
@@ -67,9 +67,10 @@ theorem runRW_preserves (D : UFoot) (R : UWSt → UWSt → Prop) (hrefl : ∀ s,
         (repeat' split at h) <;> first
           | (simp at h; done)
           | exact htrans _ _ _ (hm s _ n _ (by assumption) (by assumption)) (ih _ _ _ _ _ _ h)
+          | exact htrans _ _ _ (hrv s false) (ih _ _ _ _ _ _ h)
       | regRead r a =>
         cases a
-        case some => simp [runRW] at h
+        case some => simp only [runRW] at h; exact ih _ _ _ _ _ _ h
         simp only [runRW] at h
         (repeat' split at h) <;> first
           | (simp at h; done)
@@ -86,7 +87,7 @@ theorem runRW_dom (D : UFoot) {X : Type} (m : SailM X) (orc : UOrc) (s : UWSt) (
     (orc' : UOrc) (h : runRW D orc s m = some (x, s', orc')) (a : PAddr) :
     (s'.mm a).isSome = (s.mm a).isSome := by
   refine runRW_preserves D (fun s s' => (s'.mm a).isSome = (s.mm a).isSome) (fun _ => rfl)
-    (fun _ _ _ h1 h2 => h2.trans h1) (fun _ _ _ _ => rfl) (fun _ => rfl) ?_ m orc s x s' orc' h
+    (fun _ _ _ h1 h2 => h2.trans h1) (fun _ _ _ _ => rfl) (fun _ _ => rfl) ?_ m orc s x s' orc' h
   intro s pa n w hn ho
   exact bmWrite_isSome s.mm pa n w (by omega) ho a
 

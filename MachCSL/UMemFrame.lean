@@ -117,7 +117,7 @@ theorem ume_runRW_union (D : UFoot) (m2 : BMap) {X : Type} (m : SailM X) :
       cases o
       case regRead r a =>
         cases a
-        case some => simp [runRW] at h
+        case some => simp only [runRW] at h ⊢; exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
         simp only [runRW] at h ⊢
         cases hd : D.Dr r
         · simp only [hd, Bool.false_eq_true, ↓reduceIte] at h ⊢
@@ -173,7 +173,8 @@ theorem ume_runRW_union (D : UFoot) (m2 : BMap) {X : Type} (m : SailM X) :
           · simp [ho] at h
           · simp only [ho, ume_bmOwned_union mm m2 pa n ho, ↓reduceIte] at h ⊢
             rw [ume_bmWrite_union mm m2 pa n w hn]
-            exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
+            cases hs : akSC kind <;> cases hv : (orc 0).reg .reservation_valid <;>
+              simp only [hs, hv, Bool.false_eq_true, ↓reduceIte] at h ⊢ <;> exact ih _ _ _ _ _ _ _ _ _ _ _ _ h
         · simp [hn] at h
       case memWriteAnnounce req =>
         rcases req with ⟨kind, pa, u, n, t⟩

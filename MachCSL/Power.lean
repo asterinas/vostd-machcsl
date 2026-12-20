@@ -41,7 +41,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachFixedGS hlc GF]
 
 /-- Include the last constructor in the generated register file.
 `ctorIdx_lt` checks coverage when the upstream register set changes. -/
-def regCount : Nat := Register.fp_rounding_global.ctorIdx + 1
+def regCount : Nat := Register.reservation_valid.ctorIdx + 1
 
 def allRegs : List Register := (List.range regCount).map Register.ofNat
 

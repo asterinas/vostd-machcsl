@@ -2112,6 +2112,7 @@ inductive Register : Type where
   | rvfi_inst_data
   | rvfi_instruction
   | fp_rounding_global
+  | reservation_valid
   deriving DecidableEq, Hashable, Repr
 open Register
 
@@ -2333,6 +2334,7 @@ abbrev RegisterType : Register → Type
   | .rvfi_inst_data => (BitVec 192)
   | .rvfi_instruction => (BitVec 64)
   | .fp_rounding_global => (BitVec 5)
+  | .reservation_valid => Bool
 
 /-- Type quantifiers: k_p : Bool -/
 def not (b : Bool) : Bool :=

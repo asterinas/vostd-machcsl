@@ -29,9 +29,9 @@ private theorem witness_of_run (image : BootImage) (g : GState) (files : CPU →
     (hr : ∀ cpu, ∃ f₀, bootRun (bootProg (bootHid cpu)) f₀ = some ((), files cpu)) :
     bootShape image g
       { m := ⟨files, imgFlat (bootImage image), [], fun _ => 0, fun _ => 0,
-          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none⟩,
+          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none, fun _ => none⟩,
         gen := g.gen, pow := true } :=
-  ⟨rfl, rfl, ⟨rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩, hr, fun _ => rfl⟩, rfl⟩
+  ⟨rfl, rfl, ⟨rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩, hr, fun _ => rfl, fun _ => rfl⟩, rfl⟩
 
 theorem bootShape_bootWitness (image : BootImage) (g : GState) :
     bootShape image g (bootWitness image g) := by

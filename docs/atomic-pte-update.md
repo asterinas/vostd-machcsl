@@ -38,12 +38,12 @@ physical page, as discussed in [upstream PR 1860](https://github.com/riscv/sail-
    point into `primStep` and takes the resulting point into the next step.
    The checkpoint saves only control flow. The resumed read uses the current
    memory, registers and devices.
-4. A conflicting reservation held by another hart blocks the request.
+4. A conflicting AMO snapshot held by another hart blocks the request.
    Otherwise `pteStep` compares every byte against the top of the store order.
    On success it appends a single store and resumes the Sail success
    continuation. No other hart can step between the comparison and the store.
-   The update preserves unrelated LR/SC reservations. A local reservation on
-   the modified bytes is invalidated.
+   The update invalidates other harts' overlapping [LR reservations](lr-sc.md).
+   The issuing hart follows the board's same-hart store policy.
 5. A mismatch performs no write. The machine resumes the saved read of the
    same address and size in the current state, so the generated walker checks
    the new entry and computes the translation again. Each conflict costs a
@@ -77,10 +77,10 @@ intervenes before the CAS. A successful regeneration alone does not verify
 that assumption.
 
 [Machine lemmas](../MachCSL/PteAtomic.lean) cover the compare and retry
-transitions, retention of disjoint reservations and preservation of the
+transitions, retention of disjoint AMO snapshots and preservation of the
 memory invariant. The [Iris rule](../MachCSL/WpPteAtomic.lean)
 `swp_pte_cas_owned` proves that full ownership of the expected eight bytes
-guarantees a match once any conflicting reservation is released. It returns
+guarantees a match once any conflicting AMO snapshot is released. It returns
 the updated bytes and the context token. The companion lemma
 `swp_cas_pte_owned` connects the generated helper to this rule and passes
 physical access failures to the fault continuation. The private byte-map

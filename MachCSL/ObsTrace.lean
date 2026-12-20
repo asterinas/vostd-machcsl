@@ -488,6 +488,9 @@ theorem evStep_wire (cpu : CPU) (o : Sail.ArchSem.InstructionEffect) (σ : MStat
     all_goals rfl
   case memWrite req w tags =>
     obtain ⟨_, h⟩ := h
+    split at h
+    · obtain ⟨_, _, h⟩ := h
+      split at h <;> obtain ⟨_, rfl⟩ := h <;> rfl
     rcases h with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
     · exact devWrite_wire _ _ _ _ _ hw j
     · rfl
@@ -525,6 +528,9 @@ theorem evStep_recvd (cpu : CPU) (o : Sail.ArchSem.InstructionEffect) (σ : MSta
     all_goals rfl
   case memWrite req w tags =>
     obtain ⟨_, h⟩ := h
+    split at h
+    · obtain ⟨_, _, h⟩ := h
+      split at h <;> obtain ⟨_, rfl⟩ := h <;> rfl
     rcases h with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
     · exact devWrite_recvd _ _ _ _ _ hw j
     · rfl

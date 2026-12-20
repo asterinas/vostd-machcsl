@@ -189,7 +189,11 @@ theorem uft_runRW_node_shift (c : ArchSem.Event) (s : UWSt) (orc : UOrc) (v : Ar
   · cases op with
     | regRead r flag =>
       cases flag
-      case some => cases h
+      case some =>
+        refine ⟨UOrc.cons (orc 0) o, ?_⟩
+        simp only [runRW, UOrc.tail_cons, UOrc.cons_zero] at h ⊢
+        cases h
+        rfl
       by_cases hr : D.Dr r = true
       · refine ⟨o, ?_⟩
         rw [runRW_regRead_dr D orc s r _ hr] at h
@@ -212,7 +216,19 @@ theorem uft_runRW_node_shift (c : ArchSem.Event) (s : UWSt) (orc : UOrc) (v : Ar
     | regWrite r flag val =>
       cases flag <;> refine ⟨o, ?_⟩ <;> revert h <;> simp only [runRW] <;>
         (repeat' split) <;> intro h <;> simp_all
-    | memRead q | memWrite q _ _ | memWriteAnnounce q =>
+    | memWrite q _ _ =>
+      rcases q with ⟨kind, pa, _, n, _ | t⟩
+      · cases hsc : akSC kind
+        · refine ⟨o, ?_⟩
+          revert h
+          simp only [runRW, hsc, Bool.false_eq_true, ite_false]
+          (repeat' split) <;> intro h <;> simp_all
+        · refine ⟨UOrc.cons (orc 0) o, ?_⟩
+          revert h
+          simp only [runRW, hsc, ite_true, UOrc.tail_cons, UOrc.cons_zero]
+          (repeat' split) <;> intro h <;> simp_all
+      · cases h
+    | memRead q | memWriteAnnounce q =>
       rcases q with ⟨kind, pa, _, n, _ | t⟩ <;> refine ⟨o, ?_⟩ <;> revert h <;>
         simp only [runRW] <;> (repeat' split) <;> intro h <;> simp_all
     | _ =>

@@ -144,7 +144,7 @@ theorem ume_checked_mem_write_amo (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UmaP
   have hpma := ume_check_pma_amo D orc s hp pa w hw hr op aq rl
   have hpmp := uma_pmp D orc s hp pa w hr.ram (umoAcc op aq rl) rfl
   have hmmio := uma_within_mmio_writable_ram D orc s pa w hp.pins.dhart hp.pins.dhtif hp.pins.htif hr.ram
-  have hwr := uma_write_ram_cond D orc s _ (umaCondWk_sc aq rl) (umoAcc op aq rl) pa w (umeAW_lt hw) data ho
+  have hwr := uma_write_ram_cond D orc s _ (umaCondWk_sc aq rl) (umoAcc op aq rl) pa w (umeAW_lt hw) data ho rfl
   unfold checked_mem_write
   simp only [uma_wk_sc]
   rcases hw with rfl | rfl | rfl | rfl | rfl <;> (

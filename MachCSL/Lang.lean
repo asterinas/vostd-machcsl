@@ -36,7 +36,7 @@ resolve that return PC. All other writes stay silent.
 
 Shared memory is the TSO machine of `MachCSL.TsoMem` (the Rocq prototype's
 `mnode_step`): per-byte write histories, per-hart data and instruction views,
-per-hart read side, reservations for exclusive accesses.
+per-hart read side, AMO snapshots and LR reservations.
 
 Devices (`MachCSL.Dev.*`): the two UARTs, the PLIC and the virtio disk are
 separate models, each a program of the device language (`MachCSL.Dev.DevLang`)
@@ -47,7 +47,7 @@ so the disk serves its requests concurrently and completes them in any
 order.  A hart's memory access below the DRAM bank is an MMIO transaction
 routed to the device whose window it hits (`devRead`/`devWrite`); the disk's
 DMA reads see the top of the store order and its DMA writes append there as
-the disk agent (`MState.storeDma`), blocked while a hart reserves a byte of
+the disk agent (`MState.storeDma`), blocked while an AMO holds a byte of
 the footprint; the PLIC drives the harts' external-interrupt pins
 (`sig_seip`/`sig_meip`) through the wire primitive.
 -/
@@ -102,12 +102,15 @@ structure MState where
   tv : CPU → Nat
   itv : CPU → Nat
   hr : CPU → HRead
+  /-- Private snapshots between the two halves of an AMO. -/
   resv : CPU → Option Resv
   /-- every device's local state -/
   devs : DevStates
   /-- every device's task bookkeeping -/
   devrt : DevId → DevRt
   walk : CPU → Option WalkRead
+  /-- Base of the last live LR granule, independent of AMO exclusion. -/
+  lr : CPU → Option PAddr
 
 /-- The top of the store order: the timestamp of the latest store. -/
 abbrev MState.top (σ : MState) : Nat := σ.log.length
@@ -130,29 +133,45 @@ noncomputable abbrev MState.afterLoad (σ : MState) (cpu : CPU) (pa : PAddr) (n 
     (tvn : Nat) : MState :=
   { σ with hr := updCpu σ.hr cpu ((σ.hr cpu).afterLoad pa n tvn) }
 
-/-- After an exclusive read of `w` at `pa`: the watermark to the top, the
-floor to the top iff an acquire, the acquire bit recorded, the snapshot
-reserved. -/
+/-- Only AMOs need a stable snapshot across their two memory events. -/
+def exclSnapshot (lr : Bool) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : Option Resv :=
+  if lr then none else some (snapOf pa n w)
+
+/-- LR replaces this hart's reservation. It does not block other harts
+or DMA. An AMO takes a snapshot without disturbing a disjoint LR. -/
 abbrev MState.afterExcl (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
-    (acq : Bool) : MState :=
+    (acq : Bool) (lr : Bool := false) : MState :=
   { σ with tv := updCpu σ.tv cpu (if acq then σ.top else σ.tv cpu),
            hr := updCpu σ.hr cpu ((σ.hr cpu).afterExcl σ.top acq),
-           resv := updCpu σ.resv cpu (some (snapOf pa n w)) }
+           resv := updCpu σ.resv cpu (exclSnapshot lr pa n w),
+           lr := if lr then updCpu σ.lr cpu (some (lrBase pa)) else σ.lr }
 
-/-- A blocked exclusive read abandons the hart's own reservation. -/
+/-- A failed SC consumes this hart's reservation without publishing a store. -/
+abbrev MState.clearLR (σ : MState) (cpu : CPU) : MState :=
+  { σ with lr := updCpu σ.lr cpu none }
+
+/-- A blocked exclusive read abandons the hart's own AMO snapshot. -/
 abbrev MState.dropResv (σ : MState) (cpu : CPU) : MState :=
   { σ with resv := updCpu σ.resv cpu none }
 
+/-- Honor the board's policy on same-hart stores, including implicit PTE
+updates. SC separately consumes the issuing hart's LR on both outcomes. -/
+def invalidateStoreLR (rs : CPU → Option PAddr) (writer : CPU) (pa : PAddr) (n : Nat)
+    (cpu : CPU) : Option PAddr :=
+  if cpu = writer ∧ LeanRV64D.Functions.plat_reservation_invalidate_on_same_hart_store = false
+  then rs cpu else invalidateLR rs pa n cpu
+
 /-- After a store of `w` at `pa` by `cpu`: the bytes' histories grow, the
 author log grows, the floor passes the store iff it is the write half of an
-acquire pair, the acquire bit and the reservation clear. -/
+acquire pair, the acquire bit and the AMO snapshot clear. -/
 abbrev MState.store (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
     (excl : Bool) : MState :=
   { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) (hartAgent cpu),
            log := σ.log ++ [hartAgent cpu],
            tv := updCpu σ.tv cpu (if excl && (σ.hr cpu).acq then σ.top + 1 else σ.tv cpu),
            hr := updCpu σ.hr cpu (σ.hr cpu).clearAcq,
-           resv := updCpu σ.resv cpu none }
+           resv := updCpu σ.resv cpu none,
+           lr := invalidateStoreLR σ.lr cpu pa n }
 
 /-- After a fence: the floor per `fencePost`; `fence.i` raises the
 instruction view past the floor and the hart's own last store. -/
@@ -169,7 +188,8 @@ the author log grows; no hart's views move (the device is pinned to the top
 of the order). -/
 abbrev MState.storeDma (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : MState :=
   { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) diskAgent,
-           log := σ.log ++ [diskAgent] }
+           log := σ.log ++ [diskAgent],
+           lr := invalidateLR σ.lr pa n }
 
 /-- Every byte of the `n`-byte footprint at `pa` is a device address: the
 access is an MMIO transaction.  The footprint form (rather than `devAddr pa`
@@ -177,7 +197,7 @@ alone) is what makes the MMIO and memory arms of `evStep` exclusive: a byte a
 hart reserves, or a byte the memory has a history for, is a DRAM byte. -/
 def devBytes (pa : PAddr) (n : Nat) : Prop := ∀ j, j < n → devAddr (pa + BitVec.ofNat 64 j) = true
 
-/-- Some hart reserves a byte of the footprint. -/
+/-- An AMO snapshot covers a byte of the footprint. -/
 def anyReserve (resv : CPU → Option Resv) (pa : PAddr) (n : Nat) : Prop :=
   ∃ c r, resv c = some r ∧ r.overlaps pa n
 
@@ -283,7 +303,7 @@ def bootFacts (image : BootImage) (σ : MState) : Prop :=
   σ.mem = imgFlat (bootImage image) ∧ σ.log = [] ∧
   (∀ cpu, σ.tv cpu = 0 ∧ σ.itv cpu = 0 ∧ σ.hr cpu = HRead.zero ∧ σ.resv cpu = none) ∧
   (∀ cpu, ∃ f₀ : RegFile, bootRun (bootProg (bootHid cpu)) f₀ = some ((), σ.regs cpu)) ∧
-  ∀ d, σ.devrt d = DevRt.init
+  (∀ d, σ.devrt d = DevRt.init) ∧ ∀ cpu, σ.lr cpu = none
 
 /-- The state a `PowerOn` hands over: same generation (`PowerOff` already
 bumped it), power on, a booted machine, and every device reset from what it
@@ -296,7 +316,7 @@ def bootShape (image : BootImage) (g g' : GState) : Prop :=
 witness file, reload the image, reset the devices. -/
 def bootWitness (image : BootImage) (g : GState) : GState :=
   { m := ⟨fun cpu => bootLand cpu, imgFlat (bootImage image), [], fun _ => 0, fun _ => 0,
-          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none⟩,
+          fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none, fun _ => none⟩,
     gen := g.gen, pow := true }
 
 /-- All harts. -/
@@ -307,6 +327,21 @@ each at its cycle boundary, and every device's root thread. -/
 def powerFork (gen : Nat) : List Expr := cpus.map (Loop gen) ++ DevId.all.map (DevLoop gen)
 
 /-! ## The per-event step relation -/
+
+/-- Platform reads use the system-register tag. Ordinary register reads
+continue to use the architectural register file. -/
+def MState.platformRead (σ : MState) (cpu : CPU) : (r : Register) → RegisterType r
+  | .reservation_valid => (σ.lr cpu).isSome
+  | r => σ.regs cpu r
+
+/-- SC commits and tests the live reservation in one transition. The
+generated write_ram turns the ArchSem error response into false and SC
+reports failure in rd. Failed writes do not update any byte or view. -/
+def scStep (cpu : CPU) (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
+    (v : Except Unit Unit) (σ' : MState) : Prop :=
+  ramBytes pa n ∧ ¬ othersReserve σ.resv cpu pa n ∧
+    if lrMatches (σ.lr cpu) pa n then v = .ok () ∧ σ' = (σ.store cpu pa n w true).clearLR cpu
+    else v = .error () ∧ σ' = σ.clearLR cpu
 
 /-- `evStep cpu o σ v σ'`: in state `σ`, hart `cpu`'s event `o` can be
 answered with `v`, moving the state to `σ'`. Memory requests must have zero
@@ -330,16 +365,15 @@ The memory transactions:
   floors) and the top; the floor stays, the watermark and the footprint's
   coherence floors move;
 * an **exclusive read** (LR, the read half of an AMO) reads at the top,
-  takes the reservation, and moves the floor to the top iff it is an
-  acquire -- unless another hart reserves a byte of the footprint, in which
-  case it is blocked (`blockedStep`);
-* a **write** appends at the top (`MState.store`) unless another hart
-  reserves a byte of the footprint (blocked);
+  records the LR granule or AMO snapshot, and moves the floor to the top
+  on acquire. Only conflicting AMO snapshots block access.
+* A hart write invalidates other harts' overlapping LR granules. SC must pass `scStep`.
 * a **fence** moves the hart's views (`MState.fence`). -/
 abbrev evStep (cpu : CPU) (o : InstructionEffect) (σ : MState) :
     o.ret → MState → Prop :=
   match o with
-  | .regRead r _ => fun v σ' => v = σ.regs cpu r ∧ σ' = σ
+  | .regRead r flag => fun v σ' =>
+      v = (if flag.isSome then σ.platformRead cpu r else σ.regs cpu r) ∧ σ' = σ
   | .regWrite r _ v => fun _ σ' => σ' = σ.setReg cpu r v
   | .memRead req => fun v σ' =>
       req.numTag = 0 ∧ (
@@ -357,9 +391,10 @@ abbrev evStep (cpu : CPU) (o : InstructionEffect) (σ : MState) :
         (ramBytes req.address req.size ∧ akExcl req.accessKind = true ∧
           ¬ othersReserve σ.resv cpu req.address req.size ∧
           ∃ w : BitVec (8 * req.size), σ.mem.topBytes req.address req.size w ∧ v = .ok (w, 0) ∧
-            σ' = σ.afterExcl cpu req.address req.size w (akAcq req.accessKind)))
+            σ' = σ.afterExcl cpu req.address req.size w (akAcq req.accessKind) (akLR req.accessKind)))
   | .memWrite req w _ => fun v σ' =>
-      (req.numTag = 0 ∧ pteExpected req.accessKind = none) ∧ (
+      (req.numTag = 0 ∧ pteExpected req.accessKind = none) ∧
+      if akSC req.accessKind then scStep cpu σ req.address req.size w v σ' else (
         (devBytes req.address req.size ∧
           ∃ ds', devWrite σ.devs req.address req.size w = some ds' ∧
             v = .ok () ∧ σ' = { σ with devs := ds' }) ∨
@@ -378,8 +413,8 @@ abbrev evStep (cpu : CPU) (o : InstructionEffect) (σ : MState) :
   | .printMessage _ => fun _ σ' => σ' = σ
 
 /-- `blockedStep cpu o σ σ'`: event `o` is blocked by another hart's
-reservation; the hart self-loops (the event is retried), a blocked exclusive
-read dropping the hart's own reservation. -/
+AMO snapshot. The hart retries the event. A blocked exclusive read also
+drops the hart's own AMO snapshot. -/
 abbrev blockedStep (cpu : CPU) (o : InstructionEffect) (σ σ' : MState) : Prop :=
   match o with
   | .memRead req =>
@@ -556,7 +591,7 @@ abbrev MState.recordWalk (σ : MState) (cpu : CPU) (o : InstructionEffect) (m : 
   { σ with walk := walkAfter cpu o m σ.walk }
 
 /-- Publish a PTE without consuming an unrelated guest reservation or
-its acquire flag. Only a reservation aliasing the modified PTE is invalidated. -/
+its acquire flag. It invalidates other harts' overlapping LR sets. -/
 noncomputable def MState.publishPte (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat)
     (w : BitVec (8 * n)) : MState := by
   classical
@@ -564,6 +599,7 @@ noncomputable def MState.publishPte (σ : MState) (cpu : CPU) (pa : PAddr) (n : 
     mem := σ.mem.writeBytes pa n w (σ.top + 1) (hartAgent cpu)
     log := σ.log ++ [hartAgent cpu]
     walk := updCpu σ.walk cpu none
+    lr := invalidateStoreLR σ.lr cpu pa n
     resv := if ∃ r, σ.resv cpu = some r ∧ r.overlaps pa n then updCpu σ.resv cpu none else σ.resv }
 
 /-- Only the tagged CAS may take this transition. It compares the complete

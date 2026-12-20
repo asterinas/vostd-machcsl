@@ -154,6 +154,9 @@ theorem hartStep_diskOf {cpu : CPU} {m : SailM Unit} {σ : MState} {m' : SailM U
         all_goals rfl
       · -- a store: MMIO or DRAM
         obtain ⟨_, hev⟩ := hev
+        split at hev
+        · obtain ⟨_, _, h⟩ := hev
+          split at h <;> obtain ⟨_, rfl⟩ := h <;> rfl
         rcases hev with ⟨_, ds', hw, _, rfl⟩ | ⟨_, _, _, rfl⟩
         · exact devWrite_diskOf _ _ _ _ _ hw
         · rfl

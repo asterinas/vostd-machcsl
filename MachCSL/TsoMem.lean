@@ -26,11 +26,10 @@ A port of the Rocq prototype's TSO machine (`RiscvLang.mnode_step`,
   store.  An R→R edge acquires: the floor passes the read watermark.  A
   fence with a W-only successor (`fence rw,w`, `w,w`, `r,w`) is a no-op:
   W→W and R→W order come free from the single order.
-* **Exclusive / AMO accesses.**  An exclusive read reads memory at the top
-  and records a *reservation* (a snapshot of the bytes); while a hart holds
-  a reservation, every other hart's store or exclusive read overlapping it
-  is blocked (the hart self-loops).  The paired write appends like any store;
-  an acquire pair (`.aq`) takes the floor past its own append.
+* An AMO holds a snapshot between its read and write halves. Conflicting
+  accesses wait for that short critical section. An LR records a separate
+  physical reservation. Writes invalidate overlapping LR reservations
+  without waiting. SC tests its own hart's reservation at commit.
 * **The non-coherent instruction cache.**  A fetch reads at a view at or
   above the hart's *instruction view* `itv`, as an agent that never authors
   a store (no forwarding: a hart's own store to code is not fetched until
@@ -368,12 +367,45 @@ def fenceIfetch : barrier_kind → Bool
   | .Barrier_RISCV_i => true
   | _ => false
 
+/-! ## LR/SC
+
+The board uses naturally aligned eight-byte reservation sets and permits
+an SC to a different address within that set. Store addresses are physical.
+An interval overlaps a granule if either start is in the other interval.
+Subtracting as bitvectors also handles an interval crossing address zero. -/
+
+def lrBase (pa : PAddr) : PAddr := pa &&& 0xfffffffffffffff8#64
+
+def lrMatches (r : Option PAddr) (pa : PAddr) (n : Nat) : Bool :=
+  r == some (lrBase pa) && (n == 4 || n == 8) && pa.toNat % n == 0
+
+def invalidateLR (rs : CPU → Option PAddr) (pa : PAddr) (n : Nat) (cpu : CPU) : Option PAddr :=
+  match rs cpu with
+  | none => none
+  | some base =>
+    if n > 0 ∧ ((pa - base).toNat < 8 ∨ (base - pa).toNat < n) then none else some base
+
 /-! ## Access kinds -/
 
 /-- Use the classifications supplied by the generated ArchSem instance.
 Only explicit atomic accesses participate in the reservation protocol. -/
 abbrev AK := LeanRV64D.access_kind
 def akExcl (k : AK) : Bool := ak_is_exclusive k || ak_is_atomic_rmw k
+def akLR (k : AK) : Bool :=
+  match ak_memory_access k with
+  | .LoadReserved _ => true
+  | _ => false
+
+def akSC (k : AK) : Bool :=
+  match ak_memory_access k with
+  | .StoreConditional _ => true
+  | _ => false
+
+theorem not_sc_of_plain {k : AK} (h : akExcl k = false) : akSC k = false := by
+  unfold akExcl ak_is_exclusive at h
+  unfold akSC
+  cases he : ak_memory_access k <;> first | rfl | simp [he] at h
+
 def akAcq (k : AK) : Bool := ak_is_rel_acq_rcsc k || ak_is_rel_acq_rcpc k
 def akIfetch (k : AK) : Bool := ak_is_ifetch k
 def akPlain (k : AK) : Bool := !akIfetch k && !akExcl k

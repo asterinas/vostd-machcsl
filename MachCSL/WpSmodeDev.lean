@@ -143,7 +143,7 @@ blocked (the reservations are RAM's). -/
 theorem swp_sail_mem_write_dev (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
     (d : DevId) (off : Nat)
     (hdec : devDecode pa = some (d, off)) (hdev : devBytes pa n)
-    (hn : 0 < n) (w' : BitVec (8 * n)) (hcas : pteExpected kind = none)
+    (hn : 0 < n) (w' : BitVec (8 * n)) (hcas : pteExpected kind = none) (hsc : akSC kind = false)
     (Ψ : IProp GF) (Φ : Except Unit Unit → IProp GF) :
     devWriteAU d off n w' Ψ ∗ ▷ (Ψ -∗ Φ (.ok ()))
     ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
@@ -169,13 +169,15 @@ theorem swp_sail_mem_write_dev (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
   imodintro
   isplit
   · ipureintro
-    exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inl ⟨hdev, _, hdw, rfl, rfl⟩⟩
+    refine Or.inl ⟨.ok (), { σ with devs := σ.devs.set d s' }, ⟨rfl, hcas⟩, ?_⟩
+    rw [ite_eq_right (show akSC (ArchSem.request kind pa n).accessKind ≠ true by simp [ArchSem.request, hsc])]
+    exact Or.inl ⟨hdev, _, hdw, rfl, rfl⟩
   inext
   iintro %σ'
   isplit
   · iintro %v %Hev
     obtain ⟨_, Hev⟩ := Hev
-    simp only [ArchSem.request] at Hev
+    simp only [ArchSem.request, hsc, Bool.false_eq_true, ↓reduceIte] at Hev
     rcases Hev with ⟨_, ds₀, hdw', rfl, rfl⟩ | ⟨hr, _⟩
     · rw [hdw] at hdw'
       obtain rfl := Option.some.inj hdw'
@@ -263,7 +265,7 @@ theorem swp_checked_mem_write_dev1_S (cpu : CPU) (dq : DFrac) (c : MConf) (sie :
   iintro Hpmpcfg_n Hpmpaddr_n
   swp_run 80
   iapply swp_bind
-  iapply (swp_sail_mem_write_dev cpu _ pa 1 d off hdec (devByteOk_devBytes hio) (by decide) data rfl Ψ)
+  iapply (swp_sail_mem_write_dev cpu _ pa 1 d off hdec (devByteOk_devBytes hio) (by decide) data rfl rfl Ψ)
   iframe HAU
   inext
   iintro HΨ

@@ -683,6 +683,7 @@ theorem swp_readReg (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r)
     exact ⟨σ.regs cpu r, σ, rfl, rfl⟩
   inext
   iintro %v' %σ' %Hev
+  change v' = σ.regs cpu r ∧ σ' = σ at Hev
   obtain ⟨rfl, rfl⟩ := Hev
   imod Hmask
   imodintro
@@ -726,6 +727,27 @@ theorem swp_readReg_any (cpu : CPU) (r : Register) (Φ : RegisterType r → IPro
   · iapply Hclose $$ Hregs
   · iapply swp_ret
     iapply HΦ $$ %v'
+
+/-- A tagged platform read samples the live machine without owning
+a register cell. The continuation must accept every possible response. -/
+theorem swp_platformRead {X : Type} (cpu : CPU) (r : Register)
+    (k : RegisterType r → SailM X) (Φ : X → IProp GF) :
+    ▷ (∀ v, swp cpu (k v) Φ) ⊢ swp cpu (.impure (.inl (.ok (.regRead r (some ())))) k) Φ := by
+  iintro HΦ
+  iapply swp_event cpu (.regRead r (some ())) k Φ (fun _ _ h => h)
+  iintro %σ Hσ
+  iapply fupd_mask_intro LawfulSet.empty_subset
+  iintro Hmask
+  isplit
+  · ipureintro
+    exact ⟨σ.platformRead cpu r, σ, rfl, rfl⟩
+  inext
+  iintro %v %σ' %Hev
+  obtain ⟨-, rfl⟩ := Hev
+  imod Hmask
+  imodintro
+  iframe Hσ
+  iapply HΦ $$ %v
 
 /-- The `>>=` form of `swp_readReg_any`. -/
 theorem swp_readReg_any_bind (cpu : CPU) {X : Type} (r : Register)
@@ -1844,6 +1866,7 @@ theorem swp_sail_mem_write_plain (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
     ctxTok cpu ξ ∗ ctxBytes ξ pa n (DFrac.own 1) w ∗
     ▷ (ctxTok cpu ξ -∗ ctxBytes ξ pa n (DFrac.own 1) w' -∗ Φ (.ok ()))
     ⊢ swp cpu (ArchSem.write kind pa n w') Φ := by
+  have hsc := not_sc_of_plain hk
   unfold ArchSem.write
   iintro ⟨Htok, Hb, HΦ⟩
   iloeb as IH
@@ -1866,13 +1889,15 @@ theorem swp_sail_mem_write_plain (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
   · ipureintro
     by_cases hno : othersReserve σ.resv cpu pa n
     · exact Or.inr ⟨σ, hno, rfl⟩
-    · exact Or.inl ⟨.ok (), _, ⟨rfl, hcas⟩, Or.inr ⟨hram, hno, rfl, rfl⟩⟩
+    · refine Or.inl ⟨.ok (), σ.store cpu pa n w' (akExcl kind), ⟨rfl, hcas⟩, ?_⟩
+      rw [ite_eq_right (show akSC (ArchSem.request kind pa n).accessKind ≠ true by simp [ArchSem.request, hsc])]
+      exact Or.inr ⟨hram, hno, rfl, rfl⟩
   inext
   iintro %σ'
   isplit
   · iintro %v %Hev
     obtain ⟨_, Hev⟩ := Hev
-    simp only [ArchSem.request] at Hev
+    simp only [ArchSem.request, hsc, Bool.false_eq_true, ↓reduceIte] at Hev
     rcases Hev with ⟨hdev, ds₀, hdw, _, _⟩ | ⟨_, hno, rfl, rfl⟩
     · exact absurd hdev (not_devBytes_of_ramBytes hram (devWrite_pos hdw))
     icases ctxTok_cases cpu ξ $$ Htok with ⟨Hctx, %r, Hfrag⟩

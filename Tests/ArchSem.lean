@@ -129,7 +129,7 @@ private def runReturn : Nat → SailM Unit → MState → List Obs → Option (M
 private def returnTarget (dest : Privilege) (m : SailM ExecutionResult) (f : RegFile) :
     Option (BitVec 64 × BitVec 64 × BitVec 64) := do
   let σ : MState := ⟨fun _ => f, ∅, [], fun _ => 0, fun _ => 0, fun _ => HRead.zero,
-    fun _ => none, ⟨fun _ => default⟩, fun _ => DevRt.init, fun _ => none⟩
+    fun _ => none, ⟨fun _ => default⟩, fun _ => DevRt.init, fun _ => none, fun _ => none⟩
   let code : SailM Unit := do
     let .Retire_Success () ← m | throw .Unreachable
     pure ()

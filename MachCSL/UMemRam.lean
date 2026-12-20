@@ -21,10 +21,8 @@ by the `UmaRam` hypothesis.
   map's little-endian value; LR (`lr`, `lr.aq`, `lr.aqrl`) takes the
   walker's reservation bit;
 * writes (`uma_mem_write_ea`, `uma_checked_mem_write`, `uma_mem_write_value`):
-  the map updated (`bmWrite`), the reservation bit dropped; a STORE writes
-  plainly, an SC (the three conditional kinds of `sc`/`sc.rl`/`sc.aqrl`)
-  from any reservation state (Rocq `resv_any`: the SC reached its write
-  because the model's `match_reservation` said so).
+  a STORE writes unconditionally. SC propagates the physical response
+  and only updates the byte map on success.
 -/
 import MachCSL.UMemPhys
 
@@ -205,9 +203,9 @@ theorem uma_checked_mem_write (D : UFoot) (orc : UOrc) (s s' : UWSt) (hp : UmaPh
     (w : Nat) (hw : umaW w) (hr : UmaRam pa w) (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true)
     (res : Bool) (hok : utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) acc w res = true)
     (a r : Bool) (wk : write_kind) (hwk : write_kind_of_flags a r res = pure wk) (data : BitVec (8 * w))
-    (hwr : runRW D orc s (write_ram wk acc (.Physaddr pa) w data ()) = some (true, s', orc)) :
+    {ok : Bool} {out : UOrc} (hwr : runRW D orc s (write_ram wk acc (.Physaddr pa) w data ()) = some (ok, s', out)) :
     runRW D orc s (checked_mem_write (.Physaddr pa) w data acc .PBMT_PMA .User () a r res) =
-      some (.Ok true, s', orc) := by
+      some (.Ok ok, s', out) := by
   have hpma := uma_check_pma D orc s hp pa w hw hr acc res hok
   have hpmp := uma_pmp D orc s hp pa w hr.ram acc hacc
   have hmmio := uma_within_mmio_writable_ram D orc s pa w hp.pins.dhart hp.pins.dhtif hp.pins.htif hr.ram
@@ -238,8 +236,8 @@ theorem uma_mem_write_value (D : UFoot) (orc : UOrc) (s s' : UWSt) (hp : UmaPhys
     (w : Nat) (hw : umaW w) (hr : UmaRam pa w) (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true)
     (res : Bool) (hok : utrPmaOk (override_PMA ramRegion.attributes .PBMT_PMA) acc w res = true)
     (a r : Bool) (wk : write_kind) (hwk : write_kind_of_flags a r res = pure wk) (data : BitVec (8 * w))
-    (hwr : runRW D orc s (write_ram wk acc (.Physaddr pa) w data ()) = some (true, s', orc)) :
-    runRW D orc s (mem_write_value (.Physaddr pa) w data .User acc .PBMT_PMA a r res) = some (.Ok true, s', orc) := by
+    {ok : Bool} {out : UOrc} (hwr : runRW D orc s (write_ram wk acc (.Physaddr pa) w data ()) = some (ok, s', out)) :
+    runRW D orc s (mem_write_value (.Physaddr pa) w data .User acc .PBMT_PMA a r res) = some (.Ok ok, s', out) := by
   have hc := uma_checked_mem_write D orc s s' hp pa w hw hr acc hacc res hok a r wk hwk data hwr
   unfold mem_write_value mem_write_value_priv_meta
   sail_norm
@@ -256,18 +254,20 @@ theorem uma_mem_write_value_store (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UmaP
       have he := uma_write_ram_plain D orc s pa w (umaW_lt hw) data ho
       rcases hw with rfl | rfl | rfl | rfl <;> simpa only [write_bytes_1, write_bytes_2, write_bytes_4, write_bytes_8] using he)
 
-/-- **An aligned SC's value write**, from any reservation state (Rocq
-`resv_any`): the map updated, the reservation bit dropped. -/
+/-- Aligned SC either publishes the data or leaves the bytes unchanged. -/
 theorem uma_mem_write_value_sc (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UmaPhys D s) (pa : BitVec 64)
     (w : Nat) (hw : umaW w) (hr : UmaRam pa w) (aq rl : Bool) (data : BitVec (8 * w))
     (ho : bmOwned s.mm pa w = true) :
     runRW D orc s (mem_write_value (.Physaddr pa) w data .User (.StoreConditional (aq, rl, .Data)) .PBMT_PMA
         (aq && rl) rl true) =
-      some (.Ok true, { s with mm := bmWrite s.mm pa w data, rv := false }, orc) :=
+      some (.Ok ((orc 0).reg .reservation_valid),
+        if (orc 0).reg .reservation_valid then { s with mm := bmWrite s.mm pa w data, rv := false }
+        else { s with rv := false },
+        orc.tail) :=
   uma_mem_write_value D orc s _ hp pa w hw hr (.StoreConditional (aq, rl, .Data)) rfl true (by kernel_rfl) (aq && rl) rl
     (umaScWk aq rl) (uma_wk_sc aq rl) data
     (by
-      have he := uma_write_ram_cond D orc s _ (umaCondWk_sc aq rl) (.StoreConditional (aq, rl, .Data)) pa w (umaW_lt hw) data ho
+      have he := uma_write_ram_sc D orc s _ (umaCondWk_sc aq rl) aq rl pa w (umaW_lt hw) data ho
       rcases hw with rfl | rfl | rfl | rfl <;> simpa only [write_bytes_1, write_bytes_2, write_bytes_4, write_bytes_8] using he)
 
 /-- An aligned STORE's announce. -/

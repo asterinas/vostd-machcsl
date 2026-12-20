@@ -20,15 +20,12 @@ byte it can reach (an owned byte map).  `runRW` walks a computation over
 * an owned byte map `s.mm : PAddr → Option (BitVec 8)`: a read must find
   every byte of its footprint in the map and returns their little-endian
   value; a write must find its footprint in the map's domain and updates it.
-  The walker does not know about the reservation (Rocq `hmrun`, design §3a):
-  an exclusive read (acquire or not) steps like a plain read, and an
-  exclusive (conditional) write like a plain write, from ANY reservation
-  state -- the machine lets it through whenever no other hart reserves the
-  footprint, and whether an `SC` writes at all is the model's opaque
-  `match_reservation`, decided before the write event.  `s.rv` is only a
-  bookkeeping bit (an exclusive read sets it, every write clears it); the
-  hart's actual reservation rides `ctxTok` as Rocq's `resv_any`
-  (`uResvTok`).  A fetch is refused (Rocq parity: fetches are their own node
+  An SC consumes one oracle answer for the result of the machine's
+  atomic test. Success updates the owned bytes, failure leaves them intact.
+  The proof covers both results even if another hart invalidates the LR
+  during the walk. The `rv` bit is only an exclusive-read hint. The AMO
+  snapshot rides `ctxTok` existentially (`uResvTok`). A fetch is refused
+  (Rocq parity: fetches are their own node
   rule), and so are the legacy RAM events and accesses of 2^64 bytes or more;
 * the silent events (fences, TLB/cache ops, the announce events).
 
@@ -38,7 +35,7 @@ byte it can reach (an owned byte map).  `runRW` walks a computation over
 per-event leaves (`swp_readReg`, `swp_writeReg`, `swp_readReg_any`,
 `swp_choose`, `swp_sail_mem_read_plain_ctx`, `swp_sail_mem_write_plain`,
 `swp_sail_mem_read_excl_au` over `ctxBytes_exclReadAU`,
-`swp_sail_mem_write_excl_ctx` from any reservation state, the silent rules).  It is stated over any
+`swp_sail_mem_write_excl_ctx`, `swp_sail_mem_sc_ctx`, the silent rules).  It is stated over any
 register frame and byte frame that hand out the cells they own
 (`URegFrame` / `UByteFrame`, the analogue of `runRead`'s `hacc`; a register
 is handed out at its own fraction).  The concrete instances here are
@@ -300,6 +297,7 @@ def runRW {X : Type} (D : UFoot) : UOrc → UWSt → SailM X → Option (X × UW
     if h : (0 : Nat) < n then runRW D orc.tail s (k ((orc 0).ch n h)) else none
   | orc, s, .impure (.inl (.ok o)) k =>
     match o, k with
+    | .regRead r (some _), k => runRW D orc.tail s (k ((orc 0).reg r))
     | .regRead r none, k =>
       if D.Dr r then
         match s.pin r with
@@ -325,7 +323,11 @@ def runRW {X : Type} (D : UFoot) : UOrc → UWSt → SailM X → Option (X × UW
       if uwWriteOk kind s.mm pa n then
         if n < 2 ^ 64 then
           if bmOwned s.mm pa n then
-            runRW D orc { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ()))
+            if akSC kind then
+              if (orc 0).reg .reservation_valid then
+                runRW D orc.tail { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ()))
+              else runRW D orc.tail { s with rv := false } (k (.error ()))
+            else runRW D orc { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ()))
           else none
         else none
       else none
@@ -655,6 +657,21 @@ theorem urw_regRead {X : Type} (r : Register) (k : RegisterType r → SailM X)
       iapply urw_cont RF BF _ _ (ih v) s s hok hstep Φ
       iframe
 
+theorem urw_platformRead {X : Type} (r : Register) (k : RegisterType r → SailM X)
+    (ih : ∀ v, URW RF BF (k v)) :
+    URW RF BF (FreeM.impure (.inl (.ok (.regRead r (some ())))) k) := by
+  intro s hok Φ
+  iintro ⟨Hfr, HP⟩
+  iapply swp_platformRead cpu r k Φ
+  inext
+  iintro %v
+  have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.regRead r (some ())))) k) =
+      runRW D orc' s (k v) := fun o => by
+    refine ⟨UOrc.cons ⟨(o 0).reg.set r v, (o 0).ch⟩ o, ?_⟩
+    simp only [runRW, UOrc.tail_cons, UOrc.cons_zero, RegFile.set_same]
+  iapply urw_cont RF BF _ _ (ih v) s s hok hstep Φ
+  iframe
+
 theorem urw_regWrite {X : Type} (r : Register) (v : RegisterType r) (k : PUnit → SailM X)
     (ih : ∀ u, URW RF BF (k u)) : URW RF BF (FreeM.impure (.inl (.ok (.regWrite r none v))) k) := by
   intro s hok Φ
@@ -786,9 +803,49 @@ theorem urw_memWrite {X : Type} (kind : AK) (pa : PAddr) (n : Nat)
   cases ho : bmOwned s.mm pa n with
   | false => exact (urw_absurd _ s hok (by simp only [runRW, hc, hn, ho, Bool.false_eq_true, ↓reduceIte])).elim
   | true =>
+  by_cases hsc : akSC kind = true
+  · have hex : akExcl kind = true := by
+      cases he : akExcl kind
+      · rw [not_sc_of_plain he] at hsc; contradiction
+      · rfl
+    unfold uFr uResvTok
+    iintro ⟨⟨HF, HB, Hc, %r, Hfrag⟩, HP⟩
+    icases BF.acc s.mm pa n hn ho $$ HB with ⟨%w0, %hr, Hb, HBc⟩
+    rw [e]
+    iapply swp_bind
+    iapply swp_sail_mem_sc_ctx cpu kind pa n ξ r w0 w' hex hsc (fun v => swp cpu (k v) Φ)
+    iframe Hc Hfrag Hb
+    inext
+    iintro %ok Hc Hfrag Hb
+    have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w' 0))) k) =
+        runRW D orc' (if ok then { s with mm := bmWrite s.mm pa n w', rv := false } else { s with rv := false })
+          (k (if ok then .ok () else .error ())) := fun o => by
+      refine ⟨UOrc.cons ⟨(o 0).reg.set .reservation_valid ok, (o 0).ch⟩ o, ?_⟩
+      cases ok <;> simp only [runRW, hc, hn, ho, hsc, UOrc.tail_cons, UOrc.cons_zero,
+        RegFile.set_same, Bool.false_eq_true, ↓reduceIte]
+    rw [← e]
+    cases ok
+    · isimp only [Bool.false_eq_true, ↓reduceIte] at Hb
+      isimp only [Bool.false_eq_true, ↓reduceIte]
+      ihave HB := HBc $$ %w0 Hb
+      ihave HB := UByteFrame.restore BF _ _ _ _ hr $$ HB
+      iapply urw_cont RF BF _ _ (ih (.error ())) s { s with rv := false } hok hstep Φ
+      iframe HP
+      unfold uFr uResvTok
+      rw [show ({ s with rv := false } : UWSt).file = s.file from rfl]
+      iframe
+    · isimp only [↓reduceIte] at Hb
+      isimp only [↓reduceIte]
+      ihave HB := HBc $$ %w' Hb
+      iapply urw_cont RF BF _ _ (ih (.ok ())) s { s with mm := bmWrite s.mm pa n w', rv := false } hok hstep Φ
+      iframe HP
+      unfold uFr uResvTok
+      rw [show ({ s with mm := bmWrite s.mm pa n w', rv := false } : UWSt).file = s.file from rfl]
+      iframe
+  have hnsc : akSC kind = false := Bool.eq_false_iff.mpr hsc
   have hstep : ∀ orc', ∃ orc, runRW D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w' 0))) k) =
       runRW D orc' { s with mm := bmWrite s.mm pa n w', rv := false } (k (.ok ())) :=
-    fun o => ⟨o, by simp only [runRW, hc, hn, ho, ↓reduceIte]⟩
+    fun o => ⟨o, by simp only [runRW, hc, hn, ho, hnsc, Bool.false_eq_true, ↓reduceIte]⟩
   cases hex : akExcl kind with
   | false =>
     unfold uFr
@@ -810,15 +867,13 @@ theorem urw_memWrite {X : Type} (kind : AK) (pa : PAddr) (n : Nat)
     rw [show ({ s with mm := bmWrite s.mm pa n w', rv := false } : UWSt).file = s.file from rfl]
     iframe
   | true =>
-    -- the write half of an exclusive pair, from ANY reservation state
-    -- (Rocq `resv_any`): the `SC` got here because `match_reservation`
-    -- said so; the machine only asks that no other hart reserve the bytes
+    -- The only remaining exclusive writes are AMO write halves.
     unfold uFr uResvTok
     iintro ⟨⟨HF, HB, Hc, %r, Hfrag⟩, HP⟩
     icases BF.acc s.mm pa n hn ho $$ HB with ⟨%w0, %_, Hb, HBc⟩
     rw [e]
     iapply swp_bind
-    iapply swp_sail_mem_write_excl_ctx cpu kind pa n ξ r w0 w' hex (fun v => swp cpu (k v) Φ)
+    iapply swp_sail_mem_write_excl_ctx cpu kind pa n ξ r w0 w' hex hnsc (fun v => swp cpu (k v) Φ)
     iframe Hc Hfrag Hb
     inext
     iintro Hc Hfrag Hb
@@ -939,7 +994,7 @@ theorem swp_runRW_gen {X : Type} (m : SailM X) : URW RF BF m := by
       | regRead r a =>
         cases a
         · exact urw_regRead RF BF r k ih
-        · intro s hok _; exact (urw_absurd _ s hok rfl).elim
+        · rename_i u; cases u; exact urw_platformRead RF BF r k ih
       | regWrite r a v =>
         cases a
         · exact urw_regWrite RF BF r v k ih
@@ -1221,7 +1276,7 @@ theorem runRW_ro {X : Type} (Lr : List Register) (D : UFoot) (hD : ∀ r ∈ Lr,
       cases o with
       | regRead r a =>
         cases a
-        case some => simp [runRW] at h
+        case some => simp only [runRW] at h ⊢; exact ih _ _ _ _ _ _ _ hf hm hr h
         by_cases hc : Lr.contains r = true
         · have hrL : r ∈ Lr := List.contains_iff_mem.1 hc
           have h0 : (uFootL [] Lr []).Dr r = true := by
@@ -1275,8 +1330,16 @@ theorem runRW_ro {X : Type} (Lr : List Register) (D : UFoot) (hD : ∀ r ∈ Lr,
         · simp only [h2, ↓reduceIte] at h ⊢
           by_cases h3 : bmOwned s.mm pa n = true
           · simp only [h3, ↓reduceIte] at h ⊢
-            exact ih _ _ _ { s₀ with mm := bmWrite s.mm pa n w', rv := false }
-              { s with mm := bmWrite s.mm pa n w', rv := false } _ _ hf rfl rfl h
+            split <;> rename_i he
+            · simp only [he, ↓reduceIte] at h
+              split <;> rename_i hv <;> simp only [hv, ↓reduceIte] at h
+              · exact ih _ _ _ { s₀ with mm := bmWrite s.mm pa n w', rv := false }
+                  { s with mm := bmWrite s.mm pa n w', rv := false } _ _ hf rfl rfl h
+              · exact ih _ _ _ { s₀ with mm := s.mm, rv := false }
+                  { s with rv := false } _ _ hf rfl rfl h
+            · simp only [he] at h
+              exact ih _ _ _ { s₀ with mm := bmWrite s.mm pa n w', rv := false }
+                { s with mm := bmWrite s.mm pa n w', rv := false } _ _ hf rfl rfl h
           · simp only [h3, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
         · simp only [h2, ↓reduceIte, reduceCtorEq] at h
       | barrier _ => exact ih _ _ _ _ _ _ _ hf hm hr h

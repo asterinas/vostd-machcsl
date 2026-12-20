@@ -13,7 +13,7 @@ lake build LeanRV64D SailTest
 ```
 
 - `lake build` checks the [MachCSL library](MachCSL.lean) and the complete ArchSem V2 model.
-- `lake test` checks the [boot memory, RAM bounds and decoder proofs](Tests/Smoke.lean) and the [ArchSem regression tests](Tests/ArchSem.lean).
+- `lake test` checks the [boot memory, RAM bounds and decoder proofs](Tests/Smoke.lean), [ArchSem regression tests](Tests/ArchSem.lean) and [LR/SC tests](Tests/LRSC.lean).
 - `lake build LeanRV64D SailTest` checks every module of the model and the tests shipped by lean-sail.
 
 The [toolchain](lean-toolchain) tracks `leanprover/lean4:stable`. The build was tested with Lean 4.37.1 and [iris-lean v4.37.1](https://github.com/leanprover-community/iris-lean/tree/2875e0dfa76ed81e71d0df8cdd04973b96c711b1/Iris). [lake-manifest.json](lake-manifest.json) pins dependency revisions. To reproduce the build after `stable` changes, use `lake +leanprover/lean4:v4.37.1 build` and `lake +leanprover/lean4:v4.37.1 test`. Set `LEAN_NUM_THREADS` to limit parallelism on machines with little memory.
@@ -46,14 +46,14 @@ bash tools/regen_sail_model.sh --check
 
 [The generator](tools/regen_sail_model.sh) verifies the source archives, builds Sail and its Lean backend in a temporary directory, and applies the [configuration](model/sail-config-rv64d.json) and [module list](model/sail-modules.txt). `--check` compares the result with the working tree. Omit it to update [model/Lean_RV64D/LeanRV64D](model/Lean_RV64D/LeanRV64D/) and [model/Lean_RV64D/LeanRV64D.lean](model/Lean_RV64D/LeanRV64D.lean), then run `lake build` and `lake test`. Set `SAIL_CACHE` to choose the archive and solver cache directory.
 
-[The installer](tools/install_model.py) scopes the upstream externs to `LeanRV64D`, installs the [platform hooks](model/PlatformHooks.lean), refines two ranks in the termination measure of `currentlyEnabled`, and removes an unused termination annotation on a nonrecursive page-walk specialization. Sail warns about flags for other backends and incomplete matches for vector cases such as `Ext_Zvabd` and `FVFMATYPE`. Vector execution is disabled in this configuration.
+[The installer](tools/install_model.py) scopes the upstream externs to `LeanRV64D`, installs the [platform hooks](model/PlatformHooks.lean), connects parked harts to the [live reservation state](docs/lr-sc.md), refines two ranks in the termination measure of `currentlyEnabled`, and removes an unused termination annotation on a nonrecursive page-walk specialization. Sail warns about flags for other backends and incomplete matches for vector cases such as `Ext_Zvabd` and `FVFMATYPE`. Vector execution is disabled in this configuration.
 
 ## Platform and proof assumptions
 
 - The reference machine uses eight harts, 128 MiB of RAM at `[0x80000000, 0x88000000)`, reset at `0x80000000` and the [TSO memory model](MachCSL/TsoMem.lean). Review the memory and privilege assumptions before changing boards or targeting RVWMO.
 - [BootImage](MachCSL/BootImage.lean) represents a loaded image as a function from physical addresses to bytes. Use `BootImage.ofBytes` for a contiguous segment. The V2 theorem `MachCSL.riscvPowerAdequacy` is conditional. A client must supply its [kernel map](MachCSL/KMap.lean) and discharge the boot, resource, crash and trace obligations.
 - [The event semantics](MachCSL/Lang.lean) accept untagged memory requests. Address announcements and cache, TLB, translation and exception notifications leave the shared state unchanged. Unhandled Sail errors have no successor.
-- [The platform hooks](model/PlatformHooks.lean) leave LR/SC matching and validity predicates opaque. Terminal writes have no effect, terminal reads are unsupported, and random bits use finite choice.
+- The [LR/SC model](docs/lr-sc.md) tracks one eight-byte physical reservation set per hart and checks SC at the memory write event. Terminal writes have no effect, terminal reads are unsupported, and random bits use finite choice.
 - [RiscvExtras](model/Lean_RV64D/LeanRV64D/RiscvExtras.lean) contains external floating-point declarations. The full instruction dispatcher occurs in the hart semantics, so `#print axioms` reports these declarations for both `riscvPowerAdequacy` and `wp_read_ram`. The reset and decode examples checked by `lake test` depend only on `propext`, `Classical.choice` and `Quot.sound`.
 
 ## Origins

@@ -143,19 +143,19 @@ theorem uft_mwr (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind :
   rw [← h]
   exact uft_node_of D orc s (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k rfl
     (.ok () : Except Unit Unit) _ orc
-    (by simp only [runRW, uwWriteOk, hn, hcas, ho, ↓reduceIte])
+    (by simp only [runRW, uwWriteOk, hn, hcas, ho, not_sc_of_plain hex, Bool.false_eq_true, ↓reduceIte])
 
 theorem uft_mwrx (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (n : Nat) (kind : AK) (pa : PAddr)
     (k : Except Unit Unit → SailM X)
     (res : Option (X × UWSt × UOrc)) (w : BitVec (8 * n))
     (hn : n < 2 ^ 64) (ho : bmOwned s.mm pa n = true) (hcas : pteExpected kind = none)
-    (hex : akExcl kind = true) (hrv : s.rv = true)
+    (hex : akExcl kind = true) (hsc : akSC kind = false) (hrv : s.rv = true)
     (h : uftRun D orc (UWSt.mk s.pin s.rs (bmWrite s.mm pa n w) false) (k (.ok ())) = res) :
     uftRun D orc s (FreeM.impure (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k) = res := by
   rw [← h]
   exact uft_node_of D orc s (.inl (.ok (.memWrite ⟨kind, pa, (), n, 0⟩ w 0))) k rfl
     (.ok () : Except Unit Unit) _ orc
-    (by simp only [runRW, uwWriteOk, hn, hcas, ho, ↓reduceIte])
+    (by simp only [runRW, uwWriteOk, hn, hcas, ho, hsc, Bool.false_eq_true, ↓reduceIte])
 
 theorem uft_choose (X : Type) (D : UFoot) (orc : UOrc) (s : UWSt) (p : Nat)
     (k : Fin p → SailM X) (res : Option (X × UWSt × UOrc))
