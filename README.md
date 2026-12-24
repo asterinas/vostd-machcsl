@@ -6,11 +6,11 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. Lean loads the linked ELF, verifies the first instruction
-at `_start` and checks 68 Sail cycles through the switch to Sv48 and the
-first instruction at `bsp_boot_virt`. An Iris proof uses the configuration
-checked at cycle 67 to fetch and execute that instruction given ownership
-of the post-jump resources.
+local OSTD checkout. Lean loads the linked ELF and checks 68 Sail cycles.
+A [continuous Iris proof](M0/BootProof.lean) starts at `_start`, verifies
+the five stores and the switch to Sv48, and executes the first instruction
+at `bsp_boot_virt`. It requires ownership at entry and a continuation
+for the next instruction.
 The handoff from SBI firmware is assumed. The [next milestone](docs/ostd-roadmap.md)
 extends the proof through OSTD initialization to `kernel_main`.
 

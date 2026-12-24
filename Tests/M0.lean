@@ -38,6 +38,42 @@ AUIPC writes the handoff PC to t0. -/
 example : (tiny (word := 0x297)).load.map Image.firstStep = some true := by decide +kernel
 example : (tiny (word := 0x2b7)).load.map Image.firstStep = some false := by decide +kernel
 
+section BootBlock
+
+open MachCSL
+
+/-- The prefix certificate must check the individual words. A genuine
+entry instruction alone cannot justify the rest of the prefix. -/
+example : (tiny).load.map (fun img => Bare.matchesELF img Bare.entryPC (Bare.prefixRows.take 1)) =
+    some true := by decide +kernel
+
+example : (tiny (word := 0x2b7)).load.map
+    (fun img => Bare.matchesELF img Bare.entryPC (Bare.prefixRows.take 1)) =
+    some false := by decide +kernel
+
+example : (tiny).load.map
+    (fun img => Bare.matchesELF img Bare.entryPC (Bare.prefixRows.take 2)) =
+    some false := by decide +kernel
+
+private def zeroRegs : RegMap := fun _ => 0
+
+/-- If the alignment check would jump to bsp_unreachable_pa, the
+straight-line certificate must reject the state. -/
+example : Bare.checks 0x80200012 (zeroRegs.set 6 1)
+    [Bare.base 0x0e031263 (.branch .BNE 6 0 0xe4)] = false := by decide +kernel
+
+/-- A store with the same encoding but an unaligned target is rejected. -/
+example : Bare.checks 0x8020003a (zeroRegs.set 28 0x8028b381)
+    [Bare.base 0x006e3023 (.sd 28 6)] = false := by decide +kernel
+
+/-- The symbolic exit preserves both SBI arguments for any input file. -/
+example (r : RegMap) :
+    (finalRegs r).get 10 = r.get 10 ∧ (finalRegs r).get 11 = r.get 11 ∧
+    (finalRegs r).get 2 = 0xffffffff80245000 ∧ (finalRegs r).get 5 = 0xffffffff8028c1a2 := by
+  simp +decide [finalRegs, Switch.jumpRegs, Bare.fenceRegs, RegMap.get, RegMap.set, highPC]
+
+end BootBlock
+
 section HighMapping
 
 open MachCSL LeanRV64D LeanRV64D.Functions

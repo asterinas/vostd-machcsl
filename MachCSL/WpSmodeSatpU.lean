@@ -452,8 +452,8 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **`sd rs2, imm(rs1)` through an abstract translation** to the owned
 physical word `pa`. -/
-theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : mode.SConfKpt (GF := GF) c root sie) (T : IProp GF)
+theorem execSpecF_sdX_tier {tier : KTier} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : SConfAt (GF := GF) tier c root sie) (T : IProp GF)
     (pc npc₀ : BitVec 64) (imm : BitVec 12) (rs1 rs2 : BitVec 5) (R : RegMap)
     (pa : BitVec 64) (old : BitVec 64)
     (hal : (RegMap.get R rs1 + BitVec.signExtend 64 imm).toNat % 8 = 0) (hram : inRam pa 8) (halp : pa.toNat % 8 = 0)
@@ -467,11 +467,10 @@ theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie 
   iintro ⟨HmConf, HPC, HnextPC, ⟨HT, Htok, HF, Hbytes⟩, HΦ⟩
   have hva := is_aligned_vaddr_of (RegMap.get R rs1 + BitVec.signExtend 64 imm) 8 hal
   have hsplit := split_on_page_boundary_8 (RegMap.get R rs1 + BitVec.signExtend 64 imm) hal
-  have hokA : SConfAt (GF := GF) (KTier.paged mode) c root sie := hok
-  have hok' : SConfPhys (GF := GF) c sie := hok.phys
+  have hok' : SConfPhys (GF := GF) c sie := SConfAt.phys hok
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok'
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
-  have hok' : SConfPhys (GF := GF) c sie := hok.phys
+  have hok' : SConfPhys (GF := GF) c sie := SConfAt.phys hok
   have hpma := matching_pma_ram _ 8 hram (by decide) (by decide)
   have hclint := within_clint_ram _ 8 hram
   have halign := is_aligned_paddr_of _ 8 (by decide) halp
@@ -490,7 +489,7 @@ theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie 
   swp_run 150
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie tier root hok _ _
     (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
@@ -502,7 +501,7 @@ theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie 
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA)
+  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie tier root hok)
   iframe HmConf
   inext
   iintro HmConf
@@ -510,7 +509,7 @@ theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie 
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _ (Or.inr (Or.inr (Or.inl rfl))))
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie tier root hok _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -550,6 +549,21 @@ theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie 
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC [HT Htok HF Hbytes]
   iframe HT Htok HF Hbytes
+
+/-- Specialization to a paged supervisor configuration. -/
+theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : mode.SConfKpt (GF := GF) c root sie) (T : IProp GF)
+    (pc npc₀ : BitVec 64) (imm : BitVec 12) (rs1 rs2 : BitVec 5) (R : RegMap)
+    (pa : BitVec 64) (old : BitVec 64)
+    (hal : (RegMap.get R rs1 + BitVec.signExtend 64 imm).toNat % 8 = 0) (hram : inRam pa 8) (halp : pa.toNat % 8 = 0)
+    (htr : transSpecA cpu c iprop(T ∗ ctxTok cpu curCtx) (RegMap.get R rs1 + BitVec.signExtend 64 imm)
+      (MemoryAccessType.Store mem_payload.Data) pa) :
+    execSpecPP (GF := GF) cpu (DFrac.own 1) Privilege.Supervisor c Privilege.Supervisor c
+      (instruction.STORE (imm, regidx.Regidx rs2, regidx.Regidx rs1, 8)) pc npc₀ npc₀
+      iprop(T ∗ ctxTok cpu curCtx ∗ gprFile cpu R ∗ bytesPointsTo pa 8 (DFrac.own 1) old)
+      iprop(T ∗ ctxTok cpu curCtx ∗ gprFile cpu R ∗ bytesPointsTo pa 8 (DFrac.own 1) (RegMap.get R rs2)) :=
+  execSpecF_sdX_tier (tier := .paged mode) cpu c sie root hok T pc npc₀ imm rs1 rs2 R pa old
+    hal hram halp htr
 
 /-! ## The kernel table's translation of a non-identity page -/
 

@@ -282,6 +282,13 @@ theorem PagingMode.bootPage_eq (m : PagingMode) [CurCtx] (cpu : CPU) (p : OwnedP
   unfold bootPage OwnedPath.bootWords bootRangeOk
   simp only [ha, he, p.ptrsTo_eq_of_indices h]
 
+/-- A client may need a stronger TLB invariant across a sequence of
+translations, for example to track all surviving entries across a fence. -/
+def PagingMode.bootPageWith (m : PagingMode) [CurCtx] (cpu : CPU) (p : OwnedPath)
+    (vpn : BitVec m.vpnBits) (leaf : Nat) (ppn : BitVec 44) (Q : Tlb → Prop) : IProp GF := iprop%
+  p.bootWords cpu vpn leaf m.rootLevel ppn ∗
+  ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜Q tlb⌝
+
 /-- A miss fills the TLB from the walk. Because A and D were set,
 no conditional store, retry or loss of ownership is possible. -/
 theorem PagingMode.swp_boot_miss (m : PagingMode) [CurCtx]
@@ -290,11 +297,13 @@ theorem PagingMode.swp_boot_miss (m : PagingMode) [CurCtx]
     (haddr : p.validTo vpn leaf m.rootLevel)
     (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
     (ppn : BitVec 44) (halign : pageAligned leaf ppn)
-    (htlb : bootRangeOk leaf m.rootLevel tlb vpn ppn (p.addr vpn leaf))
+    (Q : Tlb → Prop)
+    (hfill : Q (vectorUpdate tlb (tlbHash vpn)
+      (some (pageEntry leaf vpn (pagePpn leaf ppn vpn) (bootLeaf ppn) (p.addr vpn leaf)))))
     (Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF) :
     confCells cpu dq .Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗
     p.bootWords cpu vpn leaf m.rootLevel ppn ∗
-    (confCells cpu dq .Supervisor c -∗ m.bootPage cpu p vpn leaf ppn -∗
+    (confCells cpu dq .Supervisor c -∗ m.bootPageWith cpu p vpn leaf ppn Q -∗
       Φ (.Ok (pagePpn leaf ppn vpn, .PBMT_PMA, ())))
     ⊢ swp cpu (m.translate_TLB_miss 0#16 (p.base m.rootLevel) vpn acc .Supervisor mxr do_sum ()) Φ := by
   have walkEq := m.pt_walk_eq
@@ -331,12 +340,67 @@ theorem PagingMode.swp_boot_miss (m : PagingMode) [CurCtx]
     iintro Htlb
     swp_run 20
     iapply HΦ $$ HmConf [Htok Hp H0 Htlb]
-    unfold PagingMode.bootPage OwnedPath.bootWords
+    unfold PagingMode.bootPageWith OwnedPath.bootWords
     iframe Htok Hp H0
     iexists _
     iframe Htlb
     ipureintro
-    exact htlb.fill
+    exact hfill
+
+/-- Preserve any TLB property that justifies hits and is closed under
+inserting this translation. -/
+theorem PagingMode.swp_translateAddr_boot_with (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (p : OwnedPath)
+    (hok : m.SConfKpt (GF := GF) c (p.base m.rootLevel) sie)
+    (va : BitVec 64) (hcanon : m.canonical va)
+    (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (ppn : BitVec 44) (leaf : Nat) (hl : leaf ≤ m.rootLevel) (halign : pageAligned leaf ppn)
+    (haddr : p.validTo (m.vpnOf va) leaf m.rootLevel)
+    (Q : Tlb → Prop)
+    (hgood : ∀ tlb, Q tlb → bootTlbOk leaf tlb (m.vpnOf va) ppn (p.addr (m.vpnOf va) leaf))
+    (hfill : ∀ tlb, Q tlb → Q (vectorUpdate tlb (tlbHash (m.vpnOf va))
+      (some (pageEntry leaf (m.vpnOf va) (pagePpn leaf ppn (m.vpnOf va)) (bootLeaf ppn)
+        (p.addr (m.vpnOf va) leaf)))))
+    (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
+    confCells cpu dq .Supervisor c ∗ m.bootPageWith cpu p (m.vpnOf va) leaf ppn Q ∗
+    (confCells cpu dq .Supervisor c -∗ m.bootPageWith cpu p (m.vpnOf va) leaf ppn Q -∗
+      Φ (.Ok (physaddr.Physaddr (BitVec.setWidth 64
+        (pagePpn leaf ppn (m.vpnOf va) ++ BitVec.extractLsb' 0 12 va)), .PBMT_PMA, ())))
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ := by
+  unfold PagingMode.bootPageWith
+  iintro ⟨Hc, Hpage, HΦ⟩
+  icases Hpage with ⟨Hwords, %tlb, Htlb, %htlb⟩
+  have hh : ∀ (mxr do_sum : Bool) (i : Nat) (ent : TLB_Entry), lookupHit tlb (m.vpnOf va) (some (i, ent)) →
+      update_PTE_Bits (tlb_get_pte 8 ent) acc .S_Stage = pure none →
+      ∀ Ψ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF,
+      confCells cpu dq .Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗
+      p.bootWords cpu (m.vpnOf va) leaf m.rootLevel ppn ∗
+      (confCells cpu dq .Supervisor c -∗ m.bootPageWith cpu p (m.vpnOf va) leaf ppn Q -∗
+        Ψ (.Ok (pagePpn leaf ppn (m.vpnOf va), .PBMT_PMA, ())))
+      ⊢ swp cpu (m.translate_TLB_hit 0#16 (m.vpnOf va) acc .Supervisor mxr do_sum () i ent) Ψ := by
+    intro mxr do_sum i ent hhit _ Ψ
+    obtain ⟨_, hget, hm⟩ := hhit
+    obtain ⟨fill, rfl⟩ := hgood tlb htlb ent hget hm
+    iintro ⟨Hc, Htlb, Hwords, HΨ⟩
+    iapply (m.swp_translate_TLB_boot_cached cpu dq c (m.vpnOf va) fill leaf hl acc hacc
+      mxr do_sum i _ ppn ())
+    iframe Hc
+    iintro Hc
+    iapply HΨ $$ Hc [Hwords Htlb]
+    unfold PagingMode.bootPageWith
+    iframe Hwords
+    iexists tlb
+    iframe Htlb
+    ipureintro
+    exact htlb
+  iapply (m.swp_translateAddr_via cpu dq c sie (p.base m.rootLevel) hok tlb va hcanon acc hacc
+    (pagePpn leaf ppn (m.vpnOf va)) (p.bootWords cpu (m.vpnOf va) leaf m.rootLevel ppn)
+    (m.bootPageWith cpu p (m.vpnOf va) leaf ppn Q) hh
+    (fun mxr do_sum => m.swp_boot_miss cpu dq c sie hok.1 tlb p (m.vpnOf va) leaf hl haddr
+      acc hacc mxr do_sum ppn halign Q (hfill tlb htlb)) Φ)
+  iframe Hc Htlb Hwords
+  unfold PagingMode.bootPageWith
+  iexact HΦ
 
 /-- A successful bootstrap translation preserves the same path and
 TLB consistency for the whole leaf. This covers instruction fetch, load,
@@ -353,40 +417,9 @@ theorem PagingMode.swp_translateAddr_boot (m : PagingMode) [CurCtx]
     (confCells cpu dq .Supervisor c -∗ m.bootPage cpu p (m.vpnOf va) leaf ppn -∗
       Φ (.Ok (physaddr.Physaddr (BitVec.setWidth 64
         (pagePpn leaf ppn (m.vpnOf va) ++ BitVec.extractLsb' 0 12 va)), .PBMT_PMA, ())))
-    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ := by
-  unfold PagingMode.bootPage
-  iintro ⟨Hc, Hpage, HΦ⟩
-  icases Hpage with ⟨Hwords, %tlb, Htlb, %htlb⟩
-  have hh : ∀ (mxr do_sum : Bool) (i : Nat) (ent : TLB_Entry), lookupHit tlb (m.vpnOf va) (some (i, ent)) →
-      update_PTE_Bits (tlb_get_pte 8 ent) acc .S_Stage = pure none →
-      ∀ Ψ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF,
-      confCells cpu dq .Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗
-      p.bootWords cpu (m.vpnOf va) leaf m.rootLevel ppn ∗
-      (confCells cpu dq .Supervisor c -∗ m.bootPage cpu p (m.vpnOf va) leaf ppn -∗
-        Ψ (.Ok (pagePpn leaf ppn (m.vpnOf va), .PBMT_PMA, ())))
-      ⊢ swp cpu (m.translate_TLB_hit 0#16 (m.vpnOf va) acc .Supervisor mxr do_sum () i ent) Ψ := by
-    intro mxr do_sum i ent hhit _ Ψ
-    obtain ⟨_, hget, hm⟩ := hhit
-    obtain ⟨fill, rfl⟩ := htlb _ (fun _ _ _ => rfl) ent hget hm
-    iintro ⟨Hc, Htlb, Hwords, HΨ⟩
-    iapply (m.swp_translate_TLB_boot_cached cpu dq c (m.vpnOf va) fill leaf hl acc hacc
-      mxr do_sum i _ ppn ())
-    iframe Hc
-    iintro Hc
-    iapply HΨ $$ Hc [Hwords Htlb]
-    unfold PagingMode.bootPage
-    iframe Hwords
-    iexists tlb
-    iframe Htlb
-    ipureintro
-    exact htlb
-  iapply (m.swp_translateAddr_via cpu dq c sie (p.base m.rootLevel) hok tlb va hcanon acc hacc
-    (pagePpn leaf ppn (m.vpnOf va)) (p.bootWords cpu (m.vpnOf va) leaf m.rootLevel ppn)
-    (m.bootPage cpu p (m.vpnOf va) leaf ppn) hh
-    (fun mxr do_sum => m.swp_boot_miss cpu dq c sie hok.1 tlb p (m.vpnOf va) leaf hl haddr
-      acc hacc mxr do_sum ppn halign htlb) Φ)
-  iframe Hc Htlb Hwords
-  unfold PagingMode.bootPage
-  iexact HΦ
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ :=
+  m.swp_translateAddr_boot_with cpu dq c sie p hok va hcanon acc hacc ppn leaf hl halign haddr
+    (fun tlb => bootRangeOk leaf m.rootLevel tlb (m.vpnOf va) ppn (p.addr (m.vpnOf va) leaf))
+    (fun _ h => h _ (fun _ _ _ => rfl)) (fun _ h => h.fill) Φ
 
 end MachCSL

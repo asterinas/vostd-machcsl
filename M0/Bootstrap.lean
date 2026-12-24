@@ -89,11 +89,16 @@ private def cached (img : Image) (t : BootTrace) (f : RegFile) (va : BitVec 64) 
     Functions.tlb_get_ppn m.width e vpn == ppn
   | _, _ => false
 
+/-- The state just after the high-half AUIPC, exposed for comparison
+with the register map returned by the Iris proof. -/
+noncomputable def Image.afterSwitch (img : Image) : Option (BootTrace × RegFile) :=
+  runBoot img 160 {} (start img 68)
+
 /-- Retire the first high-half AUIPC, including its two halfword fetches.
 The five TTW reads comprise the identity walk before and after SFENCE.VMA
 and the three-level high-half walk. No other data accesses are accepted. -/
 noncomputable def Image.switchOK (img : Image) : Bool :=
-  match runBoot img 160 {} (start img 68) with
+  match img.afterSwitch with
   | none => false
   | some (t, f) =>
     t.stores.reverse == bootStores &&

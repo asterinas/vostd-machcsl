@@ -22,7 +22,7 @@ code, data layout and calling assumptions against that image. A claim about
 all safe Rust clients also requires a connection between Rust's safety rules
 and the machine-level contracts.
 
-## M0 — Load a minimal kernel and verify its first instruction
+## M0 — Verify the bootstrap through the first high-half instruction
 
 [The client](../kernels/m0/src/lib.rs) uses OSTD's default RV64 features.
 Its entry is an infinite spin loop. [The build tool](../tools/build_m0.py)
@@ -39,16 +39,18 @@ uses the OSDK and OSTD sources from the same local checkout.
 4. [The artifact proof](../tools/verify_m0.lean) checks the entry bytes,
    instantiates the Iris decoder and execution rules and checks the Sail
    postconditions for instructions 1, 11, 17, 67 and 68.
-5. [The high-address Iris proof](../M0/BootPage.lean) uses the configuration,
-   stores and TLB checked at cycle 67. Given Iris ownership, it translates both
-   halfword addresses through a 2 MiB leaf with flags `0xcf` and executes
-   the first instruction after the jump.
+5. [The Iris block](../M0/BootProof.lean) composes 51 instructions up to
+   the first fence, 16 instructions through the high-address jump and the
+   first high-half AUIPC. It derives the page and TLB resources at the
+   jump from the handoff resources. [The checks](../M0/Checks.lean) compare
+   the resulting general-purpose registers and PCs with Sail.
 
 Reaching `kernel_main` belongs to M1. The [shared kernel rules](../MachCSL/WpPtWalk.lean)
 support mixed page sizes under RX/RW permissions. The [bootstrap rule](../MachCSL/WpBootPage.lean)
-covers temporary RWX mappings separately. The next proof obligations are
-to derive the post-jump resources from the entry state and to show how
-OSTD replaces the bootstrap mappings with the shared kernel table.
+covers temporary RWX mappings separately. The remaining proof obligations
+include constructing the handoff resources from a boot allocation,
+continuing execution at `0xffffffff8025e1a6` and showing how OSTD replaces
+the bootstrap mappings with the shared kernel table.
 
 ### Boot assumptions to resolve
 
