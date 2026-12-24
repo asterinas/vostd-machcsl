@@ -22,7 +22,7 @@ private def localEvent : (e : MachCSL.ArchSem.Event) → StateT RegFile SailM (S
     if q.numTag == 0 then pure ((), f) else throw .Unreachable
   | e => fun f => .impure e (fun v => pure (v, f))
 
-private abbrev Trace := SailM (Unit × RegFile)
+abbrev Trace := SailM (Unit × RegFile)
 
 private noncomputable def cycles : Nat → SailM Unit
   | 0 => pure ()
@@ -30,7 +30,7 @@ private noncomputable def cycles : Nat → SailM Unit
 
 /-- Hart zero, supervisor mode, Bare translation, permissive PMP.
 The firmware supplies the entry PC, hart id and a physical DTB pointer. -/
-private noncomputable def start (img : Image) (steps : Nat) : Trace :=
+noncomputable def start (img : Image) (steps : Nat) : Trace :=
   Sail.ArchSem.FreeM.liftM localEvent (do
     initHart ⟨0, by decide⟩
     LeanRV64D.writeReg .pmpcfg_n (pmpcfgStart bootPmpcfg)

@@ -1,0 +1,104 @@
+import M0.Entry
+import MachCSL.Superpage
+
+/-! Single-hart bootstrap. All writes in this prefix are aligned doublewords.
+Use the values actually supplied by Sail when servicing subsequent reads. -/
+
+namespace M0
+open MachCSL MachCSL.ArchSem LeanRV64D
+
+abbrev Stores := List (BitVec 64 × BitVec 64)
+
+def bootStores : Stores :=
+  [(0x8028b380, 0xffffffff00000000),
+   (pteAddr 0x80204 1, mkPte 0x80200 0xcf),
+   (pteAddr 0x80203 510, kPtr 0x80204),
+   (pteAddr 0x80202 510, kPtr 0x80204),
+   (pteAddr 0x80201 511, kPtr 0x80202)]
+
+def Image.pte (img : Image) (stores : Stores) (p : BitVec 64) : BitVec 64 :=
+  match stores.lookup p with
+  | some v => v
+  | none => BitVec.ofNat 64 (readLE (fun n => (img.boot.byte n).toNat) p.toNat 8)
+
+structure BootTrace where
+  stores : Stores := []
+  reads : List (BitVec 64) := []
+  prevFetch : BitVec 64 × Nat := (0, 0)
+  lastFetch : BitVec 64 × Nat := (0, 0)
+
+private def runBoot (img : Image) : Nat → BootTrace → Trace → Option (BootTrace × RegFile)
+  | 0, _, _ => none
+  | _+1, t, .pure (_, f) => some (t, f)
+  | n+1, t, .impure (.inl (.ok (.memRead q))) k => do
+    guard (q.numTag == 0)
+    let p := q.address.toNat
+    if akIfetch q.accessKind then
+      guard (q.size == 2 || q.size == 4)
+      guard (img.segments.any fun s => (s.flags &&& 1) == 1 &&
+        s.pa ≤ p && p + q.size ≤ s.pa + s.filesz)
+      guard (t.stores.all fun (a, _) => p + q.size ≤ a.toNat || a.toNat + 8 ≤ p)
+      let w := readLE (fun j => (img.boot.byte j).toNat) p q.size
+      runBoot img n {t with prevFetch := t.lastFetch, lastFetch := (q.address, q.size)}
+        (k (.ok (BitVec.ofNat (8 * q.size) w, 0)))
+    else
+      guard (LeanRV64D.ak_is_ttw q.accessKind && q.size == 8 && p % 8 == 0)
+      guard (img.segments.any fun s => (s.flags &&& 4) == 4 && s.pa ≤ p && p + 8 ≤ s.pa + s.memsz)
+      let v := img.pte t.stores q.address
+      runBoot img n {t with reads := q.address :: t.reads}
+        (k (.ok (BitVec.ofNat (8 * q.size) v.toNat, 0)))
+  | n+1, t, .impure (.inl (.ok (.memWrite q w _))) k => do
+    let p := q.address.toNat
+    guard (q.numTag == 0 && akPlain q.accessKind && q.size == 8 && p % 8 == 0)
+    guard (img.segments.any fun s => (s.flags &&& 2) == 2 && s.pa ≤ p && p + 8 ≤ s.pa + s.memsz)
+    runBoot img n {t with stores := (q.address, BitVec.ofNat 64 w.toNat) :: t.stores} (k (.ok ()))
+  | _+1, _, _ => none
+
+def highPC : BitVec 64 := 0xffffffff8025e1a2
+
+/-- Both prepared roots must cover the identity fetch after the SATP
+write and the first virtual instruction. Only Sv48 runs on this hart. -/
+def Image.mappingsOK (img : Image) : Bool :=
+  let read := img.pte bootStores.reverse
+  let check (m : PagingMode) (root : BitVec 44) (va pa : BitVec 64)
+      (level : Nat) (addr : BitVec 64) :=
+    match m.resolvePage read root va with
+    | some l => l.level == level && l.addr == addr && l.physical va == pa &&
+        (l.pte &&& 0xff#64) == 0xcf
+    | none => false
+  let lo := 0x802000ce#64
+  check .sv48 0x80201 lo lo 3 (pteAddr 0x80201 0) &&
+  check .sv39 0x80203 lo lo 2 (pteAddr 0x80203 2) &&
+  check .sv48 0x80201 highPC 0x8025e1a2 1 (pteAddr 0x80204 1) &&
+  check .sv39 0x80203 highPC 0x8025e1a2 1 (pteAddr 0x80204 1)
+
+/-- Inspect both surviving TLB entries after the second SFENCE.VMA. -/
+private def cached (img : Image) (t : BootTrace) (f : RegFile) (va : BitVec 64) : Bool :=
+  let m := PagingMode.sv48
+  let vpn := m.vpnOf va
+  match m.resolvePage (img.pte t.stores) 0x80201 va, (f .tlb)[tlbHash vpn]'(tlbHash_lt vpn) with
+  | some l, some e =>
+    let ppn := pagePpn l.level (ptePpn l.pte) vpn
+    let expected := pageEntry l.level vpn ppn l.pte l.addr
+    e == expected &&
+    Functions.match_TLB_Entry e 0 0 (BitVec.signExtend 47 vpn) .S_Stage &&
+    Functions.tlb_get_ppn m.width e vpn == ppn
+  | _, _ => false
+
+/-- Retire the first high-half AUIPC, including its two halfword fetches.
+The five TTW reads comprise the identity walk before and after SFENCE.VMA
+and the three-level high-half walk. No other data accesses are accepted. -/
+noncomputable def Image.switchOK (img : Image) : Bool :=
+  match runBoot img 160 {} (start img 68) with
+  | none => false
+  | some (t, f) =>
+    t.stores.reverse == bootStores &&
+    t.reads.reverse == [pteAddr 0x80201 0, pteAddr 0x80201 0,
+      pteAddr 0x80201 511, pteAddr 0x80202 510, pteAddr 0x80204 1] &&
+    t.prevFetch == (0x8025e1a2, 2) && t.lastFetch == (0x8025e1a4, 2) &&
+    cached img t f 0x802000fc && cached img t f highPC &&
+    f .cur_privilege == Privilege.Supervisor && f .satp == PagingMode.sv48.satp 0x80201 &&
+    f .PC == highPC + 4 && f .x5 == highPC + 0x2e000 && f .x2 == 0xffffffff80245000#64 &&
+    f .x10 == 0#64 && f .x11 == dtb
+
+end M0

@@ -7,7 +7,8 @@ in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
 local OSTD checkout. Lean loads the linked ELF, verifies the first instruction
-at `_start` and checks the first 17 Sail cycles through the first data store.
+at `_start` and checks 68 Sail cycles through the switch to Sv48 and the
+first instruction at `bsp_boot_virt`.
 The handoff from SBI firmware is assumed. The [next milestone](docs/ostd-roadmap.md)
 extends the proof through OSTD initialization to `kernel_main`.
 
@@ -66,9 +67,13 @@ encodes the matching CSR with ASID zero. The original `KTier.kpt` denotes Sv39.
 | Sv48 | 9 | 4 | 36 | 47 |
 | Sv57 | 10 | 5 | 45 | 56 |
 
-The [tree](MachCSL/PtTree.lean) models 4 KiB leaves and 44-bit physical
-page numbers. The [supervisor translation rule](MachCSL/TranslateAddr.lean)
-and [user walker](MachCSL/UWalk.lean) use the selected mode's full VPN.
+[Mixed-size tables](MachCSL/Superpage.lean) use 44-bit physical page
+numbers and support 4 KiB, 2 MiB and 1 GiB leaves in all three modes,
+512 GiB in Sv48 and Sv57, and 256 TiB in Sv57. The [owned supervisor
+rule](MachCSL/WpSuperpage.lean) `PagingMode.swp_translateAddr_page_own`
+handles the walk, A/D updates and masked TLB entries at any legal level.
+The [shared kernel invariant](MachCSL/PtTree.lean) and [user walker](MachCSL/UWalk.lean)
+still require 4 KiB leaves.
 For high canonical addresses use `swp_translateAddr_canonical` and the
 [fetch and data rules](MachCSL/WpSmodeSatpU.lean). The original
 `wordPointsTo` and identity-mapped boot resources still assume low addresses.

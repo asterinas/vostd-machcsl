@@ -285,6 +285,7 @@ import MachCSL.WpStore
 import MachCSL.WpStoreFree
 import MachCSL.WpStoreFree4
 import MachCSL.WpStoreOrd
+import MachCSL.WpSuperpage
 import MachCSL.WpTick
 import MachCSL.WpTrap
 import MachCSL.WpTrigger

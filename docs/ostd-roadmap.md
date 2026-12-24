@@ -5,7 +5,8 @@ for its machine code in MachCSL, then turn the proofs of individual OSTD
 operations into contracts that other kernels can reuse.
 
 **Status** — [M0](m0.md) checks the first instruction of a linked RV64
-kernel and follows the boot code through its first store. M1 remains open.
+kernel and follows the boot code through the Sv48 switch and the first
+high-half instruction. M1 remains open.
 The current proof assumes a concrete SBI handoff on one hart.
 
 ## Why start with a linked kernel?
@@ -32,15 +33,18 @@ uses the OSDK and OSTD sources from the same local checkout.
 2. [The Lean loader](../M0/Elf.lean) validates the ELF64 program headers
    and maps each loadable segment into a physical `BootImage`.
 3. [The handoff and trace](../M0/Entry.lean) model an S-mode entry with
-   translation disabled. The boot code later tries Sv48 and can fall back
-   to Sv39. Neither page-table switch is in the checked prefix.
+   translation disabled. The [bootstrap trace](../M0/Bootstrap.lean)
+   checks the page-table writes, Sv48 activation and the jump to
+   `bsp_boot_virt`. The fallback Sv39 mappings are checked separately.
 4. [The artifact proof](../tools/verify_m0.lean) checks the entry bytes,
    instantiates the Iris decoder and execution rules and checks the Sail
-   postconditions for instructions 1, 11 and 17.
+   postconditions for instructions 1, 11, 17 and 68.
 
-Reaching `kernel_main` belongs to M1. The first paging obstacle is the
-bootstrap code's use of 2 MiB leaves. The current kernel page-table
-invariant models 4 KiB leaves.
+Reaching `kernel_main` belongs to M1. The [owned supervisor rule](../MachCSL/WpSuperpage.lean)
+now supports superpages for RX and RW mappings. The temporary RWX mappings
+are checked by the concrete Sail trace. Extending the symbolic boot proof
+requires a separate permission argument for these temporary mappings and
+a proof of the transition to the shared kernel table.
 
 ### Boot assumptions to resolve
 
@@ -48,7 +52,7 @@ invariant models 4 KiB leaves.
 | --- | --- | --- |
 | Entry | [Reset](../MachCSL/ArchReset.lean) starts in M-mode at `0x80000000`. | OSTD's [RISC-V entry](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/boot/bsp_boot.S#L34-L51) expects the hart ID in `a0` and a device-tree physical address in `a1`. Start with an explicit SBI handoff assumption and track the proof from reset separately. |
 | RAM and harts | [TsoMem](../MachCSL/TsoMem.lean) defines 128 MiB at `[0x80000000, 0x88000000)` and eight harts. [Power-on](../MachCSL/Lang.lean) starts all eight. | Check that the image, firmware and device tree fit without overlap. State how the other harts stay parked during single-hart proofs. |
-| Address translation | The [paging proofs](../MachCSL/Paging.lean) cover Sv39, Sv48 and Sv57 with 4 KiB leaves. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Check the [OSTD paging configuration](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and supply mapping claims for high virtual addresses. Check for superpages before applying the leaf rules. |
+| Address translation | The [mixed-size walker](../MachCSL/Superpage.lean) covers every ordinary leaf size in Sv39, Sv48 and Sv57. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Check the [OSTD paging configuration](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and supply mapping claims for high virtual addresses. Track the change from bootstrap mappings to shared mappings. |
 
 ## M1–M7 — Extend the proof one operation at a time
 

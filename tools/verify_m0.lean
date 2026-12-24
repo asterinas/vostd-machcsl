@@ -21,7 +21,7 @@ elab "m0_elf%" : term => do
   logInfo m!"M0 ELF has {file.size} bytes"
   return mkApp2 (mkConst ``File.mk) (toExpr file.size) (toExpr file.chunks)
 
-set_option maxRecDepth 16384
+set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 def elf : File := m0_elf%
@@ -69,9 +69,13 @@ theorem checks : image.bootChecks = true := by decide +kernel
 
 theorem store : image.firstStore = true := by decide +kernel
 
+theorem mappings : image.mappingsOK = true := by decide +kernel
+
+theorem paged : image.switchOK = true := by decide +kernel
+
 run_cmd do
   for name in [``loadable, ``loaded, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
-               ``first_step, ``checks, ``store] do
+               ``first_step, ``checks, ``store, ``mappings, ``paged] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then
       throwError "{name} depends on sorryAx"

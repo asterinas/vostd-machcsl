@@ -6,6 +6,7 @@ import MachCSL.Pte
 import MachCSL.PtTree
 import MachCSL.PteAtomic
 import MachCSL.PteClass
+import MachCSL.Superpage
 import MachCSL.UTrigger
 
 namespace Tests.ArchSem
@@ -291,14 +292,17 @@ private noncomputable def supervisorCycle (mode : PagingMode) (pc : BitVec 64) :
     LeanRV64D.writeReg .x6 0x0123456789abcdef#64
     cycle false)
 
-private def pointers (mode : PagingMode) (m : Trace) (next : Trace → Bool) : Bool :=
+private def toLevelOne (mode : PagingMode) (m : Trace) (next : Trace → Bool) : Bool :=
   let upper := fun m next => pteAt 0x80005810#64 (kPtr 0x80001#44) m next
   let front : Trace → (Trace → Bool) → Bool := match mode with
     | .sv39 => fun m next => next m
     | .sv48 => upper
     | .sv57 => fun m next => pteAt 0x80006818#64 (kPtr 0x80005#44) m fun m => upper m next
   front m fun m =>
-  pteAt 0x80001008#64 (kPtr 0x80002#44) m fun m =>
+  pteAt 0x80001008#64 (kPtr 0x80002#44) m next
+
+private def pointers (mode : PagingMode) (m : Trace) (next : Trace → Bool) : Bool :=
+  toLevelOne mode m fun m =>
   pteAt 0x80002000#64 (kPtr 0x80003#44) m next
 
 private def pteUpdate (pa expected word : BitVec 64) (m : Trace) (next : Trace → Bool) : Bool :=
@@ -308,6 +312,66 @@ private def pteUpdate (pa expected word : BitVec 64) (m : Trace) (next : Trace �
     LeanRV64D.ak_is_ttw q.accessKind && pteExpected q.accessKind == some expected &&
     w.toNat == word.toNat && next (k (.ok ()))
   | _ => false
+
+/-- Use two VPNs in one 2 MiB leaf, 64 base pages apart. They have
+the same direct-mapped TLB index. Only the initial access may walk
+or set A, and the hit must return a different physical address. -/
+noncomputable def superpageFetch (mode : PagingMode) : Bool :=
+  let pc := testPC mode
+  toLevelOne mode (supervisorCycle mode pc) fun m =>
+  pteAt 0x80002000 (kLeaf 0x80400 .rx 0 0) m fun m =>
+  pteUpdate 0x80002000 (kLeaf 0x80400 .rx 0 0) (kLeaf 0x80400 .rx 1 0) m fun m =>
+  supply 0x80401000 0x00100513 m fun
+    | .pure (_, f) =>
+      let pc' := pc + 0x40000
+      let next : Trace := Sail.ArchSem.FreeM.liftM localEvent (cycle false)
+        ((f.set .PC pc').set .nextPC pc')
+      f .PC == pc + 4 && f .x10 == 1#64 &&
+      supply 0x80441000 0x00200513 next fun
+        | .pure (_, g) => g .PC == pc' + 4 && g .x10 == 2#64
+        | _ => false
+    | _ => false
+
+theorem superpage_hit (mode : PagingMode) : superpageFetch mode = true := by
+  cases mode <;> decide +kernel
+
+/-- A store through a bootstrap-style RWX leaf sets D on the original
+word. Its physical destination includes the offset of the second VPN. -/
+noncomputable def superpageStore (mode : PagingMode) : Bool :=
+  let leaf := mkPte 0x80400 0x4f
+  toLevelOne mode (supervisorCycle mode (testPC mode)) fun m =>
+  pteAt 0x80002000 leaf m fun m =>
+  supply 0x80401000 0x0062b423 m fun m =>
+  toLevelOne mode m fun m =>
+  pteAt 0x80002000 leaf m fun m =>
+  pteUpdate 0x80002000 leaf (mkPte 0x80400 0xcf) m fun
+    | .impure (.inl (.ok (.memWrite q w _))) k =>
+      q.address == 0x80402008#64 && q.size == 8 && akPlain q.accessKind &&
+      w.toNat == 0x0123456789abcdef &&
+      match k (.ok ()) with
+      | .pure (_, f) => f .PC == testPC mode + 4
+      | _ => false
+    | _ => false
+
+theorem superpage_store (mode : PagingMode) : superpageStore mode = true := by
+  cases mode <;> decide +kernel
+
+/-- A nonzero low PPN bit must fault before any A/D write or fetch. -/
+noncomputable def misalignedLeaf (mode : PagingMode) : Bool :=
+  toLevelOne mode (supervisorCycle mode (testPC mode)) fun m =>
+  pteAt 0x80002000 (kLeaf 0x80001 .rx 0 0) m fun
+    | .pure (_, f) => f .mcause == 12#64 && f .mepc == testPC mode
+    | _ => false
+
+theorem superpage_misaligned (mode : PagingMode) : misalignedLeaf mode = true := by
+  cases mode <;> decide +kernel
+
+example : PagingMode.sv48.resolvePage (fun _ => mkPte 0x80001 0xcf) 0x80000 0 = none := by
+  decide +kernel
+
+/-- The largest Sv57 leaf skips four levels and preserves 48 offset bits. -/
+example : (PagingMode.sv57.resolvePage (fun _ => mkPte 0x1000000000 0xcf) 1 0xabcdef012345).map
+    (fun l => l.physical 0xabcdef012345) = some 0x1abcdef012345 := by decide +kernel
 
 /-- Map each test PC to physical 0x80000000. The leaf starts
 with A clear. The walker must set A before fetching ADDI. -/
