@@ -11,6 +11,8 @@ import MachCSL.UMemStore
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -21,7 +23,7 @@ variable {D : UFoot}
 /-! ## §1 LOAD -/
 
 theorem ume_vmem_read {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s)
-    (hp : UtrPins D s) (i : BitVec 5) (off va : BitVec 64) (w : Nat)
+    (hp : UtrPins D s mode) (i : BitVec 5) (off va : BitVec 64) (w : Nat)
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool)
     (hga : runRW D orc s (get_transformed_data_addr (.Regidx i) off acc ummUser w) =
       some (.Ext_DataAddr_OK (.Virtaddr va), s, orc))
@@ -44,7 +46,7 @@ theorem ume_vmem_read {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU :
   cases r <;> rfl
 
 theorem ume_vmem_write {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s)
-    (hp : UtrPins D s) (i : BitVec 5) (off va : BitVec 64) (w : Nat) (data : BitVec (8 * w))
+    (hp : UtrPins D s mode) (i : BitVec 5) (off va : BitVec 64) (w : Nat) (data : BitVec (8 * w))
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool)
     (hga : runRW D orc s (get_transformed_data_addr (.Regidx i) off acc ummUser w) =
       some (.Ext_DataAddr_OK (.Virtaddr va), s, orc))
@@ -69,7 +71,7 @@ theorem ume_vmem_write {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **A LOAD whose access reads a value** retires, writing `rd`. -/
-theorem ume_exec_load (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_load (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (imm : BitVec 12) (i1 rd : BitVec 5) (uns : Bool) (w : Nat) (hw : umaW w) (v : BitVec (8 * w)) (s1 : UWSt)
     (orc1 : UOrc)
     (hvr : runRW D orc s (vmem_read_addr (.Virtaddr (uxaXget s.file i1 + sign_extend (m := 64) imm)) w (.Load .Data) ummUser
@@ -85,7 +87,7 @@ theorem ume_exec_load (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **A LOAD whose access faults** reports the fault with its instruction offset. -/
-theorem ume_exec_load_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_load_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (imm : BitVec 12) (i1 rd : BitVec 5) (uns : Bool) (w : Nat) (hw : umaW w) (e : ExecutionResult) (s1 : UWSt)
     (orc1 : UOrc)
     (hvr : runRW D orc s (vmem_read_addr (.Virtaddr (uxaXget s.file i1 + sign_extend (m := 64) imm)) w (.Load .Data) ummUser
@@ -106,7 +108,7 @@ def umeStData (x : BitVec 64) (w : Nat) : BitVec (8 * w) :=
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **A STORE whose access writes** retires, landing where the access did. -/
-theorem ume_exec_store (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_store (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (imm : BitVec 12) (i2 i1 : BitVec 5) (w : Nat) (hw : umaW w) (b : Bool) (s1 : UWSt) (orc1 : UOrc)
     (hvw : runRW D orc s (vmem_write_addr (.Virtaddr (uxaXget s.file i1 + sign_extend (m := 64) imm)) w
       (umeStData (uxaXget s.file i2) w) (.Store .Data) ummUser false false false) = some (.Ok b, s1, orc1)) :
@@ -120,7 +122,7 @@ theorem ume_exec_store (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **A STORE whose access faults** reports the fault with its instruction offset. -/
-theorem ume_exec_store_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_store_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (imm : BitVec 12) (i2 i1 : BitVec 5) (w : Nat) (hw : umaW w) (e : ExecutionResult) (s1 : UWSt) (orc1 : UOrc)
     (hvw : runRW D orc s (vmem_write_addr (.Virtaddr (uxaXget s.file i1 + sign_extend (m := 64) imm)) w
       (umeStData (uxaXget s.file i2) w) (.Store .Data) ummUser false false false) = some (.Err e, s1, orc1)) :
@@ -136,7 +138,7 @@ theorem ume_exec_store_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **An LR whose access reads** retires, writing `rd`. -/
-theorem ume_exec_loadres (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_loadres (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (aq rl : Bool) (i1 rd : BitVec 5) (w : Nat) (hw : w = 4 ∨ w = 8) (v : BitVec (8 * w)) (s1 : UWSt) (orc1 : UOrc)
     (hvr : runRW D orc s (vmem_read_addr (.Virtaddr (uxaXget s.file i1)) w (.LoadReserved (aq, rl, .Data)) ummUser
       aq (aq && rl) true) = some (.Ok v, s1, orc1)) :
@@ -151,7 +153,7 @@ theorem ume_exec_loadres (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **An LR whose access faults** reports the fault with its instruction offset. -/
-theorem ume_exec_loadres_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_loadres_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (aq rl : Bool) (i1 rd : BitVec 5) (w : Nat) (hw : w = 4 ∨ w = 8) (e : ExecutionResult) (s1 : UWSt) (orc1 : UOrc)
     (hvr : runRW D orc s (vmem_read_addr (.Virtaddr (uxaXget s.file i1)) w (.LoadReserved (aq, rl, .Data)) ummUser
       aq (aq && rl) true) = some (.Err e, s1, orc1)) :
@@ -167,7 +169,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **An SC whose access answers** (written or not) retires, writing the
 answer into `rd`. -/
-theorem ume_exec_storecon (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_storecon (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : w = 4 ∨ w = 8) (b : Bool) (s1 : UWSt) (orc1 : UOrc)
     (hvw : runRW D orc s (vmem_write_addr (.Virtaddr (uxaXget s.file i1)) w (umeStData (uxaXget s.file i2) w)
       (.StoreConditional (aq, rl, .Data)) ummUser (aq && rl) rl true) = some (.Ok b, s1, orc1)) :
@@ -183,7 +185,7 @@ theorem ume_exec_storecon (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **An SC whose access faults** reports the fault with its instruction offset. -/
-theorem ume_exec_storecon_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem ume_exec_storecon_err (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : w = 4 ∨ w = 8) (e : ExecutionResult) (s1 : UWSt)
     (orc1 : UOrc)
     (hvw : runRW D orc s (vmem_write_addr (.Virtaddr (uxaXget s.file i1)) w (umeStData (uxaXget s.file i2) w)

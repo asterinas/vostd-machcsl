@@ -14,12 +14,12 @@ function.  Rocq `UserMemClassifyAmo.v` (`exec_rX_pair_bits_gpr`,
 premise `UmoFoot D` (lane U1-X2's `UxcFoot` -- all GPRs read/write, `PC`,
 `nextPC`, `drefU`'s configuration registers -- plus `mstatus` and `satp`
 readable) and the configuration premises `UxcCfg s` (the file agrees with
-`drefU`) and `UtrPins D s` (User, `MPRV = 0`, `SXL = 2`, Sv39 at ASID 0).
+`drefU`) and `UtrPins D s mode` (User, `MPRV = 0`, `SXL = 2`, RV64 paging at ASID 0).
 
 **The data-address front** (`umo_gtda`): at User privilege with `senvcfg = 0`
 the pointer-masking length is 0 (`umo_get_pmlen`; `is_pmm_applicable` reads
 `mstatus.MXR`, a symbolic bit, so its two outcomes are split and both give
-0), and under Sv39 `pm_transform_VA _ 0` is the identity, so the effective
+0), and with RV64 paging `pm_transform_VA _ 0` is the identity, so the effective
 address is `x[rs1] + offset`, state untouched.
 
 **The pair leaves** (`umo_rX_pair`, `umo_wX_pair`): the register INDEX is
@@ -34,6 +34,8 @@ import MachCSL.UTranslate
 import MachCSL.BvEnumSatp
 
 namespace MachCSL
+
+variable {mode : PagingMode}
 
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -113,7 +115,7 @@ theorem umo_pm_transform_VA0 (v : BitVec 64) : pm_transform_VA (.Virtaddr v) 0 =
 /-- V2 computes the effective privilege and pointer mask once for the
 whole access, before transforming the base register plus offset. -/
 theorem umo_default_info {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt)
-    (hU : UxcCfg s) (hp : UtrPins D s) (acc : MemoryAccessType mem_payload) :
+    (hU : UxcCfg s) (hp : UtrPins D s mode) (acc : MemoryAccessType mem_payload) :
     runRW D orc s (default_access_info acc) = some (ummUser, s, orc) := by
   unfold default_access_info
   simp only [runRW_bind, utr_readReg D orc s _ hp.dms, utr_readReg D orc s _ hp.dcp,
@@ -124,7 +126,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **The data-address front at User** (Rocq's `Heff`/`Hpml`/`Htm` premises,
 discharged): the effective address is `x[rs1] + offset` and the state is unchanged. -/
-theorem umo_gtda {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem umo_gtda {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (i : BitVec 5) (off : BitVec 64) (acc : MemoryAccessType mem_payload) (w : Nat) :
     runRW D orc s (get_transformed_data_addr (.Regidx i) off acc ummUser w) =
       some (.Ext_DataAddr_OK (.Virtaddr (uxaXget s.file i + off)), s, orc) := by

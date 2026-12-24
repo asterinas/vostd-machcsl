@@ -24,7 +24,8 @@ and the machine-level contracts.
 ## M0 — Load a minimal kernel and verify its first instruction
 
 Build a kernel with [OSDK](https://asterinas.github.io/book/osdk/guide/create-project.html)
-for RV64 with OSTD's `riscv_sv39_mode` feature and one active boot hart.
+for RV64 with one active boot hart. Use OSTD's default Sv48 configuration
+and record the active `satp` mode separately at each stage of boot.
 Keep the kernel body small enough to separate startup from the behavior of
 individual OSTD APIs.
 
@@ -64,7 +65,7 @@ the first instruction's postcondition. Reaching `kernel_main` belongs to M1.
 | --- | --- | --- |
 | Entry | [Reset](../MachCSL/ArchReset.lean) starts in M-mode at `0x80000000`. | OSTD's [RISC-V entry](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/boot/bsp_boot.S#L34-L51) expects the hart ID in `a0` and a device-tree physical address in `a1`. Start with an explicit SBI handoff assumption and track the proof from reset separately. |
 | RAM and harts | [TsoMem](../MachCSL/TsoMem.lean) defines 128 MiB at `[0x80000000, 0x88000000)` and eight harts. [Power-on](../MachCSL/Lang.lean) starts all eight. | Check that the image, firmware and device tree fit without overlap. State how the other harts stay parked during single-hart proofs. |
-| Address translation | Existing page-table proofs cover Sv39. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Select [Sv39](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and generalize the mapping invariant where the kernel uses high virtual addresses. |
+| Address translation | The [paging proofs](../MachCSL/Paging.lean) cover Sv39, Sv48 and Sv57 with 4 KiB leaves. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Check the [OSTD paging configuration](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and supply mapping claims for high virtual addresses. Check for superpages before applying the leaf rules. |
 
 ## M1–M7 — Extend the proof one operation at a time
 

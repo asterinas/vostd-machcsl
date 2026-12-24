@@ -6,9 +6,9 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** The repository provides the machine model and proof
-library. The tests cover instruction execution, Sv39 page walks and
-interference between harts. ELF loading and proofs about OSTD itself
-are still planned.
+library. The tests cover instruction execution, interference between harts
+and page walks in Sv39, Sv48 and Sv57. ELF loading and proofs about OSTD
+itself are still planned.
 
 **Next milestone.** [M0 in the OSTD verification roadmap](docs/ostd-roadmap.md)
 starts with a minimal RV64 kernel linked against OSTD. The goal is to derive
@@ -42,6 +42,26 @@ To reproduce the tested build after `stable` changes, use
 `lake +leanprover/lean4:v4.37.1 build` and
 `lake +leanprover/lean4:v4.37.1 test`. Set `LEAN_NUM_THREADS` to limit
 parallelism on machines with little memory.
+
+## RV64 paging
+
+Choose a [`PagingMode`](MachCSL/Paging.lean) when constructing a page
+table or stating a translation proof. For example, `KTier.paged .sv48`
+selects four levels for the supervisor, and `PagingMode.sv48.satp root`
+encodes the matching CSR with ASID zero. The original `KTier.kpt` denotes Sv39.
+
+| Mode | `satp.MODE` | Levels | VPN bits | Sign bit of a canonical address |
+| --- | ---: | ---: | ---: | ---: |
+| Sv39 | 8 | 3 | 27 | 38 |
+| Sv48 | 9 | 4 | 36 | 47 |
+| Sv57 | 10 | 5 | 45 | 56 |
+
+The [tree](MachCSL/PtTree.lean) models 4 KiB leaves and 44-bit physical
+page numbers. The [supervisor translation rule](MachCSL/TranslateAddr.lean)
+and [user walker](MachCSL/UWalk.lean) use the selected mode's full VPN.
+For high canonical addresses use `swp_translateAddr_canonical` and the
+[fetch and data rules](MachCSL/WpSmodeSatpU.lean). The original
+`wordPointsTo` and identity-mapped boot resources still assume low addresses.
 
 ## Follow one instruction through the proofs
 

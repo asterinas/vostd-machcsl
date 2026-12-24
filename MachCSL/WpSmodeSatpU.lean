@@ -26,7 +26,7 @@ What this file provides:
 * `wpLoop_sT_instr` -- the cycle schema from `instrX` (interrupts off,
   landing in supervisor or user mode, the execute stage free to replace the
   translation resource: a `csrw satp` does);
-* `execSpecF_csrw_satp_sv39` (`WpSmodeSatp`) is root-generic already: the
+* `PagingMode.execSpecF_csrw_satp` (`WpSmodeSatp`) is root-generic already: the
   switch to a user root is that execute stage at the user root.
 -/
 import MachCSL.WpSmodeCycleT
@@ -341,13 +341,31 @@ def transSpecA (cpu : CPU) (c : MConf) (T : IProp GF) (va : BitVec 64) (acc : Me
       Φ (.Ok (physaddr.Physaddr pa, page_based_mem_type.PBMT_PMA, ())))
     ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ
 
+/-- A shared table supplies the translation required by the LD and SD
+rules, including for high canonical virtual addresses. -/
+theorem transSpecA_kpt {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
+    (root : BitVec 44) (hok : mode.SConfKpt (GF := GF) c root sie) (va : BitVec 64)
+    (hva : mode.canonical va) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (ppn : BitVec 44) (perm : KPerm) (hperm : perm.allows acc = true) :
+    transSpecA (GF := GF) cpu c
+      iprop((transSlotAt cpu (.paged mode) root ∗ mode.kmapAt (mode.vpnOf va) (kLeaf ppn perm 0#1 0#1)) ∗
+        ctxTok cpu curCtx) va acc (paOf ppn va) := by
+  intro Φ
+  iintro ⟨HmConf, ⟨⟨Htrans, #Hcl⟩, Htok⟩, HΦ⟩
+  iapply (swp_translateAddr_canonical cpu (DFrac.own 1) c sie (.paged mode) root hok va hva
+    acc hacc ppn perm hperm trivial)
+  iframe HmConf Hcl Htrans Htok
+  iintro HmConf Htrans Htok
+  iapply HΦ $$ HmConf [Htrans Htok]
+  iframe Htrans Hcl Htok
+
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **`ld rd, imm(rs1)` through an abstract translation**, `satp` at Sv39
+/-- **`ld rd, imm(rs1)` through an abstract translation**, `satp` at the selected mode
 (`SConfKpt` at the installed root): the virtual address translates to the
 physical word `pa` (owned by the running context). -/
-theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : SConfKpt (GF := GF) c root sie) (T : IProp GF)
+theorem execSpecF_ldX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : mode.SConfKpt (GF := GF) c root sie) (T : IProp GF)
     (pc npc₀ : BitVec 64) (imm : BitVec 12) (rd rs1 : BitVec 5) (hrd : rd ≠ 0#5) (R : RegMap)
     (pa : BitVec 64) (dq' : DFrac) (v : BitVec 64)
     (hal : (RegMap.get R rs1 + BitVec.signExtend 64 imm).toNat % 8 = 0) (hram : inRam pa 8) (halp : pa.toNat % 8 = 0)
@@ -361,7 +379,7 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   iintro ⟨HmConf, HPC, HnextPC, ⟨HT, Htok, HF, Hbytes⟩, HΦ⟩
   have hva := is_aligned_vaddr_of (RegMap.get R rs1 + BitVec.signExtend 64 imm) 8 hal
   have hsplit := split_on_page_boundary_8 (RegMap.get R rs1 + BitVec.signExtend 64 imm) hal
-  have hokA : SConfAt (GF := GF) KTier.kpt c root sie := hok
+  have hokA : SConfAt (GF := GF) (KTier.paged mode) c root sie := hok
   have hok' : SConfPhys (GF := GF) c sie := hok.phys
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok'
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
@@ -376,7 +394,7 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 150
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _ (Or.inr (Or.inl rfl)))
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _ (Or.inr (Or.inl rfl)))
   iframe HmConf
   inext
   iintro HmConf
@@ -387,7 +405,7 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie KTier.kpt root hokA)
+  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA)
   iframe HmConf
   inext
   iintro HmConf
@@ -395,7 +413,7 @@ theorem execSpecF_ldX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _ (Or.inr (Or.inl rfl)))
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _ (Or.inr (Or.inl rfl)))
   iframe HmConf
   inext
   iintro HmConf
@@ -434,8 +452,8 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **`sd rs2, imm(rs1)` through an abstract translation** to the owned
 physical word `pa`. -/
-theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : SConfKpt (GF := GF) c root sie) (T : IProp GF)
+theorem execSpecF_sdX {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : mode.SConfKpt (GF := GF) c root sie) (T : IProp GF)
     (pc npc₀ : BitVec 64) (imm : BitVec 12) (rs1 rs2 : BitVec 5) (R : RegMap)
     (pa : BitVec 64) (old : BitVec 64)
     (hal : (RegMap.get R rs1 + BitVec.signExtend 64 imm).toNat % 8 = 0) (hram : inRam pa 8) (halp : pa.toNat % 8 = 0)
@@ -449,7 +467,7 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   iintro ⟨HmConf, HPC, HnextPC, ⟨HT, Htok, HF, Hbytes⟩, HΦ⟩
   have hva := is_aligned_vaddr_of (RegMap.get R rs1 + BitVec.signExtend 64 imm) 8 hal
   have hsplit := split_on_page_boundary_8 (RegMap.get R rs1 + BitVec.signExtend 64 imm) hal
-  have hokA : SConfAt (GF := GF) KTier.kpt c root sie := hok
+  have hokA : SConfAt (GF := GF) (KTier.paged mode) c root sie := hok
   have hok' : SConfPhys (GF := GF) c sie := hok.phys
   obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok'
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
@@ -472,7 +490,7 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 150
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _
     (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
@@ -484,7 +502,7 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie KTier.kpt root hokA)
+  iapply (swp_translationMode_tier cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA)
   iframe HmConf
   inext
   iintro HmConf
@@ -492,7 +510,7 @@ theorem execSpecF_sdX [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitV
   swp_run 100
   iapply swp_bind
   conf_intro HmConf
-  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie KTier.kpt root hokA _ _ (Or.inr (Or.inr (Or.inl rfl))))
+  iapply (swp_transform_effective_address_S cpu (DFrac.own 1) c sie (KTier.paged mode) root hokA _ _ (Or.inr (Or.inr (Or.inl rfl))))
   iframe HmConf
   inext
   iintro HmConf
@@ -540,15 +558,15 @@ fetch of `va`, whose page the kernel map maps read/execute to `ppn` (a
 persistent claim, carried in the translation resource), lands on
 `paOf ppn va` -- the trampoline's fetch while the kernel table is
 installed. -/
-theorem transSpecX_kpt [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : SConfKpt (GF := GF) c root sie) (va : BitVec 64) (hlt : va.toNat < 2 ^ 38) (ppn : BitVec 44) :
-    transSpecX (GF := GF) cpu c iprop(transTok cpu KTier.kpt root ∗ kmapAt (vpnOf va) (kLeaf ppn .rx 0#1 0#1))
+theorem transSpecX_kpt {mode : PagingMode} [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : mode.SConfKpt (GF := GF) c root sie) (va : BitVec 64) (hlt : mode.canonical va) (ppn : BitVec 44) :
+    transSpecX (GF := GF) cpu c iprop(transTok cpu (KTier.paged mode) root ∗ mode.kmapAt (mode.vpnOf va) (kLeaf ppn .rx 0#1 0#1))
       va (paOf ppn va) := by
   intro Φ
   iintro ⟨HmConf, ⟨HT, #Hcl⟩, HΦ⟩
   unfold transTok
   icases HT with ⟨Htrans, Htok⟩
-  iapply (swp_translateAddr_tier cpu (DFrac.own 1) c sie KTier.kpt root hok va hlt _ (Or.inl rfl) ppn .rx rfl trivial)
+  iapply (swp_translateAddr_canonical cpu (DFrac.own 1) c sie (KTier.paged mode) root hok va hlt _ (Or.inl rfl) ppn .rx rfl trivial)
   iframe HmConf Hcl Htrans Htok
   iintro HmConf Htrans Htok
   iapply HΦ $$ HmConf [Htrans Htok]

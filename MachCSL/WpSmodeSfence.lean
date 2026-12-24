@@ -144,7 +144,7 @@ only such entries by the page table invariant. -/
 def tlbSOnly (tlb : Tlb) : Prop :=
   ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i]'hi = some ent → ent.stage = .S_Stage
 
-theorem tlbOk.sOnly {t : PTree} {tlb : Tlb} (h : tlbOk t tlb) : tlbSOnly tlb := by
+theorem PagingMode.tlbOk.sOnly {m : PagingMode} {t : PTree} {tlb : Tlb} (h : m.tlbOk t tlb) : tlbSOnly tlb := by
   intro i hi ent he
   obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h i hi ent he
   rfl
@@ -294,16 +294,16 @@ set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sfence.vma zero, zero` at the kernel-page-table
 tier: the TLB is the one inside the translation slot, and it comes back
 empty (still sound for the table, `tlbOk_reset`). -/
-theorem execSpecF_sfence_vma_kpt [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
+theorem PagingMode.execSpecF_sfence_vma_kpt (m : PagingMode) [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (root : BitVec 44) (pc npc₀ : BitVec 64) (R : RegMap)
     (E : IProp GF) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) Privilege.Supervisor c Privilege.Supervisor c
       (instruction.SFENCE_VMA (regidx.Regidx 0#5, regidx.Regidx 0#5)) pc npc₀ npc₀
-      iprop(transTok cpu KTier.kpt root ∗ gprFile cpu R ∗ E)
-      iprop(transTok cpu KTier.kpt root ∗ gprFile cpu R ∗ E) := by
+      iprop(transTok cpu (KTier.paged m) root ∗ gprFile cpu R ∗ E)
+      iprop(transTok cpu (KTier.paged m) root ∗ gprFile cpu R ∗ E) := by
   intro Φ
   iintro ⟨HmConf, HPC, HnextPC, ⟨Htrans, HF, HE⟩, HΦ⟩
-  unfold transTok transSlotAt kptSlot
+  unfold transTok transSlotAt PagingMode.kptSlot
   icases Htrans with ⟨⟨%t, %M, #Hkpt, %hbase, %tlb, Htlb, %htlb⟩, Htok⟩
   iapply (execSpecF_sfence_vma cpu c sie hok pc npc₀ R tlb Φ)
   iframe HmConf HPC HnextPC HF Htlb
@@ -320,7 +320,7 @@ theorem execSpecF_sfence_vma_kpt [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
       · ipureintro; exact hbase
       iexists (vectorInit none)
       iframe Htlb
-      ipureintro; exact tlbOk_reset t
+      ipureintro; exact m.tlbOk_reset t
     · iexact Htok
   · iframe HF HE
 
@@ -345,8 +345,8 @@ theorem wp_s_sfence_vma_cell [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) 
 /-- `sfence.vma zero, zero` at the kernel-page-table tier, interrupts off:
 the TLB is the one the bundle's translation slot owns, so nothing crosses
 the rule; the slot's TLB comes back empty (and empty is sound). -/
-theorem wp_s_sfence_vma_kpt [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)
-    (hsie : k.sie = false) (hkpt : k.tier = KTier.kpt) (pc : BitVec 64) (is_rvc : Bool) :
+theorem wp_s_sfence_vma_kpt {m : PagingMode} [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)
+    (hsie : k.sie = false) (hkpt : k.tier = (KTier.paged m)) (pc : BitVec 64) (is_rvc : Bool) :
     instr (GF := GF) pc is_rvc (instruction.SFENCE_VMA (regidx.Regidx 0#5, regidx.Regidx 0#5)) ∗
     kctxL lent cpu k ∗ pcIs cpu pc ∗
     ▷ wpNext k.sie k.proc cpu (fun cpu' =>
@@ -354,7 +354,7 @@ theorem wp_s_sfence_vma_kpt [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (
     ⊢ wpLoop cpu := by
   iintro ⟨HI, Hk, Hpc, HΦ⟩
   icases kctx_tier cpu k $$ Hk with ⟨%ht, Hk⟩
-  have hct : curTier = KTier.kpt := ht.symm.trans hkpt
+  have hct : curTier = (KTier.paged m) := ht.symm.trans hkpt
   have hexec : ∀ (cpu' : CPU) (c : MConf), (k.sie = false ∨ k.proc = 0#64 → cpu' = cpu) →
       SConfAt (GF := GF) curTier c k.root k.sie → c.menvcfg = menvcfgS →
       execSpecPP (GF := GF) cpu' (DFrac.own 1) Privilege.Supervisor c Privilege.Supervisor c
@@ -365,7 +365,7 @@ theorem wp_s_sfence_vma_kpt [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (
     intro cpu' c hpin hok _
     obtain rfl := hpin (Or.inl hsie)
     rw [hct]
-    exact execSpecF_sfence_vma_kpt cpu' c k.sie hok.phys k.root pc (pc + instrLen is_rvc)
+    exact m.execSpecF_sfence_vma_kpt cpu' c k.sie hok.phys k.root pc (pc + instrLen is_rvc)
       (tpPin cpu' k.regs) emp
   iapply (wpLoop_k_keep_mem (lent := lent) cpu k pc (fun _ => pc + instrLen is_rvc) is_rvc
     (instruction.SFENCE_VMA (regidx.Regidx 0#5, regidx.Regidx 0#5)) emp (fun _ => emp) hexec)

@@ -17,6 +17,8 @@ import MachCSL.UMemMisVmemR
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
@@ -72,9 +74,9 @@ theorem uma_memory_exception (D : UFoot) (orc : UOrc) (s : UWSt) (hD : UmaTrapFo
 
 /-- **Success** (UTranslate's composition): lane U1-P1's `translate` fact to
 a page gives the physical address `paOf ppn va`. -/
-theorem uma_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va) (ppn : BitVec 44)
-    (htr : runRW D orc s (utrTranslate s va acc) = some (.Ok (ppn, .PBMT_PMA, ()), s', orc')) :
+theorem uma_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
+    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va mode) (ppn : BitVec 44)
+    (htr : runRW D orc s (utrTranslate s va acc mode) = some (.Ok (ppn, .PBMT_PMA, ()), s', orc')) :
     runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
       some (.Ok (.Physaddr (paOf ppn va), .PBMT_PMA, ()), s', orc') :=
   utr_translateAddr_ok D orc orc' s s' hp va acc hacc hc ppn .PBMT_PMA htr
@@ -123,7 +125,7 @@ set_option maxRecDepth 100000 in
 /-- **The aligned read** (Rocq `exec_vmem_read_addr_aligned`, res-generic:
 LOAD at `res = false`, LR at `res = true`): one access of the full width,
 the translation and the physical read composed, the value as read. -/
-theorem uma_vmem_read_addr_al (D : UFoot) (orc orc1 : UOrc) (s s1 s2 : UWSt) (hp : UtrPins D s) (va : BitVec 64)
+theorem uma_vmem_read_addr_al (D : UFoot) (orc orc1 : UOrc) (s s1 s2 : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
     (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (acc : MemoryAccessType mem_payload) (aq rl res : Bool)
     (ht : TriggersOff D s) (ht' : TriggersOff D s2) (hres : res = is_load_reserved acc)
     (pa : BitVec 64) (v : BitVec (8 * w))
@@ -162,7 +164,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- A translation fault preserves the exception context supplied by the walker. -/
 theorem uma_vmem_read_addr_terr (D : UFoot) (hD : UmaTrapFoot D) (orc orc1 : UOrc) (s s1 : UWSt)
-    (hp : UtrPins D s) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0)
+    (hp : UtrPins D s mode) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0)
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool) (e : ExceptionContext)
     (ht : TriggersOff D s) (hres : res = is_load_reserved acc)
     (htr : runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Err (e, ()), s1, orc1)) :
@@ -198,10 +200,10 @@ theorem uma_vmem_read_addr_lr_mis (D : UFoot) (hD : UmaTrapFoot D) (orc : UOrc) 
 /-- **An aligned LR of owned bytes** (`lr.w`/`lr.d`, `.aq`/`.aqrl` or not;
 the model passes `aq`, `aq && rl`): the value, and the walker takes the
 reservation bit. -/
-theorem uma_vmem_read_addr_lr (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s)
-    (ht : TriggersOff D s) (ht1 : TriggersOff D s1) (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va)
+theorem uma_vmem_read_addr_lr (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s mode)
+    (ht : TriggersOff D s) (ht1 : TriggersOff D s1) (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va mode)
     (aq rl : Bool) (ppn : BitVec 44)
-    (htr : runRW D orc s (utrTranslate s va (.LoadReserved (aq, rl, .Data))) =
+    (htr : runRW D orc s (utrTranslate s va (.LoadReserved (aq, rl, .Data)) mode) =
       some (.Ok (ppn, .PBMT_PMA, ()), s1, orc1))
     (hr : UmaRam (paOf ppn va) w) (v : BitVec (8 * w)) (hv : bmRead s1.mm (paOf ppn va) w = some v) :
     runRW D orc s (vmem_read_addr (.Virtaddr va) w (.LoadReserved (aq, rl, .Data)) ummUser aq (aq && rl) true) =

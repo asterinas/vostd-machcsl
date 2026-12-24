@@ -39,8 +39,11 @@ theorem swp_transform_effective_address_S [CurCtx] (cpu : CPU) (dq : DFrac) (c :
   iintro HmConf
   conf_cases HmConf
   cases tier
+  rotate_left 1
+  rename_i m
+  cases m
   all_goals
-    simp only [satpModeOf]
+    simp only [satpModeOf, PagingMode.satpMode]
     swp_run 60
     reduce_closed_widths
     simp only [pm_transform_PA, pm_transform_VA, zero_extend, sign_extend, Sail.BitVec.zeroExtend,

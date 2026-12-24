@@ -9,6 +9,8 @@ import MachCSL.UMemAccess
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
@@ -27,7 +29,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- An aligned store executes only the first iteration of the two-page loop. -/
 theorem uma_vmem_write_of_translated (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt)
-    (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64) (w : Nat) (hw : umaW w)
+    (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64) (w : Nat) (hw : umaW w)
     (hal : va.toNat % w = 0) (data : BitVec (8 * w)) (acc : MemoryAccessType mem_payload)
     (aq rl res : Bool) (hres : res = is_store_conditional acc) (r : Result Bool ExecutionResult)
     (hv : runRW D orc s (translate_and_write_value (.Virtaddr va) w data acc ummUser aq rl res) =
@@ -82,7 +84,7 @@ theorem uma_vmem_write_of_translated (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt)
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- Translate and announce the access, then propagate its commit response. -/
-theorem uma_vmem_write_addr_al (D : UFoot) (orc orc1 out : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem uma_vmem_write_addr_al (D : UFoot) (orc orc1 out : UOrc) (s s1 : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (data : BitVec (8 * w))
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool) (hsc : is_store_conditional acc = res)
     (pa : BitVec 64) (b : Bool) (S : BitVec (8 * w) → UWSt)
@@ -103,7 +105,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- A translation fault preserves the supplied exception context. -/
 theorem uma_vmem_write_addr_terr (D : UFoot) (hD : UmaTrapFoot D) (orc orc1 : UOrc) (s s1 : UWSt)
-    (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (data : BitVec (8 * w))
+    (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (data : BitVec (8 * w))
     (acc : MemoryAccessType mem_payload) (aq rl res : Bool) (e : ExceptionContext) (hsc : is_store_conditional acc = res)
     (htr : runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Err (e, ()), s1, orc1)) :
     runRW D orc s (vmem_write_addr (.Virtaddr va) w data acc ummUser aq rl res) =
@@ -137,10 +139,10 @@ theorem uma_vmem_write_addr_sc_mis (D : UFoot) (hD : UmaTrapFoot D) (orc : UOrc)
 /-! ## The composed arms -/
 
 /-- Both SC outcomes after a successful translation and physical check. -/
-theorem uma_vmem_write_addr_sc (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
-    (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va)
+theorem uma_vmem_write_addr_sc (D : UFoot) (orc orc1 : UOrc) (s s1 : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s)
+    (hp1 : UmaPhys D s1) (va : BitVec 64) (w : Nat) (hw : umaW w) (hal : va.toNat % w = 0) (hc : utrCanon va mode)
     (data : BitVec (8 * w)) (aq rl : Bool) (ppn : BitVec 44)
-    (htr : runRW D orc s (utrTranslate s va (.StoreConditional (aq, rl, .Data))) =
+    (htr : runRW D orc s (utrTranslate s va (.StoreConditional (aq, rl, .Data)) mode) =
       some (.Ok (ppn, .PBMT_PMA, ()), s1, orc1))
     (hr : UmaRam (paOf ppn va) w)
     (ho : bmOwned s1.mm (paOf ppn va) w = true) :

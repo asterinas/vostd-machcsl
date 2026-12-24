@@ -11,6 +11,8 @@ import MachCSL.UMemRam
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -186,7 +188,7 @@ set_option maxRecDepth 100000 in
 /-- **A 16-byte AMO other than `AMOCAS`** (the pair operands): the exclusive
 read, the store of `op`'s result over the pair `x[rs2+1]:x[rs2]`, the pair
 `rd` written. -/
-theorem ume_amo16_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem ume_amo16_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (op : amoop) (aq rl : Bool) (i2 i1 rd : BitVec 5) (hop : (op == .AMOCAS) = false)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) 16 = true)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc) (ht1 : TriggersOff D s1)

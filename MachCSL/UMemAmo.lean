@@ -21,6 +21,8 @@ import MachCSL.UMemAccess
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
@@ -29,7 +31,7 @@ open LeanRV64D LeanRV64D.Functions
 theorem umoRv_file (s : UWSt) : (umoRv s).file = s.file := rfl
 
 /-- The front with the model's zero offset. -/
-theorem umo_gtda_zero {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem umo_gtda_zero {D : UFoot} (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (i : BitVec 5) (acc : MemoryAccessType mem_payload) (w : Nat) :
     runRW D orc s (get_transformed_data_addr (.Regidx i) (zeros (n := 64)) acc ummUser w) =
       some (.Ext_DataAddr_OK (.Virtaddr (uxaXget s.file i)), s, orc) := by
@@ -82,11 +84,11 @@ set_option maxRecDepth 100000 in
 Translation therefore precedes the PMA/PMP rejection. For an announcement
 fault at the translated address the trap retains the original virtual
 address, and there is no exclusive read or write after translation. -/
-theorem umo_amo_misaligned (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amo_misaligned (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (op : amoop) (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : umoW w ∨ w = 16)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) w = false)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc)
-    (hp1 : UtrPins D s1)
+    (hp1 : UtrPins D s1 mode)
     (htr : runRW D orc s (translateAddr (.Virtaddr (uxaXget s.file i1)) (umoAcc op aq rl) .User) =
       some (.Ok (.Physaddr pa, pbmt, ()), s1, orc1))
     (hea : runRW D orc1 s1 (mem_write_ea (.Physaddr pa) w .User (umoAcc op aq rl) pbmt (aq && rl) rl true) =
@@ -126,7 +128,7 @@ theorem umo_amo_misaligned (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- A translation fault retains the supplied exception context, privilege and PC. -/
-theorem umo_amo_tfault (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amo_tfault (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (op : amoop) (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : umoW w ∨ w = 16)
     (e : ExceptionContext) (s1 : UWSt) (orc1 : UOrc)
     (htr : runRW D orc s (translateAddr (.Virtaddr (uxaXget s.file i1)) (umoAcc op aq rl) .User) =
@@ -184,7 +186,7 @@ set_option maxRecDepth 100000 in
 /-- **An AMO other than `AMOCAS`, on a translated page** (Rocq
 `mem_exec_amo_k`, the retire arm): the exclusive read of `loaded`, the
 exclusive store of `op x[rs2] loaded`, `rd := sext loaded`. -/
-theorem umo_amo_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amo_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (op : amoop) (aq rl : Bool) (i2 i1 rd : BitVec 5) (hop : (op == .AMOCAS) = false)
     (w : Nat) (hw : umoW w)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) w = true)
@@ -228,7 +230,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **`AMOCAS.B/H/W/D`, the comparison succeeding** (`loaded = x[rd]`): the
 exclusive store of `x[rs2]`, `rd := sext loaded`. -/
-theorem umo_amocas_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amocas_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : umoW w)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) w = true)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc) (ht1 : TriggersOff D s1)
@@ -273,7 +275,7 @@ set_option maxRecDepth 100000 in
 /-- **`AMOCAS.B/H/W/D`, the comparison failing** (`loaded ≠ x[rd]`): no
 store; `rd := sext loaded`; the reservation the exclusive read took stays
 (`umoRv s1`). -/
-theorem umo_amocas_fail (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amocas_fail (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (aq rl : Bool) (i2 i1 rd : BitVec 5) (w : Nat) (hw : umoW w)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) w = true)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc) (ht1 : TriggersOff D s1)
@@ -314,7 +316,7 @@ set_option maxRecDepth 100000 in
 /-- **`AMOCAS.Q`, the comparison succeeding** (Rocq `mem_exec_amo_16`, the
 retire arm): the exclusive 16-byte store of the pair `x[rs2+1]:x[rs2]`, the
 pair `rd` := loaded. -/
-theorem umo_amocas16_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amocas16_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (aq rl : Bool) (i2 i1 rd : BitVec 5)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) 16 = true)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc) (ht1 : TriggersOff D s1)
@@ -354,7 +356,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **`AMOCAS.Q`, the comparison failing**: no store; the pair `rd` :=
 loaded; the reservation stays. -/
-theorem umo_amocas16_fail (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umo_amocas16_fail (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (aq rl : Bool) (i2 i1 rd : BitVec 5)
     (hal : is_aligned_vaddr (.Virtaddr (uxaXget s.file i1)) 16 = true)
     (pa : BitVec 64) (pbmt : page_based_mem_type) (s1 : UWSt) (orc1 : UOrc) (ht1 : TriggersOff D s1)

@@ -124,7 +124,7 @@ def KCtx.intrOn (k : KCtx) : KCtx :=
 @[simp] theorem KCtx.intrOn_proc (k : KCtx) : k.intrOn.proc = k.proc := rfl
 @[simp] theorem KCtx.intrOn_sp (k : KCtx) : k.intrOn.sp = k.sp := rfl
 
-theorem KCtx.wf_intrOn (k : KCtx) (h : k.wf) (hn : k.noff = 0) (hl : k.locks = []) (ht : k.tier = .kpt) :
+theorem KCtx.wf_intrOn (k : KCtx) (h : k.wf) (hn : k.noff = 0) (hl : k.locks = []) (ht : k.tier.isPaged = true) :
     k.intrOn.wf :=
   ⟨fun _ => rfl, fun h1 => absurd h1 (by simp only [KCtx.intrOn_noff, hn]; decide),
     fun _ => ⟨hn, rfl, hl, ht⟩, by simp only [KCtx.intrOn_locks, KCtx.intrOn_noff, hl, hn]; exact Nat.le_refl 0,

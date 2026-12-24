@@ -631,7 +631,7 @@ push_off writes. -/
 def KCtx.wf (k : KCtx) : Prop :=
   (k.noff = 0 → k.sie = k.intena) ∧
   (1 ≤ k.noff → k.sie = false) ∧
-  (k.sie = true → k.noff = 0 ∧ k.intena = true ∧ k.locks = [] ∧ k.tier = .kpt) ∧
+  (k.sie = true → k.noff = 0 ∧ k.intena = true ∧ k.locks = [] ∧ k.tier.isPaged = true) ∧
   k.locks.length ≤ k.noff ∧ k.noff < 2 ^ 31
 
 /-- The map's stack pointer. -/

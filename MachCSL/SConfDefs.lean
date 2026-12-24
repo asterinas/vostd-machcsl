@@ -11,10 +11,10 @@ import MachCSL.PmpTorDefs
 
 namespace MachCSL
 
-/-- `satp` at each tier: Bare, or Sv39 at the kernel root. -/
+/-- `satp` at each tier: Bare, or the selected mode at the kernel root. -/
 def satpOf : KTier → BitVec 44 → BitVec 64
   | .bare, _ => 0#64
-  | .kpt, root => 8#4 ++ 0#16 ++ root
+  | .paged m, root => m.satp root
 
 /-- The facts every S-mode instruction may assume of `mstatus`, all
 established by `start` and never touched by later code (the prototype's

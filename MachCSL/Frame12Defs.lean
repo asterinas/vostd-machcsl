@@ -77,7 +77,7 @@ theorem wordPointsTo_split8 [CurCtx] (a : BitVec 64) (w : BitVec 64) :
     revert hpin
     cases curTier with
     | bare => simp only [tierPin]; intro h; rw [hpa4, h]
-    | kpt => simp only [tierPin]; intro _; trivial
+    | paged _ => simp only [tierPin]; intro _; trivial
   icases ctxBytes_split_at curCtx (paOf ppn a) 4 4 (DFrac.own 1) w $$ H with ⟨Hlo, Hhi⟩
   isplitl [Hlo]
   · iexists ppn

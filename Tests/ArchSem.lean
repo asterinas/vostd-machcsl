@@ -3,6 +3,7 @@ import MachCSL.BootRunFacts
 import MachCSL.DecodeBridge
 import MachCSL.PmpTorDefs
 import MachCSL.Pte
+import MachCSL.PtTree
 import MachCSL.PteAtomic
 import MachCSL.PteClass
 import MachCSL.UTrigger
@@ -239,21 +240,64 @@ private def pteAt (pa word : BitVec 64) (m : Trace) (next : Trace → Bool) : Bo
     next (k (.ok (BitVec.ofNat (8 * q.size) word.toNat, 0)))
   | _ => false
 
-private noncomputable def supervisorCycle : Trace :=
+/-- Keep VPN[2:0] identical and change the upper indices. The new root
+pages are above the data page so the bottom three tables can be shared. -/
+private def testPC : PagingMode → BitVec 64
+  | .sv39 => 0x40001000#64
+  | .sv48 => 0xffff810040001000#64
+  | .sv57 => 0xff03810040001000#64
+
+private def testRoot : PagingMode → BitVec 44
+  | .sv39 => 0x80001#44
+  | .sv48 => 0x80005#44
+  | .sv57 => 0x80006#44
+
+private def branch (base : BitVec 44) (slot : BitVec 9) (child : PTree) : PTree :=
+  .node base (fun i => if i = slot then kPtr child.base else 0#64)
+    (fun i => if i = slot then some child else none)
+
+/-- The same high-half path in the logical tree. -/
+private def testTree (mode : PagingMode) : PTree :=
+  let leaf := PTree.node 0x80003#44
+    (fun i => if i = 1#9 then kLeaf 0x80000#44 .rx 0#1 0#1 else 0#64) (fun _ => none)
+  let bottom := branch 0x80001#44 1#9 (branch 0x80002#44 0#9 leaf)
+  let four := branch 0x80005#44 0x102#9 bottom
+  match mode with
+  | .sv39 => bottom
+  | .sv48 => four
+  | .sv57 => branch 0x80006#44 0x103#9 four
+
+theorem mapped_path (mode : PagingMode) :
+    mode.canonical (testPC mode) ∧
+    mode.maps (testTree mode) (mode.vpnOf (testPC mode)) 0x80003008#64 0x80000#44 .rx := by
+  cases mode <;> exact ⟨rfl, 0#1, 0#1, rfl⟩
+
+/-- Changing just the highest index must miss the path, including the
+fifth page in Sv57. -/
+example : PagingMode.sv48.blocks (testTree .sv48) (PagingMode.sv48.vpnOf (testPC .sv39)) := rfl
+example : PagingMode.sv57.blocks (testTree .sv57) (PagingMode.sv57.vpnOf (testPC .sv48)) := rfl
+
+private noncomputable def supervisorCycle (mode : PagingMode) (pc : BitVec 64) : Trace :=
   run (do
     initHart ⟨0, by decide⟩
     LeanRV64D.writeReg .pmpcfg_n (pmpcfgStart bootPmpcfg)
     LeanRV64D.writeReg .pmpaddr_n (pmpaddrStart bootPmpaddr)
     LeanRV64D.writeReg .menvcfg menvcfgS
-    LeanRV64D.writeReg .satp 0x8000000000080001#64
     LeanRV64D.writeReg .cur_privilege .Supervisor
-    LeanRV64D.writeReg .PC 0x40001000#64
-    LeanRV64D.writeReg .nextPC 0x40001000#64
-    LeanRV64D.writeReg .x5 0x40002000#64
+    let _ ← write_CSR 0x180#12 (mode.satp (testRoot mode))
+    LeanRV64D.writeReg .PC pc
+    LeanRV64D.writeReg .nextPC pc
+    LeanRV64D.writeReg .x5 (pc + 0x1000#64)
     LeanRV64D.writeReg .x6 0x0123456789abcdef#64
     cycle false)
 
-private def twoLevels (m : Trace) (next : Trace → Bool) : Bool :=
+private def pointers (mode : PagingMode) (m : Trace) (next : Trace → Bool) : Bool :=
+  let upper := fun m next => pteAt 0x80005810#64 (kPtr 0x80001#44) m next
+  let front : Trace → (Trace → Bool) → Bool := match mode with
+    | .sv39 => fun m next => next m
+    | .sv48 => upper
+    | .sv57 => fun m next => pteAt 0x80006818#64 (kPtr 0x80005#44) m fun m => upper m next
+  front m fun m =>
   pteAt 0x80001008#64 (kPtr 0x80002#44) m fun m =>
   pteAt 0x80002000#64 (kPtr 0x80003#44) m next
 
@@ -265,44 +309,46 @@ private def pteUpdate (pa expected word : BitVec 64) (m : Trace) (next : Trace �
     w.toNat == word.toNat && next (k (.ok ()))
   | _ => false
 
-/-- Map virtual 0x40001000 to physical 0x80000000. The leaf starts
+/-- Map each test PC to physical 0x80000000. The leaf starts
 with A clear. The walker must set A before fetching ADDI. -/
-noncomputable def sv39OK : Bool :=
-  twoLevels supervisorCycle fun m =>
+noncomputable def fetchOK (mode : PagingMode) : Bool :=
+  pointers mode (supervisorCycle mode (testPC mode)) fun m =>
   pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 0#1 0#1) m fun m =>
   pteUpdate 0x80003008#64 0x2000000b#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
   supply resetVector 0x00100513#32 m fun
-    | .pure (_, f) => f .x10 == 1#64 && f .PC == 0x40001004#64
+    | .pure (_, f) => f .x10 == 1#64 && f .PC == testPC mode + 4#64
     | _ => false
 
-theorem sv39_walk : sv39OK = true := by decide +kernel
+theorem paged_walk (mode : PagingMode) : fetchOK mode = true := by
+  cases mode <;> decide +kernel
 
 /-- SD to a second page must set A and D before the data write. -/
-noncomputable def sv39StoreOK : Bool :=
-  twoLevels supervisorCycle fun m =>
+noncomputable def storeOK (mode : PagingMode) : Bool :=
+  pointers mode (supervisorCycle mode (testPC mode)) fun m =>
   pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
   supply resetVector 0x0062b423#32 m fun m =>
-  twoLevels m fun m =>
+  pointers mode m fun m =>
   pteAt 0x80003010#64 (kLeaf 0x80004#44 .rw 0#1 0#1) m fun m =>
   pteUpdate 0x80003010#64 0x20001007#64 (kLeaf 0x80004#44 .rw 1#1 1#1) m fun
     | .impure (.inl (.ok (.memWrite q w _))) k =>
       q.size == 8 && q.numTag == 0 && q.address == 0x80004008#64 &&
       akPlain q.accessKind && w.toNat == 0x0123456789abcdef &&
       match k (.ok ()) with
-      | .pure (_, f) => f .PC == 0x40001004#64
+      | .pure (_, f) => f .PC == testPC mode + 4#64
       | _ => false
     | _ => false
 
-theorem sv39_store : sv39StoreOK = true := by decide +kernel
+theorem paged_store (mode : PagingMode) : storeOK mode = true := by
+  cases mode <;> decide +kernel
 
 /-- LD fills the data TLB with A set and D clear. The following SD must
 re-read the mapping before setting D. Removing the mapping must fault and
 must never cause the cached entry to be written back. -/
-noncomputable def cachedStore (unmapped : Bool) : Bool :=
-  twoLevels supervisorCycle fun m =>
+noncomputable def cachedStore (mode : PagingMode) (unmapped : Bool) : Bool :=
+  pointers mode (supervisorCycle mode (testPC mode)) fun m =>
   pteAt 0x80003008#64 (kLeaf 0x80000#44 .rx 1#1 0#1) m fun m =>
   supply resetVector 0x0082b503#32 m fun m =>
-  twoLevels m fun m =>
+  pointers mode m fun m =>
   pteAt 0x80003010#64 0x20001007#64 m fun m =>
   pteUpdate 0x80003010#64 0x20001007#64 0x20001047#64 m fun
     | .impure (.inl (.ok (.memRead q))) k =>
@@ -311,10 +357,10 @@ noncomputable def cachedStore (unmapped : Bool) : Bool :=
       | .pure (_, f) =>
         let next : Trace := Sail.ArchSem.FreeM.liftM localEvent (cycle false) f
         supply 0x80000004#64 0x0062b423#32 next fun m =>
-        twoLevels m fun m =>
+        pointers mode m fun m =>
         if unmapped then
           pteAt 0x80003010#64 0#64 m fun
-            | .pure (_, g) => g .mcause == 15#64 && g .mepc == 0x40001004#64
+            | .pure (_, g) => g .mcause == 15#64 && g .mepc == testPC mode + 4#64
             | _ => false
         else
           pteAt 0x80003010#64 0x20001047#64 m fun m =>
@@ -326,17 +372,40 @@ noncomputable def cachedStore (unmapped : Bool) : Bool :=
       | _ => false
     | _ => false
 
-theorem cached_store_rewalk : cachedStore false = true := by decide +kernel
-theorem cached_store_unmapped : cachedStore true = true := by decide +kernel
+theorem cached_store_rewalk (mode : PagingMode) : cachedStore mode false = true := by
+  cases mode <;> decide +kernel
+theorem cached_store_unmapped (mode : PagingMode) : cachedStore mode true = true := by
+  cases mode <;> decide +kernel
 
 /-- A non-executable leaf must raise an instruction page fault before fetch. -/
-noncomputable def sv39FaultOK : Bool :=
-  twoLevels supervisorCycle fun m =>
+noncomputable def faultOK (mode : PagingMode) : Bool :=
+  pointers mode (supervisorCycle mode (testPC mode)) fun m =>
   pteAt 0x80003008#64 (kLeaf 0x80000#44 .rw 1#1 0#1) m fun
-    | .pure (_, f) => f .mcause == 12#64 && f .mepc == 0x40001000#64
+    | .pure (_, f) => f .mcause == 12#64 && f .mepc == testPC mode
     | _ => false
 
-theorem sv39_fault : sv39FaultOK = true := by decide +kernel
+theorem paged_fault (mode : PagingMode) : faultOK mode = true := by
+  cases mode <;> decide +kernel
+
+/-- With just the sign bit set, the VA is noncanonical. No page-table
+read, memory write or fetch may precede the instruction page fault. -/
+noncomputable def noncanonicalFault (mode : PagingMode) : Bool :=
+  let pc := BitVec.ofNat 64 (2 ^ (mode.width - 1))
+  match supervisorCycle mode pc with
+  | .pure (_, f) => f .mcause == 12#64 && f .mepc == pc
+  | _ => false
+
+theorem noncanonical_fault (mode : PagingMode) : noncanonicalFault mode = true := by
+  cases mode <;> decide +kernel
+
+/-- A collision in the 64-slot TLB cannot discard the upper VPN bits. -/
+example : let m := PagingMode.sv57
+    let a := m.vpnOf (testPC .sv48)
+    let b := m.vpnOf (testPC .sv57)
+    tlbHash a = tlbHash b ∧ a ≠ b ∧
+      match_TLB_Entry (tlbEntryOf 0#16 a 0#44 0#64 0#64) 0#16 0#14
+        (sign_extend (m := 47) b) .S_Stage = false := by
+  decide +kernel
 
 example : LeanRV64D.ak_is_ttw (.AK_Read (.Read_plain, .Load .PageTableEntry)) = true := rfl
 example : akIfetch (.AK_Read (.Read_ifetch, .InstructionFetch ())) = true := rfl

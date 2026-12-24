@@ -11,6 +11,8 @@ import MachCSL.UMemMisTrv
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -53,7 +55,7 @@ macro "umm_store_low" : tactic => `(tactic| (
 
 /-- **The (low or only) part's translation faults**: the store's fault, at
 its address; nothing is written. -/
-theorem umm_vmem_write_addr_err1 (D : UFoot) (hD : UmaTrapFoot D) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s)
+theorem umm_vmem_write_addr_err1 (D : UFoot) (hD : UmaTrapFoot D) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s)
     (va : BitVec 64) (w : Nat) (h0 : 0 < w) (h8 : w ≤ 8) (data : BitVec (8 * w)) (e : ExceptionContext) (s1 : UWSt)
     (o1 : UOrc)
     (htr : runRW D orc s (translateAddr (.Virtaddr va) (.Store .Data) .User) = some (.Err (e, ()), s1, o1)) :

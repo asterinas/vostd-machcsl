@@ -28,12 +28,17 @@ theorem SConfBare.phys {c : MConf} {sie : Bool} (h : SConfBare (GF := GF) c sie)
 
 /-- What the supervisor-mode stage lemmas that TRANSLATE need of a
 configuration at the kernel-page-table tier: everything the physical leaves
-need, `satp` at Sv39 / ASID 0 / root `root`, and `menvcfg.ADUE` set (the
+need, `satp` at the selected mode / ASID 0 / root `root`, and `menvcfg.ADUE` set (the
 hardware writes the `A`/`D` bits back). -/
-def SConfKpt (c : MConf) (root : BitVec 44) (sie : Bool) : Prop :=
+def PagingMode.SConfKpt (m : PagingMode) (c : MConf) (root : BitVec 44) (sie : Bool) : Prop :=
   SConfPhys (GF := GF) c sie ∧
-  BitVec.extractLsb' 60 4 c.satp = 8#4 ∧ BitVec.extractLsb' 44 16 c.satp = 0#16 ∧
+  BitVec.extractLsb' 60 4 c.satp = m.satpCode ∧ BitVec.extractLsb' 44 16 c.satp = 0#16 ∧
   BitVec.extractLsb' 0 44 c.satp = root ∧ BitVec.extractLsb' 61 1 c.menvcfg = 1#1
+
+theorem PagingMode.SConfKpt.phys (m : PagingMode) {c : MConf} {root : BitVec 44} {sie : Bool} (h : m.SConfKpt (GF := GF) c root sie) :
+    SConfPhys (GF := GF) c sie := h.1
+
+abbrev SConfKpt := PagingMode.sv39.SConfKpt (GF := GF)
 
 theorem SConfKpt.phys {c : MConf} {root : BitVec 44} {sie : Bool} (h : SConfKpt (GF := GF) c root sie) :
     SConfPhys (GF := GF) c sie := h.1
@@ -41,7 +46,7 @@ theorem SConfKpt.phys {c : MConf} {root : BitVec 44} {sie : Bool} (h : SConfKpt 
 /-- What the translating stage lemmas need of a configuration at each tier. -/
 def SConfAt : KTier → MConf → BitVec 44 → Bool → Prop
   | .bare, c, _, sie => SConfBare (GF := GF) c sie
-  | .kpt, c, root, sie => SConfKpt (GF := GF) c root sie
+  | .paged m, c, root, sie => m.SConfKpt (GF := GF) c root sie
 
 theorem SConfAt.phys {tier : KTier} {c : MConf} {root : BitVec 44} {sie : Bool}
     (h : SConfAt (GF := GF) tier c root sie) : SConfPhys (GF := GF) c sie := by
@@ -65,6 +70,6 @@ theorem transTok_intro [CurCtx] (cpu : CPU) (tier : KTier) (root : BitVec 44) :
 /-- The translation mode at each tier. -/
 def satpModeOf : KTier → SATPMode
   | .bare => SATPMode.Bare
-  | .kpt => SATPMode.Sv39
+  | .paged m => m.satpMode
 
 end MachCSL

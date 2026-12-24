@@ -1,5 +1,5 @@
 /-
-MachCSL: **the Sv39 page walk at User privilege over an OWNED table**, as
+MachCSL: **the Sv39, Sv48 and Sv57 page walks at User privilege over an OWNED table**, as
 pure walker facts (`runRW` equations; brief `notes/design-rulings.md`
 §2.1 G7, lane U1-P1).  Rocq: `CommonWalk` (the per-level walk, success and
 fault), `PtTree`'s entry predicates (`pte_valid`/`pte_invalid`/`pte_leaf`/
@@ -157,9 +157,9 @@ theorem uwk_check_perm (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.fil
 
 set_option hygiene false in
 macro "uwk_level_read" : tactic => `(tactic| (
-    rw [pt_walk]
+    rw [Functions.pt_walk]
     have hr' := uwk_read_pte D orc s hp _ hok w hr
-    simp only [Functions.pagesize_bits, translate_PTE_addr]
+    simp only [PagingMode.width, Nat.reduceAdd, Functions.pagesize_bits, translate_PTE_addr]
     sail_norm
     simp only [utr_assert_true, pteAddr_add]
     try sail_norm
@@ -188,7 +188,7 @@ macro "uwk_level_valid" : tactic => `(tactic| (
 def uwkG (w : BitVec 64) : Bool := _get_PTE_Flags_G (uwkFl w) == 1#1
 
 /-- The walk's report for a level-0 leaf. -/
-def uwkOut (w : BitVec 64) (addr : BitVec 64) (g : Bool) : PTW_Output 39 :=
+def uwkOut (w : BitVec 64) (addr : BitVec 64) (g : Bool) (m : PagingMode := .sv39) : PTW_Output m.width :=
   { ppn := ptePpn w, pte := w, pteAddr := .Physaddr addr, level := 0, pbmt := .PBMT_PMA, global := g }
 
 /-- A valid entry is not `W` without `R` (so the permission check's
@@ -235,14 +235,16 @@ set_option maxRecDepth 100000 in
 /-- **An invalid entry, at any level** (Rocq `exec_pt_walk_user_l2_invalid`,
 `exec_rec_walk_l1_invalid`, `exec_rec_walk_leaf_invalid`): the walk stops
 with `PTW_Invalid_PTE`; the state does not move. -/
-theorem uwk_walk_inv (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (mxr sum : Bool) (base : BitVec 44) (lvl : Nat) (hl : lvl ≤ 2)
+theorem PagingMode.uwk_walk_inv (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec m.vpnBits)
+    (acc : MemoryAccessType mem_payload) (mxr sum : Bool) (base : BitVec 44) (lvl : Nat) (hl : lvl ≤ m.rootLevel)
     (g : Bool) (w : BitVec 64)
     (hok : pteAddrOk (pteAddr base (vpnIdx vpn lvl))) (hr : bmRead s.mm (pteAddr base (vpnIdx vpn lvl)) 8 = some w)
     (hinv : uwkInv w = true) :
-    runRW D orc s (pt_walk 39 vpn acc .User mxr sum base lvl g .S_Stage ()) = some (.Err (.PTW_Invalid_PTE (), ()), s, orc) := by
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum base lvl g .S_Stage ()) = some (.Err (.PTW_Invalid_PTE (), ()), s, orc) := by
   uwk_pins hp
-  obtain rfl | rfl | rfl : lvl = 0 ∨ lvl = 1 ∨ lvl = 2 := by omega
+  cases m <;> simp only [PagingMode.rootLevel] at hl
+  all_goals obtain rfl | rfl | rfl | rfl | rfl : lvl = 0 ∨ lvl = 1 ∨ lvl = 2 ∨ lvl = 3 ∨ lvl = 4 := by omega
+  all_goals try (exfalso; omega)
   all_goals
     uwk_level_read
     have hn := uwk_napot D orc s hp
@@ -259,25 +261,26 @@ theorem uwk_walk_inv (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file)
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **A pointer entry at level 2 or 1** (Rocq `exec_pt_walk_user_sub`,
+/-- **A pointer entry above level 0** (Rocq `exec_pt_walk_user_sub`,
 `exec_rec_walk_l1_sub`): the walk continues one level down, at the page the
 entry names, with the entry's global bit; the state does not move. -/
-theorem uwk_walk_ptr (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (mxr sum : Bool) (base : BitVec 44) (lvl : Nat) (hl : 0 < lvl ∧ lvl ≤ 2)
+theorem PagingMode.uwk_walk_ptr (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec m.vpnBits)
+    (acc : MemoryAccessType mem_payload) (mxr sum : Bool) (base : BitVec 44) (lvl : Nat) (hl : 0 < lvl ∧ lvl ≤ m.rootLevel)
     (g : Bool) (w : BitVec 64)
     (hok : pteAddrOk (pteAddr base (vpnIdx vpn lvl))) (hr : bmRead s.mm (pteAddr base (vpnIdx vpn lvl)) 8 = some w)
     (hinv : uwkInv w = false) (hnl : pte_is_non_leaf (uwkFl w) = true)
-    (r : Option (Result (PTW_Output 39 × Unit) (PTW_Error × Unit) × UWSt × UOrc))
-    (hsub : runRW D orc s (pt_walk 39 vpn acc .User mxr sum (ptePpn w) (lvl - 1) (g || uwkG w) .S_Stage ()) = r) :
-    runRW D orc s (pt_walk 39 vpn acc .User mxr sum base lvl g .S_Stage ()) = r := by
+    (r : Option (Result (PTW_Output m.width × Unit) (PTW_Error × Unit) × UWSt × UOrc))
+    (hsub : runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum (ptePpn w) (lvl - 1) (g || uwkG w) .S_Stage ()) = r) :
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum base lvl g .S_Stage ()) = r := by
   uwk_pins hp
-  obtain rfl | rfl : lvl = 1 ∨ lvl = 2 := by omega
+  have hN : _get_PTE_Ext_N (ext_bits_of_PTE w) = 0#1 := by
+    rcases bv1_cases (_get_PTE_Ext_N (uwkExt w)) with h0 | h1
+    · exact h0
+    · simp [uwkInv, hnl, h1] at hinv
+  cases m <;> simp only [PagingMode.rootLevel] at hl
+  all_goals obtain rfl | rfl | rfl | rfl : lvl = 1 ∨ lvl = 2 ∨ lvl = 3 ∨ lvl = 4 := by omega
+  all_goals try (exfalso; omega)
   all_goals
-    have hN : _get_PTE_Ext_N (ext_bits_of_PTE w) = 0#1 := by
-      apply Classical.byContradiction
-      intro h
-      have h1 : _get_PTE_Ext_N (uwkExt w) = 1#1 := by unfold uwkExt; bv_decide
-      simp [uwkInv, hnl, h1] at hinv
     uwk_level_valid
     simp only [runRW_bind]
     erw [hsub]
@@ -289,22 +292,20 @@ set_option maxRecDepth 100000 in
 `exec_check_leaf_pte_leaf0`, and `exec_rec_walk_leaf_noperm`): a granting
 leaf reports its page (no NAPOT, `PBMT_PMA`), a denying one faults with
 `PTW_No_Permission`; the state does not move. -/
-theorem uwk_walk_leaf0 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (mxr sum : Bool) (base : BitVec 44)
+theorem PagingMode.uwk_walk_leaf0_of (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec m.vpnBits)
+    (acc check : MemoryAccessType mem_payload) (mxr sum : Bool) (base : BitVec 44)
     (g : Bool) (w : BitVec 64)
     (hok : pteAddrOk (pteAddr base (vpnIdx vpn 0))) (hr : bmRead s.mm (pteAddr base (vpnIdx vpn 0)) 8 = some w)
-    (hinv : uwkInv w = false) (hnl : pte_is_non_leaf (uwkFl w) = false) (hN : _get_PTE_Ext_N (uwkExt w) = 0#1) :
-    runRW D orc s (pt_walk 39 vpn acc .User mxr sum base 0 g .S_Stage ()) =
-      some (if uwkPermOk acc mxr w then
-          .Ok (uwkOut w (pteAddr base (vpnIdx vpn 0)) (g || uwkG w), ())
+    (hinv : uwkInv w = false) (hnl : pte_is_non_leaf (uwkFl w) = false) (hN : _get_PTE_Ext_N (uwkExt w) = 0#1)
+    (hperm : runRW D orc s (check_PTE_permission acc .User .S_Stage mxr sum (uwkFl w) (uwkExt w) ()) =
+      some (uwkPerm check mxr w, s, orc)) :
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum base 0 g .S_Stage ()) =
+      some (if uwkPermOk check mxr w then
+          .Ok (uwkOut w (pteAddr base (vpnIdx vpn 0)) (g || uwkG w) m, ())
         else .Err (.PTW_No_Permission (), ()), s, orc) := by
-  have hrw := uwk_rw_of_valid w hinv
   uwk_pins hp
-  uwk_level_valid
-  have hperm := uwk_check_perm D orc s hp w acc hacc mxr sum hrw
-  simp only [runRW_bind]
-  erw [hperm]
-  cases hok' : uwkPermOk acc mxr w <;> simp only [Option.bind_some, uwkPerm, hok', ↓reduceIte] <;> sail_norm
+  cases m <;> uwk_level_valid <;> simp only [runRW_bind] <;> erw [hperm]
+  all_goals cases hok' : uwkPermOk check mxr w <;> simp only [Option.bind_some, uwkPerm, hok', ↓reduceIte] <;> sail_norm
   all_goals try rfl
   all_goals
     simp only [runRW_bind, uwk_napot D orc s hp, Option.bind_some, utr_readReg D orc s _ hDmenv, hmenv]
@@ -315,28 +316,46 @@ theorem uwk_walk_leaf0 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.fil
     simp only [hppn]
     rfl
 
+theorem PagingMode.uwk_walk_leaf0 (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (vpn : BitVec m.vpnBits)
+    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (mxr sum : Bool) (base : BitVec 44)
+    (g : Bool) (w : BitVec 64)
+    (hok : pteAddrOk (pteAddr base (vpnIdx vpn 0))) (hr : bmRead s.mm (pteAddr base (vpnIdx vpn 0)) 8 = some w)
+    (hinv : uwkInv w = false) (hnl : pte_is_non_leaf (uwkFl w) = false) (hN : _get_PTE_Ext_N (uwkExt w) = 0#1) :
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum base 0 g .S_Stage ()) =
+      some (if uwkPermOk acc mxr w then
+          .Ok (uwkOut w (pteAddr base (vpnIdx vpn 0)) (g || uwkG w) m, ())
+        else .Err (.PTW_No_Permission (), ()), s, orc) :=
+  m.uwk_walk_leaf0_of D orc s hp vpn acc acc mxr sum base g w hok hr hinv hnl hN
+    (uwk_check_perm D orc s hp w acc hacc mxr sum (uwk_rw_of_valid w hinv))
+
+abbrev uwk_walk_inv := PagingMode.sv39.uwk_walk_inv
+abbrev uwk_walk_ptr := PagingMode.sv39.uwk_walk_ptr
+abbrev uwk_walk_leaf0 := PagingMode.sv39.uwk_walk_leaf0
+
 /-! ## §4 The walk of an owned table (Rocq `exec_pt_walk_user` and the
 fault walks, composed over the tree) -/
 
 /-- The owned byte map holds the table: every entry of every page is an
 aligned RAM word the map holds (Rocq `pt_slot_mem`, pure). -/
-def uwkTreeMem (mm : BMap) (t : PTree) : Prop :=
-  ∀ a v, (a, v) ∈ t.entries 2 → pteAddrOk a ∧ bmRead mm a 8 = some v
+def uwkTreeMem (mm : BMap) (t : PTree) (lvl : Nat := 2) : Prop :=
+  ∀ a v, (a, v) ∈ t.entries lvl → pteAddrOk a ∧ bmRead mm a 8 = some v
 
 /-- What the walk reports, from the tree's walk (`PTree.walk`): a blocked
 `vpn` and an invalid leaf fault with `PTW_Invalid_PTE`, a denying leaf with
 `PTW_No_Permission`, a granting leaf reports its page. -/
-def uwkWalkRes (acc : MemoryAccessType mem_payload) (mxr : Bool) :
-    Option (BitVec 64 × BitVec 64) → Result (PTW_Output 39 × Unit) (PTW_Error × Unit)
+def PagingMode.uwkWalkRes (m : PagingMode) (acc : MemoryAccessType mem_payload) (mxr : Bool) :
+    Option (BitVec 64 × BitVec 64) → Result (PTW_Output m.width × Unit) (PTW_Error × Unit)
   | none => .Err (.PTW_Invalid_PTE (), ())
   | some (addr, w) =>
     if uwkInv w then .Err (.PTW_Invalid_PTE (), ())
-    else if uwkPermOk acc mxr w then .Ok (uwkOut w addr (uwkG w), ())
+    else if uwkPermOk acc mxr w then .Ok (uwkOut w addr (uwkG w) m, ())
     else .Err (.PTW_No_Permission (), ())
 
-theorem uwk_mem_self {mm : BMap} {t : PTree} (hm : uwkTreeMem mm t) (i : BitVec 9) :
+abbrev uwkWalkRes := PagingMode.sv39.uwkWalkRes
+
+theorem uwk_mem_self {mm : BMap} {t : PTree} {lvl : Nat} (hm : uwkTreeMem mm t lvl) (i : BitVec 9) :
     pteAddrOk (pteAddr t.base i) ∧ bmRead mm (pteAddr t.base i) 8 = some (t.ents i) :=
-  hm _ _ (PTree.self_mem_entries 2 t i)
+  hm _ _ (PTree.self_mem_entries lvl t i)
 
 theorem uwk_mem_kid1 {mm : BMap} {t c1 : PTree} (hm : uwkTreeMem mm t) (i2 : BitVec 9)
     (hk : t.kids i2 = some c1) (i : BitVec 9) :
@@ -349,64 +368,75 @@ theorem uwk_mem_kid0 {mm : BMap} {t c1 c0 : PTree} (hm : uwkTreeMem mm t) (i2 i1
   hm _ _ (PTree.kid_mem_entries 1 t c1 i2 hk2 _
     (PTree.kid_mem_entries 0 c1 c0 i1 hk1 _ (PTree.self_mem_entries 0 c0 i)))
 
-/-- **The walk of an owned user-shaped table at User** (Rocq
-`CommonWalk.exec_pt_walk_user` with its fault twins): the result is the
-tree's walk, classified by `uwkWalkRes`; the state does not move (no walk
-node writes: the A/D write-back is `translate_TLB_miss`'s). -/
-theorem uwk_pt_walk (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (t : PTree) (hwf : t.wfU 2)
-    (hm : uwkTreeMem s.mm t) (vpn : BitVec 27) (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true)
-    (mxr sum : Bool) (hN : ∀ addr w, t.walk 2 vpn = some (addr, w) → _get_PTE_Ext_N (uwkExt w) = 0#1) :
-    runRW D orc s (pt_walk 39 vpn acc .User mxr sum t.base 2 false .S_Stage ()) =
-      some (uwkWalkRes acc mxr (t.walk 2 vpn), s, orc) := by
-  have h2 := hwf (vpnIdx vpn 2)
-  obtain ⟨ok2, rd2⟩ := uwk_mem_self hm (vpnIdx vpn 2)
-  cases hk2 : t.kids (vpnIdx vpn 2) with
-  | none =>
-    rw [hk2] at h2
-    rw [h2] at rd2
-    rw [uwk_walk_inv D orc s hp vpn acc mxr sum t.base 2 (by omega) false _ ok2 rd2 uwk_inv_zero]
-    simp only [PTree.walk, hk2, h2, ite_true, uwkWalkRes]
-  | some c1 =>
-    rw [hk2] at h2
-    obtain ⟨he2, h1w⟩ := h2
-    rw [he2] at rd2
-    apply uwk_walk_ptr D orc s hp vpn acc mxr sum t.base 2 (by omega) false _ ok2 rd2 (uwk_inv_kPtr _)
-      (uwk_nonleaf_kPtr _)
-    rw [uwk_ppn_kPtr, uwk_G_kPtr, Bool.or_false]
-    have h1 := h1w (vpnIdx vpn 1)
-    obtain ⟨ok1, rd1⟩ := uwk_mem_kid1 hm (vpnIdx vpn 2) hk2 (vpnIdx vpn 1)
-    cases hk1 : c1.kids (vpnIdx vpn 1) with
-    | none =>
-      rw [hk1] at h1
-      rw [h1] at rd1
-      rw [uwk_walk_inv D orc s hp vpn acc mxr sum c1.base 1 (by omega) false _ ok1 rd1 uwk_inv_zero]
-      simp only [PTree.walk, hk2, hk1, h1, ite_true, uwkWalkRes]
-    | some c0 =>
-      rw [hk1] at h1
-      obtain ⟨he1, h0w⟩ := h1
-      rw [he1] at rd1
-      apply uwk_walk_ptr D orc s hp vpn acc mxr sum c1.base 1 (by omega) false _ ok1 rd1 (uwk_inv_kPtr _)
-        (uwk_nonleaf_kPtr _)
-      rw [uwk_ppn_kPtr, uwk_G_kPtr, Bool.or_false]
-      obtain ⟨-, h0⟩ := h0w (vpnIdx vpn 0)
-      obtain ⟨ok0, rd0⟩ := uwk_mem_kid0 hm (vpnIdx vpn 2) (vpnIdx vpn 1) hk2 hk1 (vpnIdx vpn 0)
-      have hw : t.walk 2 vpn = c0.walk 0 vpn := by simp only [PTree.walk, hk2, hk1]
+/-- Read the subtree by restricting the ownership hypothesis to its entries. -/
+theorem uwk_mem_kid {mm : BMap} {t c : PTree} {lvl : Nat} (hm : uwkTreeMem mm t (lvl + 1))
+    (i : BitVec 9) (hk : t.kids i = some c) : uwkTreeMem mm c lvl :=
+  fun _ _ h => hm _ _ (PTree.kid_mem_entries lvl t c i hk _ h)
+
+/-- Induction over the remaining levels of the generated S-stage walk.
+The abstract access used to classify permissions may differ from the
+instruction's access, so the proof covers prefetches as well. -/
+theorem PagingMode.uwk_pt_walk_of (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt)
+    (hp : UwkPins D s.file) (lvl : Nat) (hl : lvl ≤ m.rootLevel)
+    (t : PTree) (hwf : t.wfU lvl) (hm : uwkTreeMem s.mm t lvl) (vpn : BitVec m.vpnBits)
+    (acc check : MemoryAccessType mem_payload) (mxr sum : Bool)
+    (hperm : ∀ w, (uwkR w || !uwkW w) = true →
+      runRW D orc s (check_PTE_permission acc .User .S_Stage mxr sum (uwkFl w) (uwkExt w) ()) =
+        some (uwkPerm check mxr w, s, orc))
+    (hN : ∀ addr w, t.walk lvl vpn = some (addr, w) → _get_PTE_Ext_N (uwkExt w) = 0#1) :
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum t.base lvl false .S_Stage ()) =
+      some (m.uwkWalkRes check mxr (t.walk lvl vpn), s, orc) := by
+  induction lvl generalizing t with
+  | zero =>
+    obtain ⟨-, h⟩ := hwf (vpnIdx vpn 0)
+    obtain ⟨ok, rd⟩ := uwk_mem_self hm (vpnIdx vpn 0)
+    rcases h with he | ⟨hv, hrwx⟩
+    · rw [he] at rd
+      rw [m.uwk_walk_inv D orc s hp vpn acc mxr sum t.base 0 hl false _ ok rd uwk_inv_zero]
+      simp only [PTree.walk, he, ite_true, PagingMode.uwkWalkRes]
+    · have hne : t.ents (vpnIdx vpn 0) ≠ 0#64 := by
+        intro h; rw [h] at hv; exact absurd hv (by decide)
+      have hw : t.walk 0 vpn = some (pteAddr t.base (vpnIdx vpn 0), t.ents (vpnIdx vpn 0)) := by
+        simp only [PTree.walk, hne, ite_false]
       rw [hw]
-      rcases h0 with h0 | ⟨hv, hrwx⟩
-      · rw [h0] at rd0
-        rw [uwk_walk_inv D orc s hp vpn acc mxr sum c0.base 0 (by omega) false _ ok0 rd0 uwk_inv_zero]
-        simp only [PTree.walk, h0, ite_true, uwkWalkRes]
-      · have hne : c0.ents (vpnIdx vpn 0) ≠ 0#64 := by
-          intro h; rw [h] at hv; exact absurd hv (by decide)
-        have hwalk : c0.walk 0 vpn = some (pteAddr c0.base (vpnIdx vpn 0), c0.ents (vpnIdx vpn 0)) := by
-          simp only [PTree.walk, hne, ite_false]
-        rw [hwalk]
-        have hN0 := hN _ _ (hw.trans hwalk)
-        cases hinv : uwkInv (c0.ents (vpnIdx vpn 0))
-        · rw [uwk_walk_leaf0 D orc s hp vpn acc hacc mxr sum c0.base false _ ok0 rd0 hinv
-            (uwk_leaf_of_rwx _ hrwx) hN0]
-          simp only [uwkWalkRes, hinv, Bool.false_or, Bool.false_eq_true, ite_false]
-        · rw [uwk_walk_inv D orc s hp vpn acc mxr sum c0.base 0 (by omega) false _ ok0 rd0 hinv]
-          simp only [uwkWalkRes, hinv, ite_true]
+      cases hinv : uwkInv (t.ents (vpnIdx vpn 0))
+      · rw [m.uwk_walk_leaf0_of D orc s hp vpn acc check mxr sum t.base false _ ok rd hinv
+            (uwk_leaf_of_rwx _ hrwx) (hN _ _ hw) (hperm _ (uwk_rw_of_valid _ hinv))]
+        simp only [PagingMode.uwkWalkRes, hinv, Bool.false_or, Bool.false_eq_true, ite_false]
+      · rw [m.uwk_walk_inv D orc s hp vpn acc mxr sum t.base 0 hl false _ ok rd hinv]
+        simp only [PagingMode.uwkWalkRes, hinv, ite_true]
+  | succ lvl ih =>
+    have he := hwf (vpnIdx vpn (lvl + 1))
+    obtain ⟨ok, rd⟩ := uwk_mem_self hm (vpnIdx vpn (lvl + 1))
+    cases hk : t.kids (vpnIdx vpn (lvl + 1)) with
+    | none =>
+      rw [hk] at he
+      rw [he] at rd
+      rw [m.uwk_walk_inv D orc s hp vpn acc mxr sum t.base _ hl false _ ok rd uwk_inv_zero]
+      simp only [PTree.walk, hk, he, ite_true, PagingMode.uwkWalkRes]
+    | some c =>
+      rw [hk] at he
+      obtain ⟨he, hwfc⟩ := he
+      rw [he] at rd
+      apply m.uwk_walk_ptr D orc s hp vpn acc mxr sum t.base _ ⟨Nat.succ_pos _, hl⟩ false _ ok rd
+        (uwk_inv_kPtr _) (uwk_nonleaf_kPtr _)
+      rw [uwk_ppn_kPtr, uwk_G_kPtr, Bool.or_false]
+      have hw : t.walk (lvl + 1) vpn = c.walk lvl vpn := by simp only [PTree.walk, hk]
+      rw [hw] at hN ⊢
+      exact ih (by omega) c hwfc (uwk_mem_kid hm _ hk) hN
+
+/-- A user access on a well-formed, owned 4 KiB page table.
+The walk leaves memory unchanged. A/D updates happen on the miss path. -/
+theorem PagingMode.uwk_pt_walk (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt)
+    (hp : UwkPins D s.file) (t : PTree) (hwf : t.wfU m.rootLevel)
+    (hm : uwkTreeMem s.mm t m.rootLevel) (vpn : BitVec m.vpnBits)
+    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (mxr sum : Bool)
+    (hN : ∀ addr w, t.walk m.rootLevel vpn = some (addr, w) → _get_PTE_Ext_N (uwkExt w) = 0#1) :
+    runRW D orc s (Functions.pt_walk m.width vpn acc .User mxr sum t.base m.rootLevel false .S_Stage ()) =
+      some (m.uwkWalkRes acc mxr (t.walk m.rootLevel vpn), s, orc) :=
+  m.uwk_pt_walk_of D orc s hp m.rootLevel (Nat.le_refl _) t hwf hm vpn acc acc mxr sum
+    (fun w => uwk_check_perm D orc s hp w acc hacc mxr sum) hN
+
+abbrev uwk_pt_walk := PagingMode.sv39.uwk_pt_walk
 
 end MachCSL

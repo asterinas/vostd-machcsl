@@ -56,7 +56,7 @@ uses a TSO-style store order and per-hart views. This change alone establishes
 neither conformance to all RVWMO implementations nor the safety of TLB
 shootdown or physical frame reuse. The patch targets S-stage translation.
 Nested VS/G-stage updates retain the upstream behavior. The project exercises
-Sv39 on RV64D.
+Sv39, Sv48 and Sv57 on RV64D.
 
 ## Reproduce and review
 
@@ -87,11 +87,13 @@ physical access failures to the fault continuation. The private byte-map
 walker checks the width, alignment and expected word before accepting a CAS.
 Its failure to certify a stale request is distinct from the machine retry.
 
-[The Sv39 walker](../MachCSL/UWalk.lean) proves the result of a walk over
+[The RV64 user walker](../MachCSL/UWalk.lean) proves the result of a walk over
 an owned user page table, including invalid entries and denied accesses.
-[The TLB proof](../MachCSL/UTlb.lean) shows that a cached entry requiring a
-hardware update takes the same path as a miss (`utlb_translate_rewalk`).
-Both results concern `runRW` with the specified register and memory assumptions.
+[The combined user-mode proof](../MachCSL/UTranslateWalk.lean) connects a
+TLB miss to Sail's `translateAddr`, including faults, A/D write-back and
+the TLB fill on success. [The TLB proof](../MachCSL/UTlb.lean) shows that a cached entry requiring a
+hardware update takes the same path as a miss (`PagingMode.utlb_translate_rewalk`).
+These results concern `runRW` with the specified register and memory assumptions.
 
 For a shared page table, the [read rule](../MachCSL/WpKptRead.lean)
 opens the invariant at the read and closes it before checking permissions.
@@ -104,11 +106,11 @@ resources for a fresh read on a mismatch. The read rule uses Löb induction
 to justify repeated attempts.
 
 [The shared translation theorem](../MachCSL/WpPtWalk.lean)
-`swp_translateAddr_kpt` covers permitted supervisor accesses through
-a shared Sv39 tree with a consistent TLB. The invariant fixes the mapping
+`PagingMode.swp_translateAddr_kpt` covers permitted supervisor accesses through
+a shared Sv39, Sv48 or Sv57 tree with a consistent TLB. The invariant fixes the mapping
 and allows concurrent A/D changes. This theorem cannot justify concurrent
 remapping. [The owned translation theorem](../MachCSL/WpPtWalkOwned.lean)
-`swp_translateAddr_own` handles a path with exclusive ownership of the leaf.
+`PagingMode.swp_translateAddr_own` handles a path with exclusive ownership of the leaf.
 
 [ArchSem tests](../Tests/ArchSem.lean) check the generated
 requests including both the expected and desired words, a cached load followed
@@ -125,21 +127,23 @@ In a Lean file that imports `MachCSL`, the following commands inspect the
 dependencies of the different results.
 
 ```lean
-#print axioms MachCSL.utlb_translate_rewalk
-#print axioms MachCSL.uwk_pt_walk
+#print axioms MachCSL.PagingMode.utlb_translate_rewalk
+#print axioms MachCSL.PagingMode.uwk_pt_walk
+#print axioms MachCSL.PagingMode.utr_translateAddr_cold_ok
+#print axioms MachCSL.PagingMode.utr_translateAddr_cold_err
 #print axioms MachCSL.stale_pte_restarts
 #print axioms MachCSL.swp_pte_cas_owned
 #print axioms MachCSL.swp_cas_pte_owned
-#print axioms MachCSL.swpRetry_pte_cas
-#print axioms MachCSL.swp_translateAddr_kpt
-#print axioms MachCSL.swp_translateAddr_own
+#print axioms MachCSL.PagingMode.swpRetry_pte_cas
+#print axioms MachCSL.PagingMode.swp_translateAddr_kpt
+#print axioms MachCSL.PagingMode.swp_translateAddr_own
 #print axioms MachCSL.riscvPowerAdequacy
 ```
 
-With Lean 4.37.1, `utlb_translate_rewalk` depends only on `propext`,
+With Lean 4.37.1, `PagingMode.utlb_translate_rewalk` depends only on `propext`,
 `Classical.choice` and `Quot.sound`. Some bit-vector proofs used by
-`uwk_pt_walk`, `swp_cas_pte_owned`, `swp_translateAddr_kpt` and
-`swp_translateAddr_own` also use the native checker through `bv_decide`.
+`PagingMode.uwk_pt_walk`, `swp_cas_pte_owned`, `PagingMode.swp_translateAddr_kpt` and
+`PagingMode.swp_translateAddr_own` also use the native checker through `bv_decide`.
 The machine retry lemma, the Iris rules and
 `riscvPowerAdequacy` still transitively depend on 67 external floating-point
 operations from the upstream model. The patch introduces no new Sail

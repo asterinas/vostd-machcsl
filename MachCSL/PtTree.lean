@@ -1,18 +1,21 @@
 /-
-MachCSL: the kernel's Sv39 page table, as a pure tree.
+MachCSL: the kernel's RV64 page table, as a pure tree.
 
-The model's walk (`pt_walk`) descends three levels of 512-entry pages,
+The model's walk (`pt_walk`) descends three to five levels of 512-entry pages,
 indexing level `l` by `vpn[9l+8:9l]` and reading the 8-byte entry at
 `pt_base @ vpn_i @ 0b000`.  This tree models 4 KiB pages only, so leaves sit at
-level 0 and levels 2 and 1 hold pointer entries or zero.  `PTree` mirrors
+level 0 and higher levels hold pointer entries or zero.  `PTree` mirrors
 that shape: `walk` is the entry a hardware walk ends at, `setLeaf` the
 A/D write-back, `entries` the memory footprint the page-walk leaves own,
 and `tlbOk` what the model's TLB may hold about such a tree.
 -/
 import MachCSL.Pte
+import MachCSL.Paging
 import LeanRV64D.VmemTlb
 
 namespace MachCSL
+
+variable {vpnWidth : Nat}
 
 open Sail
 open LeanRV64D LeanRV64D.Functions
@@ -38,7 +41,7 @@ theorem pteAddr_inj {b b' : BitVec 44} {i i' : BitVec 9} (h : pteAddr b i = pteA
   constructor <;> (revert h; bv_decide)
 
 /-- The 9 index bits `vpn[9*lvl+8 : 9*lvl]` the walk uses at level `lvl`. -/
-def vpnIdx (vpn : BitVec 27) (lvl : Nat) : BitVec 9 := BitVec.extractLsb' (lvl * 9) 9 vpn
+def vpnIdx (vpn : BitVec vpnWidth) (lvl : Nat) : BitVec 9 := BitVec.extractLsb' (lvl * 9) 9 vpn
 
 /-! ## The 512 indices of a page -/
 
@@ -147,7 +150,7 @@ def PTree.pagesNodup (lvl : Nat) (t : PTree) : Prop := (t.pages lvl).Nodup
 /-! ## The walk -/
 
 /-- The indices the walk of `vpn` from level `lvl` follows, outermost first. -/
-def PTree.path : Nat → PTree → BitVec 27 → List (BitVec 9)
+def PTree.path : Nat → PTree → BitVec vpnWidth → List (BitVec 9)
   | 0, _t, vpn => [vpnIdx vpn 0]
   | lvl+1, t, vpn =>
       match t.kids (vpnIdx vpn (lvl+1)) with
@@ -155,7 +158,7 @@ def PTree.path : Nat → PTree → BitVec 27 → List (BitVec 9)
       | none => [vpnIdx vpn (lvl+1)]
 
 /-- The (page, index) the walk of `vpn` from level `lvl` stops at. -/
-def PTree.slot : Nat → PTree → BitVec 27 → BitVec 44 × BitVec 9
+def PTree.slot : Nat → PTree → BitVec vpnWidth → BitVec 44 × BitVec 9
   | 0, t, vpn => (t.base, vpnIdx vpn 0)
   | lvl+1, t, vpn =>
       match t.kids (vpnIdx vpn (lvl+1)) with
@@ -163,7 +166,7 @@ def PTree.slot : Nat → PTree → BitVec 27 → BitVec 44 × BitVec 9
       | none => (t.base, vpnIdx vpn (lvl+1))
 
 /-- The entry in that slot. -/
-def PTree.entAt : Nat → PTree → BitVec 27 → BitVec 64
+def PTree.entAt : Nat → PTree → BitVec vpnWidth → BitVec 64
   | 0, t, vpn => t.ents (vpnIdx vpn 0)
   | lvl+1, t, vpn =>
       match t.kids (vpnIdx vpn (lvl+1)) with
@@ -172,7 +175,7 @@ def PTree.entAt : Nat → PTree → BitVec 27 → BitVec 64
 
 /-- The address and value of the entry the walk of `vpn` from level `lvl`
 ends at; `none` when that entry is invalid (zero). -/
-def PTree.walk : Nat → PTree → BitVec 27 → Option (BitVec 64 × BitVec 64)
+def PTree.walk : Nat → PTree → BitVec vpnWidth → Option (BitVec 64 × BitVec 64)
   | 0, t, vpn =>
       if t.ents (vpnIdx vpn 0) = 0#64 then none
       else some (pteAddr t.base (vpnIdx vpn 0), t.ents (vpnIdx vpn 0))
@@ -184,7 +187,7 @@ def PTree.walk : Nat → PTree → BitVec 27 → Option (BitVec 64 × BitVec 64)
         else some (pteAddr t.base (vpnIdx vpn (lvl+1)), t.ents (vpnIdx vpn (lvl+1)))
 
 /-- The walk, read off the slot it reaches. -/
-theorem PTree.walk_eq (lvl : Nat) (t : PTree) (vpn : BitVec 27) :
+theorem PTree.walk_eq (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) :
     t.walk lvl vpn =
       if t.entAt lvl vpn = 0#64 then none
       else some (pteAddr (t.slot lvl vpn).1 (t.slot lvl vpn).2, t.entAt lvl vpn) := by
@@ -194,7 +197,7 @@ theorem PTree.walk_eq (lvl : Nat) (t : PTree) (vpn : BitVec 27) :
     simp only [walk, slot, entAt]
     cases h : t.kids (vpnIdx vpn (lvl+1)) <;> simp [ih]
 
-theorem PTree.path_ne_nil (lvl : Nat) (t : PTree) (vpn : BitVec 27) : t.path lvl vpn ≠ [] := by
+theorem PTree.path_ne_nil (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) : t.path lvl vpn ≠ [] := by
   cases lvl with
   | zero => simp [path]
   | succ lvl =>
@@ -202,7 +205,7 @@ theorem PTree.path_ne_nil (lvl : Nat) (t : PTree) (vpn : BitVec 27) : t.path lvl
     cases t.kids (vpnIdx vpn (lvl+1)) <;> simp
 
 /-- The path determines the slot and the entry read. -/
-theorem PTree.of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27)
+theorem PTree.of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth)
     (h : t.path lvl vpn = t.path lvl vpn') :
     t.slot lvl vpn = t.slot lvl vpn' ∧ t.entAt lvl vpn = t.entAt lvl vpn' := by
   induction lvl generalizing t with
@@ -242,12 +245,16 @@ theorem PTree.of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27)
 /-! ## Mappings -/
 
 /-- `vpn` maps to page `ppn` with permission `perm`, through the entry at `addr`. -/
-def PTree.maps (t : PTree) (vpn : BitVec 27) (addr : BitVec 64) (ppn : BitVec 44)
+def PagingMode.maps (m : PagingMode) (t : PTree) (vpn : BitVec m.vpnBits) (addr : BitVec 64) (ppn : BitVec 44)
     (perm : KPerm) : Prop :=
-  ∃ a d, t.walk 2 vpn = some (addr, kLeaf ppn perm a d)
+  ∃ a d, t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d)
 
 /-- `vpn` has no mapping. -/
-def PTree.blocks (t : PTree) (vpn : BitVec 27) : Prop := t.walk 2 vpn = none
+def PagingMode.blocks (m : PagingMode) (t : PTree) (vpn : BitVec m.vpnBits) : Prop := t.walk m.rootLevel vpn = none
+
+/-- Sv39 specializations for existing kernel specifications. -/
+abbrev PTree.maps (t : PTree) := PagingMode.sv39.maps t
+abbrev PTree.blocks (t : PTree) := PagingMode.sv39.blocks t
 
 /-! ## All entries of all pages -/
 
@@ -268,14 +275,14 @@ def PTree.setKid (t : PTree) (i : BitVec 9) (c : PTree) : PTree :=
   .node t.base t.ents (fun j => if j = i then some c else t.kids j)
 
 /-- Replace the entry the walk of `vpn` from level `lvl` ends at. -/
-def PTree.setLeaf : Nat → PTree → BitVec 27 → BitVec 64 → PTree
+def PTree.setLeaf : Nat → PTree → BitVec vpnWidth → BitVec 64 → PTree
   | 0, t, vpn, v => t.setEnt (vpnIdx vpn 0) v
   | lvl+1, t, vpn, v =>
       match t.kids (vpnIdx vpn (lvl+1)) with
       | some c => t.setKid (vpnIdx vpn (lvl+1)) (c.setLeaf lvl vpn v)
       | none => t.setEnt (vpnIdx vpn (lvl+1)) v
 
-@[simp] theorem PTree.base_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64) :
+@[simp] theorem PTree.base_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64) :
     (t.setLeaf lvl vpn v).base = t.base := by
   cases lvl with
   | zero => rfl
@@ -283,7 +290,7 @@ def PTree.setLeaf : Nat → PTree → BitVec 27 → BitVec 64 → PTree
 
 /-- A walk that follows the same path reads the value written, at its own
 (unchanged) slot. -/
-theorem PTree.setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v : BitVec 64)
+theorem PTree.setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth) (v : BitVec 64)
     (h : t.path lvl vpn = t.path lvl vpn') :
     (t.setLeaf lvl vpn v).slot lvl vpn' = t.slot lvl vpn' ∧
       (t.setLeaf lvl vpn v).entAt lvl vpn' = v := by
@@ -331,16 +338,16 @@ theorem PTree.setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v 
         · simp only [setLeaf, hk, setEnt, entAt, PTree.kids_node, PTree.ents_node, hk']
           rw [ite_eq_left h.symm]
 
-theorem PTree.slot_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64) :
+theorem PTree.slot_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64) :
     (t.setLeaf lvl vpn v).slot lvl vpn = t.slot lvl vpn :=
   (setLeaf_path_eq lvl t vpn vpn v rfl).1
 
-theorem PTree.entAt_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64) :
+theorem PTree.entAt_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64) :
     (t.setLeaf lvl vpn v).entAt lvl vpn = v :=
   (setLeaf_path_eq lvl t vpn vpn v rfl).2
 
 /-- A walk down a different path is untouched. -/
-theorem PTree.setLeaf_path_ne (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v : BitVec 64)
+theorem PTree.setLeaf_path_ne (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth) (v : BitVec 64)
     (hne : t.path lvl vpn ≠ t.path lvl vpn') :
     (t.setLeaf lvl vpn v).slot lvl vpn' = t.slot lvl vpn' ∧
       (t.setLeaf lvl vpn v).entAt lvl vpn' = t.entAt lvl vpn' := by
@@ -387,7 +394,7 @@ theorem PTree.setLeaf_path_ne (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v 
           rw [ite_eq_right fun hc => hne (by rw [hc])]
 
 /-- What a successful walk returns, in terms of `slot` and `entAt`. -/
-theorem PTree.walk_addr (lvl : Nat) (t : PTree) (vpn : BitVec 27) (addr pv : BitVec 64)
+theorem PTree.walk_addr (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (addr pv : BitVec 64)
     (h : t.walk lvl vpn = some (addr, pv)) :
     pteAddr (t.slot lvl vpn).1 (t.slot lvl vpn).2 = addr ∧ t.entAt lvl vpn = pv := by
   rw [walk_eq] at h
@@ -397,13 +404,13 @@ theorem PTree.walk_addr (lvl : Nat) (t : PTree) (vpn : BitVec 27) (addr pv : Bit
     exact ⟨h.1, h.2⟩
 
 /-- Two walks that follow the same path return the same thing. -/
-theorem PTree.walk_of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27)
+theorem PTree.walk_of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth)
     (h : t.path lvl vpn = t.path lvl vpn') : t.walk lvl vpn = t.walk lvl vpn' := by
   obtain ⟨hs, he⟩ := of_path_eq lvl t vpn vpn' h
   rw [walk_eq, walk_eq, hs, he]
 
 /-- A walk that follows the path just written reads back the value written. -/
-theorem PTree.walk_setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v : BitVec 64)
+theorem PTree.walk_setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth) (v : BitVec 64)
     (hv : v ≠ 0#64) (hp : t.path lvl vpn = t.path lvl vpn') (addr pv : BitVec 64)
     (h : t.walk lvl vpn' = some (addr, pv)) :
     (t.setLeaf lvl vpn v).walk lvl vpn' = some (addr, v) := by
@@ -411,20 +418,20 @@ theorem PTree.walk_setLeaf_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27
   rw [walk_eq, h1, h2, ite_eq_right hv, (walk_addr lvl t vpn' addr pv h).1]
 
 /-- The walk of `vpn` reads back the value written. -/
-theorem PTree.walk_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64)
+theorem PTree.walk_setLeaf_self (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64)
     (hv : v ≠ 0#64) (addr pv : BitVec 64) (h : t.walk lvl vpn = some (addr, pv)) :
     (t.setLeaf lvl vpn v).walk lvl vpn = some (addr, v) :=
   walk_setLeaf_path_eq lvl t vpn vpn v hv rfl addr pv h
 
 /-- A walk down a different path is unchanged. -/
-theorem PTree.walk_setLeaf_other (lvl : Nat) (t : PTree) (vpn vpn' : BitVec 27) (v : BitVec 64)
+theorem PTree.walk_setLeaf_other (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth) (v : BitVec 64)
     (hne : t.path lvl vpn ≠ t.path lvl vpn') :
     (t.setLeaf lvl vpn v).walk lvl vpn' = t.walk lvl vpn' := by
   obtain ⟨h1, h2⟩ := setLeaf_path_ne lvl t vpn vpn' v hne
   rw [walk_eq, walk_eq, h1, h2]
 
 /-- The tree's pages are untouched. -/
-theorem PTree.pages_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64) :
+theorem PTree.pages_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64) :
     (t.setLeaf lvl vpn v).pages lvl = t.pages lvl := by
   induction lvl generalizing t with
   | zero => simp [pages]
@@ -439,7 +446,7 @@ theorem PTree.pages_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVe
       · rw [ite_eq_left hj, hj, h]; exact ih c
       · rw [ite_eq_right hj]
 
-theorem PTree.pagesNodup_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec 27) (v : BitVec 64)
+theorem PTree.pagesNodup_setLeaf (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (v : BitVec 64)
     (h : t.pagesNodup lvl) : (t.setLeaf lvl vpn v).pagesNodup lvl := by
   simpa [pagesNodup, pages_setLeaf] using h
 
@@ -452,7 +459,7 @@ theorem flatMap_flatMap {α β γ} (l : List α) (f : α → List β) (g : β �
   | cons x xs ih => rw [List.flatMap_cons, List.flatMap_append, ih, List.flatMap_cons]
 
 /-- A walk ends at one of the tree's entries. -/
-theorem PTree.walk_mem_entries (lvl : Nat) (t : PTree) (vpn : BitVec 27) (addr pv : BitVec 64)
+theorem PTree.walk_mem_entries (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (addr pv : BitVec 64)
     (h : t.walk lvl vpn = some (addr, pv)) : (addr, pv) ∈ t.entries lvl := by
   induction lvl generalizing t with
   | zero =>
@@ -543,7 +550,7 @@ theorem PTree.entries_addr_nodup (lvl : Nat) (t : PTree) (h : t.pagesNodup lvl) 
 
 /-- One descent step of a successful walk in a well-formed tree: above level
 0 the entry read must be a pointer, and the walk continues in its subtree. -/
-theorem PTree.walk_succ_some (lvl : Nat) (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64)
+theorem PTree.walk_succ_some (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) (addr v : BitVec 64)
     (hwf : t.wf (lvl+1)) (hw : t.walk (lvl+1) vpn = some (addr, v)) :
     ∃ c, t.kids (vpnIdx vpn (lvl+1)) = some c ∧ t.ents (vpnIdx vpn (lvl+1)) = kPtr c.base ∧
       c.wf lvl ∧ c.walk lvl vpn = some (addr, v) := by
@@ -562,7 +569,7 @@ theorem PTree.walk_succ_some (lvl : Nat) (t : PTree) (vpn : BitVec 27) (addr v :
     exact ⟨c, rfl, h.1, h.2, hw⟩
 
 /-- The last step of a successful walk: a nonzero level-0 entry is a kernel leaf. -/
-theorem PTree.walk_zero_some (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64)
+theorem PTree.walk_zero_some (t : PTree) (vpn : BitVec vpnWidth) (addr v : BitVec 64)
     (hwf : t.wf 0) (hw : t.walk 0 vpn = some (addr, v)) :
     addr = pteAddr t.base (vpnIdx vpn 0) ∧ t.ents (vpnIdx vpn 0) = v ∧
       ∃ ppn perm a d, v = kLeaf ppn perm a d := by
@@ -579,7 +586,7 @@ theorem PTree.walk_zero_some (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64)
 /-- A successful Sv39 walk of a well-formed kernel table, spelled out per
 level: a pointer at level 2, a pointer at level 1, and a kernel leaf at
 level 0 — each entry being one of the tree's entries. -/
-theorem PTree.walk_levels_kids (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64) (hwf : t.wf 2)
+theorem PTree.walk_levels_kids (t : PTree) (vpn : BitVec vpnWidth) (addr v : BitVec 64) (hwf : t.wf 2)
     (hw : t.walk 2 vpn = some (addr, v)) :
     ∃ c1 c0 : PTree,
       t.kids (vpnIdx vpn 2) = some c1 ∧ t.ents (vpnIdx vpn 2) = kPtr c1.base ∧
@@ -602,7 +609,7 @@ theorem PTree.walk_levels_kids (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64
     walk_mem_entries 2 t vpn addr v hw, hleaf⟩
 
 /-- The same, keeping only the page numbers. -/
-theorem PTree.walk_levels (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64) (hwf : t.wf 2)
+theorem PTree.walk_levels (t : PTree) (vpn : BitVec vpnWidth) (addr v : BitVec 64) (hwf : t.wf 2)
     (hw : t.walk 2 vpn = some (addr, v)) :
     ∃ b1 b0 : BitVec 44,
       (pteAddr t.base (vpnIdx vpn 2), kPtr b1) ∈ t.entries 2 ∧
@@ -619,17 +626,19 @@ theorem PTree.walk_levels (t : PTree) (vpn : BitVec 27) (addr v : BitVec 64) (hw
 abbrev Tlb := Vector (Option TLB_Entry) (2 ^ 6)
 
 /-- The slot `vpn` hashes to. -/
-def tlbHash (vpn : BitVec 27) : Nat := (Sail.BitVec.extractLsb vpn 5 0).toNat
+def tlbHash (vpn : BitVec vpnWidth) : Nat := (Sail.BitVec.extractLsb vpn 5 0).toNat
 
-theorem tlbHash_eq (vpn : BitVec 27) : tlb_hash 39 vpn .S_Stage = tlbHash vpn := by
+theorem PagingMode.tlbHash_eq (m : PagingMode) (vpn : BitVec m.vpnBits) : tlb_hash m.width vpn .S_Stage = tlbHash vpn := by
   unfold tlb_hash tlbHash Sail.BitVec.toNatInt Functions.num_tlb_entries_exp
-  simp [zero_extend, Sail.BitVec.zeroExtend]
+  cases m <;> simp [zero_extend, Sail.BitVec.zeroExtend]
 
-theorem tlbHash_lt (vpn : BitVec 27) : tlbHash vpn < 2 ^ 6 :=
+abbrev tlbHash_eq := PagingMode.sv39.tlbHash_eq
+
+theorem tlbHash_lt (vpn : BitVec vpnWidth) : tlbHash vpn < 2 ^ 6 :=
   (Sail.BitVec.extractLsb vpn 5 0).isLt
 
 /-- The entry `add_to_TLB` builds for a level-0 walk, non-global. -/
-def tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44) (pte : BitVec 64)
+def tlbEntryOf (asid : BitVec 16) (vpn : BitVec vpnWidth) (ppn : BitVec 44) (pte : BitVec 64)
     (addr : BitVec 64) : TLB_Entry :=
   { asid := asid, global := false, pte := pte, pteAddr := physaddr.Physaddr addr,
     vmid := 0#14, stage := .S_Stage, pbmt := .PBMT_PMA,
@@ -644,34 +653,51 @@ theorem and_not_zero_44 (x : BitVec 44) : x &&& Complement.complement (0#44) = x
 
 /-! ### What the model reads off a cached entry -/
 
-@[simp] theorem pteAddr_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
+@[simp] theorem pteAddr_tlbEntryOf (asid : BitVec 16) (vpn : BitVec vpnWidth) (ppn : BitVec 44)
     (pte addr : BitVec 64) : (tlbEntryOf asid vpn ppn pte addr).pteAddr = physaddr.Physaddr addr :=
   rfl
 
-theorem tlb_get_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
+theorem tlb_get_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec vpnWidth) (ppn : BitVec 44)
     (pte addr : BitVec 64) : tlb_get_pte 8 (tlbEntryOf asid vpn ppn pte addr) = pte := by
   unfold tlb_get_pte tlbEntryOf
   simp [Sail.BitVec.extractLsb, BitVec.extractLsb]
 
-theorem tlb_get_ppn_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
-    (pte addr : BitVec 64) (vpn' : BitVec 27) :
-    tlb_get_ppn 39 (tlbEntryOf asid vpn ppn pte addr) vpn' = ppn := by
+theorem PagingMode.tlb_get_ppn_tlbEntryOf (m : PagingMode) (asid : BitVec 16) (vpn : BitVec m.vpnBits) (ppn : BitVec 44)
+    (pte addr : BitVec 64) (vpn' : BitVec m.vpnBits) :
+    tlb_get_ppn m.width (tlbEntryOf asid vpn ppn pte addr) vpn' = ppn := by
   unfold tlb_get_ppn tlbEntryOf trunc Sail.BitVec.truncate zero_extend Sail.BitVec.zeroExtend
   simp
+  exact BitVec.setWidth_eq ppn
+
+abbrev tlb_get_ppn_tlbEntryOf := PagingMode.sv39.tlb_get_ppn_tlbEntryOf
 
 /-- Level zero is represented by an empty level mask in ArchSem V2. -/
-theorem tlbEntryOf_levelMask (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
+theorem tlbEntryOf_levelMask (asid : BitVec 16) (vpn : BitVec vpnWidth) (ppn : BitVec 44)
     (pte addr : BitVec 64) : (tlbEntryOf asid vpn ppn pte addr).levelMask = 0#47 := rfl
 
 /-- A cached entry matches exactly its own `vpn` (ASID 0, not global). -/
-theorem match_tlbEntryOf (vpn vpn' : BitVec 27) (ppn : BitVec 44) (pte addr : BitVec 64) :
+theorem PagingMode.match_tlbEntryOf (m : PagingMode) (vpn vpn' : BitVec m.vpnBits) (ppn : BitVec 44) (pte addr : BitVec 64) :
     match_TLB_Entry (tlbEntryOf 0#16 vpn ppn pte addr) 0#16 0#14 (sign_extend (m := 47) vpn') .S_Stage
       = decide (vpn' = vpn) := by
   unfold match_TLB_Entry tlbEntryOf
   simp [sign_extend, Sail.BitVec.signExtend, show (TranslationStage.S_Stage == TranslationStage.S_Stage) = true from rfl]
-  <;> bv_decide
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq, show 140737488355327#47 = BitVec.allOnes 47 from rfl,
+    BitVec.and_allOnes]
+  constructor
+  · intro h
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have hi' := Nat.lt_of_lt_of_le hi m.vpnBits_le
+    have hh := congrArg (fun x : BitVec 47 => x.getLsbD i) h
+    simp only [BitVec.getLsbD_signExtend, hi', hi, decide_true, Bool.true_and, ite_true] at hh
+    exact hh.symm
+  · rintro rfl
+    rfl
 
-theorem tlb_set_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44)
+abbrev match_tlbEntryOf := PagingMode.sv39.match_tlbEntryOf
+
+theorem tlb_set_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec vpnWidth) (ppn : BitVec 44)
     (pte addr pte' : BitVec 64) :
     tlb_set_pte (k_n := 8) (tlbEntryOf asid vpn ppn pte addr) pte'
       = tlbEntryOf asid vpn ppn pte' addr := by
@@ -682,23 +708,23 @@ theorem tlb_set_pte_tlbEntryOf (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVe
 
 /-- Every resident slot caches a leaf the tree's walk reaches, at the slot the
 `vpn` hashes to; only the cached `A`/`D` bits may lag the table's. -/
-def tlbOk (t : PTree) (tlb : Tlb) : Prop :=
+def PagingMode.tlbOk (m : PagingMode) (t : PTree) (tlb : Tlb) : Prop :=
   ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i] = some ent →
-    ∃ (vpn : BitVec 27) (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1),
-      tlbHash vpn = i ∧ t.walk 2 vpn = some (addr, kLeaf ppn perm a d) ∧
+    ∃ (vpn : BitVec m.vpnBits) (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1),
+      tlbHash vpn = i ∧ t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d) ∧
       ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr
 
 /-- The reset TLB is empty. -/
-theorem tlbOk_reset (t : PTree) : tlbOk t (vectorInit none) := by
+theorem PagingMode.tlbOk_reset (m : PagingMode) (t : PTree) : m.tlbOk t (vectorInit none) := by
   intro i hi ent h
   rw [vectorInit, Vector.getElem_replicate] at h
   exact absurd h (by simp)
 
 /-- Caching the result of a walk. -/
-theorem tlbOk_write (t : PTree) (tlb : Tlb) (hok : tlbOk t tlb) (vpn : BitVec 27)
+theorem PagingMode.tlbOk_write (m : PagingMode) (t : PTree) (tlb : Tlb) (hok : m.tlbOk t tlb) (vpn : BitVec m.vpnBits)
     (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1)
-    (hw : t.walk 2 vpn = some (addr, kLeaf ppn perm a d)) :
-    tlbOk t (vectorUpdate tlb (tlbHash vpn)
+    (hw : t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d)) :
+    m.tlbOk t (vectorUpdate tlb (tlbHash vpn)
       (some (tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr))) := by
   intro i hi ent h
   rw [vectorUpdate, Vector.getElem_set! hi] at h
@@ -708,10 +734,10 @@ theorem tlbOk_write (t : PTree) (tlb : Tlb) (hok : tlbOk t tlb) (vpn : BitVec 27
   · exact hok i hi ent h
 
 /-- Refreshing a cached entry's `A`/`D` bits keeps the TLB sound. -/
-theorem tlbOk_setPte (t : PTree) (tlb : Tlb) (hok : tlbOk t tlb) (i : Nat) (hi : i < 2 ^ 6)
+theorem PagingMode.tlbOk_setPte (m : PagingMode) (t : PTree) (tlb : Tlb) (hok : m.tlbOk t tlb) (i : Nat) (hi : i < 2 ^ 6)
     (ent : TLB_Entry) (hent : tlb[i] = some ent) (ppn : BitVec 44) (perm : KPerm)
     (a d a'' d'' : BitVec 1) (hpte : tlb_get_pte 8 ent = kLeaf ppn perm a d) :
-    tlbOk t (vectorUpdate tlb i (some (tlb_set_pte (k_n := 8) ent (kLeaf ppn perm a'' d'')))) := by
+    m.tlbOk t (vectorUpdate tlb i (some (tlb_set_pte (k_n := 8) ent (kLeaf ppn perm a'' d'')))) := by
   intro j hj ent' h
   rw [vectorUpdate, Vector.getElem_set! hj] at h
   split at h
@@ -725,6 +751,11 @@ theorem tlbOk_setPte (t : PTree) (tlb : Tlb) (hok : tlbOk t tlb) (i : Nat) (hi :
     refine ⟨vpn₁, addr₁, ppn₁, perm₁, a₁, d₁, a'', d'', hh, hw₁, ?_⟩
     rw [← Option.some.inj h, tlb_set_pte_tlbEntryOf]
   · exact hok j hj ent' h
+
+abbrev tlbOk := PagingMode.sv39.tlbOk
+abbrev tlbOk_reset := PagingMode.sv39.tlbOk_reset
+abbrev tlbOk_write := PagingMode.sv39.tlbOk_write
+abbrev tlbOk_setPte := PagingMode.sv39.tlbOk_setPte
 
 /-- A subtree's pages are pages of the whole tree. -/
 theorem kid_mem_pages (lvl : Nat) (t c : PTree) (i : BitVec 9) (h : t.kids i = some c)

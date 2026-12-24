@@ -1,4 +1,5 @@
-import MachCSL.WpPtWalkOwned
+import MachCSL.WpKptTlb
+import MachCSL.WpExclCtx
 
 namespace MachCSL
 
@@ -25,25 +26,25 @@ theorem update_PTE_Bits_pure_S (p : BitVec 64) (acc : MemoryAccessType mem_paylo
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **`translateAddr` with the hit and the miss as obligations** (`satp` at
-Sv39 / ASID 0 / `root`). A hit is usable only when the entry already has the
+Sv39, Sv48 or Sv57 / ASID 0 / `root`). A hit is usable only when the entry already has the
 required A/D bits. Otherwise the model walks `root`, just as on a miss.
 In both cases the result must be `ppn` with resource `Q`. The resource `R`
 carries whatever both paths need beyond the TLB cell. -/
-theorem swp_translateAddr_via [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : SConfKpt (GF := GF) c root sie) (tlb : Tlb) (va : BitVec 64)
-    (hcanon : BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va) = va)
+theorem PagingMode.swp_translateAddr_via (m : PagingMode) [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : m.SConfKpt (GF := GF) c root sie) (tlb : Tlb) (va : BitVec 64)
+    (hcanon : m.canonical va)
     (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (ppn : BitVec 44) (R Q : IProp GF)
-    (hhit : ∀ (mxr do_sum : Bool) (i : Nat) (ent : TLB_Entry), lookupHit tlb (vpnOf va) (some (i, ent)) →
+    (hhit : ∀ (mxr do_sum : Bool) (i : Nat) (ent : TLB_Entry), lookupHit tlb (m.vpnOf va) (some (i, ent)) →
       update_PTE_Bits (tlb_get_pte 8 ent) acc .S_Stage = Pure.pure none →
       ∀ Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF,
       confCells cpu dq Privilege.Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗ R ∗
       (confCells cpu dq Privilege.Supervisor c -∗ Q -∗ Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, ())))
-      ⊢ swp cpu (translate_TLB_hit39 0#16 (vpnOf va) acc Privilege.Supervisor mxr do_sum () i ent) Φ)
+      ⊢ swp cpu (m.translate_TLB_hit 0#16 (m.vpnOf va) acc Privilege.Supervisor mxr do_sum () i ent) Φ)
     (hmiss : ∀ (mxr do_sum : Bool),
       ∀ Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF,
       confCells cpu dq Privilege.Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗ R ∗
       (confCells cpu dq Privilege.Supervisor c -∗ Q -∗ Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, ())))
-      ⊢ swp cpu (translate_TLB_miss39 0#16 root (vpnOf va) acc Privilege.Supervisor mxr do_sum ()) Φ)
+      ⊢ swp cpu (m.translate_TLB_miss 0#16 root (m.vpnOf va) acc Privilege.Supervisor mxr do_sum ()) Φ)
     (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ Register.tlb ↦ᵣ[cpu] tlb ∗ R ∗
     (confCells cpu dq Privilege.Supervisor c -∗ Q -∗
@@ -60,71 +61,84 @@ theorem swp_translateAddr_via [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie
   swp_run 40
   conf_intro HmConf
   iapply swp_bind
-  iapply (swp_translationMode_kpt cpu dq c sie root hok0)
+  iapply (m.swp_translationMode_kpt cpu dq c sie root hok0)
   iframe HmConf
   inext
   iintro HmConf
-  conf_cases HmConf
-  swp_run 80
-  conf_intro HmConf
-  iapply swp_bind
-  iapply (swp_translationMode_kpt cpu dq c sie root hok0)
-  iframe HmConf
-  inext
-  iintro HmConf
-  conf_cases HmConf
-  swp_run 120
-  reduce_closed_widths
-  have htr : BitVec.truncate 39 va = BitVec.extractLsb' 0 39 va := by bv_decide
-  have hoff : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := by bv_decide
-  simp only [htr, hcanon, beq_self_eq_true, ite_true]
-  swp_run 120
-  reduce_closed_widths
-  have hvpn := extract_vpnOf va
+  have hlookup := m.swp_lookup_TLB_gen (GF := GF) cpu tlb (m.vpnOf va)
+  have hmisseq := m.translate_TLB_miss_eq
+  have hhiteq := m.translate_TLB_hit_eq
+  have hvpn := m.extract_vpnOf va
   rw [BitVec.setWidth_eq] at hvpn
-  simp only [hvpn, hoff, satp_to_asid_of c.satp hasid, satp_to_ppn_of c.satp root hroot]
-  conf_intro HmConf
-  iapply swp_bind
-  iapply (swp_lookup_TLB_gen cpu tlb (vpnOf va))
-  iframe Htlb
-  inext
-  iintro Htlb %r %hres
-  cases r with
-  | none =>
+  have htr : BitVec.truncate m.width va = BitVec.extractLsb' 0 m.width va := by
+    rw [BitVec.truncate_eq_setWidth, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+  have hoff : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 m.width va) = BitVec.extractLsb' 0 12 va := by
+    exact BitVec.extractLsb'_extractLsb'_of_le (by cases m <;> decide)
+  unfold PagingMode.canonical at hcanon
+  have hmode' := m.swp_translationMode_kpt cpu dq c sie root hok0
+  cases m
+  all_goals
+    simp only [PagingMode.satpMode] at hmode' ⊢
+    simp only [PagingMode.width, PagingMode.vpnBits, Nat.reduceAdd, Nat.reduceSub]
+      at htr hcanon hoff hvpn hlookup hmisseq hhiteq
     conf_cases HmConf
-    swp_run 60
+    swp_run 80
     conf_intro HmConf
-    rw [translate_TLB_miss39_eq]
     iapply swp_bind
-    iapply (hmiss _ _)
-    iframe HmConf Htlb HR
-    iintro HmConf HQ
-    swp_run 20
-    iapply HΦ $$ HmConf HQ
-  | some ie =>
-    obtain ⟨i, ent⟩ := ie
-    obtain ⟨upd, hupd⟩ := update_PTE_Bits_pure_S (tlb_get_pte 8 ent) acc (kernelAccess_plain acc hacc)
-    simp only [hupd]
-    cases upd with
-    | some _ =>
+    iapply hmode'
+    iframe HmConf
+    inext
+    iintro HmConf
+    conf_cases HmConf
+    swp_run 120
+    reduce_closed_widths
+    swp_run 120
+    reduce_closed_widths
+    simp only [hvpn, hoff, satp_to_asid_of c.satp hasid, satp_to_ppn_of c.satp root hroot]
+    conf_intro HmConf
+    iapply swp_bind
+    iapply hlookup
+    iframe Htlb
+    inext
+    iintro Htlb %r %hres
+    cases r with
+    | none =>
       conf_cases HmConf
       swp_run 60
       conf_intro HmConf
-      rw [translate_TLB_miss39_eq]
+      erw [hmisseq]
       iapply swp_bind
       iapply (hmiss _ _)
       iframe HmConf Htlb HR
       iintro HmConf HQ
       swp_run 20
       iapply HΦ $$ HmConf HQ
-    | none =>
-      swp_run 10
-      rw [translate_TLB_hit39_eq]
-      iapply swp_bind
-      iapply (hhit _ _ i ent hres hupd)
-      iframe HmConf Htlb HR
-      iintro HmConf HQ
-      swp_run 20
-      iapply HΦ $$ HmConf HQ
+    | some ie =>
+      obtain ⟨i, ent⟩ := ie
+      obtain ⟨upd, hupd⟩ := update_PTE_Bits_pure_S (tlb_get_pte 8 ent) acc (kernelAccess_plain acc hacc)
+      simp only [hupd]
+      cases upd with
+      | some _ =>
+        conf_cases HmConf
+        swp_run 60
+        conf_intro HmConf
+        erw [hmisseq]
+        iapply swp_bind
+        iapply (hmiss _ _)
+        iframe HmConf Htlb HR
+        iintro HmConf HQ
+        swp_run 20
+        iapply HΦ $$ HmConf HQ
+      | none =>
+        swp_run 10
+        erw [hhiteq]
+        iapply swp_bind
+        iapply (hhit _ _ i ent hres hupd)
+        iframe HmConf Htlb HR
+        iintro HmConf HQ
+        swp_run 20
+        iapply HΦ $$ HmConf HQ
+
+abbrev swp_translateAddr_via [CurCtx] := PagingMode.sv39.swp_translateAddr_via (GF := GF)
 
 end MachCSL

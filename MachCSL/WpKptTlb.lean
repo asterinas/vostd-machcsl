@@ -1,5 +1,6 @@
-/- Supervisor translations on a shared Sv39 tree.  Reads obtain a
+/- Supervisor translations on a shared RV64 tree.  Reads obtain a
 variant of the canonical entry from the page-table invariant. -/
+import MachCSL.WpPaging
 import MachCSL.SConfAtDefs
 import MachCSL.WpPmpTor
 import MachCSL.WpSmodeAuDefs
@@ -174,169 +175,148 @@ def pteOptVariant (ppn : BitVec 44) (perm : KPerm) : Option (BitVec 64) → Prop
 theorem pteAddr_setWidth (b : BitVec 44) (i : BitVec 9) :
     BitVec.setWidth 64 (b +++ (i +++ 0#3)) = pteAddr b i := rfl
 
-theorem vpnIdx_two' (vpn : BitVec 27) : BitVec.extractLsb' 18 9 vpn = vpnIdx vpn 2 := rfl
-theorem vpnIdx_one' (vpn : BitVec 27) : BitVec.extractLsb' 9 9 vpn = vpnIdx vpn 1 := rfl
-theorem vpnIdx_zero' (vpn : BitVec 27) : BitVec.extractLsb' 0 9 vpn = vpnIdx vpn 0 := rfl
+variable {n : Nat}
 
-/-- `pt_walk` at Sv39 with the root typed plainly. -/
-noncomputable def pt_walk39 (vpn : BitVec 27) (acc : MemoryAccessType mem_payload) (priv : Privilege)
-    (mxr do_sum : Bool) (base : BitVec 44) (level : Nat) (global : Bool) (u : Unit) :
-    SailM (Result (PTW_Output 39 × Unit) (PTW_Error × Unit)) :=
-  pt_walk 39 vpn acc priv mxr do_sum base level global .S_Stage u
-
-theorem pt_walk39_eq (vpn : BitVec 27) (acc : MemoryAccessType mem_payload) (priv : Privilege)
-    (mxr do_sum : Bool) (base : BitVec 44) (level : Nat) (global : Bool) (u : Unit) :
-    pt_walk 39 vpn acc priv mxr do_sum base level global .S_Stage u =
-      pt_walk39 vpn acc priv mxr do_sum base level global u := rfl
-
-/-- What the walk reports for a kernel leaf at level 0. -/
-def kptWalkOut (ppn : BitVec 44) (pte addr : BitVec 64) : PTW_Output 39 :=
-  { ppn := ppn, pte := pte, pteAddr := physaddr.Physaddr addr, level := 0,
-    pbmt := page_based_mem_type.PBMT_PMA, global := false }
-
-
-/-- `add_to_TLB` at Sv39 with the page and entry typed plainly. -/
-noncomputable def add_to_TLB39 (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44) (pte : BitVec 64)
-    (pteAddr : physaddr) (level : Nat) (global : Bool) : SailM Unit :=
-  add_to_TLB 39 asid 0#14 vpn ppn pte pteAddr .PBMT_PMA level global .S_Stage
-
-theorem add_to_TLB39_eq (asid : BitVec 16) (vpn : BitVec 27) (ppn : BitVec 44) (pte : BitVec 64)
-    (pteAddr : physaddr) (level : Nat) (global : Bool) :
-    add_to_TLB 39 asid 0#14 vpn ppn pte pteAddr .PBMT_PMA level global .S_Stage = add_to_TLB39 asid vpn ppn pte pteAddr level global :=
+/-- Sail computes the subrange length from the level. Once reduced to
+nine bits, this is exactly the pointer offset used by the pure walk. -/
+theorem wpWalkIndex (vpn : BitVec n) (lvl len : Nat) (h : len = 9) :
+    BitVec.setWidth 56 (BitVec.extractLsb' ((lvl + 1) * 9) len vpn +++ 0#3) =
+      BitVec.setWidth 56 (vpnIdx vpn (lvl + 1) +++ 0#3) := by
+  subst len
   rfl
 
+theorem vpnIdx_four' (vpn : BitVec n) : BitVec.extractLsb' 36 9 vpn = vpnIdx vpn 4 := rfl
+theorem vpnIdx_three' (vpn : BitVec n) : BitVec.extractLsb' 27 9 vpn = vpnIdx vpn 3 := rfl
+theorem vpnIdx_two' (vpn : BitVec n) : BitVec.extractLsb' 18 9 vpn = vpnIdx vpn 2 := rfl
+theorem vpnIdx_one' (vpn : BitVec n) : BitVec.extractLsb' 9 9 vpn = vpnIdx vpn 1 := rfl
+theorem vpnIdx_zero' (vpn : BitVec n) : BitVec.extractLsb' 0 9 vpn = vpnIdx vpn 0 := rfl
+
 /-- `tlbEntryOf` in the normal form the executor leaves the record in. -/
-theorem tlbEntryOf_mk' (vpn : BitVec 27) (ppn : BitVec 44) (pte addr : BitVec 64) :
+theorem tlbEntryOf_mk' (vpn : BitVec n) (ppn : BitVec 44) (pte addr : BitVec 64) :
     ({ asid := 0#16, global := false, vmid := 0#14, stage := .S_Stage, pbmt := .PBMT_PMA,
-       vpn := BitVec.signExtend 47 (vpn &&& ~~~BitVec.setWidth 27 (ones (n := 0))),
+       vpn := BitVec.signExtend 47 (vpn &&& ~~~BitVec.setWidth n (ones (n := 0))),
        levelMask := BitVec.setWidth 47 (ones (n := 0)),
        ppn := ppn &&& ~~~BitVec.setWidth 44 (ones (n := 0)), pte := pte,
        pteAddr := physaddr.Physaddr addr } : TLB_Entry) = tlbEntryOf 0#16 vpn ppn pte addr := by
-  have h27 : (BitVec.setWidth 27 (ones (n := 0)) : BitVec 27) = 0#27 := by decide
+  have hn : BitVec.setWidth n (ones (n := 0)) = 0#n := by
+    rw [show ones (n := 0) = 0#0 by decide, BitVec.setWidth_zero]
+  have hv : vpn &&& ~~~(0#n) = vpn := by simp
   have h44 : (BitVec.setWidth 44 (ones (n := 0)) : BitVec 44) = 0#44 := by decide
   have h47 : (BitVec.setWidth 47 (ones (n := 0)) : BitVec 47) = 0#47 := by decide
-  rw [h27, h44, h47, and_not_zero_27, and_not_zero_44]
+  rw [hn, h44, h47, hv, and_not_zero_44]
   rfl
 
 /-- The hash in the normal form the executor leaves. -/
-theorem tlbHash_norm (vpn : BitVec 27) : (BitVec.extractLsb' 0 6 vpn).toNat = tlbHash vpn := rfl
+theorem tlbHash_norm (vpn : BitVec n) : (BitVec.extractLsb' 0 6 vpn).toNat = tlbHash vpn := rfl
 
 /-- A slot of the `tlb` register, with the model's `!` indexing. -/
 theorem tlb_get! (tlb : Tlb) (i : Nat) (h : i < 2 ^ 6) : tlb[i]! = tlb[i] := by
   exact getElem!_pos tlb i h
 
-/-- What a lookup can answer on a TLB sound for `t`: a miss, or the slot's
-entry, which caches a walk of `t` for this very `vpn`. -/
-def lookupRes (t : PTree) (tlb : Tlb) (vpn : BitVec 27) : Option (Nat × TLB_Entry) → Prop
+/-- What a lookup answers, knowing nothing of where the entries came from: a
+miss, or the slot's entry, which MATCHES the page. -/
+def lookupHit (tlb : Tlb) (vpn : BitVec n) : Option (Nat × TLB_Entry) → Prop
   | none => True
   | some (i, ent) => i = tlbHash vpn ∧ tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent ∧
-      ∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1),
-        t.walk 2 vpn = some (addr, kLeaf ppn perm a d) ∧
-        ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr
+      match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true
 
 set_option maxHeartbeats 4000000 in
-/-- The lookup, at ASID 0. -/
-theorem swp_lookup_TLB_kpt (cpu : CPU) (t : PTree) (tlb : Tlb) (htlb : tlbOk t tlb) (vpn : BitVec 27)
+/-- The lookup at ASID 0, on any TLB. -/
+theorem PagingMode.swp_lookup_TLB_gen (m : PagingMode) (cpu : CPU) (tlb : Tlb) (vpn : BitVec m.vpnBits)
     (Φ : Option (Nat × TLB_Entry) → IProp GF) :
     Register.tlb ↦ᵣ[cpu] tlb ∗
-    ▷ (Register.tlb ↦ᵣ[cpu] tlb -∗ ∀ r, ⌜lookupRes t tlb vpn r⌝ -∗ Φ r)
-    ⊢ swp cpu (lookup_TLB 39 0#16 0#14 vpn .S_Stage) Φ := by
+    ▷ (Register.tlb ↦ᵣ[cpu] tlb -∗ ∀ r, ⌜lookupHit tlb vpn r⌝ -∗ Φ r)
+    ⊢ swp cpu (lookup_TLB m.width 0#16 0#14 vpn .S_Stage) Φ := by
   iintro ⟨Htlb, HΦ⟩
   unfold lookup_TLB
-  swp_run 20
-  rw [BitVec.xor_zero, tlbHash_norm, tlb_get! tlb (tlbHash vpn) (tlbHash_lt vpn)]
-  cases hget : tlb[tlbHash vpn]'(tlbHash_lt vpn) with
-  | none =>
+  cases m
+  all_goals
     swp_run 20
-    iapply HΦ $$ Htlb %none
-    ipureintro; trivial
-  | some ent =>
-    obtain ⟨vpn₁, addr, ppn, perm, a, d, a', d', hh, hw, rfl⟩ := htlb (tlbHash vpn) (tlbHash_lt vpn) ent hget
-    have hm : match_TLB_Entry (tlbEntryOf 0#16 vpn₁ ppn (kLeaf ppn perm a' d') addr) 0#16 0#14
-        (BitVec.signExtend 47 vpn) .S_Stage = decide (vpn = vpn₁) := match_tlbEntryOf vpn₁ vpn ppn _ addr
-    by_cases heq : vpn = vpn₁
-    · subst heq
-      have hd : decide (vpn = vpn) = true := by simp
-      swp_run 20
-      iapply HΦ $$ Htlb %(some (tlbHash vpn, tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr))
-      ipureintro
-      exact ⟨rfl, hget, addr, ppn, perm, a, d, a', d', hw, rfl⟩
-    · have hd : decide (vpn = vpn₁) = false := by simp [heq]
+    erw [BitVec.xor_zero, tlbHash_norm, tlb_get! tlb (tlbHash vpn) (tlbHash_lt vpn)]
+    cases hget : tlb[tlbHash vpn]'(tlbHash_lt vpn) with
+    | none =>
       swp_run 20
       iapply HΦ $$ Htlb %none
       ipureintro; trivial
+    | some ent =>
+      by_cases hm : match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true
+      · swp_run 20
+        iapply HΦ $$ Htlb %(some (tlbHash vpn, ent))
+        ipureintro
+        exact ⟨rfl, hget, hm⟩
+      · have hm' : match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = false := by simpa using hm
+        swp_run 20
+        iapply HΦ $$ Htlb %none
+        ipureintro; trivial
+
+/-- What a lookup can answer on a TLB sound for `t`: a miss, or the slot's
+entry, which caches a walk of `t` for this very `vpn`. -/
+def PagingMode.lookupRes (m : PagingMode) (t : PTree) (tlb : Tlb) (vpn : BitVec m.vpnBits) : Option (Nat × TLB_Entry) → Prop
+  | none => True
+  | some (i, ent) => i = tlbHash vpn ∧ tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent ∧
+      ∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1),
+        t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d) ∧
+        ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr
+
+theorem PagingMode.lookupRes_of_hit (m : PagingMode) (t : PTree) (tlb : Tlb)
+    (htlb : m.tlbOk t tlb) (vpn : BitVec m.vpnBits) (r : Option (Nat × TLB_Entry))
+    (hr : lookupHit tlb vpn r) : m.lookupRes t tlb vpn r := by
+  rcases r with _ | ⟨i, ent⟩
+  · trivial
+  obtain ⟨hi, hget, hm⟩ := hr
+  obtain ⟨vpn₁, addr, ppn, perm, a, d, a', d', _, hw, rfl⟩ :=
+    htlb (tlbHash vpn) (tlbHash_lt vpn) ent hget
+  have hv : vpn = vpn₁ := of_decide_eq_true ((m.match_tlbEntryOf vpn₁ vpn ppn _ addr).symm.trans hm)
+  subst vpn₁
+  exact ⟨hi, hget, addr, ppn, perm, a, d, a', d', hw, rfl⟩
+
+/-- The lookup, at ASID 0. -/
+theorem PagingMode.swp_lookup_TLB_kpt (m : PagingMode) (cpu : CPU) (t : PTree) (tlb : Tlb) (htlb : m.tlbOk t tlb) (vpn : BitVec m.vpnBits)
+    (Φ : Option (Nat × TLB_Entry) → IProp GF) :
+    Register.tlb ↦ᵣ[cpu] tlb ∗
+    ▷ (Register.tlb ↦ᵣ[cpu] tlb -∗ ∀ r, ⌜m.lookupRes t tlb vpn r⌝ -∗ Φ r)
+    ⊢ swp cpu (lookup_TLB m.width 0#16 0#14 vpn .S_Stage) Φ := by
+  iintro ⟨Htlb, HΦ⟩
+  iapply (m.swp_lookup_TLB_gen cpu tlb vpn)
+  iframe Htlb
+  inext
+  iintro Htlb %r %hr
+  iapply HΦ $$ Htlb %r %(m.lookupRes_of_hit t tlb htlb vpn r hr)
 
 set_option maxHeartbeats 4000000 in
 /-- Caching a level-0 walk at ASID 0, not global. -/
-theorem swp_add_to_TLB_kpt (cpu : CPU) (tlb : Tlb) (vpn : BitVec 27) (ppn : BitVec 44)
+theorem PagingMode.swp_add_to_TLB_kpt (m : PagingMode) (cpu : CPU) (tlb : Tlb) (vpn : BitVec m.vpnBits) (ppn : BitVec 44)
     (pte addr : BitVec 64) (Φ : Unit → IProp GF) :
     Register.tlb ↦ᵣ[cpu] tlb ∗
     ▷ (Register.tlb ↦ᵣ[cpu] (vectorUpdate tlb (tlbHash vpn) (some (tlbEntryOf 0#16 vpn ppn pte addr))) -∗ Φ ())
-    ⊢ swp cpu (add_to_TLB39 0#16 vpn ppn pte (physaddr.Physaddr addr) 0 false) Φ := by
+    ⊢ swp cpu (m.add_to_TLB 0#16 vpn ppn pte (physaddr.Physaddr addr) 0 false) Φ := by
   iintro ⟨Htlb, HΦ⟩
-  unfold add_to_TLB39 add_to_TLB
-  rw [tlbHash_eq]
-  swp_run 40
-  reduce_closed_widths
-  rw [tlbEntryOf_mk']
-  unfold tlb_add_callback
-  iapply HΦ $$ Htlb
-
-/-! ## The configuration at the kernel page table -/
-
--- `SConfKpt` lives in `MachCSL.SConfAtDefs`.
-
-/-! ## Translation at the kernel page table -/
-
-/-- The Sv39 translation functions with their pages and entries typed plainly. -/
-noncomputable def translate_TLB_hit39 (asid : BitVec 16) (vpn : BitVec 27) (acc : MemoryAccessType mem_payload)
-    (priv : Privilege) (mxr do_sum : Bool) (u : Unit) (i : Nat) (ent : TLB_Entry) :
-    SailM (Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit)) :=
-  translate_TLB_hit 39 asid 0#14 vpn acc priv mxr do_sum i ent .S_Stage u
-
-theorem translate_TLB_hit39_eq (asid : BitVec 16) (vpn : BitVec 27) (acc : MemoryAccessType mem_payload)
-    (priv : Privilege) (mxr do_sum : Bool) (u : Unit) (i : Nat) (ent : TLB_Entry) :
-    translate_TLB_hit 39 asid 0#14 vpn acc priv mxr do_sum i ent .S_Stage u =
-      translate_TLB_hit39 asid vpn acc priv mxr do_sum u i ent := rfl
-
-noncomputable def translate_TLB_miss39 (asid : BitVec 16) (base : BitVec 44) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (priv : Privilege) (mxr do_sum : Bool) (u : Unit) :
-    SailM (Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit)) :=
-  translate_TLB_miss 39 asid 0#14 base vpn acc priv mxr do_sum .S_Stage u
-
-theorem translate_TLB_miss39_eq (asid : BitVec 16) (base : BitVec 44) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (priv : Privilege) (mxr do_sum : Bool) (u : Unit) :
-    translate_TLB_miss 39 asid 0#14 base vpn acc priv mxr do_sum .S_Stage u =
-      translate_TLB_miss39 asid base vpn acc priv mxr do_sum u := rfl
-
-noncomputable def translate39 (asid : BitVec 16) (base : BitVec 44) (vpn : BitVec 27)
-    (acc : MemoryAccessType mem_payload) (priv : Privilege) (mxr do_sum : Bool) (u : Unit) :
-    SailM (Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit)) :=
-  translate 39 asid 0#14 base vpn acc priv mxr do_sum .S_Stage u
+  unfold PagingMode.add_to_TLB Functions.add_to_TLB
+  rw [m.tlbHash_eq]
+  cases m
+  all_goals
+    swp_run 40
+    reduce_closed_widths
+    erw [tlbEntryOf_mk' vpn]
+    unfold tlb_add_callback
+    iapply HΦ $$ Htlb
 
 /-- The memory type a cached kernel leaf reports. -/
-theorem tlb_get_pbmt_kLeaf (asid : BitVec 16) (vpn : BitVec 27) (ppn ppn' : BitVec 44) (perm : KPerm)
+theorem tlb_get_pbmt_kLeaf (asid : BitVec 16) (vpn : BitVec n) (ppn ppn' : BitVec 44) (perm : KPerm)
     (a d : BitVec 1) (addr : BitVec 64) :
     tlb_get_pbmt (tlbEntryOf asid vpn ppn (kLeaf ppn' perm a d) addr) = page_based_mem_type.PBMT_PMA := rfl
 
 /-- The walk determines the page: two walks of the same `vpn` agree. -/
-theorem PTree.maps_walk_inj (t : PTree) (vpn : BitVec 27) (addr addr₁ : BitVec 64) (ppn ppn₁ : BitVec 44)
-    (perm perm₁ : KPerm) (a d : BitVec 1) (hmaps : t.maps vpn addr ppn perm)
-    (hw : t.walk 2 vpn = some (addr₁, kLeaf ppn₁ perm₁ a d)) : addr₁ = addr ∧ ppn₁ = ppn ∧ perm₁ = perm := by
+theorem PagingMode.maps_walk_inj (m : PagingMode) (t : PTree) (vpn : BitVec m.vpnBits) (addr addr₁ : BitVec 64) (ppn ppn₁ : BitVec 44)
+    (perm perm₁ : KPerm) (a d : BitVec 1) (hmaps : m.maps t vpn addr ppn perm)
+    (hw : t.walk m.rootLevel vpn = some (addr₁, kLeaf ppn₁ perm₁ a d)) : addr₁ = addr ∧ ppn₁ = ppn ∧ perm₁ = perm := by
   obtain ⟨a₀, d₀, hw₀⟩ := hmaps
   rw [hw, Option.some.injEq, Prod.mk.injEq] at hw₀
   obtain ⟨h1, h2⟩ := hw₀
   obtain ⟨h3, h4⟩ := kLeaf_inj h2
   exact ⟨h1, h3, h4⟩
 
-/-- The page number of a canonical Sv39 address, as the executor spells it. -/
-theorem extract_vpnOf (va : BitVec 64) :
-    BitVec.setWidth 27 (BitVec.extractLsb' Functions.pagesize_bits 27 (BitVec.extractLsb' 0 39 va)) = vpnOf va := by
-  unfold vpnOf Functions.pagesize_bits
-  rw [BitVec.setWidth_eq]
-  bv_decide
-
-/-- The ASID and root of an Sv39 `satp`. -/
+/-- The ASID and root of an RV64 `satp`. -/
 theorem satp_to_asid_of (s : BitVec 64) (h : BitVec.extractLsb' 44 16 s = 0#16) : _get_Satp64_Asid (Mk_Satp64 s) = 0#16 := by
   exact h
 
@@ -345,19 +325,72 @@ theorem satp_to_ppn_of (s : BitVec 64) (root : BitVec 44) (h : BitVec.extractLsb
   exact h
 
 set_option maxHeartbeats 4000000 in
-/-- The translation mode in supervisor mode at the kernel page table: Sv39. -/
-theorem swp_translationMode_kpt (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
-    (hok : SConfKpt (GF := GF) c root sie) (Φ : SATPMode → IProp GF) :
-    confCells cpu dq Privilege.Supervisor c ∗ ▷ (confCells cpu dq Privilege.Supervisor c -∗ Φ SATPMode.Sv39)
+/-- The translation mode in supervisor mode at the kernel page table. -/
+theorem PagingMode.swp_translationMode_kpt (m : PagingMode) (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
+    (hok : m.SConfKpt (GF := GF) c root sie) (Φ : SATPMode → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ▷ (confCells cpu dq Privilege.Supervisor c -∗ Φ m.satpMode)
     ⊢ swp cpu (LeanRV64D.Functions.satp_mode Privilege.Supervisor) Φ := by
   iintro ⟨HmConf, HΦ⟩
   obtain ⟨⟨hpmp, hms, hpmm, hlpe⟩, hmode, hasid, hroot, hadue⟩ := hok
   obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
   conf_cases HmConf
   unfold LeanRV64D.Functions.satp_mode
-  swp_run 80
-  conf_intro HmConf
+  cases m <;> simp only [PagingMode.satpCode] at hmode
+  all_goals
+    simp only [PagingMode.satpMode]
+    swp_run 80
+    conf_intro HmConf
+    iapply HΦ $$ HmConf
+
+set_option maxHeartbeats 4000000 in
+theorem PagingMode.swp_translate_TLB_cached (m : PagingMode) (cpu : CPU) (dq : DFrac) (c : MConf)
+    (vpn : BitVec m.vpnBits) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (mxr do_sum : Bool) (i : Nat) (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm)
+    (a d : BitVec 1) (hperm : perm.allows acc = true)
+    (huse : update_PTE_Bits (kLeaf ppn perm a d) acc .S_Stage = Pure.pure none) (u : Unit)
+    (Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF) :
+    confCells cpu dq .Supervisor c ∗
+    (confCells cpu dq .Supervisor c -∗ Φ (.Ok (ppn, .PBMT_PMA, u)))
+    ⊢ swp cpu (m.translate_TLB_hit 0#16 vpn acc .Supervisor mxr do_sum u i
+        (tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a d) addr)) Φ := by
+  iintro ⟨HmConf, HΦ⟩
+  unfold PagingMode.translate_TLB_hit Functions.translate_TLB_hit
+  reduce_closed_widths
+  swp_run 20
+  erw [tlb_get_pte_tlbEntryOf]
+  simp only [ext_of_kLeaf]
+  iapply swp_bind
+  iapply (swp_pte_is_invalid_kLeaf cpu dq c ppn perm a d)
+  iframe HmConf
+  iintro HmConf
+  swp_run 20
+  iapply swp_bind
+  iapply (swp_check_PTE_permission_kLeaf cpu acc hacc mxr do_sum ppn perm a d hperm)
+  swp_run 20
+  unfold update_and_write_pte
+  erw [huse, m.tlb_get_ppn_tlbEntryOf, tlb_get_pbmt_kLeaf]
+  swp_run 20
   iapply HΦ $$ HmConf
 
+/-! ## Sv39 specializations -/
+
+abbrev kptWalkOut := PagingMode.sv39.kptWalkOut
+abbrev extract_vpnOf := PagingMode.sv39.extract_vpnOf
+abbrev PTree.maps_walk_inj := PagingMode.sv39.maps_walk_inj
+abbrev lookupRes := PagingMode.sv39.lookupRes
+noncomputable abbrev pt_walk39 := PagingMode.sv39.pt_walk
+abbrev pt_walk39_eq := PagingMode.sv39.pt_walk_eq
+noncomputable abbrev add_to_TLB39 := PagingMode.sv39.add_to_TLB
+abbrev add_to_TLB39_eq := PagingMode.sv39.add_to_TLB_eq
+noncomputable abbrev translate_TLB_hit39 := PagingMode.sv39.translate_TLB_hit
+abbrev translate_TLB_hit39_eq := PagingMode.sv39.translate_TLB_hit_eq
+noncomputable abbrev translate_TLB_miss39 := PagingMode.sv39.translate_TLB_miss
+abbrev translate_TLB_miss39_eq := PagingMode.sv39.translate_TLB_miss_eq
+noncomputable abbrev translate39 := PagingMode.sv39.translate
+abbrev swp_lookup_TLB_gen := PagingMode.sv39.swp_lookup_TLB_gen (GF := GF)
+abbrev swp_lookup_TLB_kpt := PagingMode.sv39.swp_lookup_TLB_kpt (GF := GF)
+abbrev swp_add_to_TLB_kpt := PagingMode.sv39.swp_add_to_TLB_kpt (GF := GF)
+abbrev swp_translationMode_kpt := PagingMode.sv39.swp_translationMode_kpt (GF := GF)
+abbrev swp_translate_TLB_cached := PagingMode.sv39.swp_translate_TLB_cached (GF := GF)
 
 end MachCSL

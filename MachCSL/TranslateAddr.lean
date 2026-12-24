@@ -28,13 +28,23 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-! ## The configuration at a tier -/
 
-/-- A kernel address below `2^38` is Sv39-canonical. -/
+/-- A low kernel address is canonical in every supported mode. -/
+theorem PagingMode.canonical_of_lt38 (m : PagingMode) (va : BitVec 64) (h : va.toNat < 2 ^ 38) :
+    m.canonical va := by
+  have hw : 2 ^ 39 ≤ 2 ^ m.width := by cases m <;> decide
+  have hlo : (BitVec.extractLsb' 0 m.width va).toNat = va.toNat := by
+    rw [BitVec.extractLsb'_toNat, Nat.shiftRight_zero, Nat.mod_eq_of_lt (by omega)]
+  have hi : (BitVec.extractLsb' 0 m.width va).msb = false := by
+    rw [BitVec.msb_eq_false_iff_two_mul_lt, hlo]
+    omega
+  unfold canonical
+  rw [BitVec.signExtend_eq_setWidth_of_msb_false hi]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_setWidth_of_le (by cases m <;> decide), hlo]
+
 theorem canonical_of_lt38 (va : BitVec 64) (h : va.toNat < 2 ^ 38) :
-    BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va) = va := by
-  have h' : va < 0x4000000000#64 := by
-    rw [BitVec.lt_def]; simpa using h
-  revert h'
-  bv_decide
+    BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va) = va :=
+  PagingMode.sv39.canonical_of_lt38 va h
 
 /-- The kernel's configuration at each tier satisfies the tier's facts. -/
 theorem SConfAt_sConfOf (tier : KTier) (root : BitVec 44) (ms mdl mepc stc : BitVec 64) (lf : SLeft)
@@ -42,9 +52,16 @@ theorem SConfAt_sConfOf (tier : KTier) (root : BitVec 44) (ms mdl mepc stc : Bit
     SConfAt (GF := GF) tier (sConfOf tier root ms mdl mepc stc lf) root sie := by
   cases tier
   · exact SConfBare_sConfOf_bare root ms mdl mepc stc lf sie hsm hlf
-  · refine ⟨⟨fun cpu dq => pmpPassesS_ent0 cpu dq _ hlf.2, hsm, by simp only [sConfOf]; decide,
-      by simp only [sConfOf]; decide⟩, ?_, ?_, ?_, by simp only [sConfOf]; decide⟩ <;>
-      simp only [sConfOf, satpOf] <;> bv_decide
+  · rename_i m
+    refine ⟨⟨fun cpu dq => pmpPassesS_ent0 cpu dq _ hlf.2, hsm, by simp only [sConfOf]; decide,
+      by simp only [sConfOf]; decide⟩, ?_, ?_, ?_, by simp only [sConfOf]; decide⟩
+    · simp only [sConfOf, satpOf, PagingMode.satp]
+      rw [BitVec.extractLsb'_append_eq_of_le (by decide)]
+      exact BitVec.extractLsb'_append_eq_left
+    · simp only [sConfOf, satpOf, PagingMode.satp]
+      rw [BitVec.extractLsb'_append_eq_of_le (by decide)]
+      exact BitVec.extractLsb'_append_eq_right
+    · exact BitVec.extractLsb'_append_eq_right
 
 -- `SConfAt`, `transTok` and `satpModeOf` live in `MachCSL.SConfAtDefs`.
 
@@ -55,9 +72,26 @@ theorem swp_translationMode_tier (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
     ⊢ swp cpu (LeanRV64D.Functions.satp_mode Privilege.Supervisor) Φ := by
   cases tier
   · exact swp_translationMode_bare cpu dq c sie hok Φ
-  · exact swp_translationMode_kpt cpu dq c sie root hok Φ
+  · rename_i m
+    exact m.swp_translationMode_kpt cpu dq c sie root hok Φ
 
 /-! ## Translation at either tier -/
+
+/-- Bare uses the original low-address mapping claims. A paged
+tier carries its mode all the way from the CSR to the translation slot. -/
+abbrev KTier.mode : KTier → PagingMode
+  | .bare => .sv39
+  | .paged m => m
+
+/-- Existing identity-mapped resources use low VPNs. On those addresses
+the full VPN names the same ghost-map entry in every mode. -/
+theorem PagingMode.kmapAt_of_lt38 (m : PagingMode) (va v : BitVec 64) (h : va.toNat < 2 ^ 38) :
+    m.kmapAt (GF := GF) (m.vpnOf va) v = MachCSL.kmapAt (MachCSL.vpnOf va) v := by
+  have heq : (m.vpnOf va).toNat = (MachCSL.vpnOf va).toNat := by
+    simp only [PagingMode.vpnOf, MachCSL.vpnOf, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+    cases m <;> simp only [PagingMode.vpnBits, PagingMode.width] <;> omega
+  unfold PagingMode.kmapAt MachCSL.kmapAt
+  rw [heq]
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -66,12 +100,12 @@ set_option maxRecDepth 100000 in
 and the tier pins the mapping; the physical address is `paOf ppn va`.  The
 slot and the token come back (the TLB possibly refilled, a reservation
 possibly left standing). -/
-theorem swp_translateAddr_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+theorem swp_translateAddr_canonical [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie)
-    (va : BitVec 64) (hlt : va.toNat < 2 ^ 38) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (va : BitVec 64) (hva : tier.mode.canonical va) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (ppn : BitVec 44) (perm : KPerm) (hperm : perm.allows acc = true) (hpin : tierPin tier ppn va)
     (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
-    confCells cpu dq Privilege.Supervisor c ∗ kmapAt (vpnOf va) (kLeaf ppn perm 0#1 0#1) ∗
+    confCells cpu dq Privilege.Supervisor c ∗ tier.mode.kmapAt (tier.mode.vpnOf va) (kLeaf ppn perm 0#1 0#1) ∗
     transSlotAt cpu tier root ∗ ctxTok cpu curCtx ∗
     (confCells cpu dq Privilege.Supervisor c -∗ transSlotAt cpu tier root -∗ ctxTok cpu curCtx -∗
       Φ (.Ok (physaddr.Physaddr (paOf ppn va), page_based_mem_type.PBMT_PMA, ())))
@@ -106,17 +140,18 @@ theorem swp_translateAddr_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (si
     swp_run 80
     conf_intro HmConf
     iapply HΦ $$ HmConf Htrans Htok
-  | kpt =>
-    unfold transSlotAt kptSlot
+  | paged m =>
+    simp only [KTier.mode]
+    unfold transSlotAt PagingMode.kptSlot
     icases Htrans with ⟨%t, %M, #Hkpt, %hbase, %tlb, Htlb, %htlb⟩
     icases ctxTok_cases cpu curCtx $$ Htok with ⟨Hctx, %r0, Hfrag⟩
-    icases kptOn_kmapAt t M (vpnOf va) _ $$ [Hkpt Hcl] with %⟨addr, ppn', perm', heq, hmaps⟩
+    icases m.kptOn_kmapAt t M (m.vpnOf va) (kLeaf ppn perm 0#1 0#1) $$ [Hkpt Hcl] with %⟨addr, ppn', perm', heq, hmaps⟩
     · isplit
       · iexact Hkpt
       · iexact Hcl
     obtain ⟨rfl, rfl⟩ := kLeaf_inj heq
     unfold paOf
-    iapply (swp_translateAddr_kpt cpu dq c sie root hok t M hbase tlb htlb va (canonical_of_lt38 va hlt)
+    iapply (m.swp_translateAddr_kpt cpu dq c sie root hok t M hbase tlb htlb va hva
       acc hacc addr ppn perm hmaps hperm r0)
     iframe HmConf Hkpt Hctx Hfrag Htlb
     iintro HmConf Hctx %r Hfrag %tlb' Htlb %htlb'
@@ -132,5 +167,20 @@ theorem swp_translateAddr_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (si
     iframe Htlb
     ipureintro; exact htlb'
 
+
+/-- The low-address specialization used by the original kernel resources. -/
+theorem swp_translateAddr_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+    (tier : KTier) (root : BitVec 44) (hok : SConfAt (GF := GF) tier c root sie)
+    (va : BitVec 64) (hlt : va.toNat < 2 ^ 38) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (ppn : BitVec 44) (perm : KPerm) (hperm : perm.allows acc = true) (hpin : tierPin tier ppn va)
+    (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ kmapAt (vpnOf va) (kLeaf ppn perm 0#1 0#1) ∗
+    transSlotAt cpu tier root ∗ ctxTok cpu curCtx ∗
+    (confCells cpu dq Privilege.Supervisor c -∗ transSlotAt cpu tier root -∗ ctxTok cpu curCtx -∗
+      Φ (.Ok (physaddr.Physaddr (paOf ppn va), page_based_mem_type.PBMT_PMA, ())))
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ := by
+  rw [← tier.mode.kmapAt_of_lt38 va _ hlt]
+  exact swp_translateAddr_canonical cpu dq c sie tier root hok va (tier.mode.canonical_of_lt38 va hlt)
+    acc hacc ppn perm hperm hpin Φ
 
 end MachCSL

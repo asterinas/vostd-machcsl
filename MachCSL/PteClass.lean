@@ -64,14 +64,14 @@ theorem pteAD_ptePpn {c v : BitVec 64} (h : pteAD c v) : ptePpn v = ptePpn c := 
 /-- **The user TLB fact** (Rocq `PtTree.tlb_ok_pt` at ASID 0): every
 resident slot caches, up to the `A`/`D` bits, a leaf the tree's walk
 reaches, at the slot its `vpn` hashes to. -/
-def utlbOk (t : PTree) (tlb : Tlb) : Prop :=
+def utlbOk (t : PTree) (tlb : Tlb) (m : PagingMode := .sv39) : Prop :=
   ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i] = some ent →
-    ∃ (vpn : BitVec 27) (addr w w' : BitVec 64),
-      tlbHash vpn = i ∧ t.walk 2 vpn = some (addr, w) ∧ pteAD w w' ∧
+    ∃ (vpn : BitVec m.vpnBits) (addr w w' : BitVec 64),
+      tlbHash vpn = i ∧ t.walk m.rootLevel vpn = some (addr, w) ∧ pteAD w w' ∧
       ent = tlbEntryOf 0#16 vpn (ptePpn w) w' addr
 
 /-- The flushed TLB. -/
-theorem utlbOk_reset (t : PTree) : utlbOk t (vectorInit none) := by
+theorem utlbOk_reset (t : PTree) (m : PagingMode := .sv39) : utlbOk t (vectorInit none) m := by
   intro i hi ent h
   rw [vectorInit, Vector.getElem_replicate] at h
   exact absurd h (by simp)

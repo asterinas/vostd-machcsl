@@ -72,6 +72,7 @@ import MachCSL.PlatformFacts
 import MachCSL.PmpTorDefs
 import MachCSL.Power
 import MachCSL.PtTree
+import MachCSL.Paging
 import MachCSL.Pte
 import MachCSL.PteAtomic
 import MachCSL.PteClass
@@ -161,6 +162,7 @@ import MachCSL.URunXWalk
 import MachCSL.UTick
 import MachCSL.UTlb
 import MachCSL.UTranslate
+import MachCSL.UTranslateWalk
 import MachCSL.UTrap
 import MachCSL.UTrigger
 import MachCSL.UWait
@@ -211,6 +213,7 @@ import MachCSL.WpPtWalk
 import MachCSL.WpPtWalkOwn
 import MachCSL.WpPtWalkOwned
 import MachCSL.WpPtWalkVia
+import MachCSL.WpPaging
 import MachCSL.WpPteAtomic
 import MachCSL.WpSmode
 import MachCSL.WpSmodeAlu2

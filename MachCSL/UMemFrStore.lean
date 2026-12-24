@@ -11,6 +11,8 @@ import MachCSL.UMemMisVmemW
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -47,7 +49,7 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 16384
 
 /-- **A store in one page, owned RAM, framed** (every aligned store is one). -/
-theorem ume_vmem_write_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem ume_vmem_write_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h0 : 0 < w) (h8 : w ≤ 8) (hpg : ummInPage va w) (data : BitVec (8 * w)) (pa : BitVec 64)
     (s1 : UWSt) (o1 : UOrc)
     (htr : runRW D orc s (translateAddr (.Virtaddr va) (.Store .Data) .User) =
@@ -75,12 +77,12 @@ theorem ume_vmem_write_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : Utr
 /-- **A store across a page, the low part framed**: the low part (to the
 boundary) is translated and written; from the map it left, whatever the high
 part's `translate_and_write_value` answers is the store's answer. -/
-theorem ume_vmem_write_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem ume_vmem_write_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h8 : w ≤ 8) (hpg : ¬ ummInPage va w) (data : BitVec (8 * w)) (pa1 : BitVec 64) (s1 : UWSt)
     (o1 : UOrc)
     (htr1 : runRW D orc s (translateAddr (.Virtaddr va) (.Store .Data) .User) =
       some (.Ok (.Physaddr pa1, .PBMT_PMA, ()), s1, o1))
-    (hp1 : UtrPins D s1) (hq : UmaPhys D s1) (hram1 : inRam pa1 (ummLo va)) (hown1 : ummOwned s1.mm pa1 (ummLo va)) :
+    (hp1 : UtrPins D s1 mode) (hq : UmaPhys D s1) (hram1 : inRam pa1 (ummLo va)) (hown1 : ummOwned s1.mm pa1 (ummLo va)) :
     ∃ (m : BMap) (v2 : BitVec (8 * ((w : Int) - (ummLo va : Int)).toNat)), umeFr s1.mm m pa1 (ummLo va) ∧
       ∀ (r : Result Bool ExecutionResult) (s4 : UWSt) (o4 : UOrc),
         runRW D o1 ⟨s1.pin, s1.rs, m, false⟩
@@ -96,7 +98,7 @@ theorem ume_vmem_write_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : U
   generalize (BitVec.setWidth (8 * (ummLo va : Int).toNat) (BitVec.extractLsb' 0 _ data)) = v
   obtain ⟨m, hm, hv⟩ := ume_translate_and_write_value D orc s va (ummLo va : Int).toNat v
     (by omega) (by omega) pa1 s1 o1 htr1 hq hram1 hown1
-  have hp1' : UtrPins D ⟨s1.pin, s1.rs, m, false⟩ :=
+  have hp1' : UtrPins D ⟨s1.pin, s1.rs, m, false⟩ mode :=
     ⟨hp1.dms, hp1.dcp, hp1.dsatp, hp1.cp, hp1.ms, hp1.satp, hp1.dmisa, hp1.misa,
      hp1.dsenv, hp1.dmenv, hp1.senv⟩
   simp only [hv, Option.bind_some]

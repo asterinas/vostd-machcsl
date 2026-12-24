@@ -14,12 +14,12 @@ walker re-reads the tree before attempting CAS. The owned word therefore
 supplies the entire expected value. `swp_cas_pte_ctx` derives its checked
 write from `swp_cas_pte_owned` and the supervisor PMP and PMA checks.
 
-`swp_pt_walk_own` walks all three levels. `swp_translateAddr_own` composes
-that walk with a TLB lookup whose premise `tlbVpnOk` is local to the page.
+`PagingMode.swp_pt_walk_own` walks all levels of Sv39, Sv48 or Sv57.
+`PagingMode.swp_translateAddr_own` combines that walk with a TLB lookup
+whose premise `tlbVpnOk` is local to the page.
 -/
 import MachCSL.PteAtomic
-import MachCSL.WpKptTlb
-import MachCSL.UWalk
+import MachCSL.WpPtWalkVia
 import MachCSL.WpPteAtomic
 import MachCSL.WpExclCtx
 
@@ -115,12 +115,187 @@ theorem swp_cas_pte_ctx [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
 
 /-! ## The walk over owned entries -/
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-/-- **The three-level walk over owned entries**: the level-2 and level-1
-pointers (`kPtr b1`, `kPtr b0`, at any fraction) and the level-0 leaf
-`kLeaf ppn perm a d` are the running context's words; the walk reads them
-exactly and reports the leaf. -/
+set_option maxRecDepth 100000
+set_option maxHeartbeats 4000000
+
+/-- Follow a single non-leaf entry. -/
+theorem PagingMode.swp_pt_walk_ptr_own (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
+    (base next : BitVec 44) (vpn : BitVec m.vpnBits) (lvl : Nat)
+    (acc : MemoryAccessType mem_payload) (mxr do_sum : Bool) (u : Unit) (frac : DFrac)
+    (hptr : pteAddrOk (pteAddr base (vpnIdx vpn (lvl+1))))
+    (Φ : Result (PTW_Output m.width × Unit) (PTW_Error × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗
+    bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (kPtr next) ∗
+    ▷ (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗
+        bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (kPtr next) -∗
+        swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum next lvl false u) Φ)
+    ⊢ swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum base (lvl+1) false u) Φ := by
+  iintro ⟨HmConf, Htok, Hb, HΦ⟩
+  have hnlp : pte_is_non_leaf (Mk_PTE_Flags ptrFlags) = true := nonLeaf_ptr
+  -- Keep the recursive call separate from the pointer being read.
+  have hstep := m.pt_walk_eq vpn acc .Supervisor mxr do_sum next lvl false u
+  have pos : (lvl + 1 >b 0) = true := by simp
+  have pred : ((↑(lvl + 1) : Int) - 1).toNat = lvl := by omega
+  rw [← m.pt_walk_eq vpn acc .Supervisor mxr do_sum base]
+  erw [Functions.pt_walk]
+  cases m
+  all_goals
+    simp only [PagingMode.width, Nat.reduceAdd] at hstep ⊢
+    simp only [Functions.pagesize_bits, translate_PTE_addr]
+    reduce_closed_widths
+    swp_run 40
+    reduce_closed_widths
+    erw [wpWalkIndex vpn lvl _ (by simp only [Bool.false_and, Bool.false_eq_true, ite_false]; omega),
+      pteAddr_add base (vpnIdx vpn (lvl+1))]
+    iapply swp_bind
+    iapply (swp_read_pte_ctx cpu dq c sie hok _ hptr.1 hptr.2 frac (kPtr next))
+    iframe HmConf Htok Hb
+    inext
+    iintro HmConf Htok Hb
+    simp only [ext_of_kPtr, ppn_of_kPtr]
+    swp_run 40
+    simp only [flags_of_kPtr']
+    swp_run 20
+    iapply swp_bind
+    iapply (swp_pte_is_invalid_kPtr cpu dq c next)
+    iframe HmConf
+    iintro HmConf
+    swp_run 40
+    erw [hstep]
+    simp only [pure_bind, escape_ok, bind_pure]
+    iapply HΦ $$ HmConf Htok Hb
+
+/-- Read and validate the unique level-zero leaf. -/
+theorem PagingMode.swp_pt_walk_leaf_own (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+    (hok : SConfPhys (GF := GF) c sie) (b0 : BitVec 44) (vpn : BitVec m.vpnBits)
+    (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
+    (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1) (hperm : perm.allows acc = true) (u : Unit)
+    (dq0 : DFrac) (h0 : pteAddrOk (pteAddr b0 (vpnIdx vpn 0)))
+    (Φ : Result (PTW_Output m.width × Unit) (PTW_Error × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗
+    bytesPointsTo (pteAddr b0 (vpnIdx vpn 0)) 8 dq0 (kLeaf ppn perm a d) ∗
+    ▷ (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗
+        bytesPointsTo (pteAddr b0 (vpnIdx vpn 0)) 8 dq0 (kLeaf ppn perm a d) -∗
+        Φ (.Ok (m.kptWalkOut ppn (kLeaf ppn perm a d) (pteAddr b0 (vpnIdx vpn 0)), u)))
+    ⊢ swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum b0 0 false u) Φ := by
+  iintro ⟨HmConf, Htok, H0, HΦ⟩
+  unfold PagingMode.pt_walk
+  erw [Functions.pt_walk]
+  cases m
+  all_goals
+    simp only [PagingMode.width, Nat.reduceAdd]
+    simp only [Functions.pagesize_bits, translate_PTE_addr]
+    reduce_closed_widths
+    swp_run 40
+    reduce_closed_widths
+    erw [pteAddr_add b0 (vpnIdx vpn 0)]
+    iapply swp_bind
+    iapply (swp_read_pte_ctx cpu dq c sie hok (pteAddr b0 (vpnIdx vpn 0)) h0.1 h0.2 dq0 (kLeaf ppn perm a d))
+    iframe HmConf Htok H0
+    inext
+    iintro HmConf Htok H0
+    have hnl : pte_is_non_leaf (Mk_PTE_Flags (BitVec.extractLsb' 0 8 (kLeaf ppn perm a d))) = false := by
+      rw [flags_of_kLeaf']; exact nonLeaf_kLeaf perm a d
+    have hG : _get_PTE_Flags_G (Mk_PTE_Flags (BitVec.extractLsb' 0 8 (kLeaf ppn perm a d))) = 0#1 := by
+      rw [flags_of_kLeaf']; exact (kLeaf_flag_bits perm a d).2.2.1
+    sail_norm
+    try simp only [ext_of_kLeaf, ppn_of_kLeaf]
+    swp_run 40
+    try simp only [ext_of_kLeaf, ppn_of_kLeaf]
+    swp_run 20
+    iapply swp_bind
+    iapply (swp_pte_is_invalid_kLeaf cpu dq c ppn perm a d)
+    iframe HmConf
+    iintro HmConf
+    swp_run 40
+    iapply swp_bind
+    iapply (swp_check_PTE_permission_kLeaf cpu acc hacc mxr do_sum ppn perm a d hperm)
+    conf_cases HmConf
+    swp_run 40
+    conf_intro HmConf
+    have hp : BitVec.setWidth 44 (BitVec.setWidth 45 ppn) = ppn := by
+      rw [BitVec.setWidth_setWidth_of_le ppn (by decide), BitVec.setWidth_eq]
+    have hb : page_based_mem_type_forwards (_get_PTE_Ext_PBMT 0#10) = pure .PBMT_PMA := rfl
+    simp only [hp, hb]
+    by_cases h : (BitVec.extractLsb' 62 1 c.menvcfg == 0#1) = true
+    all_goals
+      simp only [h, ↓reduceIte]
+      swp_run 10
+      unfold PagingMode.kptWalkOut
+      iapply HΦ $$ HmConf Htok H0
+
+/-- One path to a 4 KiB mapping. Only levels from zero to the selected
+root are inspected. Pointer ownership may be fractional at every level. -/
+structure OwnedPath where
+  base : Nat → BitVec 44
+  frac : Nat → DFrac
+
+abbrev OwnedPath.addr {n : Nat} (p : OwnedPath) (vpn : BitVec n) (level : Nat) : BitVec 64 :=
+  pteAddr (p.base level) (vpnIdx vpn level)
+
+def OwnedPath.valid {n : Nat} (p : OwnedPath) (vpn : BitVec n) (level : Nat) : Prop :=
+  ∀ i, i ≤ level → pteAddrOk (p.addr vpn i)
+
+/-- Pointer words only. The level-zero leaf is separate because hardware
+may need to write back its A/D bits. -/
+def OwnedPath.ptrs [CurCtx] {n : Nat} (p : OwnedPath) (vpn : BitVec n) : Nat → IProp GF
+  | 0 => iprop(emp)
+  | i+1 => iprop(bytesPointsTo (p.addr vpn (i+1)) 8 (p.frac (i+1)) (kPtr (p.base i)) ∗ p.ptrs vpn i)
+
+/-- The owned walk works from every level, in particular from the mode's root. -/
+theorem PagingMode.swp_pt_walk_own (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
+    (p : OwnedPath) (vpn : BitVec m.vpnBits) (lvl : Nat) (haddr : p.valid vpn lvl)
+    (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
+    (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1) (hperm : perm.allows acc = true) (u : Unit)
+    (dq0 : DFrac)
+    (Φ : Result (PTW_Output m.width × Unit) (PTW_Error × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗ p.ptrs vpn lvl ∗
+    bytesPointsTo (p.addr vpn 0) 8 dq0 (kLeaf ppn perm a d) ∗
+    ▷ (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗ p.ptrs vpn lvl -∗
+        bytesPointsTo (p.addr vpn 0) 8 dq0 (kLeaf ppn perm a d) -∗
+        Φ (.Ok (m.kptWalkOut ppn (kLeaf ppn perm a d) (p.addr vpn 0), u)))
+    ⊢ swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum (p.base lvl) lvl false u) Φ := by
+  induction lvl with
+  | zero =>
+    iintro ⟨Hc, Ht, Hp, Hl, HΦ⟩
+    iapply (m.swp_pt_walk_leaf_own cpu dq c sie hok (p.base 0) vpn acc hacc mxr do_sum ppn perm a d
+      hperm u dq0 (haddr 0 (by omega)))
+    iframe Hc Ht Hl
+    inext
+    iintro Hc Ht Hl
+    iapply HΦ $$ Hc Ht Hp Hl
+  | succ i ih =>
+    simp only [OwnedPath.ptrs]
+    iintro ⟨Hc, Ht, ⟨Hb, Hp⟩, Hl, HΦ⟩
+    iapply (m.swp_pt_walk_ptr_own cpu dq c sie hok (p.base (i+1)) (p.base i) vpn i acc mxr do_sum u
+      (p.frac (i+1)) (haddr _ (by omega)))
+    iframe Hc Ht Hb
+    inext
+    iintro Hc Ht Hb
+    iapply (ih (fun j hj => haddr j (by omega)))
+    iframe Hc Ht Hp Hl
+    inext
+    iintro Hc Ht Hp Hl
+    iapply HΦ $$ Hc Ht [Hb Hp] Hl
+    iframe Hb Hp
+
+/-- The Sv39 interface names the three page bases and the two fractions directly. -/
+private def OwnedPath.sv39 (root b1 b0 : BitVec 44) (dq2 dq1 : DFrac) : OwnedPath :=
+  ⟨(fun | 0 => b0 | 1 => b1 | _ => root), (fun | 1 => dq1 | _ => dq2)⟩
+
+private theorem OwnedPath.valid_sv39 {root b1 b0 : BitVec 44} {vpn : BitVec 27} (dq2 dq1 : DFrac)
+    (h2 : pteAddrOk (pteAddr root (vpnIdx vpn 2))) (h1 : pteAddrOk (pteAddr b1 (vpnIdx vpn 1)))
+    (h0 : pteAddrOk (pteAddr b0 (vpnIdx vpn 0))) :
+    (OwnedPath.sv39 root b1 b0 dq2 dq1).valid vpn 2 := by
+  intro i hi
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
+  · exact h0
+  · exact h1
+  · exact h2
+
 theorem swp_pt_walk_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (root b1 b0 : BitVec 44) (vpn : BitVec 27)
     (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
@@ -140,91 +315,14 @@ theorem swp_pt_walk_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
         Φ (.Ok (kptWalkOut ppn (kLeaf ppn perm a d) (pteAddr b0 (vpnIdx vpn 0)), u)))
     ⊢ swp cpu (pt_walk39 vpn acc Privilege.Supervisor mxr do_sum root 2 false u) Φ := by
   iintro ⟨HmConf, Htok, H2, H1, H0, HΦ⟩
-  unfold pt_walk39
-  have hnlp : pte_is_non_leaf (Mk_PTE_Flags ptrFlags) = true := nonLeaf_ptr
-  -- level 2
-  rw [pt_walk]
-  simp only [Functions.pagesize_bits, translate_PTE_addr]
-  reduce_closed_widths
-  swp_run 40
-  reduce_closed_widths
-  rw [vpnIdx_two', pteAddr_add]
-  iapply swp_bind
-  iapply (swp_read_pte_ctx cpu dq c sie hok (pteAddr root (vpnIdx vpn 2)) h2.1 h2.2 dq2 (kPtr b1))
-  iframe HmConf Htok H2
+  have hw := PagingMode.swp_pt_walk_own .sv39 cpu dq c sie hok (OwnedPath.sv39 root b1 b0 dq2 dq1)
+    vpn 2 (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0) acc hacc mxr do_sum ppn perm a d hperm u dq0 Φ
+  simp only [OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  iapply hw
+  iframe HmConf Htok H2 H1 H0
   inext
-  iintro HmConf Htok H2
-  simp only [ext_of_kPtr, ppn_of_kPtr]
-  swp_run 40
-  simp only [flags_of_kPtr']
-  swp_run 20
-  iapply swp_bind
-  iapply (swp_pte_is_invalid_kPtr cpu dq c b1)
-  iframe HmConf
-  iintro HmConf
-  swp_run 40
-  -- level 1
-  rw [pt_walk]
-  simp only [Functions.pagesize_bits, translate_PTE_addr]
-  reduce_closed_widths
-  swp_run 40
-  reduce_closed_widths
-  rw [vpnIdx_one', pteAddr_add]
-  iapply swp_bind
-  iapply (swp_read_pte_ctx cpu dq c sie hok (pteAddr b1 (vpnIdx vpn 1)) h1.1 h1.2 dq1 (kPtr b0))
-  iframe HmConf Htok H1
-  inext
-  iintro HmConf Htok H1
-  try simp only [ext_of_kPtr, ppn_of_kPtr]
-  swp_run 40
-  have hzero : BitVec.extractLsb' 54 10 (0#10 +++ b0 +++ 0#2 +++ 1#8) = 0#10 := by bv_decide
-  simp only [flags_of_kPtr', ext_of_kPtr, ppn_of_kPtr, hzero]
-  swp_run 20
-  iapply swp_bind
-  iapply (swp_pte_is_invalid_kPtr cpu dq c b0)
-  iframe HmConf
-  iintro HmConf
-  swp_run 40
-  -- level 0
-  rw [pt_walk]
-  simp only [Functions.pagesize_bits, translate_PTE_addr]
-  reduce_closed_widths
-  swp_run 40
-  reduce_closed_widths
-  rw [vpnIdx_zero', pteAddr_add]
-  iapply swp_bind
-  iapply (swp_read_pte_ctx cpu dq c sie hok (pteAddr b0 (vpnIdx vpn 0)) h0.1 h0.2 dq0 (kLeaf ppn perm a d))
-  iframe HmConf Htok H0
-  inext
-  iintro HmConf Htok H0
-  have hnl : pte_is_non_leaf (Mk_PTE_Flags (BitVec.extractLsb' 0 8 (kLeaf ppn perm a d))) = false := by
-    rw [flags_of_kLeaf']; exact nonLeaf_kLeaf perm a d
-  have hG : _get_PTE_Flags_G (Mk_PTE_Flags (BitVec.extractLsb' 0 8 (kLeaf ppn perm a d))) = 0#1 := by
-    rw [flags_of_kLeaf']; exact (kLeaf_flag_bits perm a d).2.2.1
-  sail_norm
-  try simp only [ext_of_kLeaf, ppn_of_kLeaf]
-  swp_run 40
-  try simp only [ext_of_kLeaf, ppn_of_kLeaf]
-  swp_run 20
-  iapply swp_bind
-  iapply (swp_pte_is_invalid_kLeaf cpu dq c ppn perm a d)
-  iframe HmConf
-  iintro HmConf
-  swp_run 40
-  iapply swp_bind
-  iapply (swp_check_PTE_permission_kLeaf cpu acc hacc mxr do_sum ppn perm a d hperm)
-  conf_cases HmConf
-  swp_run 40
-  conf_intro HmConf
-  have hp : BitVec.setWidth 44 (BitVec.setWidth 45 ppn) = ppn := by bv_decide
-  have hb : page_based_mem_type_forwards (_get_PTE_Ext_PBMT 0#10) = pure .PBMT_PMA := rfl
-  simp only [hp, hb]
-  by_cases h : (BitVec.extractLsb' 62 1 c.menvcfg == 0#1) = true
-  all_goals
-    simp only [h, ↓reduceIte]
-    swp_run 10
-    unfold kptWalkOut
-    iapply HΦ $$ HmConf Htok H2 H1 H0
+  iintro HmConf Htok ⟨H2, H1, -⟩ H0
+  iapply HΦ $$ HmConf Htok H2 H1 H0
 
 /-- What an `A`/`D` write-back can do to an owned leaf `kLeaf ppn perm a d`:
 nothing (`none`, the leaf as it was), or the leaf rewritten to the variant it
@@ -243,8 +341,6 @@ theorem swp_hw_updates_pte_own (cpu : CPU) (dq : DFrac) (c : MConf)
   conf_intro HmConf
   iapply HΦ $$ HmConf
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
 /-- **A/D update on an owned leaf**. A walk supplies the exact expected word.
 V2 checks write permissions and compares this word atomically. The usable
 TLB-hit path below needs no comparison and writes no bytes. -/
@@ -285,59 +381,21 @@ theorem swp_update_and_write_pte_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MCon
     iapply HΦ $$ HmConf Htok %none %a %d [] Hb
     ipureintro; exact Or.inl ⟨rfl, rfl, rfl⟩
 
-/-! ## The TLB, whatever the provenance of its entries -/
-
-/-- What a lookup answers, knowing nothing of where the entries came from: a
-miss, or the slot's entry, which MATCHES the page. -/
-def lookupHit (tlb : Tlb) (vpn : BitVec 27) : Option (Nat × TLB_Entry) → Prop
-  | none => True
-  | some (i, ent) => i = tlbHash vpn ∧ tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent ∧
-      match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true
-
-set_option maxHeartbeats 4000000 in
-/-- The lookup at ASID 0, on any TLB. -/
-theorem swp_lookup_TLB_gen (cpu : CPU) (tlb : Tlb) (vpn : BitVec 27)
-    (Φ : Option (Nat × TLB_Entry) → IProp GF) :
-    Register.tlb ↦ᵣ[cpu] tlb ∗
-    ▷ (Register.tlb ↦ᵣ[cpu] tlb -∗ ∀ r, ⌜lookupHit tlb vpn r⌝ -∗ Φ r)
-    ⊢ swp cpu (lookup_TLB 39 0#16 0#14 vpn .S_Stage) Φ := by
-  iintro ⟨Htlb, HΦ⟩
-  unfold lookup_TLB
-  swp_run 20
-  rw [BitVec.xor_zero, tlbHash_norm, tlb_get! tlb (tlbHash vpn) (tlbHash_lt vpn)]
-  cases hget : tlb[tlbHash vpn]'(tlbHash_lt vpn) with
-  | none =>
-    swp_run 20
-    iapply HΦ $$ Htlb %none
-    ipureintro; trivial
-  | some ent =>
-    by_cases hm : match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true
-    · swp_run 20
-      iapply HΦ $$ Htlb %(some (tlbHash vpn, ent))
-      ipureintro
-      exact ⟨rfl, hget, hm⟩
-    · have hm' : match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = false := by simpa using hm
-      swp_run 20
-      iapply HΦ $$ Htlb %none
-      ipureintro; trivial
-
 /-- The TLB after a translation of `vpn` over an owned leaf now at
 `kLeaf ppn perm a d` at `addr`: unchanged, or the page's slot caching that
 leaf. -/
-def tlbAfter (tlb tlb' : Tlb) (vpn : BitVec 27) (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1)
+def tlbAfter {n : Nat} (tlb tlb' : Tlb) (vpn : BitVec n) (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1)
     (addr : BitVec 64) : Prop :=
   tlb' = tlb ∨ tlb' = vectorUpdate tlb (tlbHash vpn) (some (tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a d) addr))
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
 /-- **A usable TLB hit on an entry caching an owned leaf**. The cached
 word passes the permission check and needs no A/D update. -/
-theorem swp_translate_TLB_hit_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
-    (hok : SConfPhys (GF := GF) c sie) (hadue : BitVec.extractLsb' 61 1 c.menvcfg = 1#1)
-    (tlb : Tlb) (vpn : BitVec 27)
+theorem PagingMode.swp_translate_TLB_hit_own (m : PagingMode) [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+    (_hok : SConfPhys (GF := GF) c sie) (_hadue : BitVec.extractLsb' 61 1 c.menvcfg = 1#1)
+    (tlb : Tlb) (vpn : BitVec m.vpnBits)
     (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
     (i : Nat) (ent : TLB_Entry) (hi : i = tlbHash vpn) (hget : tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent)
-    (addr : BitVec 64) (haddr : pteAddrOk addr) (ppn : BitVec 44) (perm : KPerm) (ac dc a d : BitVec 1)
+    (addr : BitVec 64) (_haddr : pteAddrOk addr) (ppn : BitVec 44) (perm : KPerm) (ac dc a d : BitVec 1)
     (hent : ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm ac dc) addr)
     (huse : update_PTE_Bits (kLeaf ppn perm ac dc) acc .S_Stage = pure none)
     (hperm : perm.allows acc = true) (u : Unit)
@@ -348,32 +406,74 @@ theorem swp_translate_TLB_hit_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) 
         ∀ (a' d' : BitVec 1), bytesPointsTo addr 8 (DFrac.own 1) (kLeaf ppn perm a' d') -∗
         ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗ ⌜tlbAfter tlb tlb' vpn ppn perm a' d' addr⌝ -∗
         Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, u)))
-    ⊢ swp cpu (translate_TLB_hit39 0#16 vpn acc Privilege.Supervisor mxr do_sum u i ent) Φ := by
+    ⊢ swp cpu (m.translate_TLB_hit 0#16 vpn acc Privilege.Supervisor mxr do_sum u i ent) Φ := by
   iintro ⟨HmConf, Htok, Hb, Htlb, HΦ⟩
   subst hent hi
-  unfold translate_TLB_hit39 translate_TLB_hit
-  reduce_closed_widths
-  swp_run 20
-  rw [tlb_get_pte_tlbEntryOf]
-  simp only [ext_of_kLeaf]
-  iapply swp_bind
-  iapply (swp_pte_is_invalid_kLeaf cpu dq c ppn perm ac dc)
+  iapply (m.swp_translate_TLB_cached cpu dq c vpn acc hacc mxr do_sum _ addr ppn perm ac dc hperm huse u)
   iframe HmConf
   iintro HmConf
-  swp_run 20
-  iapply swp_bind
-  iapply (swp_check_PTE_permission_kLeaf cpu acc hacc mxr do_sum ppn perm ac dc hperm)
-  swp_run 20
-  unfold update_and_write_pte
-  rw [huse, tlb_get_ppn_tlbEntryOf, tlb_get_pbmt_kLeaf]
-  swp_run 20
   iapply HΦ $$ HmConf Htok %a %d Hb %tlb Htlb
   ipureintro; exact Or.inl rfl
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-/-- **A TLB miss over an owned table**: the walk, the write-back, the entry
-cached. -/
+abbrev swp_translate_TLB_hit_own [CurCtx] := PagingMode.sv39.swp_translate_TLB_hit_own (GF := GF)
+
+/-- On a miss the walker reads all levels, conditionally updates the
+level-zero word and caches the resulting PTE in this VPN's slot. -/
+theorem PagingMode.swp_translate_TLB_miss_own (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+    (hok : SConfPhys (GF := GF) c sie) (hadue : BitVec.extractLsb' 61 1 c.menvcfg = 1#1)
+    (tlb : Tlb) (p : OwnedPath) (vpn : BitVec m.vpnBits) (haddr : p.valid vpn m.rootLevel)
+    (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (mxr do_sum : Bool)
+    (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1) (hperm : perm.allows acc = true) (u : Unit)
+    (Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗ p.ptrs vpn m.rootLevel ∗
+    bytesPointsTo (p.addr vpn 0) 8 (DFrac.own 1) (kLeaf ppn perm a d) ∗
+    Register.tlb ↦ᵣ[cpu] tlb ∗
+    (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗ p.ptrs vpn m.rootLevel -∗
+        ∀ (a' d' : BitVec 1), bytesPointsTo (p.addr vpn 0) 8 (DFrac.own 1) (kLeaf ppn perm a' d') -∗
+        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗
+        ⌜tlbAfter tlb tlb' vpn ppn perm a' d' (p.addr vpn 0)⌝ -∗
+        Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, u)))
+    ⊢ swp cpu (m.translate_TLB_miss 0#16 (p.base m.rootLevel) vpn acc Privilege.Supervisor mxr do_sum u) Φ := by
+  have walkEq := m.pt_walk_eq
+  have rootEq := m.get_root_level_eq
+  have addEq := m.add_to_TLB_eq
+  have hwalk := m.swp_pt_walk_own cpu dq c sie hok p vpn m.rootLevel haddr acc hacc mxr do_sum
+    ppn perm a d hperm u (DFrac.own 1)
+  have hadd := m.swp_add_to_TLB_kpt (GF := GF) cpu tlb vpn ppn
+  cases m
+  all_goals
+    simp only [PagingMode.width, PagingMode.vpnBits, Nat.reduceAdd, Nat.reduceSub] at walkEq rootEq addEq hwalk
+    iintro ⟨HmConf, Htok, Hp, H0, Htlb, HΦ⟩
+    unfold PagingMode.translate_TLB_miss Functions.translate_TLB_miss
+    simp only [PagingMode.width, Nat.reduceAdd]
+    reduce_closed_widths
+    swp_run 20
+    erw [walkEq, rootEq]
+    iapply swp_bind
+    iapply hwalk
+    iframe HmConf Htok Hp H0
+    inext
+    iintro HmConf Htok Hp H0
+    unfold PagingMode.kptWalkOut
+    swp_run 20
+    iapply swp_bind
+    iapply (swp_update_and_write_pte_own cpu dq c sie hok hadue acc hacc _ (haddr 0 (Nat.zero_le _)) ppn perm a d u)
+    iframe HmConf Htok H0
+    iintro HmConf Htok %pte %a' %d' %hp H0
+    rcases hp with ⟨rfl, rfl, rfl⟩ | rfl
+    all_goals
+      swp_run 20
+      erw [addEq]
+      iapply swp_bind
+      iapply (hadd (kLeaf ppn perm a' d') _)
+      iframe Htlb
+      inext
+      iintro Htlb
+      swp_run 20
+      iapply HΦ $$ HmConf Htok Hp %a' %d' H0 %_ Htlb
+      ipureintro; exact Or.inr rfl
+
 theorem swp_translate_TLB_miss_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (hadue : BitVec.extractLsb' 61 1 c.menvcfg = 1#1)
     (tlb : Tlb) (root b1 b0 : BitVec 44) (vpn : BitVec 27)
@@ -397,70 +497,85 @@ theorem swp_translate_TLB_miss_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf)
         Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, u)))
     ⊢ swp cpu (translate_TLB_miss39 0#16 root vpn acc Privilege.Supervisor mxr do_sum u) Φ := by
   iintro ⟨HmConf, Htok, H2, H1, H0, Htlb, HΦ⟩
-  unfold translate_TLB_miss39 translate_TLB_miss
-  reduce_closed_widths
-  swp_run 20
-  rw [pt_walk39_eq, show get_root_level 39 = 2 by decide]
-  iapply swp_bind
-  iapply (swp_pt_walk_own cpu dq c sie hok root b1 b0 vpn acc hacc mxr do_sum ppn perm a d hperm u
-    dq2 dq1 (DFrac.own 1) h2 h1 h0)
-  iframe HmConf Htok H2 H1 H0
-  inext
-  iintro HmConf Htok H2 H1 H0
-  unfold kptWalkOut
-  swp_run 20
-  iapply swp_bind
-  iapply (swp_update_and_write_pte_own cpu dq c sie hok hadue acc hacc _ h0 ppn perm a d u)
-  iframe HmConf Htok H0
-  iintro HmConf Htok %p %a' %d' %hp H0
-  cases p with
-  | none =>
-    obtain ⟨-, rfl, rfl⟩ : (none : Option (BitVec 64)) = none ∧ a' = a ∧ d' = d := by
-      rcases hp with h | h
-      · exact h
-      · cases h
-    swp_run 20
-    rw [add_to_TLB39_eq]
-    iapply swp_bind
-    iapply (swp_add_to_TLB_kpt cpu tlb vpn ppn (kLeaf ppn perm a' d') _)
-    iframe Htlb
-    inext
-    iintro Htlb
-    swp_run 20
-    iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %_ Htlb
-    ipureintro; exact Or.inr rfl
-  | some p =>
-    have hp' : p = kLeaf ppn perm a' d' := by
-      rcases hp with ⟨h, _⟩ | h
-      · cases h
-      · exact Option.some.inj h
-    subst hp'
-    swp_run 20
-    rw [add_to_TLB39_eq]
-    iapply swp_bind
-    iapply (swp_add_to_TLB_kpt cpu tlb vpn ppn (kLeaf ppn perm a' d') _)
-    iframe Htlb
-    inext
-    iintro Htlb
-    swp_run 20
-    iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %_ Htlb
-    ipureintro; exact Or.inr rfl
+  have hw := PagingMode.swp_translate_TLB_miss_own .sv39 cpu dq c sie hok hadue tlb
+    (OwnedPath.sv39 root b1 b0 dq2 dq1) vpn (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0)
+    acc hacc mxr do_sum ppn perm a d hperm u Φ
+  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  iapply hw
+  iframe HmConf Htok H2 H1 H0 Htlb
+  iintro HmConf Htok ⟨H2, H1, -⟩ %a' %d' H0 %tlb' Htlb %htlb'
+  iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb
+  ipureintro; exact htlb'
 
 /-- The resident entry of `vpn`'s slot, when it matches the page, caches the
 owned leaf at `addr` (the TLB premise of an owned-table translation). -/
-def tlbVpnOk (tlb : Tlb) (vpn : BitVec 27) (ppn : BitVec 44) (perm : KPerm) (addr : BitVec 64) : Prop :=
+def tlbVpnOk {n : Nat} (tlb : Tlb) (vpn : BitVec n) (ppn : BitVec 44) (perm : KPerm) (addr : BitVec 64) : Prop :=
   ∀ ent, tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent →
     match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true →
     ∃ ac dc : BitVec 1, ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm ac dc) addr
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-/-- **`translateAddr` over an owned table** (`satp` at Sv39 / ASID 0 / the
-table's root, `SConfKpt`): the page `vpnOf va` walks through the owned
-pointers to the owned leaf `kLeaf ppn perm a d`; a resident matching entry
-caches that leaf (`tlbVpnOk`).  The physical address is the mapped page with
-the offset; the leaf may have had `A`/`D` written back, the TLB may have
-been refilled or refreshed at the page's slot (`tlbAfter`). -/
+/-- The TLB hit and the walk share the same owned path. A hit requiring
+an A/D update is re-walked, with full write permission on the leaf only. -/
+theorem PagingMode.swp_translateAddr_own (m : PagingMode) [CurCtx]
+    (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (p : OwnedPath)
+    (hok : m.SConfKpt (GF := GF) c (p.base m.rootLevel) sie) (tlb : Tlb) (va : BitVec 64)
+    (hcanon : m.canonical va)
+    (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1) (hperm : perm.allows acc = true)
+    (haddr : p.valid (m.vpnOf va) m.rootLevel)
+    (htlb : tlbVpnOk tlb (m.vpnOf va) ppn perm (p.addr (m.vpnOf va) 0))
+    (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
+    confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗ p.ptrs (m.vpnOf va) m.rootLevel ∗
+    bytesPointsTo (p.addr (m.vpnOf va) 0) 8 (DFrac.own 1) (kLeaf ppn perm a d) ∗
+    Register.tlb ↦ᵣ[cpu] tlb ∗
+    (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗ p.ptrs (m.vpnOf va) m.rootLevel -∗
+        ∀ (a' d' : BitVec 1),
+        bytesPointsTo (p.addr (m.vpnOf va) 0) 8 (DFrac.own 1) (kLeaf ppn perm a' d') -∗
+        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗
+        ⌜tlbAfter tlb tlb' (m.vpnOf va) ppn perm a' d' (p.addr (m.vpnOf va) 0)⌝ -∗
+        Φ (.Ok (physaddr.Physaddr (BitVec.setWidth 64 (ppn ++ BitVec.extractLsb' 0 12 va)),
+          page_based_mem_type.PBMT_PMA, ())))
+    ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ := by
+  let R : IProp GF := iprop% ctxTok cpu curCtx ∗ p.ptrs (m.vpnOf va) m.rootLevel ∗
+    bytesPointsTo (p.addr (m.vpnOf va) 0) 8 (DFrac.own 1) (kLeaf ppn perm a d)
+  let Q : IProp GF := iprop% ctxTok cpu curCtx ∗ p.ptrs (m.vpnOf va) m.rootLevel ∗
+    ∃ a' d' tlb', bytesPointsTo (p.addr (m.vpnOf va) 0) 8 (DFrac.own 1) (kLeaf ppn perm a' d') ∗
+      Register.tlb ↦ᵣ[cpu] tlb' ∗ ⌜tlbAfter tlb tlb' (m.vpnOf va) ppn perm a' d' (p.addr (m.vpnOf va) 0)⌝
+  refine Entails.trans ?_ (m.swp_translateAddr_via cpu dq c sie (p.base m.rootLevel) hok tlb va hcanon acc
+    hacc ppn R Q ?_ ?_ Φ)
+  · unfold R Q
+    iintro ⟨Hc, Ht, Hp, H0, Htlb, HΦ⟩
+    iframe Hc Ht Hp H0 Htlb
+    iintro Hc ⟨Ht, Hp, %a', %d', %tlb', H0, Htlb, %htlb'⟩
+    iapply HΦ $$ Hc Ht Hp %a' %d' H0 %tlb' Htlb %htlb'
+  · intro mxr do_sum i ent hhit huse Ψ
+    obtain ⟨hi, hget, hm⟩ := hhit
+    obtain ⟨ac, dc, hent⟩ := htlb ent hget hm
+    rw [hent, tlb_get_pte_tlbEntryOf] at huse
+    unfold R Q
+    iintro ⟨Hc, Htlb, ⟨Ht, Hp, H0⟩, HΨ⟩
+    iapply (m.swp_translate_TLB_hit_own cpu dq c sie hok.1 hok.2.2.2.2 tlb (m.vpnOf va) acc hacc
+      mxr do_sum i ent hi hget _ (haddr 0 (Nat.zero_le _)) ppn perm ac dc a d hent huse hperm ())
+    iframe Hc Ht H0 Htlb
+    iintro Hc Ht %a' %d' H0 %tlb' Htlb %htlb'
+    iapply HΨ $$ Hc [Ht Hp H0 Htlb]
+    iframe Ht Hp
+    iexists a', d', tlb'
+    iframe H0 Htlb
+    ipureintro; exact htlb'
+  · intro mxr do_sum Ψ
+    unfold R Q
+    iintro ⟨Hc, Htlb, ⟨Ht, Hp, H0⟩, HΨ⟩
+    iapply (m.swp_translate_TLB_miss_own cpu dq c sie hok.1 hok.2.2.2.2 tlb p (m.vpnOf va) haddr acc
+      hacc mxr do_sum ppn perm a d hperm ())
+    iframe Hc Ht Hp H0 Htlb
+    iintro Hc Ht Hp %a' %d' H0 %tlb' Htlb %htlb'
+    iapply HΨ $$ Hc [Ht Hp H0 Htlb]
+    iframe Ht Hp
+    iexists a', d', tlb'
+    iframe H0 Htlb
+    ipureintro; exact htlb'
+
 theorem swp_translateAddr_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
     (hok : SConfKpt (GF := GF) c root sie) (b1 b0 : BitVec 44) (tlb : Tlb) (va : BitVec 64)
     (hcanon : BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va) = va)
@@ -486,105 +601,23 @@ theorem swp_translateAddr_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie
           page_based_mem_type.PBMT_PMA, ())))
     ⊢ swp cpu (translateAddr (virtaddr.Virtaddr va) acc .Supervisor) Φ := by
   iintro ⟨HmConf, Htok, H2, H1, H0, Htlb, HΦ⟩
-  conf_cases HmConf
-  have hok0 := hok
-  obtain ⟨⟨hpmp, hms, hpmm, hlpe⟩, hmode, hasid, hroot, hadue⟩ := hok
-  obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
-  have hok' : SConfPhys (GF := GF) c sie :=
-    ⟨hpmp, ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩, hpmm, hlpe⟩
-  unfold translateAddr
-  rw [is_shadow_stack_access_kernel acc hacc]
-  swp_run 40
-  conf_intro HmConf
-  iapply swp_bind
-  iapply (swp_translationMode_kpt cpu dq c sie root hok0)
-  iframe HmConf
-  inext
-  iintro HmConf
-  conf_cases HmConf
-  swp_run 80
-  conf_intro HmConf
-  iapply swp_bind
-  iapply (swp_translationMode_kpt cpu dq c sie root hok0)
-  iframe HmConf
-  inext
-  iintro HmConf
-  conf_cases HmConf
-  swp_run 120
-  reduce_closed_widths
-  have htr : BitVec.truncate 39 va = BitVec.extractLsb' 0 39 va := by bv_decide
-  have hoff : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := by bv_decide
-  simp only [htr, hcanon, beq_self_eq_true, ite_true]
-  swp_run 120
-  reduce_closed_widths
-  have hvpn := extract_vpnOf va
-  rw [BitVec.setWidth_eq] at hvpn
-  simp only [hvpn, hoff, satp_to_asid_of c.satp hasid, satp_to_ppn_of c.satp root hroot]
-  conf_intro HmConf
-  iapply swp_bind
-  iapply (swp_lookup_TLB_gen cpu tlb (vpnOf va))
-  iframe Htlb
-  inext
-  iintro Htlb %r %hres
-  cases r with
-  | none =>
-    conf_cases HmConf
-    swp_run 60
-    conf_intro HmConf
-    rw [translate_TLB_miss39_eq]
-    iapply swp_bind
-    iapply (swp_translate_TLB_miss_own cpu dq c sie hok' hadue tlb root b1 b0 (vpnOf va) acc hacc _ _
-      ppn perm a d hperm _ dq2 dq1 h2 h1 h0)
-    iframe HmConf Htok H2 H1 H0 Htlb
-    iintro HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb %htlb'
-    swp_run 20
-    iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb
-    ipureintro; exact htlb'
-  | some ie =>
-    obtain ⟨i, ent⟩ := ie
-    obtain ⟨hi, hget, hm⟩ := hres
-    obtain ⟨ac, dc, hent⟩ := htlb ent hget hm
-    have hpl := kernelAccess_plain acc hacc
-    have hupd := update_PTE_Bits_pteSetAD (mkPte ppn perm.flags) ac dc acc hpl
-    change update_PTE_Bits (kLeaf ppn perm ac dc) acc .S_Stage = _ at hupd
-    have hpte : tlb_get_pte 8 ent = kLeaf ppn perm ac dc := by
-      rw [hent, tlb_get_pte_tlbEntryOf]
-    split at hupd
-    · -- A cached entry needing A/D changes is rewalked before the CAS.
-      simp only [hpte, hupd]
-      conf_cases HmConf
-      swp_run 60
-      conf_intro HmConf
-      swp_run 10
-      rw [translate_TLB_miss39_eq]
-      iapply swp_bind
-      iapply (swp_translate_TLB_miss_own cpu dq c sie hok' hadue tlb root b1 b0 (vpnOf va) acc hacc _ _
-        ppn perm a d hperm _ dq2 dq1 h2 h1 h0)
-      iframe HmConf Htok H2 H1 H0 Htlb
-      iintro HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb %htlb'
-      swp_run 20
-      iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb
-      ipureintro; exact htlb'
-    · -- A usable hit keeps the owned bytes and TLB unchanged.
-      simp only [hpte, hupd]
-      swp_run 10
-      rw [translate_TLB_hit39_eq]
-      iapply swp_bind
-      iapply (swp_translate_TLB_hit_own cpu dq c sie hok' hadue tlb (vpnOf va) acc hacc _ _ i ent hi hget
-        _ h0 ppn perm ac dc a d hent hupd hperm _)
-      iframe HmConf Htok H0 Htlb
-      iintro HmConf Htok %a' %d' H0 %tlb' Htlb %htlb'
-      swp_run 20
-      iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb
-      ipureintro; exact htlb'
+  have hw := PagingMode.swp_translateAddr_own .sv39 cpu dq c sie
+    (OwnedPath.sv39 root b1 b0 dq2 dq1) hok tlb va hcanon acc hacc ppn perm a d hperm
+    (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0) htlb Φ
+  rw [show PagingMode.sv39.vpnOf va = vpnOf va from rfl] at hw
+  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  iapply hw
+  iframe HmConf Htok H2 H1 H0 Htlb
+  iintro HmConf Htok ⟨H2, H1, -⟩ %a' %d' H0 %tlb' Htlb %htlb'
+  iapply HΦ $$ HmConf Htok H2 H1 %a' %d' H0 %tlb' Htlb %htlb'
 
 /-- The TLB after a translation of `vpn` that cached (or refreshed) a leaf
 `kLeaf ppn perm _ _` at `addr`, the bits unknown. -/
-def tlbAfterE (tlb tlb' : Tlb) (vpn : BitVec 27) (ppn : BitVec 44) (perm : KPerm) (addr : BitVec 64) : Prop :=
+def tlbAfterE {n : Nat} (tlb tlb' : Tlb) (vpn : BitVec n) (ppn : BitVec 44) (perm : KPerm) (addr : BitVec 64) : Prop :=
   tlb' = tlb ∨ ∃ a d : BitVec 1,
     tlb' = vectorUpdate tlb (tlbHash vpn) (some (tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a d) addr))
 
-theorem tlbAfter.E {tlb tlb' : Tlb} {vpn : BitVec 27} {ppn : BitVec 44} {perm : KPerm} {a d : BitVec 1}
+theorem tlbAfter.E {n : Nat} {tlb tlb' : Tlb} {vpn : BitVec n} {ppn : BitVec 44} {perm : KPerm} {a d : BitVec 1}
     {addr : BitVec 64} (h : tlbAfter tlb tlb' vpn ppn perm a d addr) : tlbAfterE tlb tlb' vpn ppn perm addr := by
   rcases h with h | h
   · exact Or.inl h

@@ -12,6 +12,8 @@ import MachCSL.UMemAmoBase
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)
@@ -45,7 +47,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **A prefetch whose translation faults retires**, landing where the
 translation did (no trap: the fault is dropped). -/
-theorem umo_zicbop_tfault (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem umo_zicbop_tfault (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (c : cbop_zicbop) (i : BitVec 5) (off : BitVec 12) (e : ExceptionContext) (s1 : UWSt) (orc1 : UOrc)
     (htr : runRW D orc s (translateAddr (.Virtaddr (umoCbVa (uxaXget s.file i) off)) (umoPf c) .User) =
       some (.Err (e, ()), s1, orc1)) :
@@ -57,7 +59,7 @@ theorem umo_zicbop_tfault (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- A translated prefetch retires in the state reached by the physical check. -/
-theorem umo_zicbop_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s)
+theorem umo_zicbop_ok (hD : UmoFoot D) (orc : UOrc) (s : UWSt) (hU : UxcCfg s) (hp : UtrPins D s mode)
     (c : cbop_zicbop) (i : BitVec 5) (off : BitVec 12) (pa : BitVec 64) (pbmt : page_based_mem_type)
     (s1 : UWSt) (orc1 : UOrc)
     (htr : runRW D orc s (translateAddr (.Virtaddr (umoCbVa (uxaXget s.file i) off)) (umoPf c) .User) =

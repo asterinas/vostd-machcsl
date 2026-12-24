@@ -17,6 +17,7 @@ tier the pin says the address is its own physical address.
 -/
 import MachCSL.Ctx
 import MachCSL.Pte
+import MachCSL.Paging
 
 namespace MachCSL
 
@@ -74,7 +75,7 @@ kernel accesses memory physically, so the address must be its own
 physical address; at the kernel page table anything the table maps. -/
 def tierPin : KTier → BitVec 44 → BitVec 64 → Prop
   | .bare, ppn, va => paOf ppn va = va
-  | .kpt, _, _ => True
+  | .paged _, _, _ => True
 
 theorem tierPin_id (t : KTier) (va : BitVec 64) (h : va.toNat < 2 ^ 39) :
     tierPin t (idPpn (vpnOf va)) va := by
@@ -89,13 +90,13 @@ variable [MachGS hlc GF]
 
 /-- The kernel mapping's element: `vpn` maps by the canonical leaf `v`
 (persistent: the table is never unmapped). -/
-def kmapAt (vpn : BitVec 27) (v : BitVec 64) : IProp GF := iprop%
+def kmapAt {n : Nat} (vpn : BitVec n) (v : BitVec 64) : IProp GF := iprop%
   MachGS.kmapName (hlc := hlc) (GF := GF) ↪◯MAP[vpn.toNat]{.discard} v
 
-instance kmapAt_persistent (vpn : BitVec 27) (v : BitVec 64) : Persistent (kmapAt (GF := GF) vpn v) := by
+instance kmapAt_persistent {n : Nat} (vpn : BitVec n) (v : BitVec 64) : Persistent (kmapAt (GF := GF) vpn v) := by
   unfold kmapAt; infer_instance
 
-instance kmapAt_timeless (vpn : BitVec 27) (v : BitVec 64) : Timeless (kmapAt (GF := GF) vpn v) := by
+instance kmapAt_timeless {n : Nat} (vpn : BitVec n) (v : BitVec 64) : Timeless (kmapAt (GF := GF) vpn v) := by
   unfold kmapAt; infer_instance
 
 /-- A published (discarded) mapping authority is persistent. -/
@@ -104,10 +105,14 @@ instance kmap_auth_discard_persistent (γ : GName) (m : RegMapF (BitVec 64)) :
   unfold ghost_map_auth HeapView.Auth; infer_instance
 
 /-- The mapping is a function of the page. -/
-theorem kmapAt_agree (vpn : BitVec 27) (v v' : BitVec 64) :
+theorem kmapAt_agree {n : Nat} (vpn : BitVec n) (v v' : BitVec 64) :
     kmapAt (GF := GF) vpn v ∗ kmapAt vpn v' ⊢ ⌜v = v'⌝ := by
   unfold kmapAt
   exact ghost_map_elem_agree _ _ _ _ _ _
+
+/-- A mapping claim indexed by the full VPN of this mode. -/
+abbrev PagingMode.kmapAt (m : PagingMode) (vpn : BitVec m.vpnBits) (v : BitVec 64) : IProp GF :=
+  MachCSL.kmapAt vpn v
 
 end ghost
 

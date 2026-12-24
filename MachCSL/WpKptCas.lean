@@ -16,14 +16,14 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-theorem swpRetry_pte_cas [CurCtx] (cpu : CPU) (pa basis : BitVec 64)
-    (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries 2)
+theorem PagingMode.swpRetry_pte_cas (m : PagingMode) [CurCtx] (cpu : CPU) (pa basis : BitVec 64)
+    (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries m.rootLevel)
     (old new : BitVec 64) (aligned : pa.toNat % 8 = 0) (hn : pteVariant basis new)
     (r : Option Resv) (R : IProp GF) (Φ : Except Unit Unit → IProp GF) :
-    kptOn t M ∗ resvFragAny cpu r ∗
+    m.kptOn t M ∗ resvFragAny cpu r ∗
     ▷ ((∀ r', resvFragAny cpu r' -∗ Φ (.ok ())) ∧ (resvFragAny cpu r -∗ R))
     ⊢ swpRetry cpu pa R (MachCSL.ArchSem.write (.AK_PTE_CAS old) pa 8 new) Φ := by
-  unfold kptOn swpRetry
+  unfold PagingMode.kptOn swpRetry
   iintro ⟨⟨-, -, -, %fl, #Hinv, -⟩, Hfrag, HΦ⟩ %C %resume %hc HK
   obtain ⟨i, hi⟩ := List.getElem?_of_mem hmem
   unfold MachCSL.ArchSem.write
@@ -55,7 +55,7 @@ theorem swpRetry_pte_cas [CurCtx] (cpu : CPU) (pa basis : BitVec 64)
   · iapply memModel_mmOk $$ Hmm
   iinv Hinv with Hbody Hseal
   icases Hbody with >Hbody
-  icases kptBody_acc t fl i pa basis hi $$ Hbody with ⟨Hcell, Hback⟩
+  icases m.kptBody_acc t fl i pa basis hi $$ Hbody with ⟨Hcell, Hback⟩
   icases pteCell_cases pa basis (fl i) $$ Hcell with ⟨%v0, %W, Hw, %pin⟩
   icases wordCellT_cases pa 8 (fl i) v0 W $$ Hw with ⟨%Hold, Hb, %htail⟩
   ihave %hget : ⌜histsAt σ.mem pa 8 (W.hist Hold)⌝ $$ [Hmem Hb]
@@ -118,5 +118,7 @@ theorem swpRetry_pte_cas [CurCtx] (cpu : CPU) (pa basis : BitVec 64)
       ihave Hwp := Hr $$ (Hretry $$ Hfrag)
       unfold wpHart at *
       iapply Hwp
+
+abbrev swpRetry_pte_cas [CurCtx] := PagingMode.sv39.swpRetry_pte_cas (GF := GF)
 
 end MachCSL

@@ -16,8 +16,8 @@ equation each here (D50(a)).
 
 **The front** (`utr_translateAddr_canon`/`_noncanon`): at User privilege
 (`cur_privilege = User`, `mstatus.MPRV = 0`, `mstatus.SXL = 2`), with `satp`
-in Sv39 mode at ASID 0 (`UtrPins`), a canonical `va` walks EXACTLY as
-`translate 39 0 root (vpnOf va) acc User mxr sum ()` (Rocq's `translate 39`
+in Sv39, Sv48 or Sv57 at ASID 0 (`UtrPins`), a canonical `va` walks EXACTLY as
+`translate m.width 0 root (m.vpnOf va) acc User mxr sum ()` (Rocq's `translate 39`
 premise), whose result is mapped by `utrBack` (success: the page with `va`'s
 offset; fault: `translationException`, pure for the user access kinds,
 `utrTexc`).  A non-canonical `va` faults with `PTW_Invalid_Addr` before the
@@ -29,8 +29,8 @@ turned into closed values by rewriting, so no symbolic value reaches a branch
 as data into `translate` (`utrMxr`/`utrSum`/`utrRoot`).
 
 **Lane U1-P1's facts, as hypotheses.**  The composition corollaries
-`utr_translateAddr_ok`/`_err` take the walk of `utrTranslate D s va acc`
-(i.e. `translate 39 0#16 0#14 (utrRoot satp) (vpnOf va) acc User (utrMxr ms)
+`utr_translateAddr_ok`/`_err` take the walk of `utrTranslate s va acc m`
+(i.e. `translate m.width 0#16 0#14 (utrRoot satp) (m.vpnOf va) acc User (utrMxr ms)
 (utrSum ms) ()`) as an equation `runRW D orc s (…) = some (r, s', orc')` --
 exactly the shape a `UTlb` hit/miss fact has; `utr_translate_split` shows
 `translate` is the TLB lookup followed by `translate_TLB_hit`/`_miss`, the
@@ -50,6 +50,7 @@ register rules, so the D52 `hwConfig` refactor does not touch it.
 import MachCSL.URunRW
 import MachCSL.SConfDefs
 import MachCSL.KMap
+import MachCSL.WpPaging
 import MachCSL.PlatformFacts
 import MachCSL.WpPmpTor
 
@@ -130,9 +131,9 @@ and MPRV conjuncts; Xv6 `userMstatusOk` has both). -/
 def utrMsOk (ms : BitVec 64) : Prop :=
   BitVec.extractLsb' 34 2 ms = 2#2 ∧ BitVec.extractLsb' 17 1 ms = 0#1
 
-/-- The `satp` pins: Sv39 mode, ASID 0. -/
-def utrSatpOk (st : BitVec 64) : Prop :=
-  BitVec.extractLsb' 60 4 st = 8#4 ∧ BitVec.extractLsb' 44 16 st = 0#16
+/-- The selected RV64 paging mode at ASID 0. -/
+def utrSatpOk (st : BitVec 64) (m : PagingMode := .sv39) : Prop :=
+  BitVec.extractLsb' 60 4 st = m.satpCode ∧ BitVec.extractLsb' 44 16 st = 0#16
 
 /-- The root page of `satp`. -/
 def utrRoot (st : BitVec 64) : BitVec 44 := BitVec.extractLsb' 0 44 st
@@ -147,29 +148,33 @@ theorem utrMxr_false (ms : BitVec 64) (h : BitVec.extractLsb' 19 1 ms = 0#1) : u
   rw [show _get_Mstatus_MXR ms = BitVec.extractLsb' 19 1 ms from rfl, h]
   rfl
 
-/-- the configured user `satp` (`satpOf .kpt root`) satisfies the pins. -/
-theorem utrSatpOk_satpOf (root : BitVec 44) : utrSatpOk (satpOf .kpt root) := by
-  unfold utrSatpOk satpOf
+/-- Encoding the root page preserves both the selected mode and ASID 0. -/
+theorem utrSatpOk_satp (m : PagingMode) (root : BitVec 44) : utrSatpOk (m.satp root) m := by
+  unfold utrSatpOk PagingMode.satp
   constructor <;> bv_decide
 
-theorem utrRoot_satpOf (root : BitVec 44) : utrRoot (satpOf .kpt root) = root := by
-  unfold utrRoot satpOf
+theorem utrRoot_satp (m : PagingMode) (root : BitVec 44) : utrRoot (m.satp root) = root := by
+  unfold utrRoot PagingMode.satp
   bv_decide
 
-/-- A canonical Sv39 virtual address (bits 63..39 copy bit 38). -/
-def utrCanon (va : BitVec 64) : Prop := BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va) = va
+theorem utrSatpOk_satpOf (root : BitVec 44) : utrSatpOk (satpOf .kpt root) :=
+  utrSatpOk_satp .sv39 root
 
-instance (va : BitVec 64) : Decidable (utrCanon va) := by unfold utrCanon; infer_instance
+theorem utrRoot_satpOf (root : BitVec 44) : utrRoot (satpOf .kpt root) = root :=
+  utrRoot_satp .sv39 root
+
+/-- Bits above the selected width must all copy the virtual sign bit. -/
+abbrev utrCanon (va : BitVec 64) (m : PagingMode := .sv39) : Prop := m.canonical va
 
 /-- The hypotheses of the front: the footprint reads the translation registers,
 the hart is in User mode, and `mstatus`/`satp` satisfy the pins. -/
-structure UtrPins (D : UFoot) (s : UWSt) : Prop where
+structure UtrPins (D : UFoot) (s : UWSt) (m : PagingMode := .sv39) : Prop where
   dms : D.Dr .mstatus = true
   dcp : D.Dr .cur_privilege = true
   dsatp : D.Dr .satp = true
   cp : s.file .cur_privilege = .User
   ms : utrMsOk (s.file .mstatus)
-  satp : utrSatpOk (s.file .satp)
+  satp : utrSatpOk (s.file .satp) m
   dmisa : D.Dr .misa = true
   misa : s.file .misa = 0x80000000001411AD#64
   dsenv : D.Dr .senvcfg = true
@@ -190,12 +195,12 @@ private def utrMisaPin : (r : Register) → Option (RegisterType r)
   | .misa => some 0x80000000001411AD#64
   | _ => none
 
-/-- Rocq `goodb_translationMode_U`: Sv39 at User. -/
-theorem utr_translationMode_U (D : UFoot) (orc : UOrc) (s : UWSt) (hms : D.Dr .mstatus = true)
+/-- Rocq `goodb_translationMode_U`: RV64 paging at User. -/
+theorem utr_translationMode_U {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hms : D.Dr .mstatus = true)
     (hsatp : D.Dr .satp = true) (hsxl : BitVec.extractLsb' 34 2 (s.file .mstatus) = 2#2)
-    (hmode : BitVec.extractLsb' 60 4 (s.file .satp) = 8#4)
+    (hmode : BitVec.extractLsb' 60 4 (s.file .satp) = m.satpCode)
     (dmisa : D.Dr .misa = true) (misa : s.file .misa = 0x80000000001411AD#64) :
-    runRW D orc s (LeanRV64D.Functions.satp_mode Privilege.User) = some (SATPMode.Sv39, s, orc) := by
+    runRW D orc s (LeanRV64D.Functions.satp_mode Privilege.User) = some (m.satpMode, s, orc) := by
   have hS : runRW D orc s (currentlyEnabled .Ext_S) = some (true, s, orc) := by
     kernel_walk h : runRead utrMisaPin (currentlyEnabled .Ext_S)
     refine runRW_of_runRead D utrMisaPin orc s ?_ _ _ _ h
@@ -204,35 +209,38 @@ theorem utr_translationMode_U (D : UFoot) (orc : UOrc) (s : UWSt) (hms : D.Dr .m
     split at hv <;> simp only [Option.some.injEq, reduceCtorEq] at hv
     subst hv
     exact ⟨dmisa, misa⟩
+  have hdecode : satpMode_of_bits .RV64 m.satpCode = pure (some m.satpMode) := by cases m <;> rfl
   unfold LeanRV64D.Functions.satp_mode architecture
   sail_norm
   simp only [runRW_bind, hS, Bool.not_true, Bool.false_eq_true, ite_false, utr_readReg D _ _ _ hms, utr_readReg D _ _ _ hsatp, Option.bind_some, utr_sxl,
-    utr_satpMode, hsxl, hmode, utr_arch2, runRW_pure, utr_assert_true, utr_sv39]
+    utr_satpMode, hsxl, hmode, utr_arch2, runRW_pure, utr_assert_true, hdecode]
 
-theorem utr_vpn (va : BitVec 64) :
-    BitVec.setWidth 27 (BitVec.extractLsb' Functions.pagesize_bits (38 - Functions.pagesize_bits + 1)
-      (BitVec.extractLsb' 0 39 va)) = vpnOf va := by
-  unfold vpnOf Functions.pagesize_bits
-  bv_decide
+theorem utr_vpn (va : BitVec 64) (m : PagingMode := .sv39) :
+    BitVec.setWidth m.vpnBits (BitVec.extractLsb' Functions.pagesize_bits
+      (m.width - 1 - Functions.pagesize_bits + 1) (BitVec.extractLsb' 0 m.width va)) = m.vpnOf va := by
+  have h : m.width - 1 - Functions.pagesize_bits + 1 = m.vpnBits := by cases m <;> rfl
+  rw [h, m.extract_vpnOf]
 
 /-! ## §4 `translateAddr` at User -/
 
 /-- The `translate` call the front makes (Rocq's `translate 39` premise):
 the TLB/walk stretch of lane U1-P1. -/
-abbrev utrTranslate (s : UWSt) (va : BitVec 64) (acc : MemoryAccessType mem_payload) :
+abbrev utrTranslate (s : UWSt) (va : BitVec 64) (acc : MemoryAccessType mem_payload) (m : PagingMode := .sv39) :
     SailM (Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit)) :=
-  translate 39 0#16 0#14 (utrRoot (s.file .satp)) (vpnOf va) acc .User (utrMxr (s.file .mstatus))
+  translate m.width 0#16 0#14 (utrRoot (s.file .satp)) (m.vpnOf va) acc .User (utrMxr (s.file .mstatus))
     (utrSum (s.file .mstatus)) .S_Stage ()
 
 /-- The full exception record returned on an S-stage translation fault. -/
-def utrException (acc : MemoryAccessType mem_payload) (va : BitVec 64) (f : PTW_Error) : ExceptionContext :=
-  { trap := utrTexc acc f, excinfo_is_gva := false, excinfo := va, excinfo2 := none,
+def utrExceptionOf (texc : PTW_Error → ExceptionType) (va : BitVec 64) (f : PTW_Error) : ExceptionContext :=
+  { trap := texc f, excinfo_is_gva := false, excinfo := va, excinfo2 := none,
     excinst := if f == .PTW_No_Access () then some 0#64 else none,
     excinst_offset := 0#5, ext := none }
 
-theorem utr_ukte (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s)
+abbrev utrException (acc : MemoryAccessType mem_payload) := utrExceptionOf (utrTexc acc)
+
+theorem utr_ukte {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s m)
     (acc : MemoryAccessType mem_payload) :
-    runRW D orc s (is_svukte_qualified acc .User .Sv39) = some (false, s, orc) := by
+    runRW D orc s (is_svukte_qualified acc .User m.satpMode) = some (false, s, orc) := by
   unfold is_svukte_qualified read_senvcfg inVirtualPrivilege
   sail_norm
   simp only [runRW_bind, utr_readReg D _ _ _ hp.dsenv, utr_readReg D _ _ _ hp.dmenv,
@@ -246,93 +254,127 @@ theorem utr_ukte (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s)
     try bv_decide
   simp [ukte]
 
-theorem utr_validate (va : BitVec 64) :
-    translate_validate_address va 39 .S_Stage =
-      if utrCanon va then .Ok (BitVec.extractLsb' 0 39 va) else .Err (.PTW_Invalid_Addr ()) := by
-  change (if (va == BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va)) then
-    Result.Ok (BitVec.extractLsb' 0 39 va) else .Err (PTW_Error.PTW_Invalid_Addr ())) = _
-  simp only [beq_iff_eq, utrCanon]
-  by_cases h : va = BitVec.signExtend 64 (BitVec.extractLsb' 0 39 va)
+theorem utr_validate (va : BitVec 64) (m : PagingMode := .sv39) :
+    translate_validate_address va m.width .S_Stage =
+      if utrCanon va m then .Ok (BitVec.extractLsb' 0 m.width va) else .Err (.PTW_Invalid_Addr ()) := by
+  have htr : Sail.BitVec.truncate va m.width = BitVec.extractLsb' 0 m.width va := by
+    exact BitVec.setWidth_eq_extractLsb' (by cases m <;> decide)
+  unfold translate_validate_address
+  rw [htr]
+  change (if (va == BitVec.signExtend 64 (BitVec.extractLsb' 0 m.width va)) then
+    Result.Ok (BitVec.extractLsb' 0 m.width va) else .Err (PTW_Error.PTW_Invalid_Addr ())) = _
+  simp only [beq_iff_eq, utrCanon, PagingMode.canonical]
+  by_cases h : va = BitVec.signExtend 64 (BitVec.extractLsb' 0 m.width va)
   · rw [ite_eq_left h, ite_eq_left h.symm]
   · rw [ite_eq_right h, ite_eq_right (Ne.symm h)]
 
 /-- The back of the front: a `translate` result as a `translateAddr` result. -/
-def utrBack (acc : MemoryAccessType mem_payload) (va : BitVec 64) :
+def utrBackOf (texc : PTW_Error → ExceptionType) (va : BitVec 64) :
     Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) →
       Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit)
   | .Ok (ppn, pbmt, e) => .Ok (.Physaddr (paOf ppn va), pbmt, e)
-  | .Err (f, e) => .Err (utrException acc va f, e)
+  | .Err (f, e) => .Err (utrExceptionOf texc va f, e)
+
+abbrev utrBack (acc : MemoryAccessType mem_payload) := utrBackOf (utrTexc acc)
 
 set_option hygiene false in
 /-- The common prefix of the two front lemmas: `translateAddr` at User, up
 to the canonical check. -/
-macro "utr_front" hp:term:max hacc:term:max : tactic => `(tactic| (
+macro "utr_front" hp:term:max hssa:term:max : tactic => `(tactic| (
   have hmode := utr_translationMode_U D orc s ($hp).dms ($hp).dsatp ($hp).ms.1
     ($hp).satp.1 ($hp).dmisa ($hp).misa
   unfold translateAddr
-  rw [utr_ssa _ $hacc]
+  rw [$hssa:term]
   sail_norm
   simp only [runRW_bind, Option.bind_some, hmode, utr_ukte _ _ _ $hp, Bool.false_and,
     Bool.false_eq_true, ite_false, runRW_pure]
+  have hbare : (m.satpMode == SATPMode.Bare) = false := by cases m <;> rfl
+  have hwidth : satp_mode_width_forwards m.satpMode = (pure (Int.ofNat m.width) : SailM Int) := by cases m <;> rfl
+  have hle : ((m.width : Int) ≤b 64) = true := by cases m <;> rfl
   unfold translate_vs_stage
   sail_norm
-  simp only [runRW_bind, Option.bind_some, hmode, utr_width39, runRW_pure]
+  simp only [runRW_bind, Option.bind_some, hmode, hbare, Bool.false_eq_true, ite_false, hwidth, runRW_pure]
   sail_norm
-  simp only [translate_stage, utr_validate, runRW_pure, utr_assert_true, Option.bind_some]))
+  simp only [hle, translate_stage, utr_validate va m, runRW_pure, utr_assert_true, Option.bind_some]))
 
 /-- **`translateAddr` at User, canonical `va`** (Rocq
 `PtWalkCert.goodmb_translateAddr_pt_front` / `UserFaultCert
-.goodmb_translateAddr_pt_front_err`): the walk is `translate 39`'s, its
-result mapped by `utrBack`. -/
-theorem utr_translateAddr_canon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va) :
+.goodmb_translateAddr_pt_front_err`): the walk uses the selected width.
+The result maps through `utrBackOf`. -/
+theorem utr_translateAddr_canon_of {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s m) (va : BitVec 64)
+    (acc : MemoryAccessType mem_payload) (texc : PTW_Error → ExceptionType)
+    (hssa : is_shadow_stack_access acc = pure false)
+    (htexc : ∀ f, translationException acc f = pure (texc f)) (hc : utrCanon va m) :
     runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
-      (runRW D orc s (utrTranslate s va acc)).map (fun r => (utrBack acc va r.1, r.2.1, r.2.2)) := by
-  utr_front hp hacc
+      (runRW D orc s (utrTranslate s va acc m)).map (fun r => (utrBackOf texc va r.1, r.2.1, r.2.2)) := by
+  utr_front hp hssa
   simp only [hc, ite_true]
   sail_norm
   simp only [get_asid, get_vmid, get_mxr, get_sum, xatp_to_ppn]
   sail_norm
-  simp only [runRW_bind, utr_readReg D _ _ _ hp.dms, utr_readReg D _ _ _ hp.dsatp,
-    Option.bind_some, utr_assert_true, runRW_pure, utr_vpn]
+  have hw : (m.width != 32 && m.width != 34) = true := by cases m <;> rfl
+  have hvpn : BitVec.setWidth (m.width - 12)
+      (BitVec.extractLsb' Functions.pagesize_bits (((m.width : Int) - 1).toNat - Functions.pagesize_bits + 1)
+        (BitVec.extractLsb' 0 m.width va)) = m.vpnOf va := by
+    cases m <;> exact utr_vpn va _
+  simp only [hw, runRW_bind, utr_readReg D _ _ _ hp.dms, utr_readReg D _ _ _ hp.dsatp,
+    Option.bind_some, utr_assert_true, runRW_pure, hvpn]
   have asid : _get_Satp64_Asid (Mk_Satp64 (s.file .satp)) = 0#16 := hp.satp.2
   have root : _get_Satp64_PPN (Mk_Satp64 (s.file .satp)) = utrRoot (s.file .satp) := rfl
   simp only [utrTranslate, utrMxr, utrSum, asid, root, init_ext_ptw]
+  have hroot : BitVec.setWidth (if (m.width = 32 ∨ m.width = 34 : Bool) then 22 else 44)
+      (utrRoot (s.file .satp)) = utrRoot (s.file .satp) := BitVec.setWidth_eq _
+  simp only [hroot]
   generalize runRW D orc s _ = R
   rcases R with _ | ⟨⟨⟨ppn, pbmt, e⟩ | ⟨f, e⟩, s', o'⟩⟩
   · rfl
-  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBack]
+  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBackOf]
     sail_norm
     simp only [runRW_pure, Option.bind_some, paOf]
-    have off : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := by bv_decide
+    have off : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 m.width va) = BitVec.extractLsb' 0 12 va :=
+      BitVec.extractLsb'_extractLsb'_of_le (by cases m <;> decide)
     have h : BitVec.extractLsb' 0 ((↑Functions.pagesize_bits - (1 : Int)).toNat + 1)
-        (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := off
+        (BitVec.extractLsb' 0 m.width va) = BitVec.extractLsb' 0 12 va := off
     rw [h]
     rfl
-  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBack, build_exception_context,
-      utr_texc acc hacc]
+  · simp only [Option.bind_some, Option.map_some, runRW_pure, utrBackOf, build_exception_context,
+      htexc]
     sail_norm
     try rfl
 
 /-- **The non-canonical fault** (Rocq `goodmb_translateAddr_pt_front_noncanon`):
 `PTW_Invalid_Addr`, before the TLB is consulted; the state does not move. -/
-theorem utr_translateAddr_noncanon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : ¬ utrCanon va) :
+theorem utr_translateAddr_noncanon_of {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s m) (va : BitVec 64)
+    (acc : MemoryAccessType mem_payload) (texc : PTW_Error → ExceptionType)
+    (hssa : is_shadow_stack_access acc = pure false)
+    (htexc : ∀ f, translationException acc f = pure (texc f)) (hc : ¬ utrCanon va m) :
     runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
-      some (.Err (utrException acc va (.PTW_Invalid_Addr ()), ()), s, orc) := by
-  utr_front hp hacc
+      some (.Err (utrExceptionOf texc va (.PTW_Invalid_Addr ()), ()), s, orc) := by
+  utr_front hp hssa
   simp only [hc, ite_false]
   sail_norm
-  simp only [build_exception_context, utr_texc acc hacc]
+  simp only [build_exception_context, htexc]
   sail_norm
   rfl
 
+theorem utr_translateAddr_canon {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s m)
+    (va : BitVec 64) (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va m) :
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
+      (runRW D orc s (utrTranslate s va acc m)).map (fun r => (utrBack acc va r.1, r.2.1, r.2.2)) :=
+  utr_translateAddr_canon_of D orc s hp va acc (utrTexc acc) (utr_ssa acc hacc) (utr_texc acc hacc) hc
+
+theorem utr_translateAddr_noncanon {m : PagingMode} (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s m)
+    (va : BitVec 64) (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : ¬ utrCanon va m) :
+    runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
+      some (.Err (utrException acc va (.PTW_Invalid_Addr ()), ()), s, orc) :=
+  utr_translateAddr_noncanon_of D orc s hp va acc (utrTexc acc) (utr_ssa acc hacc) (utr_texc acc hacc) hc
+
 /-- **Success composition**: lane U1-P1's walk to a page gives the
 translation to the page with `va`'s offset, landing where the walk did. -/
-theorem utr_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va)
+theorem utr_translateAddr_ok {m : PagingMode} (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s m) (va : BitVec 64)
+    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va m)
     (ppn : BitVec 44) (pbmt : page_based_mem_type)
-    (htr : runRW D orc s (utrTranslate s va acc) = some (.Ok (ppn, pbmt, ()), s', orc')) :
+    (htr : runRW D orc s (utrTranslate s va acc m) = some (.Ok (ppn, pbmt, ()), s', orc')) :
     runRW D orc s (translateAddr (.Virtaddr va) acc .User) =
       some (.Ok (.Physaddr (paOf ppn va), pbmt, ()), s', orc') := by
   rw [utr_translateAddr_canon D orc s hp va acc hacc hc, htr]
@@ -341,9 +383,9 @@ theorem utr_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : U
 /-- **Fault composition**: a faulting walk (Rocq's denied/blocked walks, the
 denied TLB hit) faults with `translationException`, landing where the walk
 did (on the user tier every fault arm leaves the state as it was). -/
-theorem utr_translateAddr_err (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va) (f : PTW_Error)
-    (htr : runRW D orc s (utrTranslate s va acc) = some (.Err (f, ()), s', orc')) :
+theorem utr_translateAddr_err {m : PagingMode} (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s m) (va : BitVec 64)
+    (acc : MemoryAccessType mem_payload) (hacc : utrAcc acc = true) (hc : utrCanon va m) (f : PTW_Error)
+    (htr : runRW D orc s (utrTranslate s va acc m) = some (.Err (f, ()), s', orc')) :
     runRW D orc s (translateAddr (.Virtaddr va) acc .User) = some (.Err (utrException acc va f, ()), s', orc') := by
   rw [utr_translateAddr_canon D orc s hp va acc hacc hc, htr]
   rfl
@@ -359,17 +401,17 @@ def utrUsable (hit : Option (Nat × TLB_Entry)) (acc : MemoryAccessType mem_payl
 
 /-- `translate` is the TLB lookup, then the hit or the miss (the split lane
 U1-P1's `UTlb` facts are stated over). -/
-theorem utr_translate_split (D : UFoot) (orc : UOrc) (s : UWSt) (asid : BitVec 16) (root : BitVec 44)
-    (vpn : BitVec 27) (acc : MemoryAccessType mem_payload) (p : Privilege) (mxr sum : Bool) :
-    runRW D orc s (translate 39 asid 0#14 root vpn acc p mxr sum .S_Stage ()) =
-      (runRW D orc s (lookup_TLB 39 asid 0#14 vpn .S_Stage)).bind (fun r =>
+theorem PagingMode.utr_translate_split (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (asid : BitVec 16) (root : BitVec 44)
+    (vpn : BitVec m.vpnBits) (acc : MemoryAccessType mem_payload) (p : Privilege) (mxr sum : Bool) :
+    runRW D orc s (Functions.translate m.width asid 0#14 root vpn acc p mxr sum .S_Stage ()) =
+      (runRW D orc s (lookup_TLB m.width asid 0#14 vpn .S_Stage)).bind (fun r =>
         (runRW D r.2.2 r.2.1 (utrUsable r.1 acc)).bind fun u =>
           match (if u.1 then r.1 else none) with
-          | some (i, ent) => runRW D u.2.2 u.2.1 (translate_TLB_hit 39 asid 0#14 vpn acc p mxr sum i ent .S_Stage ())
+          | some (i, ent) => runRW D u.2.2 u.2.1 (Functions.translate_TLB_hit m.width asid 0#14 vpn acc p mxr sum i ent .S_Stage ())
           | none => runRW D u.2.2 u.2.1 (do
             generate_event .EV_TLB_MISS
-            translate_TLB_miss 39 asid 0#14 root vpn acc p mxr sum .S_Stage ())) := by
-  unfold translate
+            Functions.translate_TLB_miss m.width asid 0#14 root vpn acc p mxr sum .S_Stage ())) := by
+  unfold Functions.translate
   rw [runRW_bind]
   congr 1
   funext r
@@ -384,6 +426,8 @@ theorem utr_translate_split (D : UFoot) (orc : UOrc) (s : UWSt) (asid : BitVec 1
       cases y.1 <;> rfl
   · funext u
     cases u.1 <;> cases r.1 <;> rfl
+
+abbrev utr_translate_split := PagingMode.utr_translate_split .sv39
 
 /-! ## §5 PMP at User (Rocq `UserMemPt` §2) -/
 

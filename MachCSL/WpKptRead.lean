@@ -14,12 +14,12 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-theorem swp_kpt_read_retry [CurCtx] (cpu : CPU) (kind : AK) (pa basis : BitVec 64)
+theorem PagingMode.swp_kpt_read_retry (m : PagingMode) [CurCtx] (cpu : CPU) (kind : AK) (pa basis : BitVec 64)
     (hk : akPlain kind = true) (ht : ak_is_ttw kind = true)
-    (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries 2)
+    (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries m.rootLevel)
     (P : IProp GF) {X : Type} (f : Except Unit (BitVec (8 * 8) × BitVec 0) → SailM X)
     (Φ : X → IProp GF) :
-    kptOn t M ∗ ownCtx cpu curCtx ∗ P ∗
+    m.kptOn t M ∗ ownCtx cpu curCtx ∗ P ∗
     □ (∀ w, ⌜pteVariant basis w⌝ -∗ ownCtx cpu curCtx -∗ P -∗
       swpRetry cpu pa iprop(ownCtx cpu curCtx ∗ P) (f (.ok (w, 0))) Φ)
     ⊢ swp cpu (ArchSem.read kind pa 8 >>= f) Φ := by
@@ -34,7 +34,7 @@ theorem swp_kpt_read_retry [CurCtx] (cpu : CPU) (kind : AK) (pa basis : BitVec 6
   iintro %initial
   iapply wpHartAt_lift
   iintro %σ %_ Hσ
-  icases kpt_readAU cpu t M pa basis hmem $$ [Hkpt Hctx] with ⟨Hctx, %K, %ts, #Hlb, HAU⟩
+  icases m.kpt_readAU cpu t M pa basis hmem $$ [Hkpt Hctx] with ⟨Hctx, %K, %ts, #Hlb, HAU⟩
   · iframe Hctx; iexact Hkpt
   let Q : Except Unit (BitVec (8 * 8) × BitVec 0) → IProp GF
     | .ok (w, _) => iprop(⌜pteVariant basis w⌝)
@@ -74,5 +74,7 @@ theorem swp_kpt_read_retry [CurCtx] (cpu : CPU) (kind : AK) (pa basis : BitVec 6
   · have h1 : akExcl kind = true := hb.1
     simp [akPlain, h1] at hk
   · exact hbad.elim
+
+abbrev swp_kpt_read_retry [CurCtx] := PagingMode.sv39.swp_kpt_read_retry (GF := GF)
 
 end MachCSL

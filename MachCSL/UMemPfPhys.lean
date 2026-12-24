@@ -10,6 +10,8 @@ import MachCSL.UMemAccess
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -37,91 +39,38 @@ theorem ume_texc_pf (c : cbop_zicbop) (f : PTW_Error) :
     translationException (umoPf c) f = (pure (umePfTexc c f) : SailM ExceptionType) := by
   cases c <;> cases f <;> rfl
 
-def umePfException (c : cbop_zicbop) (va : BitVec 64) (f : PTW_Error) : ExceptionContext :=
-  { trap := umePfTexc c f, excinfo_is_gva := false, excinfo := va, excinfo2 := none,
-    excinst := if f == .PTW_No_Access () then some 0#64 else none,
-    excinst_offset := 0#5, ext := none }
+abbrev umePfException (c : cbop_zicbop) := utrExceptionOf (umePfTexc c)
 
-set_option hygiene false in
-/-- The front of `translateAddr` at User for a prefetch, up to the canonical
-check (UTranslate's `utr_front` at the prefetch kind). -/
-macro "ume_pf_front" hp:term:max c:term:max : tactic => `(tactic| (
-  have hmode := utr_translationMode_U D orc s ($hp).dms ($hp).dsatp ($hp).ms.1
-    ($hp).satp.1 ($hp).dmisa ($hp).misa
-  unfold translateAddr
-  rw [ume_ssa_pf $c]
-  sail_norm
-  simp only [runRW_bind, Option.bind_some, hmode, utr_ukte _ _ _ $hp, Bool.false_and,
-    Bool.false_eq_true, ite_false, runRW_pure]
-  unfold translate_vs_stage
-  sail_norm
-  simp only [runRW_bind, Option.bind_some, hmode, utr_width39, runRW_pure]
-  sail_norm
-  simp only [translate_stage, utr_validate, runRW_pure, utr_assert_true, Option.bind_some]))
-
-/-- **A prefetch's `translateAddr`, canonical `va`**: `translate`'s walk,
-mapped (a page at `va`'s offset, or the prefetch's fault). -/
-theorem ume_pf_translateAddr_canon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (c : cbop_zicbop) (hc : utrCanon va) :
+/-- Prefetches use the same canonical check and page walk as ordinary accesses. -/
+theorem ume_pf_translateAddr_canon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
+    (c : cbop_zicbop) (hc : utrCanon va mode) :
     runRW D orc s (translateAddr (.Virtaddr va) (umoPf c) .User) =
-      (runRW D orc s (utrTranslate s va (umoPf c))).map (fun r =>
-        ((match r.1 with
-          | .Ok (ppn, pbmt, e) => .Ok (.Physaddr (paOf ppn va), pbmt, e)
-          | .Err (f, e) => .Err (umePfException c va f, e) :
-            Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit)), r.2.1, r.2.2)) := by
-  ume_pf_front hp c
-  simp only [hc, ite_true]
-  sail_norm
-  simp only [get_asid, get_vmid, get_mxr, get_sum, xatp_to_ppn]
-  sail_norm
-  simp only [runRW_bind, utr_readReg D _ _ _ hp.dms, utr_readReg D _ _ _ hp.dsatp,
-    Option.bind_some, utr_assert_true, runRW_pure, utr_vpn]
-  have asid : _get_Satp64_Asid (Mk_Satp64 (s.file .satp)) = 0#16 := hp.satp.2
-  have root : _get_Satp64_PPN (Mk_Satp64 (s.file .satp)) = utrRoot (s.file .satp) := rfl
-  simp only [utrTranslate, utrMxr, utrSum, asid, root, init_ext_ptw]
-  generalize runRW D orc s _ = R
-  rcases R with _ | ⟨⟨⟨ppn, pbmt, e⟩ | ⟨f, e⟩, s', o'⟩⟩
-  · rfl
-  · simp only [Option.bind_some, Option.map_some, runRW_pure]
-    sail_norm
-    simp only [runRW_pure, Option.bind_some, paOf]
-    have off : BitVec.extractLsb' 0 12 (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := by bv_decide
-    have h : BitVec.extractLsb' 0 ((↑Functions.pagesize_bits - (1 : Int)).toNat + 1)
-        (BitVec.extractLsb' 0 39 va) = BitVec.extractLsb' 0 12 va := off
-    rw [h]
-    rfl
-  · simp only [Option.bind_some, Option.map_some, runRW_pure, build_exception_context,
-      ume_texc_pf c]
-    sail_norm
-    try rfl
+      (runRW D orc s (utrTranslate s va (umoPf c) mode)).map (fun r =>
+        (utrBackOf (umePfTexc c) va r.1, r.2.1, r.2.2)) :=
+  utr_translateAddr_canon_of D orc s hp va (umoPf c) (umePfTexc c) (ume_ssa_pf c) (ume_texc_pf c) hc
 
-theorem ume_pf_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (c : cbop_zicbop) (hc : utrCanon va) (ppn : BitVec 44) (pbmt : page_based_mem_type)
-    (htr : runRW D orc s (utrTranslate s va (umoPf c)) = some (.Ok (ppn, pbmt, ()), s', orc')) :
+theorem ume_pf_translateAddr_ok (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
+    (c : cbop_zicbop) (hc : utrCanon va mode) (ppn : BitVec 44) (pbmt : page_based_mem_type)
+    (htr : runRW D orc s (utrTranslate s va (umoPf c) mode) = some (.Ok (ppn, pbmt, ()), s', orc')) :
     runRW D orc s (translateAddr (.Virtaddr va) (umoPf c) .User) =
       some (.Ok (.Physaddr (paOf ppn va), pbmt, ()), s', orc') := by
   rw [ume_pf_translateAddr_canon D orc s hp va c hc, htr]
   rfl
 
-theorem ume_pf_translateAddr_err (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (c : cbop_zicbop) (hc : utrCanon va) (f : PTW_Error)
-    (htr : runRW D orc s (utrTranslate s va (umoPf c)) = some (.Err (f, ()), s', orc')) :
+theorem ume_pf_translateAddr_err (D : UFoot) (orc orc' : UOrc) (s s' : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
+    (c : cbop_zicbop) (hc : utrCanon va mode) (f : PTW_Error)
+    (htr : runRW D orc s (utrTranslate s va (umoPf c) mode) = some (.Err (f, ()), s', orc')) :
     runRW D orc s (translateAddr (.Virtaddr va) (umoPf c) .User) = some (.Err (umePfException c va f, ()), s', orc') := by
   rw [ume_pf_translateAddr_canon D orc s hp va c hc, htr]
   rfl
 
 /-- **A prefetch at a non-canonical address**: `PTW_Invalid_Addr`'s fault;
 nothing moves. -/
-theorem ume_pf_translateAddr_noncanon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (va : BitVec 64)
-    (c : cbop_zicbop) (hc : ¬ utrCanon va) :
+theorem ume_pf_translateAddr_noncanon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (va : BitVec 64)
+    (c : cbop_zicbop) (hc : ¬ utrCanon va mode) :
     runRW D orc s (translateAddr (.Virtaddr va) (umoPf c) .User) =
-      some (.Err (umePfException c va (.PTW_Invalid_Addr ()), ()), s, orc) := by
-  ume_pf_front hp c
-  simp only [hc, ite_false]
-  sail_norm
-  simp only [build_exception_context, ume_texc_pf c]
-  sail_norm
-  rfl
+      some (.Err (umePfException c va (.PTW_Invalid_Addr ()), ()), s, orc) :=
+  utr_translateAddr_noncanon_of D orc s hp va (umoPf c) (umePfTexc c) (ume_ssa_pf c) (ume_texc_pf c) hc
 
 /-! ## §2 The physical check -/
 

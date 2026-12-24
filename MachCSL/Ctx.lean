@@ -34,6 +34,7 @@ context once (`[CurCtx]`); `a ↦ₘ{dq} v` is `ctxByte curCtx a dq v`, so the
 spec texts stay context-free.  There is deliberately no default instance.
 -/
 import MachCSL.Resources
+import MachCSL.Paging
 
 namespace MachCSL
 
@@ -155,11 +156,18 @@ end era
 -- environment is a family indexed by it.
 
 /-- The kernel's address-translation tier: Bare (`satp = 0`), or the kernel
-page table (Sv39 at the kernel root). -/
+page table in the selected RV64 paging mode. -/
 inductive KTier where
   | bare
-  | kpt
+  | paged (mode : PagingMode)
   deriving DecidableEq, Repr
+
+/-- Compatibility name for the original three-level kernel table. -/
+abbrev KTier.kpt := KTier.paged .sv39
+
+def KTier.isPaged : KTier → Bool
+  | .bare => false
+  | .paged _ => true
 
 /-- The ambient execution environment a proof is conducted in: the running
 context (what the memory points-to facts are justified at) and the

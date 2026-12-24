@@ -32,6 +32,8 @@ import MachCSL.UTrigger
 
 namespace MachCSL
 
+variable {mode : PagingMode}
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -41,17 +43,17 @@ theorem umm_plat_load : plat_misaligned_exception (.Load .Data) false = none := 
 theorem umm_plat_store : plat_misaligned_exception (.Store .Data) false = none := rfl
 
 /-- The split condition, closed (in-page: nothing past the boundary). -/
-theorem umm_ite_nosplit {α : Type} (a b : α) :
-    (if (SATPMode.Sv39 != SATPMode.Bare && (0 : Int) >b 0) = true then a else b) = b := rfl
+theorem umm_ite_nosplit {α : Type} (a b : α) (mode : PagingMode := .sv39) :
+    (if (mode.satpMode != SATPMode.Bare && (0 : Int) >b 0) = true then a else b) = b := by cases mode <;> rfl
 
 theorem umm_ite_false {α : Type} (a b : α) : (if false = true then a else b) = b := rfl
 
 theorem umm_ite_true {α : Type} (a b : α) : (if true = true then a else b) = a := rfl
 
 /-- The model's split condition across a boundary. -/
-theorem umm_split_cond (w p : Nat) (hpw : p < w) :
-    (SATPMode.Sv39 != SATPMode.Bare && ((w : Int) - (p : Int)) >b 0) = true := by
-  have h : (SATPMode.Sv39 != SATPMode.Bare) = true := rfl
+theorem umm_split_cond (w p : Nat) (hpw : p < w) (mode : PagingMode := .sv39) :
+    (mode.satpMode != SATPMode.Bare && ((w : Int) - (p : Int)) >b 0) = true := by
+  have h : (mode.satpMode != SATPMode.Bare) = true := by cases mode <;> rfl
   rw [h, Bool.true_and]
   simp only [decide_eq_true_eq]
   omega
@@ -59,22 +61,20 @@ theorem umm_split_cond (w p : Nat) (hpw : p < w) :
 /-- Ordinary non-guest loads in user mode with pointer masking off. -/
 def ummUser : AccessInfo := ⟨.User, 0, false⟩
 
-theorem umm_vm_active {D : UFoot} {s : UWSt} (hp : UtrPins D s) (orc : UOrc) :
+theorem umm_vm_active {D : UFoot} {s : UWSt} (hp : UtrPins D s mode) (orc : UOrc) :
     runRW D orc s (is_vmem_active .User) = some (true, s, orc) := by
   unfold is_vmem_active
   sail_norm
   rw [runRW_bind, utr_translationMode_U D orc s hp.dms hp.dsatp hp.ms.1 hp.satp.1 hp.dmisa hp.misa]
-  rfl
+  cases mode <;> rfl
 
-theorem umm_address {D : UFoot} {s : UWSt} (hp : UtrPins D s) (orc : UOrc) (a : BitVec 64) :
+theorem umm_address {D : UFoot} {s : UWSt} (hp : UtrPins D s mode) (orc : UOrc) (a : BitVec 64) :
     runRW D orc s (transform_effective_address (.Virtaddr a) ummUser) =
       some (.Virtaddr a, s, orc) := by
   unfold transform_effective_address ummUser
   sail_norm
   rw [runRW_bind, utr_translationMode_U D orc s hp.dms hp.dsatp hp.ms.1 hp.satp.1 hp.dmisa hp.misa]
-  simp only [Option.bind_some, pm_transform_VA]
-  sail_norm
-  simp [runRW_pure]
+  cases mode <;> simp only [Option.bind_some, pm_transform_VA] <;> sail_norm <;> simp [runRW_pure]
 
 set_option hygiene false in
 macro "umm_vmem_front" hp:term:max hsplit:term : tactic => `(tactic| (
@@ -95,7 +95,7 @@ set_option maxRecDepth 16384
 
 /-! ## §1 In one page -/
 
-theorem umm_vmem_read_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem umm_vmem_read_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h0 : 0 < w) (h8 : w ≤ 8) (hpg : ummInPage va w)
     (r : Result (physaddr × BitVec (8 * (w : Int).toNat)) ExecutionResult) (s' : UWSt) (orc' : UOrc)
     (htr : runRW D orc s (translate_and_read_value (.Virtaddr va) (w : Int).toNat (.Load .Data) ummUser false false false) =
@@ -137,11 +137,11 @@ theorem umm_vmem_read_addr_inpage (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrP
 /-- The high part's address and width, as the model computes them. -/
 theorem umm_hi_width (w p : Nat) (hpw : p < w) : ((w : Int) - (p : Int)).toNat = w - p := by omega
 
-theorem umm_vmem_read_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem umm_vmem_read_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h8 : w ≤ 8) (hpg : ¬ ummInPage va w)
     (r1 : Result (physaddr × BitVec (8 * (ummLo va : Int).toNat)) ExecutionResult) (s1 : UWSt) (o1 : UOrc)
     (htr1 : runRW D orc s (translate_and_read_value (.Virtaddr va) (ummLo va : Int).toNat (.Load .Data) ummUser false false false) = some (r1, s1, o1))
-    (hpost : ∀ pa v, r1 = .Ok (pa, v) → UtrPins D s1) :
+    (hpost : ∀ pa v, r1 = .Ok (pa, v) → UtrPins D s1 mode) :
     ∃ r', runRW D orc s (vmem_read_addr (.Virtaddr va) w (.Load .Data) ummUser false false false) = r' ∧
       (∀ e, r1 = .Err e → r' = some (.Err e, s1, o1)) ∧
       (∀ pa1 v1, r1 = .Ok (pa1, v1) →
@@ -195,7 +195,7 @@ theorem umm_vmem_read_addr_straddle (D : UFoot) (orc : UOrc) (s : UWSt) (hp : Ut
       rfl
 
 /-- **Across a page, the low part faults** (Rocq `_err1`). -/
-theorem umm_vmem_read_addr_straddle_err1 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem umm_vmem_read_addr_straddle_err1 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h8 : w ≤ 8) (hpg : ¬ ummInPage va w) (e : ExecutionResult) (s1 : UWSt) (o1 : UOrc)
     (htr1 : runRW D orc s (translate_and_read_value (.Virtaddr va) (ummLo va) (.Load .Data) ummUser false false false) =
       some (.Err e, s1, o1)) :
@@ -205,12 +205,12 @@ theorem umm_vmem_read_addr_straddle_err1 (D : UFoot) (orc : UOrc) (s : UWSt) (hp
   exact herr e rfl
 
 /-- **Across a page, the high part faults** (Rocq `_err2`). -/
-theorem umm_vmem_read_addr_straddle_err2 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s) (ht : TriggersOff D s) (va : BitVec 64)
+theorem umm_vmem_read_addr_straddle_err2 (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UtrPins D s mode) (ht : TriggersOff D s) (va : BitVec 64)
     (w : Nat) (h8 : w ≤ 8) (hpg : ¬ ummInPage va w)
     (pa1 : physaddr) (v1 : BitVec (8 * ummLo va)) (s1 : UWSt) (o1 : UOrc)
     (htr1 : runRW D orc s (translate_and_read_value (.Virtaddr va) (ummLo va) (.Load .Data) ummUser false false false) =
       some (.Ok (pa1, v1), s1, o1))
-    (hp1 : UtrPins D s1) (e : ExecutionResult) (s2 : UWSt) (o2 : UOrc)
+    (hp1 : UtrPins D s1 mode) (e : ExecutionResult) (s2 : UWSt) (o2 : UOrc)
     (htr2 : runRW D o1 s1 (translate_and_read_value (.Virtaddr (va + BitVec.ofNat 64 (ummLo va))) ((w : Int) - (ummLo va : Int)).toNat
       (.Load .Data) ummUser false false false) = some (.Err e, s2, o2)) :
     runRW D orc s (vmem_read_addr (.Virtaddr va) w (.Load .Data) ummUser false false false) = some (.Err e, s2, o2) := by
