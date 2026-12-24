@@ -1,0 +1,81 @@
+import Lean
+import M0
+
+/- Invoke from the repository root with lake env lean tools/verify_m0.lean.
+Read the file again at each invocation. No cached proof of an earlier ELF
+is reused. Only file I/O and packing into numeral literals use the host. -/
+open Lean Elab Term
+open MachCSL
+
+namespace M0.Artifact
+
+elab "m0_elf%" : term => do
+  let bytes ← IO.FS.readBinFile ".lake/m0/m0.elf"
+  let file := File.pack bytes
+  -- Round-trip every byte before embedding the packed literals.
+  let chunks := file.chunks.toArray
+  for i in [:bytes.size] do
+    let x := chunks[i / chunkSize]! >>> (8 * (i % chunkSize))
+    unless x % 256 == bytes[i]!.toNat do
+      throwError "M0 literal packing mismatch at offset {i}"
+  logInfo m!"M0 ELF has {file.size} bytes"
+  return mkApp2 (mkConst ``File.mk) (toExpr file.size) (toExpr file.chunks)
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 8000000
+
+def elf : File := m0_elf%
+
+theorem loadable : elf.load.isSome = true := by decide +kernel
+
+def image : Image := elf.load.get loadable
+
+theorem loaded : elf.load = some image := (Option.some_get loadable).symm
+
+theorem entry : image.entry = 0x80200000 := by decide +kernel
+
+theorem word : image.word image.entry = 0x00000297#32 := by decide +kernel
+
+/-- The initial MachCSL memory supplies exactly the ELF entry bytes to
+an instruction-fetch agent. The SBI handoff is a separate assumption. -/
+theorem initial_read (g : GState) (cpu : CPU) :
+    (bootWitness image.boot g).m.mem.readBytes (ifetchAgent cpu) 0
+      (BitVec.ofNat 64 image.entry) 4 (image.word image.entry) := by
+  have hb := (bootShape_bootWitness image.boot g).2.2.1
+  rw [word, entry]
+  intro j hj
+  rw [hb.read]
+  match j with
+  | 0 | 1 | 2 | 3 => decide +kernel
+  | _ + 4 => omega
+
+/-- Instantiate the Iris rule with the actual ELF, independently of
+the concrete hart chosen by the Sail cycle test. -/
+theorem iris_entry {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF]
+    (cpu : CPU) (dq : Iris.DFrac) (c : MConf) (R : RegMap) :
+    decodesAll32 (GF := GF) (image.word image.entry) auipcT0 ∧
+    execSpecPP (GF := GF) cpu dq .Supervisor c .Supervisor c auipcT0
+      0x80200000#64 0x80200004#64 0x80200004#64 (gprFile cpu R)
+      (gprFile cpu (R.set 5#5 0x80200000#64)) := by
+  have h := entry_rule (GF := GF) image word cpu dq c R
+  simp only [entry] at h ⊢
+  exact h
+
+theorem fits : image.fits = true := by decide +kernel
+
+theorem first_step : image.firstStep = true := by decide +kernel
+
+theorem checks : image.bootChecks = true := by decide +kernel
+
+theorem store : image.firstStore = true := by decide +kernel
+
+run_cmd do
+  for name in [``loadable, ``loaded, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
+               ``first_step, ``checks, ``store] do
+    let deps ← Lean.collectAxioms name
+    if deps.contains ``sorryAx then
+      throwError "{name} depends on sorryAx"
+    let external := deps.filter fun n => n.toString.startsWith "LeanRV64D.riscv_"
+    logInfo m!"{name} checked ({deps.size} axioms, {external.size} Sail externs)"
+
+end M0.Artifact

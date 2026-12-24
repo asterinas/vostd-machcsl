@@ -4,9 +4,9 @@ Start with a minimal RV64 kernel linked against OSTD. Prove memory safety
 for its machine code in MachCSL, then turn the proofs of individual OSTD
 operations into contracts that other kernels can reuse.
 
-**Status** — M0 is the next milestone. The repository already contains the
-Sail model, MachCSL and [instruction-level examples](../Tests/ArchSem.lean).
-ELF import and the OSTD proofs below are planned work.
+**Status** — [M0](m0.md) checks the first instruction of a linked RV64
+kernel and follows the boot code through its first store. M1 remains open.
+The current proof assumes a concrete SBI handoff on one hart.
 
 ## Why start with a linked kernel?
 
@@ -23,41 +23,24 @@ and the machine-level contracts.
 
 ## M0 — Load a minimal kernel and verify its first instruction
 
-Build a kernel with [OSDK](https://asterinas.github.io/book/osdk/guide/create-project.html)
-for RV64 with one active boot hart. Use OSTD's default Sv48 configuration
-and record the active `satp` mode separately at each stage of boot.
-Keep the kernel body small enough to separate startup from the behavior of
-individual OSTD APIs.
+[The client](../kernels/m0/src/lib.rs) uses OSTD's default RV64 features.
+Its entry is an infinite spin loop. [The build tool](../tools/build_m0.py)
+uses the OSDK and OSTD sources from the same local checkout.
 
-```rust
-#![no_std]
+1. The build records the source revision, toolchain, linker script digest,
+   symbols and ELF digest in `.lake/m0/build.json`.
+2. [The Lean loader](../M0/Elf.lean) validates the ELF64 program headers
+   and maps each loadable segment into a physical `BootImage`.
+3. [The handoff and trace](../M0/Entry.lean) model an S-mode entry with
+   translation disabled. The boot code later tries Sv48 and can fall back
+   to Sv39. Neither page-table switch is in the checked prefix.
+4. [The artifact proof](../tools/verify_m0.lean) checks the entry bytes,
+   instantiates the Iris decoder and execution rules and checks the Sail
+   postconditions for instructions 1, 11 and 17.
 
-#[ostd::main]
-fn kernel_main() -> ! {
-    loop {
-        core::hint::spin_loop();
-    }
-}
-```
-
-1. **Capture the build.** Record the OSTD revision, Rust toolchain, target,
-   features, linker settings and ELF digest. Keep symbols for locating
-   `_start`, OSTD initialization and the kernel entry point.
-2. **Construct the memory image.** Parse the ELF64 program headers in Lean.
-   Check segment bounds and the load-address convention. Map each `PT_LOAD`
-   segment into [BootImage](../MachCSL/BootImage.lean), including zero-filled
-   bytes between the file size and the memory size. Resolve the entry PC to
-   its loaded bytes using the boot mapping.
-3. **Specify the handoff.** State the initial privilege mode, registers,
-   memory layout, device tree and hart state. Record any firmware behavior
-   assumed at the entry point.
-4. **Prove the first step.** Adapt the fetch and execution proofs in
-   [Tests/ArchSem.lean](../Tests/ArchSem.lean) to the actual instruction at
-   `_start`. Derive its bytes from the ELF and prove its effect on the
-   machine state under the handoff assumptions.
-
-M0 is complete when a Lean test checks the link from the ELF bytes through
-the first instruction's postcondition. Reaching `kernel_main` belongs to M1.
+Reaching `kernel_main` belongs to M1. The first paging obstacle is the
+bootstrap code's use of 2 MiB leaves. The current kernel page-table
+invariant models 4 KiB leaves.
 
 ### Boot assumptions to resolve
 

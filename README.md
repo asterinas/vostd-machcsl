@@ -5,15 +5,10 @@ at the level of linked RISC-V machine code. It combines the Sail RISC-V
 instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
-**Current scope.** The repository provides the machine model and proof
-library. The tests cover instruction execution, interference between harts
-and page walks in Sv39, Sv48 and Sv57. ELF loading and proofs about OSTD
-itself are still planned.
-
-**Next milestone.** [M0 in the OSTD verification roadmap](docs/ostd-roadmap.md)
-starts with a minimal RV64 kernel linked against OSTD. The goal is to derive
-the instruction bytes at `_start` from its ELF and prove the first
-instruction's effect under explicit firmware handoff assumptions. M1
+**Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
+local OSTD checkout. Lean loads the linked ELF, verifies the first instruction
+at `_start` and checks the first 17 Sail cycles through the first data store.
+The handoff from SBI firmware is assumed. The [next milestone](docs/ostd-roadmap.md)
 extends the proof through OSTD initialization to `kernel_main`.
 
 ## Build and test
@@ -31,8 +26,8 @@ lake build LeanRV64D SailTest
 
 | Command | What it checks |
 | --- | --- |
-| `lake build` | The [MachCSL library](MachCSL.lean) and all modules of the [generated RV64D model](model/Lean_RV64D/LeanRV64D.lean). |
-| `lake test` | The project's [boot and decoder proofs](Tests/Smoke.lean), [ArchSem tests](Tests/ArchSem.lean) and [LR/SC tests](Tests/LRSC.lean). |
+| `lake build` | The [MachCSL library](MachCSL.lean), the [M0 loader and rules](M0.lean) and all modules of the [generated RV64D model](model/Lean_RV64D/LeanRV64D.lean). |
+| `lake test` | The project's [boot and decoder proofs](Tests/Smoke.lean), [ArchSem tests](Tests/ArchSem.lean), [LR/SC tests](Tests/LRSC.lean) and [ELF fixtures](Tests/M0.lean). |
 | `lake build LeanRV64D SailTest` | The generated model and the upstream test suite from lean-sail. |
 
 The [toolchain](lean-toolchain) tracks `leanprover/lean4:stable`.
@@ -42,6 +37,21 @@ To reproduce the tested build after `stable` changes, use
 `lake +leanprover/lean4:v4.37.1 build` and
 `lake +leanprover/lean4:v4.37.1 test`. Set `LEAN_NUM_THREADS` to limit
 parallelism on machines with little memory.
+
+## Check an OSTD kernel
+
+Put the path of an existing Asterinas checkout on one line in the ignored
+file `.asterinas-path`, or set `ASTERINAS_DIR`. Then run the following
+from this repository. On Windows the build uses WSL and verification runs
+on the Windows host.
+
+```sh
+python tools/build_m0.py --verify
+```
+
+See [M0 build instructions and assumptions](docs/m0.md) for toolchain setup,
+artifact paths and the exact scope of the checks. The command re-reads the
+linked ELF on every invocation. The regular Lake tests use small fixtures.
 
 ## RV64 paging
 
