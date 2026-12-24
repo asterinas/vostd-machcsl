@@ -73,9 +73,23 @@ theorem mappings : image.mappingsOK = true := by decide +kernel
 
 theorem paged : image.switchOK = true := by decide +kernel
 
+theorem high_word : image.word highPA.toNat = 0x0002e297#32 := by decide +kernel
+
+theorem jump : image.jumpOK = true := by decide +kernel
+
+/-- The actual checkpoint supplies the pure premises for the first high
+instruction. Ownership of the observed resources remains an Iris premise. -/
+theorem iris_high {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (dq : Iris.DFrac) (R : RegMap) :
+    ∃ t f, image.afterJump = some (t, f) ∧ JumpReady t f ∧
+      image.jumpStep (GF := GF) t f cpu dq R := by
+  obtain ⟨t, f, he, hr⟩ := image.jump_ready jump
+  exact ⟨t, f, he, hr, high_step_from_jump image high_word t f hr cpu dq R⟩
+
 run_cmd do
   for name in [``loadable, ``loaded, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
-               ``first_step, ``checks, ``store, ``mappings, ``paged] do
+               ``first_step, ``checks, ``store, ``mappings, ``paged, ``high_word, ``jump,
+               ``high_page_intro, ``iris_high] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then
       throwError "{name} depends on sorryAx"

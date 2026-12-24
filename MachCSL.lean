@@ -59,6 +59,8 @@ import MachCSL.KCtxMove
 import MachCSL.KMap
 import MachCSL.KNormCache
 import MachCSL.KptInv
+import MachCSL.KptPageFacts
+import MachCSL.KptPages
 import MachCSL.Lang
 import MachCSL.LRSC
 import MachCSL.LogEntryDefs
@@ -67,6 +69,7 @@ import MachCSL.MConfBoot
 import MachCSL.ModelFacts
 import MachCSL.ObsTrace
 import MachCSL.OwnAllocSame
+import MachCSL.PageMatch
 import MachCSL.Platform
 import MachCSL.PlatformFacts
 import MachCSL.PmpTorDefs
@@ -88,6 +91,7 @@ import MachCSL.SimpAttr
 import MachCSL.SmodeDevDefs
 import MachCSL.SmodeMemFacts
 import MachCSL.StackOwnBounds
+import MachCSL.Superpage
 import MachCSL.Tactics
 import MachCSL.Translate
 import MachCSL.TranslateAddr
@@ -154,6 +158,11 @@ import MachCSL.UMemPfWalk
 import MachCSL.UMemPhys
 import MachCSL.UMemRam
 import MachCSL.UMemStore
+import MachCSL.UPageAfter
+import MachCSL.UPagePrefetch
+import MachCSL.UPageTlb
+import MachCSL.UPageTranslate
+import MachCSL.UPageWalk
 import MachCSL.URunRW
 import MachCSL.URunRWMono
 import MachCSL.URunX
@@ -178,6 +187,7 @@ import MachCSL.WordPointsTo
 import MachCSL.Wp
 import MachCSL.WpAluFile
 import MachCSL.WpAtomic
+import MachCSL.WpBootPage
 import MachCSL.WpCheckpoint
 import MachCSL.WpCsr
 import MachCSL.WpCsrFacts

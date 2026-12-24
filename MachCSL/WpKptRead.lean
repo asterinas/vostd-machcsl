@@ -2,7 +2,8 @@ import MachCSL.WpKptCas
 
 /-! The restart point is the physical leaf read including its entire
 continuation. Reopen the invariant on every attempt, since a retry can
-observe a different entry. -/
+observe a different entry. The physical read itself consumes the later,
+including when the root is already a leaf. -/
 namespace MachCSL
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
@@ -19,7 +20,7 @@ theorem PagingMode.swp_kpt_read_retry (m : PagingMode) [CurCtx] (cpu : CPU) (kin
     (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries m.rootLevel)
     (P : IProp GF) {X : Type} (f : Except Unit (BitVec (8 * 8) × BitVec 0) → SailM X)
     (Φ : X → IProp GF) :
-    m.kptOn t M ∗ ownCtx cpu curCtx ∗ P ∗
+    m.kptOn t M ∗ ownCtx cpu curCtx ∗ ▷ P ∗
     □ (∀ w, ⌜pteVariant basis w⌝ -∗ ownCtx cpu curCtx -∗ P -∗
       swpRetry cpu pa iprop(ownCtx cpu curCtx ∗ P) (f (.ok (w, 0))) Φ)
     ⊢ swp cpu (ArchSem.read kind pa 8 >>= f) Φ := by
@@ -70,7 +71,8 @@ theorem PagingMode.swp_kpt_read_retry (m : PagingMode) [CurCtx] (cpu : CPU) (kin
     isplit
     · iexact HK
     · iintro ⟨Hctx, HP⟩
-      iapply IH $$ Hctx HP HK
+      iapply IH $$ Hctx [HP] HK
+      inext; iexact HP
   · have h1 : akExcl kind = true := hb.1
     simp [akPlain, h1] at hk
   · exact hbad.elim

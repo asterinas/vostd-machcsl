@@ -23,23 +23,25 @@ theorem PagingMode.swp_translate_TLB_hit_kptE (m : PagingMode) [CurCtx] (cpu : C
     (i : Nat) (ent : TLB_Entry) (_hi : i = tlbHash vpn) (_hget : tlb[tlbHash vpn]'(tlbHash_lt vpn) = some ent)
     (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm) (a d a' d' : BitVec 1)
     (_hw : t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d))
-    (hent : ent = tlbEntryOf 0#16 vpn ppn (kLeaf ppn perm a' d') addr)
+    (hent : ent = m.kptEntry t vpn ppn (kLeaf ppn perm a' d') addr)
     (huse : update_PTE_Bits (tlb_get_pte 8 ent) acc .S_Stage = Pure.pure none)
     (hperm : perm.allows acc = true) (u : Unit)
     (Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ m.kptOn t M ∗ ctxTok cpu curCtx ∗ Register.tlb ↦ᵣ[cpu] tlb ∗
     (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗
-        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗ ⌜tlbAfterE tlb tlb' vpn ppn perm addr⌝ -∗
-        Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, u)))
+        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗ ⌜∃ a d, pageTlbAfter (t.leafLevel m.rootLevel vpn) tlb tlb' vpn ppn perm a d addr⌝ -∗
+        Φ (.Ok (m.kptPpn t vpn ppn, page_based_mem_type.PBMT_PMA, u)))
     ⊢ swp cpu (m.translate_TLB_hit 0#16 vpn acc Privilege.Supervisor mxr do_sum u i ent) Φ := by
   iintro ⟨HmConf, #Hkpt, Htok, Htlb, HΦ⟩
   subst hent
-  rw [tlb_get_pte_tlbEntryOf] at huse
-  iapply (m.swp_translate_TLB_cached cpu dq c vpn acc hacc mxr do_sum i addr ppn perm a' d' hperm huse u)
+  unfold PagingMode.kptEntry PagingMode.kptPpn at huse ⊢
+  rw [tlb_get_pte_pageEntry] at huse
+  iapply (m.swp_translate_TLB_page_cached cpu dq c vpn vpn (t.leafLevel m.rootLevel vpn)
+    (t.pageLevel_le _ vpn) acc hacc mxr do_sum i addr ppn perm a' d' hperm huse u)
   iframe HmConf
   iintro HmConf
   iapply HΦ $$ HmConf Htok %tlb Htlb
-  ipureintro; exact Or.inl rfl
+  ipureintro; exact ⟨a, d, Or.inl rfl⟩
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -54,8 +56,8 @@ theorem PagingMode.swp_translate_TLB_miss_kptE (m : PagingMode) [CurCtx] (cpu : 
     (Φ : Result (BitVec 44 × page_based_mem_type × Unit) (PTW_Error × Unit) → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ m.kptOn t M ∗ ctxTok cpu curCtx ∗ Register.tlb ↦ᵣ[cpu] tlb ∗
     (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗
-        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗ ⌜tlbAfterE tlb tlb' vpn ppn perm addr⌝ -∗
-        Φ (.Ok (ppn, page_based_mem_type.PBMT_PMA, u)))
+        ∀ (tlb' : Tlb), Register.tlb ↦ᵣ[cpu] tlb' -∗ ⌜∃ a d, pageTlbAfter (t.leafLevel m.rootLevel vpn) tlb tlb' vpn ppn perm a d addr⌝ -∗
+        Φ (.Ok (m.kptPpn t vpn ppn, page_based_mem_type.PBMT_PMA, u)))
     ⊢ swp cpu (m.translate_TLB_miss 0#16 t.base vpn acc Privilege.Supervisor mxr do_sum u) Φ := by
   iintro ⟨HmConf, #Hkpt, Htok, Htlb, HΦ⟩
   icases ctxTok_cases cpu curCtx $$ Htok with ⟨Hctx, %r0, Hfrag⟩
@@ -65,7 +67,7 @@ theorem PagingMode.swp_translate_TLB_miss_kptE (m : PagingMode) [CurCtx] (cpu : 
   iintro HmConf Hctx %r Hfrag %a %d Htlb
   iapply HΦ $$ HmConf [Hctx Hfrag] %_ Htlb
   · iapply ctxTok_intro cpu curCtx r; iframe Hctx Hfrag
-  · ipureintro; exact Or.inr ⟨a, d, rfl⟩
+  · ipureintro; exact ⟨a, d, Or.inr rfl⟩
 
 abbrev swp_translate_TLB_hit_kptE [CurCtx] := PagingMode.sv39.swp_translate_TLB_hit_kptE (GF := GF)
 abbrev swp_translate_TLB_miss_kptE [CurCtx] := PagingMode.sv39.swp_translate_TLB_miss_kptE (GF := GF)

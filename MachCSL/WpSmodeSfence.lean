@@ -144,7 +144,7 @@ only such entries by the page table invariant. -/
 def tlbSOnly (tlb : Tlb) : Prop :=
   ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i]'hi = some ent → ent.stage = .S_Stage
 
-theorem PagingMode.tlbOk.sOnly {m : PagingMode} {t : PTree} {tlb : Tlb} (h : m.tlbOk t tlb) : tlbSOnly tlb := by
+theorem PagingMode.kptTlbOk.sOnly {m : PagingMode} {t : PTree} {tlb : Tlb} (h : m.kptTlbOk t tlb) : tlbSOnly tlb := by
   intro i hi ent he
   obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h i hi ent he
   rfl
@@ -293,7 +293,7 @@ theorem execSpecF_sfence_vma (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPh
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sfence.vma zero, zero` at the kernel-page-table
 tier: the TLB is the one inside the translation slot, and it comes back
-empty (still sound for the table, `tlbOk_reset`). -/
+empty (still sound for the table, `kptTlbOk_reset`). -/
 theorem PagingMode.execSpecF_sfence_vma_kpt (m : PagingMode) [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (root : BitVec 44) (pc npc₀ : BitVec 64) (R : RegMap)
     (E : IProp GF) :
@@ -320,7 +320,7 @@ theorem PagingMode.execSpecF_sfence_vma_kpt (m : PagingMode) [CurCtx] (cpu : CPU
       · ipureintro; exact hbase
       iexists (vectorInit none)
       iframe Htlb
-      ipureintro; exact m.tlbOk_reset t
+      ipureintro; exact m.kptTlbOk_reset t
     · iexact Htok
   · iframe HF HE
 

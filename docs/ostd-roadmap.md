@@ -38,13 +38,17 @@ uses the OSDK and OSTD sources from the same local checkout.
    `bsp_boot_virt`. The fallback Sv39 mappings are checked separately.
 4. [The artifact proof](../tools/verify_m0.lean) checks the entry bytes,
    instantiates the Iris decoder and execution rules and checks the Sail
-   postconditions for instructions 1, 11, 17 and 68.
+   postconditions for instructions 1, 11, 17, 67 and 68.
+5. [The high-address Iris proof](../M0/BootPage.lean) uses the configuration,
+   stores and TLB checked at cycle 67. Given Iris ownership, it translates both
+   halfword addresses through a 2 MiB leaf with flags `0xcf` and executes
+   the first instruction after the jump.
 
-Reaching `kernel_main` belongs to M1. The [owned supervisor rule](../MachCSL/WpSuperpage.lean)
-now supports superpages for RX and RW mappings. The temporary RWX mappings
-are checked by the concrete Sail trace. Extending the symbolic boot proof
-requires a separate permission argument for these temporary mappings and
-a proof of the transition to the shared kernel table.
+Reaching `kernel_main` belongs to M1. The [shared kernel rules](../MachCSL/WpPtWalk.lean)
+support mixed page sizes under RX/RW permissions. The [bootstrap rule](../MachCSL/WpBootPage.lean)
+covers temporary RWX mappings separately. The next proof obligations are
+to derive the post-jump resources from the entry state and to show how
+OSTD replaces the bootstrap mappings with the shared kernel table.
 
 ### Boot assumptions to resolve
 

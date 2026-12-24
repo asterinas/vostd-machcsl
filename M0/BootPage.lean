@@ -1,0 +1,236 @@
+import M0.Bootstrap
+import MachCSL.WpBootPage
+import MachCSL.WpSmodePmp
+import MachCSL.WpSmodeSatpU
+import MachCSL.DecodeBridge
+import MachCSL.WpAluFile
+
+/-! The first instruction after OSTD's jump to the Sv48 high mapping.
+The resources below describe a checkpoint after the jump. Reaching
+that checkpoint in Iris is separate from the concrete Sail trace. -/
+
+namespace M0
+
+set_option maxHeartbeats 400000
+
+open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode
+
+def highPA : BitVec 64 := 0x8025e1a2
+def highPath (dq : DFrac) : OwnedPath where
+  base
+    | 3 => 0x80201
+    | 2 => 0x80202
+    | 1 => 0x80204
+    | _ => 0
+  frac _ := dq
+
+private theorem high_addresses (dq : DFrac) :
+    (highPath dq).validTo (PagingMode.sv48.vpnOf highPC) 1 3 := by
+  intro i hi hj
+  obtain rfl | rfl | rfl : i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  all_goals unfold pteAddrOk inRam; simp only [OwnedPath.addr, highPath]; decide +kernel
+
+/-- All surviving TLB entries are confined to the low Sv48 half.
+Bit 35 of the VPN corresponds to bit 47 of the virtual address. -/
+def lowTlb (tlb : Tlb) : Prop :=
+  ∀ i : Fin 64, (match tlb[i.val] with
+    | none => true
+    | some e => !(e.vpn.getLsbD 35) && !(e.levelMask.getLsbD 35)) = true
+
+theorem lowTlb.high {tlb : Tlb} (h : lowTlb tlb) (addr : BitVec 64) :
+    bootRangeOk 1 3 tlb (PagingMode.sv48.vpnOf highPC) 0x80200 addr := by
+  intro other hidx e he hm
+  have hs := h ⟨tlbHash other, tlbHash_lt other⟩
+  simp only [he, Bool.and_eq_true, Bool.not_eq_true'] at hs
+  have hv : other.getLsbD 35 = true := by
+    have ht := congrArg (fun x : BitVec 9 => x.getLsbD 8) (hidx 3 (by decide) (by decide)).symm
+    simp only [vpnIdx, BitVec.getLsbD_extractLsb', Nat.reduceMul, Nat.reduceAdd,
+      show 8 < 9 by decide, decide_true, Bool.true_and] at ht
+    exact ht.trans (by decide +kernel)
+  simp only [LeanRV64D.Functions.match_TLB_Entry, Bool.and_eq_true, beq_iff_eq] at hm
+  have hb := congrArg (fun x : BitVec 47 => x.getLsbD 35) hm.2.1
+  simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_and, BitVec.getLsbD_not,
+    show 35 < 47 by decide, show 35 < PagingMode.sv48.vpnBits by decide, decide_true,
+    Bool.true_and, hs.1, hs.2, hv] at hb
+  contradiction
+
+/-- The physical state required by the high-half rule. The trace can
+check these values independently of the Iris ownership assumptions. -/
+def JumpReady (t : BootTrace) (f : RegFile) : Prop :=
+  t.stores = bootStores.reverse ∧ f .PC = highPC ∧ (f .cur_privilege == .Supervisor) = true ∧
+  ((f .tlb)[tlbHash (PagingMode.sv48.vpnOf highPC)]'(tlbHash_lt _)).isNone = true ∧
+  lowTlb (f .tlb) ∧ f .satp = PagingMode.sv48.satp 0x80201 ∧ f .menvcfg = menvcfgS ∧
+  f .mie &&& ~~~f .mideleg = 0#64 ∧ smFacts (f .mstatus) false ∧
+  pmpEnt0Ok (f .pmpcfg_n) (f .pmpaddr_n)
+
+instance (t : BootTrace) (f : RegFile) : Decidable (JumpReady t f) := by
+  unfold JumpReady smFacts pmpEnt0Ok lowTlb
+  infer_instance
+
+noncomputable def Image.jumpOK (img : Image) : Bool :=
+  match img.afterJump with
+  | some (t, f) => decide (JumpReady t f)
+  | none => false
+
+theorem Image.jump_ready (img : Image) (h : img.jumpOK = true) :
+    ∃ t f, img.afterJump = some (t, f) ∧ JumpReady t f := by
+  unfold Image.jumpOK at h
+  cases he : img.afterJump with
+  | some pair =>
+    obtain ⟨t, f⟩ := pair
+    rw [he] at h
+    exact ⟨t, f, rfl, of_decide_eq_true h⟩
+  | none => rw [he] at h; contradiction
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+def highPage (cpu : CPU) (dq : DFrac) : IProp GF :=
+  PagingMode.sv48.bootPage cpu (highPath dq) (PagingMode.sv48.vpnOf highPC) 1 0x80200
+
+/-- The expected three post-store words suffice for the first walk.
+The translation does not require a globally empty TLB. -/
+theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
+    (hlow : lowTlb tlb) :
+    ctxTok cpu curCtx ∗
+    bytesPointsTo 0x80201ff8 8 dq (img.pte bootStores.reverse 0x80201ff8) ∗
+    bytesPointsTo 0x80202ff0 8 dq (img.pte bootStores.reverse 0x80202ff0) ∗
+    bytesPointsTo 0x80204008 8 dq (img.pte bootStores.reverse 0x80204008) ∗
+    Register.tlb ↦ᵣ[cpu] tlb ⊢ highPage (GF := GF) cpu dq := by
+  unfold highPage PagingMode.bootPage OwnedPath.bootWords
+  simp only [PagingMode.rootLevel, OwnedPath.ptrsTo]
+  have h3 : bootStores.reverse.lookup 0x80201ff8 = some (kPtr 0x80202) := by decide +kernel
+  have h2 : bootStores.reverse.lookup 0x80202ff0 = some (kPtr 0x80204) := by decide +kernel
+  have h1 : bootStores.reverse.lookup 0x80204008 = some (bootLeaf 0x80200) := by decide +kernel
+  simp only [Image.pte, h3, h2, h1]
+  have a3 : (highPath dq).addr (PagingMode.sv48.vpnOf highPC) 3 = 0x80201ff8 := by
+    simp only [OwnedPath.addr, highPath]; decide +kernel
+  have a2 : (highPath dq).addr (PagingMode.sv48.vpnOf highPC) 2 = 0x80202ff0 := by
+    simp only [OwnedPath.addr, highPath]; decide +kernel
+  have a1 : (highPath dq).addr (PagingMode.sv48.vpnOf highPC) 1 = 0x80204008 := by
+    simp only [OwnedPath.addr, highPath]; decide +kernel
+  simp only [Nat.reduceAdd, a3, a2, a1]
+  simp only [highPath]
+  iintro ⟨Ht, H3, H2, H1, Htlb⟩
+  isplitl [Ht H3 H2 H1]
+  · iframe Ht
+    simp only [show (1 ≤ 2) from by decide, show (1 ≤ 1) from by decide, show ¬(1 ≤ 0) from by decide,
+      ↓reduceIte]
+    isplitl [H3 H2]
+    · isplitl [H3]
+      · iexact H3
+      isplitl [H2]
+      · iexact H2
+      iempintro
+    · iexact H1
+  iexists tlb
+  iframe Htlb
+  ipureintro
+  exact hlow.high _
+
+/-- Reuse the same Iris resource across all 512 subpages of the high
+bootstrap mapping. The low nine VPN bits determine the translated PPN. -/
+theorem high_translation (cpu : CPU) (dq : DFrac) (c : MConf)
+    (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false)
+    (va : BitVec 64) (hc : PagingMode.sv48.canonical va)
+    (hi : sameLeafIndices 1 3 (PagingMode.sv48.vpnOf highPC) (PagingMode.sv48.vpnOf va)) :
+    transSpecX cpu c (highPage (GF := GF) cpu dq) va
+      (paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf va)) va) := by
+  have ha : (highPath dq).validTo (PagingMode.sv48.vpnOf va) 1 3 := by
+    intro i h1 h3
+    unfold OwnedPath.addr
+    rw [← hi i h1 h3]
+    exact high_addresses dq i h1 h3
+  unfold highPage
+  rw [PagingMode.sv48.bootPage_eq cpu (highPath dq) 0x80200 (by decide) hi]
+  exact PagingMode.sv48.swp_translateAddr_boot cpu (DFrac.own 1) c false (highPath dq) hok
+    va hc (.InstructionFetch ()) (Or.inl rfl) 0x80200 1 (by decide) (by decide) ha
+
+/-- Both halfwords of the 32-bit AUIPC at a two-byte boundary use this leaf. -/
+theorem high_translations (cpu : CPU) (dq : DFrac) (c : MConf)
+    (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false) :
+    transSpecX cpu c (highPage (GF := GF) cpu dq) highPC highPA ∧
+    transSpecX cpu c (highPage (GF := GF) cpu dq) (highPC + 2) (highPA + 2) := by
+  have hv : PagingMode.sv48.vpnOf (highPC + 2) = PagingMode.sv48.vpnOf highPC := by decide +kernel
+  have ht := high_translation cpu dq c hok highPC (by unfold PagingMode.canonical; decide +kernel)
+    (fun _ _ _ => rfl)
+  have ht2 := high_translation cpu dq c hok (highPC + 2) (by unfold PagingMode.canonical; decide +kernel)
+    (by rw [hv]; exact fun _ _ _ => rfl)
+  rw [show paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf highPC)) highPC = highPA
+    by decide +kernel] at ht
+  rw [show paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf (highPC + 2))) (highPC + 2) = highPA + 2
+    by decide +kernel] at ht2
+  exact ⟨ht, ht2⟩
+
+def highAUIPC : instruction := .UTYPE (0x2e#20, .Regidx 5#5, .AUIPC)
+
+/-- The first virtual instruction fetches from physical ELF bytes.
+Execution updates t0 relative to the virtual PC and preserves the page. -/
+def Image.highStep (img : Image) (cpu : CPU) (dq : DFrac) (c : MConf) (R : RegMap) : Prop :=
+    imgBytes highPA 4 (img.word highPA.toNat) ∗
+    confCells cpu (DFrac.own 1) .Supervisor c ∗ clockCells cpu ∗ pcIs cpu highPC ∗
+    highPage cpu dq ∗ gprFile cpu R ∗
+    ▷ (confCells cpu (DFrac.own 1) .Supervisor c -∗ clockCells cpu -∗ pcIs cpu (highPC + 4) -∗
+       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (highPC + 0x2e000))) -∗ wpLoop cpu)
+    ⊢ wpLoop (GF := GF) cpu
+
+/-- A symbolic machine step under the post-jump configuration. -/
+theorem high_step (img : Image) (hw : img.word highPA.toNat = 0x0002e297#32)
+    (cpu : CPU) (dq : DFrac) (c : MConf) (R : RegMap)
+    (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false)
+    (hmie : c.mie &&& ~~~c.mideleg = 0#64) (hm : c.menvcfg = menvcfgS) :
+    img.highStep (GF := GF) cpu dq c R := by
+  unfold Image.highStep
+  obtain ⟨ht, ht2⟩ := high_translations cpu dq c hok
+  have hexec := execSpecF_auipc (GF := GF) cpu (DFrac.own 1) c highPC (highPC + 4)
+    0x2e#20 5#5 (by decide) R
+  rw [show BitVec.signExtend 64 (0x2e#20 ++ 0#12) = (0x2e000 : BitVec 64) from rfl] at hexec
+  iintro ⟨#Himg, Hc, Hclk, Hpc, Ht, HR, HΦ⟩
+  iapply (wpLoop_sT_instr cpu c c hok.1 hmie hm .Supervisor (Or.inl rfl)
+    highPC highPA (highPC + 4) false highAUIPC (highPage cpu dq) (gprFile cpu R) _
+    ht ht2 (hexec.frameL (highPage cpu dq)))
+  iframe Hc Hclk Hpc Ht HR HΦ
+  unfold instrX
+  iexists FetchResult.F_Base (img.word highPA.toNat)
+  simp only [instrBytesX, decodesTo]
+  iframe Himg
+  ipureintro
+  rw [hw]
+  refine ⟨rfl, rfl, ?_, ?_⟩
+  · unfold inRam
+    decide +kernel
+  · apply decodesAll32_bridge <;> with_unfolding_all rfl
+
+/-- Iris ownership at the concrete 67-cycle checkpoint. The precondition
+uses the observed PTE words, PC, configuration and TLB. -/
+def Image.jumpStep (img : Image) (t : BootTrace) (f : RegFile)
+    (cpu : CPU) (dq : DFrac) (R : RegMap) : Prop :=
+  let c := MConf.ofRegs f
+  imgBytes highPA 4 (img.word highPA.toNat) ∗
+    confCells cpu (DFrac.own 1) .Supervisor c ∗ clockCells cpu ∗ pcIs cpu (f .PC) ∗
+    ctxTok cpu curCtx ∗
+    bytesPointsTo 0x80201ff8 8 dq (img.pte t.stores 0x80201ff8) ∗
+    bytesPointsTo 0x80202ff0 8 dq (img.pte t.stores 0x80202ff0) ∗
+    bytesPointsTo 0x80204008 8 dq (img.pte t.stores 0x80204008) ∗
+    Register.tlb ↦ᵣ[cpu] (f .tlb) ∗ gprFile cpu R ∗
+    ▷ (confCells cpu (DFrac.own 1) .Supervisor c -∗ clockCells cpu -∗ pcIs cpu (highPC + 4) -∗
+       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (highPC + 0x2e000))) -∗ wpLoop cpu)
+    ⊢ wpLoop (GF := GF) cpu
+
+theorem high_step_from_jump (img : Image) (hw : img.word highPA.toNat = 0x0002e297#32)
+    (t : BootTrace) (f : RegFile) (hr : JumpReady t f) (cpu : CPU) (dq : DFrac) (R : RegMap) :
+    img.jumpStep (GF := GF) t f cpu dq R := by
+  obtain ⟨hstores, hpc, _, _, hlow, hsatp, henv, hmie, hsm, hpmp⟩ := hr
+  have hok : PagingMode.sv48.SConfKpt (GF := GF) (MConf.ofRegs f) 0x80201 false := by
+    refine ⟨⟨fun i q => pmpPassesS_ent0 i q _ hpmp, hsm, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+    all_goals simp only [MConf.ofRegs, hsatp, henv]; rfl
+  have hstep := high_step (GF := GF) img hw cpu dq (MConf.ofRegs f) R hok hmie henv
+  unfold Image.jumpStep
+  rw [hstores, hpc]
+  iintro ⟨Himg, Hc, Hclk, Hpc, Hctx, H3, H2, H1, Htlb, HR, HΦ⟩
+  unfold Image.highStep at hstep
+  iapply hstep
+  iframe Himg Hc Hclk Hpc HR HΦ
+  iapply (high_page_intro img cpu dq (f .tlb) hlow)
+  iframe Hctx H3 H2 H1 Htlb
+
+end M0

@@ -1,4 +1,4 @@
-import M0.Bootstrap
+import M0.BootPage
 import MachCSL.BootMemory
 import MachCSL.DecodeBridge
 import MachCSL.WpAluFile

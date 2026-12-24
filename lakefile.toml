@@ -18,7 +18,7 @@ name = "M0"
 
 [[lean_lib]]
 name = "Tests"
-roots = ["Tests.Smoke", "Tests.ArchSem", "Tests.LRSC", "Tests.M0"]
+roots = ["Tests.Smoke", "Tests.ArchSem", "Tests.LRSC", "Tests.M0", "Tests.SharedPages", "Tests.UserPages"]
 
 # Keep the elaboration behaviour assumed by the imported Iris proofs.
 [[lean_lib]]

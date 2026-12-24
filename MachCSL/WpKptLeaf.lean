@@ -21,7 +21,7 @@ theorem PagingMode.swp_read_pte_retry (m : PagingMode) [CurCtx] (cpu : CPU) (dq 
     (t : PTree) (M : RegMapF (BitVec 64)) (hmem : (pa, basis) ∈ t.entries m.rootLevel)
     (P : IProp GF) {X : Type} (f : Result (BitVec (8 * 8)) (physaddr × ExceptionType) → SailM X)
     (Φ : X → IProp GF) :
-    confCells cpu dq .Supervisor c ∗ m.kptOn t M ∗ ownCtx cpu curCtx ∗ P ∗
+    confCells cpu dq .Supervisor c ∗ m.kptOn t M ∗ ownCtx cpu curCtx ∗ ▷ P ∗
     □ (∀ w, ⌜pteVariant basis w⌝ -∗ ownCtx cpu curCtx -∗ confCells cpu dq .Supervisor c -∗ P -∗
       swpRetry cpu pa iprop(ownCtx cpu curCtx ∗ confCells cpu dq .Supervisor c ∗ P) (f (.Ok w)) Φ)
     ⊢ swp cpu (read_pte (.Physaddr pa) 8 >>= f) Φ := by
@@ -32,7 +32,9 @@ theorem PagingMode.swp_read_pte_retry (m : PagingMode) [CurCtx] (cpu : CPU) (dq 
   checked_mem_S_au_prefix pa 8 hram hal
   conf_intro HmConf
   iapply (m.swp_kpt_read_retry cpu _ pa basis rfl rfl t M hmem iprop(confCells cpu dq .Supervisor c ∗ P))
-  iframe Hkpt Hctx HmConf HP
+  iframe Hkpt Hctx
+  isplitl [HmConf HP]
+  · inext; iframe HmConf HP
   imodintro
   iintro %w %hw Hctx ⟨HmConf, HP⟩
   swp_run 40

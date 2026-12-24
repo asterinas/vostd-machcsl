@@ -112,7 +112,7 @@ instance instCtxMorphKptSlot (m : PagingMode) (tier : KTier) (cpu : CPU) (root :
     CtxMorph (GF := GF) (fun ξ => @PagingMode.kptSlot hlc GF _ m ⟨ξ, tier⟩ cpu root) :=
   @instCtxMorphExists hlc GF _ _
     (fun (t : PTree) ξ => iprop(∃ M : RegMapF (BitVec 64), @PagingMode.kptOn hlc GF _ m ⟨ξ, tier⟩ t M ∗
-      ⌜t.base = root⌝ ∗ ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜m.tlbOk t tlb⌝))
+      ⌜t.base = root⌝ ∗ ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜m.kptTlbOk t tlb⌝))
     (fun _ => @instCtxMorphExists hlc GF _ _ _
       (fun _ => @instCtxMorphSep hlc GF _ _ _ (instCtxMorphKptOn _ _ _ _) (instCtxMorphConst _)))
 

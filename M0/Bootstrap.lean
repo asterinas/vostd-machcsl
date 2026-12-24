@@ -54,6 +54,10 @@ private def runBoot (img : Image) : Nat → BootTrace → Trace → Option (Boot
     runBoot img n {t with stores := (q.address, BitVec.ofNat 64 w.toNat) :: t.stores} (k (.ok ()))
   | _+1, _, _ => none
 
+/-- The concrete state immediately before the first high-half fetch. -/
+noncomputable def Image.afterJump (img : Image) : Option (BootTrace × RegFile) :=
+  runBoot img 160 {} (start img 67)
+
 def highPC : BitVec 64 := 0xffffffff8025e1a2
 
 /-- Both prepared roots must cover the identity fetch after the SATP

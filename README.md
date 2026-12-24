@@ -8,7 +8,9 @@ in Lean 4.
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
 local OSTD checkout. Lean loads the linked ELF, verifies the first instruction
 at `_start` and checks 68 Sail cycles through the switch to Sv48 and the
-first instruction at `bsp_boot_virt`.
+first instruction at `bsp_boot_virt`. An Iris proof uses the configuration
+checked at cycle 67 to fetch and execute that instruction given ownership
+of the post-jump resources.
 The handoff from SBI firmware is assumed. The [next milestone](docs/ostd-roadmap.md)
 extends the proof through OSTD initialization to `kernel_main`.
 
@@ -69,11 +71,22 @@ encodes the matching CSR with ASID zero. The original `KTier.kpt` denotes Sv39.
 
 [Mixed-size tables](MachCSL/Superpage.lean) use 44-bit physical page
 numbers and support 4 KiB, 2 MiB and 1 GiB leaves in all three modes,
-512 GiB in Sv48 and Sv57, and 256 TiB in Sv57. The [owned supervisor
-rule](MachCSL/WpSuperpage.lean) `PagingMode.swp_translateAddr_page_own`
-handles the walk, A/D updates and masked TLB entries at any legal level.
-The [shared kernel invariant](MachCSL/PtTree.lean) and [user walker](MachCSL/UWalk.lean)
-still require 4 KiB leaves.
+512 GiB in Sv48 and Sv57, and 256 TiB in Sv57. A leaf at level `l` must
+have `9 * l` low PPN bits clear. The walk replaces those bits with the
+corresponding VPN bits. The TLB preserves the PTE base and applies the
+mask to the current VPN on every hit.
+
+| Table | Entry point | Guarantee |
+| --- | --- | --- |
+| Shared kernel | [`swp_translateAddr_kpt`](MachCSL/WpPtWalk.lean) | The shared invariant covers aligned RX/RW leaves, concurrent A/D updates, retries and TLB fills. |
+| Owned supervisor | [`swp_translateAddr_page_own`](MachCSL/WpSuperpage.lean) | Pointer ownership stops above the leaf. The walker can update the owned leaf. |
+| Temporary OSTD mapping | [`swp_translateAddr_boot`](MachCSL/WpBootPage.lean) | The supervisor RWX leaf with flags `0xcf` already has A and D set. Fractional ownership is reusable across the whole leaf. Ordinary kernel permissions stay RX/RW. |
+| User | [`utr_translateAddr_pages_ok` and `utr_translateAddr_pages_err`](MachCSL/UPageTranslate.lean) | Translation handles hits, misses, A/D re-walks and faults for ordinary leaves with `N = 0`. [`userPagePost_preserves`](MachCSL/UPageAfter.lean) relates the resulting memory and TLB to the updated tree. |
+
+The shared map publishes the effective PPN for each 4 KiB VPN. Keep the
+aligned base in the actual PTE. [Compatibility lemmas](MachCSL/KptPageFacts.lean)
+recover the original TLB invariant for a tree of 4 KiB leaves.
+
 For high canonical addresses use `swp_translateAddr_canonical` and the
 [fetch and data rules](MachCSL/WpSmodeSatpU.lean). The original
 `wordPointsTo` and identity-mapped boot resources still assume low addresses.
@@ -128,7 +141,7 @@ harts and devices can take steps between events of the same instruction.
 | Instruction execution | [ArchSem](MachCSL/ArchSem.lean) exposes `initHart` and `cycle`. [RAM rules](MachCSL/ArchSem/Memory.lean) connect Sail's generated memory operations to ArchSem events. |
 | Concurrent machine | [Lang](MachCSL/Lang.lean) defines `MState`, `evStep`, `hartStep` and the Iris language step `primStep`. [TsoMem](MachCSL/TsoMem.lean) defines byte histories, visibility and fences. [Fabric](MachCSL/Dev/Fabric.lean) routes device accesses. |
 | Memory ownership | [Resources](MachCSL/Resources.lean) relates machine state to Iris resources. [Ctx](MachCSL/Ctx.lean) defines byte ownership and [Wp](MachCSL/Wp.lean) defines `swp` for Sail computations. |
-| Address translation | [KptInv](MachCSL/KptInv.lean) describes the kernel page-table invariant. The supervisor rules cover [shared](MachCSL/WpPtWalk.lean) and [owned](MachCSL/WpPtWalkOwned.lean) page tables. |
+| Address translation | [KptInv](MachCSL/KptInv.lean) describes the kernel page-table invariant. The supervisor rules cover [shared](MachCSL/WpPtWalk.lean) and [owned](MachCSL/WpSuperpage.lean) page tables. |
 | Symbolic execution | [Tactics](MachCSL/Tactics.lean) supports proofs over generated Sail code. [UCycleSwp](MachCSL/UCycleSwp.lean) connects the user-mode walker to Iris. |
 
 ## Scope of the guarantees

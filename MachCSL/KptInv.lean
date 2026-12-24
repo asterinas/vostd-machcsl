@@ -11,12 +11,12 @@ byte of each entry at the position its last pre-discipline write took
 (`memset` writes a zero entry byte by byte, so the positions differ per
 byte); the KEYS of those positions stay outside the invariant, with the
 ambient context (`m.kptKeys`).  The kernel MAPPING (vpn ↦ the
-canonical leaf) is a ghost map whose persistent elements (`kmapAt`) are
+effective 4 KiB PPN and permission) is a ghost map whose persistent elements (`kmapAt`) are
 what a client presents to a page-walk leaf.  Mirrors the prototype's
 `tlb_inv_pt`/`kmap_at` (KptTree.v, KptShare.v), without the publication
 bound: the walk reads through `readAU`, whose view is the context's.
 -/
-import MachCSL.PtTree
+import MachCSL.KptPages
 import MachCSL.WordHist
 import MachCSL.WordPointsTo
 import MachCSL.CtxLaws
@@ -112,10 +112,10 @@ theorem PagingMode.kptKeys_acc (m : PagingMode) [CurCtx] (t : PTree) (fl : Nat �
 
 /-- The pure facts of an installed table `t` with mapping `M`. -/
 def PagingMode.kptFacts (m : PagingMode) (t : PTree) (M : RegMapF (BitVec 64)) : Prop :=
-  t.wf m.rootLevel ∧ t.pagesNodup m.rootLevel ∧
+  t.wfKPages m.rootLevel ∧ t.pagesNodup m.rootLevel ∧
   (∀ e ∈ t.entries m.rootLevel, inRam e.1 8 ∧ e.1.toNat % 8 = 0) ∧
   (∀ (vpn : BitVec m.vpnBits) (v : BitVec 64), get? M vpn.toNat = some v →
-    ∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm), v = kLeaf ppn perm 0#1 0#1 ∧ m.maps t vpn addr ppn perm)
+    ∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm), v = kLeaf (m.kptPpn t vpn ppn) perm 0#1 0#1 ∧ m.maps t vpn addr ppn perm)
 
 /-- **The kernel page table is installed** (persistent): the table `t` is
 well-formed with distinct pages and entries in RAM, the mapping `M` is
@@ -145,7 +145,7 @@ theorem PagingMode.kptOn_facts (m : PagingMode) [CurCtx] (t : PTree) (M : RegMap
 
 theorem PagingMode.kptOn_kmapAt (m : PagingMode) [CurCtx] (t : PTree) (M : RegMapF (BitVec 64)) (vpn : BitVec m.vpnBits) (v : BitVec 64) :
     m.kptOn (GF := GF) t M ∗ m.kmapAt vpn v ⊢
-      ⌜∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm), v = kLeaf ppn perm 0#1 0#1 ∧ m.maps t vpn addr ppn perm⌝ := by
+      ⌜∃ (addr : BitVec 64) (ppn : BitVec 44) (perm : KPerm), v = kLeaf (m.kptPpn t vpn ppn) perm 0#1 0#1 ∧ m.maps t vpn addr ppn perm⌝ := by
   unfold PagingMode.kptOn PagingMode.kmapAt MachCSL.kmapAt
   iintro ⟨⟨%hf, Hauth, _, _⟩, Hel⟩
   icases ghost_map_lookup $$ Hauth Hel with %hget
@@ -481,7 +481,7 @@ prototype's `tlb_res_pt`): the shared table and its published mapping,
 and the hart's own TLB, sound for the table. -/
 def PagingMode.kptSlot (m : PagingMode) [CurCtx] (cpu : CPU) (root : BitVec 44) : IProp GF := iprop%
   ∃ (t : PTree) (M : RegMapF (BitVec 64)), m.kptOn t M ∗ ⌜t.base = root⌝ ∗
-    ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜m.tlbOk t tlb⌝
+    ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜m.kptTlbOk t tlb⌝
 
 /-- The translation slot at each tier.  Bare: `stvec` is still owned here
 (no handler installed).  Kpt: the kernel page table at `root`. -/

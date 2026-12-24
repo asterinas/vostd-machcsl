@@ -119,7 +119,7 @@ theorem wp_s_csrw_satp_kpt {mode : PagingMode} (X : CurCtx) [KernelGeom] [Kernel
       · ipureintro; exact hroot
       · iexists (vectorInit none)
         iframe Htlb
-        ipureintro; exact mode.tlbOk_reset t
+        ipureintro; exact mode.kptTlbOk_reset t
   isplitl []
   · iapply sieArm_off
   · iexact Hro
