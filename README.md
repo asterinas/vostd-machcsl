@@ -1,10 +1,27 @@
 # vostd-machcsl
 
-This repository provides Lean infrastructure for verifying the memory safety of [Asterinas OSTD](https://github.com/asterinas/asterinas/tree/main/ostd) at the machine-code level. It combines the Sail RISC-V model with Iris proofs about registers, memory, and page tables. It does not include a kernel image or a proof of OSTD itself.
+This project aims to prove memory safety properties of [Asterinas OSTD](https://github.com/asterinas/asterinas/tree/main/ostd)
+at the level of linked RISC-V machine code. It combines the Sail RISC-V
+instruction model, MachCSL's concurrent machine semantics and Iris proofs
+in Lean 4.
+
+**Current scope.** The repository provides the machine model and proof
+library. The tests cover instruction execution, Sv39 page walks and
+interference between harts. ELF loading and proofs about OSTD itself
+are still planned.
+
+**Next milestone.** [M0 in the OSTD verification roadmap](docs/ostd-roadmap.md)
+starts with a minimal RV64 kernel linked against OSTD. The goal is to derive
+the instruction bytes at `_start` from its ELF and prove the first
+instruction's effect under explicit firmware handoff assumptions. M1
+extends the proof through OSTD initialization to `kernel_main`.
 
 ## Build and test
 
-Install elan and Git. Lake downloads Iris, Batteries, Qq and lean-sail on the first build. The generated Lean files are included, so normal builds need no Sail compiler, RISC-V toolchain or kernel ELF.
+With Git and [elan](https://github.com/leanprover/elan) installed, run
+these commands from the repository root. Lake fetches the Lean dependencies
+on the first build. The generated RISC-V model is checked in, so these
+checks require no Sail compiler, RISC-V toolchain or kernel image.
 
 ```sh
 lake build
@@ -12,24 +29,106 @@ lake test
 lake build LeanRV64D SailTest
 ```
 
-- `lake build` checks the [MachCSL library](MachCSL.lean) and the complete ArchSem V2 model.
-- `lake test` checks the [boot memory, RAM bounds and decoder proofs](Tests/Smoke.lean), [ArchSem regression tests](Tests/ArchSem.lean) and [LR/SC tests](Tests/LRSC.lean).
-- `lake build LeanRV64D SailTest` checks every module of the model and the tests shipped by lean-sail.
+| Command | What it checks |
+| --- | --- |
+| `lake build` | The [MachCSL library](MachCSL.lean) and all modules of the [generated RV64D model](model/Lean_RV64D/LeanRV64D.lean). |
+| `lake test` | The project's [boot and decoder proofs](Tests/Smoke.lean), [ArchSem tests](Tests/ArchSem.lean) and [LR/SC tests](Tests/LRSC.lean). |
+| `lake build LeanRV64D SailTest` | The generated model and the upstream test suite from lean-sail. |
 
-The [toolchain](lean-toolchain) tracks `leanprover/lean4:stable`. The build was tested with Lean 4.37.1 and [iris-lean v4.37.1](https://github.com/leanprover-community/iris-lean/tree/2875e0dfa76ed81e71d0df8cdd04973b96c711b1/Iris). [lake-manifest.json](lake-manifest.json) pins dependency revisions. To reproduce the build after `stable` changes, use `lake +leanprover/lean4:v4.37.1 build` and `lake +leanprover/lean4:v4.37.1 test`. Set `LEAN_NUM_THREADS` to limit parallelism on machines with little memory.
+The [toolchain](lean-toolchain) tracks `leanprover/lean4:stable`.
+[lake-manifest.json](lake-manifest.json) pins the dependencies, including
+[iris-lean v4.37.1](https://github.com/leanprover-community/iris-lean/tree/2875e0dfa76ed81e71d0df8cdd04973b96c711b1/Iris).
+To reproduce the tested build after `stable` changes, use
+`lake +leanprover/lean4:v4.37.1 build` and
+`lake +leanprover/lean4:v4.37.1 test`. Set `LEAN_NUM_THREADS` to limit
+parallelism on machines with little memory.
 
-## ArchSem V2
+## Follow one instruction through the proofs
 
-Use `import MachCSL` for the proof library. The root project has one RISC-V model, [LeanRV64D](model/Lean_RV64D/LeanRV64D.lean). The [machine semantics](MachCSL/Lang.lean) store an `LeanRV64D.SailM` computation directly in each hart. The [Iris rules](MachCSL/Wp.lean) use `swp` for these computations. Register ownership, memory accesses, devices, DMA, power cycling and [adequacy](MachCSL/Adequacy.lean) all use this same machine.
+The four bytes below encode `addi a0, zero, 1` in little-endian order.
+This example proves that every hart can fetch the instruction word
+`0x00100513` from the initial memory image. After `lake build`, save the
+snippet as `Example.lean` and run `lake env lean Example.lean`.
 
-- [MachCSL.ArchSem](MachCSL/ArchSem.lean) exposes `initHart`, `cycle` and [Iris rules for generated RAM operations](MachCSL/ArchSem/Memory.lean). The [decoder bridge](MachCSL/DecodeBridge.lean) connects the Sail decoder to the machine and supervisor configurations.
-- The [boot interpreter](MachCSL/BootRun.lean) runs the [generated initialization and architectural reset](MachCSL/ArchReset.lean) on one register file. [bootRun_succeeds](MachCSL/BootReset.lean) proves that the concrete initial file `bootSeed` works for all eight harts. The power-on relation allows **any** initial file whose run succeeds. [bootFacts_resetRegsRun](MachCSL/BootRunFacts.lean) derives the reset guarantees shared by all such runs. The interrupt register values in the concrete witness rely on their initial values.
-- [Pte](MachCSL/Pte.lean) proves how an S-stage walk updates accessed and dirty bits. [PtTree](MachCSL/PtTree.lean) and [KptInv](MachCSL/KptInv.lean) describe the page table and its invariant. The supervisor translation rules cover [shared](MachCSL/WpPtWalk.lean) and [owned](MachCSL/WpPtWalkOwned.lean) page tables.
-- [UCycleSwp](MachCSL/UCycleSwp.lean) connects user-mode execution to Iris. [Tactics](MachCSL/Tactics.lean) supports symbolic execution of the generated Sail code.
+```lean
+import MachCSL
 
-The tests check reset and the pinned hardware configuration on all eight harts, an ADDI cycle, and a store followed by a load. They also run the generated supervisor-mode Sv39 walker over three levels. A fetch must set the accessed bit before fetching ADDI from the translated address. A store to another page must set both accessed and dirty bits before writing data. A fetch from a non-executable page must raise an instruction page fault. These are single-hart traces checked by the Lean kernel. The separate `wp_addi` proof combines physical fetch, decode, execution and ownership of the updated register in Iris.
+open MachCSL
 
-## Regenerate the V2 model
+private def image : BootImage :=
+  .ofBytes ramBase #[0x13, 0x05, 0x10, 0x00]
+
+example (σ : MState) (h : bootFacts image σ) (cpu : CPU) :
+    σ.mem.readBytes (ifetchAgent cpu) 0 0x80000000#64 4 0x00100513#32 := by
+  intro j hj
+  rw [h.read]
+  match j with
+  | 0 | 1 | 2 | 3 => decide +kernel
+  | _ + 4 => omega
+```
+
+[Tests/Smoke.lean](Tests/Smoke.lean) constructs a boot witness and checks
+the Sail decoder on this word. [Tests/ArchSem.lean](Tests/ArchSem.lean)
+then gives two ways to reason about execution.
+
+- `first_step` supplies the instruction to a reset hart and checks that
+  `a0` becomes `1` and the PC advances to `0x80000004`.
+- `wp_addi` proves an Iris rule for physical fetch, decode and execution.
+  The caller gets back ownership of `a0` with its new value.
+
+For a concurrency example, see [`competing_harts`](Tests/LRSC.lean).
+Two harts reserve the same bytes. The first successful store-conditional
+invalidates the other hart's reservation even when it writes back the
+original value.
+
+## How Sail connects to MachCSL
+
+Each hart carries a suspended `LeanRV64D.SailM` computation. When Sail
+requests a register or memory operation, MachCSL determines the allowed
+responses and state changes. The hart resumes with the response. Other
+harts and devices can take steps between events of the same instruction.
+
+| Layer | Where to start |
+| --- | --- |
+| Instruction execution | [ArchSem](MachCSL/ArchSem.lean) exposes `initHart` and `cycle`. [RAM rules](MachCSL/ArchSem/Memory.lean) connect Sail's generated memory operations to ArchSem events. |
+| Concurrent machine | [Lang](MachCSL/Lang.lean) defines `MState`, `evStep`, `hartStep` and the Iris language step `primStep`. [TsoMem](MachCSL/TsoMem.lean) defines byte histories, visibility and fences. [Fabric](MachCSL/Dev/Fabric.lean) routes device accesses. |
+| Memory ownership | [Resources](MachCSL/Resources.lean) relates machine state to Iris resources. [Ctx](MachCSL/Ctx.lean) defines byte ownership and [Wp](MachCSL/Wp.lean) defines `swp` for Sail computations. |
+| Address translation | [KptInv](MachCSL/KptInv.lean) describes the kernel page-table invariant. The supervisor rules cover [shared](MachCSL/WpPtWalk.lean) and [owned](MachCSL/WpPtWalkOwned.lean) page tables. |
+| Symbolic execution | [Tactics](MachCSL/Tactics.lean) supports proofs over generated Sail code. [UCycleSwp](MachCSL/UCycleSwp.lean) connects the user-mode walker to Iris. |
+
+## Scope of the guarantees
+
+[`riscvPowerAdequacy`](MachCSL/Adequacy.lean) is a conditional theorem.
+Given a loaded [BootImage](MachCSL/BootImage.lean), a [kernel map](MachCSL/KMap.lean)
+and proofs of the boot, resource, crash and trace obligations, it establishes
+that reachable threads can step and that the client's trace predicate holds
+under every schedule allowed by the model. Each kernel must specify the
+safety properties it needs and discharge those obligations.
+
+- **Machine.** The reference board has eight harts, 128 MiB of RAM at
+  `[0x80000000, 0x88000000)` and a reset vector at `0x80000000`. The
+  proofs use MachCSL's TSO model. Refinement to RVWMO remains open.
+- **Reset.** [Power-on](MachCSL/Lang.lean) allows any initial register
+  file for which [initialization and reset](MachCSL/ArchReset.lean) succeed.
+  [`bootRun_succeeds`](MachCSL/BootReset.lean) checks one concrete seed on
+  all eight harts. [`bootFacts_resetRegsRun`](MachCSL/BootRunFacts.lean)
+  gives the guarantees shared by all allowed runs. As
+  [`reset_nonzero_interrupts`](Tests/ArchSem.lean) shows, some bits of
+  `mie` and `mideleg` depend on the initial register file.
+- **Memory events.** Requests carry zero tag bits. The [LR/SC model](docs/lr-sc.md)
+  tracks one eight-byte physical reservation set per hart. SC checks the
+  reservation at the memory write event. Address announcements and cache,
+  TLB, translation and exception notifications leave shared state unchanged.
+- **Platform hooks.** [Terminal writes](model/PlatformHooks.lean) have no
+  effect, terminal reads are unsupported and random bits use finite choice.
+  Unhandled Sail errors have no successor.
+- **Axioms.** The instruction dispatcher depends on [external floating-point
+  declarations](model/Lean_RV64D/LeanRV64D/RiscvExtras.lean). `lake test`
+  reports these dependencies for `riscvPowerAdequacy` and `wp_read_ram`
+  via `#print axioms`. The reset and decode examples depend only on
+  `propext`, `Classical.choice` and `Quot.sound`.
+
+## Regenerate the ArchSem V2 model
 
 | Component | Revision | Role |
 | --- | --- | --- |
@@ -44,18 +143,27 @@ opam install dune dune-site menhir ott zarith linksem yojson pprint
 bash tools/regen_sail_model.sh --check
 ```
 
-[The generator](tools/regen_sail_model.sh) verifies the source archives, builds Sail and its Lean backend in a temporary directory, and applies the [configuration](model/sail-config-rv64d.json) and [module list](model/sail-modules.txt). `--check` compares the result with the working tree. Omit it to update [model/Lean_RV64D/LeanRV64D](model/Lean_RV64D/LeanRV64D/) and [model/Lean_RV64D/LeanRV64D.lean](model/Lean_RV64D/LeanRV64D.lean), then run `lake build` and `lake test`. Set `SAIL_CACHE` to choose the archive and solver cache directory.
+[The generator](tools/regen_sail_model.sh) verifies the source archives,
+builds Sail and its Lean backend in a temporary directory, then generates
+Lean code using the [board configuration](model/sail-config-rv64d.json)
+and [module list](model/sail-modules.txt). Set `SAIL_CACHE` to choose the
+archive and solver cache directory.
 
-[The installer](tools/install_model.py) scopes the upstream externs to `LeanRV64D`, installs the [platform hooks](model/PlatformHooks.lean), connects parked harts to the [live reservation state](docs/lr-sc.md), refines two ranks in the termination measure of `currentlyEnabled`, and removes an unused termination annotation on a nonrecursive page-walk specialization. Sail warns about flags for other backends and incomplete matches for vector cases such as `Ext_Zvabd` and `FVFMATYPE`. Vector execution is disabled in this configuration.
+[The installer](tools/install_model.py) scopes upstream externs to
+`LeanRV64D`, installs the [platform hooks](model/PlatformHooks.lean) and
+connects parked harts to live reservations. It also refines two ranks in
+the termination measure of `currentlyEnabled` and removes an unused
+termination annotation on a nonrecursive page-walk specialization.
 
-## Platform and proof assumptions
-
-- The reference machine uses eight harts, 128 MiB of RAM at `[0x80000000, 0x88000000)`, reset at `0x80000000` and the [TSO memory model](MachCSL/TsoMem.lean). Review the memory and privilege assumptions before changing boards or targeting RVWMO.
-- [BootImage](MachCSL/BootImage.lean) represents a loaded image as a function from physical addresses to bytes. Use `BootImage.ofBytes` for a contiguous segment. The V2 theorem `MachCSL.riscvPowerAdequacy` is conditional. A client must supply its [kernel map](MachCSL/KMap.lean) and discharge the boot, resource, crash and trace obligations.
-- [The event semantics](MachCSL/Lang.lean) accept untagged memory requests. Address announcements and cache, TLB, translation and exception notifications leave the shared state unchanged. Unhandled Sail errors have no successor.
-- The [LR/SC model](docs/lr-sc.md) tracks one eight-byte physical reservation set per hart and checks SC at the memory write event. Terminal writes have no effect, terminal reads are unsupported, and random bits use finite choice.
-- [RiscvExtras](model/Lean_RV64D/LeanRV64D/RiscvExtras.lean) contains external floating-point declarations. The full instruction dispatcher occurs in the hart semantics, so `#print axioms` reports these declarations for both `riscvPowerAdequacy` and `wp_read_ram`. The reset and decode examples checked by `lake test` depend only on `propext`, `Classical.choice` and `Quot.sound`.
+`--check` compares the result with the model in the working tree. Omit it to update
+[the generated files](model/Lean_RV64D/), then run `lake build` and
+`lake test`. Sail may warn about flags for other backends and incomplete
+matches for vector cases such as `Ext_Zvabd` and `FVFMATYPE`. This
+configuration disables vector execution.
 
 ## Origins
 
-The original proof library comes from the [Lean branch of mit-pdos/xv6iris](https://github.com/mit-pdos/xv6iris/tree/5cb9df992c45829f6210b3e4176962d7b7a4c408). The port excludes the kernel ELF, fixed kernel offsets, xv6-specific data layouts and the `Xv6` proof library. Commit `89d5d86` contains the earlier V1 proofs and the model generated from [zeldovich/sail-riscv](https://github.com/zeldovich/sail-riscv/tree/070832a1e4b086f0c6f7635de54cc2b4cfd66993).
+The proof library comes from the [Lean branch of mit-pdos/xv6iris](https://github.com/mit-pdos/xv6iris/tree/5cb9df992c45829f6210b3e4176962d7b7a4c408).
+The port excludes the xv6 kernel ELF, fixed offsets, kernel-specific data
+layouts and the `Xv6` proof library. Commit `e5ac236` contains the V1
+proofs and the model generated from [zeldovich/sail-riscv](https://github.com/zeldovich/sail-riscv/tree/070832a1e4b086f0c6f7635de54cc2b4cfd66993).
