@@ -90,7 +90,7 @@ theorem store (va : Addr) (old : BitVec 8) (hl : l.bssStart.toNat ≤ va.toNat)
   have hm := hloc.range.lower
   simp [hloc.leaf] at hd
   have hram : inRam (phys va) 1 := by
-    simp [inRam, ramBase, ramEnd, phys]
+    simp [inRam, ramBase, ramEnd, RamBank.limit, phys]
     omega
   have htr := translate cpu hc va (phys va) (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
     ⟨by omega, by omega, rfl⟩

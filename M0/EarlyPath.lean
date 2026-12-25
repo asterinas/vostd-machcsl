@@ -55,7 +55,7 @@ theorem chosenPath (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
 def callerState (cpu : CPU) (r : RegMap) (stack ro dt : Bytes) (w : Nat → Addr) : IProp GF :=
   iprop(gprFile cpu r ∗ words globalPA 7 w ∗ status oncePA 2 ∗
     block initStackPA initStackSize stack ∗ block initRoPA initRoSize ro ∗
-    block (dtb + 40) 0x10ce dt)
+    block (dtb + 40) (M0.bootConfig.dtbBytes - 40) dt)
 
 theorem caller_start (cpu : CPU) (r : RegMap) (stack ro dt : Bytes) (w : Nat → Addr)
     (hw : ∀ i < 7, w i = slot i) :
@@ -68,7 +68,7 @@ theorem caller_start (cpu : CPU) (r : RegMap) (stack ro dt : Bytes) (w : Nat →
     rw [hw _ (by omega)]
   unfold globalPA at hg
   simp only [callerState, State.own, owns, startMem, Span.own, initStackPA, initStackSize,
-    initRoPA, initRoSize, status, oncePA, globalPA, show dtb + 40 = 0x87e00028 by decide +kernel]
+    initRoPA, initRoSize, status, oncePA, globalPA]
   rw [show block (GF := GF) (KA.highPA KA.deviceTree + 0x38) 4 (nthByte (n := 4) 2) =
     bytesPointsTo (KA.highPA KA.deviceTree + 0x38) 4 (DFrac.own 1) 2 by rfl]
   iintro ⟨Hr, Hg, Ho, Hs, Hro, Hd⟩

@@ -9,7 +9,7 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 3000000
 
 def ram (dst : Bytes) : Prop :=
-  read dst 0 8 = 0x80000000 ∧ read dst 8 8 = 0x08000000 ∧ dst 16 = 8
+  read dst 0 8 = M0.bootConfig.base ∧ read dst 8 8 = M0.bootConfig.bytes ∧ dst 16 = 8
 
 def live : List (Reg × Addr) :=
   [(2, frameSP), (8, 512), (9, KA.sp - 0x3148), (16, 0), (18, KA.deviceTree),

@@ -42,7 +42,11 @@ theorem toNat_to_bits_small (width : Nat) (h : width < 2 ^ 64) :
   rw [this, Int.toNat_natCast, Nat.mod_eq_of_lt h]
 
 theorem pmpOk_of_inRam {addr : BitVec 64} {width : Nat} (h : inRam addr width) : pmpOk addr width := by
-  simp only [inRam, ramBase, ramEnd] at h; unfold pmpOk; omega
+  have hlo : 0 < ramBase := by decide
+  have hhi : ramEnd < 72057594037927932 := by decide
+  unfold inRam at h
+  unfold pmpOk
+  omega
 
 /-- the configured TOR entry 0 (words [0, 2^54), i.e. bytes [0, 2^56)) covers every such access. -/
 theorem pmpRangeMatch_tor (addr : BitVec 64) (width : Nat) (hram : pmpOk addr width) :

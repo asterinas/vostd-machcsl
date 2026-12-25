@@ -19,15 +19,15 @@ def checkReturns (r : RegMap) : Bool :=
   checkWord (r.get 8) KA.earlyInfo &&
   checkWord (r.get 9) (KA.earlyInfo + 0x3070) &&
   checkWord (r.get 10) 0x9b8 &&
-  checkWord (r.get 11) 0xffff800087e00040 &&
+  checkWord (r.get 11) (Rust.dtbVA + 0x40) &&
   checkWord (r.get 12) 0xf04 &&
-  checkWord (r.get 13) 0xffff800087e00584 &&
+  checkWord (r.get 13) (Rust.dtbVA + 0x584) &&
   checkWord (r.get 14) 0x6 &&
   checkWord (r.get 15) KA.deviceTree &&
-  checkWord (r.get 16) 0xffff800087e0058c &&
+  checkWord (r.get 16) (Rust.dtbVA + 0x58c) &&
   checkWord (r.get 17) 0xffffffffffffffff &&
   checkWord (r.get 18) (KA.sp - 0x180) &&
-  checkWord (r.get 19) 0x87e00000 &&
+  checkWord (r.get 19) dtb &&
   checkWord (r.get 22) (KA.sp - 0x110) &&
   checkWord (r.get 28) 0xffffffffffffffbf &&
   checkWord (r.get 29) 0xffffffffffffffc0 &&

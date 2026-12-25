@@ -114,10 +114,10 @@ theorem linear (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) :
     split <;> omega
   rw [h]
   refine ⟨?_, ?_, ?_⟩
-  · simp [dtbVA]; omega
-  · simp [dtbVA]; omega
+  · simp [dtbVA, dtb, BootConfig.dtb, BootConfig.dtbStart, bootConfig, RamBank.limit]; omega
+  · simp [dtbVA, dtb, BootConfig.dtb, BootConfig.dtbStart, bootConfig, RamBank.limit]; omega
   · apply BitVec.eq_of_toNat_eq
-    simp [physLinear, dtbVA, bytePA, dtb]
+    simp [physLinear, dtbVA, bytePA, dtb, BootConfig.dtb, BootConfig.dtbStart, bootConfig, RamBank.limit]
     omega
 
 def loadValue (unsigned : Bool) (b : BitVec 8) : Addr :=

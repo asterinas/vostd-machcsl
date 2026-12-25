@@ -45,7 +45,7 @@ def iterator (r : RegMap) (gap : Bytes) : Prop :=
   r.get 24 = destination ∧
   r.get 25 = 2 ∧
   read gap 0 8 = 0 ∧
-  read gap 8 8 = 0xffff800087e00220 ∧
+  read gap 8 8 = (Rust.dtbVA + 0x220) ∧
   read gap 16 8 = 16 ∧
   read gap 24 8 = 2 ∧
   read gap 32 8 = 2
@@ -63,7 +63,7 @@ def checkIterator (r : RegMap) (gap : Bytes) : Bool :=
   checkWord (r.get 24) destination &&
   checkWord (r.get 25) 2 &&
   checkWord (read gap 0 8) 0 &&
-  checkWord (read gap 8 8) 0xffff800087e00220 &&
+  checkWord (read gap 8 8) (Rust.dtbVA + 0x220) &&
   checkWord (read gap 16 8) 16 &&
   checkWord (read gap 24 8) 2 &&
   checkWord (read gap 32 8) 2

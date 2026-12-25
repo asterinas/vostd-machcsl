@@ -38,10 +38,11 @@ theorem swp_fetch_s2_tier [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : B
   have hb0 := bit0_clear_of_even pc (by omega)
   have hb1 := bit1_set_of_mod4 pc (by omega)
   have h2 : (pc + 2#64).toNat = pc.toNat + 2 := by
-    simp only [inRam, ramBase, ramEnd] at hram; bv_omega
-  have hram2 : inRam pc 2 := by simp only [inRam, ramBase, ramEnd] at *; omega
+    exact bootRam_valid.offset hram 2 (by decide)
+  have hram2 : inRam pc 2 := ⟨hram.1, Nat.le_trans (Nat.add_le_add_left (by decide : 2 ≤ 4) _) hram.2⟩
   have hal2 : pc.toNat % 2 = 0 := by omega
-  have hram2' : inRam (pc + 2#64) 2 := by simp only [inRam, ramBase, ramEnd, h2] at *; omega
+  have hram2' : inRam (pc + 2#64) 2 :=
+    bootRam_valid.subrange hram 2 2 (by decide) (by decide)
   have hal2' : (pc + 2#64).toNat % 2 = 0 := by rw [h2]; omega
   have hlt := inRam_lt38 pc 4 hram
   have hlt' := inRam_lt38 (pc + 2#64) 2 hram2'

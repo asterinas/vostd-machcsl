@@ -21,7 +21,7 @@ from pathlib import Path
 MASK = 2**64 - 1
 KERNEL = 0xFFFFFFFF00000000
 LINEAR = 0xFFFF800000000000
-DTB = 0x87E00000
+DEFAULT_DTB = 0x87E00000
 # Use the exact same anchors as the offline Lean code. The final proof
 # checks each of them independently against the selected ELF.
 IMAGE = Path(__file__).resolve().parents[1] / "M0" / "Image.lean"
@@ -110,7 +110,7 @@ def decode(pc: int, w: int, op: str, args: str) -> Insn:
 
 
 class Candidate:
-    def __init__(self, elf: Path, dtb: Path, exe: Path):
+    def __init__(self, elf: Path, dtb: Path, exe: Path, dtb_address: int = DEFAULT_DTB):
         data = elf.read_bytes()
         self.mem: dict[int, int] = {}
         phoff = struct.unpack_from("<Q", data, 32)[0]
@@ -118,10 +118,15 @@ class Candidate:
             kind, _, off, _, pa, sz, memsz, _ = struct.unpack_from("<IIQQQQQQ", data, phoff + 56*idx)
             if kind == 1:
                 self.mem.update(enumerate(data[off:off+sz].ljust(memsz, b"\0"), pa))
+        self.dtb = dtb_address
         tree = dtb.read_bytes()
         header = struct.unpack_from(">10I", tree)
-        self.mem.update(enumerate(tree, DTB))
-        self.mem.update(enumerate(struct.pack("<QQ10I", LINEAR + DTB, header[1], *header), KA['deviceTree'] - KERNEL))
+        if header[1] != len(tree):
+            raise ValueError("DTB header size differs from file length")
+        self.dtb_size = len(tree)
+        self.strings = header[3]
+        self.mem.update(enumerate(tree, self.dtb))
+        self.mem.update(enumerate(struct.pack("<QQ10I", LINEAR + self.dtb, header[1], *header), KA['deviceTree'] - KERNEL))
         # The Bare prefix writes __kernel_loaded_offset before enabling
         # paging. Later code subtracts this value from the kernel VA.
         offset = KA["kernelBase"] - KA["_start"]
@@ -136,7 +141,7 @@ class Candidate:
         self.regs[2] = KERNEL + KA['stackTop'] - 0x3190
         self.regs[8] = KA['earlyInfo']
         self.regs[9] = KA['earlyInfo'] + 0x3070
-        self.regs[11] = DTB
+        self.regs[11] = self.dtb
         self.regs[18] = 0x3000
         self.pc = START
         self.rows: list[Insn] = []
@@ -339,8 +344,8 @@ def render_route(machine: Candidate) -> str:
         render_schedule(chosen, "route"),
         render_sample("roTable", machine, RO, RO + 0x74f0),
         render_sample("roName", machine, RO + 0x74f0, RO + 0xaaeb, RO),
-        render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
-        render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+        render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+        render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
         "end M0.Early",
         "",
     ])
@@ -377,8 +382,8 @@ def render_args(machine: Candidate, first: int, limit: int, regions: bool) -> di
             render_indices(route, "indices"),
             render_sample("argTable", machine, RO, RO + 0x14f0),
             render_sample("argName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
-            render_sample("argStruct", machine, DTB + 40, DTB + 0xF00),
-            render_sample("argStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            render_sample("argStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+            render_sample("argStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Args",
             "",
         ]),
@@ -419,8 +424,8 @@ def render_regions(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: 
             render_indices(route, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
             render_sample("roName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
-            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
-            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+            render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Regions.Search",
             "",
         ]),
@@ -452,8 +457,8 @@ def render_dram(machine: Candidate, limit: int) -> dict[str, str]:
             "open M0.Early",
             "",
             render_indices(schedule, "indices"),
-            render_sample("reservations", machine, DTB + 40, DTB + 0x38),
-            render_sample("memoryReg", machine, DTB + 0x38, DTB + 0x10f6, DTB + 40),
+            render_sample("reservations", machine, machine.dtb + 40, machine.dtb + 0x38),
+            render_sample("memoryReg", machine, machine.dtb + 0x38, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Regions.Dram",
             "",
         ]),
@@ -477,8 +482,11 @@ def reg_access(x: Insn) -> tuple[set[int], set[int]]:
     return ({a[1]} if alu.endswith("i") or alu == "sltiu" else set(a[1:])), {a[0]}
 
 
-def anchor(value: int) -> str:
+def anchor(machine: Candidate, value: int) -> str:
     """Names for pointers in the candidate register projections."""
+    offset = value - (LINEAR + machine.dtb)
+    if 0 <= offset < machine.dtb_size:
+        return f"(Rust.dtbVA + {offset:#x})" if offset else "Rust.dtbVA"
     stack = KERNEL + KA["stackTop"]
     if stack - 0x10000 <= value <= stack:
         return f"(KA.sp - {stack - value:#x})"
@@ -586,8 +594,8 @@ def render_reserved(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit:
         "",
         render_sample("roTable", machine, RO, RO + 0x14f0),
         render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
-        render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
-        render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+        render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+        render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
     ]
     replay = restart
     for i, j in enumerate(cuts):
@@ -599,8 +607,8 @@ def render_reserved(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit:
         text.append(render_sample(f"stack{i}", replay, deep, low_end))
         result_word = range(low_end + 0x3058, low_end + 0x3060)
         empty = all(a in replay.stores and replay.mem[a] == 0 for a in result_word)
-        reg_text = [f"({r}, {anchor(replay.regs[r])})" for r in sorted(regs)]
-        text.extend([f"def cut{i} : Point where", f"  pc := {anchor(replay.pc)}",
+        reg_text = [f"({r}, {anchor(machine, replay.regs[r])})" for r in sorted(regs)]
+        text.extend([f"def cut{i} : Point where", f"  pc := {anchor(machine, replay.pc)}",
                      f"  stack := stack{i}",
                      "  regs := [" + ",\n           ".join(", ".join(reg_text[k:k+3])
                          for k in range(0, len(reg_text), 3)) + "]",
@@ -633,8 +641,8 @@ def render_collect(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: 
             render_indices(route, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
             render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
-            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
-            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+            render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Regions.Collect",
             "",
         ]),
@@ -723,8 +731,8 @@ def render_kernel(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: i
             render_indices(indices, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
             render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
-            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
-            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
+            render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             f"end {ns}",
             "",
         ])
@@ -735,6 +743,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--elf", type=Path, default=Path(".lake/m0/m0.elf"))
     parser.add_argument("--dtb", type=Path, default=Path(".lake/m0/virt.dtb"))
+    parser.add_argument("--dtb-address", type=lambda x: int(x, 0), default=DEFAULT_DTB)
     parser.add_argument("--objdump", type=Path)
     parser.add_argument("--end", type=lambda x: int(x, 0), default=CHOSEN_RETURN)
     parser.add_argument("--limit", type=int, default=300000)
@@ -752,7 +761,7 @@ def main() -> None:
         args.args = True
     if args.args and not (args.emit or args.check):
         parser.error("--args requires --emit or --check")
-    machine = Candidate(args.elf, args.dtb, args.objdump or objdump())
+    machine = Candidate(args.elf, args.dtb, args.objdump or objdump(), args.dtb_address)
     rows = machine.trace(args.end, args.limit)
     if args.emit or args.check:
         if args.end != CHOSEN_RETURN:

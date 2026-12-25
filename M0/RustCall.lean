@@ -16,7 +16,7 @@ set_option maxRecDepth 8192
 
 def fdtEntry : Addr := KA.fromPtr
 def fdtReturn : Addr := (KA.riscv_boot + 0x13e)
-def dtbVA : Addr := 0xffff800087e00000
+def dtbVA : Addr := 0xffff800000000000 + dtb
 def resultVA : Addr := link_addr% (KA.sp - 0x40)
 def hartPA : Addr := (KA.highPA KA.hartId)
 

@@ -6,6 +6,13 @@ A client supplies the address layout, the code to follow, the resources
 for instruction fetch and data access, and the desired postcondition.
 M0 supplies those choices for one linked OSTD kernel.
 
+`File.loadWith` accepts a RAM bank as well as an address mapping. It
+checks every loadable segment against the exclusive end of the bank
+using natural numbers. [M0.File.loadFor](../M0/Elf.lean) supplies this
+bank from a boot configuration. [Image.fits](../M0/Entry.lean) also
+checks the reservations for firmware and the device tree. The same
+image can satisfy these checks for several memory sizes.
+
 ## From bytes to instructions
 
 The first 51 instructions of M0 run from `_start` up to the first

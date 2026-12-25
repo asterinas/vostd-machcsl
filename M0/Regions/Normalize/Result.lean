@@ -28,33 +28,39 @@ def check (r : RegMap) :=
   checkWord (r.get 10) Collect.output && checkWord (r.get 11) tmp &&
   checkWord (r.get 12) 0x3008
 
-def inspect (s : State) : Option Unit :=
+def inspectFor (cfg : BootConfig) (s : State) : Option Unit :=
   match s.mem with
   | [a,b] =>
     if checkWord a.base (phys tmp) && a.len == 0x3008 &&
        checkWord b.base (phys destination) && b.len == 0x3000 &&
-       check s.regs && contents a.bytes expected
+       check s.regs && contents a.bytes (layoutFor cfg).regions
     then some () else none
   | _ => none
 
+/-- The schedule may depend on the ordering of endpoints. Recheck
+it for a new configuration before using the machine-level rule. -/
+def MergeOK (b : BootConfig) : Prop :=
+  ∀ (r : RegMap) (xs dst : Bytes),
+    observe afterCopy (startFor b r xs dst) program Copy.entry (inspectFor b) = some ()
+
 set_option maxRecDepth 65536 in
-theorem certificate (r : RegMap) (xs dst : Bytes) :
-    observe afterCopy (start r xs dst) program Copy.entry inspect = some () := by
+theorem certificate : MergeOK bootConfig := by
+  intro r xs dst
   rw [observe, through]
   kernel_rfl
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def result (cpu : CPU) : IProp GF := iprop%
-  ∃ (r : RegMap) (xs dst : Bytes), ⌜bootGP r ∧ ready r ∧ encodes xs expected⌝ ∗
+def result (cpu : CPU) (b : BootConfig := bootConfig) : IProp GF := iprop%
+  ∃ (r : RegMap) (xs dst : Bytes), ⌜bootGP r ∧ ready r ∧ encodes xs (layoutFor b).regions⌝ ∗
     State.own cpu ⟨r, work xs dst⟩
 
-theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some ()) :
-    s.own (GF := GF) cpu ⊢ result cpu := by
+theorem sound {b : BootConfig} (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspectFor b s = some ()) :
+    s.own (GF := GF) cpu ⊢ result cpu b := by
   obtain ⟨r, spans⟩ := s
   match spans with
   | [⟨a,n,xs⟩, ⟨b,m,dst⟩] =>
-    simp only [inspect] at h
+    simp only [inspectFor] at h
     split at h
     case isFalse => contradiction
     rename_i hp
@@ -72,14 +78,22 @@ theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some
     iexact H
   | [] | [_] | _ :: _ :: _ :: _ => contradiction
 
-theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
-    (hd : records dst (pageUp kernelBytes) (pageUp 0x10f6)) (hg : bootGP r) :
+theorem MergeOK.execute {b : BootConfig} (ok : MergeOK b)
+    (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r (liveFor b) = true)
+    (hd : records dst (pageUp kernelBytes) (pageUp b.blobBytes) b) (hg : bootGP r) :
     path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
-      rows Copy.entry (result cpu) := by
-  have ht := certificate r xs dst
-  rw [start, Reserved.update_eq _ _ hr, seed_eq _ _ _ hd] at ht
+      rows Copy.entry (result cpu b) := by
+  have ht := ok r xs dst
+  rw [startFor, Reserved.update_eq _ _ hr, seedFor_eq _ _ _ _ hd] at ht
   exact replay_path all indices (observe_boot cpu hc ht hg
     (keeps_replay (table := all) (by decide +kernel) indices) (sound cpu))
+
+theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
+    (hd : records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)) (hg : bootGP r) :
+    path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
+      rows Copy.entry (result cpu) :=
+  certificate.execute cpu hc r xs dst hr hd hg
 
 end M0.Regions.Normalize.Merge

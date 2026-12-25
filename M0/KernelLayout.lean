@@ -45,9 +45,9 @@ def tablePPN (l : KernelLayout) := l.rootPageTable >>> 12
 /-- Natural-number bounds rule out address wraparound. The ordering is
 the boot linker convention. It also separates the page tables, stack,
 text and zero-fill region. -/
-structure Valid (l : KernelLayout) : Prop where
+structure Valid (l : KernelLayout) (bank : RamBank := bootConfig.ram) : Prop where
   base : l.physBase.toNat % 0x200000 = 0
-  ram : ramBase ≤ l.physBase.toNat ∧ l.physBase.toNat + 0x200000 ≤ ramEnd
+  ram : bank.contains l.physBase 0x200000
   highMap : l.kernelBase.toNat = 0xffffffff00000000 + l.physBase.toNat
   limit : l.kernelBase.toNat + 0x200000 ≤ 2^64
   start : l.entry = l.physBase
@@ -73,19 +73,19 @@ structure Valid (l : KernelLayout) : Prop where
     a.toNat % 2 == 0 && l.stackTop.toNat + 0xffffffff00000000 ≤ a.toNat &&
     a.toNat + 4 ≤ l.cpuLocal.toNat) = true
 
-theorem Valid.offset_eq {l : KernelLayout} (h : l.Valid) : l.offset = 0xffffffff00000000 := by
+theorem Valid.offset_eq {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) : l.offset = 0xffffffff00000000 := by
   apply BitVec.eq_of_toNat_eq
   have he := h.highMap
   simp [offset]
   omega
 
-theorem Valid.bss_extent {l : KernelLayout} (h : l.Valid) :
+theorem Valid.bss_extent {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) :
     l.bssStart.toNat + l.bssSize = l.bssEnd.toNat := by
   have hd := h.data
   unfold bssSize
   omega
 
-theorem Valid.bss_separate {l : KernelLayout} (h : l.Valid) :
+theorem Valid.bss_separate {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) :
     l.stackTop.toNat ≤ (l.phys l.bssStart).toNat ∧
     (l.phys l.bssStart).toNat + l.bssSize ≤ l.physBase.toNat + 0x200000 := by
   have hs := h.stack

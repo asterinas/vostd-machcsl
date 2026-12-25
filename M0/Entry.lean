@@ -9,11 +9,9 @@ from the assumed firmware actions. No secondary hart takes a step. -/
 namespace M0
 open MachCSL MachCSL.ArchSem LeanRV64D
 
-def dtb : BitVec 64 := 0x87e00000#64
-
-/-- Reserve the first 2 MiB for firmware and the last 2 MiB for the DTB. -/
-def Image.fits (img : Image) : Bool :=
-  img.segments.all fun s => 0x80200000 ≤ s.pa && s.pa + s.memsz ≤ dtb.toNat
+/-- The loaded kernel must fit between the two firmware reservations. -/
+def Image.fits (img : Image) (cfg : BootConfig := bootConfig) : Bool :=
+  img.segments.all fun s => cfg.kernelFloor ≤ s.pa && s.pa + s.memsz ≤ cfg.dtb.toNat
 
 private def localEvent : (e : MachCSL.ArchSem.Event) → StateT RegFile SailM (Sail.ArchSem.Effect.ret e)
   | .inl (.ok (.regRead r _)) => fun f => pure (f r, f)

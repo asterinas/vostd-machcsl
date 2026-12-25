@@ -76,7 +76,8 @@ private theorem disjoint_pte {a addr : BitVec 64} (ha : pteAddrOk a)
   apply BitVec.eq_of_toNat_eq
   have he := congrArg BitVec.toNat heq
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at he
-  simp only [pteAddrOk, inRam, ramEnd] at ha had
+  have hmax : ramEnd ≤ 2^64 := bootRam_valid.fits
+  simp only [pteAddrOk, inRam] at ha had
   omega
 
 /-- Rewriting the full, aligned PTE changes exactly one entry of the

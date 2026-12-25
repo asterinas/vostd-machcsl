@@ -52,8 +52,8 @@ def remaining := parserRAM.takeRows chosenRows
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def rest (img : Image) (data : Rust.Fdt.Header) : IProp GF := iprop%
-  block (dtb + BitVec.ofNat 64 0x10f6) (dtbCapacity - 0x10f6)
-    (deviceBytes (boot img data) 0x10f6) ∗ (boot img data).pool remaining.free
+  block (dtb + BitVec.ofNat 64 M0.bootConfig.dtbBytes) (dtbCapacity - M0.bootConfig.dtbBytes)
+    (deviceBytes (boot img data) M0.bootConfig.dtbBytes) ∗ (boot img data).pool remaining.free
 
 theorem chosen_memory (img : Image) (data : Rust.Fdt.Header)
     (hfit : img.fits = true) (h : ChosenInput img data) :
@@ -61,9 +61,9 @@ theorem chosen_memory (img : Image) (data : Rust.Fdt.Header)
       windows img chosenRows ∗
       block initStackPA initStackSize (stackBytes img) ∗
       block initRoPA initRoSize (roBytes img) ∗
-      block (dtb + 40) 0x10ce (fun i => data (40 + i)) ∗ rest img data) := by
+      block (dtb + 40) (M0.bootConfig.dtbBytes - 40) (fun i => data (40 + i)) ∗ rest img data) := by
   have hl : img.Loaded (boot img data) := loaded img hfit (img.withDtb_loaded hfit data)
-  have hs := img.reserve_early_from (GF := GF) hl h.early 0x10f6 (by decide) (by decide)
+  have hs := img.reserve_early_from (GF := GF) hl h.early M0.bootConfig.dtbBytes (by decide) (by decide)
     free.takePostFdt
   have he : deviceBytes (boot img data) 40 = fun i => data (40 + i) := by
     funext i

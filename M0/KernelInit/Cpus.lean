@@ -72,9 +72,9 @@ theorem project_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
     Sample.overlay_eq _ _ ha, Sample.overlay_eq _ _ hb, and_self]
 
 def node : List Addr :=
-  [0xffff800087e00238, 4, KA.deviceTree, 0xffff800087e00240, 0xd04, 0xffff800087e00040, 0xf04]
+  [(Rust.dtbVA + 0x238), 4, KA.deviceTree, (Rust.dtbVA + 0x240), 0xd04, (Rust.dtbVA + 0x40), 0xf04]
 
-def values := node ++ [0xffff800087e00270,0xcd4] ++ node
+def values := node ++ [(Rust.dtbVA + 0x270),0xcd4] ++ node
 
 def present (xs : Bytes) (off : Nat) : List Addr → Bool
   | [] => true

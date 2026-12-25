@@ -14,8 +14,8 @@ set_option maxHeartbeats 2000000
 
 def slot (w : Nat) : BitVec 64 :=
   match w with
-  | 0 => 0xffff800087e00000
-  | 1 => 0x10f6
+  | 0 => Rust.dtbVA
+  | 1 => M0.bootConfig.blobBytes
   | 2 => 0x000010f6d00dfeed
   | 3 => 0x00000f4400000038
   | 4 => 0x0000001100000028
@@ -26,16 +26,16 @@ def startMem (stack ro dt : Bytes) : Memory :=
   [⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩,
    ⟨(KA.highPA KA.deviceTree + 0x38), 4, nthByte (n := 4) 2⟩,
    ⟨(KA.highPA KA.deviceTree), 56, fun j => nthByte (n := 8) (slot (j / 8)) (j % 8)⟩,
-   ⟨(KA.highPA KA.roStart), 0xaaeb, ro⟩, ⟨0x87e00028, 0x10ce, dt⟩]
+   ⟨(KA.highPA KA.roStart), 0xaaeb, ro⟩, ⟨dtb + 40, (M0.bootConfig.dtbBytes - 40), dt⟩]
 
 def chosenWord (i : Nat) : Addr :=
   match i with
-  | 0 => 0xffff800087e00584
+  | 0 => (Rust.dtbVA + 0x584)
   | 1 => 0x6
   | 2 => KA.deviceTree
-  | 3 => 0xffff800087e0058c
+  | 3 => (Rust.dtbVA + 0x58c)
   | 4 => 0x9b8
-  | 5 => 0xffff800087e00040
+  | 5 => (Rust.dtbVA + 0x40)
   | _ => 0xf04
 
 def chosenStack (stack : Bytes) : Bytes :=
@@ -52,15 +52,15 @@ def returns (r : RegMap) : Prop :=
   r.get 8 = KA.earlyInfo ∧
   r.get 9 = (KA.earlyInfo + 0x3070) ∧
   r.get 10 = 0x9b8 ∧
-  r.get 11 = 0xffff800087e00040 ∧
+  r.get 11 = (Rust.dtbVA + 0x40) ∧
   r.get 12 = 0xf04 ∧
-  r.get 13 = 0xffff800087e00584 ∧
+  r.get 13 = (Rust.dtbVA + 0x584) ∧
   r.get 14 = 0x6 ∧
   r.get 15 = KA.deviceTree ∧
-  r.get 16 = 0xffff800087e0058c ∧
+  r.get 16 = (Rust.dtbVA + 0x58c) ∧
   r.get 17 = 0xffffffffffffffff ∧
   r.get 18 = (KA.sp - 0x180) ∧
-  r.get 19 = 0x87e00000 ∧
+  r.get 19 = dtb ∧
   r.get 22 = (KA.sp - 0x110) ∧
   r.get 28 = 0xffffffffffffffbf ∧
   r.get 29 = 0xffffffffffffffc0 ∧
@@ -69,11 +69,11 @@ def returns (r : RegMap) : Prop :=
 
 def ready (r : RegMap) : Prop :=
   r.get 2 = (KA.sp - 0x3190) ∧ r.get 8 = KA.earlyInfo ∧
-  r.get 9 = (KA.earlyInfo + 0x3070) ∧ r.get 11 = 0x87e00000 ∧ r.get 18 = 0x3000
+  r.get 9 = (KA.earlyInfo + 0x3070) ∧ r.get 11 = dtb ∧ r.get 18 = 0x3000
 
 def startRegs (r : RegMap) : RegMap :=
   let r := (r.set 2 (KA.sp - 0x3190)).set 8 KA.earlyInfo
-  ((r.set 9 (KA.earlyInfo + 0x3070)).set 11 0x87e00000).set 18 0x3000
+  ((r.set 9 (KA.earlyInfo + 0x3070)).set 11 dtb).set 18 0x3000
 
 theorem set_known (r : RegMap) (i : Reg) (v : Addr) (h : r.get i = v)
     (hn : i ≠ 0#5 := by decide +kernel) : r.set i v = r := by

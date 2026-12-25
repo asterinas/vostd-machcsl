@@ -142,7 +142,7 @@ private theorem dtbArg (z : BootGarb) (a1 : Addr) :
   have h := jump_ok (GF := GF) z
   unfold dtbRows
   refine step h (execSpec_auipc hart dq _ _ _ 0x7e00 11 (by decide) a1) ?_
-  refine step h (execSpec_addi_same hart dq _ _ _ 0xfb0 11 (by decide) 0x87e00050) ?_
+  refine step h (execSpec_addi_same hart dq _ _ _ 0xfb0 11 (by decide) (dtb + 0x50)) ?_
   exact done _ _ _
 
 private theorem split_program :

@@ -45,7 +45,7 @@ def regs (r : RegMap) : RegMap :=
 
 def cursor (gap : Bytes) :=
   let gap := write gap 0 8 0
-  let gap := write gap 8 8 0xffff800087e00220
+  let gap := write gap 8 8 (Rust.dtbVA + 0x220)
   let gap := write gap 16 8 16
   let gap := write gap 24 8 2
   write gap 32 8 2

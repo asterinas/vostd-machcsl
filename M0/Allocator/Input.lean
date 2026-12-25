@@ -1,5 +1,4 @@
 import M0.Allocator.Enter
-import M0.KernelInit
 
 /-! Rewrite only the published fields read by the early allocator.
 The encoding entails these writes are identities on the original memory. -/
@@ -37,28 +36,30 @@ theorem project_eq (vs : Bytes) (off : Nat) (rs : List Region)
     rw [List.getElem_cons_succ, show off + (i+1)*24 = off + 24 + i*24 by omega] at hx
     exact hx
 
-def seed (vs : Bytes) := write (project vs 0x38 expected) 0x3038 8 (BitVec.ofNat 64 expected.length)
+def seedFor (rs : List Region) (vs : Bytes) :=
+  write (project vs 0x38 rs) 0x3038 8 (BitVec.ofNat 64 rs.length)
 
-theorem seed_eq (vs : Bytes) (h : describes vs) : seed vs = vs := by
+theorem seedFor_eq (rs : List Region) (vs : Bytes) (h : encodes (slice vs 0x38) rs) :
+    seedFor rs vs = vs := by
   have hn := h.1
   rw [read_slice] at hn
-  unfold seed
+  unfold seedFor
   rw [project_eq, Dram.unchanged _ hn]
   intro i hi
   have hx := h.2 i hi
   simp only [Region.atOffset, read_slice, slice, Nat.add_assoc] at hx ⊢
   exact hx
 
-def chosen : Region := ⟨kernelEnd, dtb - kernelEnd, 8⟩
+def chosen := linkedRegions.main
 
 theorem usable : chosen ∈ expected ∧ chosen.tag = 8 ∧
     chosen.start.toNat = kernelEnd.toNat ∧ chosen.stop = dtb.toNat ∧
     chosen.start.toNat % 4096 = 0 ∧ chosen.size.toNat = 31600 * 4096 := by
-  exact ⟨by simp [expected, chosen], by decide +kernel⟩
+  obtain ⟨hs,hn,he⟩ := linked_valid.mainSize
+  exact ⟨linkedRegions.main_mem, rfl, hs, he, hs.symm ▸ linked_valid.kernelPage, hn⟩
 
 theorem largest (x : Region) (hx : x ∈ expected) (ht : x.tag = 8) :
-    x.size.toNat ≤ chosen.size.toNat := by
-  simp only [expected, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with h | h | h | h | h | h <;> subst x <;> revert ht <;> decide +kernel
+    x.size.toNat ≤ chosen.size.toNat :=
+  linked_valid.largest (by decide +kernel) (by decide +kernel) x hx ht
 
 end M0.Allocator

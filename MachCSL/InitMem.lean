@@ -64,12 +64,8 @@ theorem pool_take (img : BootImage) {free keep : Nat → Prop} (a : PAddr)
 theorem ram_offset {a : PAddr} {n : Nat} (ha : inRam a n)
     (i : Nat) (hi : i < n) :
     inRam (a + BitVec.ofNat 64 i) 1 ∧
-    (a + BitVec.ofNat 64 i).toNat = a.toNat + i := by
-  unfold inRam ramEnd at ha ⊢
-  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (show i < 2^64 by omega),
-    Nat.mod_eq_of_lt (show a.toNat + i < 2^64 by omega)]
-  omega
+    (a + BitVec.ofNat 64 i).toNat = a.toNat + i :=
+  ⟨bootRam_valid.subrange ha i 1 hi hi, bootRam_valid.offset ha i hi⟩
 
 /-- A persistent record of a collection of bytes from the image.
 The list may contain duplicates. -/

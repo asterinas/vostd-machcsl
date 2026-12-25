@@ -17,7 +17,7 @@ def initStackPA : PAddr := (KA.stackTop - 0x4000)
 def initStackSize : Nat := 0x3f28
 def initRoPA : PAddr := (KA.highPA KA.roStart)
 def initRoSize : Nat := 0xaaeb
-def dtbCapacity : Nat := ramEnd - dtb.toNat
+def dtbCapacity : Nat := bootConfig.dtbReserve
 
 def stackBytes (img : Image) : Bytes := fun i => img.boot.byte (initStackPA.toNat + i)
 def roBytes (img : Image) : Bytes := fun i => img.boot.byte (initRoPA.toNat + i)

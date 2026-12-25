@@ -39,6 +39,103 @@ AUIPC writes the handoff PC to t0. -/
 example : (tiny (word := 0x297)).load.map Image.firstStep = some true := by decide +kernel
 example : (tiny (word := 0x2b7)).load.map Image.firstStep = some false := by decide +kernel
 
+section MemorySize
+open MachCSL Regions.Normalize
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 6000000
+
+private def smallBank : BootConfig :=
+  { bootConfig with ram := ⟨bootConfig.ram.base, 64 * 1024 * 1024⟩ }
+private def largeBank : BootConfig :=
+  { bootConfig with ram := ⟨bootConfig.ram.base, 256 * 1024 * 1024⟩ }
+
+private theorem smallFits : smallBank.SupportedBy bootMachine :=
+  ⟨by constructor <;> decide, by decide, ⟨by decide,by decide⟩⟩
+
+example : KA.linked.Valid smallBank.ram := by constructor <;> decide +kernel
+example : smallBank.dtbStart = 0x83e00000 ∧ largeBank.dtbStart = 0x8fe00000 := by decide
+example : (tiny (pa := 0x84000000) (entry := 0x84000000)).load.isSome = true := by decide +kernel
+example : (File.loadFor (tiny (pa := 0x84000000) (entry := 0x84000000)) smallBank).isSome =
+    false := by decide +kernel
+example : (File.loadFor (tiny (pa := 0x88000000) (entry := 0x88000000)) largeBank).isSome =
+    true := by decide +kernel
+example : (File.loadFor (tiny (pa := 0x83e00000) (entry := 0x83e00000)) smallBank).map
+    (fun img => img.fits smallBank) = some false := by decide +kernel
+example : (File.loadFor tiny { bootConfig with ram := ⟨1,2^64⟩ }).isSome = false := by decide +kernel
+example : ¬largeBank.SupportedBy bootMachine := fun h => absurd h.bank.2 (by decide)
+example : largeBank.SupportedBy ⟨4,largeBank.ram⟩ :=
+  ⟨by constructor <;> decide, by decide, ⟨by decide,by decide⟩⟩
+private theorem fourFits : ({smallBank with harts := 4} : BootConfig).SupportedBy bootMachine :=
+  ⟨by constructor <;> decide,by decide,smallFits.bank⟩
+example : (fourFits.hart ⟨3,by decide⟩ : CPU).val = 3 := rfl
+example : ¬({smallBank with harts := 9} : BootConfig).SupportedBy bootMachine :=
+  fun h => absurd h.harts (by decide)
+example : ¬({smallBank with harts := 0} : BootConfig).Valid :=
+  fun h => absurd h.hartsPos (by decide)
+example : ¬({smallBank with ram := ⟨0x80000000, 4 * 1024 * 1024⟩} : BootConfig).Valid :=
+  fun h => absurd h.room (by decide)
+example : ¬({smallBank with dtbBytes := smallBank.dtbReserve + 1} : BootConfig).Valid :=
+  fun h => absurd h.blob (by decide)
+
+private theorem smallLayout : (layoutFor smallBank).Valid := by constructor <;> decide +kernel
+private theorem largeLayout : (layoutFor largeBank).Valid := by constructor <;> decide +kernel
+
+example : Partition 0 smallBank.ram.limit (layoutFor smallBank).regions := smallLayout.partition
+example : Partition 0 largeBank.ram.limit (layoutFor largeBank).regions := largeLayout.partition
+example (x : Region) (hx : x ∈ (layoutFor smallBank).regions) (ht : x.tag = 8) :
+    x.size.toNat ≤ (layoutFor smallBank).main.size.toNat :=
+  smallLayout.largest (by decide +kernel) (by decide +kernel) x hx ht
+example : FrameMeta.fitsGap (layoutFor smallBank) ∧ FrameMeta.fitsGap (layoutFor largeBank) :=
+  ⟨by decide +kernel,by decide +kernel⟩
+example : FrameMeta.pageCount smallBank.ram = 256 ∧ FrameMeta.pageCount largeBank.ram = 1024 :=
+  by decide
+example : FrameMeta.pageCount ⟨0, 65 * 4096⟩ = 2 := by decide
+
+/-- The image and DTB fit, but the single page between them cannot
+hold the metadata for the entire bank. -/
+private def narrowGap : BootConfig :=
+  { bootConfig with ram := ⟨bootConfig.ram.base,
+      kernelEnd.toNat - bootConfig.ram.base + 4096 + bootConfig.dtbReserve⟩ }
+
+example : narrowGap.Valid := by constructor <;> decide +kernel
+example : (layoutFor narrowGap).Valid := by constructor <;> decide +kernel
+example : ¬FrameMeta.fitsGap (layoutFor narrowGap) := by decide +kernel
+
+/- Recheck the actual three RV64 instruction schedules with different
+records. These local proofs do not require a reset or another DTB. -/
+example : Merge.MergeOK smallBank := by
+  intro r xs dst
+  rw [Early.observe, Merge.through]
+  kernel_rfl
+example : Merge.MergeOK largeBank := by
+  intro r xs dst
+  rw [Early.observe, Merge.through]
+  kernel_rfl
+
+example : Allocator.SelectOK (layoutFor smallBank) := by intro r xs vs; kernel_rfl
+example : Allocator.SelectOK (layoutFor largeBank) := by intro r xs vs; kernel_rfl
+
+example : FrameMeta.ScanOK smallBank (layoutFor smallBank).regions := by
+  intro r xs vs ro dt
+  kernel_rfl
+example : FrameMeta.ScanOK largeBank (layoutFor largeBank).regions := by
+  intro r xs vs ro dt
+  kernel_rfl
+
+example : Allocator.Cursor.Valid Reset.afterFormat (Allocator.initialFor (layoutFor smallBank))
+    bootMachine.ram :=
+  (Allocator.initialFor_valid (r := Reset.afterFormat) smallLayout (by decide +kernel)).widen
+    smallFits.bank
+
+example (xs ys : Early.Bytes) (hx : FrameMeta.stackFacts xs smallBank)
+    (hy : Allocator.selected ys (layoutFor smallBank) = true) :
+    (Allocator.decodeCursor ys).Fits (Early.read ys 40 8) (FrameMeta.metaPages xs * 4096) :=
+  FrameMeta.fitsFor (r := Reset.afterFormat) smallFits.valid smallLayout
+    (by decide +kernel) (by decide +kernel) hx hy
+
+end MemorySize
+
 section Binary
 
 open MachCSL
@@ -225,6 +322,8 @@ that is inconsistent with the DTB file supplied by the loader. -/
 private def header (n declared : Nat) (magic : Nat := 0xedfe0dd0) : File :=
   ⟨n, [magic + field 7 declared]⟩
 
+example : Dtb.bankAt? (header 40 40) 25 = none := by decide +kernel
+example : Dtb.fitsFor { bootConfig with dtbReserve := 40 } (header 41 41) = false := by decide +kernel
 example : Dtb.fits (header 40 40) = true := by decide +kernel
 example : Dtb.fits (header 40 40 0) = false := by decide +kernel
 example : Dtb.fits (header 39 39) = false := by decide +kernel

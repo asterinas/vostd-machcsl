@@ -14,7 +14,7 @@ theorem CodeRange.atOffset {base : Addr} {bytes : Nat} (h : CodeRange base bytes
     (n : Nat) (hn : n % 2 = 0) (hb : n + 4 ≤ bytes) :
     fetchOK (base + BitVec.ofNat 64 n) := by
   obtain ⟨ha, hl, hu⟩ := h
-  simp [fetchOK, inRam, phys, ramBase, ramEnd]
+  simp [fetchOK, inRam, phys, ramBase, ramEnd, RamBank.limit]
   omega
 
 theorem CodeRange.start {base : Addr} {bytes : Nat} (h : CodeRange base bytes)

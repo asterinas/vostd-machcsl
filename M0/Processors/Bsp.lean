@@ -22,6 +22,9 @@ def program : List Site := rv_sites% KA.initSnapshot
 
 def rows := code program
 
+/-- Copying the BSP area alone covers exactly the single-hart fast path. -/
+theorem single_hart : bootConfig.harts = 1 := by decide
+
 theorem count : rows.length = 32 := by decide +kernel
 
 def check (r : RegMap) (_ : Bytes) :=

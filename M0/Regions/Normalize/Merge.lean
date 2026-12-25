@@ -10,16 +10,12 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
-def kernelEnd := KA.linked.physBase + pageUp kernelBytes
-def dtbEnd := dtb + pageUp 0x10f6
+def layoutFor (b : BootConfig) := RegionLayout.ofBoot b KA.linked.physBase.toNat kernelBytes.toNat
+def linkedRegions := layoutFor bootConfig
+def kernelEnd := BitVec.ofNat 64 linkedRegions.kernelEnd
+def dtbEnd := BitVec.ofNat 64 linkedRegions.dtbEnd
 
-def expected : List Region :=
-  [⟨0, ram.start, 1⟩,
-   ⟨ram.start, KA.linked.physBase - ram.start, 8⟩,
-   kernel (pageUp kernelBytes),
-   ⟨kernelEnd, dtb - kernelEnd, 8⟩,
-   blob (pageUp 0x10f6),
-   ⟨dtbEnd, ram.start + ram.size - dtbEnd, 8⟩]
+def expected := linkedRegions.regions
 
 def encodes (xs : Bytes) (rs : List Region) : Prop :=
   read xs 0x3000 8 = BitVec.ofNat 64 rs.length ∧
@@ -30,8 +26,8 @@ namespace Merge
 def work (xs dst : Bytes) : Memory :=
   [⟨phys tmp, 0x3008, xs⟩, ⟨phys destination, 0x3000, dst⟩]
 
-def start (r : RegMap) (xs dst : Bytes) : State :=
-  ⟨Reserved.update r live, work xs (seed dst (pageUp kernelBytes) (pageUp 0x10f6))⟩
+def startFor (b : BootConfig) (r : RegMap) (xs dst : Bytes) : State :=
+  ⟨Reserved.update r (liveFor b), work xs (seedFor b dst (pageUp kernelBytes) (pageUp b.blobBytes))⟩
 
 def program := replay all indices
 def rows := code all.flatten

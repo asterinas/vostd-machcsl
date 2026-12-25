@@ -63,13 +63,14 @@ theorem wordPointsTo_split8 [CurCtx] (a : BitVec 64) (w : BitVec 64) :
     simp only [BitVec.toNat_ofNat, Nat.reducePow]
     omega
   have hpp4 : (paOf ppn a + 4#64).toNat = (paOf ppn a).toNat + 4 := by
-    unfold inRam ramEnd at hram
+    have hmax : ramEnd < 2^64 := by decide
+    unfold inRam at hram
     rw [BitVec.toNat_add]
     simp only [BitVec.toNat_ofNat, Nat.reducePow]
     omega
-  have hramlo : inRam (paOf ppn a) 4 := by unfold inRam ramEnd at hram ⊢; omega
+  have hramlo : inRam (paOf ppn a) 4 := by unfold inRam at hram ⊢; omega
   have hramhi : inRam (paOf ppn (a + 4#64)) 4 := by
-    rw [hpa4]; unfold inRam ramEnd at hram ⊢; omega
+    rw [hpa4]; unfold inRam at hram ⊢; omega
   have hallo : a.toNat % 4 = 0 := by omega
   have halhi : (a + 4#64).toNat % 4 = 0 := by omega
   have hlthi : (a + 4#64).toNat < 2 ^ 38 := by omega
@@ -128,12 +129,13 @@ theorem wordPointsTo_join8 [CurCtx] (a : BitVec 64) (lo hi : BitVec 32)
   have hpa4 : paOf ppn (a + 4#64) = paOf ppn a + 4#64 := by
     unfold paOf; revert h3; bv_decide
   have hpp4 : (paOf ppn a + 4#64).toNat = (paOf ppn a).toNat + 4 := by
-    unfold inRam ramEnd at hram
+    have hmax : ramEnd < 2^64 := by decide
+    unfold inRam at hram
     rw [BitVec.toNat_add]
     simp only [BitVec.toNat_ofNat, Nat.reducePow]
     omega
   rw [hpa4] at hram'
-  have hram8 : inRam (paOf ppn a) 8 := by unfold inRam ramEnd at hram hram' ⊢; omega
+  have hram8 : inRam (paOf ppn a) 8 := by unfold inRam at hram hram' ⊢; omega
   isimp only [hpa4] at Hhi
   iexists ppn
   isplitr [Hlo Hhi]

@@ -27,6 +27,7 @@ theorem withFallback_loaded (img : Image) (hfit : img.fits = true) {real : BootI
   simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hfit
   intro s hs p lo hi
   have := (hfit s hs).1
+  have hf : 0x80000014 ≤ M0.bootConfig.kernelFloor := by decide
   rw [withFallback_preserves real p (by omega)]
   exact hl s hs p lo hi
 

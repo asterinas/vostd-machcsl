@@ -170,7 +170,11 @@ safety properties it needs and discharge those obligations.
 
 - **Machine.** The reference board has eight harts, 128 MiB of RAM at
   `[0x80000000, 0x88000000)` and a reset vector at `0x80000000`. The
-  proofs use MachCSL's TSO model. Refinement to RVWMO remains open.
+  [machine configuration](MachCSL/MachineConfig.lean) bounds what
+  [M0 can use](docs/m0.md#machine-capacity-and-boot-configuration).
+  The verified boot exposes one hart. Local region and allocator proofs
+  also cover 64 and 256 MiB inputs. The proofs use MachCSL's TSO model.
+  Refinement to RVWMO remains open.
 - **Reset.** [Power-on](MachCSL/Lang.lean) allows any initial register
   file for which [initialization and reset](MachCSL/ArchReset.lean) succeed.
   [`bootRun_succeeds`](MachCSL/BootReset.lean) checks one concrete seed on

@@ -98,8 +98,9 @@ def safe (pc pf : Addr) : List Move → Bool
   | m :: tail => decide (fetchOK pc) && safe (m.row.npc pc) pf tail
 
 theorem byte_ram (i : Fin 40) : inRam (bytePA i.val) 1 := by
-  simp [inRam, bytePA, dtb, ramBase, ramEnd]
-  omega
+  exact bootRam_valid.subrange bootConfig_supported.dtb_ram i.val 1
+    (Nat.lt_of_lt_of_le i.isLt bootConfig_supported.valid.header)
+    (Nat.le_trans i.isLt bootConfig_supported.valid.header)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

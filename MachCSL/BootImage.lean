@@ -25,39 +25,43 @@ theorem BootImage.ofBytes_zero (base : Nat) (bytes : Array (BitVec 8)) (n : Nat)
 
 variable (image : BootImage)
 
+namespace RamBank
+
+variable (bank : RamBank) (image : BootImage)
+
 /-- The RAM cells, one per address, at their loaded bytes. -/
 def bootImageList : List (PAddr × BitVec 8) :=
-  (List.range' ramBase (ramEnd - ramBase)).map fun n => (BitVec.ofNat 64 n, image.byte n)
+  (List.range' bank.base (bank.size)).map fun n => (BitVec.ofNat 64 n, image.byte n)
 
 /-- What the boot image is (Rocq `boot_facts`' two memory clauses): exactly
 the RAM addresses, each at its loaded byte. -/
 def BootImageSpec (m : Mem) : Prop :=
-  ∀ a : PAddr, m[a]? = if inRam a 1 then some (image.byte a.toNat) else none
+  ∀ a : PAddr, m[a]? = if bank.contains a 1 then some (image.byte a.toNat) else none
 
-theorem bootImageList_distinct :
-    (bootImageList image).Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) := by
+theorem bootImageList_distinct (valid : bank.Valid) :
+    (bootImageList bank image).Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) := by
   unfold bootImageList
   rw [List.pairwise_map]
-  refine (List.nodup_range' (s := ramBase) (n := ramEnd - ramBase)).imp_of_mem ?_
+  refine (List.nodup_range' (s := bank.base) (n := bank.size)).imp_of_mem ?_
   intro n m hn hm hne heq
   rw [List.mem_range'_1] at hn hm
   have he : BitVec.ofNat 64 n = BitVec.ofNat 64 m := Std.LawfulEqCmp.eq_of_compare heq
   have := congrArg BitVec.toNat he
   simp only [BitVec.toNat_ofNat] at this
-  unfold ramBase ramEnd at hn hm
+  have hb : bank.base + bank.size ≤ 2^64 := valid.fits
   rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
   exact hne this
 
 /-- The RAM list, as a map, meets the spec. -/
-theorem bootImageList_spec : BootImageSpec image (Std.ExtTreeMap.ofList (bootImageList image) compare) := by
+theorem bootImageList_spec (valid : bank.Valid) : BootImageSpec bank image (Std.ExtTreeMap.ofList (bootImageList bank image) compare) := by
   intro a
-  by_cases h : inRam a 1
+  by_cases h : bank.contains a 1
   · rw [ite_eq_left h]
-    refine Std.ExtTreeMap.getElem?_ofList_of_mem (k := a) (Std.ReflCmp.compare_self) (bootImageList_distinct image) ?_
+    refine Std.ExtTreeMap.getElem?_ofList_of_mem (k := a) (Std.ReflCmp.compare_self) (bootImageList_distinct bank image valid) ?_
     unfold bootImageList
     rw [List.mem_map]
     refine ⟨a.toNat, ?_, ?_⟩
-    · rw [List.mem_range'_1]; unfold inRam at h; omega
+    · rw [List.mem_range'_1]; unfold contains at h; unfold limit at h; omega
     · simp
   · rw [ite_eq_right h]
     refine Std.ExtTreeMap.getElem?_ofList_of_contains_eq_false ?_
@@ -66,10 +70,23 @@ theorem bootImageList_spec : BootImageSpec image (Std.ExtTreeMap.ofList (bootIma
     unfold bootImageList at hc
     simp only [List.map_map, List.mem_map, List.mem_range'_1, Function.comp_def] at hc
     obtain ⟨n, hn, rfl⟩ := hc
-    unfold inRam
-    unfold ramBase ramEnd at hn ⊢
+    unfold contains
+    unfold limit
+    have hb : bank.base + bank.size ≤ 2^64 := valid.fits
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     omega
+
+end RamBank
+
+def bootImageList := bootMachine.ram.bootImageList image
+def BootImageSpec := bootMachine.ram.BootImageSpec image
+
+theorem bootImageList_distinct :
+    (bootImageList image).Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) :=
+  bootMachine.ram.bootImageList_distinct image bootRam_valid
+
+theorem bootImageList_spec : BootImageSpec image (Std.ExtTreeMap.ofList (bootImageList image) compare) :=
+  bootMachine.ram.bootImageList_spec image bootRam_valid
 
 /-- Keep the full RAM map out of definitional equality checks. -/
 opaque bootImageSealed : {m : Mem // BootImageSpec image m} :=

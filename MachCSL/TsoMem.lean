@@ -37,6 +37,7 @@ A port of the Rocq prototype's TSO machine (`RiscvLang.mnode_step`,
   the hart's own last store); `itv ≤ tv` is not an invariant.
 -/
 import LeanRV64D.Defs
+import MachCSL.MachineConfig
 
 namespace MachCSL
 
@@ -50,7 +51,7 @@ agent per hart (which never authors a store). -/
 abbrev Agent := Nat
 
 /-- Number of harts in the machine. -/
-def NCPU : Nat := 8
+def NCPU : Nat := bootMachine.harts
 
 /-- Hart identifiers. -/
 abbrev CPU := Fin NCPU
@@ -90,9 +91,9 @@ The bus decode: the device fabric owns every physical address below
 exist exactly at DRAM addresses (`MachCSL.memRam`), so "this byte has a
 history" is what a memory rule turns into "this access is not MMIO". -/
 
-/-- The platform's DRAM: `[0x80000000, 0x88000000)` (128 MiB, xv6's `PHYSTOP`). -/
-def ramBase : Nat := 0x80000000
-def ramEnd : Nat := 0x88000000
+/-- Bounds of the DRAM bank selected for the machine. -/
+def ramBase : Nat := bootMachine.ram.base
+def ramEnd : Nat := bootMachine.ram.limit
 
 /-- An access of `n` bytes at `pa` lies inside RAM. -/
 def inRam (pa : PAddr) (n : Nat) : Prop := ramBase ≤ pa.toNat ∧ pa.toNat + n ≤ ramEnd
@@ -162,15 +163,22 @@ def FlatMem.writeBytes (m : FlatMem) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
 timestamp 0.  The bus decode again: an image byte outside `[ramBase, ramEnd)`
 is not backed by memory (there is nothing to load it into), so a fresh era's
 histories sit at RAM addresses only. -/
-def imgFlat (image : Mem) : FlatMem :=
-  (image.filter (fun a _ => decide (inRam a 1))).map (fun _ v => [⟨0, 0, v⟩])
+def RamBank.imgFlat (bank : RamBank) (image : Mem) : FlatMem :=
+  (image.filter (fun a _ => decide (bank.contains a 1))).map (fun _ v => [⟨0, 0, v⟩])
+
+theorem RamBank.imgFlat_get? (bank : RamBank) (image : Mem) (a : PAddr) :
+    (bank.imgFlat image)[a]? =
+      if bank.contains a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none := by
+  unfold RamBank.imgFlat
+  rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_filter']
+  by_cases h : bank.contains a 1 <;> simp [h, Option.filter] <;> cases image[a]? <;> simp
+
+def imgFlat := bootMachine.ram.imgFlat
 
 theorem imgFlat_get? (image : Mem) (a : PAddr) :
     (imgFlat image)[a]? =
-      if inRam a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none := by
-  unfold imgFlat
-  rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_filter']
-  by_cases h : inRam a 1 <;> simp [h, Option.filter] <;> cases image[a]? <;> simp
+      if inRam a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none :=
+  bootMachine.ram.imgFlat_get? image a
 
 /-! ### Plain-memory writes (reservation snapshots) -/
 

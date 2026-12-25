@@ -1,3 +1,4 @@
+import M0.FrameMeta.Sizing
 import M0.FrameMeta
 import M0.Allocator.Cursor
 
@@ -13,22 +14,33 @@ set_option maxHeartbeats 1200000
 
 namespace Allocator
 
-def initial : Cursor := ⟨chosen.start, dtb⟩
+def initialFor (l : RegionLayout) : Cursor := ⟨l.main.start, BitVec.ofNat 64 l.dtbStart⟩
+def initial := initialFor linkedRegions
 def decodeCursor (ys : Bytes) : Cursor := ⟨read ys 40 8, read ys 16 8⟩
 
-theorem decoded (ys : Bytes) (h : selected ys = true) :
-    decodeCursor ys = initial ∧ read ys 8 8 = initial.tail := by
+theorem decodedFor {l : RegionLayout} (ys : Bytes) (h : selected ys l = true) :
+    decodeCursor ys = initialFor l ∧ read ys 8 8 = (initialFor l).tail := by
   obtain ⟨_,hs,he,_,_,ht,_⟩ := fields ys h
   rw [decodeCursor,ht,he]
   exact ⟨rfl,hs⟩
 
+theorem decoded (ys : Bytes) (h : selected ys = true) :
+    decodeCursor ys = initial ∧ read ys 8 8 = initial.tail := decodedFor ys h
+
+theorem initialFor_valid {l : RegionLayout} {r : FreeRAM} (hv : l.Valid)
+    (hf : r.allows l.main.start l.main.size.toNat = true) :
+    Cursor.Valid r (initialFor l) l.ram := by
+  have hd : (initialFor l).limit.toNat = l.dtbStart := by
+    exact Nat.mod_eq_of_lt (Nat.lt_trans hv.blob (Nat.lt_trans hv.after hv.top))
+  have hb := (hv.usable _ l.main_mem rfl).1
+  refine Cursor.Valid.ofRange hb (hv.mainSize.2.2.trans hd.symm) ?_ ?_ hf
+  · change l.main.start.toNat % 4096 = 0
+    rw [hv.mainSize.1, hv.kernelPage]
+  · rw [hd, hv.dtbPage]
+
 theorem initial_free : Cursor.Valid Reset.afterFormat initial := by
   have h : Reset.afterFormat.allows initial.tail chosen.size.toNat = true := by decide +kernel
-  have he : initial.tail.toNat + chosen.size.toNat = initial.limit.toNat := usable.2.2.2.1
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel,
-    usable.2.2.2.2.1, by decide +kernel, ?_⟩
-  intro p hlo hhi
-  exact Reset.afterFormat.sound h p hlo (he.symm ▸ hhi)
+  exact (initialFor_valid (r := Reset.afterFormat) linked_valid h).widen bootConfig_supported.bank
 
 theorem decoded_free (ys : Bytes) (h : selected ys = true) :
     Cursor.Valid Reset.afterFormat (decodeCursor ys) := by
@@ -45,24 +57,44 @@ def frames (xs : Bytes) :=
 
 def metaPages (xs : Bytes) := (frames xs * 64 + 4095) / 4096
 
+theorem sizingFor {b : BootConfig} {xs : Bytes} (hb : b.Valid) (h : stackFacts xs b) :
+    frames xs = frameCount b.ram ∧ metaPages xs = pageCount b.ram ∧
+      frames xs * 64 + 4095 < 2^64 := by
+  have hf : frames xs = frameCount b.ram := by
+    rw [frames, h.2.1, h.2.2.1]
+    exact spanFrames hb
+  rw [metaPages, hf]
+  exact ⟨rfl,rfl,(countBounds hb).2.2.2⟩
+
 theorem sizing (xs : Bytes) (h : stackFacts xs) :
     frames xs = 32768 ∧ metaPages xs = 512 ∧ frames xs * 64 < 2^64 := by
-  unfold metaPages frames
-  rw [h.2.1, h.2.2.1]
-  decide +kernel
+  obtain ⟨hf,hp,hn⟩ := sizingFor bootConfig_supported.valid h
+  exact ⟨hf,hp,by omega⟩
 
-theorem fits (xs ys : Bytes) (hx : stackFacts xs) (hy : selected ys = true) :
+def requiredBytes := bytesFor bootConfig.ram
+
+theorem fitsFor {b : BootConfig} {r : FreeRAM} {ys xs : Bytes}
+    (hb : b.Valid) (hv : (layoutFor b).Valid) (hg : fitsGap (layoutFor b))
+    (hf : r.allows (layoutFor b).main.start (layoutFor b).main.size.toNat = true)
+    (hx : stackFacts xs b) (hy : selected ys (layoutFor b) = true) :
     (decodeCursor ys).Fits (read ys 40 8) (metaPages xs * 4096) := by
   change (decodeCursor ys).Fits (decodeCursor ys).tail _
-  rw [(decoded ys hy).1, (sizing xs hx).2.1]
-  unfold Cursor.Fits
-  decide +kernel
-
-def requiredBytes : Nat := 512 * 4096
+  rw [(decodedFor ys hy).1, (sizingFor hb hx).2.1]
+  have hd : (initialFor (layoutFor b)).limit.toNat = (layoutFor b).dtbStart :=
+    Nat.mod_eq_of_lt (Nat.lt_trans hv.blob (Nat.lt_trans hv.after hv.top))
+  apply (initialFor_valid (r := r) hv hf).fitsPages (countBounds hb).1
+  rw [hd]
+  exact (hg.inside hv).2
 
 theorem fits_initial : initial.Fits initial.tail requiredBytes := by
-  unfold Cursor.Fits
-  decide +kernel
+  have hg : fitsGap linkedRegions := by decide +kernel
+  exact initial_free.fitsPages (countBounds bootConfig_supported.valid).1
+    (hg.inside linked_valid).2
+
+theorem fits (xs ys : Bytes) (hx : stackFacts xs) (hy : selected ys = true) :
+    (decodeCursor ys).Fits (read ys 40 8) (metaPages xs * 4096) :=
+  fitsFor (r := Reset.afterFormat) bootConfig_supported.valid linked_valid (by decide +kernel)
+    (by decide +kernel) hx hy
 
 theorem residual : Cursor.Valid (Reset.afterFormat.takeRange initial.tail requiredBytes)
     (initial.advance initial.tail requiredBytes) :=

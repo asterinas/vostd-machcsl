@@ -1,4 +1,5 @@
 import M0.Processors.Copy
+import M0.Processors.Capacity
 import M0.Processors.Coverage
 
 /-! Use the two count return values directly at the caller. With a
@@ -26,9 +27,10 @@ omit [CurCtx] in
 theorem keeps_gp : keeps 3 KernelInit.Processors.table.flatten = true := by decide +kernel
 
 omit [CurCtx] in
-theorem one (r : RegMap) (xs : Bytes) (h : KernelInit.Processors.check r xs = true) :
-    r.get 2 = linked.second ∧ r.get 10 = 1 ∧ r.get 11 = 1 := by
-  simpa only [KernelInit.Processors.check, Bool.and_eq_true, checkWord_eq, and_assoc] using h
+theorem counted (r : RegMap) (xs : Bytes) (h : KernelInit.Processors.check r xs = true) :
+    r.get 2 = linked.second ∧ r.get 10 = 1 ∧ (r.get 11).toNat = bootConfig.harts := by
+  simp only [KernelInit.Processors.check, Bool.and_eq_true, checkWord_eq, and_assoc] at h
+  exact ⟨h.1, h.2.1, bootConfig_supported.count_eq (by decide) h.2.2⟩
 
 variable (P : Addr → Bool)
 
@@ -95,7 +97,9 @@ theorem copy (ro dt : Bytes) :
   unfold resumeAt countResult stopped
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨%r,%xs,%hr,H⟩,HΦ⟩
   obtain ⟨ha,hb⟩ := withReg_eq.mp hr
-  obtain ⟨hs,ht,hn⟩ := one r xs ha
+  obtain ⟨hs,ht,hn⟩ := counted r xs ha
+  rw [Bsp.single_hart] at hn
+  have hn : r.get 11 = 1 := BitVec.eq_of_toNat_eq hn
   have h := path_subset ((Bsp.execute cpu hc r xs hs ht hn P hb).frame (owns (sharedMem ro dt)))
     bspCovered img ho
   unfold resumeAt stopped at h

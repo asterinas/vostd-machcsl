@@ -57,8 +57,8 @@ theorem keep_windows (img : Image) (xs ys : Switch.Code) :
 def afterArgs := remaining.takeRows additional
 
 def argsRest (img : Image) (data : Rust.Fdt.Header) : IProp GF := iprop%
-  block (dtb + BitVec.ofNat 64 0x10f6) (dtbCapacity - 0x10f6)
-    (deviceBytes (boot img data) 0x10f6) ∗ (boot img data).pool afterArgs.free
+  block (dtb + BitVec.ofNat 64 M0.bootConfig.dtbBytes) (dtbCapacity - M0.bootConfig.dtbBytes)
+    (deviceBytes (boot img data) M0.bootConfig.dtbBytes) ∗ (boot img data).pool afterArgs.free
 
 theorem args_memory (img : Image) (data : Rust.Fdt.Header)
     (hfit : img.fits = true) (h : ArgsInput img data) :

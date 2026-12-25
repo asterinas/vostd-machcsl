@@ -52,9 +52,10 @@ def Segment.disjoint (s t : Segment) : Bool :=
   (s.pa + s.memsz ≤ t.pa || t.pa + t.memsz ≤ s.pa) &&
   (s.va + s.memsz ≤ t.va || t.va + t.memsz ≤ s.va)
 
-def Segment.valid (s : Segment) (size : Nat) (mapping : Nat → Nat → Bool) : Bool :=
+def Segment.valid (s : Segment) (size : Nat) (mapping : Nat → Nat → Bool)
+    (bank : RamBank := bootMachine.ram) : Bool :=
   s.filesz ≤ s.memsz && s.offset + s.filesz ≤ size &&
-  s.va + s.memsz ≤ 2^64 && ramBase ≤ s.pa && s.pa + s.memsz ≤ ramEnd &&
+  s.va + s.memsz ≤ 2^64 && bank.base ≤ s.pa && s.pa + s.memsz ≤ bank.limit &&
   mapping s.va s.pa &&
   (s.align ≤ 1 || ((s.align &&& (s.align - 1)) == 0 &&
     s.va % s.align == s.offset % s.align && s.pa % s.align == s.offset % s.align))
@@ -69,7 +70,9 @@ structure Image where
 
 /-- Header fields are read only after validating the enclosing table.
 Reject an interpreter or dynamic linker. Non-loadable metadata is ignored. -/
-def File.loadWith (f : File) (mapping : Nat → Nat → Bool) : Option Image := do
+def File.loadWith (f : File) (mapping : Nat → Nat → Bool)
+    (bank : RamBank := bootMachine.ram) : Option Image := do
+  guard (0 < bank.size && bank.limit ≤ 2^64)
   let u := readLE f.byte
   guard (f.size ≥ 64 && f.chunks.length == (f.size + chunkSize - 1) / chunkSize)
   guard (u 0 4 == 0x464c457f && u 4 1 == 2 && u 5 1 == 1 && u 6 1 == 1)
@@ -87,7 +90,7 @@ def File.loadWith (f : File) (mapping : Nat → Nat → Bool) : Option Image := 
     if kind == 1 then
       let seg : Segment := ⟨u (p+8) 8, u (p+16) 8, u (p+24) 8, u (p+32) 8,
         u (p+40) 8, u (p+4) 4, u (p+48) 8⟩
-      guard (seg.valid f.size mapping && segments.all (seg.disjoint ·))
+      guard (seg.valid f.size mapping bank && segments.all (seg.disjoint ·))
       segments := seg :: segments
   guard (entry % 4 == 0 && segments.any (·.entryOK entry))
   return ⟨f, entry, segments.reverse⟩

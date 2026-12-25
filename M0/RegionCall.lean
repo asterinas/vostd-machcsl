@@ -19,10 +19,10 @@ def sites : List Site :=
 def rows := code sites
 
 def packed (r : RegMap) : RegMap :=
-  ((r.set 2 (KA.sp - 0x3190)).set 19 0x87e00000).set 22 (KA.sp - 0x110)
+  ((r.set 2 (KA.sp - 0x3190)).set 19 dtb).set 22 (KA.sp - 0x110)
 
 def called (r : RegMap) : RegMap :=
-  let r := (((r.set 10 0).set 22 0).set 11 0x87e00000).set 10 (KA.sp - 0x3148)
+  let r := (((r.set 10 0).set 22 0).set 11 dtb).set 10 (KA.sp - 0x3148)
   (r.set 1 (KA.infoSlow + 0x7140)).set 1 (KA.infoSlow + 0x148)
 
 theorem check (r : RegMap) (stack ro dt : Bytes) :

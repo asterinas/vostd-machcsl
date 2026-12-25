@@ -1,4 +1,5 @@
 import M0.Allocator.Select
+import M0.KernelInit
 
 /-! Supply the allocator lock from BSS and the record array from the
 second Once. Restore ownership of the stack after the call. -/

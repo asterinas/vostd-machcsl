@@ -64,11 +64,15 @@ theorem paOf_mod (ppn : BitVec 44) (va : BitVec 64) (n : Nat) (hn : 4096 % n = 0
 
 /-- A RAM address is below `2^38` (a canonical kernel address). -/
 theorem inRam_lt38 (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 38 := by
-  unfold inRam ramEnd at h; omega
+  have hmax : ramEnd < 2 ^ 38 := by decide
+  unfold inRam at h
+  omega
 
 /-- A RAM address is below `2^39`. -/
 theorem inRam_lt (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 39 := by
-  unfold inRam ramEnd at h; omega
+  have hmax : ramEnd < 2 ^ 38 := by decide
+  unfold inRam at h
+  omega
 
 /-- What a tier pins about a mapping a points-to fact carries: at Bare the
 kernel accesses memory physically, so the address must be its own

@@ -11,9 +11,9 @@ set_option maxRecDepth 16384
 def output := KA.sp - 0x3148
 
 def fields (dst : Bytes) : Prop :=
-  read dst 0 8 = 0x80000000 ∧ read dst 8 8 = 0x08000000 ∧ dst 16 = 8 ∧
+  read dst 0 8 = M0.bootConfig.base ∧ read dst 8 8 = M0.bootConfig.bytes ∧ dst 16 = 8 ∧
   read dst 24 8 = KA.linked.physBase ∧ read dst 32 8 = KA.bssEnd - KA.kernelBase ∧ dst 40 = 4 ∧
-  read dst 48 8 = dtb ∧ read dst 56 8 = 0x10f6 ∧ dst 64 = 5
+  read dst 48 8 = dtb ∧ read dst 56 8 = M0.bootConfig.blobBytes ∧ dst 64 = 5
 
 def recorded (r : RegMap) (dst gap : Bytes) : Prop :=
   r.get 1 = entry + 0x45e ∧ r.get 2 = frameSP ∧ r.get 8 = 32 ∧ r.get 9 = output ∧
@@ -28,10 +28,10 @@ def check (r : RegMap) (dst gap : Bytes) : Bool :=
   checkWord (r.get 19) destination && checkWord (r.get 20) (destination + 0x3000) &&
   checkWord (r.get 21) (KA.deviceTree - 0x20) && checkWord (r.get 22) (frameSP + 0x3020) &&
   checkWord (r.get 23) 16 && checkWord (read gap 0 8) 3 &&
-  checkWord (read dst 0 8) 0x80000000 && checkWord (read dst 8 8) 0x08000000 && dst 16 == 8 &&
+  checkWord (read dst 0 8) M0.bootConfig.base && checkWord (read dst 8 8) M0.bootConfig.bytes && dst 16 == 8 &&
   checkWord (read dst 24 8) KA.linked.physBase &&
   checkWord (read dst 32 8) (KA.bssEnd - KA.kernelBase) && dst 40 == 4 &&
-  checkWord (read dst 48 8) dtb && checkWord (read dst 56 8) 0x10f6 && dst 64 == 5
+  checkWord (read dst 48 8) dtb && checkWord (read dst 56 8) M0.bootConfig.blobBytes && dst 64 == 5
 
 theorem check_iff (r : RegMap) (dst gap : Bytes) :
     check r dst gap = true ↔ recorded r dst gap := by

@@ -29,6 +29,15 @@ def image : Image := elf.load.get loadable
 
 theorem loaded : elf.load = some image := (Option.some_get loadable).symm
 
+/-- RAM size changes do not change the loaded segments of this ELF.
+These checks do not assume another reset stub or another device tree. -/
+theorem relimit :
+    let smaller : BootConfig := { bootConfig with ram := ⟨bootConfig.ram.base, 64 * 1024 * 1024⟩ }
+    let larger : BootConfig := { bootConfig with ram := ⟨bootConfig.ram.base, 256 * 1024 * 1024⟩ }
+    File.loadFor elf smaller = some image ∧ image.fits smaller = true ∧
+    File.loadFor elf larger = some image ∧ image.fits larger = true := by
+  exact ⟨by kernel_rfl,by decide +kernel,by kernel_rfl,by decide +kernel⟩
+
 theorem symbols : image.checkSymbols KA.bindings = true := by decide +kernel
 
 theorem kernel_layout : KA.linked.matchesImage image = true := by decide +kernel
@@ -179,6 +188,12 @@ theorem iris_fdt {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF]
 def deviceTree : Option File := m0_dtb%
 
 theorem header_checks : deviceTree.all Dtb.fits = true := by decide +kernel
+
+/-- Check the actual memory tuple used by the instruction replay. -/
+theorem dram_config : deviceTree.all (fun dt =>
+    dt.size == bootConfig.dtbBytes &&
+    Dtb.bankAt? dt (40 + Regions.Dram.memoryReg.off) == some bootConfig.ram) = true := by
+  decide +kernel
 
 theorem iris_qemu_header {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (dt : File) (hdt : deviceTree = some dt) (σ : MState)
@@ -553,7 +568,7 @@ theorem iris_meta_pages {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS 
   (iris_format dt hdt g).pages
 
 run_cmd do
-  for name in [``loadable, ``loaded, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
+  for name in [``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
                ``kernel_layout, ``bss_zero, ``Bss.Placement.allBytes, ``Copy.memcpy_at, ``live_prefix, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
                ``first_step, ``checks, ``store, ``mappings, ``paged, ``high_word, ``jump,
                ``high_page_intro, ``iris_high, ``handoff, ``prefix_code, ``switch_code,
@@ -561,7 +576,7 @@ run_cmd do
                ``bss_code, ``bss_layout, ``linear_word, ``rust_code, ``console_code,
                ``toConsole_count, ``Bss.allBytes, ``first_args, ``iris_first_call,
                ``service_handoff, ``checkedCode, ``checkedLayout, ``fdt_count, ``Sbi.text,
-               ``Sbi.fallback_service, ``iris_fdt, ``header_checks, ``iris_qemu_header,
+               ``Sbi.fallback_service, ``iris_fdt, ``header_checks, ``dram_config, ``iris_qemu_header,
                ``copy_code, ``Copy.linked, ``Copy.memcpy, ``Copy.info, ``post_code, ``post_layout,
                ``early_layout, ``chosen_code, ``publish_code, ``chosen_layout,
                ``publish_layout, ``chosen_checks, ``Early.chosenFromCaller, ``Early.chosenCounts,
@@ -579,19 +594,19 @@ run_cmd do
                ``Regions.Reserved.counts, ``Regions.Reserved.visited, ``Regions.Collect.counts, ``Regions.Collect.visited,
                ``Regions.Normalize.Align.counts, ``Regions.Normalize.Merge.counts, ``Regions.Normalize.Merge.self_copy,
                ``Regions.Normalize.Restore.count, ``Regions.Normalize.alignVisited, ``Regions.Normalize.mergeVisited,
-               ``Regions.Normalize.partition, ``Regions.Normalize.disjoint, ``Regions.Normalize.excludes_reserved,
+               ``Regions.Normalize.Merge.MergeOK.execute, ``Regions.Normalize.partition, ``Regions.Normalize.disjoint, ``Regions.Normalize.excludes_reserved,
                ``normalized_code, ``normalized_layout, ``normalized_count, ``iris_normalized,
                ``published_code, ``published_layout, ``published_count, ``iris_published,
                ``init_symbols, ``Mapped.Call.invoke, ``Mapped.Prologue.enter, ``KernelInit.enterAt, ``KernelInit.placed,
                ``KernelInit.Cpus.counts, ``KernelInit.Isa.count, ``KernelInit.counts, ``KernelInit.cpus_visited, ``KernelInit.isa_visited,
                ``KernelInit.execute, ``isa_code, ``isa_layout, ``kernel_inputs, ``isa_count, ``iris_isa,
                ``KernelInit.Isa.words, ``KernelInit.Isa.initializeOnce, ``extensions_code, ``extensions_layout, ``extensions_count, ``iris_extensions,
-               ``Allocator.counts, ``Allocator.visited, ``Allocator.fields, ``Allocator.usable, ``Allocator.largest,
+               ``Allocator.SelectOK.scan, ``Allocator.counts, ``Allocator.visited, ``Allocator.fields, ``Allocator.usable, ``Allocator.largest,
                ``allocator_code, ``allocator_layout, ``allocator_count, ``iris_allocator,
                ``Logger.callback, ``Logger.acquire, ``Logger.count, ``Reset.object_free, ``logger_writable, ``logger_table,
                ``logger_code, ``logger_layout, ``logger_count, ``iris_logger,
                ``Mapped.AddressPair.materialize, ``Bss.linked, ``Bss.Links.toRust, ``KernelInit.Processors.count,
-               ``Processors.copy_same, ``Processors.counts, ``Processors.visited, ``Processors.one, ``Processors.Bsp.count,
+               ``Processors.copy_same, ``Processors.counts, ``Processors.visited, ``Processors.counted, ``Processors.Bsp.single_hart, ``Processors.Bsp.count,
                ``processor_samples, ``processors_code, ``processors_layout, ``processors_count, ``iris_processors,
                ``CpuLocal.disabled, ``CpuLocal.interrupt, ``CpuLocal.placed, ``CpuLocal.locate, ``CpuLocal.target, ``cpuLocal_code, ``cpuLocal_layout, ``cpuLocal_count, ``iris_cpuLocal,
                ``CpuLocal.publish, ``CpuLocal.publish_count, ``Reset.toMeta, ``ids_code, ``ids_layout, ``ids_data, ``idsEvidence,
@@ -599,12 +614,12 @@ run_cmd do
                ``CpuLocal.established, ``CpuLocal.parser_preserves, ``CpuLocal.chosen_keeps,
                ``CpuLocal.args_keeps, ``CpuLocal.setup_keeps, ``CpuLocal.buffers_preserve,
                ``CpuLocal.epilogues_preserve, ``Reset.witness_meta, ``meta_count,
-               ``iris_meta, ``FrameMeta.counts, ``FrameMeta.visited, ``FrameMeta.certificate,
+               ``iris_meta, ``FrameMeta.counts, ``FrameMeta.visited, ``FrameMeta.linkedScan, ``FrameMeta.ScanOK.execute,
                ``FrameMeta.bounds, ``FrameMeta.interrupt, ``FrameMeta.takeLock, ``FrameMeta.execute,
                ``format_count, ``format_code, ``format_layout, ``formatEvidence, ``iris_format,
                ``Allocator.Cursor.Fits.noWrap, ``Allocator.Cursor.Valid.advance, ``Allocator.Cursor.excluded,
                ``Allocator.Cursor.Valid.take, ``Allocator.initial_free, ``Allocator.decoded_free,
-               ``FrameMeta.sizing, ``FrameMeta.fits, ``FrameMeta.residual, ``iris_meta_pages] do
+               ``FrameMeta.countBounds, ``FrameMeta.pageCount_spec, ``FrameMeta.sizingFor, ``FrameMeta.fitsFor, ``FrameMeta.sizing, ``FrameMeta.fits, ``FrameMeta.residual, ``iris_meta_pages] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then
       throwError "{name} depends on sorryAx"

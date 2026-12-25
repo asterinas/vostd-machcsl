@@ -3,7 +3,7 @@ import M0.Regions.Normalize.AlignSites
 import MachCSL.URunRW
 
 /-! Prove the three ranges are page aligned by the first pass, including
-the rounding of the DTB size from 0x10f6 to 0x2000. -/
+the page rounding of the supplied DTB length. -/
 namespace M0.Regions.Normalize.Align
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
 
@@ -19,7 +19,7 @@ def work (save dst gap : Bytes) : Memory :=
   [⟨phys bound, 0x60, save⟩, ⟨phys destination, 0x3000, dst⟩, ⟨Search.gapPA, 0xf0, gap⟩]
 
 def start (r : RegMap) (save dst gap : Bytes) : State :=
-  ⟨Reserved.update r regs, work save (seed dst kernelBytes 0x10f6) (write gap 0 8 3)⟩
+  ⟨Reserved.update r regs, work save (seed dst kernelBytes M0.bootConfig.blobBytes) (write gap 0 8 3)⟩
 
 theorem start_eq (r : RegMap) (save dst gap : Bytes) (h : Collect.recorded r dst gap) :
     start r save dst gap = ⟨r, work save dst gap⟩ := by
@@ -28,23 +28,23 @@ theorem start_eq (r : RegMap) (save dst gap : Bytes) (h : Collect.recorded r dst
     simp only [regs, Reserved.known, List.all_cons, List.all_nil, Bool.and_eq_true,
       checkWord_eq, bne_iff_ne, a,b,c,d,e,f,g,i,j,k,l,m]
     decide +kernel
-  have hs : records dst kernelBytes 0x10f6 := by
-    simp only [records, Region.atOffset, and_assoc, ram, kernel, blob]
+  have hs : records dst kernelBytes M0.bootConfig.blobBytes := by
+    simp only [records, Region.atOffset, and_assoc, ramFor, kernel, blobFor]
     exact o
   rw [start, Reserved.update_eq _ _ hr, Dram.unchanged _ n, seed_eq _ _ _ hs]
 
 def ready (r : RegMap) : Prop :=
   r.get 2 = sp ∧ r.get 8 = Collect.output ∧ r.get 9 = destination ∧
-  r.get 10 = buf ∧ r.get 11 = bound ∧ r.get 18 = 0x88000000 ∧
+  r.get 10 = buf ∧ r.get 11 = bound ∧ r.get 18 = M0.bootConfig.limit ∧
   r.get 20 = 0x48 ∧ r.get 21 = 0
 
 def check (r : RegMap) (save dst : Bytes) :=
   checkWord (r.get 2) sp && checkWord (r.get 8) Collect.output &&
   checkWord (r.get 9) destination && checkWord (r.get 10) buf &&
-  checkWord (r.get 11) bound && checkWord (r.get 18) 0x88000000 &&
+  checkWord (r.get 11) bound && checkWord (r.get 18) M0.bootConfig.limit &&
   checkWord (r.get 20) 0x48 && checkWord (r.get 21) 0 &&
   checkWord (read save 0x40 8) (entry + 0x45e) &&
-  ram.check dst 0 && (kernel (pageUp kernelBytes)).check dst 24 && (blob (pageUp 0x10f6)).check dst 48
+  ram.check dst 0 && (kernel (pageUp kernelBytes)).check dst 24 && (blob (pageUp M0.bootConfig.blobBytes)).check dst 48
 
 def inspect (s : State) : Option Unit :=
   match s.mem with
@@ -68,7 +68,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def aligned (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (save dst gap : Bytes),
-    ⌜bootGP r ∧ ready r ∧ read save 0x40 8 = entry + 0x45e ∧ records dst (pageUp kernelBytes) (pageUp 0x10f6)⌝ ∗
+    ⌜bootGP r ∧ ready r ∧ read save 0x40 8 = entry + 0x45e ∧ records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)⌝ ∗
     State.own cpu ⟨r, work save dst gap⟩
 
 theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some ()) :

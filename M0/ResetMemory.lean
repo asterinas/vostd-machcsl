@@ -26,7 +26,7 @@ theorem loaded (img : Image) (hfit : img.fits = true) {real : BootImage}
   simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hfit
   intro s hs p lo hi
   have := (hfit s hs).1
-  have he : pc.toNat + size ≤ 0x80200000 := by decide
+  have he : pc.toNat + size ≤ M0.bootConfig.kernelFloor := by decide
   have h : ¬ (pc.toNat ≤ p ∧ p < pc.toNat + size) := by omega
   simp only [overlay, ite_eq_right h]
   exact hl s hs p lo hi

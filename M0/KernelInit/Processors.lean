@@ -32,7 +32,8 @@ def start (r : RegMap) (xs ro dt : Bytes) : State :=
   ⟨r.set 2 linked.second, work xs (sharedMem (projectRO ro) (projectDT dt))⟩
 
 def check (r : RegMap) (_ : Bytes) :=
-  checkWord (r.get 2) linked.second && checkWord (r.get 10) 1 && checkWord (r.get 11) 1
+  checkWord (r.get 2) linked.second && checkWord (r.get 10) 1 &&
+    checkWord (r.get 11) (BitVec.ofNat 64 bootConfig.harts)
 
 def sp := linked.second - 0x230
 def src := sp + 0x40

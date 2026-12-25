@@ -1,7 +1,9 @@
+import M0.Regions.Normalize.Visited
 import M0.FrameMeta.Sites
 import M0.FrameMeta.Lock
 import M0.Allocator.Input
 import M0.Logger.Setup
+import M0.KernelInit.Live
 
 /-! Compute both ends of the physical range tracked by frame metadata.
 The log call is taken with the level set during logger initialization.
@@ -48,36 +50,57 @@ def formatRecord (xs : Bytes) : Bool :=
 
 /-- Offsets from the bottom of the owned boot stack. The caller's
 range is kept across the nested log call, along with both return PCs. -/
-def check (r : RegMap) (xs : Bytes) :=
+def checkFor (b : BootConfig) (r : RegMap) (xs : Bytes) :=
   checkWord (r.get 1) resumePC && checkWord (r.get 2) logSP &&
   checkWord (r.get 8) KA.serialPort && checkWord (r.get 10) 2 &&
-  checkWord (r.get 18) (ram.start + ram.size) &&
+  checkWord (r.get 18) b.limit &&
   checkWord (read xs 0x2f68 8) resumePC &&
-  checkWord (read xs 0x2f70 8) ram.start &&
-  checkWord (read xs 0x2f78 8) (ram.start + ram.size) &&
-  checkWord (read xs 0x2f80 8) ram.start &&
+  checkWord (read xs 0x2f70 8) b.base &&
+  checkWord (read xs 0x2f78 8) b.limit &&
+  checkWord (read xs 0x2f80 8) b.base &&
   checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xf6) && formatRecord xs
 
-theorem certificate (r : RegMap) (xs vs ro dt : Bytes)
-    (ha : r.get 1 = KA.ostdInit + 0xf6) (hs : r.get 2 = KernelInit.linked.second)
-    (hg : bootGP r) (hv : describes vs) :
-    observe KA.frameMeta ⟨r, work xs (tail vs ro dt)⟩ program csrPC
-      (observeFrame (withReg 3 Reset.primaryGP check)) = some (tail vs ro dt) := by
-  refine observe_live (keeps_replay (table := Sites.all) (by decide +kernel) Sites.indices)
-    (show Reset.primaryGP (r.get 3) = true from beq_iff_eq.mpr hg) ?_
-  have h : observe KA.frameMeta
+def check := checkFor bootConfig
+
+/-- The finite execution obligation for a particular table. It is
+independent of padding, untouched registers and the caller's memory. -/
+def ScanOK (b : BootConfig) (rs : List Region) : Prop :=
+  ∀ (r : RegMap) (xs vs ro dt : Bytes),
+    observe KA.frameMeta
       ⟨(r.set 1 (KA.ostdInit + 0xf6)).set 2 KernelInit.linked.second,
-        work xs (tail (Allocator.seed vs) ro dt)⟩ program csrPC (observeFrame check) =
-        some (tail (Allocator.seed vs) ro dt) := by kernel_rfl
-  rw [set_known r _ _ ha, set_known r _ _ hs, Allocator.seed_eq vs hv] at h
+        work xs (tail (Allocator.seedFor rs vs) ro dt)⟩ program csrPC
+      (observeFrame (checkFor b)) = some (tail (Allocator.seedFor rs vs) ro dt)
+
+theorem linkedScan : ScanOK bootConfig expected := by
+  intro r xs vs ro dt
+  kernel_rfl
+
+theorem ScanOK.certificate {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xf6)
+    (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
+    observe KA.frameMeta ⟨r, work xs (tail vs ro dt)⟩ program csrPC
+      (observeFrame (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) = some (tail vs ro dt) := by
+  refine observe_live (keeps_replay (table := Sites.all) (by decide +kernel) Sites.indices)
+    (show (r.get 3 == KA.cpuLocal) = true from beq_iff_eq.mpr hg) ?_
+  have h := ok r xs vs ro dt
+  rw [set_known r _ _ ha, set_known r _ _ hs, Allocator.seedFor_eq rs vs hv] at h
   exact h
 
-theorem bounds {r : RegMap} {xs : Bytes} (h : check r xs = true) :
-    read xs 0x2f70 8 = BitVec.ofNat 64 ramBase ∧
-    read xs 0x2f78 8 = BitVec.ofNat 64 ramEnd ∧
-    read xs 0x2f80 8 = BitVec.ofNat 64 ramBase := by
-  simp only [check, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at h
+theorem bounds {b : BootConfig} {r : RegMap} {xs : Bytes} (h : checkFor b r xs = true) :
+    read xs 0x2f70 8 = b.base ∧ read xs 0x2f78 8 = b.limit ∧ read xs 0x2f80 8 = b.base := by
+  simp only [checkFor, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at h
   obtain ⟨_,_,_,_,_,_,lo,hi,copy,_⟩ := h
   exact ⟨lo,hi,copy⟩
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+theorem ScanOK.execute {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
+    (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xf6)
+    (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
+    path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
+      scanRows csrPC (stopped cpu (tail vs ro dt) (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) :=
+  replay_path Sites.all Sites.indices (observe_path cpu c hc _ _ _ _ _ _ _
+    (ok.certificate r xs vs ro dt ha hs hg hv) (frameSound cpu _ _))
 
 end M0.FrameMeta

@@ -12,10 +12,10 @@ structure Cursor where
 
 namespace Cursor
 
-structure Valid (r : FreeRAM) (c : Cursor) : Prop where
-  lower : ramBase ≤ c.tail.toNat
+structure Valid (r : FreeRAM) (c : Cursor) (bank : RamBank := bootMachine.ram) : Prop where
+  lower : bank.base ≤ c.tail.toNat
   ordered : c.tail.toNat ≤ c.limit.toNat
-  upper : c.limit.toNat ≤ ramEnd
+  upper : c.limit.toNat ≤ bank.limit
   aligned : c.tail.toNat % 4096 = 0
   endAligned : c.limit.toNat % 4096 = 0
   free : ∀ p, c.tail.toNat ≤ p → p < c.limit.toNat → r.free p
@@ -37,14 +37,32 @@ theorem Fits.noWrap (h : c.Fits a n) :
     Nat.mod_eq_of_lt (show n < 2^64 by unfold Fits at h; omega),
     Nat.mod_eq_of_lt (show a.toNat + n < 2^64 by unfold Fits at h; omega)]
 
-theorem Valid.inside (hr : Valid r c) (h : c.Fits a n) : inRam a n :=
+variable {bank : RamBank}
+
+theorem Valid.widen {larger : RamBank} (hr : Valid r c bank) (h : bank.Within larger) :
+    Valid r c larger :=
+  ⟨Nat.le_trans h.1 hr.lower, hr.ordered, Nat.le_trans hr.upper h.2, hr.aligned,
+    hr.endAligned, hr.free⟩
+
+theorem Valid.ofRange (hb : bank.contains c.tail n) (he : c.tail.toNat + n = c.limit.toNat)
+    (ha : c.tail.toNat % 4096 = 0) (hz : c.limit.toNat % 4096 = 0)
+    (hf : r.allows c.tail n = true) : Valid r c bank := by
+  refine ⟨hb.1, by omega, he ▸ hb.2, ha, hz, ?_⟩
+  intro p hlo hhi
+  exact r.sound hf p hlo (he.symm ▸ hhi)
+
+theorem Valid.fitsPages (hr : Valid r c bank) {pages : Nat} (hn : 0 < pages)
+    (hle : c.tail.toNat + pages * 4096 ≤ c.limit.toNat) : c.Fits c.tail (pages * 4096) :=
+  ⟨Nat.le_refl _, hr.aligned, by omega, Nat.mul_mod_left _ _, hle⟩
+
+theorem Valid.inside (hr : Valid r c bank) (h : c.Fits a n) : bank.contains a n :=
   ⟨Nat.le_trans hr.lower h.1, Nat.le_trans h.2.2.2.2 hr.upper⟩
 
-theorem Valid.available (hr : Valid r c) (h : c.Fits a n) : M0.available r.free a n :=
+theorem Valid.available (hr : Valid r c bank) (h : c.Fits a n) : M0.available r.free a n :=
   fun p hp he => hr.free p (Nat.le_trans h.1 hp) (Nat.lt_of_lt_of_le he h.2.2.2.2)
 
-theorem Valid.advance (hr : Valid r c) (h : c.Fits a n) :
-    Valid (r.takeRange a n) (c.advance a n) := by
+theorem Valid.advance (hr : Valid r c bank) (h : c.Fits a n) :
+    Valid (r.takeRange a n) (c.advance a n) bank := by
   have ht := h.noWrap
   obtain ⟨ha,hb,_,hn,he⟩ := h
   refine ⟨?_, ?_, hr.upper, ?_, hr.endAligned, ?_⟩

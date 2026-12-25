@@ -151,7 +151,7 @@ theorem Image.withDtb_loaded (img : Image) (h : img.fits = true) (data : Nat →
     img.Loaded (img.withDtb data) := by
   simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
   intro s hs p _ hp
-  have := (h s hs).2
+  have : s.pa + s.memsz ≤ dtb.toNat := (h s hs).2
   exact ite_eq_left (by omega)
 
 theorem Image.withDtb_byte (img : Image) (data : Nat → BitVec 8) (i : Nat) :
@@ -187,7 +187,8 @@ theorem Image.pool_region [CurCtx] (img : Image) {real : BootImage} {free : Nat 
       curCtx a 1 (img.boot.byte a.toNat) hr hv (fun p lo hi => hf p lo (by omega))
       (fun _ hp => hp)
     have he : (a + 1).toNat = a.toNat + 1 := by
-      unfold inRam ramEnd at ha
+      have hmax : ramEnd < 2^64 := by decide
+      unfold inRam at ha
       simp only [BitVec.toNat_add, show (1 : PAddr).toNat = 1 by rfl]
       omega
     have hr' : inRam (a + 1) n := by unfold inRam at ha ⊢; omega

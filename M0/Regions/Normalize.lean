@@ -1,3 +1,4 @@
+import M0.Regions.Normalize.Visited
 import M0.Regions.Normalize.Return
 import M0.Regions.Collect
 
@@ -16,18 +17,6 @@ def allRows := Collect.allRows ++ extraRows
 
 theorem counts : loopRows.length = 5 ∧ invokeRows.length = 9 ∧ extraRows.length = 316 := by
   decide +kernel
-
-theorem visited (table : Blocks) (indices : List Nat)
-    (h : (List.range table.length).isSublist indices = true) :
-    ∀ x ∈ code table.flatten, x ∈ code (replay table indices) := by
-  intro x hx
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-  refine List.mem_map.mpr ⟨i, ?_, rfl⟩
-  obtain ⟨xs, hx, hm⟩ := List.mem_flatten.mp hi
-  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hx
-  refine List.mem_flatMap.mpr ⟨j, (List.isSublist_iff_sublist.mp h).subset (List.mem_range.mpr hj), ?_⟩
-  rw [List.getElem?_eq_getElem hj]
-  exact hm
 
 theorem alignVisited : ∀ x ∈ Align.rows, x ∈ code Align.program :=
   visited _ _ (by decide +kernel)

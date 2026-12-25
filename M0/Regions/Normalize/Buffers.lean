@@ -55,11 +55,11 @@ theorem preserved (r : RegMap) (xs : Bytes) (h : Align.ready r) :
     Reserved.known (finished r xs) live = true := by
   obtain ⟨a,b,c,_,_,d,e,f⟩ := h
   have hf : (finished r xs).get 2 = sp ∧ (finished r xs).get 8 = Collect.output ∧
-      (finished r xs).get 9 = destination ∧ (finished r xs).get 18 = 0x88000000 ∧
+      (finished r xs).get 9 = destination ∧ (finished r xs).get 18 = M0.bootConfig.limit ∧
       (finished r xs).get 19 = 0x3000 ∧ (finished r xs).get 20 = 0x48 ∧
       (finished r xs).get 21 = 0 ∧ (finished r xs).get 22 = tmp := ⟨a,b,c,d,rfl,e,f,rfl⟩
   obtain ⟨i,j,k,l,m,n,o,p⟩ := hf
-  simp only [Reserved.known, live, List.all_cons, List.all_nil, Bool.and_eq_true,
+  simp only [Reserved.known, live, liveFor, List.all_cons, List.all_nil, Bool.and_eq_true,
     checkWord_eq, bne_iff_ne, i,j,k,l,m,n,o,p]
   decide +kernel
 

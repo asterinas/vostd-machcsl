@@ -1,4 +1,5 @@
 import M0.FrameMeta.Scan
+import M0.Publication
 
 /-! Combine the replayed scans, the serial lock and the call to
 core::fmt::write. The original table, logger state and caller stack
@@ -34,9 +35,9 @@ theorem format (r : RegMap) (ha : r.get 8 = KA.serialPort) (hs : r.get 2 = logSP
   rw [set_known r _ _ ha, set_known r _ _ hs, set_known r _ _ hg, set_known r _ _ hi] at h
   exact h
 
-def stackFacts (xs : Bytes) : Prop :=
-  read xs 0x2f70 8 = BitVec.ofNat 64 ramBase ∧ read xs 0x2f78 8 = BitVec.ofNat 64 ramEnd ∧
-  read xs 0x2f80 8 = BitVec.ofNat 64 ramBase ∧
+def stackFacts (xs : Bytes) (b : BootConfig := bootConfig) : Prop :=
+  read xs 0x2f70 8 = b.base ∧ read xs 0x2f78 8 = b.limit ∧
+  read xs 0x2f80 8 = b.base ∧
   read xs 0x2f68 8 = resumePC ∧ read xs 0x30c8 8 = KA.ostdInit + 0xf6 ∧
   formatRecord xs = true
 
@@ -76,8 +77,8 @@ theorem report (vs ro dt : Bytes) :
   unfold resumeAt stopped
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨%r,%xs,%hr,H⟩,HΦ⟩
   obtain ⟨hx,hg⟩ := withReg_eq.mp hr
-  obtain ⟨lo,hi,copy⟩ := bounds hx
-  simp only [check, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at hx
+  obtain ⟨lo,hi,copy⟩ := bounds (b := bootConfig) hx
+  simp only [check, checkFor, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at hx
   obtain ⟨_,hs,ha,_,hm,hra,_,_,_,hret,hrecord⟩ := hx
   have hgp : bootGP r := beq_iff_eq.mp hg
   have h := call cpu hc r ha hs hgp hm img ho
@@ -106,8 +107,6 @@ theorem execute (r : RegMap) (xs vs ro dt : Bytes)
     (hg : bootGP r) (hv : describes vs) :
     path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
       extraRows KA.fmtWrite iprop(atFmt cpu ro dt ∗ borrowed vs) :=
-  (replay_path Sites.all Sites.indices (observe_path cpu c hc _ _ _ _ _ _ _
-    (certificate r xs vs ro dt ha hs hg hv) (frameSound cpu _ _))).append
-    (report cpu hc vs ro dt)
+  (linkedScan.execute cpu hc r xs vs ro dt ha hs hg hv).append (report cpu hc vs ro dt)
 
 end M0.FrameMeta

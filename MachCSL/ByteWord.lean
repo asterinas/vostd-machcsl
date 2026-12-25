@@ -94,7 +94,7 @@ theorem tierPin_addN (t : KTier) (ppn : BitVec 44) (a : BitVec 64) (hal : a.toNa
 theorem inRam8_of_ends (p : BitVec 64) (hlo : inRam p 1) (hhi : inRam (p + BitVec.ofNat 64 7) 1)
     (hp : p.toNat < 2 ^ 56) : inRam p 8 := by
   have hp' := hp
-  unfold inRam ramBase ramEnd at hlo hhi ⊢
+  unfold inRam at hlo hhi ⊢
   rw [BitVec.toNat_add] at hhi
   simp only [BitVec.toNat_ofNat] at hhi
   omega

@@ -12,7 +12,7 @@ set_option maxHeartbeats 2200000
 
 def entryRegs (r : RegMap) : RegMap :=
   let r := ((r.set 2 (KA.sp - 0x3190)).set 8 KA.earlyInfo).set 9 (KA.earlyInfo + 0x3070)
-  ((r.set 18 (KA.sp - 0x180)).set 19 0x87e00000).set 22 (KA.sp - 0x110)
+  ((r.set 18 (KA.sp - 0x180)).set 19 dtb).set 22 (KA.sp - 0x110)
 
 theorem entryRegs_eq (r : RegMap) (h : Early.returns r) : entryRegs r = r := by
   obtain ⟨_, hp, _, _, _, hs, ht, _, _, _, _, _, _, _, _, h18, h19, h22, _⟩ := h
@@ -25,7 +25,7 @@ def returned (r : RegMap) : Prop :=
   r.get 8 = KA.earlyInfo ∧
   r.get 9 = (KA.earlyInfo + 0x3070) ∧
   r.get 18 = (KA.sp - 0x180) ∧
-  r.get 19 = 0x87e00000 ∧
+  r.get 19 = dtb ∧
   r.get 20 = 0 ∧
   r.get 21 = 1 ∧
   r.get 22 = (KA.sp - 0x110)
@@ -36,7 +36,7 @@ def checked (r : RegMap) : Bool :=
   checkWord (r.get 8) KA.earlyInfo &&
   checkWord (r.get 9) (KA.earlyInfo + 0x3070) &&
   checkWord (r.get 18) (KA.sp - 0x180) &&
-  checkWord (r.get 19) 0x87e00000 &&
+  checkWord (r.get 19) dtb &&
   checkWord (r.get 20) 0 &&
   checkWord (r.get 21) 1 &&
   checkWord (r.get 22) (KA.sp - 0x110)

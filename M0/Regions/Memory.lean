@@ -64,8 +64,8 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 def deepBytes (img : Image) : Bytes := fun i => img.boot.byte (deep.toNat + i)
 
 def searchRest (img : Image) (data : Rust.Fdt.Header) : IProp GF := iprop%
-  block (dtb + BitVec.ofNat 64 0x10f6) (dtbCapacity - 0x10f6)
-    (deviceBytes (boot img data) 0x10f6) ∗ (boot img data).pool afterSearch.free
+  block (dtb + BitVec.ofNat 64 M0.bootConfig.dtbBytes) (dtbCapacity - M0.bootConfig.dtbBytes)
+    (deviceBytes (boot img data) M0.bootConfig.dtbBytes) ∗ (boot img data).pool afterSearch.free
 
 theorem search_memory (img : Image) (data : Rust.Fdt.Header)
     (hfit : img.fits = true) (h : SearchInput img data) :

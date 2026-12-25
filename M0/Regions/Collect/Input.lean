@@ -37,7 +37,7 @@ def mem (lo dst gap src ro dt : Bytes) : Memory :=
     ⟨Search.gapPA, 0xf0, gap⟩ :: ⟨phys source, 0x3000, src⟩ :: shared ro dt
 
 def ramRecord (dst : Bytes) :=
-  write (write (write dst 0 8 0x80000000) 8 8 0x08000000) 16 1 8
+  write (write (write dst 0 8 M0.bootConfig.base) 8 8 M0.bootConfig.bytes) 16 1 8
 
 def start (r : RegMap) (lo dst gap src ro dt : Bytes) : State :=
   ⟨Reserved.update r Reserved.live, mem (write lo 0x6d10 8 dtb) (ramRecord dst)

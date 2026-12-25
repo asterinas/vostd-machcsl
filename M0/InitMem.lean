@@ -143,7 +143,8 @@ private theorem Image.initial_ram {img : Image} {a : PAddr} {n : Nat}
   simp only [Image.initialBytes, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
   have lo : inRam a 1 := by simpa using (h 0 (List.mem_range.mpr hn.1)).1
   have hi := (h (n-1) (List.mem_range.mpr (by omega))).1
-  unfold inRam ramEnd at lo hi ⊢
+  have hmax : ramEnd < 2^56 := by decide
+  unfold inRam at lo hi ⊢
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at hi
   omega
 

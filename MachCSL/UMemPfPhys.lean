@@ -74,44 +74,12 @@ theorem ume_pf_translateAddr_noncanon (D : UFoot) (orc : UOrc) (s : UWSt) (hp : 
 
 /-! ## §2 The physical check -/
 
-private def romRegion : PMA_Region := bootPMA[0]!
-
 set_option maxHeartbeats 8000000
 
-private theorem bootPMA_eq : bootPMA = [romRegion, ioRegion, ramRegion] := by
-  have h : bootPMA.length = 3 := by decide +kernel
-  unfold romRegion ioRegion ramRegion
-  generalize bootPMA = rs at *
-  match rs with
-  | [_,_,_] => rfl
-  | [] | [_] | [_, _] | _ :: _ :: _ :: _ :: _ => simp at h
-private theorem rom_base : romRegion.base = 0x1000#64 := by decide +kernel
-private theorem rom_size : romRegion.size = 0x1000#64 := by decide +kernel
-private theorem io_base : ioRegion.base = 0x2000000#64 := by decide +kernel
-private theorem io_size : ioRegion.size = 0x10000000#64 := by decide +kernel
-private theorem ram_base : ramRegion.base = 0x80000000#64 := by decide +kernel
-private theorem ram_size : ramRegion.size = 0x8000000#64 := by decide +kernel
-
-/-- A RAM block of up to a page matches the RAM PMA region (`matching_pma_ram`
-at the prefetch's 64-byte width). -/
+/-- Use the same checked PMA lookup for prefetches and ordinary accesses. -/
 theorem ume_matching_pma_ram (pa : BitVec 64) (n : Nat) (h : inRam pa n) (hn : 0 < n) (hn' : n ≤ 4096) :
-    matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ramRegion := by
-  obtain ⟨h1, h2⟩ := h
-  simp only [ramBase, ramEnd] at h1 h2
-  simp only [matching_pma_region, matching_pma_region_bits_range, bootPMA_eq,
-    rom_base, rom_size, io_base, io_size, ram_base, ram_size,
-    range_subset, zopz0zIzJ_u, zero_extend, bits_of_physaddr, to_bits, get_slice_int,
-    Sail.BitVec.zeroExtend, Sail.BitVec.toNatInt, Bool.and_eq_true,
-    decide_eq_true_eq]
-  have hslice : BitVec.extractLsb' 0 64 (BitVec.ofInt (0 + 64 + 1) (n : Int)) = BitVec.ofNat 64 n := by
-    apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.extractLsb'_toNat, BitVec.toNat_ofInt, Nat.shiftRight_zero, BitVec.toNat_ofNat]
-    omega
-  rw [hslice]
-  simp only [Int.ofNat_eq_natCast, Int.ofNat_le]
-  rw [ite_eq_right (by intro hc; obtain ⟨c1, c2, c3⟩ := hc; bv_omega),
-    ite_eq_right (by intro hc; obtain ⟨c1, c2, c3⟩ := hc; bv_omega),
-    ite_eq_left (by refine ⟨?_, ?_, ?_⟩ <;> bv_omega)]
+    matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ramRegion :=
+  matching_pma_ram_page pa n h hn hn'
 
 theorem ume_pmpCheckRWX_pf (c : cbop_zicbop) : pmpCheckRWX 15#8 (umoPf c) = pure true := by
   cases c <;> rfl

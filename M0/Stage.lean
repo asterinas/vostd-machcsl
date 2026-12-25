@@ -24,8 +24,8 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 def stageState (img : Image) (data : Fdt.Header) (f : RegFile) (ram : FreeRAM)
     (rows : Switch.Code) (P : IProp GF) (F : IProp GF := postFrame data f) : IProp GF := iprop%
   P ∗ windows img rows ∗
-    (block (dtb + BitVec.ofNat 64 0x10f6) (dtbCapacity - 0x10f6)
-      (deviceBytes (boot img data) 0x10f6) ∗ (boot img data).pool ram.free) ∗ F
+    (block (dtb + BitVec.ofNat 64 M0.bootConfig.dtbBytes) (dtbCapacity - M0.bootConfig.dtbBytes)
+      (deviceBytes (boot img data) M0.bootConfig.dtbBytes) ∗ (boot img data).pool ram.free) ∗ F
 
 def stage (img : Image) (data : Fdt.Header) (σ : MState)
     (ram : FreeRAM) (rows : Switch.Code) (pc : Addr) (P : IProp GF)

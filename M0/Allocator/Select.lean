@@ -1,4 +1,6 @@
+import M0.Regions.Normalize.Visited
 import M0.Allocator.Input
+import M0.KernelInit.Isa
 
 /-! Scan the published records and observe the seven doublewords
 written by the allocator. Leave the restored stack bytes existential. -/
@@ -29,10 +31,11 @@ def work (xs vs : Bytes) : Memory :=
   ⟨phys sp,0xa0,xs⟩ :: ⟨lockPA,4,Publish.bytes 1⟩ ::
   ⟨lockPA + 8,56,fun _ => 0⟩ :: tableMem vs
 
-def selected (ys : Bytes) := KernelInit.Cpus.present ys 0
-  [1, chosen.start, dtb, 0, 0, chosen.start, 0]
+def selected (ys : Bytes) (l : RegionLayout := linkedRegions) :=
+  KernelInit.Cpus.present ys 0
+    [1, l.main.start, BitVec.ofNat 64 l.dtbStart, 0, 0, l.main.start, 0]
 
-def inspect (s : State) : Option Memory :=
+def inspect (l : RegionLayout) (s : State) : Option Memory :=
   match s.mem with
   | a :: f :: d :: rest =>
     if checkWord (s.regs.get 2) KernelInit.linked.second &&
@@ -40,32 +43,37 @@ def inspect (s : State) : Option Memory :=
        checkWord f.base lockPA && f.len == 4 &&
        checkWord d.base (lockPA + 8) && d.len == 56 &&
        (List.range 4).all (fun i => f.bytes i == Publish.bytes 0 i) &&
-       selected d.bytes
+       selected d.bytes l
     then some rest else none
   | _ => none
 
-theorem certificate (r : RegMap) (xs vs : Bytes) (h : describes vs) :
-    observe checkPC ⟨acquired r, work (stored r xs) vs⟩ program retPC inspect =
-      some (tableMem vs) := by
-  rw [← seed_eq vs h]
+/-- Run the linked allocator on the given normalized table. The
+comparison order, lock release and seven result words are all checked. -/
+def SelectOK (l : RegionLayout) : Prop :=
+  ∀ (r : RegMap) (xs vs : Bytes),
+    observe checkPC ⟨acquired r, work (stored r xs) (seedFor l.regions vs)⟩
+      program retPC (inspect l) = some (tableMem (seedFor l.regions vs))
+
+theorem certificate : SelectOK linkedRegions := by
+  intro r xs vs
   kernel_rfl
 
-theorem fields (ys : Bytes) (h : selected ys = true) :
-    read ys 0 8 = 1 ∧ read ys 8 8 = kernelEnd ∧ read ys 16 8 = dtb ∧
-    read ys 24 8 = 0 ∧ read ys 32 8 = 0 ∧ read ys 40 8 = kernelEnd ∧ read ys 48 8 = 0 := by
+theorem fields (ys : Bytes) {l : RegionLayout} (h : selected ys l = true) :
+    read ys 0 8 = 1 ∧ read ys 8 8 = l.main.start ∧ read ys 16 8 = BitVec.ofNat 64 l.dtbStart ∧
+    read ys 24 8 = 0 ∧ read ys 32 8 = 0 ∧ read ys 40 8 = l.main.start ∧ read ys 48 8 = 0 := by
   simp only [selected, KernelInit.Cpus.present, Bool.and_eq_true, checkWord_eq, and_true] at h
   exact h
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def result (gp : Addr) (cpu : CPU) (vs : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (xs ys : Bytes), ⌜r.get 2 = KernelInit.linked.second ∧ selected ys = true ∧ r.get 3 = gp⌝ ∗
+def result (gp : Addr) (cpu : CPU) (vs : Bytes) (l : RegionLayout := linkedRegions) : IProp GF := iprop%
+  ∃ (r : RegMap) (xs ys : Bytes), ⌜r.get 2 = KernelInit.linked.second ∧ selected ys l = true ∧ r.get 3 = gp⌝ ∗
     gprFile cpu r ∗ block (phys sp) 0xa0 xs ∗ status lockPA 0 ∗ block (lockPA+8) 56 ys ∗
     owns (tableMem vs)
 
-theorem sound (cpu : CPU) (vs : Bytes) (gp : Addr) (s : State) (hg : s.regs.get 3 = gp)
-    (h : inspect s = some (tableMem vs)) :
-    s.own (GF := GF) cpu ⊢ result gp cpu vs := by
+theorem sound {layout : RegionLayout} (cpu : CPU) (vs : Bytes) (gp : Addr) (s : State) (hg : s.regs.get 3 = gp)
+    (h : inspect layout s = some (tableMem vs)) :
+    s.own (GF := GF) cpu ⊢ result gp cpu vs layout := by
   obtain ⟨r,m⟩ := s
   match m with
   | ⟨a,n,x⟩ :: ⟨b,k,y⟩ :: ⟨c,l,z⟩ :: rest =>
@@ -86,13 +94,15 @@ theorem sound (cpu : CPU) (vs : Bytes) (gp : Addr) (s : State) (hg : s.regs.get 
     iapply hf $$ Hf
   | [] | [_] | [_,_] => contradiction
 
-theorem scan (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (xs vs : Bytes) (h : describes vs) :
+theorem SelectOK.scan {l : RegionLayout} (ok : SelectOK l) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs vs : Bytes) (h : encodes (slice vs 0x38) l.regions) :
     path (GF := GF) cpu c checkPC (State.own cpu ⟨acquired r, work (stored r xs) vs⟩)
-      scanRows retPC (result (r.get 3) cpu vs) :=
-  replay_path Sites.all Sites.indices
+      scanRows retPC (result (r.get 3) cpu vs l) := by
+  have ht := ok r xs vs
+  rw [seedFor_eq _ _ h] at ht
+  exact replay_path Sites.all Sites.indices
     (observe_path_live cpu hc (k := 3) (by decide +kernel)
-      (certificate r xs vs h) (sound cpu vs (r.get 3)))
+      ht (sound cpu vs (r.get 3)))
 
 theorem allocate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (hs : r.get 2 = KernelInit.linked.second)
@@ -101,7 +111,7 @@ theorem allocate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
       iprop(((gprFile cpu r ∗ block (phys sp) 0xa0 xs) ∗ status lockPA 0) ∗
         block (lockPA+8) 56 (fun _ => 0) ∗ owns (tableMem vs))
       extraRows retPC (result (r.get 3) cpu vs) := by
-  refine ((enter cpu hc r hs xs).frame _).append ((scan cpu hc r xs vs h).consequence ?_ .rfl)
+  refine ((enter cpu hc r hs xs).frame _).append ((certificate.scan cpu hc r xs vs h).consequence ?_ .rfl)
   simp only [State.own, work, owns, Span.own]
   rw [show block (GF := GF) lockPA 4 (Publish.bytes 1) = status lockPA 1 from rfl]
   iintro ⟨⟨⟨Hr,Hlock⟩,Hs⟩,Hd,Hm⟩

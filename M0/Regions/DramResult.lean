@@ -25,8 +25,8 @@ def recorded (r : RegMap) (lo dst gap : Bytes) : Prop :=
   r.get 27 = 512 ∧
   read lo 0x6d10 8 = dtb ∧
   read gap 0 8 = 1 ∧
-  read dst 0 8 = 0x80000000 ∧
-  read dst 8 8 = 0x08000000 ∧
+  read dst 0 8 = M0.bootConfig.base ∧
+  read dst 8 8 = M0.bootConfig.bytes ∧
   dst 16 = 8
 
 def check (r : RegMap) (lo dst gap : Bytes) : Bool :=
@@ -46,8 +46,8 @@ def check (r : RegMap) (lo dst gap : Bytes) : Bool :=
   checkWord (r.get 27) 512 &&
   checkWord (read lo 0x6d10 8) dtb &&
   checkWord (read gap 0 8) 1 &&
-  checkWord (read dst 0 8) 0x80000000 &&
-  checkWord (read dst 8 8) 0x08000000 &&
+  checkWord (read dst 0 8) M0.bootConfig.base &&
+  checkWord (read dst 8 8) M0.bootConfig.bytes &&
   dst 16 == 8
 
 theorem check_iff (r : RegMap) (lo dst gap : Bytes) :
