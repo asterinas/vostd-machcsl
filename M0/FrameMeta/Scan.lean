@@ -1,3 +1,4 @@
+import M0.FrameMeta.Sizing
 import M0.Regions.Normalize.Visited
 import M0.FrameMeta.Sites
 import M0.FrameMeta.Lock
@@ -55,9 +56,9 @@ def checkFor (b : BootConfig) (r : RegMap) (xs : Bytes) :=
   checkWord (r.get 8) KA.serialPort && checkWord (r.get 10) 2 &&
   checkWord (r.get 18) b.limit &&
   checkWord (read xs 0x2f68 8) resumePC &&
-  checkWord (read xs 0x2f70 8) b.base &&
+  checkWord (read xs 0x2f70 8) (trackedStart b) &&
   checkWord (read xs 0x2f78 8) b.limit &&
-  checkWord (read xs 0x2f80 8) b.base &&
+  checkWord (read xs 0x2f80 8) (trackedStart b) &&
   checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xf6) && formatRecord xs
 
 def check := checkFor bootConfig
@@ -87,7 +88,7 @@ theorem ScanOK.certificate {b : BootConfig} {rs : List Region} (ok : ScanOK b rs
   exact h
 
 theorem bounds {b : BootConfig} {r : RegMap} {xs : Bytes} (h : checkFor b r xs = true) :
-    read xs 0x2f70 8 = b.base ∧ read xs 0x2f78 8 = b.limit ∧ read xs 0x2f80 8 = b.base := by
+    read xs 0x2f70 8 = trackedStart b ∧ read xs 0x2f78 8 = b.limit ∧ read xs 0x2f80 8 = trackedStart b := by
   simp only [checkFor, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at h
   obtain ⟨_,_,_,_,_,_,lo,hi,copy,_⟩ := h
   exact ⟨lo,hi,copy⟩

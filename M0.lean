@@ -1,3 +1,5 @@
+import M0.Runtime.Budget
+import M0.Runtime.Loaded
 import M0.FrameMeta.Pages
 import M0.Publish
 import M0.Dtb

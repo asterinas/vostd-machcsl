@@ -2,11 +2,14 @@ import M0.Regions.Geometry
 
 /-! One 64-byte descriptor per tracked 4 KiB frame, with the final
 allocation rounded up to a whole page. This calculation applies to a
-single bank when the scan returns the bank endpoints without widening. -/
+single bank. OSTD rounds the lower address down to the span covered by
+one page of metadata, even when that span starts before usable RAM. -/
 namespace M0.FrameMeta
 open MachCSL Regions.Normalize
 
-def frameCount (bank : RamBank) := bank.size / 4096
+def trackedBase (bank : RamBank) := bank.base / 0x40000 * 0x40000
+def trackedStart (b : BootConfig) := BitVec.ofNat 64 (trackedBase b.ram)
+def frameCount (bank : RamBank) := (bank.limit - trackedBase bank) / 4096
 def pageCount (bank : RamBank) := (frameCount bank * 64 + 4095) / 4096
 def bytesFor (bank : RamBank) := pageCount bank * 4096
 
@@ -20,13 +23,14 @@ theorem pageCount_spec (bank : RamBank) :
     omega
 
 theorem countBounds {b : BootConfig} (h : b.Valid) :
-    0 < pageCount b.ram ∧ frameCount b.ram * 4096 = b.ram.size ∧
+    0 < pageCount b.ram ∧ trackedBase b.ram + frameCount b.ram * 4096 = b.ram.limit ∧
     bytesFor b.ram ≤ b.ram.size ∧ frameCount b.ram * 64 + 4095 < 2^64 := by
   have hp := h.bank.positive
   have hs := h.sizePage
   have ht := h.top
   unfold RamBank.limit at ht
-  unfold bytesFor pageCount frameCount
+  have ha := h.basePage
+  unfold bytesFor pageCount frameCount trackedBase RamBank.limit
   refine ⟨?_,?_,?_,?_⟩ <;> omega
 
 theorem endpoints {b : BootConfig} (h : b.Valid) :
@@ -37,8 +41,19 @@ theorem endpoints {b : BootConfig} (h : b.Valid) :
     Nat.mod_eq_of_lt ht, Nat.mod_eq_of_lt hb, and_self]
 
 theorem spanFrames {b : BootConfig} (h : b.Valid) :
-    (b.limit.toNat - b.base.toNat) / 4096 = frameCount b.ram := by
-  rw [(endpoints h).1, (endpoints h).2, RamBank.limit, Nat.add_sub_cancel_left, frameCount]
+    (b.limit.toNat - (trackedStart b).toNat) / 4096 = frameCount b.ram := by
+  have ht := h.top
+  have hl : trackedBase b.ram < 2^64 := by
+    unfold RamBank.limit at ht
+    unfold trackedBase
+    omega
+  rw [(endpoints h).2, trackedStart, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hl, frameCount]
+
+theorem trackedBounds (bank : RamBank) :
+    trackedBase bank ≤ bank.base ∧ bank.base < trackedBase bank + 0x40000 ∧
+    trackedBase bank % 0x40000 = 0 := by
+  unfold trackedBase
+  omega
 
 /-- The boot allocator may use the middle interval only if the rounded
 request actually fits. This is independent of the largest-region test. -/

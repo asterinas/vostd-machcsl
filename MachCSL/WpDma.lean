@@ -120,6 +120,7 @@ theorem machInterp_of_storeDma (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec 
       genHeapInterp (σ.mem.writeBytes pa n w (σ.top + 1) diskAgent) ∗
       memModel (σ.storeDma pa n w) ∗ devInterp σ.devs ⊢@{IProp GF}
     machInterp (σ.storeDma pa n w) := by
+  unfold diskAgent
   iintro H
   iexact H
 

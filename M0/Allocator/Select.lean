@@ -104,18 +104,27 @@ theorem SelectOK.scan {l : RegionLayout} (ok : SelectOK l) (cpu : CPU) {c : MCon
     (observe_path_live cpu hc (k := 3) (by decide +kernel)
       ht (sound cpu vs (r.get 3)))
 
+theorem SelectOK.allocate {l : RegionLayout} (ok : SelectOK l) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (hs : r.get 2 = KernelInit.linked.second)
+    (xs vs : Bytes) (h : encodes (slice vs 0x38) l.regions) :
+    path (GF := GF) cpu c callPC
+      iprop(((gprFile cpu r ∗ block (phys sp) 0xa0 xs) ∗ status lockPA 0) ∗
+        block (lockPA+8) 56 (fun _ => 0) ∗ owns (tableMem vs))
+      extraRows retPC (result (r.get 3) cpu vs l) := by
+  refine ((enter cpu hc r hs xs).frame _).append ((ok.scan cpu hc r xs vs h).consequence ?_ .rfl)
+  simp only [State.own, work, owns, Span.own]
+  rw [show block (GF := GF) lockPA 4 (Publish.bytes 1) = status lockPA 1 from rfl]
+  iintro ⟨⟨⟨Hr,Hlock⟩,Hs⟩,Hd,Hm⟩
+  iframe Hr Hs Hd Hm
+  iexact Hlock
+
 theorem allocate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (hs : r.get 2 = KernelInit.linked.second)
     (xs vs : Bytes) (h : describes vs) :
     path (GF := GF) cpu c callPC
       iprop(((gprFile cpu r ∗ block (phys sp) 0xa0 xs) ∗ status lockPA 0) ∗
         block (lockPA+8) 56 (fun _ => 0) ∗ owns (tableMem vs))
-      extraRows retPC (result (r.get 3) cpu vs) := by
-  refine ((enter cpu hc r hs xs).frame _).append ((certificate.scan cpu hc r xs vs h).consequence ?_ .rfl)
-  simp only [State.own, work, owns, Span.own]
-  rw [show block (GF := GF) lockPA 4 (Publish.bytes 1) = status lockPA 1 from rfl]
-  iintro ⟨⟨⟨Hr,Hlock⟩,Hs⟩,Hd,Hm⟩
-  iframe Hr Hs Hd Hm
-  iexact Hlock
+      extraRows retPC (result (r.get 3) cpu vs) :=
+  certificate.allocate cpu hc r hs xs vs h
 
 end M0.Allocator

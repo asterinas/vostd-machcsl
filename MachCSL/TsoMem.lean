@@ -51,14 +51,17 @@ agent per hart (which never authors a store). -/
 abbrev Agent := Nat
 
 /-- Number of harts in the machine. -/
-def NCPU : Nat := bootMachine.harts
+abbrev NCPU : Nat := bootMachine.harts
 
 /-- Hart identifiers. -/
+abbrev MachineConfig.Hart (hw : MachineConfig) := Fin hw.harts
+
+/-- Hart type of the default Iris instance. -/
 abbrev CPU := Fin NCPU
 
-def hartAgent (c : CPU) : Agent := c.val
+def hartAgent {n : Nat} (c : Fin n) : Agent := c.val
 def diskAgent : Agent := NCPU
-def ifetchAgent (c : CPU) : Agent := NCPU + 1 + c.val
+def ifetchAgent {n : Nat} (c : Fin n) : Agent := n + 1 + c.val
 
 theorem hartAgent_lt (c : CPU) : hartAgent c < NCPU := c.isLt
 
@@ -104,11 +107,13 @@ instance (pa : PAddr) (n : Nat) : Decidable (inRam pa n) := by unfold inRam; inf
 footprint form of `inRam`: it is stable under the `pa + j` addressing the
 memory events use (no wrap-around side condition), and it is vacuous for a
 zero-width access, which reaches no device. -/
-def ramBytes (pa : PAddr) (n : Nat) : Prop := ∀ j, j < n → inRam (pa + BitVec.ofNat 64 j) 1
+def ramBytes (pa : PAddr) (n : Nat) (bank : RamBank := bootMachine.ram) : Prop :=
+  ∀ j, j < n → bank.contains (pa + BitVec.ofNat 64 j) 1
 
 theorem ramBytes_head {pa : PAddr} {n : Nat} (h : ramBytes pa n) (hn : 0 < n) : inRam pa 1 := by
   have := h 0 hn
-  simpa using this
+  simp at this
+  exact this
 
 /-- An entry is visible to agent `h` at view `tv`: at or below the view, or
 the agent's own. -/
@@ -251,7 +256,7 @@ def Resv.overlaps (r : Resv) (pa : PAddr) (n : Nat) : Prop :=
   ∃ j, j < n ∧ (r[pa + BitVec.ofNat 64 j]?).isSome
 
 /-- Some *other* hart reserves a byte of the footprint. -/
-def othersReserve (resv : CPU → Option Resv) (cpu : CPU) (pa : PAddr) (n : Nat) : Prop :=
+def othersReserve {k : Nat} (resv : Fin k → Option Resv) (cpu : Fin k) (pa : PAddr) (n : Nat) : Prop :=
   ∃ c, c ≠ cpu ∧ ∃ r, resv c = some r ∧ r.overlaps pa n
 
 /-! ## The per-hart read side -/
@@ -387,7 +392,7 @@ def lrBase (pa : PAddr) : PAddr := pa &&& 0xfffffffffffffff8#64
 def lrMatches (r : Option PAddr) (pa : PAddr) (n : Nat) : Bool :=
   r == some (lrBase pa) && (n == 4 || n == 8) && pa.toNat % n == 0
 
-def invalidateLR (rs : CPU → Option PAddr) (pa : PAddr) (n : Nat) (cpu : CPU) : Option PAddr :=
+def invalidateLR {k : Nat} (rs : Fin k → Option PAddr) (pa : PAddr) (n : Nat) (cpu : Fin k) : Option PAddr :=
   match rs cpu with
   | none => none
   | some base =>

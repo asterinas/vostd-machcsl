@@ -1,3 +1,4 @@
+import Tests.M0.DeviceTree
 import MachCSL.Tactic.Elf
 import M0
 
@@ -50,6 +51,23 @@ private def smallBank : BootConfig :=
 private def largeBank : BootConfig :=
   { bootConfig with ram := ⟨bootConfig.ram.base, 256 * 1024 * 1024⟩ }
 
+private def wider : MachineConfig := ⟨16,smallBank.ram⟩
+
+example : wider.SailCompatible := by
+  refine ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,?_⟩
+  rw [bootPMA_ram]
+  exact ⟨by decide,by decide⟩
+
+example (img : BootImage) (g : GState wider) :
+    bootShape img g (bootWitness img g) := bootShape_bootWitness img g
+
+example : (bootHid (⟨15,by decide⟩ : wider.Hart)).toNat = 15 := by decide
+example : ¬(MachineConfig.mk 8 largeBank.ram).SailCompatible := by
+  intro h
+  have pma := h.pma
+  rw [bootPMA_ram] at pma
+  exact absurd pma.2 (by decide)
+
 private theorem smallFits : smallBank.SupportedBy bootMachine :=
   ⟨by constructor <;> decide, by decide, ⟨by decide,by decide⟩⟩
 
@@ -91,6 +109,26 @@ example : FrameMeta.fitsGap (layoutFor smallBank) ∧ FrameMeta.fitsGap (layoutF
 example : FrameMeta.pageCount smallBank.ram = 256 ∧ FrameMeta.pageCount largeBank.ram = 1024 :=
   by decide
 example : FrameMeta.pageCount ⟨0, 65 * 4096⟩ = 2 := by decide
+
+-- Rounding down the tracked range adds one frame at this base.
+example : FrameMeta.trackedBase ⟨0x80001000,64*4096⟩ = 0x80000000 ∧
+    FrameMeta.frameCount ⟨0x80001000,64*4096⟩ = 65 ∧
+    FrameMeta.pageCount ⟨0x80001000,64*4096⟩ = 2 := by decide
+
+private def offsetBank : BootConfig :=
+  {smallBank with ram := ⟨0x80001000,smallBank.ram.size-4096⟩,firmwareBytes := 0x1ff000}
+
+example : offsetBank.Valid := by constructor <;> decide
+example : (layoutFor offsetBank).Valid := by constructor <;> decide +kernel
+example : FrameMeta.ScanOK offsetBank (layoutFor offsetBank).regions := by
+  intro r xs vs ro dt
+  kernel_rfl
+
+example : Processors.Request.bytesFor 1 = 0 ∧ Processors.Request.bytesFor 2 = 4096 ∧
+    Processors.Request.bytesFor 513 = 4096 ∧ Processors.Request.bytesFor 514 = 8192 := by decide
+
+example : Runtime.room {smallBank with harts := 16} := by decide +kernel
+example : ¬Runtime.room {smallBank with harts := 16385} := by decide +kernel
 
 /-- The image and DTB fit, but the single page between them cannot
 hold the metadata for the entire bank. -/

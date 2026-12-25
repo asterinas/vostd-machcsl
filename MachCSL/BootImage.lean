@@ -88,14 +88,22 @@ theorem bootImageList_distinct :
 theorem bootImageList_spec : BootImageSpec image (Std.ExtTreeMap.ofList (bootImageList image) compare) :=
   bootMachine.ram.bootImageList_spec image bootRam_valid
 
-/-- Keep the full RAM map out of definitional equality checks. -/
-opaque bootImageSealed : {m : Mem // BootImageSpec image m} :=
-  ⟨_, bootImageList_spec image⟩
+/-- Keep the full RAM map out of definitional equality checks. The
+no-wrap proof is needed for the lookup law, not to construct a state. -/
+opaque RamBank.sealedImage (bank : RamBank) :
+    {m : Mem // bank.Valid → bank.BootImageSpec image m} :=
+  ⟨_, bank.bootImageList_spec image⟩
 
-def bootImage : Mem := (bootImageSealed image).1
+def RamBank.bootImage (bank : RamBank) := (bank.sealedImage image).1
+
+theorem RamBank.bootImage_get? {bank : RamBank} (hb : bank.Valid) (a : PAddr) :
+    (bank.bootImage image)[a]? = if bank.contains a 1 then some (image.byte a.toNat) else none :=
+  (bank.sealedImage image).2 hb a
+
+def bootImage := bootMachine.ram.bootImage image
 
 theorem bootImage_get? (a : PAddr) :
     (bootImage image)[a]? = if inRam a 1 then some (image.byte a.toNat) else none :=
-  (bootImageSealed image).2 a
+  RamBank.bootImage_get? image bootRam_valid a
 
 end MachCSL

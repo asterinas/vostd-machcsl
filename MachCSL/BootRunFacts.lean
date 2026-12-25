@@ -16,34 +16,10 @@ open LeanRV64D LeanRV64D.Functions
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-/-- Rocq `exec_init_boot_requirements`: a0/a1 are not reset facts, so the
-firmware step keeps `bootPost`. -/
-theorem bootFin_init_boot_requirements (hid : BitVec 64) (pma : List PMA_Region) (initial f : BootRegs)
-    (hp : bootPost hid pma initial f) :
-    BootFin (fun _ f' => bootPost hid pma initial f') (init_boot_requirements ()) f := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩ := hp
-  boot_peel
-  refine bootFin_pure _ _ _
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals boot_lk
-  all_goals first | rfl | assumption
-
-theorem bootProg_eq (hid : BitVec 64) :
-    bootProg hid = (do boardInit hid; init_model ""; init_boot_requirements ()) := by
-  unfold bootProg boardInit
-  simp only [bind_assoc]
-
-theorem bootFin_bootProg (hid : BitVec 64) (initial : BootRegs) :
-    BootFin (fun _ f' => bootPost hid bootPMA initial f') (bootProg hid) initial := by
-  rw [bootProg_eq]
-  refine bootFin_seq _ _ _ _ _ (bootFin_boardInit hid initial) ?_
-  rintro - f₁ hb
-  refine bootFin_seq _ _ _ _ _ (bootFin_init_model hid initial f₁ hb) ?_
-  rintro - f₂ hp
-  exact bootFin_init_boot_requirements hid bootPMA initial f₂ hp
+variable {cores : Nat} {hw : MachineConfig}
 
 /-- The run from any initial register file reaches the postcondition. -/
-theorem bootPost_of_run (cpu : CPU) (initial f : RegFile)
+theorem bootPost_of_run (cpu : Fin cores) (initial f : RegFile)
     (h : bootRun (bootProg (bootHid cpu)) initial = some ((), f)) :
     bootPost (bootHid cpu) bootPMA initial f := by
   obtain ⟨_, f', h', hp⟩ := bootFin_bootProg (bootHid cpu) initial
@@ -53,14 +29,14 @@ theorem bootPost_of_run (cpu : CPU) (initial f : RegFile)
   exact hp
 
 /-- The interrupt registers after reset when both inputs are zero. -/
-theorem bootRun_interrupts_of_zero (cpu : CPU) (initial f : RegFile)
+theorem bootRun_interrupts_of_zero (cpu : Fin cores) (initial f : RegFile)
     (h : bootRun (bootProg (bootHid cpu)) initial = some ((), f))
     (hmie : initial .mie = 0#64) (hdeleg : initial .mideleg = 0#64) :
     f .mie = 0#64 ∧ f .mideleg = 0x1444#64 := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, h1, h2, _⟩ := bootPost_of_run cpu initial f h
   exact ⟨h1 hmie, h2 hdeleg⟩
 
-theorem bootLand_interrupts (cpu : CPU) :
+theorem bootLand_interrupts (cpu : Fin cores) :
     bootLand cpu .mie = 0#64 ∧ bootLand cpu .mideleg = 0x1444#64 :=
   bootRun_interrupts_of_zero cpu bootSeed _ (bootRun_bootLand cpu) rfl rfl
 
@@ -68,7 +44,7 @@ theorem bootLand_interrupts (cpu : CPU) :
 
 /-- The register values common to all runs. The PMP configuration is
 described separately by `pmpAllOff`. -/
-def resetValRun (cpu : CPU) : (r : Register) → Option (RegisterType r)
+def resetValRun (cpu : Fin cores) : (r : Register) → Option (RegisterType r)
   | .cur_privilege => some Privilege.Machine
   | .hart_state => some (HartState.HART_ACTIVE ())
   | .misa => some resetMisa
@@ -87,11 +63,11 @@ def resetValRun (cpu : CPU) : (r : Register) → Option (RegisterType r)
   | _ => none
 
 /-- Rocq `reset_regs`: the derived pins and `pmpAllOff`. -/
-def resetRegsRun (cpu : CPU) (f : RegFile) : Prop :=
+def resetRegsRun (cpu : Fin cores) (f : RegFile) : Prop :=
   (∀ (r : Register) (v : RegisterType r), resetValRun cpu r = some v → f r = v) ∧
     pmpAllOff (f .pmpcfg_n)
 
-theorem resetRegsRun_of_bootPost (cpu : CPU) (initial f : RegFile)
+theorem resetRegsRun_of_bootPost (cpu : Fin cores) (initial f : RegFile)
     (h : bootPost (bootHid cpu) bootPMA initial f) :
     resetRegsRun cpu f := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩ := h
@@ -100,12 +76,12 @@ theorem resetRegsRun_of_bootPost (cpu : CPU) (initial f : RegFile)
   split at hv <;> (try simp only [Option.some.injEq, reduceCtorEq] at hv) <;> subst hv <;>
     assumption
 
-theorem resetRegsRun_of_run (cpu : CPU) (initial f : RegFile)
+theorem resetRegsRun_of_run (cpu : Fin cores) (initial f : RegFile)
     (h : bootRun (bootProg (bootHid cpu)) initial = some ((), f)) : resetRegsRun cpu f :=
   resetRegsRun_of_bootPost cpu initial f (bootPost_of_run cpu initial f h)
 
 /-- Every hart of every allowed power-on state satisfies the common reset facts. -/
-theorem bootFacts_resetRegsRun {image : BootImage} {σ : MState} (h : bootFacts image σ) (cpu : CPU) :
+theorem bootFacts_resetRegsRun {image : BootImage} {σ : MState hw} (h : bootFacts image σ) (cpu : hw.Hart) :
     resetRegsRun cpu (σ.regs cpu) := by
   obtain ⟨initial, hr⟩ := h.2.2.2.1 cpu
   exact resetRegsRun_of_run cpu initial _ hr
@@ -140,20 +116,20 @@ def BootGarb.ofRegs (f : RegFile) (off : pmpAllOff (f .pmpcfg_n)) : BootGarb whe
 
 /-- The full configuration, including both interrupt registers, agrees
 with the register file for every reset satisfying the common facts. -/
-theorem bootConfOf_resetRegsRun {cpu : CPU} {f : RegFile} (h : resetRegsRun cpu f) :
+theorem bootConfOf_resetRegsRun {cpu : Fin cores} {f : RegFile} (h : resetRegsRun cpu f) :
     bootConfOf (BootGarb.ofRegs f h.2) = MConf.ofRegs f := by
   unfold MConf.ofRegs
   rw [h.1 .mstatus 0xA00000000#64 rfl, h.1 .menvcfg 0#64 rfl]
   rfl
 
-theorem bootFacts_bootConfOf {image : BootImage} {σ : MState} (h : bootFacts image σ) (cpu : CPU) :
+theorem bootFacts_bootConfOf {image : BootImage} {σ : MState hw} (h : bootFacts image σ) (cpu : hw.Hart) :
     ∃ z : BootGarb, bootConfOf z = MConf.ofRegs (σ.regs cpu) :=
   ⟨_, bootConfOf_resetRegsRun (bootFacts_resetRegsRun h cpu)⟩
 
-theorem bootLand_resetRegsRun (cpu : CPU) : resetRegsRun cpu (bootLand cpu) :=
+theorem bootLand_resetRegsRun (cpu : Fin cores) : resetRegsRun cpu (bootLand cpu) :=
   resetRegsRun_of_run cpu bootSeed _ (bootRun_bootLand cpu)
 
-theorem bootWitness_resetRegsRun (image : BootImage) (g : GState) (cpu : CPU) :
+theorem bootWitness_resetRegsRun (image : BootImage) (g : GState hw) (cpu : hw.Hart) :
     resetRegsRun cpu ((bootWitness image g).m.regs cpu) :=
   bootLand_resetRegsRun cpu
 

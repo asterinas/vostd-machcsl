@@ -18,6 +18,7 @@ import MachCSL.BootBoard
 import MachCSL.BootImage
 import MachCSL.BootInitModel
 import MachCSL.BootMemory
+import MachCSL.Configured
 import MachCSL.BootPeel
 import MachCSL.BootPmp
 import MachCSL.BootReset

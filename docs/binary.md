@@ -32,7 +32,7 @@ the same ELF and work without an Asterinas checkout or a local executable.
 | File | Scope | Symbol bindings | Ranges | Bytes |
 | --- | --- | ---: | ---: | ---: |
 | [M0/Image.lean](../M0/Image.lean) | Boot, Rust entry and memory-region publication | 50 | 41 | 9,048 |
-| [M0/InitImage.lean](../M0/InitImage.lean) | Later initialization and its callees | 28 | 23 | 5,344 |
+| [M0/InitImage.lean](../M0/InitImage.lean) | Later initialization and its callees | 30 | 23 | 5,404 |
 
 Each range stores its starting virtual address, byte count and
 little-endian bytes. Multiple functions can use rows from the same

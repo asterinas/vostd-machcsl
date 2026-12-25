@@ -172,13 +172,18 @@ safety properties it needs and discharge those obligations.
   `[0x80000000, 0x88000000)` and a reset vector at `0x80000000`. The
   [machine configuration](MachCSL/MachineConfig.lean) bounds what
   [M0 can use](docs/m0.md#machine-capacity-and-boot-configuration).
-  The verified boot exposes one hart. Local region and allocator proofs
-  also cover 64 and 256 MiB inputs. The proofs use MachCSL's TSO model.
+  [Hart transitions and reset](MachCSL/Configured.lean) accept a machine
+  configuration. The Iris whole-system proof still uses the reference
+  board. Its continuous M0 boot trace exposes one hart. The
+  [runtime checks](M0/Runtime/Input.lean) read CPU IDs and the RAM bank
+  from the supplied DTB. The [multi-hart branch](M0/Processors/Dispatch.lean)
+  is verified separately up to the first allocation request.
+  The proofs use MachCSL's TSO model.
   Refinement to RVWMO remains open.
 - **Reset.** [Power-on](MachCSL/Lang.lean) allows any initial register
   file for which [initialization and reset](MachCSL/ArchReset.lean) succeed.
-  [`bootRun_succeeds`](MachCSL/BootReset.lean) checks one concrete seed on
-  all eight harts. [`bootFacts_resetRegsRun`](MachCSL/BootRunFacts.lean)
+  [`bootRun_succeeds`](MachCSL/BootReset.lean) proves success for a
+  concrete seed at every hart index for any hart count. [`bootFacts_resetRegsRun`](MachCSL/BootRunFacts.lean)
   gives the guarantees shared by all allowed runs. As
   [`reset_nonzero_interrupts`](Tests/ArchSem.lean) shows, some bits of
   `mie` and `mideleg` depend on the initial register file.

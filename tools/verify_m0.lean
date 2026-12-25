@@ -189,11 +189,42 @@ def deviceTree : Option File := m0_dtb%
 
 theorem header_checks : deviceTree.all Dtb.fits = true := by decide +kernel
 
-/-- Check the actual memory tuple used by the instruction replay. -/
+/-- The fixed-offset reads used by the trace must agree with the
+independent structure traversal, including the enabled hart list. -/
 theorem dram_config : deviceTree.all (fun dt =>
     dt.size == bootConfig.dtbBytes &&
-    Dtb.bankAt? dt (40 + Regions.Dram.memoryReg.off) == some bootConfig.ram) = true := by
+    Dtb.bankAt? dt (40 + Regions.Dram.memoryReg.off) == some bootConfig.ram &&
+    decide (Runtime.discover dt = some ⟨bootConfig.ram,[0]⟩)) = true := by
   decide +kernel
+
+theorem resources (dt : File) (hdt : deviceTree = some dt) :
+    dt.size = bootConfig.dtbBytes ∧ Runtime.discover dt = some ⟨bootConfig.ram,[0]⟩ := by
+  have h := dram_config
+  rw [hdt] at h
+  simp only [Option.all_some, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  exact ⟨h.1.1,h.2⟩
+
+def runtime (dt : File) (hdt : deviceTree = some dt) :
+    Runtime.Input bootMachine dt bootConfig.dtb bootConfig.firmwareBytes where
+  resources := ⟨bootConfig.ram,[0]⟩
+  decoded := (resources dt hdt).2
+  placement := by decide
+  distinct := by decide
+  present := by simp
+  supported := by
+    unfold Runtime.Resources.config
+    rw [(resources dt hdt).1]
+    exact bootConfig_supported
+
+theorem runtime_config (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).config = bootConfig := by
+  unfold Runtime.Input.config runtime Runtime.Resources.config
+  rw [(resources dt hdt).1]
+  dsimp only
+  decide +kernel
+
+theorem request_code : Mapped.codeOK image Processors.Dispatch.rows = true := by decide +kernel
+theorem request_layout : image.codeLayout Processors.Dispatch.rows = true := by decide +kernel
 
 theorem iris_qemu_header {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (dt : File) (hdt : deviceTree = some dt) (σ : MState)
@@ -568,7 +599,13 @@ theorem iris_meta_pages {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS 
   (iris_format dt hdt g).pages
 
 run_cmd do
-  for name in [``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
+  for name in [``MachCSL.bootRun_succeeds, ``MachCSL.bootShape_bootWitness, ``MachineConfig.Valid.boot,
+               ``MachineConfig.SailCompatible.matching, ``Runtime.Input.boot, ``Runtime.Input.injective,
+               ``Runtime.Input.powerOn, ``Runtime.Input.loaded, ``Runtime.Input.count, ``Runtime.Input.table, ``Runtime.template, ``Runtime.room.copies,
+               ``Runtime.room.descriptors, ``runtime_config, ``request_code, ``request_layout,
+               ``Processors.Request.slots, ``Processors.Request.bounds, ``Processors.Request.post,
+               ``Processors.Dispatch.single, ``Processors.Dispatch.multi, ``Allocator.SelectOK.allocate,
+               ``FrameMeta.ScanOK.toFormat, ``FrameMeta.trackedBounds, ``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
                ``kernel_layout, ``bss_zero, ``Bss.Placement.allBytes, ``Copy.memcpy_at, ``live_prefix, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
                ``first_step, ``checks, ``store, ``mappings, ``paged, ``high_word, ``jump,
                ``high_page_intro, ``iris_high, ``handoff, ``prefix_code, ``switch_code,
