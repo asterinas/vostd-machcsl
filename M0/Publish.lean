@@ -15,7 +15,7 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 2000000
 
 def ready (r : RegMap) : Prop :=
-  r.get 2 = stack ∧ r.get 8 = Copy.infoDst ∧ r.get 9 = flag ∧ r.get 18 = 0xffffffff80244e80
+  r.get 2 = stack ∧ r.get 8 = Copy.infoDst ∧ r.get 9 = flag ∧ r.get 18 = (KA.sp - 0x180)
 
 theorem init_eq (r : RegMap) (h : ready r) : init r = r := by
   obtain ⟨hs, hd, hf, hr⟩ := h
@@ -32,14 +32,14 @@ theorem result (r : RegMap) (xs : Bytes) (w v : Nat → Addr) :
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def memory (xs ys : Bytes) : IProp GF :=
-  iprop(block 0x80241e80 Copy.infoSize xs ∗ block 0x8028c540 Copy.infoSize ys)
+  iprop(block (KA.stackTop - 0x3180) Copy.infoSize xs ∗ block (KA.highPA KA.earlyInfo) Copy.infoSize ys)
 
 def state (cpu : CPU) (r : RegMap) (xs ys : Bytes) (w v : Nat → Addr) (st : BitVec 32) :
     IProp GF := iprop(gprFile cpu r ∗ memory xs ys ∗ status earlyPA st ∗ frames w v)
 
 theorem publish (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (xs ys : Bytes) (w v : Nat → Addr) (hr : ready r)
-    (h8 : w 8 = 0xffffffff80258b82) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
+    (h8 : w 8 = (KA.infoOnce + 0x26)) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
     path (GF := GF) cpu c start (state cpu r xs ys w v 1)
       rows caller (state cpu (out r xs w v) (fields r xs) (fields r xs) w v 2) := by
   have hp := (copy_path cpu hc r xs ys).frame iprop(status earlyPA 1 ∗ frames w v)

@@ -11,7 +11,7 @@ open M0.Bare M0.Mapped
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-def spillVA : Addr := 0xffffffff80244f70
+def spillVA : Addr := (KA.sp - 0x90)
 def saveRegs (r : RegMap) : RegMap := r.set 2 spillVA
 def bodyRegs (r : RegMap) (h : Header) : RegMap := run h (saveRegs (parseRegs r h)) bodyMoves
 
@@ -45,35 +45,35 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (s0 s1 : Addr) (F G : IProp GF) :
-    path cpu c 0xffffffff80272b2a iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
-      saveRows 0xffffffff80272b30 iprop(gprFile cpu (saveRegs r) ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G) := by
+    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
+      saveRows (KA.fromPtr + 0x8e) iprop(gprFile cpu (saveRegs r) ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G) := by
   let r1 := saveRegs r
-  have a0 : r1.get 2 + BitVec.signExtend 64 8#12 = 0xffffffff80244f78 := by
+  have a0 : r1.get 2 + BitVec.signExtend 64 8#12 = (KA.sp - 0x88) := by
     simp +decide [r1, saveRegs, spillVA, RegMap.get]
   have a1 : r1.get 2 + BitVec.signExtend 64 0#12 = spillVA := by
     simp +decide [r1, saveRegs, RegMap.get]
-  have h0 := execSpecF_sdMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff80272b2c 0xffffffff80272b2e 8#12 2 8 r1 0x80244f78 s0
+  have h0 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (KA.fromPtr + 0x8a) (KA.fromPtr + 0x8c) 8#12 2 8 r1 (KA.stackTop - 0x88) s0
     (by rw [a0]; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
-  have h1 := execSpecF_sdMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff80272b2e 0xffffffff80272b30 0#12 2 9 r1 0x80244f70 s1
+  have h1 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (KA.fromPtr + 0x8c) (KA.fromPtr + 0x8e) 0#12 2 9 r1 (KA.stackTop - 0x90) s1
     (by rw [a1]; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [show r1.get 8 = r.get 8 by rfl] at h0
   rw [show r1.get 9 = r.get 9 by rfl] at h1
   unfold saveRows
-  refine step (pc' := 0xffffffff80272b2c) hc
+  refine step (pc' := (KA.fromPtr + 0x8a)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 0xff0 2 2 (by decide) r)
       spillVA (by rw [hsp]; decide +kernel)) ?_
-  refine step (pc' := 0xffffffff80272b2e)
+  refine step (pc' := (KA.fromPtr + 0x8c))
     (P' := iprop(gprFile cpu r1 ∗ F ∗ spills (r.get 8) s1 ∗ G)) hc (h0.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
     iframe H0
     iintro H0
     iframe HF HG H0 H1
-  refine step (pc' := 0xffffffff80272b30)
+  refine step (pc' := (KA.fromPtr + 0x8e))
     (P' := iprop(gprFile cpu r1 ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G)) hc (h1.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
@@ -85,11 +85,11 @@ theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
 theorem bodyPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = dtbVA)
     (h : Header) (s0 s1 : Addr) (F : IProp GF) :
-    path cpu c 0xffffffff80272b2a iprop(gprFile cpu (parseRegs r h) ∗ headerBytes h ∗ spills s0 s1 ∗ F)
-      (saveRows ++ code 0xffffffff80272b30 bodyMoves) 0xffffffff80272c64
+    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerBytes h ∗ spills s0 s1 ∗ F)
+      (saveRows ++ code (KA.fromPtr + 0x8e) bodyMoves) (KA.fromPtr + 0x1c2)
       iprop(gprFile cpu (bodyRegs r h) ∗ headerBytes h ∗ spills (r.get 8) (r.get 9) ∗ F) := by
   have hs := savePath cpu c hc (parseRegs r h) hsp s0 s1 (headerBytes h) F
-  have hm := read_path cpu c hc (linear cpu c hc) 0xffffffff80272b30 0xffffffff80272c64
+  have hm := read_path cpu c hc (linear cpu c hc) (KA.fromPtr + 0x8e) (KA.fromPtr + 0x1c2)
     (saveRegs (parseRegs r h)) hptr h iprop(spills (r.get 8) (r.get 9) ∗ F) bodyMoves
   exact hs.append hm
 

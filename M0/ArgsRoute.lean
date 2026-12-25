@@ -12,7 +12,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2800000
 
-def returnPC : Addr := 0xffffffff80258c8a
+def returnPC : Addr := (KA.infoSlow + 0xfe)
 def table : Blocks := Early.Sites.all ++ Extra.all
 def program : List Site := replay table indices
 def extraRows : Switch.Code := code Extra.all.flatten

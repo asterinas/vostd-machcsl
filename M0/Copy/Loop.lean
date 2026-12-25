@@ -40,21 +40,22 @@ theorem split (a : Addr) (n : Nat) (xs : Bytes) :
 
 variable (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (r : RegMap)
 
-include hc
+variable {l : KernelLayout} (loc : Placement l)
+include hc loc
 
 theorem one (d s x v old : Addr) (hd : Range d 8) (hs : Range s 8) :
-    path (GF := GF) cpu c loopPC
+    path (GF := GF) cpu c (l.memcpyImpl + 0x90)
       iprop(gprFile cpu (pointers r d s x) ∗ word s v ∗ word d old)
-      loopRows (branchPC r d)
+      (loopAt l) (branchPC l r d)
       iprop(gprFile cpu (pointers r (d + 8) (s + 8) v) ∗ word s v ∗ word d v) := by
-  have hl := (load cpu hc r d s x v hs).frame (word d old)
-  have hw := (store cpu hc r d s v old hd).frame (word s v)
+  have hl := (load cpu hc r loc d s x v hs).frame (word d old)
+  have hw := (store cpu hc r loc d s v old hd).frame (word s v)
   have hm := hw.consequence
     (A := iprop((gprFile cpu (pointers r d s v) ∗ word s v) ∗ word d old))
     (B := iprop(gprFile cpu (pointers r d s v) ∗ word s v ∗ word d v))
     (by unfold word; iintro ⟨⟨Hr, Hs⟩, Hd⟩; iframe Hr Hd Hs)
     (by unfold word; iintro ⟨⟨Hr, Hd⟩, Hs⟩; iframe Hr Hd Hs)
-  refine ((hl.append hm).append ((advance cpu hc r d s v).frame _)).consequence ?_ .rfl
+  refine ((hl.append hm).append ((advance cpu hc r loc d s v).frame _)).consequence ?_ .rfl
   unfold word
   iintro ⟨Hr, Hs, Hd⟩
   iframe Hr Hs Hd
@@ -65,18 +66,18 @@ theorem loop (n : Nat) (d s sEnd x : Addr) (xs ys : Bytes)
     (hd : Range d (8 + 8 * n)) (hs : Range s (8 + 8 * n))
     (ed : d.toNat + (8 + 8 * n) = (r.get 13).toNat)
     (es : s.toNat + (8 + 8 * n) = sEnd.toNat) :
-    path (GF := GF) cpu c loopPC
+    path (GF := GF) cpu c (l.memcpyImpl + 0x90)
       iprop(gprFile cpu (pointers r d s x) ∗ block (phys s) (8 + 8 * n) xs ∗
         block (phys d) (8 + 8 * n) ys)
-      loopRows exitPC
+      (loopAt l) (l.memcpyImpl + 0xa0)
       iprop(gprFile cpu (pointers r (r.get 13) sEnd (read xs (8 * n) 8)) ∗
         block (phys s) (8 + 8 * n) xs ∗ block (phys d) (8 + 8 * n) xs) := by
   induction n generalizing d s x xs ys with
   | zero =>
     have hd' : d + 8 = r.get 13 := BitVec.eq_of_toNat_eq (by rw [hd.first.inc]; simpa using ed)
     have hs' : s + 8 = sEnd := BitVec.eq_of_toNat_eq (by rw [hs.first.inc]; simpa using es)
-    have hp : branchPC r d = exitPC := by rw [branchPC, hd', ite_eq_right (Nat.lt_irrefl _)]
-    have h := one cpu hc r d s x (read xs 0 8) (read ys 0 8) hd.first hs.first
+    have hp : branchPC l r d = (l.memcpyImpl + 0xa0) := by rw [branchPC, hd', ite_eq_right (Nat.lt_irrefl _)]
+    have h := one cpu hc r loc d s x (read xs 0 8) (read ys 0 8) hd.first hs.first
     rw [hp, hd', hs'] at h
     refine h.consequence ?_ ?_
     · iintro ⟨Hr, Hs, Hd⟩
@@ -97,8 +98,8 @@ theorem loop (n : Nat) (d s sEnd x : Addr) (xs ys : Bytes)
   | succ n ih =>
     have hi := hd.first.inc
     have hj := hs.first.inc
-    have hp : branchPC r d = loopPC := by unfold branchPC; rw [ite_eq_left (by omega)]
-    have h := one cpu hc r d s x (read xs 0 8) (read ys 0 8) hd.first hs.first
+    have hp : branchPC l r d = (l.memcpyImpl + 0x90) := by unfold branchPC; rw [ite_eq_left (by omega)]
+    have h := one cpu hc r loc d s x (read xs 0 8) (read ys 0 8) hd.first hs.first
     rw [hp] at h
     have he : 8 * (n + 1) = 8 + 8 * n := by omega
     have hd' := hd.rest

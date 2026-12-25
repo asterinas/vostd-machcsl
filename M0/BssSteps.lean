@@ -1,4 +1,5 @@
 import M0.BssRows
+import M0.Relocate
 import MachCSL.WpMappedMem
 
 /-! Supervisor execution for both outcomes of the loop guard, the
@@ -20,88 +21,118 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 include hc
 
-theorem setup :
-    path (GF := GF) cpu c (highPC + 4) (gprFile cpu (M0.finalRegs r)) setupRows
-      loopPC (gprFile cpu (atPtr r startVA)) := by
-  let r0 := M0.finalRegs r
-  let r1 := r0.set 5 startVA
-  let r2 := r1.set 6 0xffffffff8028f1aa
-  have h1 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c (highPC + 4) 0xffffffff8025e1aa
-    0x82e#12 5 5 (by decide) r0
-  rw [show r0.get 5 + BitVec.signExtend 64 0x82e#12 = startVA by
-    simp +decide [r0, M0.finalRegs, RegMap.get, highPC, startVA]] at h1
-  have h2 := execSpecF_auipc (GF := GF) cpu (DFrac.own 1) c 0xffffffff8025e1aa
-    0xffffffff8025e1ae 0x31 6 (by decide) r1
-  have h3 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c 0xffffffff8025e1ae loopPC
-    0x41e#12 6 6 (by decide) r2
-  rw [show r2.get 6 + BitVec.signExtend 64 0x41e#12 = endVA by
-    simp +decide [r2, RegMap.get, endVA], show r2.set 6 endVA = atPtr r startVA by
-      unfold r2 r1 r0 atPtr
-      rw [overwrite, RegMap.set_comm _ 5 6 _ _ (by decide)]] at h3
-  unfold setupRows
-  refine step (pc' := 0xffffffff8025e1aa) (P' := gprFile cpu r1) hc (h1.frameL _) ?_
-  refine step (pc' := 0xffffffff8025e1ae) (P' := gprFile cpu r2) hc (h2.frameL _) ?_
-  refine step (pc' := loopPC) (P' := gprFile cpu (atPtr r startVA)) hc (h3.frameL _) ?_
-  exact done cpu _ _ _
+/-- Only the boot leaf stays fixed in the supervisor translation rules.
+All other addresses and the incoming register file are symbolic. -/
+structure Placement (l : KernelLayout) : Prop where
+  valid : l.Valid
+  leaf : l.kernelBase = 0xffffffff80200000
+
+omit [MachGS hlc GF] [CurCtx] hc in
+theorem here : Placement KA.linked := ⟨KA.valid, rfl⟩
+
+namespace Placement
+variable {l : KernelLayout}
+
+omit [CurCtx] hc in
+theorem range (h : Placement l) : CodeRange l.bssLoop 14 := by
+  have hs := h.valid.stack
+  have ht := h.valid.text
+  have hd := h.valid.data
+  have hroot := h.valid.tables
+  have he := h.valid.start
+  have hb := h.valid.highMap
+  simp [h.leaf] at hd hb
+  constructor
+  · exact h.valid.aligned.2.1
+  · rw [he] at hroot
+    omega
+  · omega
+
+omit [CurCtx] hc in
+theorem stop (h : Placement l) : l.bssLoop + 12 = l.bssExit := by
+  have hlen := h.valid.text.2.1
+  apply BitVec.eq_of_toNat_eq
+  simp
+  omega
+
+variable (hloc : Placement l)
+include hloc
 
 theorem test (va : Addr) :
-    path (GF := GF) cpu c loopPC (gprFile cpu (atPtr r va)) testRows
-      (if va.toNat < endVA.toNat then 0xffffffff8025e1b6 else exitPC) (gprFile cpu (atPtr r va)) := by
-  have h := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c loopPC 0xffffffff8025e1b6
-    12#13 5 6 (by decide) .BGEU (atPtr r va) (by decide +kernel)
+    path (GF := GF) cpu c l.bssLoop (gprFile cpu (cursor l r va)) (testAt l.bssLoop)
+      (if va.toNat < l.bssEnd.toNat then l.bssLoop + 4 else l.bssExit)
+      (gprFile cpu (cursor l r va)) := by
+  have he : (l.bssLoop + 12).toNat % 2 = 0 := by
+    have ha := hloc.range.aligned
+    simp
+    omega
+  have h := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c l.bssLoop (l.bssLoop + 4)
+    12#13 5 6 (by decide) .BGEU (cursor l r va) he
   have hp :
-      (if bcond .BGEU ((atPtr r va).get 5) ((atPtr r va).get 6) then
-        loopPC + BitVec.signExtend 64 12#13 else 0xffffffff8025e1b6) =
-      (if va.toNat < endVA.toNat then 0xffffffff8025e1b6 else exitPC) := by
-    rw [show (atPtr r va).get 5 = va by rfl, show (atPtr r va).get 6 = endVA by rfl]
-    by_cases hv : va.toNat < endVA.toNat <;> simp [bcond, BitVec.ult, hv]
-    rfl
+      (if bcond .BGEU ((cursor l r va).get 5) ((cursor l r va).get 6) then
+        l.bssLoop + BitVec.signExtend 64 12#13 else l.bssLoop + 4) =
+      (if va.toNat < l.bssEnd.toNat then l.bssLoop + 4 else l.bssExit) := by
+    rw [show (cursor l r va).get 5 = va by rfl, show (cursor l r va).get 6 = l.bssEnd by rfl]
+    rw [show BitVec.signExtend 64 12#13 = (12 : Addr) by decide, hloc.stop]
+    by_cases hv : va.toNat < l.bssEnd.toNat <;> simp [bcond, BitVec.ult, hv]
   rw [hp] at h
-  unfold testRows
-  refine step (pc' := if va.toNat < endVA.toNat then 0xffffffff8025e1b6 else exitPC)
-    (P' := gprFile cpu (atPtr r va)) hc (h.frameL _) ?_
-  exact done cpu _ _ _
+  unfold testAt
+  exact step hc (h.frameL _) (done cpu _ _ _) (hloc.range.start (by decide))
 
-theorem store (va : Addr) (old : BitVec 8) (hl : startVA.toNat ≤ va.toNat)
-    (hu : va.toNat < endVA.toNat) :
-    path (GF := GF) cpu c 0xffffffff8025e1b6
-      iprop(gprFile cpu (atPtr r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) old)
-      storeRows 0xffffffff8025e1ba
-      iprop(gprFile cpu (atPtr r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) 0) := by
-  simp [startVA, endVA] at hl hu
+theorem store (va : Addr) (old : BitVec 8) (hl : l.bssStart.toNat ≤ va.toNat)
+    (hu : va.toNat < l.bssEnd.toNat) :
+    path (GF := GF) cpu c (l.bssLoop + 4)
+      iprop(gprFile cpu (cursor l r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) old)
+      (storeAt l.bssLoop) (l.bssLoop + 8)
+      iprop(gprFile cpu (cursor l r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) 0) := by
+  have hd := hloc.valid.data
+  have ht := hloc.valid.text
+  have hm := hloc.range.lower
+  simp [hloc.leaf] at hd
   have hram : inRam (phys va) 1 := by
     simp [inRam, ramBase, ramEnd, phys]
     omega
   have htr := translate cpu hc va (phys va) (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
     ⟨by omega, by omega, rfl⟩
-  have heff : (atPtr r va).get 5 + BitVec.signExtend 64 0#12 = va := by
-    rw [show (atPtr r va).get 5 = va by rfl, show BitVec.signExtend 64 0#12 = 0#64 by decide,
+  have heff : (cursor l r va).get 5 + BitVec.signExtend 64 0#12 = va := by
+    rw [show (cursor l r va).get 5 = va by rfl, show BitVec.signExtend 64 0#12 = 0#64 by decide,
       BitVec.add_zero]
-  have hs := execSpecF_sbMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff8025e1b6 0xffffffff8025e1ba 0#12 5 0 (atPtr r va) (phys va) old hram
+  have hs := execSpecF_sbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (l.bssLoop + 4) (l.bssLoop + 8) 0#12 5 0 (cursor l r va) (phys va) old hram
     (by rw [heff]; exact htr)
-  unfold storeRows
-  refine step (pc' := 0xffffffff8025e1ba)
-    (P' := iprop(gprFile cpu (atPtr r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) 0)) hc hs ?_
-  exact done cpu _ _ _
+  unfold storeAt
+  refine stepAt hc hs (done cpu _ _ _) (hloc.range.atOffset 4 rfl (by decide)) ?_
+  change l.bssLoop + 4 + 4 = l.bssLoop + 8
+  rw [BitVec.add_assoc]
+  rfl
 
 theorem advance (va : Addr) :
-    path (GF := GF) cpu c 0xffffffff8025e1ba (gprFile cpu (atPtr r va)) nextRows loopPC
-      (gprFile cpu (atPtr r (va + 1))) := by
-  have h1 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c 0xffffffff8025e1ba
-    0xffffffff8025e1bc 1#12 5 5 (by decide) (atPtr r va)
-  have hr : (atPtr r va).set 5 ((atPtr r va).get 5 + BitVec.signExtend 64 1#12) =
-      atPtr r (va + 1) := by
-    rw [show (atPtr r va).get 5 = va by rfl]
-    unfold atPtr
+    path (GF := GF) cpu c (l.bssLoop + 8) (gprFile cpu (cursor l r va))
+      (nextAt l.bssLoop) l.bssLoop (gprFile cpu (cursor l r (va + 1))) := by
+  have h1 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c (l.bssLoop + 8)
+    (l.bssLoop + 10) 1#12 5 5 (by decide) (cursor l r va)
+  have hr : (cursor l r va).set 5 ((cursor l r va).get 5 + BitVec.signExtend 64 1#12) =
+      cursor l r (va + 1) := by
+    rw [show (cursor l r va).get 5 = va by rfl]
+    unfold cursor
     rw [overwrite]
     rfl
   rw [hr] at h1
-  have h2 := execSpecF_j (GF := GF) cpu (DFrac.own 1) c 0xffffffff8025e1bc
-    0xffffffff8025e1be 0x1ffff6 (atPtr r (va + 1)) (by decide +kernel)
-  unfold nextRows
-  refine step (pc' := 0xffffffff8025e1bc) (P' := gprFile cpu (atPtr r (va + 1))) hc (h1.frameL _) ?_
-  refine step (pc' := loopPC) (P' := gprFile cpu (atPtr r (va + 1))) hc (h2.frameL _) ?_
-  exact done cpu _ _ _
+  have hj : l.bssLoop + 10 + BitVec.signExtend 64 0x1ffff6#21 = l.bssLoop := by
+    rw [BitVec.add_assoc, show (10 : Addr) + BitVec.signExtend 64 0x1ffff6#21 = 0#64 by decide,
+      BitVec.add_zero]
+  have h2 := execSpecF_j (GF := GF) cpu (DFrac.own 1) c (l.bssLoop + 10)
+    (l.bssLoop + 12) 0x1ffff6#21 (cursor l r (va + 1)) (by rw [hj]; exact hloc.range.aligned)
+  rw [hj] at h2
+  unfold nextAt
+  refine stepAt hc (h1.frameL _) ?_ (hloc.range.atOffset 8 rfl (by decide)) ?_
+  · refine stepAt hc (h2.frameL _) (done cpu _ _ _) (hloc.range.atOffset 10 rfl (by decide)) ?_
+    change l.bssLoop + 10 + 2 = l.bssLoop + 12
+    rw [BitVec.add_assoc]
+    rfl
+  · change l.bssLoop + 8 + 2 = l.bssLoop + 10
+    rw [BitVec.add_assoc]
+    rfl
 
+end Placement
 end M0.Bss

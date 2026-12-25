@@ -34,10 +34,10 @@ theorem fdt_config {f : RegFile} (h : HandoffReady f) (hx : Sbi.Extra f) :
 variable [CurCtx]
 
 def Image.fdtMemory (img : Image) (data : Fdt.Header) : IProp GF := iprop%
-  img.consoleMemory img.boot.byte (img.pte [] 0x80244ff8) (img.pte [] 0x80244f80) ∗
+  img.consoleMemory img.boot.byte (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80)) ∗
   windows img Sbi.rows ∗ windows img Rust.afterRows ∗ hartSlot (img.word hartPA.toNat) ∗
-  windows img Fdt.rows ∗ Fdt.spills (img.pte [] 0x80244f78) (img.pte [] 0x80244f70) ∗
-  Fdt.result (img.pte [] 0x80244fc0) (img.pte [] 0x80244fc8) (Fdt.initialWords img) ∗
+  windows img Fdt.rows ∗ Fdt.spills (img.pte [] (KA.stackTop - 0x88)) (img.pte [] (KA.stackTop - 0x90)) ∗
+  Fdt.result (img.pte [] (KA.stackTop - 0x40)) (img.pte [] (KA.stackTop - 0x38)) (Fdt.initialWords img) ∗
   Fdt.headerBytes data
 
 def fdtState (cpu : CPU) (f : RegFile) (data : Fdt.Header) : IProp GF := iprop%
@@ -61,7 +61,7 @@ theorem fdt_block_ready (img : Image) (hc : img.FdtCode) (cpu : CPU) (f : RegFil
     (hd : BitVec.extractLsb' 0 2 (f .mtvec) = 0#2) :
     img.fdtBlock cpu f data F := by
   have h1 := first_call_block (GF := GF) img hc.toConsoleCode cpu f h img.boot.byte
-    (img.pte [] 0x80244ff8) (img.pte [] 0x80244f80)
+    (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80))
   have h2 := Sbi.calls hs hd img (bootConfS f) (firstRegs f) h.enabled
     hr (Sbi.firstArgs h) hc.calls
   have hk : Config (GF := GF) (afterService f) := Sbi.post_config h.enabled hr _
@@ -82,8 +82,8 @@ theorem fdt_block_ready (img : Image) (hc : img.FdtCode) (cpu : CPU) (f : RegFil
   have h3 := Rust.afterPath cpu (afterService f) hk r hl.1 (img.word hartPA.toNat)
     (Rust.stack (f .x1) dtb) img hc.afterPrint
   have h4 := Fdt.constructorPath cpu (afterService f) hk (fdtRegs r) hl.1.sp rfl rfl rfl data ha
-    (img.pte [] 0x80244f78) (img.pte [] 0x80244f70) (img.pte [] 0x80244fc0)
-    (img.pte [] 0x80244fc8) (Fdt.initialWords img) img hc.constructorOK
+    (img.pte [] (KA.stackTop - 0x88)) (img.pte [] (KA.stackTop - 0x90)) (img.pte [] (KA.stackTop - 0x40))
+    (img.pte [] (KA.stackTop - 0x38)) (Fdt.initialWords img) img hc.constructorOK
   unfold resumeAt at h3 h4
   unfold afterService at h3 h4 ⊢
   iapply h3

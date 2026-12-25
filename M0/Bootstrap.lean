@@ -1,4 +1,3 @@
-import M0.Image
 import M0.Entry
 import MachCSL.Superpage
 
@@ -10,12 +9,18 @@ open MachCSL MachCSL.ArchSem LeanRV64D
 
 abbrev Stores := List (BitVec 64 × BitVec 64)
 
-def bootStores : Stores :=
-  [(0x8028b380, 0xffffffff00000000),
-   (pteAddr 0x80204 1, mkPte 0x80200 0xcf),
-   (pteAddr 0x80203 510, kPtr 0x80204),
-   (pteAddr 0x80202 510, kPtr 0x80204),
-   (pteAddr 0x80201 511, kPtr 0x80202)]
+/-- Compute both walks from the layout, including the Sv39 fallback.
+The concrete prefix proves these exact stores for its decoded program. -/
+def KernelLayout.stores (l : KernelLayout) : Stores :=
+  let ppn (a : BitVec 64) := a.extractLsb' 12 44
+  let idx (level : Nat) := vpnIdx (PagingMode.sv48.vpnOf l.kernelBase) level
+  [(l.phys l.loadedOffset, l.offset),
+   (pteAddr (ppn l.bootL2) (idx 1), mkPte (ppn l.physBase) 0xcf),
+   (pteAddr (ppn l.fallbackL3) (idx 2), kPtr (ppn l.bootL2)),
+   (pteAddr (ppn l.bootL3) (idx 2), kPtr (ppn l.bootL2)),
+   (pteAddr (ppn l.rootPageTable) (idx 3), kPtr (ppn l.bootL3))]
+
+def bootStores : Stores := KA.linked.stores
 
 def Image.pte (img : Image) (stores : Stores) (p : BitVec 64) : BitVec 64 :=
   match stores.lookup p with
@@ -71,17 +76,17 @@ def Image.mappingsOK (img : Image) : Bool :=
     | some l => l.level == level && l.addr == addr && l.physical va == pa &&
         (l.pte &&& 0xff#64) == 0xcf
     | none => false
-  let lo := 0x802000ce#64
-  check .sv48 0x80201 lo lo 3 (pteAddr 0x80201 0) &&
-  check .sv39 0x80203 lo lo 2 (pteAddr 0x80203 2) &&
-  check .sv48 0x80201 highPC 0x8025e1a2 1 (pteAddr 0x80204 1) &&
-  check .sv39 0x80203 highPC 0x8025e1a2 1 (pteAddr 0x80204 1)
+  let lo := (KA._start + 0xce)
+  check .sv48 KA.rootPPN lo lo 3 (pteAddr KA.rootPPN 0) &&
+  check .sv39 KA.fallbackPPN lo lo 2 (pteAddr KA.fallbackPPN 2) &&
+  check .sv48 KA.rootPPN highPC (KA.highPA KA.bsp_boot_virt) 1 (pteAddr KA.l2PPN 1) &&
+  check .sv39 KA.fallbackPPN highPC (KA.highPA KA.bsp_boot_virt) 1 (pteAddr KA.l2PPN 1)
 
 /-- Inspect both surviving TLB entries after the second SFENCE.VMA. -/
 private def cached (img : Image) (t : BootTrace) (f : RegFile) (va : BitVec 64) : Bool :=
   let m := PagingMode.sv48
   let vpn := m.vpnOf va
-  match m.resolvePage (img.pte t.stores) 0x80201 va, (f .tlb)[tlbHash vpn]'(tlbHash_lt vpn) with
+  match m.resolvePage (img.pte t.stores) KA.rootPPN va, (f .tlb)[tlbHash vpn]'(tlbHash_lt vpn) with
   | some l, some e =>
     let ppn := pagePpn l.level (ptePpn l.pte) vpn
     let expected := pageEntry l.level vpn ppn l.pte l.addr
@@ -103,12 +108,12 @@ noncomputable def Image.switchOK (img : Image) : Bool :=
   | none => false
   | some (t, f) =>
     t.stores.reverse == bootStores &&
-    t.reads.reverse == [pteAddr 0x80201 0, pteAddr 0x80201 0,
-      pteAddr 0x80201 511, pteAddr 0x80202 510, pteAddr 0x80204 1] &&
-    t.prevFetch == (0x8025e1a2, 2) && t.lastFetch == (0x8025e1a4, 2) &&
-    cached img t f 0x802000fc && cached img t f highPC &&
-    f .cur_privilege == Privilege.Supervisor && f .satp == PagingMode.sv48.satp 0x80201 &&
-    f .PC == highPC + 4 && f .x5 == highPC + 0x2e000 && f .x2 == 0xffffffff80245000#64 &&
+    t.reads.reverse == [pteAddr KA.rootPPN 0, pteAddr KA.rootPPN 0,
+      pteAddr KA.rootPPN 511, pteAddr KA.l3PPN 510, pteAddr KA.l2PPN 1] &&
+    t.prevFetch == ((KA.highPA KA.bsp_boot_virt), 2) && t.lastFetch == ((KA.highPA KA.bsp_boot_virt + 2), 2) &&
+    cached img t f (KA._start + 0xfc) && cached img t f highPC &&
+    f .cur_privilege == Privilege.Supervisor && f .satp == PagingMode.sv48.satp KA.rootPPN &&
+    f .PC == highPC + 4 && f .x5 == highPC + 0x2e000 && f .x2 == KA.sp &&
     f .x10 == 0#64 && f .x11 == dtb
 
 end M0

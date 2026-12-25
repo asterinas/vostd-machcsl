@@ -19,10 +19,18 @@ def fencePC : Addr := KA._start + 0xb2
 def prefixRows : List Row := rv_rows% KA.snapshot [entryPC, fencePC]
 ```
 
-The ordinary Lake build uses [M0/Image.lean](../M0/Image.lean), so it
-works without an Asterinas checkout or local ELF. The snapshot contains
-7 symbol bindings and 5,350 bytes in 26 ranges. Each range stores its
-starting virtual address, byte count and little-endian bytes.
+The ordinary Lake build uses two checked-in snapshots. Both come from
+the same ELF and work without an Asterinas checkout or a local executable.
+
+| File | Scope | Symbol bindings | Ranges | Bytes |
+| --- | --- | ---: | ---: | ---: |
+| [M0/Image.lean](../M0/Image.lean) | Boot, Rust entry and memory-region publication | 50 | 41 | 9,048 |
+| [M0/InitImage.lean](../M0/InitImage.lean) | Later initialization and its callees | 28 | 23 | 5,344 |
+
+Each range stores its starting virtual address, byte count and
+little-endian bytes. Multiple functions can use rows from the same
+snapshot. Separating later code lets boot modules stay cached when
+only later ranges change.
 
 For the actual artifact, [tools/verify_m0.lean](../tools/verify_m0.lean)
 reads the entire ELF at elaboration time. It also builds the prefix directly
@@ -86,6 +94,101 @@ The caller still supplies a path. Loops need invariants or a checked
 schedule. The [parser checker](../M0/EarlyCheck.lean) handles the
 longer device-tree schedules and byte-level accesses separately.
 
+### Preserving live registers across calls
+
+A partial observation may discard information that the next proof needs.
+For example, `gp` carries the CPU-local base. To keep it available, use
+[`Early.run_preserves`](../M0/EarlyPreserve.lean) on an exact result or
+`Early.observe_path_live` for an observation. `keeps_replay` lifts one
+static block-table check to any schedule over that table. The
+[stack-frame rule](../M0/KernelInit/Live.lean) carries a predicate on
+one register alongside the existing observations without executing
+the schedule again. The [processor search](../M0/Processors/Execute.lean)
+uses it across an aligned copy. Both sides of the copy reuse the same
+table certificate.
+
+## Layout and relocation
+
+The [layout record](../M0/KernelLayout.lean) distinguishes link-time
+virtual addresses from the physical addresses used by the early stack
+and page tables. `KernelLayout.Valid` constrains the boot mapping, the
+order and alignment of the tables, stack and BSS, the reserved global
+slots and the range of key entry points. `KernelLayout.matchesImage`
+checks the entry, segment ranges, physical translations of selected
+functions and the zero-fill range. The proof of `KernelLayout.zero`
+also requires disjoint load segments. Each function states additional
+conditions on its fetch windows, data ranges and register inputs.
+Iris separating conjunction keeps simultaneously owned writable
+ranges disjoint.
+
+[`KA.linked`](../M0/Linked.lean) supplies the layout from the recorded
+ELF symbols. For example, the aligned copy loop is selected by offsets
+inside the implementation of `memcpy`. The thunk can have its own
+address.
+
+```lean
+def loadAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x90, 0x94]
+```
+
+The left side selects bytes to decode. The right side supplies the PC
+used in the proof. The first row is placed at `l.memcpyImpl + 0x90`.
+The instantiated proof still needs matching bytes and ownership at the
+destination. The tactic cannot turn stale code into a valid proof for
+a new ELF.
+
+| Reusable theorem | What can vary | What the caller checks |
+| --- | --- | --- |
+| [`Bss.Links.toRust`](../M0/BssPath.lean) | High entry, BSS bounds, old bytes, `gp` target and Rust entry | Layout, initial AUIPC value, four AUIPC/ADDI targets and final jump |
+| [`Copy.memcpy_at`](../M0/Copy/Proof.lean) | Thunk and body locations, source, destination, payload and length | Thunk target, alignment, size and exclusive ownership |
+| [`Regions.Fill.loop`](../M0/Regions/Loop.lean) | Loop base, buffer and positive record count | Mapped range and register bounds. Seven padding bytes per record stay unchanged. |
+| [`Mapped.Call.invoke`](../M0/Call.lean) | Caller, callee and both immediate fields | Encoded AUIPC/JALR pair and exact target after clearing bit zero |
+| [`Mapped.Prologue.enter`](../M0/Prologue.lean) | Function and stack addresses, frame size and saved registers | Decoded frame adjustment, store offsets and frame bounds |
+| [`KernelInit.enterAt`](../M0/KernelInit/Path.lean) | Three calls, their code bases and the stack | The three pairs resolve and the saved frame layout fits |
+| [`CpuLocal.locate`](../M0/CpuLocal/Address.lean) | Instruction placement, CPU-local symbols and live `gp` | Both interleaved PC-relative computations resolve to the declared symbols |
+
+[Relocation tests](../Tests/M0.lean) move the startup block and linked
+targets by 4 KiB and the stack independently. A separate fixture moves
+both copy addresses, changes the BSS extent and moves the region parser.
+The CPU-local test relocates the two address calculations and their
+targets together, then rejects the original slot address. A synthetic
+two-instruction call keeps the caller fixed and replaces both immediates
+to move the callee from `pc + 0x1000` to `pc + 0x1ffe`. The proof uses
+the same `Call.invoke` rule and checks signed displacement and JALR
+alignment.
+Negative tests cover a table/stack overlap, misalignment, a stale thunk
+target and inconsistent PC-relative targets. These are alternate layouts
+for proof instantiation. They do not load a second linked kernel.
+
+### After relinking
+
+1. Regenerate the two snapshots and the candidate schedules below. The
+   symbol selector accepts exact names and stable fragments of Rust names.
+   It requires a unique match and records the full resolved name, symbol
+   index and address. Review the diff before accepting new bytes.
+2. Rebuild. For an unchanged instruction sequence, a new placement often
+   only changes the concrete symbol bindings and the proofs of address
+   constraints. The [address-pair rule](../M0/AddressPair.lean) reads
+   signed high and low displacements from decoded rows. The call rule
+   likewise uses the linked displacement.
+3. Recheck the actual artifact. The ELF check compares every used
+   instruction window, including overlapping compressed fetches. It
+   checks the generated symbols, layout and selected data bytes again.
+   The offline build alone cannot detect replacement of a local ELF.
+4. Run `lake env lean --run tools/m0_coverage.lean` before and after a
+   change and retain each `.lake/m0/verified-pcs.tsv` separately. If
+   the order of snapshot ranges is unchanged, join the reports by
+   `snapshot`, `range_index` and `range_offset`. Compare the instruction
+   widths and fetch windows to identify affected sites. For a compressed
+   instruction the upper 16 bits belong to the next halfword.
+
+The reset stub still enters at `0x80200000`. The mapped supervisor rules
+use a fixed high 2 MiB leaf and a fixed DTB mapping. Individual parser
+schedules, register choices, offsets inside functions, stack slots and
+some packed data samples are specific to this build. Changes to those
+inputs can require fresh certificates or proofs. The reusable contracts
+do not quantify the complete reset path over every kernel layout.
+
 ## Reusing a function proof
 
 For `memcpy`, the [specification](../M0/Copy/Spec.lean) states the
@@ -104,12 +207,12 @@ in place. The Python check needs the matching DTB and `llvm-objdump`.
 ```sh
 lake build M0
 lake env lean --run tools/m0_snapshot.lean --check
-python -B tools/m0_rust_trace.py --args --check
+python -B tools/m0_rust_trace.py --regions --check
 lake env lean tools/verify_m0.lean
 ```
 
-The first check regenerates the snapshot in memory and compares the
-whole file, including bytes outside the executed paths. The second
+The first check regenerates both snapshots in memory and compares both
+files, including bytes outside the executed paths. The second
 reproduces the parser ranges, schedules and input projections. The
 final command independently checks the used instruction windows against
 the linked ELF and instantiates the artifact theorems. See the
@@ -119,7 +222,7 @@ If relinking changes the layout, review the symbol names and spans in
 [the snapshot tool](../tools/m0_snapshot.lean) first. The tool scans
 `.symtab` and rejects missing or ambiguous defined names. Lean checks
 the recorded index, name and address of each binding. Some internal
-labels, data addresses and the mangled Rust symbol still depend on this
+labels, data addresses and compiler-generated symbol fragments still depend on this
 build. Adjust them and the candidate trace endpoints as needed.
 
 To deliberately rewrite the generated inputs, build just the generator
@@ -128,7 +231,7 @@ dependencies first. This also works while client proofs are out of date.
 ```sh
 lake build M0.Elf MachCSL.Binary.Symbols MachCSL.Binary.Text
 lake env lean --run tools/m0_snapshot.lean --emit
-python -B tools/m0_rust_trace.py --args --emit
+python -B tools/m0_rust_trace.py --regions --emit
 ```
 
 Review the resulting diff, rebuild the proofs and rerun the checks above.

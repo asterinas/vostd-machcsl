@@ -37,7 +37,7 @@ theorem Image.Loaded.data {img : Image} {real : BootImage} (hl : img.Loaded real
 that no file-backed portion of any load segment intersects the range. -/
 def Image.bssLayoutOK (img : Image) : Bool :=
   (img.segments.all fun s => decide (s.filesz ≤ s.memsz)) &&
-  img.codeLayout Bss.rows && img.dataLayout 0x80201800 8 false &&
+  img.codeLayout Bss.rows && img.dataLayout (KA.rootPageTable + 0x800) 8 false &&
   (img.segments.any fun s => (s.flags &&& 2) == 2 && s.pa == Bss.startPA.toNat &&
     s.filesz == 0 && s.memsz == Bss.size) &&
   (img.segments.all fun s =>
@@ -210,11 +210,11 @@ theorem Image.pool_region [CurCtx] (img : Image) {real : BootImage} {free : Nat 
 /-- Every RAM byte other than the prefix resources, the remaining
 boot assembly, the BSS, and the linear-map root entry. -/
 def bssSpare : Nat → Prop :=
-  afterRange (afterRange (afterRows bootSpare Bss.rows) Bss.startPA Bss.size) 0x80201800 8
+  afterRange (afterRange (afterRows bootSpare Bss.rows) Bss.startPA Bss.size) (KA.rootPageTable + 0x800) 8
 
 def bssAvailable (a : PAddr) (n : Nat) : Bool :=
   bootAvailable a n && avoids (Mapped.pcs Bss.rows) 4 a n &&
-  decide (apart Bss.startPA Bss.size a n) && decide (apart 0x80201800 8 a n)
+  decide (apart Bss.startPA Bss.size a n) && decide (apart (KA.rootPageTable + 0x800) 8 a n)
 
 theorem available_bss {a : PAddr} {n : Nat} (h : bssAvailable a n = true) :
     available bssSpare a n := by
@@ -232,28 +232,28 @@ private theorem bss_data_free :
   (available_boot (by decide +kernel)).after_rows (by decide +kernel)
 
 private theorem bss_linear_free :
-    available (afterRange (afterRows bootSpare Bss.rows) Bss.startPA Bss.size) 0x80201800 8 :=
+    available (afterRange (afterRows bootSpare Bss.rows) Bss.startPA Bss.size) (KA.rootPageTable + 0x800) 8 :=
   ((available_boot (by decide +kernel)).after_rows (by decide +kernel)).after_range (by decide +kernel)
 
 /-- The full initial memory obligation for the path to Rust. This does
 not require the DTB reservation to be empty. All bytes outside the
 claimed ranges retain their actual contents, including firmware data. -/
 theorem Image.init_bssMemory [CurCtx] (img : Image) (h : img.layoutOK = true)
-    (hbss : img.bssLayoutOK = true) (hlinear : img.pte [] 0x80201800 = bootLeaf 0)
+    (hbss : img.bssLayoutOK = true) (hlinear : img.pte [] (KA.rootPageTable + 0x800) = bootLeaf 0)
     {real : BootImage} (hl : img.Loaded real) (σ : MState) (hb : bootFacts real σ) :
     memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ⊢@{IProp GF}
       |==> (img.bootMemory ∗ Mapped.windows img Bss.rows ∗
         Bss.region Bss.startPA img.boot.byte Bss.size ∗
-        bytesPointsTo 0x80201800 8 (DFrac.own 1) (bootLeaf 0) ∗ real.pool bssSpare) := by
+        bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0) ∗ real.pool bssSpare) := by
   have hdata := img.pool_region (GF := GF) _ _ (hl.bss hbss)
     (by decide +kernel) bss_data_free
   simp only [Image.bssLayoutOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hbss
   obtain ⟨⟨⟨⟨hsizes, hc⟩, hpte⟩, _⟩, _⟩ := hbss
   have hinit := img.init_bootMemory_loaded (GF := GF) h hsizes hl σ hb
   have hcode := img.pool_mapped (GF := GF) hl Bss.rows hc bss_code_free
-  have hram : inRam 0x80201800 8 := by decide
-  have hleaf := real.pool_word (GF := GF) (keep := bssSpare) curCtx 0x80201800 8
-    (img.pte [] 0x80201800) hram ((hl.data hpte).read_bytes hram) bss_linear_free
+  have hram : inRam (KA.rootPageTable + 0x800) 8 := by decide
+  have hleaf := real.pool_word (GF := GF) (keep := bssSpare) curCtx (KA.rootPageTable + 0x800) 8
+    (img.pte [] (KA.rootPageTable + 0x800)) hram ((hl.data hpte).read_bytes hram) bss_linear_free
     (fun _ hp => hp)
   rw [hlinear] at hleaf
   iintro H

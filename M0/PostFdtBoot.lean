@@ -37,24 +37,24 @@ def postFrame (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
     PostFdt.words (savePA + 72) 2 (outer (Fdt.returnRegs (fdtRegs r) data)) ∗
     status earlyPA 1 ∗ Bss.afterGlobals ∗ hartSlot 0 ∗ Rust.stack (land f .x1) dtb ∗
     Rust.port 2 ∗ Bare.cells Bare.after spareStores ∗
-    bytesPointsTo 0x80201000 8 (DFrac.own 1) (bootLeaf 0) ∗
+    bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0) ∗
     Sbi.trap hart (land f .mtvec) ∗ Sbi.fallbackAt vector ∗ unusedRegs hart f
 
 def postState (img : Image) (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
   ∃ r, ⌜Early.ready r⌝ ∗ gprFile hart r ∗ PostFdt.words globalPA 7 (record data) ∗
-    status oncePA 2 ∗ (boot img data).pool free.takePostFdt.free ∗ postFrame data f
+    status oncePA 2 ∗ (boot img data).pool free.takePostFdt.free ∗ windows img PostFdt.rows ∗ postFrame data f
 
 def postPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
     regCellsNoPins (regName (GF := GF) hart) (σ.regs hart) ∗ ctxTok hart curCtx ∗
-    resumeAt hart (afterService (land (σ.regs hart))) 0xffffffff80258c22
+    resumeAt hart (afterService (land (σ.regs hart))) (KA.infoSlow + 0x96)
       (postState img data (σ.regs hart))
     ⊢@{IProp GF} wpLoop hart
 
 theorem post_continue (img : Image) (hfit : img.fits = true)
     (hcode : codeOK img PostFdt.rows = true) (hlayout : img.postFdtLayoutOK = true)
     (data : Fdt.Header) (f : RegFile) (hs : Seed f) :
-    resumeAt hart (afterService (land f)) 0xffffffff80258c22 (postState img data f) ⊢@{IProp GF}
+    resumeAt hart (afterService (land f)) (KA.infoSlow + 0x96) (postState img data f) ⊢@{IProp GF}
       resumeAt hart (afterService (land f)) fdtReturn (state img data f) := by
   have hk : Config (GF := GF) (afterService (land f)) :=
     Sbi.post_config hs.handoff.enabled hs.ready _
@@ -64,7 +64,7 @@ theorem post_continue (img : Image) (hfit : img.fits = true)
   icases Hfd with ⟨%r, %hlive, Hr, Hheader, Hspill, Hres, Hhart, Hstack, Hport,
     ⟨Hbss, Hbare, Hleaf⟩, Htrap⟩
   iapply wpLoop_bupd
-  imod hmem $$ Hpool with ⟨Hcode, Hcopy, Hsave, Hpool⟩
+  imod hmem $$ Hpool with ⟨#Hcode, Hcopy, Hsave, Hpool⟩
   imodintro
   icases Bss.split_globals $$ Hbss with ⟨Hglobal, Honce, Hearly, Hbss⟩
   let q := Fdt.returnRegs (fdtRegs r) data
@@ -80,7 +80,7 @@ theorem post_continue (img : Image) (hfit : img.fits = true)
   iapply HΦ $$ Hc Hclk Hp HT
   unfold postState record
   iexists (exitRegs q (packed len (Fdt.word data)))
-  iframe Hr Hglobal Honce Hpool
+  iframe Hr Hglobal Honce Hpool Hcode
   isplit
   · ipureintro
     exact exitReady _ _

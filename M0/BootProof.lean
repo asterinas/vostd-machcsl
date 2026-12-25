@@ -17,7 +17,7 @@ def finalRegs (r : RegMap) : RegMap :=
 /-- The fallback pointer and kernel offset are not part of the high
 Sv48 walk. They stay owned along with the identity mapping. -/
 def spareStores : Stores :=
-  [(0x8028b380, 0xffffffff00000000), (0x80203ff0, kPtr 0x80204)]
+  [((KA.highPA KA.loadedOffset), 0xffffffff00000000), ((KA.fallbackL3 + 0xff0), kPtr KA.l2PPN)]
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -26,7 +26,7 @@ The code windows have persistent ownership and may overlap. -/
 def Image.bootMemory (img : Image) : IProp GF := iprop%
   Bare.text img Bare.entryPC Bare.prefixRows ∗ Switch.windows img Switch.rows ∗
   imgBytes highPA 4 (img.word highPA.toNat) ∗ Bare.cells (Bare.before img) bootStores ∗
-  bytesPointsTo 0x80201000 8 (DFrac.own 1) (img.pte [] 0x80201000)
+  bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (img.pte [] KA.rootPageTable)
 
 /-- The continuation receives all five stored words. The three used
 by the high walk are packaged with the TLB and token in `highPage`. -/
@@ -34,7 +34,7 @@ def afterBoot (cpu : CPU) (c : MConf) (r : RegMap) : IProp GF := iprop%
   confCells cpu (DFrac.own 1) .Supervisor (Switch.enabled c) -∗ clockCells cpu -∗
   pcIs cpu (highPC + 4) -∗ highPage cpu (DFrac.own 1) -∗ gprFile cpu (finalRegs r) -∗
   Bare.cells Bare.after spareStores -∗
-  bytesPointsTo 0x80201000 8 (DFrac.own 1) (bootLeaf 0) -∗ wpLoop cpu
+  bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0) -∗ wpLoop cpu
 
 def Image.bootBlock (img : Image) (cpu : CPU) (f : RegFile) : Prop :=
   img.bootMemory ∗ confCells cpu (DFrac.own 1) .Supervisor (MConf.ofRegs f) ∗ clockCells cpu ∗
@@ -47,11 +47,11 @@ private theorem high_from_stores (img : Image) (cpu : CPU) (tlb : Tlb) (ht : Ide
       ⊢ highPage (GF := GF) cpu (DFrac.own 1) ∗ Bare.cells Bare.after spareStores := by
   have h := high_page_intro (GF := GF) img cpu (DFrac.own 1) tlb ht.low
   have words : bootStores =
-      [(0x8028b380, 0xffffffff00000000),
-       (0x80204008, img.pte bootStores.reverse 0x80204008),
-       (0x80203ff0, kPtr 0x80204),
-       (0x80202ff0, img.pte bootStores.reverse 0x80202ff0),
-       (0x80201ff8, img.pte bootStores.reverse 0x80201ff8)] := by rfl
+      [((KA.highPA KA.loadedOffset), 0xffffffff00000000),
+       ((KA.bootL2 + 8), img.pte bootStores.reverse (KA.bootL2 + 8)),
+       ((KA.fallbackL3 + 0xff0), kPtr KA.l2PPN),
+       ((KA.bootL3 + 0xff0), img.pte bootStores.reverse (KA.bootL3 + 0xff0)),
+       ((KA.rootPageTable + 0xff8), img.pte bootStores.reverse (KA.rootPageTable + 0xff8))] := by rfl
   rw [words]
   simp only [spareStores, Bare.cells, Bare.after]
   iintro ⟨HT, Htlb, Hoff, H1, Hfallback, H2, H3, _⟩
@@ -63,7 +63,7 @@ private theorem high_from_stores (img : Image) (cpu : CPU) (tlb : Tlb) (ht : Ide
 theorem boot_block (img : Image) (cpu : CPU) (f : RegFile) (h : HandoffReady f)
     (hp : Bare.matchesELF img Bare.entryPC Bare.prefixRows = true)
     (hs : Switch.codeOK img Switch.rows = true)
-    (hi : img.pte [] 0x80201000 = bootLeaf 0)
+    (hi : img.pte [] KA.rootPageTable = bootLeaf 0)
     (hw : img.word highPA.toNat = highRow.word) :
     img.bootBlock (GF := GF) cpu f := by
   have hc := h.bare (GF := GF)

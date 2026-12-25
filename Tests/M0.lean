@@ -99,18 +99,18 @@ example : ({ fixture with file := symbols } : Image).checkSymbols
 byte produces the fall-through PC, so the same path can no longer close. -/
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
-    (Mapped.executor cpu c hc).Proves 0xffffffff80258bd2 ⟨r.set 13 0, xs⟩ Rust.PostFdt.test2Rows
-      0xffffffff80258c22 ⟨(r.set 13 0).set 14 0, xs⟩ := by
+    (Mapped.executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨r.set 13 0, xs⟩ Rust.PostFdt.test2Rows
+      (KA.infoSlow + 0x96) ⟨(r.set 13 0).set 14 0, xs⟩ := by
   machine_step
-  symexec_until 0xffffffff80258c22
+  symexec_until (KA.infoSlow + 0x96)
 
 /-- With a nonzero low byte, stop before C.BEQZ and prove fall-through. -/
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
-    (Mapped.executor cpu c hc).Proves 0xffffffff80258bd2 ⟨r.set 13 1, xs⟩ Rust.PostFdt.test2Rows
-      0xffffffff80258bd8 ⟨(r.set 13 1).set 14 1, xs⟩ := by
-  fail_if_success symexec_until 0xffffffff80258c22
-  symexec_until 0xffffffff80258bd6
+    (Mapped.executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨r.set 13 1, xs⟩ Rust.PostFdt.test2Rows
+      (KA.infoSlow + 0x4c) ⟨(r.set 13 1).set 14 1, xs⟩ := by
+  fail_if_success symexec_until (KA.infoSlow + 0x96)
+  symexec_until (KA.infoSlow + 0x4a)
   machine_step
   exact Binary.Executor.finish
 
@@ -137,17 +137,17 @@ private def zeroRegs : RegMap := fun _ => 0
 
 /-- If the alignment check would jump to bsp_unreachable_pa, the
 straight-line certificate must reject the state. -/
-example : Bare.checks 0x80200012 (zeroRegs.set 6 1)
+example : Bare.checks (KA._start + 0x12) (zeroRegs.set 6 1)
     [Bare.base 0x0e031263 (.branch .BNE 6 0 0xe4)] = false := by decide +kernel
 
 /-- A store with the same encoding but an unaligned target is rejected. -/
-example : Bare.checks 0x8020003a (zeroRegs.set 28 0x8028b381)
+example : Bare.checks (KA._start + 0x3a) (zeroRegs.set 28 (KA.highPA KA.loadedOffset + 1))
     [Bare.base 0x006e3023 (.sd 28 6)] = false := by decide +kernel
 
 /-- The symbolic exit preserves both SBI arguments for any input file. -/
 example (r : RegMap) :
     (finalRegs r).get 10 = r.get 10 ∧ (finalRegs r).get 11 = r.get 11 ∧
-    (finalRegs r).get 2 = 0xffffffff80245000 ∧ (finalRegs r).get 5 = 0xffffffff8028c1a2 := by
+    (finalRegs r).get 2 = KA.sp ∧ (finalRegs r).get 5 = highPC + 0x2e000 := by
   simp +decide [finalRegs, Switch.jumpRegs, Bare.fenceRegs, RegMap.get, RegMap.set, highPC, KA.bsp_boot_virt]
 
 end BootBlock
@@ -159,13 +159,14 @@ open MachCSL LeanRV64D LeanRV64D.Functions
 private def vpn := PagingMode.sv48.vpnOf highPC
 private def aliasVpn := PagingMode.sv48.vpnOf (highPC + 0x40000)
 private def nextVpn := PagingMode.sv48.vpnOf (highPC + 0x1000)
-private def entry := pageEntry 1 vpn (pagePpn 1 0x80200 vpn) (bootLeaf 0x80200) 0x80204008
+private def entry := pageEntry 1 vpn (pagePpn 1 KA.basePPN vpn) (bootLeaf KA.basePPN) (KA.bootL2 + 8)
 
 /-- A translation 64 pages ahead hits the same slot with a different
 physical address. The immediately adjacent page uses a different slot. -/
 example : tlbHash vpn = tlbHash aliasVpn ∧ tlbHash vpn ≠ tlbHash nextVpn ∧
     match_TLB_Entry entry 0 0 (BitVec.signExtend 47 aliasVpn) .S_Stage = true ∧
-    tlb_get_ppn PagingMode.sv48.width entry aliasVpn = 0x8029e := by decide +kernel
+    tlb_get_ppn PagingMode.sv48.width entry aliasVpn =
+      (highPA + 0x40000).extractLsb' 12 44 := by decide +kernel
 
 private theorem same_alias : sameLeafIndices 1 3 vpn aliasVpn := by
   intro i hi hj
@@ -179,18 +180,18 @@ private theorem same_next : sameLeafIndices 1 3 vpn nextVpn := by
 
 example (tlb : Tlb) (h : lowTlb tlb) :
     let filled := Sail.vectorUpdate tlb (tlbHash vpn) (some entry)
-    bootTlbOk 1 filled aliasVpn 0x80200 0x80204008 ∧
-    bootTlbOk 1 filled nextVpn 0x80200 0x80204008 := by
-  have hf := (h.high 0x80204008).fill
+    bootTlbOk 1 filled aliasVpn KA.basePPN (KA.bootL2 + 8) ∧
+    bootTlbOk 1 filled nextVpn KA.basePPN (KA.bootL2 + 8) := by
+  have hf := (h.high (KA.bootL2 + 8)).fill
   exact ⟨hf _ same_alias, hf _ same_next⟩
 
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (dq : Iris.DFrac) (c : MConf)
-    (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false) :
+    (hok : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false) :
     transSpecX cpu c (highPage (GF := GF) cpu dq) (highPC + 0x40000) (highPA + 0x40000) := by
   have ht := high_translation cpu dq c hok (highPC + 0x40000)
     (by unfold PagingMode.canonical; decide +kernel) same_alias
-  rw [show paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf (highPC + 0x40000))) (highPC + 0x40000) =
+  rw [show paOf (pagePpn 1 KA.basePPN (PagingMode.sv48.vpnOf (highPC + 0x40000))) (highPC + 0x40000) =
     highPA + 0x40000 by decide +kernel] at ht
   exact ht
 
@@ -255,10 +256,10 @@ example : sample.matchesBytes (bytes 0x11 0 0x32) = false := by decide +kernel
 the high leaf or the end of RAM must be rejected. -/
 example : Copy.Range 0xffffffff803ffff8 8 := by decide +kernel
 example : ¬ Copy.Range 0xffffffff803ffff8 16 := by decide +kernel
-example : ¬ Copy.Range 0xffffffff80241e81 8 := by decide +kernel
+example : ¬ Copy.Range (Copy.infoSrc + 1) 8 := by decide +kernel
 example : Early.legal 0xffff800087fffff8 8 = true := by decide +kernel
 example : Early.legal 0xffff800088000000 8 = false := by decide +kernel
-example : Early.legal 0xffffffff80241e81 8 = false := by decide +kernel
+example : Early.legal (Copy.infoSrc + 1) 8 = false := by decide +kernel
 
 example : (Early.Span.mk 0x80000000 8 (fun _ => 0)).covers 0x80000004 8 = false := by
   decide +kernel
@@ -277,13 +278,266 @@ example : Reset.postPCs.length + (Bss.size - 1) * Bss.loopRows.length + 1 +
     Early.chosenSites.length + Args.program.length + Regions.sites.length = 111563 := by
   decide +kernel
 
+example : iteratorPCs.length = 2016 ∧ iteratorPCs.Nodup := iterator_count
+
+/- Count the record initialization, the 1536-word copy and the checked
+device-tree call schedule. Each loop body occurs once in the code list. -/
 set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-example : let pcs := regionPCs ++ Publish.rows.map Prod.fst
-    pcs.length = 1677 ∧ pcs.Nodup := by
-  intro pcs
-  exact ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
+set_option maxHeartbeats 4000000 in
+example : 111563 + Regions.initRows.length + 511 * Regions.loopRows.length +
+    1535 * (Copy.loopAt KA.linked).length + Regions.Search.program.length = 133729 := by
+  decide +kernel
+
+example (xs : Early.Bytes) (i : Nat) (hi : i % 24 < 17) :
+    Regions.Fill.filled xs i = 0 := by rw [Regions.Fill.filled, ite_eq_left hi]
+
+example (xs : Early.Bytes) (i : Nat) (hi : 17 ≤ i % 24) :
+    Regions.Fill.filled xs i = xs i := by rw [Regions.Fill.filled, ite_eq_right (by omega)]
+
+example : dramPCs.length = 2283 ∧ dramPCs.Nodup := dram_count
+example : 133729 + Regions.Dram.program.length = 134065 := by decide +kernel
+example : collectPCs.length = 2368 ∧ collectPCs.Nodup := collect_count
+example : normalizedPCs.length = 2684 ∧ normalizedPCs.Nodup := normalized_count
+example : publishedPCs.length = 2724 ∧ publishedPCs.Nodup := published_count
+example : isaPCs.length = 3622 ∧ isaPCs.Nodup := isa_count
+example : extensionsPCs.length = 3656 ∧ extensionsPCs.Nodup := extensions_count
+example : allocatorPCs.length = 3768 ∧ allocatorPCs.Nodup := allocator_count
+example : loggerPCs.length = 3816 ∧ loggerPCs.Nodup := logger_count
+example : processorsPCs.length = 4149 ∧ processorsPCs.Nodup := processors_count
+example : cpuLocalPCs.length = 4159 ∧ cpuLocalPCs.Nodup := cpuLocal_count
+example : metaPCs.length = 4167 ∧ metaPCs.Nodup := meta_count
+
+/- Reading gp is permitted. Any instruction that could change it must
+fail the preservation test, even if its effect is input-dependent. -/
+example : Early.Act.keeps 3 (.core (.simple (.addi 10 3 0))) = true := by decide +kernel
+example : Early.Act.keeps 3 (.core (.simple (.addi 3 10 0))) = false := by decide +kernel
+example : Early.Act.keeps 3 (.core (.jalr 3 1 0)) = false := by decide +kernel
+example : Early.Act.keeps 3 (.load .ld 3 2 0) = false := by decide +kernel
+example : Early.Act.keeps 3 (.store .sd 2 3 0) = true := by decide +kernel
+
+/- Schedule accounting for the same no-retry path as above. This
+checks the sum of visits, without asserting termination or a time bound. -/
+open Regions
+
+private def copyVisits (n : Nat) :=
+  Copy.rows.length + (n / 8 - 1) * (Copy.loopAt KA.linked).length
+
+example : 134065 + (Early.replay Reserved.table Reserved.route).length +
+    Collect.program.length = 267185 := by
+  rw [Reserved.counts.1, Collect.counts.1]
+
+example : 267185 + Normalize.Align.program.length + 512 * Normalize.loopRows.length +
+    Normalize.invokeRows.length + copyVisits 0x3000 + Normalize.Merge.program.length +
+    copyVisits 0x3008 + Normalize.Restore.rows.length = 286217 := by
+  rw [Normalize.Align.counts.1, Normalize.Merge.counts.1, Normalize.Restore.count]
+  decide +kernel
+
+example : 286217 + Publish.extraRows.length + copyVisits Copy.infoSize = 294031 := by
+  decide +kernel
+
+example : 294031 + (KernelInit.rows KernelInit.linked).length + KernelInit.Cpus.program.length +
+    KernelInit.Isa.program.length + Extensions.extraRows.length = 331614 := by
+  rw [KernelInit.counts.1, KernelInit.Cpus.counts.1, KernelInit.Isa.count]
+  decide +kernel
+
+example : 331614 + Allocator.enterRows.length + Allocator.program.length +
+    Logger.extraRows.length + KernelInit.Processors.program.length +
+    Processors.Bsp.rows.length + CpuLocal.extraRows.length = 357431 := by
+  rw [Allocator.counts.1, Allocator.counts.2.2, Logger.count, KernelInit.Processors.count.1,
+    Processors.Bsp.count]
+  decide +kernel
+
+example : Allocator.chosen.start = 0x80290000 ∧
+    Allocator.chosen.size = 0x7b70000 := by decide +kernel
+
+example (base slot : MachCSL.Binary.Addr) :
+    CpuLocal.address base base slot = slot := CpuLocal.primary base slot
 
 end DeviceTree
+
+section Relink
+
+open MachCSL LeanRV64D Iris Iris.BI _root_.M0.Bare _root_.M0.Mapped
+
+/-- This fixture changes the stack, the BSS length and both code locations.
+It is a test of the reusable WP contracts, independent of any local ELF. -/
+private def moved : KernelLayout :=
+  { KA.linked with
+    stackTop := KA.stackTop - 0x100
+    high := KA.bsp_boot_virt + 0x200
+    bssLoop := KA.bsp_zero_bss_loop + 0x200
+    bssExit := KA.bsp_zero_bss_end + 0x200
+    bssStart := KA.bssStart + 8
+    bssEnd := KA.bssEnd + 0x100
+    parseRegions := KA.parse_memory_regions + 0x300
+    memcpy := KA.memcpy + 0x2000
+    memcpyImpl := KA.memcpyImpl + 0x2000 }
+
+private theorem movedBss : Bss.Placement moved :=
+  ⟨by constructor <;> decide +kernel, rfl⟩
+
+private theorem movedCopy : Copy.Placement moved :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
+   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+
+example : ¬ Copy.Placement {moved with memcpyImpl := moved.memcpyImpl + 2} := by
+  intro h
+  have ht := h.target
+  revert ht
+  decide +kernel
+
+example : ¬ KernelLayout.Valid {moved with stackBottom := moved.bootL2} := by
+  intro h
+  have ht := h.tables
+  revert ht
+  decide +kernel
+
+example : ¬ KernelLayout.Valid {moved with bssStart := moved.bssStart + 1} := by
+  intro h
+  have ht := h.aligned
+  revert ht
+  decide +kernel
+
+/-- Move the linked code, its PC-relative targets, and the stack.
+The copied instruction rows are unchanged in this fixture. -/
+private def rebased : KernelLayout :=
+  { KA.linked with
+    stackTop := KA.stackTop - 0x100
+    high := KA.bsp_boot_virt + 0x1000
+    bssLoop := KA.bsp_zero_bss_loop + 0x1000
+    bssExit := KA.bsp_zero_bss_end + 0x1000
+    bssStart := KA.bssStart + 0x1000
+    bssEnd := KA.bssEnd + 0x1000
+    cpuLocal := KA.cpuLocal + 0x1000
+    deviceTree := KA.deviceTree + 0x1000
+    earlyInfo := KA.earlyInfo + 0x1000
+    riscvBoot := KA.riscv_boot + 0x1000 }
+
+private theorem links : Bss.Links rebased := by
+  constructor
+  · exact ⟨by constructor <;> decide +kernel, rfl⟩
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  · decide +kernel
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  all_goals decide +kernel
+
+private def relocated : KernelInit.Layout :=
+  ⟨rebased, KA.startKernel + 0x1000, KA.ostdInit + 0x1000, KA.extensionInit + 0x1000⟩
+
+private theorem relocatedCalls : KernelInit.Placement relocated := by
+  constructor
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+  all_goals decide +kernel
+
+example : ¬ Bss.Links {rebased with cpuLocal := rebased.cpuLocal + 8} := by
+  intro h
+  have ht := h.gp.linked
+  revert ht
+  decide +kernel
+
+example : ¬ KernelInit.Placement {relocated with startKernel := relocated.startKernel + 4} := by
+  intro h
+  have ht := h.boot.linked
+  revert ht
+  decide +kernel
+
+private def cpuPC := relocated.ostdInit + 0xa0
+private def cpuSlot := KA.currentCpu + 0x1000
+
+private theorem cpuPlaced : CpuLocal.Placement cpuPC rebased.cpuLocal cpuSlot :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
+
+example : ¬ CpuLocal.Placement cpuPC rebased.cpuLocal KA.currentCpu := by
+  intro h
+  have ht := h.idSlot
+  revert ht
+  decide +kernel
+
+example (r : RegMap) :
+    (CpuLocal.atStore (Bss.rustState rebased r) rebased.cpuLocal cpuSlot).get 10 = cpuSlot := by
+  change CpuLocal.address ((Bss.rustState rebased r).get 3) rebased.cpuLocal cpuSlot = _
+  rw [CpuLocal.established, CpuLocal.primary]
+
+/-- Keep one caller and change both relocation fields. The second JALR
+has a signed low displacement of -1 and clears bit zero. -/
+private def calls : Binary.Snapshot :=
+  [⟨0x100, 16, 0xfff080e700002097000080e700001097⟩]
+
+private def oldPair : Call.Pair :=
+  ⟨rv_row% calls [0x100], rv_row% calls [0x104]⟩
+
+private def newPair : Call.Pair :=
+  ⟨rv_row% calls [0x108], rv_row% calls [0x10c]⟩
+
+example : Call.target oldPair cpuPC = cpuPC + 0x1000 ∧
+    Call.target newPair cpuPC ≠ cpuPC + 0x1000 := by decide +kernel
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+  (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+
+include hc
+
+example : Copy.MemcpyAt (GF := GF) moved cpu c :=
+  Copy.memcpy_at cpu hc movedCopy
+
+example (r : RegMap) (bytes : Nat → BitVec 8) :
+    path (GF := GF) cpu c moved.bssLoop
+      iprop(gprFile cpu (Bss.cursor moved r moved.bssStart) ∗
+        Bss.region (moved.phys moved.bssStart) bytes moved.bssSize)
+      (Bss.loopAt moved.bssLoop) moved.bssExit
+      iprop(gprFile cpu (Bss.cursor moved r moved.bssEnd) ∗
+        Bss.region (moved.phys moved.bssStart) (fun _ => 0) moved.bssSize) :=
+  Bss.Placement.allBytes cpu hc r movedBss bytes
+
+example (r : RegMap) (n : Nat) (a : Addr) (xs : Early.Bytes)
+    (hd : Copy.Range a (24 + 24 * n)) (he : a.toNat + (24 + 24 * n) = (r.get 11).toNat) :
+    path (GF := GF) cpu c (moved.parseRegions + 0x40)
+      iprop(gprFile cpu (r.set 10 a) ∗ Early.block (phys a) (24 + 24 * n) xs)
+      (Regions.Fill.rowsAt moved.parseRegions) (moved.parseRegions + 0x52)
+      iprop(gprFile cpu (r.set 10 (r.get 11)) ∗
+        Early.block (phys a) (24 + 24 * n) (Regions.Fill.filled xs)) :=
+  Regions.Fill.loop ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩ r cpu hc n a xs hd he
+
+example (r : RegMap) (h : r.get 5 = AddressPair.intermediate Bss.startPair rebased.high)
+    (bytes : Nat → BitVec 8) :
+    path (GF := GF) cpu c (rebased.high + 4)
+      iprop(gprFile cpu r ∗ Bss.region (rebased.phys rebased.bssStart) bytes rebased.bssSize)
+      (Bss.rowsAt rebased) rebased.riscvBoot
+      iprop(gprFile cpu (Bss.rustState rebased r) ∗
+        Bss.region (rebased.phys rebased.bssStart) (fun _ => 0) rebased.bssSize) :=
+  Bss.Links.toRust cpu hc links r h bytes
+
+example (r : RegMap) (hs : r.get 2 = relocated.kernel.highStack - 0x80)
+    (x y z : Early.Bytes) :
+    path (GF := GF) cpu c relocated.caller
+      iprop(gprFile cpu r ∗ KernelInit.stack relocated x y z)
+      (KernelInit.rows relocated) (relocated.extensionInit + 0x38)
+      iprop(gprFile cpu (KernelInit.thirdRegs relocated r) ∗
+        KernelInit.stack relocated (KernelInit.store1 relocated r x)
+          (KernelInit.store2 relocated r y) (KernelInit.store3 relocated r z)) :=
+  KernelInit.enterAt cpu hc relocatedCalls r hs x y z
+
+example (r : RegMap) :
+    path (GF := GF) cpu c (KA.commandLine + 0x1000) (gprFile cpu r)
+      (Logger.callbackRows (KA.commandLine + 0x1000)) (jumpPc (r.get 1))
+      (gprFile cpu (Logger.parsed r)) :=
+  Logger.callback cpu hc r ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+example (r : RegMap) :
+    path (GF := GF) cpu c cpuPC (gprFile cpu r) (CpuLocal.addressAt cpuPC) (cpuPC + 22)
+      (gprFile cpu (CpuLocal.atStore r rebased.cpuLocal cpuSlot)) :=
+  CpuLocal.locate cpu hc r cpuPlaced
+
+example (r : RegMap) :
+    path (GF := GF) cpu c cpuPC (gprFile cpu r) (Call.rows newPair cpuPC) (cpuPC + 0x1ffe)
+      (gprFile cpu (r.set 1 (cpuPC + 8))) :=
+  Call.invoke cpu hc r (p := newPair) ⟨rfl,rfl,rfl,rfl⟩
+    ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+
+end Relink
 
 end Tests.M0

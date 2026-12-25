@@ -30,7 +30,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 theorem lockPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (ha : r.get 11 = serialVA) (hm : r.get 16 = 0x100)
     (hs : r.get 10 = 8) (F : IProp GF) :
-    path cpu c 0xffffffff8026061e iprop(gprFile cpu r ∗ F ∗ port 2)
+    path cpu c (KA.riscv_boot + 0x40) iprop(gprFile cpu r ∗ F ∗ port 2)
       lockRows firstCall iprop(gprFile cpu (debugRegs r) ∗ F ∗ port 0x102) := by
   let r1 := r.set 17 2
   let r2 := r1.set 17 0
@@ -41,46 +41,46 @@ theorem lockPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   let r7 := r6.set 10 0x45
   have heq : r7 = debugRegs r := by
     simp only [debugRegs, r7, r6, r5, r4, r3, r2, r1, RegMap.set_set_same]
-  have amo := execSpecF_amoor_w_aqMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff8026061e 0xffffffff80260622 17 11 16 (by decide) r serialPA 2#32
+  have amo := execSpecF_amoor_w_aqMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (KA.riscv_boot + 0x40) (KA.riscv_boot + 0x44) 17 11 16 (by decide) r serialPA 2#32
     (by rw [ha]; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [ha]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
   rw [hm, show BitVec.signExtend 64 2#32 = 2 by decide,
     show BitVec.setWidth 32 (0x100 : Addr) ||| 2#32 = 0x102 by decide] at amo
   rw [← heq]
   unfold lockRows firstCall
-  refine step (pc' := 0xffffffff80260622) (P' := iprop(gprFile cpu r1 ∗ F ∗ port 0x102))
+  refine step (pc' := (KA.riscv_boot + 0x44)) (P' := iprop(gprFile cpu r1 ∗ F ∗ port 0x102))
     hc (amo.memAccess ?_) ?_
   · unfold port
     iintro ⟨HF, H⟩
     iframe H
     iintro H
     iframe H HF
-  refine step (pc' := 0xffffffff80260626) hc
+  refine step (pc' := (KA.riscv_boot + 0x48)) hc
     (regWrite (execSpecF_srlw_raw cpu _ c _ _ 17 17 10 (by decide) r1) 0
       (by rw [show r1.get 10 = 8 from hs, show r1.get 17 = 2 by rfl]; decide +kernel)) ?_
-  refine step (pc' := 0xffffffff8026062a) hc
+  refine step (pc' := (KA.riscv_boot + 0x4c)) hc
     (regWrite (execSpecF_andi cpu _ c _ _ 0xff 17 17 (by decide) r2) 0
       (by simp +decide [r2, RegMap.get])) ?_
-  refine step (pc' := 0xffffffff80260642) hc
-    (((execSpecF_btype cpu _ c 0xffffffff8026062a 0xffffffff8026062e 0x18 17 0 (by decide)
+  refine step (pc' := (KA.riscv_boot + 0x64)) hc
+    (((execSpecF_btype cpu _ c (KA.riscv_boot + 0x4c) (KA.riscv_boot + 0x50) 0x18 17 0 (by decide)
       .BEQ r3 (by decide +kernel)).frame _).frameL _) ?_
-  refine step (pc' := 0xffffffff80260646) hc
+  refine step (pc' := (KA.riscv_boot + 0x68)) hc
     (regWrite (execSpecF_lui cpu _ c _ _ 0x44424 17 (by decide) r3) 0x44424000
       (by decide +kernel)) ?_
-  refine step (pc' := 0xffffffff8026064a) hc
+  refine step (pc' := (KA.riscv_boot + 0x6c)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 0x34e 17 17 (by decide) r4) 0x4442434e
       (by simp +decide [r4, RegMap.get])) ?_
-  refine step (pc' := 0xffffffff8026064c) hc
+  refine step (pc' := (KA.riscv_boot + 0x6e)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 2 16 0 (by decide) r5) 2
       (by simp +decide [RegMap.get])) ?_
-  refine step (pc' := 0xffffffff80260650) hc
+  refine step (pc' := (KA.riscv_boot + 0x72)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 0x45 10 0 (by decide) r6) 0x45
       (by simp +decide [RegMap.get])) ?_
   exact done cpu _ _ _
 
 theorem entryPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (hsp : r.get 2 = 0xffffffff80245000) (ra dtb : Addr) :
+    (r : RegMap) (hsp : r.get 2 = KA.sp) (ra dtb : Addr) :
     path (GF := GF) cpu c entry iprop(gprFile cpu r ∗ stack ra dtb ∗ port 2)
       entryRows firstCall iprop(gprFile cpu (callRegs r) ∗ stack (r.get 1) (r.get 11) ∗ port 0x102) :=
   (beforeAmoPath cpu c hc r hsp ra dtb).append (lockPath cpu c hc (beforeAmo r) rfl rfl rfl _)

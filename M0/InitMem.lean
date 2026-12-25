@@ -259,7 +259,7 @@ private theorem Image.init_bootMemory_of_agree (img : Image) (h : img.layoutOK =
     (keep := outside fetchPCs 4) fetchPCs hlt hr (fun _ _ _ _ _ => trivial)
     (fun _ hp => ⟨trivial, hp⟩)
   have hcells := img.pool_cells (GF := GF) (free := outside fetchPCs 4) (keep := bootSpare)
-    ((0x80201000, 0) :: bootStores) hlw hw separated.1 hf (fun _ hp => hp)
+    ((KA.rootPageTable, 0) :: bootStores) hlw hw separated.1 hf (fun _ hp => hp)
   rw [Bare.cells] at hcells
   simp only [Bare.before] at hcells
   unfold Image.bootMemory

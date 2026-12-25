@@ -14,7 +14,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def regionState (img : Image) (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
   Regions.initial hart (roBytes img) (fun i => data (40 + i)) ∗
-    windows img (chosenRows ++ additional) ∗ argsRest img data ∗ postFrame data f
+    windows img (chosenRows ++ additional) ∗ argsRest img data ∗ windows img PostFdt.rows ∗ postFrame data f
 
 def regionPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗

@@ -3,9 +3,9 @@ import M0.PostFdtBlock
 import M0.PostFdtBase
 import M0.PostFdtRetry
 
-/-! The two Rust Once loops differ in register choices and in compressed
-instructions. In each case LR reads a zero status word, the middle block
-builds one, SC reports a Boolean and the final BNE retries on failure. -/
+/-! An LR/SC zero-to-one transition at either hardware width.
+The payload can be computed in the SC result register or supplied
+in a separate live register. Each failed SC retries the load. -/
 
 namespace M0.Rust.PostFdt
 
@@ -27,12 +27,15 @@ structure Exchange where
   off : BitVec 13
   va : Addr
   pa : Addr
+  width : Nat := 4
+  supported : width = 4 ∨ width = 8 := by decide
+  payload : Reg := tmp
   oldNZ : old ≠ 0 := by decide
   tmpNZ : tmp ≠ 0 := by decide
   srcOld : src ≠ old := by decide
   srcTmp : src ≠ tmp := by decide
-  loadOp : lr.op.ast = .LOADRES (true, false, .Regidx src, 4, .Regidx old) := by rfl
-  storeOp : sc.op.ast = .STORECON (false, false, .Regidx tmp, .Regidx src, 4, .Regidx tmp) := by rfl
+  loadOp : lr.op.ast = .LOADRES (true, false, .Regidx src, width, .Regidx old) := by rfl
+  storeOp : sc.op.ast = .STORECON (false, false, .Regidx payload, .Regidx src, width, .Regidx tmp) := by rfl
   branchOp : back.op.ast = .BTYPE (off, .Regidx 0, .Regidx tmp, .BNE) := by rfl
   target : sc.npc store + BitVec.signExtend 64 off = start := by decide +kernel
   fetchStart : fetchOK start := by decide +kernel
@@ -40,9 +43,9 @@ structure Exchange where
   fetchBack : fetchOK (sc.npc store) := by decide +kernel
   range : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
     by decide +kernel
-  ram : inRam pa 4 := by decide +kernel
-  valigned : va.toNat % 4 = 0 := by decide +kernel
-  paligned : pa.toNat % 4 = 0 := by decide +kernel
+  ram : inRam pa width := by decide +kernel
+  valigned : va.toNat % width = 0 := by decide +kernel
+  paligned : pa.toNat % width = 0 := by decide +kernel
 
 namespace Exchange
 
@@ -57,9 +60,13 @@ def body : Switch.Code :=
 
 def code : Switch.Code := e.body ++ [(e.sc.npc e.store, e.back)]
 
+def ready (y : Addr) : Addr := if e.payload = e.tmp then 1 else y
+
+def supplied : Prop := e.payload = e.tmp ∨ (e.payload ≠ e.old ∧ r.get e.payload = 1)
+
 def midOK : Prop :=
   ∀ x y, run (e.lr.npc e.start) ⟨(e.regs r x y).set e.old 0, []⟩ e.middle =
-    some (e.store, ⟨e.regs r 0 1, []⟩)
+    some (e.store, ⟨e.regs r 0 (e.ready y), []⟩)
 
 theorem src_value (hs : r.get e.src = e.va) (x y : Addr) :
     (e.regs r x y).get e.src = e.va := by
@@ -70,36 +77,51 @@ theorem src_value (hs : r.get e.src = e.va) (x y : Addr) :
 theorem tmp_value (x y : Addr) : (e.regs r x y).get e.tmp = y := by
   rw [RegMap.get_ne _ _ e.tmpNZ, regs, RegMap.set_same]
 
+theorem operand (h : e.supplied r) (y : Addr) :
+    (e.regs r 0 (e.ready y)).get e.payload = 1 := by
+  by_cases he : e.payload = e.tmp
+  · rw [he, e.tmp_value, ready, ite_eq_left he]
+  obtain ⟨hne,ho⟩ := h.resolve_left he
+  simp only [regs, RegMap.get, RegMap.set_other _ _ _ _ he,
+    RegMap.set_other _ _ _ _ hne]
+  exact ho
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
+def slot (v : BitVec (8 * e.width)) : IProp GF :=
+  bytesPointsTo e.pa e.width (DFrac.own 1) v
+
 def inv (cpu : CPU) : IProp GF := iprop%
-  ∃ x y : Addr, gprFile cpu (e.regs r x y) ∗ status e.pa 0
+  ∃ x y : Addr, gprFile cpu (e.regs r x y) ∗ e.slot 0
 
 def outcome (cpu : CPU) (ok : Bool) : IProp GF := iprop%
-  gprFile cpu (e.beforeBranch r ok) ∗ status e.pa (if ok then 1 else 0)
+  gprFile cpu (e.beforeBranch r ok) ∗ e.slot (if ok then 1 else 0)
 
 theorem iteration (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (hs : r.get e.src = e.va) (hm : e.midOK r) (x y : Addr) :
-    path (GF := GF) cpu c e.start iprop(gprFile cpu (e.regs r x y) ∗ status e.pa 0)
+    (hs : r.get e.src = e.va) (hm : e.midOK r) (hv : e.supplied r) (x y : Addr) :
+    path (GF := GF) cpu c e.start iprop(gprFile cpu (e.regs r x y) ∗ e.slot 0)
       e.body (e.sc.npc e.store) iprop(∃ ok : Bool, e.outcome r cpu ok) := by
-  have hl := execSpecF_lr_w_aqMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    e.start (e.lr.npc e.start) e.old e.src e.oldNZ (e.regs r x y) e.pa 0
+  have hl := execSpecF_lr_aqMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    e.start (e.lr.npc e.start) e.old e.src e.oldNZ (e.regs r x y) e.width e.supported e.pa 0
     (by rw [e.src_value r hs]; exact e.valigned) e.ram e.paligned
     (by rw [e.src_value r hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)) e.range)
-  have hw := execSpecF_sc_wMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    e.store (e.sc.npc e.store) e.tmp e.src e.tmp e.tmpNZ (e.regs r 0 1) e.pa 0
+  have hw := execSpecF_scMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    e.store (e.sc.npc e.store) e.tmp e.src e.payload e.tmpNZ (e.regs r 0 (e.ready y)) e.width e.supported e.pa 0
     (by rw [e.src_value r hs]; exact e.valigned) e.ram e.paligned
     (by rw [e.src_value r hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))) e.range)
-  rw [← e.loadOp, show BitVec.signExtend 64 (0 : BitVec 32) = (0 : Addr) by rfl] at hl
-  have hr (ok : Bool) : (e.regs r 0 1).set e.tmp (if ok then 0 else 1) =
+  have hz : BitVec.signExtend 64 (0 : BitVec (8 * e.width)) = (0 : Addr) := by
+    rcases e.supported with h | h <;> rw [h] <;> rfl
+  have h1 : BitVec.extractLsb' 0 (8 * e.width) (1 : Addr) = (1 : BitVec (8 * e.width)) := by
+    rcases e.supported with h | h <;> rw [h] <;> rfl
+  rw [← e.loadOp, hz] at hl
+  have hr (ok : Bool) : (e.regs r 0 (e.ready y)).set e.tmp (if ok then 0 else 1) =
       e.beforeBranch r ok := by
     rw [regs, RegMap.set_set_same]; rfl
-  simp only [← e.storeOp, e.tmp_value r, hr,
-    show BitVec.extractLsb' 0 32 (1 : Addr) = (1 : BitVec 32) by rfl] at hw
+  simp only [← e.storeOp, e.operand r hv, hr, h1] at hw
   have hm' := certify cpu c hc _ _ _ _ _ (hm x y)
   have hmid : path (GF := GF) cpu c (e.lr.npc e.start)
       (gprFile cpu ((e.regs r x y).set e.old 0)) e.middle e.store
-      (gprFile cpu (e.regs r 0 1)) := by
+      (gprFile cpu (e.regs r 0 (e.ready y))) := by
     refine hm'.consequence ?_ ?_
     · unfold Block.State.own
       rw [Block.cells]
@@ -108,7 +130,7 @@ theorem iteration (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
       iintro ⟨H, _⟩; iexact H
   unfold body
   refine step hc hl ?_ e.fetchStart
-  refine (hmid.frame (status e.pa 0)).append ?_
+  refine (hmid.frame (e.slot 0)).append ?_
   exact step hc hw (done cpu _ _ _) e.fetchStore
 
 theorem branch (cpu : CPU) (c : MConf) (ok : Bool) :
@@ -137,19 +159,19 @@ theorem branch (cpu : CPU) (c : MConf) (ok : Bool) :
     unfold inv
     iexists 0, 1
     iframe Hr Hw
-  · exact (hb.frame (status e.pa 1)).frameL _
+  · exact (hb.frame (e.slot 1)).frameL _
 
 theorem acquire (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (hs : r.get e.src = e.va) (hm : e.midOK r) :
-    path (GF := GF) cpu c e.start iprop(gprFile cpu r ∗ status e.pa 0)
+    (hs : r.get e.src = e.va) (hm : e.midOK r) (hv : e.supplied r := by left; rfl) :
+    path (GF := GF) cpu c e.start iprop(gprFile cpu r ∗ e.slot 0)
       e.code (e.back.npc (e.sc.npc e.store))
-      iprop(gprFile cpu (e.regs r 0 0) ∗ status e.pa 1) := by
+      iprop(gprFile cpu (e.regs r 0 0) ∗ e.slot 1) := by
   have hb : path (GF := GF) cpu c e.start (e.inv r cpu) e.body
       (e.sc.npc e.store) iprop(∃ ok : Bool, e.outcome r cpu ok) := by
     intro img h
     unfold inv
     iintro ⟨Hw, Hc, Hclk, Hp, HT, ⟨%x, %y, H⟩, HΦ⟩
-    iapply (e.iteration r cpu c hc hs hm x y img h)
+    iapply (e.iteration r cpu c hc hs hm hv x y img h)
     iframe Hw Hc Hclk Hp HT H HΦ
   have hr := retry (i := e.back) (Q := e.outcome r cpu true)
     hc hb (e.branch r cpu c) e.fetchBack

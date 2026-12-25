@@ -33,7 +33,7 @@ theorem prefix_writes (r : RegMap) : writes entryPC r prefixRows = bootStores :=
 /-- Only the temporary registers change. In particular the kernel still
 has the handoff values of a0 and a1. -/
 def fenceRegs (r : RegMap) : RegMap :=
-  ((((r.set 5 0x20080801).set 6 0x80201ff8).set 7 0xff0).set 28 0x80204010).set 29 0x200000
+  ((((r.set 5 (kPtr KA.l3PPN)).set 6 (KA.rootPageTable + 0xff8)).set 7 0xff0).set 28 (KA.bootL2 + 16)).set 29 0x200000
 
 theorem prefix_regs (r : RegMap) : finalRegs entryPC r prefixRows = fenceRegs r := by
   simp +decide only [prefixRows, finalRegs, base, short, MachCSL.Binary.Row.npc, instrLen, MachCSL.Binary.Op.next,

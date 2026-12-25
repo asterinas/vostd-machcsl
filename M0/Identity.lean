@@ -8,13 +8,13 @@ namespace M0
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode
 
 def identityPath : OwnedPath where
-  base _ := 0x80201
+  base _ := KA.rootPPN
   frac _ := .own 1
 
-def bootVPN : BitVec PagingMode.sv48.vpnBits := 0x80200
+def bootVPN : BitVec PagingMode.sv48.vpnBits := PagingMode.sv48.vpnOf KA._start
 
 private def identityEntry : TLB_Entry :=
-  pageEntry 3 bootVPN (pagePpn 3 0 bootVPN) (bootLeaf 0) 0x80201000
+  pageEntry 3 bootVPN (pagePpn 3 0 bootVPN) (bootLeaf 0) KA.rootPageTable
 
 def IdentityCache (tlb : Tlb) : Prop :=
   ∀ i (hi : i < 64) e, tlb[i]'hi = some e → e = identityEntry
@@ -51,13 +51,13 @@ def identityPage (cpu : CPU) : IProp GF :=
 
 theorem identity_open (cpu : CPU) :
     identityPage (GF := GF) cpu =
-      iprop((ctxTok cpu curCtx ∗ emp ∗ bytesPointsTo 0x80201000 8 (DFrac.own 1) (bootLeaf 0)) ∗
+      iprop((ctxTok cpu curCtx ∗ emp ∗ bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0)) ∗
         ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜IdentityCache tlb⌝) := by
   rfl
 
 /-- The translation result is the physical PC even after SATP changes. -/
 theorem identity_fetch (cpu : CPU) (c : MConf)
-    (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false)
+    (hok : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false)
     (va : BitVec 64) (hc : PagingMode.sv48.canonical va)
     (hv : PagingMode.sv48.vpnOf va = bootVPN)
     (hpa : paOf (pagePpn 3 0 bootVPN) va = va) :

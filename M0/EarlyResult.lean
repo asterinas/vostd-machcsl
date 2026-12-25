@@ -11,24 +11,24 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxHeartbeats 2400000
 
 def checkReturns (r : RegMap) : Bool :=
-  checkWord (r.get 1) 0xffffffff80258c5c &&
-  checkWord (r.get 2) 0xffffffff80241e70 &&
+  checkWord (r.get 1) (KA.infoSlow + 0xd0) &&
+  checkWord (r.get 2) (KA.sp - 0x3190) &&
   checkWord (r.get 5) 0x4 &&
   checkWord (r.get 6) 0xf0 &&
   checkWord (r.get 7) 0x30 &&
-  checkWord (r.get 8) 0xffffffff8028c540 &&
-  checkWord (r.get 9) 0xffffffff8028f5b0 &&
+  checkWord (r.get 8) KA.earlyInfo &&
+  checkWord (r.get 9) (KA.earlyInfo + 0x3070) &&
   checkWord (r.get 10) 0x9b8 &&
   checkWord (r.get 11) 0xffff800087e00040 &&
   checkWord (r.get 12) 0xf04 &&
   checkWord (r.get 13) 0xffff800087e00584 &&
   checkWord (r.get 14) 0x6 &&
-  checkWord (r.get 15) 0xffffffff8028c1f0 &&
+  checkWord (r.get 15) KA.deviceTree &&
   checkWord (r.get 16) 0xffff800087e0058c &&
   checkWord (r.get 17) 0xffffffffffffffff &&
-  checkWord (r.get 18) 0xffffffff80244e80 &&
+  checkWord (r.get 18) (KA.sp - 0x180) &&
   checkWord (r.get 19) 0x87e00000 &&
-  checkWord (r.get 22) 0xffffffff80244ef0 &&
+  checkWord (r.get 22) (KA.sp - 0x110) &&
   checkWord (r.get 28) 0xffffffffffffffbf &&
   checkWord (r.get 29) 0xffffffffffffffc0 &&
   checkWord (r.get 30) 0xf4 &&
@@ -48,7 +48,7 @@ def checkChosen (s : State) : Option Memory :=
   match s.mem with
   | [] => none
   | span :: tail =>
-    if checkWord span.base 0x80241000 && span.len == 0x3f28 && checkReturns s.regs &&
+    if checkWord span.base (KA.stackTop - 0x4000) && span.len == 0x3f28 && checkReturns s.regs &&
         checkStack span.bytes then some tail else none
 
 def sharedMem (ro dt : Bytes) : Memory := (startMem (fun _ => 0) ro dt).tail
@@ -77,7 +77,7 @@ theorem checkChosen_sound (cpu : CPU) (ro dt : Bytes) (s : State)
     · ipureintro
       exact hr
     rw [checkStack_eq stack hs, show startMem stack ro dt =
-      ⟨0x80241000, 0x3f28, stack⟩ :: sharedMem ro dt by rfl]
+      ⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩ :: sharedMem ro dt by rfl]
     iexact H
 
 end M0.Early

@@ -11,112 +11,112 @@ set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
 def b0 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80258c5c, 0xffffffff80258c6c]
+  rv_sites% KA.snapshot [KA.infoSlow + 0xd0, KA.infoSlow + 0xe0]
 
 def b1 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff802742dc, 0xffffffff80274312]
+  rv_sites% KA.snapshot [KA.bootargs, KA.bootargs + 0x36]
 
 def b2 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274312, 0xffffffff80274328]
+  rv_sites% KA.snapshot [KA.bootargs + 0x36, KA.bootargs + 0x4c]
 
 def b3 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274328, 0xffffffff8027432c]
+  rv_sites% KA.snapshot [KA.bootargs + 0x4c, KA.bootargs + 0x50]
 
 def b4 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027432c, 0xffffffff80274352]
+  rv_sites% KA.snapshot [KA.bootargs + 0x50, KA.bootargs + 0x76]
 
 def b5 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274364, 0xffffffff80274368]
+  rv_sites% KA.snapshot [KA.bootargs + 0x88, KA.bootargs + 0x8c]
 
 def b6 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274368, 0xffffffff80274376]
+  rv_sites% KA.snapshot [KA.bootargs + 0x8c, KA.bootargs + 0x9a]
 
 def b7 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274376, 0xffffffff8027437a]
+  rv_sites% KA.snapshot [KA.bootargs + 0x9a, KA.bootargs + 0x9e]
 
 def b8 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027437a, 0xffffffff80274380]
+  rv_sites% KA.snapshot [KA.bootargs + 0x9e, KA.bootargs + 0xa4]
 
 def b9 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274390, 0xffffffff80274394]
+  rv_sites% KA.snapshot [KA.bootargs + 0xb4, KA.bootargs + 0xb8]
 
 def b10 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274394, 0xffffffff8027439c]
+  rv_sites% KA.snapshot [KA.bootargs + 0xb8, KA.bootargs + 0xc0]
 
 def b11 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80274380, 0xffffffff8027438c]
+  rv_sites% KA.snapshot [KA.bootargs + 0xa4, KA.bootargs + 0xb0]
 
 def b12 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027438c, 0xffffffff80274390]
+  rv_sites% KA.snapshot [KA.bootargs + 0xb0, KA.bootargs + 0xb4]
 
 def b13 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027439c, 0xffffffff802743b0]
+  rv_sites% KA.snapshot [KA.bootargs + 0xc0, KA.bootargs + 0xd4]
 
 def b14 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80258c6c, 0xffffffff80258c8a]
+  rv_sites% KA.snapshot [KA.infoSlow + 0xe0, KA.infoSlow + 0xfe]
 
 def b15 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025face, 0xffffffff8025faee]
+  rv_sites% KA.snapshot [KA.initramfs, KA.initramfs + 0x20]
 
 def b16 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025faee, 0xffffffff8025fb06]
+  rv_sites% KA.snapshot [KA.initramfs + 0x20, KA.initramfs + 0x38]
 
 def b17 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80272ccc, 0xffffffff80272cf2]
+  rv_sites% KA.snapshot [KA.findNode, KA.findNode + 0x26]
 
 def b18 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80272cf2, 0xffffffff80272d10]
+  rv_sites% KA.snapshot [KA.findNode + 0x26, KA.findNode + 0x44]
 
 def b19 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80272d10, 0xffffffff80272d14]
+  rv_sites% KA.snapshot [KA.findNode + 0x44, KA.findNode + 0x48]
 
 def b20 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80272d14, 0xffffffff80272d26]
+  rv_sites% KA.snapshot [KA.findNode + 0x48, KA.findNode + 0x5a]
 
 def b21 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025fb06, 0xffffffff8025fb0a]
+  rv_sites% KA.snapshot [KA.initramfs + 0x38, KA.initramfs + 0x3c]
 
 def b22 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025fb0a, 0xffffffff8025fb3c]
+  rv_sites% KA.snapshot [KA.initramfs + 0x3c, KA.initramfs + 0x6e]
 
 def b23 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80273792, 0xffffffff802737d4]
+  rv_sites% KA.snapshot [KA.property, KA.property + 0x42]
 
 def b24 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff802737d4, 0xffffffff802737e4]
+  rv_sites% KA.snapshot [KA.property + 0x42, KA.property + 0x52]
 
 def b25 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff802737e4, 0xffffffff802737e8]
+  rv_sites% KA.snapshot [KA.property + 0x52, KA.property + 0x56]
 
 def b26 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff802737e8, 0xffffffff8027380a]
+  rv_sites% KA.snapshot [KA.property + 0x56, KA.property + 0x78]
 
 def b27 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80273814, 0xffffffff8027381c]
+  rv_sites% KA.snapshot [KA.property + 0x82, KA.property + 0x8a]
 
 def b28 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027381c, 0xffffffff8027382a]
+  rv_sites% KA.snapshot [KA.property + 0x8a, KA.property + 0x98]
 
 def b29 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027382a, 0xffffffff80273830]
+  rv_sites% KA.snapshot [KA.property + 0x98, KA.property + 0x9e]
 
 def b30 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80273830, 0xffffffff80273836]
+  rv_sites% KA.snapshot [KA.property + 0x9e, KA.property + 0xa4]
 
 def b31 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80273848, 0xffffffff8027384c]
+  rv_sites% KA.snapshot [KA.property + 0xb6, KA.property + 0xba]
 
 def b32 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8027384c, 0xffffffff80273854]
+  rv_sites% KA.snapshot [KA.property + 0xba, KA.property + 0xc2]
 
 def b33 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80273854, 0xffffffff80273870]
+  rv_sites% KA.snapshot [KA.property + 0xc2, KA.property + 0xde]
 
 def b34 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025fb3c, 0xffffffff8025fb40]
+  rv_sites% KA.snapshot [KA.initramfs + 0x6e, KA.initramfs + 0x72]
 
 def b35 : List Site :=
-  rv_sites% KA.snapshot [0xffffffff8025fb9e, 0xffffffff8025fbaa]
+  rv_sites% KA.snapshot [KA.initramfs + 0xd0, KA.initramfs + 0xdc]
 
 def all : Blocks :=
   [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,

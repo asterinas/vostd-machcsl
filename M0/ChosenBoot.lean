@@ -15,7 +15,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def chosenState (img : Image) (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
   chosenResult hart (roBytes img) (fun i => data (40 + i)) ∗
-    windows img chosenRows ∗ rest img data ∗ postFrame data f
+    windows img chosenRows ∗ rest img data ∗ windows img PostFdt.rows ∗ postFrame data f
 
 def chosenPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
@@ -27,7 +27,7 @@ def chosenPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
 theorem chosen_continue (img : Image) (hfit : img.fits = true)
     (data : Fdt.Header) (h : ChosenInput img data) (f : RegFile) (hs : Seed f) :
     resumeAt hart (afterService (land f)) chosenReturn (chosenState img data f) ⊢@{IProp GF}
-      resumeAt hart (afterService (land f)) 0xffffffff80258c22 (postState img data f) := by
+      resumeAt hart (afterService (land f)) (KA.infoSlow + 0x96) (postState img data f) := by
   have hk : Config (GF := GF) (afterService (land f)) :=
     Sbi.post_config hs.handoff.enabled hs.ready _
   unfold resumeAt postState chosenState

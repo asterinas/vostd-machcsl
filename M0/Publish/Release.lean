@@ -18,10 +18,10 @@ theorem release_check (r : RegMap) (xs : Bytes) :
         single earlyPA 4 (write (bytes 1) 0 1 2)⟩) := by
   let u := (finished r xs).set 10 2
   have head : Early.run Copy.infoRet ⟨finished r xs, single earlyPA 4 (bytes 1)⟩ (release.take 2) =
-      some (0xffffffff80258d12, ⟨u, single earlyPA 4 (bytes 1)⟩) := by unfold u; kernel_rfl
+      some ((KA.infoSlow + 0x186), ⟨u, single earlyPA 4 (bytes 1)⟩) := by unfold u; kernel_rfl
   rw [← List.take_append_drop 2 release, run_append, head, Option.bind_some]
-  have e : effective u 9 0 = 0xffffffff8028f5b0 := by rfl
-  exact store_one 0xffffffff80258d12 popPC u earlyPA 4 (bytes 1) (release.drop 2)
+  have e : effective u 9 0 = (KA.earlyInfo + 0x3070) := by rfl
+  exact store_one (KA.infoSlow + 0x186) popPC u earlyPA 4 (bytes 1) (release.drop 2)
     0 .sb 2 (release[2]'(by decide +kernel)) 9 10 0
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)

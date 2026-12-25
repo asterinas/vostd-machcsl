@@ -9,6 +9,7 @@ calculation is a proof premise.
 from __future__ import annotations
 
 import argparse
+import copy
 import re
 import shutil
 import struct
@@ -21,7 +22,20 @@ MASK = 2**64 - 1
 KERNEL = 0xFFFFFFFF00000000
 LINEAR = 0xFFFF800000000000
 DTB = 0x87E00000
-START = KERNEL + 0x80258C22
+# Use the exact same anchors as the offline Lean code. The final proof
+# checks each of them independently against the selected ELF.
+IMAGE = Path(__file__).resolve().parents[1] / "M0" / "Image.lean"
+BOOT_KA = {name: int(value, 16) for name, value in re.findall(
+    r"^def (\w+) : BitVec 64 := (0x[0-9a-f]+)$", IMAGE.read_text(encoding="utf-8"), re.M)}
+INIT_KA = {name: int(value, 16) for name, value in re.findall(
+    r"^def (\w+) : BitVec 64 := (0x[0-9a-f]+)$", IMAGE.with_name(
+        "InitImage.lean").read_text(encoding="utf-8"), re.M)}
+KA = BOOT_KA | INIT_KA
+START = KA["infoSlow"] + 0x96
+CHOSEN_RETURN = KA["infoSlow"] + 0xd0
+ARGS_RETURN = KA["infoSlow"] + 0xfe
+RO = KA["roStart"] - KERNEL
+
 NAMES = ("zero ra sp gp tp t0 t1 t2 s0 s1 a0 a1 a2 a3 a4 a5 a6 a7 "
          "s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 t3 t4 t5 t6").split()
 LOAD = {"lb": 1, "lbu": 1, "lh": 2, "lhu": 2, "lw": 4, "lwu": 4, "ld": 8}
@@ -107,17 +121,21 @@ class Candidate:
         tree = dtb.read_bytes()
         header = struct.unpack_from(">10I", tree)
         self.mem.update(enumerate(tree, DTB))
-        self.mem.update(enumerate(struct.pack("<QQ10I", LINEAR + DTB, header[1], *header), 0x8028C1F0))
-        self.mem[0x8028C228] = 2
-        self.mem[0x8028F5B0] = 1
+        self.mem.update(enumerate(struct.pack("<QQ10I", LINEAR + DTB, header[1], *header), KA['deviceTree'] - KERNEL))
+        # The Bare prefix writes __kernel_loaded_offset before enabling
+        # paging. Later code subtracts this value from the kernel VA.
+        offset = KA["kernelBase"] - KA["_start"]
+        self.mem.update(enumerate(struct.pack("<Q", offset), KA["loadedOffset"] - KERNEL))
+        self.mem[KA['deviceTree'] - KERNEL + 0x38] = 2
+        self.mem[KA['earlyInfo'] - KERNEL + 0x3070] = 1
         output = subprocess.check_output(
             [str(exe), "-d", "-j", ".text", "-M", "no-aliases", str(elf)], text=True)
         self.dis = {int(pc, 16): (op, args.split(" <")[0]) for pc, op, args in
                     re.findall(r"^([a-f0-9]{16}):\s+[a-f0-9]+\s+(\S+)[ \t]+([^\n]*)", output, re.M)}
         self.regs = [0] * 32
-        self.regs[2] = KERNEL + 0x80241E70
-        self.regs[8] = KERNEL + 0x8028C540
-        self.regs[9] = KERNEL + 0x8028F5B0
+        self.regs[2] = KERNEL + KA['stackTop'] - 0x3190
+        self.regs[8] = KA['earlyInfo']
+        self.regs[9] = KA['earlyInfo'] + 0x3070
         self.regs[11] = DTB
         self.regs[18] = 0x3000
         self.pc = START
@@ -230,7 +248,17 @@ def blocks(rows: list[Insn]) -> tuple[list[list[Insn]], list[int]]:
 def render_span(block: list[Insn]) -> str:
     if any(x.pc + x.width != y.pc for x, y in zip(block, block[1:])):
         raise ValueError("non-contiguous candidate block")
-    return f"rv_sites% KA.snapshot [{block[0].pc:#018x}, {block[-1].pc + block[-1].width:#018x}]"
+    start, stop = block[0].pc, block[-1].pc + block[-1].width
+    base, name = max((addr, name) for name, addr in KA.items() if addr <= start)
+    if any(start < addr < stop for addr in KA.values()):
+        raise ValueError(f"split candidate block crossing a symbol at {start:#x}")
+
+    def relative(pc: int) -> str:
+        return f"KA.{name}" + (f" + {pc-base:#x}" if pc != base else "")
+
+    snapshot = "initSnapshot" if name in INIT_KA or (
+        name == "memchrAligned" and stop > base + 0xc0) else "snapshot"
+    return f"rv_sites% KA.{snapshot} [{relative(start)}, {relative(stop)}]"
 
 
 def render_table(rows: list[Insn], name: str, namespace: str = "M0.Early") -> str:
@@ -289,7 +317,7 @@ def render_sample(name: str, machine: Candidate, base: int, limit: int, relative
 
 
 def render_route(machine: Candidate) -> str:
-    enter = next(i for i, x in enumerate(machine.rows) if x.pc == KERNEL + 0x802729B0)
+    enter = next(i for i, x in enumerate(machine.rows) if x.pc == KA["chosen"])
     linked = machine.rows[:enter]
     chosen = machine.rows[enter:]
     call = "def callSites : List Site :=\n  " + render_span(linked) + "\n"
@@ -309,8 +337,8 @@ def render_route(machine: Candidate) -> str:
         "",
         call,
         render_schedule(chosen, "route"),
-        render_sample("roTable", machine, 0x80278B10, 0x80280000),
-        render_sample("roName", machine, 0x80280000, 0x802835FB, 0x80278B10),
+        render_sample("roTable", machine, RO, RO + 0x74f0),
+        render_sample("roName", machine, RO + 0x74f0, RO + 0xaaeb, RO),
         render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
         render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
         "end M0.Early",
@@ -318,18 +346,18 @@ def render_route(machine: Candidate) -> str:
     ])
 
 
-def render_args(machine: Candidate, first: int, limit: int) -> dict[str, str]:
+def render_args(machine: Candidate, first: int, limit: int, regions: bool) -> dict[str, str]:
     """Replay the next two calls, reusing the chosen-node basic blocks."""
     old, _ = blocks(machine.rows[first:])
     ids = {tuple(block): i for i, block in enumerate(old)}
     machine.rows = []
     machine.loads.clear()
     machine.stores.clear()
-    args, schedule = blocks(machine.trace(KERNEL + 0x80258C8A, limit))
+    args, schedule = blocks(machine.trace(ARGS_RETURN, limit))
     new = [block for block in args if tuple(block) not in ids]
     ids.update((tuple(block), len(old) + i) for i, block in enumerate(new))
     route = [ids[tuple(args[i])] for i in schedule]
-    return {
+    files = {
         "ArgsSites.lean": render_blocks(new, "Extra", "M0.Args"),
         "ArgsSchedule.lean": "\n".join([
             "import M0.ArgsSites",
@@ -347,8 +375,8 @@ def render_args(machine: Candidate, first: int, limit: int) -> dict[str, str]:
             "set_option maxHeartbeats 2000000",
             "",
             render_indices(route, "indices"),
-            render_sample("argTable", machine, 0x80278B10, 0x8027A000),
-            render_sample("argName", machine, 0x8027A000, 0x802835FB, 0x80278B10),
+            render_sample("argTable", machine, RO, RO + 0x14f0),
+            render_sample("argName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
             render_sample("argStruct", machine, DTB + 40, DTB + 0xF00),
             render_sample("argStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
             "end M0.Args",
@@ -356,43 +384,396 @@ def render_args(machine: Candidate, first: int, limit: int) -> dict[str, str]:
         ]),
     }
 
+    if regions:
+        files.update(render_regions(machine, ids, limit))
+    return files
+
+
+def render_regions(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: int) -> dict[str, str]:
+    """Resume after the record loop and memcpy, both proved by induction."""
+    base = KA["parse_memory_regions"]
+    machine.trace(base + 0x6c, limit)
+    machine.rows = []
+    machine.loads.clear()
+    machine.stores.clear()
+    table, schedule = blocks(machine.trace(base + 0xb8, limit))
+    new = [b for b in table if tuple(b) not in ids]
+    offset = len(ids)
+    ids.update((tuple(block), offset + i) for i, block in enumerate(new))
+    route = [ids[tuple(table[i])] for i in schedule]
+    files = {
+        "Regions/Sites.lean": render_blocks(new, "Extra", "M0.Regions.Search"),
+        "Regions/Schedule.lean": "\n".join([
+            "import M0.Regions.Sites",
+            "import M0.EarlyObserve",
+            "",
+            "/-! Candidate route through Fdt::memory and Memory::regions.",
+            "Generated by tools/m0_rust_trace.py. -/",
+            "",
+            "namespace M0.Regions.Search",
+            "",
+            "open M0.Early",
+            "",
+            "set_option maxRecDepth 65536",
+            "",
+            render_indices(route, "indices"),
+            render_sample("roTable", machine, RO, RO + 0x14f0),
+            render_sample("roName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
+            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            "end M0.Regions.Search",
+            "",
+        ]),
+    }
+
+    files.update(render_dram(machine, limit))
+    files.update(render_reserved(machine, ids, limit))
+    files.update(render_collect(machine, ids, limit))
+    files.update(render_normalize(machine, limit))
+    files.update(render_allocator(copy.deepcopy(machine), limit))
+    files.update(render_kernel(machine, ids, limit))
+    return files
+
+
+def render_dram(machine: Candidate, limit: int) -> dict[str, str]:
+    """Read the memory tuple and the firmware reservation terminator."""
+    machine.rows = []
+    machine.loads.clear()
+    machine.stores.clear()
+    table, schedule = blocks(machine.trace(KA["parse_memory_regions"] + 0x220, limit))
+    return {
+        "Regions/DramSites.lean": render_blocks(table, "Sites", "M0.Regions.Dram"),
+        "Regions/DramSchedule.lean": "\n".join([
+            "import M0.Regions.DramSites",
+            "import M0.EarlyObserve",
+            "",
+            "/-! Generated by tools/m0_rust_trace.py from the selected DTB. -/",
+            "namespace M0.Regions.Dram",
+            "open M0.Early",
+            "",
+            render_indices(schedule, "indices"),
+            render_sample("reservations", machine, DTB + 40, DTB + 0x38),
+            render_sample("memoryReg", machine, DTB + 0x38, DTB + 0x10f6, DTB + 40),
+            "end M0.Regions.Dram",
+            "",
+        ]),
+    }
+
+
+def reg_access(x: Insn) -> tuple[set[int], set[int]]:
+    """Read and written GPRs for proposing sparse intermediate states."""
+    op, a = x.name, x.args
+    if op in BRANCH:
+        return set(a[:2]), set()
+    if op in STORE:
+        return {a[0], a[2]}, set()
+    if op == "fence":
+        return set(), set()
+    if op in LOAD or op == "jalr":
+        return {a[2]}, {a[0]}
+    if op in ("jal", "lui", "auipc"):
+        return set(), {a[0]}
+    alu = op.removesuffix("w")
+    return ({a[1]} if alu.endswith("i") or alu == "sltiu" else set(a[1:])), {a[0]}
+
+
+def anchor(value: int) -> str:
+    """Names for pointers in the candidate register projections."""
+    stack = KERNEL + KA["stackTop"]
+    if stack - 0x10000 <= value <= stack:
+        return f"(KA.sp - {stack - value:#x})"
+    if KA["deviceTree"] - 32 <= value < KA["deviceTree"]:
+        return f"(KA.deviceTree - {KA['deviceTree'] - value:#x})"
+    if KA["kernelBase"] <= value <= KA["bssEnd"]:
+        pc, key = max((a, k) for k, a in KA.items() if a <= value)
+        return f"(KA.{key} + {value - pc:#x})" if pc != value else f"KA.{key}"
+    return f"{value:#x}"
+
+
+def intern_route(rows: list[Insn], ids: dict[tuple[Insn, ...], int]) -> tuple[list[list[Insn]], list[int]]:
+    """Keep earlier block boundaries even when this traversal skips a branch."""
+    table, route = blocks(rows)
+    first = {block[0]: block for block in ids}
+    fresh = []
+    schedule = []
+    for idx in route:
+        remaining = tuple(table[idx])
+        while remaining:
+            old = first.get(remaining[0])
+            if old is None:
+                n = next((i for i, x in enumerate(remaining) if x in first), len(remaining))
+                old = remaining[:n]
+                ids[old] = len(ids)
+                first[old[0]] = old
+                fresh.append(list(old))
+            if remaining[:len(old)] != old:
+                raise ValueError(f"partial reuse of a block at {remaining[0].pc:#x}")
+            schedule.append(ids[old])
+            remaining = remaining[len(old):]
+    return fresh, schedule
+
+
+def render_reserved(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: int) -> dict[str, str]:
+    """Propose checkpoints at instruction boundaries of the reserved-memory lookup.
+
+    Liveness only controls certificate size. Every transition must succeed
+    in Lean even if all the registers and bytes omitted here are arbitrary.
+    """
+    def clone() -> Candidate:
+        other = copy.copy(machine)
+        other.regs = machine.regs.copy()
+        other.mem = machine.mem.copy()
+        other.loads, other.stores, other.rows = set(), set(), []
+        return other
+
+    replay, restart = clone(), clone()
+    machine.rows = []
+    machine.loads.clear()
+    machine.stores.clear()
+    machine.trace(KA["parse_memory_regions"] + 0x23c, limit)
+    fresh, route = intern_route(machine.rows, ids)
+    blocks_by_id = list(ids)
+    deep = KA["stackTop"] - 0x10000
+    low_end = KA["stackTop"] - 0x9300
+    # Recover the intermediate registers and values from a separate replay.
+    live_regs = {2, 8, 9, 16, *range(18, 28)}
+    live_mem: set[int] = set()
+    bounds = [0]
+    for i in route:
+        bounds.append(bounds[-1] + len(blocks_by_id[i]))
+    loads = []
+    for row in machine.rows:
+        if row.name in STORE or row.name in LOAD:
+            a = (replay.regs[row.args[2]] + row.args[1]) & MASK
+            pa = a - (KERNEL if a >= KERNEL else LINEAR)
+            width = (STORE if row.name in STORE else LOAD)[row.name]
+            loads.append(set(range(pa, pa + width)) if deep <= pa < low_end else set())
+        else:
+            loads.append(None)
+        replay.step()
+    live = {len(route): (live_regs.copy(), live_mem.copy())}
+    for j in reversed(range(len(route))):
+        for i in reversed(range(bounds[j], bounds[j+1])):
+            x = machine.rows[i]
+            reads, writes = reg_access(x)
+            live_regs = (live_regs - writes | reads) - {0}
+            if loads[i]:
+                if x.name in STORE:
+                    live_mem -= loads[i]
+                else:
+                    live_mem |= loads[i]
+        if j == 0 or machine.rows[bounds[j]].pc in (KA["nodeFind"], KA["skipNode"]):
+            live[j] = (live_regs.copy(), live_mem.copy())
+    cuts = [0]
+    while bounds[-1] - bounds[cuts[-1]] > 14500:
+        pos = bounds[cuts[-1]]
+        choices = [j for j in live if pos + 8000 <= bounds[j] <= pos + 14500]
+        cuts.append(min(choices, key=lambda j: (len(live[j][1]), -bounds[j])))
+    cuts.append(len(route))
+    if live[0][1]:
+        raise ValueError("unexpected stack input to reserved-memory search")
+    text = [
+        "import M0.Regions.Reserved.Sites",
+        "import M0.Regions.Reserved.Spec",
+        "",
+        "/-! Candidate live values and basic-block indices for each checkpoint.",
+        "Generated by tools/m0_rust_trace.py. -/",
+        "namespace M0.Regions.Reserved",
+        "open M0.Early",
+        "",
+        "set_option maxRecDepth 65536",
+        "set_option maxHeartbeats 4000000",
+        "",
+        render_sample("roTable", machine, RO, RO + 0x14f0),
+        render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+        render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
+        render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+    ]
+    replay = restart
+    for i, j in enumerate(cuts):
+        start = bounds[j]
+        while len(replay.rows) < start:
+            replay.step()
+        regs, mem = live[j]
+        replay.loads = mem
+        text.append(render_sample(f"stack{i}", replay, deep, low_end))
+        result_word = range(low_end + 0x3058, low_end + 0x3060)
+        empty = all(a in replay.stores and replay.mem[a] == 0 for a in result_word)
+        reg_text = [f"({r}, {anchor(replay.regs[r])})" for r in sorted(regs)]
+        text.extend([f"def cut{i} : Point where", f"  pc := {anchor(replay.pc)}",
+                     f"  stack := stack{i}",
+                     "  regs := [" + ",\n           ".join(", ".join(reg_text[k:k+3])
+                         for k in range(0, len(reg_text), 3)) + "]",
+                     f"  emptySlot := {str(empty).lower()}", ""])
+        if i < len(cuts)-1:
+            text.append(render_indices(route[j:cuts[i+1]], f"route{i}"))
+    text.extend(["end M0.Regions.Reserved", ""])
+    return {"Regions/Reserved/Sites.lean": render_blocks(fresh, "Sites", "M0.Regions.Reserved"),
+            "Regions/Reserved/Data.lean": "\n".join(text)}
+
+
+def render_collect(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: int) -> dict[str, str]:
+    """Trace the construction of the kernel and DTB reservations."""
+    machine.rows = []
+    machine.loads.clear()
+    machine.stores.clear()
+    machine.trace(KA["normalizeRegions"], limit)
+    fresh, route = intern_route(machine.rows, ids)
+    return {
+        "Regions/Collect/Sites.lean": render_blocks(fresh, "Sites", "M0.Regions.Collect"),
+        "Regions/Collect/Data.lean": "\n".join([
+            "import M0.Regions.Collect.Sites",
+            "import M0.EarlyObserve",
+            "",
+            "/-! Generated by tools/m0_rust_trace.py from the selected DTB. -/",
+            "namespace M0.Regions.Collect",
+            "open M0.Early",
+            "set_option maxRecDepth 65536",
+            "",
+            render_indices(route, "indices"),
+            render_sample("roTable", machine, RO, RO + 0x14f0),
+            render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
+            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            "end M0.Regions.Collect",
+            "",
+        ]),
+    }
+
+
+def render_normalize(machine: Candidate, limit: int) -> dict[str, str]:
+    """Only the sorting passes need schedules. The loops and both aligned
+    copies between/after them use the parametric WP proofs directly."""
+    files = {}
+    base = KA["normalizeRegions"]
+    for name, start, stop in (("Align", base, base + 0x140),
+                              ("Merge", base + 0x16a, KA["memcpy"])):
+        machine.rows = []
+        machine.trace(start, limit)
+        machine.rows = []
+        machine.trace(stop, limit)
+        table, route = blocks(machine.rows)
+        sites = render_blocks(table, name, "M0.Regions.Normalize")
+        files[f"Regions/Normalize/{name}Sites.lean"] = sites.replace(
+            "end M0.Regions.Normalize.", render_indices(route, "indices") +
+            "\nend M0.Regions.Normalize.")
+    return files
+
+
+def render_allocator(machine: Candidate, limit: int) -> dict[str, str]:
+    """Get the published record bytes from the two checked copies. The
+    AMOOR is proved separately in Lean with the original zero BSS word."""
+    machine.rows = []
+    machine.trace(KA["infoSlow"] + 0x180, limit)
+    machine.mem[KA["earlyInfo"] - KERNEL + 0x3070] = 2
+    machine.pc = KA["ostdInit"] + 0x12
+    machine.regs = [0] * 32
+    machine.regs[2] = KERNEL + KA["stackTop"] - 0xb0
+    machine.rows = []
+    machine.trace(KA["allocatorInit"] + 0x16, limit)
+    machine.pc += 4
+    machine.regs[11] = 0
+    machine.mem[KA["allocator"] - KERNEL] = 1
+    machine.rows = []
+    machine.trace(KA["ostdInit"] + 0x1a, limit)
+    table, route = blocks(machine.rows)
+    ns = "M0.Allocator"
+    sites = render_blocks(table, "Sites", ns).replace(
+        "import M0.EarlySchedule", "import M0.EarlySchedule\nimport M0.InitImage")
+    sites = sites.replace("end M0.Allocator.", render_indices(route, "indices") +
+                          "\nend M0.Allocator.")
+    return {"Allocator/Sites.lean": sites}
+
+
+def render_kernel(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: int) -> dict[str, str]:
+    """The three preceding calls and prologues are proved independently.
+    Only the stack pointer is needed at this cut. The Lean execution
+    certificate must work for arbitrary values of the other registers."""
+    files = {}
+    machine.pc = KA["extensionInit"] + 0x38
+    machine.regs = [0] * 32
+    machine.regs[2] = KERNEL + KA["stackTop"] - 0x390
+    for name, stop in (("Cpus", KA["extensionInit"] + 0x6c),
+                       ("Isa", KA["isaSlow"] + 0xe),
+                       ("Processors", KA["ostdInit"] + 0x82)):
+        if name == "Processors":
+            # The return from set_logger has its own path proof. Only SP and
+            # the shared FDT/rodata are inputs to this read-only traversal.
+            machine.pc = KA["ostdInit"] + 0x7a
+            machine.regs = [0] * 32
+            machine.regs[2] = KERNEL + KA["stackTop"] - 0xb0
+        machine.rows = []
+        machine.loads.clear()
+        machine.stores.clear()
+        machine.trace(stop, limit)
+        fresh, indices = intern_route(machine.rows, ids)
+        ns = f"M0.KernelInit.{name}"
+        sites = render_blocks(fresh, "Sites", ns).replace(
+            "import M0.EarlySchedule", "import M0.EarlySchedule\nimport M0.InitImage")
+        files[f"KernelInit/{name}Sites.lean"] = sites
+        files[f"KernelInit/{name}Data.lean"] = "\n".join([
+            f"import {ns}Sites",
+            "import M0.EarlyObserve",
+            "",
+            "/-! Generated by tools/m0_rust_trace.py from the selected DTB. -/",
+            f"namespace {ns}",
+            "open M0.Early",
+            "set_option maxRecDepth 65536",
+            "",
+            render_indices(indices, "indices"),
+            render_sample("roTable", machine, RO, RO + 0x14f0),
+            render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("dtStruct", machine, DTB + 40, DTB + 0xF00),
+            render_sample("dtStrings", machine, DTB + 0xF00, DTB + 0x10F6, DTB + 40),
+            f"end {ns}",
+            "",
+        ])
+    return files
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--elf", type=Path, default=Path(".lake/m0/m0.elf"))
     parser.add_argument("--dtb", type=Path, default=Path(".lake/m0/virt.dtb"))
     parser.add_argument("--objdump", type=Path)
-    parser.add_argument("--end", type=lambda x: int(x, 0), default=0xFFFFFFFF80258C5C)
-    parser.add_argument("--limit", type=int, default=100000)
+    parser.add_argument("--end", type=lambda x: int(x, 0), default=CHOSEN_RETURN)
+    parser.add_argument("--limit", type=int, default=300000)
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--lean", action="store_true", help="print candidate basic block ranges")
     output.add_argument("--emit", action="store_true", help="regenerate EarlySites and EarlyRoute")
     output.add_argument("--check", action="store_true", help="compare the checked-in candidates")
     parser.add_argument("--args", action="store_true",
                         help="include the bootargs and initramfs candidates in --emit or --check")
+    parser.add_argument("--regions", action="store_true",
+                        help="also include bootargs, memory regions and kernel initialization")
     parser.add_argument("--output", type=Path, default=Path("M0"))
     args = parser.parse_args()
+    if args.regions:
+        args.args = True
     if args.args and not (args.emit or args.check):
         parser.error("--args requires --emit or --check")
     machine = Candidate(args.elf, args.dtb, args.objdump or objdump())
     rows = machine.trace(args.end, args.limit)
     if args.emit or args.check:
-        if args.end != KERNEL + 0x80258C5C:
+        if args.end != CHOSEN_RETURN:
             parser.error("--emit and --check require the chosen return as their endpoint")
-        first = next(i for i, x in enumerate(rows) if x.pc == KERNEL + 0x802729B0)
+        first = next(i for i, x in enumerate(rows) if x.pc == KA["chosen"])
         files = {
             "EarlySites.lean": render_table(rows[first:], "Sites"),
             "EarlyRoute.lean": render_route(machine),
         }
         if args.args:
-            files.update(render_args(machine, first, args.limit))
+            files.update(render_args(machine, first, args.limit, args.regions))
         for filename, body in files.items():
             path = args.output / filename
             if args.check:
                 if path.read_text(encoding="utf-8") != body:
                     raise SystemExit(f"Candidate mismatch in {path}")
                 print(f"Checked {path}")
+            elif path.is_file() and path.read_text(encoding="utf-8") == body:
+                print(f"Unchanged {path}")
             else:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(body, encoding="utf-8", newline="\n")
                 print(f"Generated {path}")
     elif args.lean:

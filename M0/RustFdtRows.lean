@@ -12,38 +12,38 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 6000000
 
 def nonnullRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272aa2, 0xffffffff80272aa6]
+  rv_code% KA.snapshot [KA.fromPtr, KA.fromPtr + 0x4]
 
 def sizeMoves : List Move :=
-  fdt_moves% KA.snapshot [0xffffffff80272aa6, 0xffffffff80272ac8]
+  fdt_moves% KA.snapshot [KA.fromPtr + 0x4, KA.fromPtr + 0x26]
 
 def boundRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272ac8, 0xffffffff80272afc]
+  rv_code% KA.snapshot [KA.fromPtr + 0x26, KA.fromPtr + 0x5a]
 
 def magicMoves : List Move :=
-  fdt_moves% KA.snapshot [0xffffffff80272afc, 0xffffffff80272b26]
+  fdt_moves% KA.snapshot [KA.fromPtr + 0x5a, KA.fromPtr + 0x84]
 
 def magicRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272b26, 0xffffffff80272b2a]
+  rv_code% KA.snapshot [KA.fromPtr + 0x84, KA.fromPtr + 0x88]
 
 def saveRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272b2a, 0xffffffff80272b30]
+  rv_code% KA.snapshot [KA.fromPtr + 0x88, KA.fromPtr + 0x8e]
 
 def bodyMoves : List Move :=
-  fdt_moves% KA.snapshot [0xffffffff80272b30, 0xffffffff80272c64]
+  fdt_moves% KA.snapshot [KA.fromPtr + 0x8e, KA.fromPtr + 0x1c2]
 
 def storeRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272c64, 0xffffffff80272c90]
+  rv_code% KA.snapshot [KA.fromPtr + 0x1c2, KA.fromPtr + 0x1ee]
 
 def restoreRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80272c90, 0xffffffff80272c98]
+  rv_code% KA.snapshot [KA.fromPtr + 0x1ee, KA.fromPtr + 0x1f6]
 
 def parseRows : Switch.Code :=
-  nonnullRows ++ code 0xffffffff80272aa6 sizeMoves ++ boundRows ++
-    code 0xffffffff80272afc magicMoves ++ magicRows
+  nonnullRows ++ code (KA.fromPtr + 0x4) sizeMoves ++ boundRows ++
+    code (KA.fromPtr + 0x5a) magicMoves ++ magicRows
 
 def bodyRows : Switch.Code :=
-  saveRows ++ code 0xffffffff80272b30 bodyMoves ++ storeRows ++ restoreRows
+  saveRows ++ code (KA.fromPtr + 0x8e) bodyMoves ++ storeRows ++ restoreRows
 
 def rows : Switch.Code := parseRows ++ bodyRows
 

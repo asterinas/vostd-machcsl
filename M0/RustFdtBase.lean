@@ -32,7 +32,7 @@ instance (h : Header) : Decidable (Accepts h) :=
     ⟨fun p => ⟨p.1, p.2⟩, fun p => ⟨p.magic, p.size⟩⟩
 
 def bytePA (i : Nat) : Addr := dtb + BitVec.ofNat 64 i
-def fieldPA (i : Nat) : Addr := 0x80244fd0 + BitVec.ofNat 64 (4 * i)
+def fieldPA (i : Nat) : Addr := (KA.stackTop - 0x30) + BitVec.ofNat 64 (4 * i)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -40,14 +40,14 @@ def headerBytes (h : Header) : IProp GF := iprop%
   [∗list] i ∈ List.range 40, bytePA i ↦ₘ h i
 
 def spills (s0 s1 : Addr) : IProp GF := iprop%
-  bytesPointsTo 0x80244f78 8 (DFrac.own 1) s0 ∗ bytesPointsTo 0x80244f70 8 (DFrac.own 1) s1
+  bytesPointsTo (KA.stackTop - 0x88) 8 (DFrac.own 1) s0 ∗ bytesPointsTo (KA.stackTop - 0x90) 8 (DFrac.own 1) s1
 
 def fields (w : Words) : IProp GF := iprop%
   [∗list] i ∈ List.range 10, bytesPointsTo (fieldPA i) 4 (DFrac.own 1) (w i)
 
 def result (ptr len : Addr) (w : Words) : IProp GF := iprop%
-  bytesPointsTo 0x80244fc0 8 (DFrac.own 1) ptr ∗
-  bytesPointsTo 0x80244fc8 8 (DFrac.own 1) len ∗ fields w
+  bytesPointsTo (KA.stackTop - 0x40) 8 (DFrac.own 1) ptr ∗
+  bytesPointsTo (KA.stackTop - 0x38) 8 (DFrac.own 1) len ∗ fields w
 
 /-- Each header byte is borrowed from the same contiguous 40-byte buffer. -/
 theorem header_access (h : Header) (i : Nat) (hi : i < 40) (F : IProp GF) :
@@ -132,10 +132,10 @@ theorem readByte (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linear
       iprop(T cpu ∗ gprFile cpu r ∗ headerBytes h ∗ F)
       iprop(T cpu ∗ gprFile cpu (r.set d (loadValue unsigned (h i))) ∗ headerBytes h ∗ F) := by
   cases unsigned
-  · exact (execSpecF_lbMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+  · exact (execSpecF_lbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc (BitVec.ofNat 12 i) d 11 hd r (bytePA i) (DFrac.own 1) (h i) hram
       (by rw [ha]; exact hl i hi)).memAccess (header_access h i hi F)
-  · exact (execSpecF_lbuMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+  · exact (execSpecF_lbuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc (BitVec.ofNat 12 i) d 11 hd r (bytePA i) (DFrac.own 1) (h i) hram
       (by rw [ha]; exact hl i hi)).memAccess (header_access h i hi F)
 

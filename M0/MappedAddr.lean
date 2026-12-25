@@ -25,7 +25,7 @@ theorem geometry (va : Addr) (hl : 0xffffffff80200000 ≤ va.toNat)
     (hu : va.toNat < 0xffffffff80400000) :
     PagingMode.sv48.canonical va ∧
     sameLeafIndices 1 3 (PagingMode.sv48.vpnOf highPC) (PagingMode.sv48.vpnOf va) ∧
-    paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf va)) va = phys va := by
+    paOf (pagePpn 1 KA.basePPN (PagingMode.sv48.vpnOf va)) va = phys va := by
   refine ⟨canonicalHigh va (by omega), ?_, ?_⟩
   · intro i hi hj
     obtain rfl | rfl | rfl : i = 1 ∨ i = 2 ∨ i = 3 := by omega
@@ -35,6 +35,7 @@ theorem geometry (va : Addr) (hl : 0xffffffff80200000 ≤ va.toNat)
         highPC, KA.bsp_boot_virt, Nat.shiftRight_eq_div_pow]
       omega
   · apply BitVec.eq_of_toNat_eq
+    rw [show KA.basePPN = 0x80200 by decide +kernel]
     unfold paOf pagePpn PagingMode.vpnOf phys
     rw [BitVec.toNat_setWidth, BitVec.toNat_append_eq_mul_add, BitVec.toNat_setWidth,
       BitVec.toNat_append_eq_mul_add]
@@ -63,7 +64,7 @@ theorem linearGeometry (va : Addr) (hl : 0xffff800080000000 ≤ va.toNat)
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 structure Config (c : MConf) : Prop where
-  hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false
+  hok : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false
   hmie : c.mie &&& ~~~c.mideleg = 0#64
   he : c.menvcfg = menvcfgS
 
@@ -76,7 +77,7 @@ theorem token (cpu : CPU) : T (GF := GF) cpu ⊢ ctxTok cpu curCtx ∗ (ctxTok c
   PagingMode.sv48.bootDual_token cpu _ _
 
 theorem fromHigh (cpu : CPU) :
-    highPage cpu (DFrac.own 1) ∗ bytesPointsTo 0x80201800 8 (DFrac.own 1) (bootLeaf 0)
+    highPage cpu (DFrac.own 1) ∗ bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0)
       ⊢ T (GF := GF) cpu := by
   iintro ⟨Hh, Hl⟩
   iapply (PagingMode.sv48.bootDual_intro cpu (highMapping (.own 1)) linearMapping)
@@ -87,7 +88,7 @@ theorem fromHigh (cpu : CPU) :
   rw [show linearMapping.leaf = 3 by rfl, show PagingMode.sv48.rootLevel = 3 by rfl, he]
   isplitr [Hl]
   · iempintro
-  rw [show linearMapping.path.addr linearMapping.vpn 3 = 0x80201800 by decide +kernel,
+  rw [show linearMapping.path.addr linearMapping.vpn 3 = (KA.rootPageTable + 0x800) by decide +kernel,
     show linearMapping.path.frac 3 = DFrac.own 1 by rfl, show linearMapping.ppn = 0 by rfl]
   iexact Hl
 

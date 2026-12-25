@@ -125,25 +125,25 @@ theorem Load.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   have hacc := access_own (GF := GF) hmem
   cases op with
   | lb =>
-    exact (execSpecF_lbMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hram ht).memAccess hacc
   | lbu =>
-    exact (execSpecF_lbuMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lbuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hram ht).memAccess hacc
   | lh =>
-    exact (execSpecF_lhMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lhMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lhu =>
-    exact (execSpecF_lhuMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lhuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lw =>
-    exact (execSpecF_lwMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lwMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lwu =>
-    exact (execSpecF_lwuMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lwuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | ld =>
-    exact (execSpecF_ldMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
 
 theorem Store.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
@@ -162,16 +162,16 @@ theorem Store.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   have hacc := access_own (GF := GF) hmem
   cases op with
   | sb =>
-    exact (execSpecF_sbMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_sbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off rs rt s.regs _ v hram ht).memAccess hacc
   | sh =>
-    exact (execSpecF_shMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_shMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
   | sw =>
-    exact (execSpecF_swMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_swMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
   | sd =>
-    exact (execSpecF_sdMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
 
 end M0.Early

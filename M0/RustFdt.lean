@@ -30,41 +30,41 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 theorem restorePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = spillVA) (hra : r.get 1 = fdtReturn)
     (s0 s1 : Addr) (F G : IProp GF) :
-    path cpu c 0xffffffff80272c90 iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
+    path cpu c (KA.fromPtr + 0x1ee) iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
       restoreRows fdtReturn iprop(gprFile cpu (restoreRegs r s0 s1) ∗ F ∗ spills s0 s1 ∗ G) := by
   let r1 := r.set 8 s0
   let r2 := r1.set 9 s1
   let r3 := r2.set 2 stackVA
-  have a0 : r.get 2 + BitVec.signExtend 64 8#12 = 0xffffffff80244f78 := by
+  have a0 : r.get 2 + BitVec.signExtend 64 8#12 = (KA.sp - 0x88) := by
     rw [hsp]; decide +kernel
   have a1 : r1.get 2 + BitVec.signExtend 64 0#12 = spillVA := by
     rw [show r1.get 2 = spillVA from hsp]; decide +kernel
-  have h0 := execSpecF_ldMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff80272c90 0xffffffff80272c92 8#12 8 2 (by decide) r 0x80244f78 (DFrac.own 1) s0
+  have h0 := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (KA.fromPtr + 0x1ee) (KA.fromPtr + 0x1f0) 8#12 8 2 (by decide) r (KA.stackTop - 0x88) (DFrac.own 1) s0
     (by rw [a0]; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
-  have h1 := execSpecF_ldMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff80272c92 0xffffffff80272c94 0#12 9 2 (by decide) r1 0x80244f70 (DFrac.own 1) s1
+  have h1 := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (KA.fromPtr + 0x1f0) (KA.fromPtr + 0x1f2) 0#12 9 2 (by decide) r1 (KA.stackTop - 0x90) (DFrac.own 1) s1
     (by rw [a1]; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
-  have ret := execSpecF_ret cpu (DFrac.own 1) c false hc.hok.1 0xffffffff80272c96 0xffffffff80272c98 1 r3
+  have ret := execSpecF_ret cpu (DFrac.own 1) c false hc.hok.1 (KA.fromPtr + 0x1f4) (KA.fromPtr + 0x1f6) 1 r3
   rw [show r3.get 1 = fdtReturn from hra, show jumpPc fdtReturn = fdtReturn by decide +kernel] at ret
   unfold restoreRows
-  refine step (pc' := 0xffffffff80272c92)
+  refine step (pc' := (KA.fromPtr + 0x1f0))
     (P' := iprop(gprFile cpu r1 ∗ F ∗ spills s0 s1 ∗ G)) hc (h0.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
     iframe H0
     iintro H0
     iframe HF HG H0 H1
-  refine step (pc' := 0xffffffff80272c94)
+  refine step (pc' := (KA.fromPtr + 0x1f2))
     (P' := iprop(gprFile cpu r2 ∗ F ∗ spills s0 s1 ∗ G)) hc (h1.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
     iframe H1
     iintro H1
     iframe HF HG H0 H1
-  refine step (pc' := 0xffffffff80272c96) hc
+  refine step (pc' := (KA.fromPtr + 0x1f4)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 16 2 2 (by decide) r2) stackVA
       (by rw [show r2.get 2 = spillVA from hsp]; decide +kernel)) ?_
   refine step (pc' := fdtReturn) hc ((ret.frame _).frameL _) ?_

@@ -100,8 +100,10 @@ import MachCSL.SmodeDevDefs
 import MachCSL.SmodeMemFacts
 import MachCSL.StackOwnBounds
 import MachCSL.Superpage
+import MachCSL.Tactic.Address
 import MachCSL.Tactic.Code
 import MachCSL.Tactic.Elf
+import MachCSL.Tactic.Relocate
 import MachCSL.Tactic.SymExec
 import MachCSL.Tactics
 import MachCSL.Translate

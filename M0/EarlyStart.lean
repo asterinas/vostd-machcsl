@@ -22,16 +22,16 @@ def slot (w : Nat) : BitVec 64 :=
   | _ => 0x00000f0c000001b2
 
 def startMem (stack ro dt : Bytes) : Memory :=
-  [⟨0x80241000, 0x3f28, stack⟩,
-   ⟨0x8028c228, 4, nthByte (n := 4) 2⟩,
-   ⟨0x8028c1f0, 56, fun j => nthByte (n := 8) (slot (j / 8)) (j % 8)⟩,
-   ⟨0x80278b10, 0xaaeb, ro⟩, ⟨0x87e00028, 0x10ce, dt⟩]
+  [⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩,
+   ⟨(KA.highPA KA.deviceTree + 0x38), 4, nthByte (n := 4) 2⟩,
+   ⟨(KA.highPA KA.deviceTree), 56, fun j => nthByte (n := 8) (slot (j / 8)) (j % 8)⟩,
+   ⟨(KA.highPA KA.roStart), 0xaaeb, ro⟩, ⟨0x87e00028, 0x10ce, dt⟩]
 
 def chosenWord (i : Nat) : Addr :=
   match i with
   | 0 => 0xffff800087e00584
   | 1 => 0x6
-  | 2 => 0xffffffff8028c1f0
+  | 2 => KA.deviceTree
   | 3 => 0xffff800087e0058c
   | 4 => 0x9b8
   | 5 => 0xffff800087e00040
@@ -43,36 +43,36 @@ def chosenStack (stack : Bytes) : Bytes :=
     else stack j
 
 def returns (r : RegMap) : Prop :=
-  r.get 1 = 0xffffffff80258c5c ∧
-  r.get 2 = 0xffffffff80241e70 ∧
+  r.get 1 = (KA.infoSlow + 0xd0) ∧
+  r.get 2 = (KA.sp - 0x3190) ∧
   r.get 5 = 0x4 ∧
   r.get 6 = 0xf0 ∧
   r.get 7 = 0x30 ∧
-  r.get 8 = 0xffffffff8028c540 ∧
-  r.get 9 = 0xffffffff8028f5b0 ∧
+  r.get 8 = KA.earlyInfo ∧
+  r.get 9 = (KA.earlyInfo + 0x3070) ∧
   r.get 10 = 0x9b8 ∧
   r.get 11 = 0xffff800087e00040 ∧
   r.get 12 = 0xf04 ∧
   r.get 13 = 0xffff800087e00584 ∧
   r.get 14 = 0x6 ∧
-  r.get 15 = 0xffffffff8028c1f0 ∧
+  r.get 15 = KA.deviceTree ∧
   r.get 16 = 0xffff800087e0058c ∧
   r.get 17 = 0xffffffffffffffff ∧
-  r.get 18 = 0xffffffff80244e80 ∧
+  r.get 18 = (KA.sp - 0x180) ∧
   r.get 19 = 0x87e00000 ∧
-  r.get 22 = 0xffffffff80244ef0 ∧
+  r.get 22 = (KA.sp - 0x110) ∧
   r.get 28 = 0xffffffffffffffbf ∧
   r.get 29 = 0xffffffffffffffc0 ∧
   r.get 30 = 0xf4 ∧
   r.get 31 = 0xffffffffffffff8f
 
 def ready (r : RegMap) : Prop :=
-  r.get 2 = 0xffffffff80241e70 ∧ r.get 8 = 0xffffffff8028c540 ∧
-  r.get 9 = 0xffffffff8028f5b0 ∧ r.get 11 = 0x87e00000 ∧ r.get 18 = 0x3000
+  r.get 2 = (KA.sp - 0x3190) ∧ r.get 8 = KA.earlyInfo ∧
+  r.get 9 = (KA.earlyInfo + 0x3070) ∧ r.get 11 = 0x87e00000 ∧ r.get 18 = 0x3000
 
 def startRegs (r : RegMap) : RegMap :=
-  let r := (r.set 2 0xffffffff80241e70).set 8 0xffffffff8028c540
-  ((r.set 9 0xffffffff8028f5b0).set 11 0x87e00000).set 18 0x3000
+  let r := (r.set 2 (KA.sp - 0x3190)).set 8 KA.earlyInfo
+  ((r.set 9 (KA.earlyInfo + 0x3070)).set 11 0x87e00000).set 18 0x3000
 
 theorem set_known (r : RegMap) (i : Reg) (v : Addr) (h : r.get i = v)
     (hn : i ≠ 0#5 := by decide +kernel) : r.set i v = r := by

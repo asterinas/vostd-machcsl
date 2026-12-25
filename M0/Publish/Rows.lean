@@ -12,22 +12,22 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def start : Addr := 0xffffffff80258cd4
-def popPC : Addr := 0xffffffff80258d16
-def caller : Addr := 0xffffffff80260760
-def outerPA : Addr := 0x80244f70
-def stack : Addr := 0xffffffff80241e70
-def flag : Addr := 0xffffffff8028f5b0
+def start : Addr := (KA.infoSlow + 0x148)
+def popPC : Addr := (KA.infoSlow + 0x18a)
+def caller : Addr := (KA.riscv_boot + 0x182)
+def outerPA : Addr := (KA.stackTop - 0x90)
+def stack : Addr := (KA.sp - 0x3190)
+def flag : Addr := (KA.earlyInfo + 0x3070)
 
 def prepare : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80258cd4, 0xffffffff80258d0c]
+  rv_sites% KA.snapshot [KA.infoSlow + 0x148, KA.infoSlow + 0x180]
 
 def release : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80258d0c, 0xffffffff80258d16]
+  rv_sites% KA.snapshot [KA.infoSlow + 0x180, KA.infoSlow + 0x18a]
 
 def pop : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff80258d16, 0xffffffff80258d36,
-    0xffffffff80258b82, 0xffffffff80258b8c]
+  rv_code% KA.snapshot [KA.infoSlow + 0x18a, KA.infoSlow + 0x1aa,
+    KA.infoOnce + 0x26, KA.infoSlow]
 
 def rows := code prepare ++ Copy.rows ++ code release ++ pop
 

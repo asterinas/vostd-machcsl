@@ -15,7 +15,7 @@ structure Image.FdtLayout (img : Image) : Prop where
   fits : img.fits = true
   layout : img.layoutOK = true
   bss : img.bssLayoutOK = true
-  linear : img.pte [] 0x80201800 = bootLeaf 0
+  linear : img.pte [] (KA.rootPageTable + 0x800) = bootLeaf 0
   rust : img.rustLayoutOK = true
   sbi : img.sbiLayoutOK = true
   fdt : img.fdtLayoutOK = true

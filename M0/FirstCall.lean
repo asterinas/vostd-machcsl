@@ -48,12 +48,12 @@ def startCells (cpu : CPU) (f : RegFile) : IProp GF := iprop%
 def Image.consoleMemory (img : Image) (bytes : Nat → BitVec 8)
     (ra saved : PAddr) : IProp GF := iprop%
   img.bootMemory ∗ windows img Bss.rows ∗ Bss.region Bss.startPA bytes Bss.size ∗
-  bytesPointsTo 0x80201800 8 (DFrac.own 1) (bootLeaf 0) ∗ windows img Rust.entryRows ∗
+  bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0) ∗ windows img Rust.entryRows ∗
   Rust.stack ra saved ∗ Rust.port 2
 
 def spareMemory : IProp GF := iprop%
   Bss.region Bss.startPA (fun _ => 0) Bss.size ∗ Bare.cells Bare.after spareStores ∗
-  bytesPointsTo 0x80201000 8 (DFrac.own 1) (bootLeaf 0)
+  bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0)
 
 def atConsole (cpu : CPU) (f : RegFile) : IProp GF := iprop%
   gprFile cpu (firstRegs f) ∗ Rust.stack (f .x1) dtb ∗ Rust.port 0x102 ∗ spareMemory
@@ -66,7 +66,7 @@ def Image.firstCallBlock (img : Image) (cpu : CPU) (f : RegFile) (bytes : Nat �
 structure Image.ConsoleCode (img : Image) : Prop where
   prefixOK : Bare.matchesELF img Bare.entryPC Bare.prefixRows = true
   switchOK : Switch.codeOK img Switch.rows = true
-  identity : img.pte [] 0x80201000 = bootLeaf 0
+  identity : img.pte [] KA.rootPageTable = bootLeaf 0
   high : img.word highPA.toNat = highRow.word
   bss : codeOK img Bss.rows = true
   rust : codeOK img Rust.entryRows = true

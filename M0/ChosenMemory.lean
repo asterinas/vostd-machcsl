@@ -35,7 +35,7 @@ namespace Reset
 
 def parserRAM := free.takePostFdt.takeEarly
 
-def regions : Slots := [(0x80258c22, 0x3a), (0x80272774, 0x2a4), (0x80272d9a, 0x5d06)]
+def regions : Slots := [((KA.highPA KA.infoSlow + 0x96), 0x3a), ((KA.highPA KA.strAtOffset), 0x2a4), ((KA.highPA KA.nodeProperty), 0x5d06)]
 
 theorem chosen_free : ∀ a ∈ Mapped.pcs chosenRows, available parserRAM.free a 4 :=
   parserRAM.covered regions _ (by decide +kernel) (by decide +kernel)

@@ -12,7 +12,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 2000000
 
 def callSites : List Site :=
-  rv_sites% KA.snapshot [0xffffffff80258c22, 0xffffffff80258c5c]
+  rv_sites% KA.snapshot [KA.infoSlow + 0x96, KA.infoSlow + 0xd0]
 
 def route : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,

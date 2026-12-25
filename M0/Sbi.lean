@@ -10,7 +10,7 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def lastCall : Addr := 0xffffffff802606ee
+def lastCall : Addr := (KA.riscv_boot + 0x110)
 
 def liRegs (r : RegMap) (imm : BitVec 12) : RegMap :=
   (r.set 16 2).set 10 (BitVec.signExtend 64 imm)
@@ -22,7 +22,7 @@ def argOK (a : Arg) : Prop :=
 instance (a : Arg) : Decidable (argOK a) := by unfold argOK; infer_instance
 
 def linked (pc : Addr) : List Arg → Bool
-  | [] => pc == 0xffffffff802606ea
+  | [] => pc == (KA.riscv_boot + 0x10c)
   | a :: xs => pc == a.pc && decide (argOK a) && linked (a.pc + 6 + 4) xs
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -75,12 +75,12 @@ theorem arg_block (a : Arg) (ha : argOK a) : block cpu vec F a.pc (a.pc + 6) a.c
   exact (li_step cpu hc r a.pc (a.pc + 2) setFunction 16 2 (by decide) rfl rfl h1).append
     (li_step cpu hc _ _ _ a.row 10 a.imm (by decide) a.ast hn h2)
 
-theorem last_block : block cpu vec F 0xffffffff802606ea lastCall lastRows := by
+theorem last_block : block cpu vec F (KA.riscv_boot + 0x10c) lastCall lastRows := by
   have hy := single hs hd lastCall (by decide +kernel)
-  refine hy.prepare (xs := [(0xffffffff802606ea, setFunctionLast), (0xffffffff802606ec, newline)])
+  refine hy.prepare (xs := [((KA.riscv_boot + 0x10c), setFunctionLast), ((KA.riscv_boot + 0x10e), newline)])
     10 (by decide +kernel) ?_
   intro c r hc
-  exact (li_step cpu hc r 0xffffffff802606ea 0xffffffff802606ec setFunctionLast 16 2
+  exact (li_step cpu hc r (KA.riscv_boot + 0x10c) (KA.riscv_boot + 0x10e) setFunctionLast 16 2
     (by decide) rfl rfl (by decide +kernel)).append
     (li_step cpu hc _ _ _ newline 10 10 (by decide) rfl rfl (by decide +kernel))
 

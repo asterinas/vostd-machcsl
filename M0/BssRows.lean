@@ -10,10 +10,10 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2500000
 
-def startVA : Addr := 0xffffffff8028b9d0
-def endVA : Addr := 0xffffffff8028f5c8
-def startPA : Addr := 0x8028b9d0
-def size : Nat := 15352
+def startVA : Addr := KA.bssStart
+def endVA : Addr := KA.bssEnd
+def startPA : Addr := KA.highPA KA.bssStart
+def size : Nat := KA.linked.bssSize
 
 def loopPC : Addr := KA.bsp_zero_bss_loop
 def exitPC : Addr := KA.bsp_zero_bss_end
@@ -22,19 +22,27 @@ def rustPC : Addr := KA.riscv_boot
 def setupRows : Switch.Code :=
   rv_code% KA.snapshot [KA.bsp_boot_virt + 0x4, KA.bsp_boot_virt + 0x10]
 
-def testRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x10, KA.bsp_boot_virt + 0x14]
+/-- The four instructions contain only relative control transfers.
+The very same Sail certificates work at any suitable placement. -/
+def testAt (pc : Addr) : Switch.Code :=
+  [(pc, rv_row% KA.snapshot [KA.bsp_zero_bss_loop])]
 
-def storeRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x14, KA.bsp_boot_virt + 0x18]
+def storeAt (pc : Addr) : Switch.Code :=
+  [(pc + 4, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 4])]
 
-def nextRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x18, KA.bsp_boot_virt + 0x1c]
+def nextAt (pc : Addr) : Switch.Code :=
+  [(pc + 8, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 8]),
+   (pc + 10, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 10])]
 
-def loopRows := testRows ++ (storeRows ++ nextRows)
+def loopAt (pc : Addr) := testAt pc ++ (storeAt pc ++ nextAt pc)
+
+def testRows := testAt loopPC
+def storeRows := storeAt loopPC
+def nextRows := nextAt loopPC
+def loopRows := loopAt loopPC
 
 def exitRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x1c, KA.bsp_boot_virt + 0x2e]
+  rv_code% KA.snapshot [KA.bsp_zero_bss_end, KA.bsp_zero_bss_end + 0x12]
 
 def rows := setupRows ++ loopRows ++ exitRows
 
@@ -47,9 +55,12 @@ def region {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   | 0 => iprop(emp)
   | n+1 => iprop(bytesPointsTo pa 1 (DFrac.own 1) (bytes pa.toNat) ∗ region (pa + 1) bytes n)
 
-def atPtr (r : RegMap) (va : Addr) : RegMap := ((M0.finalRegs r).set 6 endVA).set 5 va
+def cursor (l : KernelLayout) (base : RegMap) (va : Addr) : RegMap :=
+  (base.set 6 l.bssEnd).set 5 va
+
+def atPtr (r : RegMap) (va : Addr) : RegMap := cursor KA.linked (M0.finalRegs r) va
 
 def rustRegs (r : RegMap) : RegMap :=
-  ((atPtr r endVA).set 3 0xffffffff8028b408).set 5 rustPC
+  ((atPtr r endVA).set 3 KA.cpuLocal).set 5 rustPC
 
 end M0.Bss

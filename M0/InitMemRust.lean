@@ -8,7 +8,7 @@ open MachCSL Iris Iris.BI Iris.ProofMode
 
 set_option maxHeartbeats 2000000
 
-def Rust.entrySlots : Slots := [(0x80244ff8, 8), (0x80244f80, 8), (serialPA, 4)]
+def Rust.entrySlots : Slots := [((KA.stackTop - 0x8), 8), ((KA.stackTop - 0x80), 8), (serialPA, 4)]
 
 /-- Check the stack and serial globals against writable segments and
 read the actual port mode and lock bits from the ELF. -/
@@ -30,12 +30,12 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem Image.rust_slots (img : Image) (hp : img.word Rust.serialPA.toNat = 2#32) :
     img.slots Rust.entrySlots ⊢@{IProp GF}
-      Rust.stack (img.pte [] 0x80244ff8) (img.pte [] 0x80244f80) ∗ Rust.port 2 := by
+      Rust.stack (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80)) ∗ Rust.port 2 := by
   simp only [slots, Rust.entrySlots, Iris.Algebra.BigOpL.bigOpL_cons,
     Iris.Algebra.BigOpL.bigOpL_nil, BitVec.setWidth_eq, Rust.stack, Rust.port]
   rw [show img.value Rust.serialPA 4 = 2#32 from hp,
-    show img.value 0x80244ff8 8 = img.pte [] 0x80244ff8 by rfl,
-    show img.value 0x80244f80 8 = img.pte [] 0x80244f80 by rfl]
+    show img.value (KA.stackTop - 0x8) 8 = img.pte [] (KA.stackTop - 0x8) by rfl,
+    show img.value (KA.stackTop - 0x80) 8 = img.pte [] (KA.stackTop - 0x80) by rfl]
   iintro ⟨Hra, Hdtb, Hp, _⟩
   iframe Hra Hdtb Hp
 
@@ -45,7 +45,7 @@ theorem Image.reserve_rust (img : Image) {real : BootImage} (hl : img.Loaded rea
     (h : img.rustLayoutOK = true) :
     real.pool bssSpare ⊢@{IProp GF}
       |==> (Mapped.windows img Rust.entryRows ∗
-        Rust.stack (img.pte [] 0x80244ff8) (img.pte [] 0x80244f80) ∗
+        Rust.stack (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80)) ∗
         Rust.port 2 ∗ real.pool afterRust.free) := by
   simp only [rustLayoutOK, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨hc, hs⟩, hp⟩ := h

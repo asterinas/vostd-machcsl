@@ -13,9 +13,9 @@ set_option maxRecDepth 8192
 
 namespace Early
 
-def initStackPA : PAddr := 0x80241000
+def initStackPA : PAddr := (KA.stackTop - 0x4000)
 def initStackSize : Nat := 0x3f28
-def initRoPA : PAddr := 0x80278b10
+def initRoPA : PAddr := (KA.highPA KA.roStart)
 def initRoSize : Nat := 0xaaeb
 def dtbCapacity : Nat := ramEnd - dtb.toNat
 
@@ -128,11 +128,11 @@ theorem Image.reserve_early (img : Image) {real : BootImage} (hl : img.Loaded re
 the temporary chosen-node result. This applies to the *updated* stack. -/
 theorem Early.split_info_stack (vs : Bytes) :
     block (GF := GF) initStackPA initStackSize vs ⊢
-      block 0x80241000 0xe80 vs ∗
-      block 0x80241e80 0x3070 (fun i => vs (0xe80 + i)) ∗
-      block 0x80244ef0 0x38 (fun i => vs (0x3ef0 + i)) := by
-  have hs := (block_split (GF := GF) 0x80241000 0xe80 (0x3070 + 0x38) vs).1
-  have ht := (block_split (GF := GF) 0x80241e80 0x3070 0x38 (fun i => vs (0xe80 + i))).1
+      block (KA.stackTop - 0x4000) 0xe80 vs ∗
+      block (KA.stackTop - 0x3180) 0x3070 (fun i => vs (0xe80 + i)) ∗
+      block (KA.stackTop - 0x110) 0x38 (fun i => vs (0x3ef0 + i)) := by
+  have hs := (block_split (GF := GF) (KA.stackTop - 0x4000) 0xe80 (0x3070 + 0x38) vs).1
+  have ht := (block_split (GF := GF) (KA.stackTop - 0x3180) 0x3070 0x38 (fun i => vs (0xe80 + i))).1
   simp only [← Nat.add_assoc, Nat.reduceAdd] at ht
   exact hs.trans (sep_mono_right ht)
 
@@ -142,15 +142,15 @@ open Rust.PostFdt
 /-- BSS still held after allocating the destination of the early
 boot information copy. -/
 def afterInfo : IProp GF := iprop%
-  zeroRange startPA globalPA ∗ zeroRange (oncePA + 4) 0x8028c540 ∗ zeroRange (earlyPA + 4) endPA
+  zeroRange startPA globalPA ∗ zeroRange (oncePA + 4) (KA.highPA KA.earlyInfo) ∗ zeroRange (earlyPA + 4) endPA
 
 theorem split_info :
-    afterGlobals (GF := GF) ⊢ block 0x8028c540 0x3070 (fun _ => 0) ∗ afterInfo := by
-  have hd : zeroRange (GF := GF) 0x8028c540 earlyPA = block 0x8028c540 0x3070 (fun _ => 0) := by
-    rw [zeroRange, show earlyPA.toNat - (0x8028c540 : PAddr).toNat = 0x3070 by decide +kernel]
+    afterGlobals (GF := GF) ⊢ block (KA.highPA KA.earlyInfo) 0x3070 (fun _ => 0) ∗ afterInfo := by
+  have hd : zeroRange (GF := GF) (KA.highPA KA.earlyInfo) earlyPA = block (KA.highPA KA.earlyInfo) 0x3070 (fun _ => 0) := by
+    rw [zeroRange, show earlyPA.toNat - ((KA.highPA KA.earlyInfo) : PAddr).toNat = 0x3070 by decide +kernel]
   unfold afterGlobals afterInfo
   iintro ⟨Hbefore, Hmiddle, Hafter⟩
-  icases zero_split (oncePA + 4) 0x8028c540 earlyPA $$ Hmiddle with ⟨Hmid, Hdst⟩
+  icases zero_split (oncePA + 4) (KA.highPA KA.earlyInfo) earlyPA $$ Hmiddle with ⟨Hmid, Hdst⟩
   rw [← hd]
   iframe Hdst Hbefore Hmid Hafter
 

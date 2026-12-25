@@ -13,20 +13,20 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 include hc
 
-def infoDst : Addr := 0xffffffff8028c540
-def infoSrc : Addr := 0xffffffff80241e80
+def infoDst : Addr := KA.earlyInfo
+def infoSrc : Addr := (KA.sp - 0x3180)
 def infoSize : Nat := 0x3070
-def infoRet : Addr := 0xffffffff80258d0c
+def infoRet : Addr := (KA.infoSlow + 0x180)
 
 /-- The call made while constructing EarlyBootInfo copies 1550 words. -/
 theorem info (r : RegMap) (xs ys : Bytes)
     (h1 : r.get 1 = infoRet) (h10 : r.get 10 = infoDst)
     (h11 : r.get 11 = infoSrc) (h12 : r.get 12 = 0x3070) :
     path (GF := GF) cpu c entry
-      iprop(gprFile cpu r ∗ block 0x80241e80 infoSize xs ∗ block 0x8028c540 infoSize ys)
+      iprop(gprFile cpu r ∗ block (KA.stackTop - 0x3180) infoSize xs ∗ block (KA.highPA KA.earlyInfo) infoSize ys)
       rows infoRet
       iprop(gprFile cpu (returned r (read xs (infoSize - 8) 8)) ∗
-        block 0x80241e80 infoSize xs ∗ block 0x8028c540 infoSize xs) := by
+        block (KA.stackTop - 0x3180) infoSize xs ∗ block (KA.highPA KA.earlyInfo) infoSize xs) := by
   have hm := memcpy cpu hc r infoDst infoSrc 0x3070 xs ys h10 h11 h12
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rw [h1] at hm

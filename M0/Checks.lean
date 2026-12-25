@@ -18,7 +18,7 @@ instructions can share bytes with the following instruction. -/
 def fetchPCs : List PAddr :=
   barePCs Bare.entryPC Bare.prefixRows ++ Switch.rows.map Prod.fst ++ [highPA]
 
-def ownedWords : List PAddr := 0x80201000 :: bootStores.map Prod.fst
+def ownedWords : List PAddr := KA.rootPageTable :: bootStores.map Prod.fst
 
 def apart (a : PAddr) (n : Nat) (b : PAddr) (m : Nat) : Prop :=
   a.toNat + n ≤ b.toNat ∨ b.toNat + m ≤ a.toNat
@@ -52,7 +52,7 @@ def Image.layoutOK (img : Image) : Bool :=
   (ownedWords.all fun a =>
     img.initialBytes a 8 (img.pte [] a) && a.toNat % 8 == 0 &&
     img.segments.any fun s => (s.flags &&& 4) == 4 && s.pa ≤ a.toNat &&
-      a.toNat + 8 ≤ s.pa + s.memsz && (a == 0x80201000 || (s.flags &&& 2) == 2))
+      a.toNat + 8 ≤ s.pa + s.memsz && (a == KA.rootPageTable || (s.flags &&& 2) == 2))
 
 private theorem initial_read_bytes (img : Image) (a : PAddr) (n : Nat) (w : BitVec (8 * n))
     (h : img.initialBytes a n w = true) (σ : MState) (hb : bootFacts img.boot σ)

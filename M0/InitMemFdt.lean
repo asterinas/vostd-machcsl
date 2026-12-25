@@ -15,7 +15,7 @@ namespace Rust.Fdt
 def fieldSlots : Slots := (List.range 10).map fun i => (fieldPA i, 4)
 
 def initSlots : Slots :=
-  (0x80244f78, 8) :: (0x80244f70, 8) :: (0x80244fc0, 8) :: (0x80244fc8, 8) :: fieldSlots
+  ((KA.stackTop - 0x88), 8) :: ((KA.stackTop - 0x90), 8) :: ((KA.stackTop - 0x40), 8) :: ((KA.stackTop - 0x38), 8) :: fieldSlots
 
 def initialWords (img : Image) : Words := fun i => img.word (fieldPA i).toNat
 
@@ -40,8 +40,8 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem Image.fdt_slots (img : Image) :
     img.slots Rust.Fdt.initSlots ⊢@{IProp GF}
-      Rust.Fdt.spills (img.pte [] 0x80244f78) (img.pte [] 0x80244f70) ∗
-      Rust.Fdt.result (img.pte [] 0x80244fc0) (img.pte [] 0x80244fc8) (Rust.Fdt.initialWords img) := by
+      Rust.Fdt.spills (img.pte [] (KA.stackTop - 0x88)) (img.pte [] (KA.stackTop - 0x90)) ∗
+      Rust.Fdt.result (img.pte [] (KA.stackTop - 0x40)) (img.pte [] (KA.stackTop - 0x38)) (Rust.Fdt.initialWords img) := by
   simp only [Rust.Fdt.initSlots, Rust.Fdt.fieldSlots, slots_cons, slots_map, Rust.Fdt.spills,
     Rust.Fdt.result, Rust.Fdt.fields, Rust.Fdt.initialWords, Image.value, MachCSL.Binary.Image.word,
     Image.pte, List.lookup_nil]
@@ -64,8 +64,8 @@ theorem Image.reserve_fdt (img : Image) {real : BootImage} (hl : img.Loaded real
     (h : img.fdtLayoutOK = true) :
     real.pool afterSbi.free ⊢@{IProp GF}
       |==> (Mapped.windows img Rust.Fdt.rows ∗
-        Rust.Fdt.spills (img.pte [] 0x80244f78) (img.pte [] 0x80244f70) ∗
-        Rust.Fdt.result (img.pte [] 0x80244fc0) (img.pte [] 0x80244fc8) (Rust.Fdt.initialWords img) ∗
+        Rust.Fdt.spills (img.pte [] (KA.stackTop - 0x88)) (img.pte [] (KA.stackTop - 0x90)) ∗
+        Rust.Fdt.result (img.pte [] (KA.stackTop - 0x40)) (img.pte [] (KA.stackTop - 0x38)) (Rust.Fdt.initialWords img) ∗
         Rust.Fdt.headerBytes (fun i => real.byte (dtb.toNat + i)) ∗ real.pool afterFdt.free) := by
   simp only [fdtLayoutOK, Bool.and_eq_true] at h
   have hc := img.reserve_code (GF := GF) hl afterSbi _ h.1 fdt_rows_free

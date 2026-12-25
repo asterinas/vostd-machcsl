@@ -13,9 +13,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
 def entry : Addr := KA.riscv_boot
-def serialPA : Addr := 0x8028b378
-def serialVA : Addr := 0xffffffff8028b378
-def stackVA : Addr := 0xffffffff80244f80
+def serialPA : Addr := (KA.highPA KA.serialPort)
+def serialVA : Addr := KA.serialPort
+def stackVA : Addr := (KA.sp - 0x80)
 def firstCall : Addr := KA.riscv_boot + 0x72
 def afterPrint : Addr := KA.riscv_boot + 0x114
 

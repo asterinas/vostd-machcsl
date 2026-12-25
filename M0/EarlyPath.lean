@@ -65,8 +65,8 @@ theorem caller_start (cpu : CPU) (r : RegMap) (stack ro dt : Bytes) (w : Nat →
   unfold globalPA at hg
   simp only [callerState, State.own, owns, startMem, Span.own, initStackPA, initStackSize,
     initRoPA, initRoSize, status, oncePA, globalPA, show dtb + 40 = 0x87e00028 by decide +kernel]
-  rw [show block (GF := GF) 0x8028c228 4 (nthByte (n := 4) 2) =
-    bytesPointsTo 0x8028c228 4 (DFrac.own 1) 2 by rfl]
+  rw [show block (GF := GF) (KA.highPA KA.deviceTree + 0x38) 4 (nthByte (n := 4) 2) =
+    bytesPointsTo (KA.highPA KA.deviceTree + 0x38) 4 (DFrac.own 1) 2 by rfl]
   iintro ⟨Hr, Hg, Ho, Hs, Hro, Hd⟩
   ihave Hw := hg $$ Hg
   iframe Hr Hs Hro Hd Hw

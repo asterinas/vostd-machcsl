@@ -47,8 +47,8 @@ def args : List Arg := decoded.get (by decide +kernel)
 def Arg.code (a : Arg) : Switch.Code := [(a.pc, setFunction), (a.pc + 2, a.row), (a.pc + 6, call)]
 
 def lastRows : Switch.Code :=
-  [(0xffffffff802606ea, setFunctionLast), (0xffffffff802606ec, newline),
-   (0xffffffff802606ee, call)]
+  [((KA.riscv_boot + 0x10c), setFunctionLast), ((KA.riscv_boot + 0x10e), newline),
+   ((KA.riscv_boot + 0x110), call)]
 
 def rows : Switch.Code := (Rust.firstCall, call) :: (args.flatMap Arg.code ++ lastRows)
 

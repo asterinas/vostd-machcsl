@@ -25,8 +25,8 @@ namespace Reset
 def additional := Args.extraRows ++ Regions.rows
 
 def argRegions : Slots := [
-  (0x80258c5c, 0x78), (0x8025face, 0xde), (0x80272ccc, 0x5c),
-  (0x80273792, 0xe0), (0x802742dc, 0xd6)]
+  ((KA.highPA KA.infoSlow + 0xd0), 0x78), ((KA.highPA KA.initramfs), 0xde), ((KA.highPA KA.findNode), 0x5c),
+  ((KA.highPA KA.property), 0xe0), ((KA.highPA KA.bootargs), 0xd6)]
 
 theorem args_free : ∀ a ∈ Mapped.pcs additional, available remaining.free a 4 :=
   remaining.covered argRegions _ (by decide +kernel) (by decide +kernel)

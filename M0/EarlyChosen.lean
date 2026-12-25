@@ -31,8 +31,8 @@ theorem sampled_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
   simp only [sampledRO, sampledDT, Sample.overlay_eq _ _ ht, Sample.overlay_eq _ _ hn,
     Sample.overlay_eq _ _ ha, Sample.overlay_eq _ _ hb, and_self]
 
-def callerPC : Addr := 0xffffffff80258c22
-def chosenReturn : Addr := 0xffffffff80258c5c
+def callerPC : Addr := (KA.infoSlow + 0x96)
+def chosenReturn : Addr := (KA.infoSlow + 0xd0)
 
 def chosenSites : List Site := callSites ++ replay Sites.all route
 

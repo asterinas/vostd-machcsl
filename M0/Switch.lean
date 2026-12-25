@@ -37,10 +37,10 @@ theorem read_satp (cpu : CPU) (c : MConf) (hok : SConfPhys (GF := GF) c false)
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC HF
 
-def enabled (c : MConf) : MConf := { c with satp := PagingMode.sv48.satp 0x80201 }
+def enabled (c : MConf) : MConf := { c with satp := PagingMode.sv48.satp KA.rootPPN }
 
 theorem enabled_ok {c : MConf} (hc : SConfBare (GF := GF) c false) (he : c.menvcfg = menvcfgS) :
-    PagingMode.sv48.SConfKpt (GF := GF) (enabled c) 0x80201 false := by
+    PagingMode.sv48.SConfKpt (GF := GF) (enabled c) KA.rootPPN false := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨fun i q => hc.1.1 i q, hc.1.2⟩
   all_goals simp only [enabled]; first | decide +kernel | rw [he]; rfl
@@ -88,7 +88,7 @@ instance (va : Addr) : Decidable (lowPC va) := by
   infer_instance
 
 theorem paged_fetch (cpu : CPU) (c : MConf)
-    (hc : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false)
+    (hc : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false)
     (pc : Addr) (h : inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ lowPC pc ∧ lowPC (pc + 2) := by decide +kernel) :
     fetchOK (GF := GF) cpu c pc := by
   obtain ⟨hr, ha, ⟨h1, h2, h3⟩, h4, h5, h6⟩ := h

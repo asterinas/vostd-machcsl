@@ -31,6 +31,16 @@ theorem loaded : elf.load = some image := (Option.some_get loadable).symm
 
 theorem symbols : image.checkSymbols KA.bindings = true := by decide +kernel
 
+theorem kernel_layout : KA.linked.matchesImage image = true := by decide +kernel
+
+/-- Every BSS byte is in the zero-fill tail of a writable PT_LOAD.
+The clearing loop itself works for arbitrary previous contents. -/
+theorem bss_zero (p : Nat) (hl : (KA.linked.phys KA.bssStart).toNat ≤ p)
+    (hu : p < (KA.linked.phys KA.bssStart).toNat + KA.linked.bssSize) :
+    image.boot.byte p = 0 := by
+  apply KernelLayout.zero kernel_layout p hl hu
+  decide +kernel
+
 theorem entry : image.entry = 0x80200000 := by decide +kernel
 
 /-- Exercise the direct ELF frontend on the complete Bare prefix. Every
@@ -97,7 +107,7 @@ theorem prefix_code : Bare.matchesELF image Bare.entryPC Bare.prefixRows = true 
 
 theorem switch_code : Switch.codeOK image Switch.rows = true := by decide +kernel
 
-theorem identity_word : image.pte [] 0x80201000 = bootLeaf 0 := by decide +kernel
+theorem identity_word : image.pte [] KA.rootPageTable = bootLeaf 0 := by decide +kernel
 
 theorem layout : image.layoutOK = true := by decide +kernel
 
@@ -122,7 +132,7 @@ theorem bss_code : Mapped.codeOK image Bss.rows = true := by decide +kernel
 
 theorem bss_layout : image.bssLayoutOK = true := by decide +kernel
 
-theorem linear_word : image.pte [] 0x80201800 = bootLeaf 0 := by decide +kernel
+theorem linear_word : image.pte [] (KA.rootPageTable + 0x800) = bootLeaf 0 := by decide +kernel
 
 theorem rust_code : Mapped.codeOK image Rust.entryRows = true := by decide +kernel
 
@@ -244,8 +254,286 @@ theorem iris_regions {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc
     (Dtb.byte dt) (Dtb.readable hh).1
     ⟨⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩, hx, extra_code, extra_layout⟩ g
 
+theorem deep_stack : image.dataLayout Regions.deep 0xc000 true = true := by decide +kernel
+theorem search_code : Mapped.codeOK image Reset.searchRows = true := by decide +kernel
+theorem search_layout : image.codeLayout Reset.searchRows = true := by decide +kernel
+
+def searchInput (dt : File) : Bool :=
+  Regions.Search.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))
+
+theorem search_checks : deviceTree.all searchInput = true := by decide +kernel
+
+theorem searchEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.SearchInput image (Dtb.byte dt) := by
+  have hi := chosen_checks
+  have hx := args_checks
+  have hy := search_checks
+  rw [hdt, Option.all_some] at hx hy
+  rw [hdt, Option.all_some, chosenInput, Bool.and_eq_true] at hi
+  exact ⟨⟨⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩, hx, extra_code, extra_layout⟩,
+    deep_stack, hy, search_code, search_layout⟩
+
+/-- The same boot witness now reaches the iterator over the memory
+node's reg property. Its result buffer and saved registers remain owned. -/
+theorem iris_iterator {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.iteratorPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_iterator image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (searchEvidence dt hdt) g
+
+/-- Export layout, symbol binding and operational evidence for a single
+loaded ELF. The optional DTB must also be the one checked above. -/
+theorem checked_iterator {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    elf.load = some image ∧ image.checkSymbols KA.bindings = true ∧
+    KA.linked.Valid ∧ KA.linked.matchesImage image = true ∧
+    Reset.iteratorPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  ⟨loaded, symbols, KA.valid, kernel_layout, iris_iterator dt hdt g⟩
+
+theorem dram_code : Mapped.codeOK image Regions.Dram.rows = true := by decide +kernel
+theorem dram_layout : image.codeLayout Regions.Dram.rows = true := by decide +kernel
+
+theorem dram_input : deviceTree.all (fun dt =>
+    Regions.Dram.inputOK (fun i => Dtb.byte dt (40 + i))) = true := by decide +kernel
+
+theorem dramEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.DramInput image (Dtb.byte dt) := by
+  have hi := dram_input
+  rw [hdt, Option.all_some] at hi
+  exact ⟨searchEvidence dt hdt, post_code, hi, dram_code, dram_layout⟩
+
+theorem iris_dram {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.dramPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_dram image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (dramEvidence dt hdt) g
+
+theorem reserved_code : Mapped.codeOK image Regions.Reserved.extraRows = true := by decide +kernel
+theorem reserved_layout : image.codeLayout Regions.Reserved.extraRows = true := by decide +kernel
+
+theorem reserved_input : deviceTree.all (fun dt =>
+    Regions.Reserved.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))) = true := by decide +kernel
+
+theorem reservedEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.ReservedInput image (Dtb.byte dt) := by
+  have hi := reserved_input
+  rw [hdt, Option.all_some] at hi
+  exact ⟨dramEvidence dt hdt, hi, reserved_code, reserved_layout⟩
+
+theorem iris_reserved {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.reservedPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_reserved image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (reservedEvidence dt hdt) g
+
+theorem collect_code : Mapped.codeOK image Regions.Collect.extraRows = true := by decide +kernel
+theorem collect_layout : image.codeLayout Regions.Collect.extraRows = true := by decide +kernel
+
+theorem collect_input : deviceTree.all (fun dt =>
+    Regions.Collect.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))) = true := by decide +kernel
+
+theorem collectEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.CollectInput image (Dtb.byte dt) := by
+  have hi := collect_input
+  rw [hdt, Option.all_some] at hi
+  exact ⟨reservedEvidence dt hdt, hi, collect_code, collect_layout⟩
+
+theorem iris_collect {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.collectPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_collect image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (collectEvidence dt hdt) g
+
+theorem normalized_code : Mapped.codeOK image Regions.Normalize.extraRows = true := by decide +kernel
+theorem normalized_layout : image.codeLayout Regions.Normalize.extraRows = true := by decide +kernel
+
+theorem normalizedEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.NormalizedInput image (Dtb.byte dt) :=
+  ⟨collectEvidence dt hdt, normalized_code, normalized_layout⟩
+
+theorem iris_normalized {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.normalizedPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_normalized image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (normalizedEvidence dt hdt) g
+
+theorem published_code : Mapped.codeOK image Publish.extraRows = true := by decide +kernel
+theorem published_layout : image.codeLayout Publish.extraRows = true := by decide +kernel
+
+theorem publishedEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.PublishedInput image (Dtb.byte dt) :=
+  ⟨normalizedEvidence dt hdt, published_code, published_layout⟩
+
+theorem iris_published {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.publishedPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_published image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (publishedEvidence dt hdt) g
+
+theorem init_symbols : image.checkSymbols KA.initBindings = true := by decide +kernel
+
+theorem kernel_inputs : deviceTree.all (fun dt =>
+    KernelInit.Cpus.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i)) &&
+    KernelInit.Isa.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))) = true := by
+  decide +kernel
+
+theorem kernelInputs (dt : File) (hdt : deviceTree = some dt) :
+    KernelInit.Cpus.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i)) = true ∧
+    KernelInit.Isa.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i)) = true := by
+  have h := kernel_inputs
+  rw [hdt, Option.all_some, Bool.and_eq_true] at h
+  exact h
+
+theorem isa_code : Mapped.codeOK image KernelInit.extraRows = true := by decide +kernel
+theorem isa_layout : image.codeLayout KernelInit.extraRows = true := by decide +kernel
+
+theorem isaEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.IsaInput image (Dtb.byte dt) :=
+  ⟨publishedEvidence dt hdt, (kernelInputs dt hdt).1, (kernelInputs dt hdt).2, isa_code, isa_layout⟩
+
+theorem iris_isa {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.isaPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_isa image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (isaEvidence dt hdt) g
+
+theorem extensions_code : Mapped.codeOK image Extensions.extraRows = true := by decide +kernel
+theorem extensions_layout : image.codeLayout Extensions.extraRows = true := by decide +kernel
+
+theorem extensionsEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.ExtensionsInput image (Dtb.byte dt) :=
+  ⟨isaEvidence dt hdt, extensions_code, extensions_layout⟩
+
+theorem iris_extensions {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.extensionsPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_extensions image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (extensionsEvidence dt hdt) g
+
+theorem allocator_code : Mapped.codeOK image Allocator.extraRows = true := by decide +kernel
+theorem allocator_layout : image.codeLayout Allocator.extraRows = true := by decide +kernel
+
+theorem allocatorEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.AllocatorInput image (Dtb.byte dt) :=
+  ⟨extensionsEvidence dt hdt, allocator_code, allocator_layout⟩
+
+theorem iris_allocator {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.allocatorPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_allocator image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (allocatorEvidence dt hdt) g
+
+theorem logger_writable : image.dataLayout Logger.objectPA 16 true = true := by decide +kernel
+theorem logger_table : Logger.table.matchesBytes (Early.roBytes image) = true := by decide +kernel
+
+theorem logger_code : Mapped.codeOK image Logger.extraRows = true := by decide +kernel
+theorem logger_layout : image.codeLayout Logger.extraRows = true := by decide +kernel
+
+theorem loggerEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.LoggerInput image (Dtb.byte dt) :=
+  ⟨allocatorEvidence dt hdt, logger_writable, logger_table, logger_code, logger_layout⟩
+
+theorem iris_logger {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.loggerPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_logger image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (loggerEvidence dt hdt) g
+
+theorem processor_samples : deviceTree.all (fun dt =>
+    KernelInit.Processors.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))) = true := by
+  decide +kernel
+
+theorem processorsInput (dt : File) (hdt : deviceTree = some dt) :
+    KernelInit.Processors.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i)) = true := by
+  have h := processor_samples
+  rw [hdt, Option.all_some] at h
+  exact h
+
+theorem processors_code : Mapped.codeOK image Processors.extraRows = true := by decide +kernel
+theorem processors_layout : image.codeLayout Processors.extraRows = true := by decide +kernel
+
+theorem processorsEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.ProcessorsInput image (Dtb.byte dt) :=
+  ⟨loggerEvidence dt hdt, processorsInput dt hdt, processors_code, processors_layout⟩
+
+theorem iris_processors {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.processorsPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_processors image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (processorsEvidence dt hdt) g
+
+theorem ids_code : Mapped.codeOK image CpuLocal.publishRows = true := by decide +kernel
+theorem ids_layout : image.codeLayout CpuLocal.publishRows = true := by decide +kernel
+theorem ids_data : image.dataLayout CpuLocal.idPA 4 true = true ∧
+    image.dataLayout CpuLocal.countPA 4 true = true := by decide +kernel
+
+theorem cpuLocal_code : Mapped.codeOK image CpuLocal.extraRows = true := by decide +kernel
+theorem cpuLocal_layout : image.codeLayout CpuLocal.extraRows = true := by decide +kernel
+
+theorem cpuLocalEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.CpuLocalInput image (Dtb.byte dt) :=
+  ⟨processorsEvidence dt hdt, cpuLocal_code, cpuLocal_layout⟩
+
+theorem iris_cpuLocal {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.cpuLocalPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_cpuLocal image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (cpuLocalEvidence dt hdt) g
+
+theorem idsEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.IdInput image (Dtb.byte dt) :=
+  ⟨cpuLocalEvidence dt hdt, ids_data.1, ids_data.2, ids_code, ids_layout⟩
+
+/-- The suffix is connected to a stronger parser postcondition. The
+current iris_normalized theorem does not yet supply parsedOnPrimary. -/
+theorem iris_meta_from_parser {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState)
+    (h : Reset.parsedOnPrimary (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m) :
+    Reset.metaPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.toMetaFromParser (idsEvidence dt hdt) fits Reset.witness h
+
 run_cmd do
-  for name in [``loadable, ``loaded, ``symbols, ``live_prefix, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
+  for name in [``loadable, ``loaded, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
+               ``kernel_layout, ``bss_zero, ``Bss.Placement.allBytes, ``Copy.memcpy_at, ``live_prefix, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
                ``first_step, ``checks, ``store, ``mappings, ``paged, ``high_word, ``jump,
                ``high_page_intro, ``iris_high, ``handoff, ``prefix_code, ``switch_code,
                ``identity_word, ``separated, ``layout, ``initial_windows, ``exit_agrees, ``iris_boot,
@@ -259,10 +547,44 @@ run_cmd do
                ``Early.chosenVisited, ``chosen_count, ``Reset.post_count, ``iris_reset, ``iris_post,
                ``iris_chosen, ``Publish.publish, ``Publish.count, ``extra_code, ``extra_layout,
                ``args_checks, ``Args.counts, ``Args.extra_visited, ``Args.path, ``Regions.call,
-               ``region_count, ``iris_regions] do
+               ``region_count, ``iris_regions, ``deep_stack, ``search_code, ``search_layout, ``search_checks,
+               ``Regions.enter, ``Regions.Fill.loop, ``Regions.buffers, ``Regions.initPath, ``init_count,
+               ``Regions.Search.counts, ``Regions.Search.extra_visited, ``Regions.Search.searchPath,
+               ``Image.extendCode, ``iterator_count, ``iris_iterator, ``checked_iterator,
+               ``dram_code, ``dram_layout, ``dram_input, ``Regions.Dram.masked, ``Regions.Dram.parse,
+               ``Regions.Dram.counts, ``Regions.Dram.visited, ``dram_count, ``Reset.stage.next, ``iris_dram,
+               ``reserved_code, ``reserved_layout, ``reserved_input, ``reserved_count, ``iris_reserved,
+               ``collect_code, ``collect_layout, ``collect_input, ``collect_count, ``iris_collect,
+               ``Regions.Reserved.counts, ``Regions.Reserved.visited, ``Regions.Collect.counts, ``Regions.Collect.visited,
+               ``Regions.Normalize.Align.counts, ``Regions.Normalize.Merge.counts, ``Regions.Normalize.Merge.self_copy,
+               ``Regions.Normalize.Restore.count, ``Regions.Normalize.alignVisited, ``Regions.Normalize.mergeVisited,
+               ``Regions.Normalize.partition, ``Regions.Normalize.disjoint, ``Regions.Normalize.excludes_reserved,
+               ``normalized_code, ``normalized_layout, ``normalized_count, ``iris_normalized,
+               ``published_code, ``published_layout, ``published_count, ``iris_published,
+               ``init_symbols, ``Mapped.Call.invoke, ``Mapped.Prologue.enter, ``KernelInit.enterAt, ``KernelInit.placed,
+               ``KernelInit.Cpus.counts, ``KernelInit.Isa.count, ``KernelInit.counts, ``KernelInit.cpus_visited, ``KernelInit.isa_visited,
+               ``KernelInit.execute, ``isa_code, ``isa_layout, ``kernel_inputs, ``isa_count, ``iris_isa,
+               ``KernelInit.Isa.words, ``KernelInit.Isa.initializeOnce, ``extensions_code, ``extensions_layout, ``extensions_count, ``iris_extensions,
+               ``Allocator.counts, ``Allocator.visited, ``Allocator.fields, ``Allocator.usable, ``Allocator.largest,
+               ``allocator_code, ``allocator_layout, ``allocator_count, ``iris_allocator,
+               ``Logger.callback, ``Logger.acquire, ``Logger.count, ``Reset.object_free, ``logger_writable, ``logger_table,
+               ``logger_code, ``logger_layout, ``logger_count, ``iris_logger,
+               ``Mapped.AddressPair.materialize, ``Bss.linked, ``Bss.Links.toRust, ``KernelInit.Processors.count,
+               ``Processors.copy_same, ``Processors.counts, ``Processors.visited, ``Processors.one, ``Processors.Bsp.count,
+               ``processor_samples, ``processors_code, ``processors_layout, ``processors_count, ``iris_processors,
+               ``CpuLocal.disabled, ``CpuLocal.interrupt, ``CpuLocal.placed, ``CpuLocal.locate, ``CpuLocal.target, ``cpuLocal_code, ``cpuLocal_layout, ``cpuLocal_count, ``iris_cpuLocal,
+               ``CpuLocal.publish, ``CpuLocal.publish_count, ``Reset.toMeta, ``ids_code, ``ids_layout, ``ids_data, ``idsEvidence,
+               ``Early.run_preserves, ``Early.observe_path_live, ``KernelInit.observe_live,
+               ``CpuLocal.established, ``CpuLocal.parser_preserves, ``CpuLocal.chosen_keeps,
+               ``CpuLocal.args_keeps, ``CpuLocal.setup_keeps, ``CpuLocal.buffers_preserve,
+               ``CpuLocal.epilogues_preserve, ``Reset.toMetaFromParser, ``meta_count,
+               ``iris_meta_from_parser] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then
       throwError "{name} depends on sorryAx"
+    for dep in deps do
+      if dep.toString.startsWith "M0." then
+        throwError "{name} depends on a client axiom {dep}"
     let external := deps.filter fun n => n.toString.startsWith "LeanRV64D.riscv_"
     logInfo m!"{name} checked ({deps.size} axioms, {external.size} Sail externs)"
 

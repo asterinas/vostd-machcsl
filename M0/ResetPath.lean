@@ -122,7 +122,7 @@ private theorem configure (z : BootGarb) :
   refine step hb (execSpec_slli_same hart dq _ _ _ 11 5 (by decide) 1) ?_
   refine step (c' := mpp z) hb hs ?_
   refine step hm (execSpec_auipc hart dq _ _ _ 0x200 5 (by decide) 0x800) ?_
-  refine step hm (execSpec_addi_same hart dq _ _ _ 0xfc0 5 (by decide) 0x80200040) ?_
+  refine step hm (execSpec_addi_same hart dq _ _ _ 0xfc0 5 (by decide) (KA._start + 0x40)) ?_
   refine step (c' := jump z) hm hp ?_
   exact done _ _ _
 

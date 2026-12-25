@@ -8,11 +8,11 @@ namespace M0.Rust.PostFdt
 
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare
 
-def copyPA : Addr := 0x80244f88
-def savePA : Addr := 0x80244f28
-def globalPA : Addr := 0x8028c1f0
-def oncePA : Addr := 0x8028c228
-def earlyPA : Addr := 0x8028f5b0
+def copyPA : Addr := (KA.stackTop - 0x78)
+def savePA : Addr := (KA.stackTop - 0xd8)
+def globalPA : Addr := (KA.highPA KA.deviceTree)
+def oncePA : Addr := (KA.highPA KA.deviceTree + 0x38)
+def earlyPA : Addr := (KA.highPA KA.earlyInfo + 0x3070)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

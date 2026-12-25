@@ -55,74 +55,94 @@ theorem Range.pa {a : Addr} (h : Range a 8) :
   simp [phys, inRam, ramBase, ramEnd]
   omega
 
-def branchPC (base : RegMap) (d : Addr) : Addr :=
-  if (d + 8).toNat < (base.get 13).toNat then loopPC else exitPC
+def branchPC (l : KernelLayout) (base : RegMap) (d : Addr) : Addr :=
+  if (d + 8).toNat < (base.get 13).toNat then (l.memcpyImpl + 0x90) else (l.memcpyImpl + 0xa0)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (r : RegMap)
 
-include hc
+variable {l : KernelLayout} (loc : Placement l)
+include hc loc
 
 theorem load (d s x v : Addr) (hs : Range s 8) :
-    path (GF := GF) cpu c loopPC
+    path (GF := GF) cpu c (l.memcpyImpl + 0x90)
       iprop(gprFile cpu (pointers r d s x) ∗ bytesPointsTo (phys s) 8 (DFrac.own 1) v)
-      loadRows 0xffffffff802785d4
+      (loadAt l) (l.memcpyImpl + 0x94)
       iprop(gprFile cpu (pointers r d s v) ∗ bytesPointsTo (phys s) 8 (DFrac.own 1) v) := by
   have he : (pointers r d s x).get 16 + BitVec.signExtend 64 0#12 = s := by
     rw [show (pointers r d s x).get 16 = s by rfl, show BitVec.signExtend 64 0#12 = 0#64 by decide,
       BitVec.add_zero]
-  have hl := execSpecF_ldMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    loopPC 0xffffffff802785d4 0#12 17 16 (by decide) (pointers r d s x) (phys s) (.own 1) v
+  have hl := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (l.memcpyImpl + 0x90) (l.memcpyImpl + 0x94) 0#12 17 16 (by decide) (pointers r d s x) (phys s) (.own 1) v
     (by rw [he]; exact hs.aligned) hs.pa.1 hs.pa.2
     (by
       rw [he]
       exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)) ⟨hs.lower, by have := hs.upper; omega, rfl⟩)
   rw [replaceLast] at hl
-  unfold loadRows
-  exact step hc hl (done cpu _ _ _)
+  unfold loadAt
+  refine stepAt hc hl (done cpu _ _ _) (loc.body.atOffset 0x90 rfl (by decide)) ?_
+  change l.memcpyImpl + 0x90 + 4 = l.memcpyImpl + 0x94
+  rw [BitVec.add_assoc]
+  rfl
 
 theorem store (d s v old : Addr) (hd : Range d 8) :
-    path (GF := GF) cpu c 0xffffffff802785d4
+    path (GF := GF) cpu c (l.memcpyImpl + 0x94)
       iprop(gprFile cpu (pointers r d s v) ∗ bytesPointsTo (phys d) 8 (DFrac.own 1) old)
-      storeRows 0xffffffff802785d8
+      (storeAt l) (l.memcpyImpl + 0x98)
       iprop(gprFile cpu (pointers r d s v) ∗ bytesPointsTo (phys d) 8 (DFrac.own 1) v) := by
   have he : (pointers r d s v).get 14 + BitVec.signExtend 64 0#12 = d := by
     rw [show (pointers r d s v).get 14 = d by rfl, show BitVec.signExtend 64 0#12 = 0#64 by decide,
       BitVec.add_zero]
-  have hw := execSpecF_sdMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
-    0xffffffff802785d4 0xffffffff802785d8 0#12 14 17 (pointers r d s v) (phys d) old
+  have hw := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    (l.memcpyImpl + 0x94) (l.memcpyImpl + 0x98) 0#12 14 17 (pointers r d s v) (phys d) old
     (by rw [he]; exact hd.aligned) hd.pa.1 hd.pa.2
     (by
       rw [he]
       exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl)))
         ⟨hd.lower, by have := hd.upper; omega, rfl⟩)
   rw [show (pointers r d s v).get 17 = v by rfl] at hw
-  unfold storeRows
-  exact step hc hw (done cpu _ _ _)
+  unfold storeAt
+  refine stepAt hc hw (done cpu _ _ _) (loc.body.atOffset 0x94 rfl (by decide)) ?_
+  change l.memcpyImpl + 0x94 + 4 = l.memcpyImpl + 0x98
+  rw [BitVec.add_assoc]
+  rfl
 
 theorem advance (d s v : Addr) :
-    path (GF := GF) cpu c 0xffffffff802785d8 (gprFile cpu (pointers r d s v))
-      advanceRows (branchPC r d) (gprFile cpu (pointers r (d + 8) (s + 8) v)) := by
-  have h1 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c 0xffffffff802785d8
-    0xffffffff802785da 8#12 14 14 (by decide) (pointers r d s v)
+    path (GF := GF) cpu c (l.memcpyImpl + 0x98) (gprFile cpu (pointers r d s v))
+      (advanceAt l) (branchPC l r d) (gprFile cpu (pointers r (d + 8) (s + 8) v)) := by
+  have h1 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c (l.memcpyImpl + 0x98)
+    (l.memcpyImpl + 0x9a) 8#12 14 14 (by decide) (pointers r d s v)
   rw [show (pointers r d s v).get 14 = d by rfl, show BitVec.signExtend 64 8#12 = 8 by decide,
     moveDst] at h1
-  have h2 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c 0xffffffff802785da
-    0xffffffff802785dc 8#12 16 16 (by decide) (pointers r (d + 8) s v)
+  have h2 := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c (l.memcpyImpl + 0x9a)
+    (l.memcpyImpl + 0x9c) 8#12 16 16 (by decide) (pointers r (d + 8) s v)
   rw [show (pointers r (d + 8) s v).get 16 = s by rfl,
     show BitVec.signExtend 64 8#12 = 8 by decide, moveSrc] at h2
   let r' := pointers r (d + 8) (s + 8) v
-  have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c 0xffffffff802785dc exitPC
-    0x1ff4#13 14 13 (by decide) .BLTU r' (by decide +kernel)
+  have jump : l.memcpyImpl + 0x9c + BitVec.signExtend 64 0x1ff4#13 =
+      l.memcpyImpl + 0x90 := by rw [BitVec.add_assoc]; rfl
+  have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (l.memcpyImpl + 0x9c) (l.memcpyImpl + 0xa0)
+    0x1ff4#13 14 13 (by decide) .BLTU r' (by
+      rw [jump]
+      exact (loc.body.atOffset 0x90 rfl (by decide)).2.1)
   have hp : (if bcond .BLTU (r'.get 14) (r'.get 13) then
-      0xffffffff802785dc + BitVec.signExtend 64 0x1ff4#13 else exitPC) = branchPC r d := by
+      (l.memcpyImpl + 0x9c) + BitVec.signExtend 64 0x1ff4#13 else (l.memcpyImpl + 0xa0)) = branchPC l r d := by
     rw [show r'.get 14 = d + 8 by rfl, show r'.get 13 = r.get 13 by rfl]
+    rw [jump]
     simp [bcond, BitVec.ult, branchPC]
-    rfl
   rw [hp] at hb
-  unfold advanceRows
-  refine step (pc' := 0xffffffff802785da) hc (h1.frameL _) ?_
-  refine step (pc' := 0xffffffff802785dc) hc (h2.frameL _) ?_
-  exact step hc (hb.frameL _) (done cpu _ _ _)
+  unfold advanceAt
+  refine stepAt hc (h1.frameL _) ?_ (loc.body.atOffset 0x98 rfl (by decide)) ?_
+  · refine stepAt hc (h2.frameL _) ?_ (loc.body.atOffset 0x9a rfl (by decide)) ?_
+    · refine stepAt hc (hb.frameL _) (done cpu _ _ _) (loc.body.atOffset 0x9c rfl (by decide)) ?_
+      change l.memcpyImpl + 0x9c + 4 = l.memcpyImpl + 0xa0
+      rw [BitVec.add_assoc]
+      rfl
+    · change l.memcpyImpl + 0x9a + 2 = l.memcpyImpl + 0x9c
+      rw [BitVec.add_assoc]
+      rfl
+  · change l.memcpyImpl + 0x98 + 2 = l.memcpyImpl + 0x9a
+    rw [BitVec.add_assoc]
+    rfl
 
 end M0.Copy

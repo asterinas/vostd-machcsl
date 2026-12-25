@@ -58,9 +58,9 @@ private theorem doublewords (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
 
 theorem chain (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
-    path (GF := GF) cpu c 0xffffffff80258994
+    path (GF := GF) cpu c KA.fdtOnce
       (state cpu (copyRegs r w) (frameSlots save (initialOuter s0 s1) w g) 0 0)
-      chainRows 0xffffffff80258c22
+      chainRows (KA.infoSlow + 0x96)
       (state cpu (exitRegs r w) (frameSlots (saved r) (outer r) w w) 2 1) := by
   let m0 := frameSlots save (initialOuter s0 s1) w g
   let m1 := frameSlots (firstSaved save) (firstOuter r) w g

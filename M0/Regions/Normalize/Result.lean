@@ -1,0 +1,84 @@
+import M0.Regions.Normalize.Merge
+
+/-! All six records have checked starts, lengths and byte-sized tags.
+The input and output arrays may disagree on padding. -/
+namespace M0.Regions.Normalize.Merge
+open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
+
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 16384
+
+def contents (xs : Bytes) (rs : List Region) :=
+  checkWord (read xs 0x3000 8) (BitVec.ofNat 64 rs.length) &&
+    (List.range rs.length).all fun i =>
+      if hi : i < rs.length then rs[i].check xs (i * 24) else false
+
+theorem contents_eq (xs : Bytes) (rs : List Region) :
+    contents xs rs = true ↔ encodes xs rs := by
+  simp only [contents, encodes, Bool.and_eq_true, checkWord_eq, List.all_eq_true, List.mem_range]
+  refine and_congr_right fun _ => ⟨fun h i hi => ?_, fun h i hi => ?_⟩
+  · have ht := h i hi
+    rw [dite_eq_left hi, Region.check_eq] at ht
+    exact ht
+  rw [dite_eq_left hi, Region.check_eq]
+  exact h i hi
+
+def check (r : RegMap) :=
+  checkWord (r.get 1) afterMerge && checkWord (r.get 2) sp &&
+  checkWord (r.get 10) Collect.output && checkWord (r.get 11) tmp &&
+  checkWord (r.get 12) 0x3008
+
+def inspect (s : State) : Option Unit :=
+  match s.mem with
+  | [a,b] =>
+    if checkWord a.base (phys tmp) && a.len == 0x3008 &&
+       checkWord b.base (phys destination) && b.len == 0x3000 &&
+       check s.regs && contents a.bytes expected
+    then some () else none
+  | _ => none
+
+set_option maxRecDepth 65536 in
+theorem certificate (r : RegMap) (xs dst : Bytes) :
+    observe afterCopy (start r xs dst) program Copy.entry inspect = some () := by
+  rw [observe, through]
+  kernel_rfl
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+def result (cpu : CPU) : IProp GF := iprop%
+  ∃ (r : RegMap) (xs dst : Bytes), ⌜ready r ∧ encodes xs expected⌝ ∗
+    State.own cpu ⟨r, work xs dst⟩
+
+theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
+    s.own (GF := GF) cpu ⊢ result cpu := by
+  obtain ⟨r, spans⟩ := s
+  match spans with
+  | [⟨a,n,xs⟩, ⟨b,m,dst⟩] =>
+    simp only [inspect] at h
+    split at h
+    case isFalse => contradiction
+    rename_i hp
+    simp only [Bool.and_eq_true, checkWord_eq, beq_iff_eq, contents_eq] at hp
+    obtain ⟨⟨⟨⟨⟨rfl,rfl⟩,rfl⟩,rfl⟩,hr⟩,hc⟩ := hp
+    unfold result
+    iintro H
+    iexists r, xs, dst
+    isplit
+    · ipureintro
+      refine ⟨?_, hc⟩
+      simp only [check, ready, Bool.and_eq_true, checkWord_eq, and_assoc] at hr ⊢
+      exact hr
+    unfold work
+    iexact H
+  | [] | [_] | _ :: _ :: _ :: _ => contradiction
+
+theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
+    (hd : records dst (pageUp kernelBytes) (pageUp 0x10f6)) :
+    path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
+      rows Copy.entry (result cpu) := by
+  have ht := certificate r xs dst
+  rw [start, Reserved.update_eq _ _ hr, seed_eq _ _ _ hd] at ht
+  exact replay_path all indices (observe_path cpu c hc _ _ _ _ _ _ _ ht (sound cpu))
+
+end M0.Regions.Normalize.Merge

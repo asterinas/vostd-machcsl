@@ -1,4 +1,5 @@
 import M0.PostFdtActions
+import MachCSL.WpSmodeTail
 
 /-! Soundness of mapped block certificates. The final result is an
 ordinary `Mapped.path` over the very same code used by ELF validation. -/
@@ -120,11 +121,8 @@ theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     split at h
     · next hd =>
         subst d
-        split at h <;> try contradiction
-        rename_i hi
-        subst i
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-        exact keep _ _ (execSpecF_ret cpu _ c false hc.hok.1 pc npc s r)
+        exact keep _ _ (execSpecF_tail cpu _ c false hc.hok.1 pc npc i s r)
     · next hd =>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
         exact keep _ _ (execSpecF_jalrImm cpu _ c false hc.hok.1 pc npc i s d hd r)
@@ -143,7 +141,7 @@ theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     obtain ⟨hd, ha, hv, hr, hp⟩ := hok
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    have hload := execSpecF_ldMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    have hload := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc i d s hd r _ (.own 1) v hv hr hp
       (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inl rfl)))
     have h' := Block.update hl hload
@@ -156,7 +154,7 @@ theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     obtain ⟨ha, hv, hr, hp⟩ := hok
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact Block.update hl (execSpecF_sdMapped cpu c false 0x80201 hc.hok (T cpu) (token cpu)
+    exact Block.update hl (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc i s u r _ v hv hr hp
       (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inr (Or.inl rfl)))))
 

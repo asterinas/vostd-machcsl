@@ -5,7 +5,8 @@ for its machine code in MachCSL, then turn the proofs of individual OSTD
 operations into contracts that other kernels can reuse.
 
 **Status** — [M0](m0.md) follows the single-hart path from a fixed reset
-program to the entry of `parse_memory_regions` for the checked QEMU input.
+program through processor counting to the first CPU-local store for the
+checked QEMU input. The proof stops just before that store.
 M1 remains open. The final continuation, other harts and production
 firmware are outside this proof.
 
@@ -50,14 +51,20 @@ uses the OSDK and OSTD sources from the same local checkout.
 7. [The continuous parser proof](../M0/ArgsBoot.lean) connects the
    constructor, two atomic initialization loops and the device-tree searches
    for the boot arguments and optional initramfs.
-   [Publication](../M0/Publish.lean) has a separate contract after memory
-   region parsing.
+8. [Normalization](../M0/Regions/Normalize.lean) checks the six memory
+   regions. [Publication](../M0/Publication.lean) copies the table into
+   `EarlyBootInfo`. The [early allocator](../M0/Allocator.lean) selects
+   its largest usable interval.
+9. The [continuous prefix](../M0/CpuLocal.lean) also covers ISA flags,
+   logging, the processor count and the computation of the first
+   CPU-local address. [Two stores and the next call](../M0/CpuLocal/Publish.lean)
+   have a separate proof requiring the bootstrap CPU's `gp` value.
 
 Reaching `kernel_main` belongs to M1. The [shared kernel rules](../MachCSL/WpPtWalk.lean)
 support mixed page sizes under RX/RW permissions. The [bootstrap rule](../MachCSL/WpBootPage.lean)
 covers temporary RWX mappings separately. The remaining proof obligations
-include connecting `parse_memory_regions` to publication, discharging the
-final continuation and showing how OSTD replaces the bootstrap mappings
+include preserving `gp` across the earlier calls, discharging the final
+continuation and showing how OSTD replaces the bootstrap mappings
 with the shared kernel table.
 
 ### Boot assumptions to resolve

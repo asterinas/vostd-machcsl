@@ -120,9 +120,8 @@ def Action.compute (pc npc : Addr) (r : RegMap) (xs : Slots) : Action → Option
   | .xor d s t => checkedWrite r xs npc d (applyWord (· ^^^ ·) (r.get s) (r.get t))
   | .or d s t => checkedWrite r xs npc d (applyWord (· ||| ·) (r.get s) (r.get t))
   | .jalr d s i =>
-    if d = 0 then
-      if i = 0 then some (withWord (r.get s) jumpPc, ⟨r, xs⟩) else none
-    else some (withWord (r.get s) (fun x => jumpPc (x + BitVec.signExtend 64 i)), ⟨r.set d npc, xs⟩)
+    let target := withWord (r.get s) (fun x => jumpPc (x + BitVec.signExtend 64 i))
+    if d = 0 then some (target, ⟨r, xs⟩) else some (target, ⟨r.set d npc, xs⟩)
   | .ld d s i =>
     withWord (r.get s) fun x =>
     let va := x + BitVec.signExtend 64 i

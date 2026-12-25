@@ -6,14 +6,20 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. The [continuous Iris proof](M0/ArgsBoot.lean) starts
-at CPU 0 reset with a small verified firmware stub, enters the linked ELF,
-enables Sv48, clears the BSS, reads the boot arguments and reaches
-`parse_memory_regions`. It covers 1,608 distinct kernel PCs with the checked
-QEMU device tree. The separate concrete Sail trace checks the first 68
-kernel instructions. The proof requires a continuation and allows atomic
-retries to run indefinitely. [Proving OSTD initialization through
-`kernel_main`](docs/ostd-roadmap.md) remains open.
+local OSTD checkout. The [continuous Iris proof](M0/CpuLocal.lean) follows
+CPU 0 from a fixed firmware stub through Sv48 setup, BSS clearing, device
+tree parsing, memory-region publication, early allocator initialization,
+logging and processor counting. It covers **4,159 distinct kernel PCs** on
+the checked QEMU input and stops before the first store to `CURRENT_CPU`.
+The next [eight instructions](M0/CpuLocal/Publish.lean) require a separate
+premise about `gp` at the [memory parser return](docs/m0.md#first-cpu-local-write).
+The independent concrete Sail trace covers the first 68 kernel instructions.
+
+The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
+let the linked image instantiate proofs of BSS clearing, aligned copies,
+record initialization and nested calls. The reset theorem still needs a
+continuation and allows unbounded atomic retries. Reaching
+[`kernel_main`](docs/ostd-roadmap.md) remains open.
 
 ## Build and test
 

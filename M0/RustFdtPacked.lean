@@ -38,7 +38,7 @@ end MachCSL
 
 namespace M0.Rust.Fdt
 
-def resultPA : Addr := 0x80244fc0
+def resultPA : Addr := (KA.stackTop - 0x40)
 
 def packAt (ptr len : Addr) (w : Words) (i : Nat) : Addr :=
   if i = 0 then ptr else if i = 1 then len else w (2 * i - 3) ++ w (2 * i - 4)
@@ -53,27 +53,27 @@ theorem pack_result (ptr len : Addr) (w : Words) :
   simp +decide only [List.range_succ, List.range_zero, List.nil_append, List.cons_append,
     Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil, packAt, fieldPA, resultPA,
     Nat.reduceMul, Nat.reduceSub, ↓reduceIte, BitVec.ofNat_eq_ofNat,
-    BitVec.reduceAdd, BitVec.add_zero]
+    KA.stackTop, BitVec.reduceSub, BitVec.reduceAdd, BitVec.add_zero]
   iintro ⟨Hptr, Hlen, H0, H1, H2, H3, H4, H5, H6, H7, H8, H9, _⟩
   iframe Hptr Hlen
   isplitl [H0 H1]
-  · iapply (bytesPointsTo_join4 0x80244fd0 (DFrac.own 1) (w 0) (w 1))
+  · iapply (bytesPointsTo_join4 _ (DFrac.own 1) (w 0) (w 1))
     simp only [BitVec.ofNat_eq_ofNat, BitVec.reduceAdd]
     iframe H0 H1
   isplitl [H2 H3]
-  · iapply (bytesPointsTo_join4 0x80244fd8 (DFrac.own 1) (w 2) (w 3))
+  · iapply (bytesPointsTo_join4 _ (DFrac.own 1) (w 2) (w 3))
     simp only [BitVec.ofNat_eq_ofNat, BitVec.reduceAdd]
     iframe H2 H3
   isplitl [H4 H5]
-  · iapply (bytesPointsTo_join4 0x80244fe0 (DFrac.own 1) (w 4) (w 5))
+  · iapply (bytesPointsTo_join4 _ (DFrac.own 1) (w 4) (w 5))
     simp only [BitVec.ofNat_eq_ofNat, BitVec.reduceAdd]
     iframe H4 H5
   isplitl [H6 H7]
-  · iapply (bytesPointsTo_join4 0x80244fe8 (DFrac.own 1) (w 6) (w 7))
+  · iapply (bytesPointsTo_join4 _ (DFrac.own 1) (w 6) (w 7))
     simp only [BitVec.ofNat_eq_ofNat, BitVec.reduceAdd]
     iframe H6 H7
   isplitl [H8 H9]
-  · iapply (bytesPointsTo_join4 0x80244ff0 (DFrac.own 1) (w 8) (w 9))
+  · iapply (bytesPointsTo_join4 _ (DFrac.own 1) (w 8) (w 9))
     simp only [BitVec.ofNat_eq_ofNat, BitVec.reduceAdd]
     iframe H8 H9
   iempintro

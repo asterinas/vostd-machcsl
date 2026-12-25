@@ -15,8 +15,8 @@ theorem exitReady (r : RegMap) (w : WordArray) : Early.ready (exitRegs r w) :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem saved_links (r : RegMap) :
-    saved r 8 = 0xffffffff80258b82 ∧ saved r 7 = 0xffffffff8028c540 ∧
-    outer r 1 = 0xffffffff80260760 := ⟨rfl, rfl, rfl⟩
+    saved r 8 = (KA.infoOnce + 0x26) ∧ saved r 7 = KA.earlyInfo ∧
+    outer r 1 = (KA.riscv_boot + 0x182) := ⟨rfl, rfl, rfl⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -27,13 +27,13 @@ private theorem cells_nine (a : Addr) (w : WordArray) :
     Block.cells (GF := GF) (series a 9 w) = words a 9 w := rfl
 
 private theorem low_slot :
-    Block.cells (GF := GF) [(0x80244f80, dtb)] ⊢ bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb := by
+    Block.cells (GF := GF) [((KA.stackTop - 0x80), dtb)] ⊢ bytesPointsTo (KA.stackTop - 0x80) 8 (DFrac.own 1) dtb := by
   rw [Block.cells, Block.cells]
   exact sep_emp.1
 
 private theorem joinFrame (save spill copy g : WordArray) :
     words savePA 9 save ∗ words (savePA + 72) 2 spill ∗
-      bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g ⊢@{IProp GF}
+      bytesPointsTo (KA.stackTop - 0x80) 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g ⊢@{IProp GF}
     Block.cells (frameSlots save spill copy g) := by
   unfold frameSlots
   rw [← cells_nine, ← cells_two, ← cells_seven, ← cells_seven]
@@ -56,7 +56,7 @@ private theorem joinFrame (save spill copy g : WordArray) :
 private theorem splitFrame (save spill copy g : WordArray) :
     Block.cells (frameSlots save spill copy g) ⊢@{IProp GF}
       words savePA 9 save ∗ words (savePA + 72) 2 spill ∗
-      bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g := by
+      bytesPointsTo (KA.stackTop - 0x80) 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g := by
   unfold frameSlots
   rw [← cells_nine, ← cells_two, ← cells_seven, ← cells_seven]
   iintro H
@@ -76,10 +76,11 @@ private theorem splitFrame (save spill copy g : WordArray) :
 
 private theorem initialSpill (s0 s1 : Addr) :
     Fdt.spills s0 s1 ⊢@{IProp GF} words (savePA + 72) 2 (initialOuter s0 s1) := by
-  change Fdt.spills s0 s1 ⊢@{IProp GF}
-    iprop(bytesPointsTo 0x80244f70 8 (DFrac.own 1) s1 ∗
-      bytesPointsTo 0x80244f78 8 (DFrac.own 1) s0 ∗ emp)
-  unfold Fdt.spills
+  unfold Fdt.spills words
+  simp +decide only [List.range_succ, List.range_zero, List.nil_append, List.cons_append,
+    Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil, initialOuter, savePA,
+    KA.stackTop, Nat.reduceMul, ↓reduceIte, BitVec.ofNat_eq_ofNat, BitVec.reduceSub,
+    BitVec.reduceAdd, BitVec.add_zero]
   iintro ⟨H0, H1⟩
   iframe H0 H1
 
@@ -90,7 +91,7 @@ theorem postPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
       iprop(gprFile cpu r ∗ Fdt.result dtbVA len w ∗ words copyPA 7 copy ∗
         words savePA 9 save ∗ words globalPA 7 g ∗ status oncePA 0 ∗ status earlyPA 0 ∗
         Fdt.spills s0 s1 ∗ Rust.stack ra dtb)
-      rows 0xffffffff80258c22
+      rows (KA.infoSlow + 0x96)
       iprop(gprFile cpu (exitRegs r (packed len w)) ∗ Fdt.resultPacked dtbVA len w ∗
         words copyPA 7 (packed len w) ∗ words savePA 9 (saved r) ∗
         words globalPA 7 (packed len w) ∗ status oncePA 2 ∗ status earlyPA 1 ∗
@@ -99,7 +100,7 @@ theorem postPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   let rest := iprop(words (GF := GF) savePA 9 save ∗ words globalPA 7 g ∗ status oncePA 0 ∗
     status earlyPA 0 ∗ Fdt.spills s0 s1 ∗ Rust.stack ra dtb)
   let kept := iprop(Fdt.resultPacked (GF := GF) dtbVA len w ∗
-    bytesPointsTo 0x80244ff8 8 (DFrac.own 1) ra)
+    bytesPointsTo (KA.stackTop - 0x8) 8 (DFrac.own 1) ra)
   have h₁ := (copyPath cpu c hc r hsp len w copy).frame rest
   have h₂ := (chain cpu c hc r (packed len w) save g s0 s1).frame kept
   refine ((h₁.consequence ?_ ?_).append h₂).consequence .rfl ?_

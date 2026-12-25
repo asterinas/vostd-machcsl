@@ -16,34 +16,40 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 include hc
 
-theorem one (va : Addr) (old : BitVec 8) (hl : startVA.toNat ≤ va.toNat)
-    (hu : va.toNat < endVA.toNat) :
-    path (GF := GF) cpu c loopPC
-      iprop(gprFile cpu (atPtr r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) old)
-      loopRows loopPC
-      iprop(gprFile cpu (atPtr r (va + 1)) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) 0) := by
-  have ht := test cpu hc r va
+namespace Placement
+
+variable {l : KernelLayout} (hloc : Placement l)
+include hloc
+
+theorem one (va : Addr) (old : BitVec 8) (hl : l.bssStart.toNat ≤ va.toNat)
+    (hu : va.toNat < l.bssEnd.toNat) :
+    path (GF := GF) cpu c l.bssLoop
+      iprop(gprFile cpu (cursor l r va) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) old)
+      (loopAt l.bssLoop) l.bssLoop
+      iprop(gprFile cpu (cursor l r (va + 1)) ∗ bytesPointsTo (phys va) 1 (DFrac.own 1) 0) := by
+  have ht := test cpu hc r hloc va
   rw [ite_eq_left hu] at ht
-  exact (ht.frame _).append ((store cpu hc r va old hl hu).append ((advance cpu hc r va).frame _))
+  unfold loopAt
+  exact (ht.frame _).append ((store cpu hc r hloc va old hl hu).append ((advance cpu hc r hloc va).frame _))
 
 theorem clear (bytes : Nat → BitVec 8) (n : Nat) (va : Addr)
-    (hl : startVA.toNat ≤ va.toNat) (hlen : va.toNat + n = endVA.toNat) :
-    path (GF := GF) cpu c loopPC
-      iprop(gprFile cpu (atPtr r va) ∗ region (phys va) bytes n)
-      loopRows exitPC
-      iprop(gprFile cpu (atPtr r endVA) ∗ region (phys va) (fun _ => 0) n) := by
+    (hl : l.bssStart.toNat ≤ va.toNat) (hlen : va.toNat + n = l.bssEnd.toNat) :
+    path (GF := GF) cpu c l.bssLoop
+      iprop(gprFile cpu (cursor l r va) ∗ region (phys va) bytes n)
+      (loopAt l.bssLoop) l.bssExit
+      iprop(gprFile cpu (cursor l r l.bssEnd) ∗ region (phys va) (fun _ => 0) n) := by
   induction n generalizing va with
   | zero =>
-    have he : va = endVA := BitVec.eq_of_toNat_eq (by simpa using hlen)
+    have he : va = l.bssEnd := BitVec.eq_of_toNat_eq (by simpa using hlen)
     subst va
     rw [region, region]
-    have ht := test cpu hc r endVA
+    have ht := test cpu hc r hloc l.bssEnd
     rw [ite_eq_right (Nat.lt_irrefl _)] at ht
+    unfold loopAt
     exact (ht.skipSuffix _).frame _
   | succ n ih =>
-    have hu : va.toNat < endVA.toNat := by omega
+    have hu : va.toNat < l.bssEnd.toNat := by omega
     have hn : (va + 1).toNat = va.toNat + 1 := by
-      simp [endVA] at hu
       simp
       omega
     have hx := ih (va + 1) (by omega) (by omega)
@@ -54,10 +60,10 @@ theorem clear (bytes : Nat → BitVec 8) (n : Nat) (va : Addr)
     let front := bytesPointsTo (GF := GF) (phys va) 1 (DFrac.own 1) 0
     let tail := region (GF := GF) (phys va + 1) bytes n
     let cleared := region (GF := GF) (phys va + 1) (fun _ => 0) n
-    have hstep := (one cpu hc r va (bytes (phys va).toNat) hl hu).frame tail
+    have hstep := (one cpu hc r hloc va (bytes (phys va).toNat) hl hu).frame tail
     have htail := (hx.frame front).consequence
-      (A := iprop((gprFile cpu (atPtr r (va + 1)) ∗ front) ∗ tail))
-      (B := iprop(gprFile cpu (atPtr r endVA) ∗ front ∗ cleared))
+      (A := iprop((gprFile cpu (cursor l r (va + 1)) ∗ front) ∗ tail))
+      (B := iprop(gprFile cpu (cursor l r l.bssEnd) ∗ front ∗ cleared))
       (by
         unfold tail
         iintro ⟨⟨Hr, Hf⟩, Ht⟩
@@ -75,13 +81,24 @@ theorem clear (bytes : Nat → BitVec 8) (n : Nat) (va : Addr)
       iintro H
       iexact H
 
+/-- The code placement, BSS boundaries, old bytes and incoming registers
+can all vary. Only ownership and the boot-leaf conditions are required. -/
+theorem allBytes (bytes : Nat → BitVec 8) :
+    path (GF := GF) cpu c l.bssLoop
+      iprop(gprFile cpu (cursor l r l.bssStart) ∗ region (l.phys l.bssStart) bytes l.bssSize)
+      (loopAt l.bssLoop) l.bssExit
+      iprop(gprFile cpu (cursor l r l.bssEnd) ∗ region (l.phys l.bssStart) (fun _ => 0) l.bssSize) := by
+  have h := clear cpu hc r hloc bytes l.bssSize l.bssStart (Nat.le_refl _) hloc.valid.bss_extent
+  rw [KernelLayout.phys, hloc.valid.offset_eq]
+  exact h
+
+end Placement
+
 theorem allBytes (bytes : Nat → BitVec 8) :
     path (GF := GF) cpu c loopPC
       iprop(gprFile cpu (atPtr r startVA) ∗ region startPA bytes size)
       loopRows exitPC
       iprop(gprFile cpu (atPtr r endVA) ∗ region startPA (fun _ => 0) size) := by
-  have h := clear cpu hc r bytes size startVA (Nat.le_refl _) (by decide +kernel)
-  rw [show phys startVA = startPA by decide +kernel] at h
-  exact h
+  exact Placement.allBytes cpu hc (M0.finalRegs r) here bytes
 
 end M0.Bss

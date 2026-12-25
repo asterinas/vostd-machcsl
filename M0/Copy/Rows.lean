@@ -1,4 +1,5 @@
-import M0.MappedLoop
+import M0.Relocate
+import MachCSL.Tactic.Relocate
 import M0.EarlyBase
 import MachCSL.WpSmodeTail
 import MachCSL.WpMappedMem64
@@ -14,34 +15,53 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3200000
 
 def entry : Addr := KA.memcpy
-def loopPC : Addr := 0xffffffff802785d0
-def exitPC : Addr := 0xffffffff802785e0
+def loopPC : Addr := KA.memcpyImpl + 0x90
+def exitPC : Addr := KA.memcpyImpl + 0xa0
 
-def beginRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.memcpy, KA.memcpy + 0x8,
-    0xffffffff80278540, 0xffffffff80278556]
+/-- The veneer and the implementation can be placed independently.
+Use the actual U and I immediates of the linked AUIPC/JALR pair. -/
+def upper : BitVec 20 :=
+  (rv_row% KA.snapshot [KA.memcpy] : Row).word.extractLsb' 12 20
+def lower : BitVec 12 :=
+  (rv_row% KA.snapshot [KA.memcpy + 4] : Row).word.extractLsb' 20 12
 
-def alignRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff8027856c, 0xffffffff80278580,
-    0xffffffff802785ca, 0xffffffff802785d0]
+def scratch (l : KernelLayout) : Addr :=
+  l.memcpy + BitVec.signExtend 64 (upper ++ 0#12)
 
-def loadRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff802785d0, 0xffffffff802785d4]
+structure Placement (l : KernelLayout) : Prop where
+  veneer : Mapped.CodeRange l.memcpy 8
+  body : Mapped.CodeRange l.memcpyImpl 0x182
+  target : jumpPc (scratch l + BitVec.signExtend 64 lower) = l.memcpyImpl
 
-def storeRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff802785d4, 0xffffffff802785d8]
+theorem here : Placement KA.linked :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
+   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
 
-def advanceRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff802785d8, 0xffffffff802785e0]
+def beginAt (l : KernelLayout) : Switch.Code :=
+  (rv_reloc% KA.snapshot (KA.memcpy => l.memcpy) [0, 8]) ++
+  (rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0, 0x16])
 
-def loopRows := loadRows ++ storeRows ++ advanceRows
+def alignAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x2c, 0x40, 0x8a, 0x90]
 
-def exitRows : Switch.Code :=
-  rv_code% KA.snapshot [0xffffffff802785e0, 0xffffffff802785e2,
-    0xffffffff802786a0, 0xffffffff802786ac,
-    0xffffffff802786bc, 0xffffffff802786c0]
+def loadAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x90, 0x94]
 
-def rows := beginRows ++ alignRows ++ loopRows ++ exitRows
+def storeAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x94, 0x98]
+
+def advanceAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x98, 0xa0]
+
+def loopAt (l : KernelLayout) := loadAt l ++ storeAt l ++ advanceAt l
+
+def exitAt (l : KernelLayout) : Switch.Code :=
+  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl)
+    [0xa0, 0xa2, 0x160, 0x16c, 0x17c, 0x180]
+
+def rowsAt (l : KernelLayout) := beginAt l ++ alignAt l ++ loopAt l ++ exitAt l
+
+def rows := rowsAt KA.linked
 
 theorem row_count : rows.length = 29 := by decide +kernel
 

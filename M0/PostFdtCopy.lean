@@ -20,15 +20,15 @@ def copyRegs (r : RegMap) (w : Nat → Addr) : RegMap :=
   let r := (r.set 2 stackVA).set 10 dtbVA
   let r := (((r.set 10 (w 4)).set 11 (w 5)).set 12 (w 6)).set 13 (w 0)
   let r := ((r.set 14 (w 1)).set 15 (w 2)).set 16 (w 3)
-  let r := (r.set 10 0xffffffff8028c73c).set 10 0xffffffff8028c1f0
-  ((r.set 11 0xffffffff80244f88).set 1 0xffffffff80258746).set 1 0xffffffff8026074e
+  let r := (r.set 10 (KA.riscv_boot + 0x2c15e)).set 10 KA.deviceTree
+  ((r.set 11 (KA.sp - 0x78)).set 1 (KA.riscv_boot - 0x7e98)).set 1 (KA.riscv_boot + 0x170)
 
 def packed (len : Addr) (w : Fdt.Words) := Fdt.packAt dtbVA len w
 
 theorem copyCheck (r : RegMap) (len : Addr) (w : Fdt.Words) (old : Nat → Addr) :
     run fdtReturn ⟨r.set 2 stackVA,
       series Fdt.resultPA 7 (packed len w) ++ series copyPA 7 old⟩ copyRows =
-    some (0xffffffff80258994, ⟨copyRegs r (packed len w),
+    some (KA.fdtOnce, ⟨copyRegs r (packed len w),
       series Fdt.resultPA 7 (packed len w) ++ series copyPA 7 (packed len w)⟩) := by
   rfl
 
@@ -42,7 +42,7 @@ theorem copyPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (len : Addr) (w : Fdt.Words) (old : Nat → Addr) :
     path (GF := GF) cpu c fdtReturn
       iprop(gprFile cpu r ∗ Fdt.resultPacked dtbVA len w ∗ words copyPA 7 old)
-      copyRows 0xffffffff80258994
+      copyRows KA.fdtOnce
       iprop(gprFile cpu (copyRegs r (packed len w)) ∗
         Fdt.resultPacked dtbVA len w ∗ words copyPA 7 (packed len w)) := by
   rw [show Fdt.resultPacked (GF := GF) dtbVA len w = words Fdt.resultPA 7 (packed len w) by rfl]

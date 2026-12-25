@@ -11,23 +11,23 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 3000000
 
 def saved (w : Nat → Addr) (i : Nat) : Addr :=
-  if i = 8 then 0xffffffff80258b82 else if i = 7 then Copy.infoDst else w i
+  if i = 8 then (KA.infoOnce + 0x26) else if i = 7 then Copy.infoDst else w i
 
 def outer (v : Nat → Addr) (i : Nat) : Addr := if i = 1 then caller else v i
 
 def restored (r : RegMap) (w v : Nat → Addr) : RegMap :=
   let r := ((r.set 2 stack).set 10 (applyWord (· + ·) 0 (r.get 8))).set 11 0x3000
-  let r := ((r.set 11 0x2f10).set 2 0xffffffff80244d80).set 1 0xffffffff80258b82
+  let r := ((r.set 11 0x2f10).set 2 (KA.sp - 0x280)).set 1 (KA.infoOnce + 0x26)
   let r := ((r.set 8 Copy.infoDst).set 9 (w 6)).set 18 (w 5)
   let r := ((r.set 19 (w 4)).set 20 (w 3)).set 21 (w 2)
-  let r := ((r.set 22 (w 1)).set 23 (w 0)).set 2 0xffffffff80244f70
+  let r := ((r.set 22 (w 1)).set 23 (w 0)).set 2 (KA.sp - 0x90)
   let r := ((r.set 10 Copy.infoDst).set 1 caller).set 8 (v 0)
   r.set 2 Rust.stackVA
 
 def slots (w v : Nat → Addr) := series savePA 9 w ++ series outerPA 2 v
 
 theorem restore_check (r : RegMap) (w v : Nat → Addr) (hs : r.get 2 = stack)
-    (h8 : w 8 = 0xffffffff80258b82) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
+    (h8 : w 8 = (KA.infoOnce + 0x26)) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
     Mapped.run popPC ⟨r, slots w v⟩ pop =
       some (caller, ⟨restored r w v, slots w v⟩) := by
   have hw : saved w = w := by
@@ -58,7 +58,7 @@ theorem cells (w v : Nat → Addr) :
 
 theorem restore_path (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (w v : Nat → Addr) (hs : r.get 2 = stack)
-    (h8 : w 8 = 0xffffffff80258b82) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
+    (h8 : w 8 = (KA.infoOnce + 0x26)) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
     path (GF := GF) cpu c popPC iprop(gprFile cpu r ∗ frames w v)
       pop caller iprop(gprFile cpu (restored r w v) ∗ frames w v) :=
   (Mapped.certify cpu c hc _ _ _ _ _ (restore_check r w v hs h8 h7 h1)).consequence

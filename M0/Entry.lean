@@ -1,4 +1,4 @@
-import M0.Elf
+import M0.Linked
 import MachCSL.ArchSem
 import MachCSL.BootRunFacts
 import MachCSL.PmpTorDefs
@@ -86,7 +86,7 @@ noncomputable def Image.firstStore (img : Image) : Bool :=
   match fetch img 35 (start img 17) with
   | some (.impure (.inl (.ok (.memWrite q w _))) k) =>
     q.size == 8 && q.numTag == 0 && akPlain q.accessKind &&
-    q.address == 0x8028b380#64 && w.toNat == 0xffffffff00000000 &&
+    q.address == KA.highPA KA.loadedOffset && w.toNat == 0xffffffff00000000 &&
     (img.segments.any fun s => (s.flags &&& 2) == 2 &&
       s.pa ≤ q.address.toNat && q.address.toNat + 8 ≤ s.pa + s.memsz) &&
     match k (.ok ()) with
