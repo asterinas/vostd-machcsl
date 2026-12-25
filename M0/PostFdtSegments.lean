@@ -1,0 +1,113 @@
+import M0.PostFdtCopy
+import M0.PostFdtOnce
+import MachCSL.URunRW
+
+/-! The doubleword and control instructions around both Once loops.
+The first return slot overlaps the later frame for EarlyBootInfo. Track
+it as one of the nine saved stack words throughout both calls. -/
+
+namespace M0.Rust.PostFdt
+open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
+
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 16000
+
+abbrev WordArray := Nat → Addr
+
+def initialOuter (s0 s1 : Addr) : WordArray := fun i => if i = 0 then s1 else s0
+
+def firstOuter (r : RegMap) : WordArray :=
+  fun i => if i = 0 then r.get 8 else 0xffffffff8026074e
+
+def firstSaved (save : WordArray) : WordArray :=
+  fun i => if i = 8 then 0xffffffff802589b4 else save i
+
+def outer (r : RegMap) : WordArray :=
+  fun i => if i = 0 then r.get 8 else 0xffffffff80260760
+
+def saved (r : RegMap) : WordArray
+  | 8 => 0xffffffff80258b82
+  | 7 => 0xffffffff8028c540
+  | 6 => r.get 9
+  | 5 => r.get 18
+  | 4 => r.get 19
+  | 3 => r.get 20
+  | 2 => r.get 21
+  | 1 => r.get 22
+  | _ => r.get 23
+
+def frameSlots (save spill copy glob : WordArray) : Block.Slots :=
+  series savePA 9 save ++ series (savePA + 72) 2 spill ++
+  [(0x80244f80, dtb)] ++ series copyPA 7 copy ++ series globalPA 7 glob
+
+def fastRegs (r : RegMap) (w : WordArray) : RegMap :=
+  ((copyRegs r w).set 12 0).set 13 2
+
+def enterRegs (r : RegMap) (w : WordArray) : RegMap :=
+  let q := ((fastRegs r w).set 2 0xffffffff80244f70).set 8 0xffffffff8028c1f0
+  let q := ((q.set 1 0xffffffff802589ac).set 1 0xffffffff802589b4).set 2 0xffffffff80244f60
+  ((q.set 12 255).set 13 0xffffffff8028c228).set 14 1
+
+def acquired (r : RegMap) (w : WordArray) : RegMap :=
+  ((enterRegs r w).set 15 0).set 16 0
+
+def publishRegs (r : RegMap) (w : WordArray) : RegMap :=
+  let q := (((acquired r w).set 16 0).set 12 (w 4)).set 13 (w 5)
+  let q := ((q.set 14 (w 6)).set 15 (w 0)).set 16 (w 1)
+  (q.set 17 (w 2)).set 11 (w 3)
+
+def releaseRegs (r : RegMap) (w : WordArray) : RegMap :=
+  (publishRegs r w).set 11 2
+
+def earlyRegs (r : RegMap) (w : WordArray) : RegMap :=
+  let q := ((releaseRegs r w).set 1 0xffffffff802589b4).set 2 0xffffffff80244f70
+  let q := ((q.set 10 0xffffffff8028c1f0).set 1 0xffffffff8026074e).set 8 (r.get 8)
+  let q := ((q.set 2 stackVA).set 10 0xffffffff8028c74e).set 10 0xffffffff8028c540
+  ((q.set 11 stackVA).set 1 0xffffffff80258758).set 1 0xffffffff80260760
+
+def fast2Regs (r : RegMap) (w : WordArray) : RegMap :=
+  let q := ((earlyRegs r w).set 12 0x3000).set 12 0xffffffff8028f540
+  (q.set 12 0).set 13 2
+
+def enter2Regs (r : RegMap) (w : WordArray) : RegMap :=
+  let q := (((fast2Regs r w).set 2 0xffffffff80244f70).set 11 dtb).set 8 0xffffffff8028c540
+  let q := ((q.set 1 0xffffffff80258b7a).set 1 0xffffffff80258b82).set 2 0xffffffff80244d80
+  let q := ((q.set 12 0x3000).set 12 0x2f10).set 2 0xffffffff80241e70
+  let q := ((q.set 8 0xffffffff8028c540).set 18 0x3000).set 9 0x3070
+  ((q.set 9 0xffffffff8028f5b0).set 10 255).set 12 1
+
+def acquired2 (r : RegMap) (w : WordArray) : RegMap :=
+  ((enter2Regs r w).set 13 0).set 14 0
+
+def exitRegs (r : RegMap) (w : WordArray) : RegMap := (acquired2 r w).set 14 0
+
+theorem checkEnter (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
+    run 0xffffffff802589a4 ⟨fastRegs r w, frameSlots save (initialOuter s0 s1) w g⟩
+      (enterRows ++ startRows) =
+    some (0xffffffff802589cc, ⟨enterRegs r w, frameSlots (firstSaved save) (firstOuter r) w g⟩) := by
+  kernel_rfl
+
+theorem checkPublish (r : RegMap) (w save g : WordArray) :
+    run 0xffffffff802589ec ⟨acquired r w, frameSlots (firstSaved save) (firstOuter r) w g⟩
+      (testRows ++ publishRows) =
+    some (0xffffffff80258a4c, ⟨publishRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩) := by
+  kernel_rfl
+
+theorem checkLeave (r : RegMap) (w save : WordArray) :
+    run 0xffffffff80258a56 ⟨releaseRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+      (leaveRows ++ returnRows ++ earlyRows) =
+    some (0xffffffff80258b5c, ⟨earlyRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩) := by
+  kernel_rfl
+
+theorem checkEnter2 (r : RegMap) (w save : WordArray) :
+    run 0xffffffff80258b70 ⟨fast2Regs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+      (enter2Rows ++ start2Rows) =
+    some (0xffffffff80258bba, ⟨enter2Regs r w, frameSlots (saved r) (outer r) w w⟩) := by
+  kernel_rfl
+
+theorem checkExit (r : RegMap) (w : WordArray) :
+    run 0xffffffff80258bd2 ⟨acquired2 r w, frameSlots (saved r) (outer r) w w⟩ test2Rows =
+    some (0xffffffff80258c22, ⟨exitRegs r w, frameSlots (saved r) (outer r) w w⟩) := by
+  kernel_rfl
+
+end M0.Rust.PostFdt

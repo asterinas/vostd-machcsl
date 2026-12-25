@@ -74,8 +74,9 @@ def text (img : Image) (pc : Addr) : List Row → IProp GF
   | [] => iprop(emp)
   | i :: tail => iprop(imgBytes pc 4 (img.word pc.toNat) ∗ text img (i.npc pc) tail)
 
-theorem Row.instr (i : Row) (pc : Addr) (hram : inRam pc 4) (heven : pc.toNat % 2 = 0) :
-    imgBytes pc 4 i.word ⊢ instrX (GF := GF) pc pc i.rvc i.op.ast := by
+theorem Row.instrAt (i : Row) (pc pa : Addr) (hram : inRam pa 4) (heven : pc.toNat % 2 = 0)
+    (hal : pa.toNat % 4 = pc.toNat % 4) :
+    imgBytes pa 4 i.word ⊢ instrX (GF := GF) pc pa i.rvc i.op.ast := by
   obtain ⟨w, op, rvc, hwf, he, hd⟩ := i
   unfold instrX
   iintro Himg
@@ -86,7 +87,7 @@ theorem Row.instr (i : Row) (pc : Addr) (hram : inRam pc 4) (heven : pc.toNat % 
     simp only [instrBytesX, decodesTo]
     iframe Himg
     ipureintro
-    exact ⟨rfl, hwf, ⟨hram, heven, trivial, he⟩, decodesAll32_bridge _ _ hd.1 hd.2⟩
+    exact ⟨rfl, hwf, ⟨hram, heven, hal, he⟩, decodesAll32_bridge _ _ hd.1 hd.2⟩
   | true =>
     simp only [ite_true] at hd
     obtain ⟨raw, hm, hs, hx⟩ := hd
@@ -98,7 +99,7 @@ theorem Row.instr (i : Row) (pc : Addr) (hram : inRam pc 4) (heven : pc.toNat % 
     · ipureintro; exact hwf
     isplitl [Himg]
     · isplit
-      · ipureintro; exact ⟨hram, heven, trivial, he⟩
+      · ipureintro; exact ⟨hram, heven, hal, he⟩
       by_cases h : pc.toNat % 4 = 0
       · ileft
         isplit
@@ -109,8 +110,12 @@ theorem Row.instr (i : Row) (pc : Addr) (hram : inRam pc 4) (heven : pc.toNat % 
       · iright
         isplit
         · ipureintro; omega
-        icases imgBytes_split4 pc w $$ Himg with ⟨Hlo, _⟩
+        icases imgBytes_split4 pa w $$ Himg with ⟨Hlo, _⟩
         iexact Hlo
     · ipureintro; exact ⟨raw, decodesAll16_bridge _ _ hm hs, hx⟩
+
+theorem Row.instr (i : Row) (pc : Addr) (hram : inRam pc 4) (heven : pc.toNat % 2 = 0) :
+    imgBytes pc 4 i.word ⊢ instrX (GF := GF) pc pc i.rvc i.op.ast :=
+  i.instrAt pc pc hram heven rfl
 
 end M0.Bare

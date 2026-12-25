@@ -6,13 +6,14 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. Lean loads the linked ELF and checks 68 Sail cycles.
-A [continuous Iris proof](M0/BootProof.lean) starts at `_start`, verifies
-the five stores and the switch to Sv48, and executes the first instruction
-at `bsp_boot_virt`. It requires ownership at entry and a continuation
-for the next instruction.
-The handoff from SBI firmware is assumed. The [next milestone](docs/ostd-roadmap.md)
-extends the proof through OSTD initialization to `kernel_main`.
+local OSTD checkout. The [continuous Iris proof](M0/ArgsBoot.lean) starts
+at CPU 0 reset with a small verified firmware stub, enters the linked ELF,
+enables Sv48, clears the BSS, reads the boot arguments and reaches
+`parse_memory_regions`. It covers 1,608 distinct kernel PCs with the checked
+QEMU device tree. The separate concrete Sail trace checks the first 68
+kernel instructions. The proof requires a continuation and allows atomic
+retries to run indefinitely. [Proving OSTD initialization through
+`kernel_main`](docs/ostd-roadmap.md) remains open.
 
 ## Build and test
 
@@ -54,7 +55,10 @@ python tools/build_m0.py --verify
 
 See [M0 build instructions and assumptions](docs/m0.md) for toolchain setup,
 artifact paths and the exact scope of the checks. The command re-reads the
-linked ELF on every invocation. The regular Lake tests use small fixtures.
+linked ELF on every invocation. Supply `.lake/m0/virt.dtb` to check the
+device-tree search against a real input. Without it the continuous artifact
+check stops at the start of the early boot information builder. The regular
+Lake tests use embedded fixtures.
 
 ## RV64 paging
 

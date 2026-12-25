@@ -123,4 +123,82 @@ example : ¬sameLeafIndices 1 3 vpn (PagingMode.sv48.vpnOf 0xffffffff80400000) :
 
 end HighMapping
 
+section RustEntry
+
+open MachCSL
+
+/-- The level-3 direct map also covers the last RAM byte, whereas a
+four-byte instruction needs an intact fetch window in the high leaf. -/
+example : Mapped.physLinear 0xffff800087ffffff = 0x87ffffff := by decide +kernel
+example : Mapped.fetchOK 0xffffffff803ffffc := by decide +kernel
+example : ¬Mapped.fetchOK 0xffffffff803ffffe := by decide +kernel
+
+example : Bss.startVA.toNat + Bss.size = Bss.endVA.toNat ∧ Bss.size = 15352 := by
+  decide +kernel
+
+example : Sbi.message.length = 17 ∧ Sbi.lastCall + 4 = Rust.afterPrint := by decide +kernel
+
+example : Sbi.resultRegs (fun _ => 0) 7 9 10 = 7 ∧
+    Sbi.resultRegs (fun _ => 0) 7 9 11 = 9 := by decide +kernel
+
+/-- Small embedded header fixtures. `fits` additionally rejects a size
+that is inconsistent with the DTB file supplied by the loader. -/
+private def header (n declared : Nat) (magic : Nat := 0xedfe0dd0) : File :=
+  ⟨n, [magic + field 7 declared]⟩
+
+example : Dtb.fits (header 40 40) = true := by decide +kernel
+example : Dtb.fits (header 40 40 0) = false := by decide +kernel
+example : Dtb.fits (header 39 39) = false := by decide +kernel
+example : Dtb.fits (header 40 41) = false := by decide +kernel
+
+example (dt : File) (h : Dtb.fits dt = true) :
+    Rust.Fdt.Accepts (Dtb.byte dt) := (Dtb.readable h).1
+
+end RustEntry
+
+section DeviceTree
+
+open MachCSL
+
+/-- Every sampled bit of the input mask refers to a byte. A change in
+an unobserved byte is allowed, a mismatch in either sampled byte fails. -/
+private def sample : Early.Sample := ⟨4, 3, 5, 0x330011⟩
+private def bytes (x y z : BitVec 8) : Early.Bytes
+  | 4 => x
+  | 5 => y
+  | 6 => z
+  | _ => 0
+
+example : sample.matchesBytes (bytes 0x11 0xff 0x33) = true := by decide +kernel
+example : sample.matchesBytes (bytes 0x10 0 0x33) = false := by decide +kernel
+example : sample.matchesBytes (bytes 0x11 0 0x32) = false := by decide +kernel
+
+/-- The final aligned doubleword is allowed. Misalignment and crossing
+the high leaf or the end of RAM must be rejected. -/
+example : Copy.Range 0xffffffff803ffff8 8 := by decide +kernel
+example : ¬ Copy.Range 0xffffffff803ffff8 16 := by decide +kernel
+example : ¬ Copy.Range 0xffffffff80241e81 8 := by decide +kernel
+example : Early.legal 0xffff800087fffff8 8 = true := by decide +kernel
+example : Early.legal 0xffff800088000000 8 = false := by decide +kernel
+example : Early.legal 0xffffffff80241e81 8 = false := by decide +kernel
+
+example : (Early.Span.mk 0x80000000 8 (fun _ => 0)).covers 0x80000004 8 = false := by
+  decide +kernel
+
+example : Copy.infoSize = 1550 * 8 ∧ Reset.program.length = 23 := by decide +kernel
+example : chosenPCs.length = 1342 ∧ chosenPCs.Nodup := chosen_count
+
+example : regionPCs.length = 1608 ∧ regionPCs.Nodup := region_count
+
+/- A count of kernel instruction visits with no failed SCs. The BSS
+guard runs once more after the last store. The two parser certificates
+carry their own schedules, including revisits to shared code. -/
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 3000000 in
+example : Reset.postPCs.length + (Bss.size - 1) * Bss.loopRows.length + 1 +
+    Early.chosenSites.length + Args.program.length + Regions.sites.length = 111563 := by
+  decide +kernel
+
+end DeviceTree
+
 end Tests.M0

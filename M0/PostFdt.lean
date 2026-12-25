@@ -1,0 +1,122 @@
+import M0.PostFdtChain
+import M0.EarlyStart
+
+/-! Continuous execution from the FDT constructor's return through both
+Once loops. Return a complete set of stack and global resources at the
+start of the EarlyBootInfo constructor. -/
+
+namespace M0.Rust.PostFdt
+open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
+
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 16000
+
+theorem exitReady (r : RegMap) (w : WordArray) : Early.ready (exitRegs r w) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem saved_links (r : RegMap) :
+    saved r 8 = 0xffffffff80258b82 ∧ saved r 7 = 0xffffffff8028c540 ∧
+    outer r 1 = 0xffffffff80260760 := ⟨rfl, rfl, rfl⟩
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+private theorem cells_two (a : Addr) (w : WordArray) :
+    Block.cells (GF := GF) (series a 2 w) = words a 2 w := rfl
+
+private theorem cells_nine (a : Addr) (w : WordArray) :
+    Block.cells (GF := GF) (series a 9 w) = words a 9 w := rfl
+
+private theorem low_slot :
+    Block.cells (GF := GF) [(0x80244f80, dtb)] ⊢ bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb := by
+  rw [Block.cells, Block.cells]
+  exact sep_emp.1
+
+private theorem joinFrame (save spill copy g : WordArray) :
+    words savePA 9 save ∗ words (savePA + 72) 2 spill ∗
+      bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g ⊢@{IProp GF}
+    Block.cells (frameSlots save spill copy g) := by
+  unfold frameSlots
+  rw [← cells_nine, ← cells_two, ← cells_seven, ← cells_seven]
+  iintro ⟨Hs, Ho, Hd, Hc, Hg⟩
+  iapply (Block.cells_append _ _).2
+  isplitr [Hg]
+  · iapply (Block.cells_append _ _).2
+    isplitr [Hc]
+    · iapply (Block.cells_append _ _).2
+      isplitr [Hd]
+      · iapply (Block.cells_append _ _).2
+        isplitl [Hs]
+        · iexact Hs
+        iexact Ho
+      rw [Block.cells, Block.cells]
+      iframe Hd
+    iexact Hc
+  iexact Hg
+
+private theorem splitFrame (save spill copy g : WordArray) :
+    Block.cells (frameSlots save spill copy g) ⊢@{IProp GF}
+      words savePA 9 save ∗ words (savePA + 72) 2 spill ∗
+      bytesPointsTo 0x80244f80 8 (DFrac.own 1) dtb ∗ words copyPA 7 copy ∗ words globalPA 7 g := by
+  unfold frameSlots
+  rw [← cells_nine, ← cells_two, ← cells_seven, ← cells_seven]
+  iintro H
+  icases (Block.cells_append _ _).1 $$ H with ⟨H, Hg⟩
+  icases (Block.cells_append _ _).1 $$ H with ⟨H, Hc⟩
+  icases (Block.cells_append _ _).1 $$ H with ⟨H, Hd⟩
+  icases (Block.cells_append _ _).1 $$ H with ⟨Hs, Ho⟩
+  ihave Hd := low_slot $$ Hd
+  iframe Hd
+  isplitl [Hs]
+  · iexact Hs
+  isplitl [Ho]
+  · iexact Ho
+  isplitl [Hc]
+  · iexact Hc
+  iexact Hg
+
+private theorem initialSpill (s0 s1 : Addr) :
+    Fdt.spills s0 s1 ⊢@{IProp GF} words (savePA + 72) 2 (initialOuter s0 s1) := by
+  change Fdt.spills s0 s1 ⊢@{IProp GF}
+    iprop(bytesPointsTo 0x80244f70 8 (DFrac.own 1) s1 ∗
+      bytesPointsTo 0x80244f78 8 (DFrac.own 1) s0 ∗ emp)
+  unfold Fdt.spills
+  iintro ⟨H0, H1⟩
+  iframe H0 H1
+
+theorem postPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (hsp : r.get 2 = stackVA) (len : Addr) (w : Fdt.Words)
+    (copy save g : WordArray) (s0 s1 ra : Addr) :
+    path (GF := GF) cpu c fdtReturn
+      iprop(gprFile cpu r ∗ Fdt.result dtbVA len w ∗ words copyPA 7 copy ∗
+        words savePA 9 save ∗ words globalPA 7 g ∗ status oncePA 0 ∗ status earlyPA 0 ∗
+        Fdt.spills s0 s1 ∗ Rust.stack ra dtb)
+      rows 0xffffffff80258c22
+      iprop(gprFile cpu (exitRegs r (packed len w)) ∗ Fdt.resultPacked dtbVA len w ∗
+        words copyPA 7 (packed len w) ∗ words savePA 9 (saved r) ∗
+        words globalPA 7 (packed len w) ∗ status oncePA 2 ∗ status earlyPA 1 ∗
+        words (savePA + 72) 2 (outer r) ∗ Rust.stack ra dtb) := by
+  rw [rows_eq]
+  let rest := iprop(words (GF := GF) savePA 9 save ∗ words globalPA 7 g ∗ status oncePA 0 ∗
+    status earlyPA 0 ∗ Fdt.spills s0 s1 ∗ Rust.stack ra dtb)
+  let kept := iprop(Fdt.resultPacked (GF := GF) dtbVA len w ∗
+    bytesPointsTo 0x80244ff8 8 (DFrac.own 1) ra)
+  have h₁ := (copyPath cpu c hc r hsp len w copy).frame rest
+  have h₂ := (chain cpu c hc r (packed len w) save g s0 s1).frame kept
+  refine ((h₁.consequence ?_ ?_).append h₂).consequence .rfl ?_
+  · iintro ⟨Hr, Hres, Hcopy, Hrest⟩
+    iframe Hr Hcopy Hrest
+    iapply Fdt.pack_result
+    iexact Hres
+  · unfold state Block.State.own kept rest Rust.stack
+    iintro ⟨⟨Hr, Hres, Hcopy⟩, Hsave, Hg, Hf, He, Hspill, Hra, Hd⟩
+    iframe Hr Hres Hf He Hra
+    iapply joinFrame
+    iframe Hsave Hd Hcopy Hg
+    iapply initialSpill
+    iexact Hspill
+  · unfold state Block.State.own kept Rust.stack
+    iintro ⟨⟨⟨Hr, Hslots⟩, Hf, He⟩, Hres, Hra⟩
+    icases splitFrame _ _ _ _ $$ Hslots with ⟨Hs, Ho, Hd, Hc, Hg⟩
+    iframe Hr Hf He Hres Hra Hs Ho Hd Hc Hg
+
+end M0.Rust.PostFdt

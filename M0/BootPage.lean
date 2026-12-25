@@ -1,5 +1,5 @@
 import M0.Bootstrap
-import MachCSL.WpBootPage
+import MachCSL.WpBootDual
 import MachCSL.WpSmodePmp
 import MachCSL.WpSmodeSatpU
 import MachCSL.DecodeBridge
@@ -24,7 +24,7 @@ def highPath (dq : DFrac) : OwnedPath where
     | _ => 0
   frac _ := dq
 
-private theorem high_addresses (dq : DFrac) :
+theorem high_addresses (dq : DFrac) :
     (highPath dq).validTo (PagingMode.sv48.vpnOf highPC) 1 3 := by
   intro i hi hj
   obtain rfl | rfl | rfl : i = 1 ∨ i = 2 ∨ i = 3 := by omega
@@ -37,22 +37,44 @@ def lowTlb (tlb : Tlb) : Prop :=
     | none => true
     | some e => !(e.vpn.getLsbD 35) && !(e.levelMask.getLsbD 35)) = true
 
-theorem lowTlb.high {tlb : Tlb} (h : lowTlb tlb) (addr : BitVec 64) :
-    bootRangeOk 1 3 tlb (PagingMode.sv48.vpnOf highPC) 0x80200 addr := by
+def highMapping (dq : DFrac) : BootMapping .sv48 :=
+  ⟨highPath dq, PagingMode.sv48.vpnOf highPC, 1, 0x80200⟩
+
+/-- The direct map starts at root index 256. A single level-3 leaf
+covers the model's RAM, including the firmware-supplied DTB. -/
+def linearMapping : BootMapping .sv48 :=
+  ⟨highPath (.own 1), PagingMode.sv48.vpnOf 0xffff800000000000, 3, 0⟩
+
+theorem disjointMappings (dq : DFrac) : (highMapping dq).Disjoint linearMapping := by
+  refine ⟨3, show 1 ≤ 3 by decide, by decide, by decide, ?_⟩
+  change vpnIdx (PagingMode.sv48.vpnOf highPC) 3 ≠
+    vpnIdx (PagingMode.sv48.vpnOf 0xffff800000000000) 3
+  decide +kernel
+
+theorem lowTlb.range {tlb : Tlb} (h : lowTlb tlb) (a : BootMapping .sv48)
+    (hl : a.leaf ≤ 3) (hh : (vpnIdx a.vpn 3).getLsbD 8 = true)
+    (addr : BitVec 64 := a.path.addr a.vpn a.leaf) :
+    bootRangeOk a.leaf 3 tlb a.vpn a.ppn addr := by
   intro other hidx e he hm
   have hs := h ⟨tlbHash other, tlbHash_lt other⟩
   simp only [he, Bool.and_eq_true, Bool.not_eq_true'] at hs
   have hv : other.getLsbD 35 = true := by
-    have ht := congrArg (fun x : BitVec 9 => x.getLsbD 8) (hidx 3 (by decide) (by decide)).symm
+    have ht := congrArg (fun x : BitVec 9 => x.getLsbD 8) (hidx 3 hl (by decide)).symm
     simp only [vpnIdx, BitVec.getLsbD_extractLsb', Nat.reduceMul, Nat.reduceAdd,
       show 8 < 9 by decide, decide_true, Bool.true_and] at ht
-    exact ht.trans (by decide +kernel)
+    simp only [vpnIdx, BitVec.getLsbD_extractLsb', Nat.reduceMul, Nat.reduceAdd,
+      show 8 < 9 by decide, decide_true, Bool.true_and] at hh
+    exact ht.trans hh
   simp only [LeanRV64D.Functions.match_TLB_Entry, Bool.and_eq_true, beq_iff_eq] at hm
   have hb := congrArg (fun x : BitVec 47 => x.getLsbD 35) hm.2.1
   simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_and, BitVec.getLsbD_not,
     show 35 < 47 by decide, show 35 < PagingMode.sv48.vpnBits by decide, decide_true,
     Bool.true_and, hs.1, hs.2, hv] at hb
   contradiction
+
+theorem lowTlb.high {tlb : Tlb} (h : lowTlb tlb) (addr : BitVec 64) :
+    bootRangeOk 1 3 tlb (PagingMode.sv48.vpnOf highPC) 0x80200 addr :=
+  h.range (highMapping (.own 1)) (by decide) (by decide +kernel) addr
 
 /-- The physical state required by the high-half rule. The trace can
 check these values independently of the Iris ownership assumptions. -/
@@ -85,7 +107,7 @@ theorem Image.jump_ready (img : Image) (h : img.jumpOK = true) :
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def highPage (cpu : CPU) (dq : DFrac) : IProp GF :=
-  PagingMode.sv48.bootPage cpu (highPath dq) (PagingMode.sv48.vpnOf highPC) 1 0x80200
+  PagingMode.sv48.bootGuard cpu (highMapping dq) linearMapping
 
 /-- The expected three post-store words suffice for the first walk.
 The translation does not require a globally empty TLB. -/
@@ -96,7 +118,10 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
     bytesPointsTo 0x80202ff0 8 dq (img.pte bootStores.reverse 0x80202ff0) ∗
     bytesPointsTo 0x80204008 8 dq (img.pte bootStores.reverse 0x80204008) ∗
     Register.tlb ↦ᵣ[cpu] tlb ⊢ highPage (GF := GF) cpu dq := by
-  unfold highPage PagingMode.bootPage OwnedPath.bootWords
+  have hr : (highMapping dq).ok tlb ∧ linearMapping.ok tlb :=
+    ⟨hlow.high _, hlow.range linearMapping (by decide) (by decide +kernel)⟩
+  unfold highPage PagingMode.bootGuard BootMapping.words
+  simp only [highMapping]
   simp only [PagingMode.rootLevel, OwnedPath.ptrsTo]
   have h3 : bootStores.reverse.lookup 0x80201ff8 = some (kPtr 0x80202) := by decide +kernel
   have h2 : bootStores.reverse.lookup 0x80202ff0 = some (kPtr 0x80204) := by decide +kernel
@@ -111,9 +136,9 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
   simp only [Nat.reduceAdd, a3, a2, a1]
   simp only [highPath]
   iintro ⟨Ht, H3, H2, H1, Htlb⟩
-  isplitl [Ht H3 H2 H1]
-  · iframe Ht
-    simp only [show (1 ≤ 2) from by decide, show (1 ≤ 1) from by decide, show ¬(1 ≤ 0) from by decide,
+  iframe Ht
+  isplitl [H3 H2 H1]
+  · simp only [show (1 ≤ 2) from by decide, show (1 ≤ 1) from by decide, show ¬(1 ≤ 0) from by decide,
       ↓reduceIte]
     isplitl [H3 H2]
     · isplitl [H3]
@@ -125,7 +150,7 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
   iexists tlb
   iframe Htlb
   ipureintro
-  exact hlow.high _
+  exact hr
 
 /-- Reuse the same Iris resource across all 512 subpages of the high
 bootstrap mapping. The low nine VPN bits determine the translated PPN. -/
@@ -135,15 +160,9 @@ theorem high_translation (cpu : CPU) (dq : DFrac) (c : MConf)
     (hi : sameLeafIndices 1 3 (PagingMode.sv48.vpnOf highPC) (PagingMode.sv48.vpnOf va)) :
     transSpecX cpu c (highPage (GF := GF) cpu dq) va
       (paOf (pagePpn 1 0x80200 (PagingMode.sv48.vpnOf va)) va) := by
-  have ha : (highPath dq).validTo (PagingMode.sv48.vpnOf va) 1 3 := by
-    intro i h1 h3
-    unfold OwnedPath.addr
-    rw [← hi i h1 h3]
-    exact high_addresses dq i h1 h3
-  unfold highPage
-  rw [PagingMode.sv48.bootPage_eq cpu (highPath dq) 0x80200 (by decide) hi]
-  exact PagingMode.sv48.swp_translateAddr_boot cpu (DFrac.own 1) c false (highPath dq) hok
-    va hc (.InstructionFetch ()) (Or.inl rfl) 0x80200 1 (by decide) (by decide) ha
+  exact PagingMode.sv48.swp_translateAddr_bootGuard cpu (DFrac.own 1) c false
+    (highMapping dq) linearMapping hok va hc (.InstructionFetch ()) (Or.inl rfl)
+    (show 1 ≤ 3 by decide) (show pageAligned 1 0x80200 by decide) (high_addresses dq) hi (disjointMappings dq)
 
 /-- Both halfwords of the 32-bit AUIPC at a two-byte boundary use this leaf. -/
 theorem high_translations (cpu : CPU) (dq : DFrac) (c : MConf)
