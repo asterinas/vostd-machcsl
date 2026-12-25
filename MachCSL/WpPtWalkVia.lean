@@ -3,6 +3,8 @@ import MachCSL.WpExclCtx
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -30,7 +32,7 @@ Sv39, Sv48 or Sv57 / ASID 0 / `root`). A hit is usable only when the entry alrea
 required A/D bits. Otherwise the model walks `root`, just as on a miss.
 In both cases the result must be `ppn` with resource `Q`. The resource `R`
 carries whatever both paths need beyond the TLB cell. -/
-theorem PagingMode.swp_translateAddr_via (m : PagingMode) [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
+theorem PagingMode.swp_translateAddr_via [TorRam] (m : PagingMode) [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (root : BitVec 44)
     (hok : m.SConfKpt (GF := GF) c root sie) (tlb : Tlb) (va : BitVec 64)
     (hcanon : m.canonical va)
     (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc) (ppn : BitVec 44) (R Q : IProp GF)
@@ -139,6 +141,6 @@ theorem PagingMode.swp_translateAddr_via (m : PagingMode) [CurCtx] (cpu : CPU) (
         swp_run 20
         iapply HΦ $$ HmConf HQ
 
-abbrev swp_translateAddr_via [CurCtx] := PagingMode.sv39.swp_translateAddr_via (GF := GF)
+abbrev swp_translateAddr_via [TorRam] [CurCtx] := PagingMode.sv39.swp_translateAddr_via (GF := GF)
 
 end MachCSL

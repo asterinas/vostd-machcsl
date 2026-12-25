@@ -46,7 +46,8 @@ def hart (cpu : Fin i.config.harts) : m.Hart :=
 theorem injective {j k : Fin i.config.harts} (h : i.hart j = i.hart k) : j = k :=
   Fin.ext (i.distinct.eq_of_getElem_eq j.isLt k.isLt (congrArg (fun x : m.Hart => x.val) h))
 
-theorem boot {s : MState m} {img : BootImage} (hm : m.Valid)
+theorem boot [platform : Board] (i : Input machine dt pa firmware)
+    {s : MState} {img : BootImage} (hm : machine.Valid)
     (hb : bootFacts img s) (cpu : Fin i.config.harts)
     (j : Nat) (hj : j < dt.size)
     (loaded : ∀ k, k < dt.size → img.byte (pa.toNat + k) = BitVec.ofNat 8 (dt.byte k)) :

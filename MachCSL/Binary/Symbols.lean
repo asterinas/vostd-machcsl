@@ -6,6 +6,8 @@ Indices are hints, checked against the original ELF at verification time. -/
 
 namespace MachCSL.Binary
 
+variable [platform : Board]
+
 structure Symbols where
   file : File
   count : Nat

@@ -5,6 +5,8 @@ The ELF header and load segments are interpreted by Lean. The boot hart
 enters at a physical address with translation off. -/
 
 namespace MachCSL.Binary
+
+variable [platform : Board]
 open MachCSL
 
 /-- Little-endian chunks keep the entire file small enough to embed as

@@ -25,6 +25,8 @@ import MachCSL.ByteWordDefs
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

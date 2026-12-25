@@ -1,3 +1,4 @@
+import M0.Reference
 import M0.MappedLoop
 
 /-! Relative PCs in the active high boot leaf. Four-byte instruction
@@ -14,7 +15,7 @@ theorem CodeRange.atOffset {base : Addr} {bytes : Nat} (h : CodeRange base bytes
     (n : Nat) (hn : n % 2 = 0) (hb : n + 4 ≤ bytes) :
     fetchOK (base + BitVec.ofNat 64 n) := by
   obtain ⟨ha, hl, hu⟩ := h
-  simp [fetchOK, inRam, phys, ramBase, ramEnd, RamBank.limit]
+  simp [fetchOK, inRam, phys, referenceBase, referenceLimit]
   omega
 
 theorem CodeRange.start {base : Addr} {bytes : Nat} (h : CodeRange base bytes)

@@ -4,6 +4,8 @@ import MachCSL.WpKptRead
 Iris rules for reading and conditionally writing a shared leaf. -/
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

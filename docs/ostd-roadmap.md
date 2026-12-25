@@ -74,7 +74,7 @@ and the transition to shared kernel mappings also remain open.
 | Area | Current model | Work for the OSTD kernel |
 | --- | --- | --- |
 | Entry | [Reset](../MachCSL/ArchReset.lean) starts in M-mode at `0x80000000`. | OSTD's [RISC-V entry](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/boot/bsp_boot.S#L34-L51) expects the hart ID in `a0` and a device-tree physical address in `a1`. The fixed stub establishes this interface. Connecting real firmware remains open. |
-| RAM and harts | [TsoMem](../MachCSL/TsoMem.lean) defines 128 MiB at `[0x80000000, 0x88000000)` and eight harts. [Power-on](../MachCSL/Lang.lean) starts all eight. | Check that the image, firmware and device tree fit without overlap. State how the other harts stay parked during single-hart proofs. |
+| RAM and harts | [Board](../MachCSL/MachineConfig.lean) sets the hart count and a contiguous bank. [Power-on](../MachCSL/Lang.lean) starts all configured harts. The reference board has eight harts and 128 MiB. | Check the image, firmware and DTB against the selected bank. Account for the other harts during single-hart proofs. |
 | Address translation | The [mixed-size walker](../MachCSL/Superpage.lean) covers every ordinary leaf size in Sv39, Sv48 and Sv57. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Check the [OSTD paging configuration](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and supply mapping claims for high virtual addresses. Track the change from bootstrap mappings to shared mappings. |
 
 ## M1–M7 — Extend the proof one operation at a time

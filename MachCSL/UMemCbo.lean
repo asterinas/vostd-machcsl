@@ -12,6 +12,8 @@ import MachCSL.UMemAmoBase
 
 namespace MachCSL
 
+variable [platform : Board]
+
 variable {mode : PagingMode}
 
 open Sail

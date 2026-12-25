@@ -4,6 +4,8 @@ import MachCSL.WpKptLeaf
 checks retain the restart point until the conditional A/D update. -/
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

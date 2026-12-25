@@ -1,3 +1,4 @@
+import M0.Reference
 import M0.EarlySequence
 import M0.Copy.Step
 
@@ -64,8 +65,8 @@ private theorem valid {d : Addr} (hd : Copy.Range d n) (op : Save n) :
   have he : (d + BitVec.ofNat 64 op.offset).toNat = d.toNat + op.offset := by simp; omega
   have hh : 0xffffffff80200000 ≤ (d + BitVec.ofNat 64 op.offset).toNat := by omega
   simp only [legal, mapped, physical, hh, ite_true]
-  simp only [Span.covers, Span.offset, phys, inRam, ramBase,
-    ramEnd, RamBank.limit, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, BitVec.toNat_sub, he]
+  simp only [Span.covers, Span.offset, phys, inRam, referenceBase,
+    referenceLimit, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, BitVec.toNat_sub, he]
   simp; omega
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]

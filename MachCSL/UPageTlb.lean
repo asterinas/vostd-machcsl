@@ -6,6 +6,8 @@ import MachCSL.UTlb
 the current VPN supplies the low PPN bits. The original VPN is used only
 for the fill index and masked tag. -/
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail LeanRV64D LeanRV64D.Functions
 
 def userPageEntry {n : Nat} (lvl : Nat) (fill : BitVec n) (w cached addr : BitVec 64) : TLB_Entry :=

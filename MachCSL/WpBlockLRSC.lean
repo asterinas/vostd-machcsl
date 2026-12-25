@@ -7,6 +7,8 @@ returns its nonzero status and the original bytes to the retry path. -/
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

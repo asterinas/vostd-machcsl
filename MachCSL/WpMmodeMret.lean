@@ -12,6 +12,8 @@ import MachCSL.WpMmodeCtl
 
 namespace MachCSL
 
+variable [platform : Board]
+
 set_option maxRecDepth 65536
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std

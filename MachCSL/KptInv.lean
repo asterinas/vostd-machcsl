@@ -25,6 +25,8 @@ set_option maxRecDepth 100000
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 open LeanRV64D LeanRV64D.Functions
 

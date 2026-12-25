@@ -1,3 +1,4 @@
+import MachCSL.Reference
 import MachCSL.LRSC
 
 namespace Tests.LRSC

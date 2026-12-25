@@ -11,6 +11,8 @@ import MachCSL.UMemCbo
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions

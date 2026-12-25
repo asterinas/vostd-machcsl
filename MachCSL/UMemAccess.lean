@@ -17,6 +17,8 @@ import MachCSL.UMemMisVmemR
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 variable {mode : PagingMode}
 
 open Sail

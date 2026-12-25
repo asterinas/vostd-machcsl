@@ -4,6 +4,8 @@ import MachCSL.Power
 that remains with a hart after the two interrupt pins have been sealed. -/
 
 namespace MachCSL
+
+variable [platform : Board]
 open LeanRV64D Iris Iris.BI Iris.ProofMode Iris.Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

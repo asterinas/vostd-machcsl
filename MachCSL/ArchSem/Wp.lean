@@ -1,6 +1,8 @@
 import MachCSL.Wp
 
 namespace MachCSL.ArchSem
+
+variable [platform : Board]
 open Iris Iris.BI
 open Sail.ArchSem (FreeM)
 

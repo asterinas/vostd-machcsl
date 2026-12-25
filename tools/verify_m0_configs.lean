@@ -3,7 +3,7 @@ import MachCSL.Binary.Embed
 
 /-! Optional regression on three real QEMU device trees and one ELF.
 See docs/m0.md for the dump commands. The tests exercise local code
-paths, with a separate check for the generated Sail PMA table. -/
+paths and the actual reset PMA on each board. -/
 namespace M0.ConfigChecks
 open MachCSL M0.Regions.Normalize
 
@@ -36,21 +36,14 @@ def two := input 2 64 dt2 0x83e00000 (by decide +kernel) (by decide) (by constru
 def four := input 4 128 dt4 0x87e00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 def eight := input 8 256 dt8 0x8fe00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 
-theorem supported2 : (board 2 64).SailCompatible := by
-  refine ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,?_⟩
-  rw [bootPMA_ram]
-  exact ⟨by decide,by decide⟩
+theorem supported2 : (board 2 64).SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
 
-theorem supported4 : (board 4 128).SailCompatible := by
-  refine ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,?_⟩
-  rw [bootPMA_ram]
-  exact ⟨by decide,by decide⟩
+theorem supported4 : (board 4 128).SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
 
-theorem outside : ¬(board 8 256).SailCompatible := by
-  intro h
-  have pma := h.pma
-  rw [bootPMA_ram] at pma
-  exact absurd pma.2 (by decide)
+theorem supported8 : (board 8 256).SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
 
 theorem dispatch : Mapped.codeOK image Processors.Dispatch.rows = true ∧
     image.codeLayout Processors.Dispatch.rows = true ∧
@@ -76,5 +69,33 @@ local macro "check_config" : tactic =>
 theorem small : Checks two.config 256 := by check_config
 theorem middle : Checks four.config 512 := by check_config
 theorem big : Checks eight.config 1024 := by check_config
+
+/-- Every hart sees the loaded DTB byte with the board's RAM attributes
+after executing the real Sail reset sequence. -/
+def BootCheck {m : MachineConfig} (ok : m.SailCompatible)
+    {dt : File} {pa : PAddr} (i : Runtime.Input m dt pa 0x200000) : Prop :=
+  letI : Board := ⟨m,ok⟩
+  ∀ (fw : BootImage) (g : GState), ∃ g' : GState, bootShape (i.initial image fw) g g' ∧
+    ∀ cpu : Fin i.config.harts, ∀ j, j < dt.size →
+      let a := pa + BitVec.ofNat 64 j
+      g'.m.mem.read (hartAgent (i.hart cpu)) (g'.m.tv (i.hart cpu)) a =
+          some (BitVec.ofNat 8 (dt.byte j)) ∧
+        LeanRV64D.Functions.matching_pma_region (g'.m.regs (i.hart cpu) .pma_regions)
+          (.Physaddr a) 1 = some ramRegion
+
+theorem boot {m : MachineConfig} (ok : m.SailCompatible)
+    {dt : File} {pa : PAddr} (i : Runtime.Input m dt pa 0x200000)
+    (fits : image.fits i.config = true) : BootCheck ok i := by
+  letI : Board := ⟨m,ok⟩
+  intro fw g
+  obtain ⟨g',hs,hdt,_⟩ := Runtime.Input.powerOn i image fw fits ok.toValid g
+  refine ⟨g',hs,?_⟩
+  intro cpu j hj
+  exact ⟨(hdt cpu).2 j hj, hs.2.2.1.pma_match (i.hart cpu)
+    (ok.bank.subrange i.dtb_ram j 1 hj (by omega)) (by decide) (by decide)⟩
+
+theorem boot2 : BootCheck supported2 two := boot supported2 two small.placement
+theorem boot4 : BootCheck supported4 four := boot supported4 four middle.placement
+theorem boot8 : BootCheck supported8 eight := boot supported8 eight big.placement
 
 end M0.ConfigChecks

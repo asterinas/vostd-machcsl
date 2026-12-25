@@ -9,6 +9,8 @@ Keep conclusions about zero inputs separate from unconditional pins. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -16,7 +18,7 @@ open LeanRV64D LeanRV64D.Functions
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {cores : Nat} {hw : MachineConfig}
+variable {cores : Nat}
 
 /-- The run from any initial register file reaches the postcondition. -/
 theorem bootPost_of_run (cpu : Fin cores) (initial f : RegFile)
@@ -57,9 +59,12 @@ def resetValRun (cpu : Fin cores) : (r : Register) → Option (RegisterType r)
   | .sstateen0 => some 0#32
   | .pma_regions => some bootPMA
   | .htif_tohost_base => some none
-  | .PC => some 0x80000000#64
-  | .nextPC => some 0x80000000#64
+  | .PC => some resetVector
+  | .nextPC => some resetVector
   | .mhartid => some (bootHid cpu)
+  | .hstatus => some 0x200000000#64
+  | .written_trigger_index => some none
+  | .triggers => some disabledTriggers
   | _ => none
 
 /-- Rocq `reset_regs`: the derived pins and `pmpAllOff`. -/
@@ -70,7 +75,7 @@ def resetRegsRun (cpu : Fin cores) (f : RegFile) : Prop :=
 theorem resetRegsRun_of_bootPost (cpu : Fin cores) (initial f : RegFile)
     (h : bootPost (bootHid cpu) bootPMA initial f) :
     resetRegsRun cpu f := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ := h
   refine ⟨fun r v hv => ?_, h15⟩
   unfold resetValRun at hv
   split at hv <;> (try simp only [Option.some.injEq, reduceCtorEq] at hv) <;> subst hv <;>
@@ -81,7 +86,7 @@ theorem resetRegsRun_of_run (cpu : Fin cores) (initial f : RegFile)
   resetRegsRun_of_bootPost cpu initial f (bootPost_of_run cpu initial f h)
 
 /-- Every hart of every allowed power-on state satisfies the common reset facts. -/
-theorem bootFacts_resetRegsRun {image : BootImage} {σ : MState hw} (h : bootFacts image σ) (cpu : hw.Hart) :
+theorem bootFacts_resetRegsRun {image : BootImage} {σ : MState} (h : bootFacts image σ) (cpu : CPU) :
     resetRegsRun cpu (σ.regs cpu) := by
   obtain ⟨initial, hr⟩ := h.2.2.2.1 cpu
   exact resetRegsRun_of_run cpu initial _ hr
@@ -122,35 +127,29 @@ theorem bootConfOf_resetRegsRun {cpu : Fin cores} {f : RegFile} (h : resetRegsRu
   rw [h.1 .mstatus 0xA00000000#64 rfl, h.1 .menvcfg 0#64 rfl]
   rfl
 
-theorem bootFacts_bootConfOf {image : BootImage} {σ : MState hw} (h : bootFacts image σ) (cpu : hw.Hart) :
+theorem bootFacts_bootConfOf {image : BootImage} {σ : MState} (h : bootFacts image σ) (cpu : CPU) :
     ∃ z : BootGarb, bootConfOf z = MConf.ofRegs (σ.regs cpu) :=
   ⟨_, bootConfOf_resetRegsRun (bootFacts_resetRegsRun h cpu)⟩
 
 theorem bootLand_resetRegsRun (cpu : Fin cores) : resetRegsRun cpu (bootLand cpu) :=
   resetRegsRun_of_run cpu bootSeed _ (bootRun_bootLand cpu)
 
-theorem bootWitness_resetRegsRun (image : BootImage) (g : GState hw) (cpu : hw.Hart) :
+theorem bootWitness_resetRegsRun (image : BootImage) (g : GState) (cpu : CPU) :
     resetRegsRun cpu ((bootWitness image g).m.regs cpu) :=
   bootLand_resetRegsRun cpu
 
-/-- In addition to the common reset facts, the concrete witness has no
-pending trigger write and the `hstatus` required by `hwVal`. -/
-private theorem bootLand_extra :
-    ∀ cpu : CPU, let f := bootLand cpu
-      f .hstatus = 0x200000000#64 ∧
-      (f .written_trigger_index).isNone = true := by
-  unfold CPU NCPU
-  decide +kernel
+theorem bootLand_triggers (cpu : CPU) : bootLand cpu .triggers = disabledTriggers :=
+  (bootLand_resetRegsRun cpu).1 _ _ rfl
 
-/-- Check every hardware pin, including registers outside `resetValRun`.
-A client of an arbitrary power-on state must establish those separately. -/
-theorem bootLand_hwVal (cpu : CPU) (r : Register) (v : RegisterType r)
-    (hv : hwVal r = some v) : bootLand cpu r = v := by
-  have pins := (bootLand_resetRegsRun cpu).1
-  obtain ⟨hs, hw⟩ := bootLand_extra cpu
-  have hn := Option.isNone_iff_eq_none.mp hw
+/-- The hardware pins follow from reset for any permitted initial file. -/
+theorem resetRegsRun.hwVal_eq {cpu : CPU} {f : RegFile} (hr : resetRegsRun cpu f)
+    (r : Register) (v : RegisterType r) (hv : hwVal r = some v) : f r = v := by
   unfold hwVal at hv
   split at hv <;> simp only [Option.some.injEq, reduceCtorEq] at hv <;> subst hv
-  all_goals first | exact pins _ _ rfl | assumption | exact bootLand_triggers cpu
+  all_goals exact hr.1 _ _ rfl
+
+theorem bootLand_hwVal (cpu : CPU) (r : Register) (v : RegisterType r)
+    (hv : hwVal r = some v) : bootLand cpu r = v :=
+  (bootLand_resetRegsRun cpu).hwVal_eq r v hv
 
 end MachCSL

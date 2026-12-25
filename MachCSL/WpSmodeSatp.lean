@@ -7,6 +7,8 @@ import MachCSL.WpSmodeFrame
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -141,7 +143,7 @@ variable (mode : PagingMode) (X : CurCtx)
 /-- **A word travels to the kernel table**: the kpt tier pins nothing, and
 neither the claim nor the bytes mention the tier. -/
 theorem wordPointsTo_toKpt (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n)) :
-    @wordPointsTo hlc GF _ X va n dq w ⊢ @wordPointsTo hlc GF _ (X.toKpt mode) va n dq w := by
+    @wordPointsTo platform hlc GF _ X va n dq w ⊢ @wordPointsTo platform hlc GF _ (X.toKpt mode) va n dq w := by
   unfold wordPointsTo
   iintro ⟨%ppn, #Hcl, %⟨-, hlt, hram, hal⟩, Hb⟩
   iexists ppn
@@ -153,7 +155,7 @@ theorem wordPointsTo_toKpt (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * 
 
 /-- A stack region travels to the kernel table. -/
 theorem stackOwn_toKpt (sp : BitVec 64) (n : Nat) :
-    @stackOwn hlc GF _ X sp n ⊢ @stackOwn hlc GF _ (X.toKpt mode) sp n := by
+    @stackOwn platform hlc GF _ X sp n ⊢ @stackOwn platform hlc GF _ (X.toKpt mode) sp n := by
   unfold stackOwn
   refine BigSepL.bigSepL_mono_of_forall ?_
   intro k i
@@ -163,7 +165,7 @@ theorem stackOwn_toKpt (sp : BitVec 64) (n : Nat) :
 
 /-- A two-slot frame travels to the kernel table. -/
 theorem frame2_toKpt (sp ra s0 : BitVec 64) :
-    @frame2 hlc GF _ X sp ra s0 ⊢ @frame2 hlc GF _ (X.toKpt mode) sp ra s0 := by
+    @frame2 platform hlc GF _ X sp ra s0 ⊢ @frame2 platform hlc GF _ (X.toKpt mode) sp ra s0 := by
   unfold frame2
   iintro ⟨Hra, Hs0⟩
   isplitl [Hra]
@@ -172,8 +174,8 @@ theorem frame2_toKpt (sp ra s0 : BitVec 64) :
 
 /-- The `c->intena` cell travels to the kernel table. -/
 theorem intenaCell_toKpt [KernelGeom] (cpu : CPU) (lent sie : Bool) (noff : Nat) (intena : Bool) :
-    @intenaCell hlc GF _ X _ cpu lent sie noff intena ⊢
-      @intenaCell hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena := by
+    @intenaCell platform hlc GF _ X _ cpu lent sie noff intena ⊢
+      @intenaCell platform hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena := by
   cases lent
   · cases noff with
     | zero =>
@@ -191,8 +193,8 @@ theorem intenaCell_toKpt [KernelGeom] (cpu : CPU) (lent sie : Bool) (noff : Nat)
 
 /-- The `struct cpu` cells travel to the kernel table. -/
 theorem cpuCells_toKpt [KernelGeom] (cpu : CPU) (lent sie : Bool) (noff : Nat) (intena : Bool) (p : BitVec 64) :
-    @cpuCells hlc GF _ X _ cpu lent sie noff intena p ⊢
-      @cpuCells hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena p := by
+    @cpuCells platform hlc GF _ X _ cpu lent sie noff intena p ⊢
+      @cpuCells platform hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena p := by
   unfold cpuCells
   iintro ⟨Hp, Hn, Hi⟩
   isplitl [Hp]
@@ -205,8 +207,8 @@ theorem cpuCells_toKpt [KernelGeom] (cpu : CPU) (lent sie : Bool) (noff : Nat) (
 the hart CSRs do not mention the ambient context). -/
 theorem cpuOwn_toKpt [KernelGeom] (cpu : CPU) (lent sie : Bool) (noff : Nat) (intena : Bool) (p : BitVec 64)
     (locks : List String) :
-    @cpuOwn hlc GF _ X _ cpu lent sie noff intena p locks ⊢
-      @cpuOwn hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena p locks := by
+    @cpuOwn platform hlc GF _ X _ cpu lent sie noff intena p locks ⊢
+      @cpuOwn platform hlc GF _ (X.toKpt mode) _ cpu lent sie noff intena p locks := by
   unfold cpuOwn
   iintro ⟨Hc, Hl, Hh⟩
   iframe Hl Hh

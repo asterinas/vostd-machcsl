@@ -15,6 +15,8 @@ import MachCSL.WpMmodeMret
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -45,6 +47,8 @@ theorem sretMs_v2 (m : BitVec 64) :
   simp only [sretMs, _get_Mstatus_SPIE, Sail.BitVec.extractLsb, BitVec.extractLsb,
     Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange']
   bv_decide
+
+variable [LowRam]
 
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sret` (`SPP = S`, `TSR = 0`, `menvcfg.LPE = 0`):

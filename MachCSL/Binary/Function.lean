@@ -5,6 +5,8 @@ address map and the resources needed to translate instruction and data
 accesses. Both halfword translations are proved at each step. -/
 
 namespace MachCSL.Binary
+
+variable [platform : Board] [TorRam]
 open LeanRV64D Iris Iris.BI Iris.ProofMode
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

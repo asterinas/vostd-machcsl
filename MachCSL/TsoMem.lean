@@ -41,6 +41,8 @@ import MachCSL.MachineConfig
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open LeanRV64D
 
@@ -51,12 +53,12 @@ agent per hart (which never authors a store). -/
 abbrev Agent := Nat
 
 /-- Number of harts in the machine. -/
-abbrev NCPU : Nat := bootMachine.harts
+abbrev NCPU : Nat := machine.harts
 
 /-- Hart identifiers. -/
 abbrev MachineConfig.Hart (hw : MachineConfig) := Fin hw.harts
 
-/-- Hart type of the default Iris instance. -/
+/-- Hart type of the selected board. -/
 abbrev CPU := Fin NCPU
 
 def hartAgent {n : Nat} (c : Fin n) : Agent := c.val
@@ -95,8 +97,8 @@ exist exactly at DRAM addresses (`MachCSL.memRam`), so "this byte has a
 history" is what a memory rule turns into "this access is not MMIO". -/
 
 /-- Bounds of the DRAM bank selected for the machine. -/
-def ramBase : Nat := bootMachine.ram.base
-def ramEnd : Nat := bootMachine.ram.limit
+def ramBase : Nat := machine.ram.base
+def ramEnd : Nat := machine.ram.limit
 
 /-- An access of `n` bytes at `pa` lies inside RAM. -/
 def inRam (pa : PAddr) (n : Nat) : Prop := ramBase ≤ pa.toNat ∧ pa.toNat + n ≤ ramEnd
@@ -107,8 +109,8 @@ instance (pa : PAddr) (n : Nat) : Decidable (inRam pa n) := by unfold inRam; inf
 footprint form of `inRam`: it is stable under the `pa + j` addressing the
 memory events use (no wrap-around side condition), and it is vacuous for a
 zero-width access, which reaches no device. -/
-def ramBytes (pa : PAddr) (n : Nat) (bank : RamBank := bootMachine.ram) : Prop :=
-  ∀ j, j < n → bank.contains (pa + BitVec.ofNat 64 j) 1
+def ramBytes (pa : PAddr) (n : Nat) : Prop :=
+  ∀ j, j < n → machine.ram.contains (pa + BitVec.ofNat 64 j) 1
 
 theorem ramBytes_head {pa : PAddr} {n : Nat} (h : ramBytes pa n) (hn : 0 < n) : inRam pa 1 := by
   have := h 0 hn
@@ -178,12 +180,12 @@ theorem RamBank.imgFlat_get? (bank : RamBank) (image : Mem) (a : PAddr) :
   rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_filter']
   by_cases h : bank.contains a 1 <;> simp [h, Option.filter] <;> cases image[a]? <;> simp
 
-def imgFlat := bootMachine.ram.imgFlat
+def imgFlat := machine.ram.imgFlat
 
 theorem imgFlat_get? (image : Mem) (a : PAddr) :
     (imgFlat image)[a]? =
       if inRam a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none :=
-  bootMachine.ram.imgFlat_get? image a
+  machine.ram.imgFlat_get? image a
 
 /-! ### Plain-memory writes (reservation snapshots) -/
 
@@ -414,6 +416,7 @@ def akSC (k : AK) : Bool :=
   | .StoreConditional _ => true
   | _ => false
 
+omit platform in
 theorem not_sc_of_plain {k : AK} (h : akExcl k = false) : akSC k = false := by
   unfold akExcl ak_is_exclusive at h
   unfold akSC

@@ -8,6 +8,8 @@ remaining path as a proof obligation. -/
 
 namespace MachCSL.Binary
 
+variable [platform : Board] [TorRam]
+
 open LeanRV64D Iris Iris.BI
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   {S : Type}

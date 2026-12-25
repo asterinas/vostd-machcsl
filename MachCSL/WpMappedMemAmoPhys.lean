@@ -7,6 +7,8 @@ matching exclusive write updates the owned bytes and clears it. -/
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

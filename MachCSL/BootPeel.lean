@@ -60,9 +60,9 @@ structure Ctx where
 
 def isApp (e : Lean.Expr) (n : Name) : Bool := e.getAppFn.isConstOf n
 
-/-- Decide a closed proposition by evaluation (Rocq `pcrack`): `some b`. -/
+/-- Decide a definitionally constant proposition by evaluation (Rocq `pcrack`): `some b`. -/
 def decideClosed (c inst : Lean.Expr) : MetaM (Option Bool) := do
-  if c.hasFVar || c.hasMVar then return none
+  if c.hasMVar then return none
   let r ← withTransparency .all <| whnf (mkApp2 (mkConst ``Decidable.decide) c inst)
   if r.isConstOf ``Bool.true then return some true
   if r.isConstOf ``Bool.false then return some false
@@ -174,7 +174,7 @@ def bootFinTy (X Q m f : Lean.Expr) : Lean.Expr := mkAppN (mkConst ``BootFin) #[
 
 /-- One walker step on `BootFin Q m f`; `none` when the program is `pure`. -/
 def step (cx : Ctx) (g : MVarId) : MetaM (Option (List MVarId)) := g.withContext do
-  let tgt ← instantiateMVars (← g.getType)
+  let tgt := (← instantiateMVars (← g.getType)).consumeMData
   unless tgt.isAppOfArity ``BootFin 4 do throwError "boot_peel: not a BootFin goal{indentExpr tgt}"
   let a := tgt.getAppArgs
   let X := a[0]!; let Q := a[1]!; let m := a[2]!; let f := a[3]!
@@ -262,11 +262,14 @@ def step (cx : Ctx) (g : MVarId) : MetaM (Option (List MVarId)) := g.withContext
   throwError "boot_peel: unexpected program{indentExpr m}"
 
 /-- Run the walker to the `pure` leaf; returns the leaf goal and the step count. -/
-def run (cx : Ctx) (g : MVarId) : MetaM (MVarId × Nat) := do
+def run (cx : Ctx) (g : MVarId) (stopAt : Option Name := none) : MetaM (MVarId × Nat) := do
   let mut g := g
   let mut n := 0
   while true do
     if n ≥ cx.limit then throwError "boot_peel: step limit reached{indentExpr (← g.getType)}"
+    if let some name := stopAt then
+      let ty ← instantiateMVars (← g.getType)
+      if (ty.find? fun e => e.isApp && e.isAppOf name && !e.hasLooseBVars).isSome then break
     match ← step cx g with
     | none => break
     | some [g'] => g := g'; n := n + 1
@@ -339,6 +342,12 @@ syntax (name := bootPeel) "boot_peel" ("[" ident,* "]")? : tactic
         pure (n, lem)
   let cx : BootPeel.Ctx := { seals := seals }
   let (g, _) ← BootPeel.run cx (← getMainGoal)
+  replaceMainGoal [g]
+
+/-- Pause as soon as the named application can be rewritten outside its binders. -/
+elab "boot_until " fn:ident : tactic => do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let (g, _) ← BootPeel.run { seals := #[] } (← getMainGoal) (some name)
   replaceMainGoal [g]
 
 end MachCSL

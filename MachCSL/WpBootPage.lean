@@ -7,6 +7,8 @@ owned fractionally. No RWX constructor is added to the kernel's KPerm. -/
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail LeanRV64D LeanRV64D.Functions
 

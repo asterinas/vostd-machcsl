@@ -28,16 +28,17 @@ theorem blob (img : Image) (firmware : BootImage) (j : Nat) (hj : j < dt.size) :
     (i.initial img firmware).byte (pa.toNat + j) = BitVec.ofNat 8 (dt.byte j) := by
   simp [initial,hj]
 
-theorem segment (img : Image) (firmware : BootImage) (fits : img.fits i.config = true)
-    (hm : m.Valid) {s : MState m} (hb : bootFacts (i.initial img firmware) s)
-    (cpu : m.Hart) (seg : Segment) (hs : seg ∈ img.segments)
+theorem segment [platform : Board] (i : Input machine dt pa fw)
+    (img : Image) (firmware : BootImage) (fits : img.fits i.config = true)
+    (hm : machine.Valid) {s : MState} (hb : bootFacts (i.initial img firmware) s)
+    (cpu : CPU) (seg : Segment) (hs : seg ∈ img.segments)
     (p : PAddr) (lo : seg.pa ≤ p.toNat) (hi : p.toNat < seg.pa + seg.memsz) :
     s.mem.read (ifetchAgent cpu) (s.itv cpu) p = some (img.boot.byte p.toNat) := by
   have eq := i.loaded img firmware fits seg hs p.toNat lo hi
   simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq, i.address] at fits
   have h := fits seg hs
   have hp := i.placement
-  have hr : m.ram.contains p 1 := by
+  have hr : machine.ram.contains p 1 := by
     apply i.supported.bank.contains
     change i.resources.ram.base ≤ p.toNat ∧ p.toNat + 1 ≤ i.resources.ram.limit
     change i.resources.ram.base + fw ≤ seg.pa ∧ _ at h
@@ -47,15 +48,16 @@ theorem segment (img : Image) (firmware : BootImage) (fits : img.fits i.config =
 /-- A single power-on witness for the complete image, every described
 hart and every byte. A valid hardware configuration and a fitting ELF
 suffice. No assumption about the kernel's parser result is needed. -/
-theorem powerOn (img : Image) (firmware : BootImage) (fits : img.fits i.config = true)
-    (hm : m.Valid) (g : GState m) :
-    ∃ g' : GState m, bootShape (i.initial img firmware) g g' ∧
+theorem powerOn [platform : Board] (i : Input machine dt pa fw)
+    (img : Image) (firmware : BootImage) (fits : img.fits i.config = true)
+    (hm : machine.Valid) (g : GState) :
+    ∃ g' : GState, bootShape (i.initial img firmware) g g' ∧
       (∀ cpu : Fin i.config.harts,
         (g'.m.regs (i.hart cpu) .mhartid).toNat = i.resources.ids.get cpu ∧
         ∀ j, j < dt.size →
           g'.m.mem.read (hartAgent (i.hart cpu)) (g'.m.tv (i.hart cpu)) (pa + BitVec.ofNat 64 j) =
             some (BitVec.ofNat 8 (dt.byte j))) ∧
-      ∀ cpu : m.Hart, ∀ seg ∈ img.segments, ∀ p : PAddr,
+      ∀ cpu : CPU, ∀ seg ∈ img.segments, ∀ p : PAddr,
         seg.pa ≤ p.toNat → p.toNat < seg.pa + seg.memsz →
         g'.m.mem.read (ifetchAgent cpu) (g'.m.itv cpu) p = some (img.boot.byte p.toNat) := by
   have h := bootShape_bootWitness (i.initial img firmware) g

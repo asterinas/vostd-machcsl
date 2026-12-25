@@ -27,6 +27,8 @@ import MachCSL.WpSmodeFrame12
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

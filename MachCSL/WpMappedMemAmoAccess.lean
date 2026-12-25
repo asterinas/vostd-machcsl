@@ -6,6 +6,8 @@ AMO swap proof. The actual events must retain the opcode and ordering. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail LeanRV64D LeanRV64D.Functions
 
 set_option maxHeartbeats 500000

@@ -1,3 +1,4 @@
+import M0.Reference
 import M0.SbiRows
 import MachCSL.WpSmodeEcall
 import MachCSL.WpMmodePhys
@@ -61,7 +62,7 @@ def Service (cpu : CPU) (vec : Addr) (F : IProp GF) : Prop :=
     ⊢ wpLoop cpu
 
 local macro "firmware_addr" : tactic =>
-  `(tactic| (simp [inRam, ramBase, ramEnd, RamBank.limit, BitVec.add_assoc] at *; omega))
+  `(tactic| (simp [inRam, referenceBase, referenceLimit, BitVec.add_assoc] at *; omega))
 
 private theorem code (vec : Addr) (hram : inRam vec 20) (he : vec.toNat % 2 = 0) :
     fallbackAt (GF := GF) vec ⊢

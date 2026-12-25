@@ -11,6 +11,8 @@ import MachCSL.KMap
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -79,7 +81,7 @@ theorem wordPointsTo_cases [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : Bit
 
 /-- A byte window in RAM at an aligned address, with the address's identity
 claim, is a word (at any tier). -/
-theorem wordPointsTo_intro_id [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n))
+theorem wordPointsTo_intro_id [LowRam] [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n))
     (hram : inRam va n) (hal : va.toNat % n = 0) :
     kmapId (GF := GF) va ⊢ bytesPointsTo va n dq w -∗ wordPointsTo va n dq w := by
   unfold wordPointsTo
@@ -99,10 +101,10 @@ theorem wordPointsTo_bare_acc [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : 
     wordPointsTo (GF := GF) va n dq w ⊢
       ⌜inRam va n ∧ va.toNat % n = 0⌝ ∗ kmapId va ∗ bytesPointsTo va n dq w := by
   unfold wordPointsTo
-  iintro ⟨%ppn, #Hcl, %⟨hpin, -, hram, hal⟩, Hb⟩
+  iintro ⟨%ppn, #Hcl, %⟨hpin, hlo, hram, hal⟩, Hb⟩
   rw [hct] at hpin
   simp only [tierPin] at hpin
-  have hlt : va.toNat < 2 ^ 39 := by rw [hpin] at hram; exact inRam_lt va n hram
+  have hlt : va.toNat < 2 ^ 39 := by omega
   obtain rfl := ppn_of_pin ppn va hpin hlt
   rw [hpin] at hram
   rw [hpin]
@@ -135,7 +137,7 @@ instance [CurCtx] (pa : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n)) :
   infer_instance
 
 /-- A physical word with its address's identity claim is the kernel word. -/
-theorem pwordPointsTo_kernel [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n)) :
+theorem pwordPointsTo_kernel [LowRam] [CurCtx] (va : PAddr) (n : Nat) (dq : DFrac) (w : BitVec (8 * n)) :
     kmapId (GF := GF) va ⊢ pwordPointsTo va n dq w -∗ wordPointsTo va n dq w := by
   unfold pwordPointsTo
   iintro #Hcl ⟨%⟨hram, hal⟩, Hb⟩

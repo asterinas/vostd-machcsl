@@ -23,6 +23,8 @@ import MachCSL.UWalk
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)

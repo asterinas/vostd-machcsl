@@ -43,6 +43,8 @@ import Iris.Instances.Lib.GhostMap
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 /-- The finite-map functor of the durable disk's ghost map (offset-keyed). -/

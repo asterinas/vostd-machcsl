@@ -170,11 +170,13 @@ safety properties it needs and discharge those obligations.
 
 - **Machine.** The reference board has eight harts, 128 MiB of RAM at
   `[0x80000000, 0x88000000)` and a reset vector at `0x80000000`. The
-  [machine configuration](MachCSL/MachineConfig.lean) bounds what
-  [M0 can use](docs/m0.md#machine-capacity-and-boot-configuration).
-  [Hart transitions and reset](MachCSL/Configured.lean) accept a machine
-  configuration. The Iris whole-system proof still uses the reference
-  board. Its continuous M0 boot trace exposes one hart. The
+  [board parameter](MachCSL/MachineConfig.lean) selects hart count and
+  one page-aligned RAM bank. [Reset](MachCSL/ArchReset.lean), the
+  scheduler, devices and the Iris proofs use that same board. The
+  [configuration checks](docs/m0.md#machine-capacity-and-boot-configuration)
+  include a 256 MiB board. The current PLIC window covers both interrupt
+  contexts of every hart for up to 256 harts. The continuous M0 boot trace uses the
+  reference board with one enabled hart. The
   [runtime checks](M0/Runtime/Input.lean) read CPU IDs and the RAM bank
   from the supplied DTB. The [multi-hart branch](M0/Processors/Dispatch.lean)
   is verified separately up to the first allocation request.

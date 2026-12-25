@@ -15,6 +15,8 @@ import MachCSL.UTranslate
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -73,7 +75,7 @@ theorem umm_check_pma_ram (D : UFoot) (orc : UOrc) (s : UWSt) (pa : BitVec 64) (
 theorem umm_inRam_sub (pa : BitVec 64) (W j c : Nat) (h : inRam pa W) (hjc : j + c ≤ W) :
     inRam (pa + BitVec.ofNat 64 j) c := by
   obtain ⟨h1, h2⟩ := h
-  have hmax : ramEnd < 2^64 := by decide
+  have hmax : ramEnd < 2^64 := ramLimit_lt
   have e : (pa + BitVec.ofNat 64 j).toNat = pa.toNat + j := by
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
   unfold inRam

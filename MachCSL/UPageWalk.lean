@@ -4,6 +4,8 @@ import MachCSL.Superpage
 /-! User S-stage walks for ordinary leaves, including superpages.
 Keep misalignment distinct from invalid entries and permission faults. -/
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail LeanRV64D LeanRV64D.Functions
 
 def PagingMode.userPageOut (m : PagingMode) (lvl : Nat) (vpn : BitVec m.vpnBits)

@@ -7,6 +7,8 @@ for each hart so that the power thread can always turn the machine on. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
@@ -19,10 +21,10 @@ firmware step keeps `bootPost`. -/
 theorem bootFin_init_boot_requirements (hid : BitVec 64) (pma : List PMA_Region) (initial f : BootRegs)
     (hp : bootPost hid pma initial f) :
     BootFin (fun _ f' => bootPost hid pma initial f') (init_boot_requirements ()) f := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18⟩ := hp
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ := hp
   boot_peel
   refine bootFin_pure _ _ _
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals boot_lk
   all_goals first | rfl | assumption
 
@@ -57,17 +59,16 @@ theorem bootRun_bootLand {cores : Nat} (cpu : Fin cores) :
     bootRun (bootProg (bootHid cpu)) bootSeed = some ((), bootLand cpu) :=
   land_of_some (bootRun (bootProg (bootHid cpu)) bootSeed) bootSeed (bootRun_succeeds cpu)
 
-variable {hw : MachineConfig}
 
-private theorem witness_of_run (image : BootImage) (g : GState hw) (files : hw.Hart → RegFile)
+private theorem witness_of_run (image : BootImage) (g : GState) (files : CPU → RegFile)
     (hr : ∀ cpu, ∃ f₀, bootRun (bootProg (bootHid cpu)) f₀ = some ((), files cpu)) :
     bootShape image g
-      { m := ⟨files, hw.ram.imgFlat (hw.ram.bootImage image), [], fun _ => 0, fun _ => 0,
+      { m := ⟨files, machine.ram.imgFlat (machine.ram.bootImage image), [], fun _ => 0, fun _ => 0,
           fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none, fun _ => none⟩,
         gen := g.gen, pow := true } :=
   ⟨rfl, rfl, ⟨rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩, hr, fun _ => rfl, fun _ => rfl⟩, rfl⟩
 
-theorem bootShape_bootWitness (image : BootImage) (g : GState hw) :
+theorem bootShape_bootWitness (image : BootImage) (g : GState) :
     bootShape image g (bootWitness image g) := by
   unfold bootWitness
   exact witness_of_run image g bootLand (fun cpu =>

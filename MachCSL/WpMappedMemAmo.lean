@@ -7,6 +7,8 @@ supervisor mapping. The register operand may alias the destination. -/
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

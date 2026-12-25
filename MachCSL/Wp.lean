@@ -49,6 +49,8 @@ import Iris.ProgramLogic.Lifting
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
@@ -1233,6 +1235,8 @@ theorem swp_choose (cpu : CPU) (n : Nat) (hn : 0 < n) (Φ : Fin n → IProp GF) 
 end MachCSL
 
 namespace MachCSL
+
+variable [platform : Board]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 open Sail

@@ -34,6 +34,8 @@ import MachCSL.AluFacts
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 set_option maxRecDepth 16384
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std

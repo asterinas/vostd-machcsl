@@ -6,6 +6,8 @@ Its loops only inspect the pinned registers in this configuration.
 The proofs use the same read-only interpreter as the decode bridge. -/
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open LeanRV64D LeanRV64D.Functions
 

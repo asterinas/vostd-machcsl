@@ -1,3 +1,4 @@
+import MachCSL.Reference
 import MachCSL.WpMmodeCsr
 
 /-! Execute the write to a direct-mode trap vector. The machine's

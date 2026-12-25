@@ -7,6 +7,8 @@ The ownership premise pins the entire expected word at the top of memory.
 Reservation conflicts may still block the step. -/
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

@@ -6,6 +6,8 @@ the choice of the low or high half agree with the decoded instruction. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

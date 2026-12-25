@@ -49,6 +49,8 @@ import MachCSL.FrameFilter
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open LeanRV64D
 
@@ -576,19 +578,20 @@ theorem authMap_snoc (log : List Agent) (h : Agent) :
 
 theorem authMap_nil : authMap [] = (∅ : RegMapF Agent) := rfl
 
-/-- `resvMapAux σ k`: the reservation map of the harts below `k`. -/
-def resvMapAux (σ : MState) : Nat → RegMapF ResvVal
+/-- `resvMapAux f k`: the reservation map of the harts below `k`. -/
+def resvMapAux (f : CPU → ResvVal) : Nat → RegMapF ResvVal
   | 0 => ∅
   | k + 1 =>
-    if h : k < NCPU then insert (resvMapAux σ k) k (σ.resv ⟨k, h⟩, (σ.hr ⟨k, h⟩).acq)
-    else resvMapAux σ k
+    if h : k < NCPU then insert (resvMapAux f k) k (f ⟨k,h⟩)
+    else resvMapAux f k
 
 /-- The reservation map: hart ↦ (its reservation, its pending acquire bit). -/
-def resvMap (σ : MState) : RegMapF ResvVal := resvMapAux σ NCPU
+def resvMap (σ : MState) : RegMapF ResvVal :=
+  resvMapAux (fun c => (σ.resv c, (σ.hr c).acq)) NCPU
 
-theorem resvMapAux_get? (σ : MState) : ∀ (k j : Nat),
-    get? (resvMapAux σ k) j =
-      if h : j < k ∧ j < NCPU then some (σ.resv ⟨j, h.2⟩, (σ.hr ⟨j, h.2⟩).acq) else none
+theorem resvMapAux_get? (f : CPU → ResvVal) : ∀ (k j : Nat),
+    get? (resvMapAux f k) j =
+      if h : j < k ∧ j < NCPU then some (f ⟨j,h.2⟩) else none
   | 0, j => by
     simp only [resvMapAux]
     rw [dite_eq_right (by omega)]
@@ -599,11 +602,11 @@ theorem resvMapAux_get? (σ : MState) : ∀ (k j : Nat),
     · by_cases hj : j = k
       · subst hj
         rw [LawfulPartialMap.get?_insert_eq rfl, dite_eq_left ⟨by omega, by assumption⟩]
-      · rw [LawfulPartialMap.get?_insert_ne (Ne.symm hj), resvMapAux_get? σ k j]
+      · rw [LawfulPartialMap.get?_insert_ne (Ne.symm hj), resvMapAux_get? f k j]
         by_cases h1 : j < k ∧ j < NCPU
         · rw [dite_eq_left h1, dite_eq_left ⟨by omega, h1.2⟩]
         · rw [dite_eq_right h1, dite_eq_right (by omega)]
-    · rw [resvMapAux_get? σ k j]
+    · rw [resvMapAux_get? f k j]
       by_cases h1 : j < k ∧ j < NCPU
       · rw [dite_eq_left h1, dite_eq_left ⟨by omega, h1.2⟩]
       · rw [dite_eq_right h1, dite_eq_right (by omega)]
@@ -655,14 +658,10 @@ condition the memory arms of `evStep` are guarded by. -/
 /-- Histories live at DRAM addresses only. -/
 def memRam (m : FlatMem) : Prop := ∀ (a : PAddr) (H : Hist), m[a]? = some H → inRam a 1
 
-/-- A DRAM address is not a device address (the DRAM bank starts exactly
-where the device fabric ends). -/
+/-- A DRAM address is not a device address (the DRAM bank starts at or above
+the device boundary). -/
 theorem devAddr_false_of_inRam {pa : PAddr} {n : Nat} (h : inRam pa n) : devAddr pa = false := by
-  have h1 := h.1
-  simp only [ramBase] at h1
-  apply decide_eq_false
-  unfold devBound
-  omega
+  exact decide_eq_false (Nat.not_lt_of_ge (Nat.le_trans platform.compatible.aboveDevices h.1))
 
 /-- A memory access whose footprint is DRAM is not an MMIO access. -/
 theorem devAddr_false_of_ramBytes {pa : PAddr} {n : Nat} (h : ramBytes pa n) (hn : 0 < n) :
@@ -1282,7 +1281,7 @@ instance instIrisGS : IrisGS_gen hlc Expr GF where
   numLatersPerStep _ := 0
   forkPost _ := iprop(True)
   stateInterp_mono σ ns obs nt := by
-    let := @MachFixedGS.invGS hlc GF _
+    let := @MachFixedGS.invGS platform hlc GF _
     iintro $
 
 /-- THE TRACE INVARIANT's namespace.  (Rocq `obsN := nroot .@ "obs"`.) -/

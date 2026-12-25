@@ -35,6 +35,8 @@ import MachCSL.WpDev
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 
 /-! ## Programs that keep the durable image -/

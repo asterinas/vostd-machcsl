@@ -60,6 +60,8 @@ import LeanRV64D.Step
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
@@ -95,30 +97,29 @@ structure WalkRead where
 memory of `MachCSL.TsoMem`: the byte histories, the author log (its length is
 the top of the store order), each hart's data view (floor), instruction view,
 read side and reservation. -/
-structure MState (hw : MachineConfig := bootMachine) where
-  regs : hw.Hart → RegFile
+structure MState where
+  regs : CPU → RegFile
   mem : FlatMem
   log : List Agent
-  tv : hw.Hart → Nat
-  itv : hw.Hart → Nat
-  hr : hw.Hart → HRead
+  tv : CPU → Nat
+  itv : CPU → Nat
+  hr : CPU → HRead
   /-- Private snapshots between the two halves of an AMO. -/
-  resv : hw.Hart → Option Resv
+  resv : CPU → Option Resv
   /-- every device's local state -/
   devs : DevStates
   /-- every device's task bookkeeping -/
   devrt : DevId → DevRt
-  walk : hw.Hart → Option WalkRead
+  walk : CPU → Option WalkRead
   /-- Base of the last live LR granule, independent of AMO exclusion. -/
-  lr : hw.Hart → Option PAddr
+  lr : CPU → Option PAddr
 
-variable {hw : MachineConfig}
 
 /-- The top of the store order: the timestamp of the latest store. -/
-abbrev MState.top (σ : MState hw) : Nat := σ.log.length
+abbrev MState.top (σ : MState) : Nat := σ.log.length
 
 /-- Update one register of one hart. -/
-abbrev MState.setReg (σ : MState hw) (cpu : hw.Hart) (r : Register) (v : RegisterType r) : MState hw :=
+abbrev MState.setReg (σ : MState) (cpu : CPU) (r : Register) (v : RegisterType r) : MState :=
   { σ with regs := fun c => if c = cpu then (σ.regs cpu).set r v else σ.regs c }
 
 /-- Update one hart's entry of a per-hart map. -/
@@ -131,8 +132,8 @@ abbrev updCpu' {α : Type} (f : DevId → α) (d : DevId) (x : α) : DevId → �
 
 /-- After a plain load of `n` bytes at `pa` at view `tvn`: the read side moves,
 nothing else. -/
-noncomputable abbrev MState.afterLoad (σ : MState hw) (cpu : hw.Hart) (pa : PAddr) (n : Nat)
-    (tvn : Nat) : MState hw :=
+noncomputable abbrev MState.afterLoad (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat)
+    (tvn : Nat) : MState :=
   { σ with hr := updCpu σ.hr cpu ((σ.hr cpu).afterLoad pa n tvn) }
 
 /-- Only AMOs need a stable snapshot across their two memory events. -/
@@ -141,19 +142,19 @@ def exclSnapshot (lr : Bool) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : Optio
 
 /-- LR replaces this hart's reservation. It does not block other harts
 or DMA. An AMO takes a snapshot without disturbing a disjoint LR. -/
-abbrev MState.afterExcl (σ : MState hw) (cpu : hw.Hart) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
-    (acq : Bool) (lr : Bool := false) : MState hw :=
+abbrev MState.afterExcl (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
+    (acq : Bool) (lr : Bool := false) : MState :=
   { σ with tv := updCpu σ.tv cpu (if acq then σ.top else σ.tv cpu),
            hr := updCpu σ.hr cpu ((σ.hr cpu).afterExcl σ.top acq),
            resv := updCpu σ.resv cpu (exclSnapshot lr pa n w),
            lr := if lr then updCpu σ.lr cpu (some (lrBase pa)) else σ.lr }
 
 /-- A failed SC consumes this hart's reservation without publishing a store. -/
-abbrev MState.clearLR (σ : MState hw) (cpu : hw.Hart) : MState hw :=
+abbrev MState.clearLR (σ : MState) (cpu : CPU) : MState :=
   { σ with lr := updCpu σ.lr cpu none }
 
 /-- A blocked exclusive read abandons the hart's own AMO snapshot. -/
-abbrev MState.dropResv (σ : MState hw) (cpu : hw.Hart) : MState hw :=
+abbrev MState.dropResv (σ : MState) (cpu : CPU) : MState :=
   { σ with resv := updCpu σ.resv cpu none }
 
 /-- Honor the board's policy on same-hart stores, including implicit PTE
@@ -166,8 +167,8 @@ def invalidateStoreLR {cores : Nat} (rs : Fin cores → Option PAddr) (writer : 
 /-- After a store of `w` at `pa` by `cpu`: the bytes' histories grow, the
 author log grows, the floor passes the store iff it is the write half of an
 acquire pair, the acquire bit and the AMO snapshot clear. -/
-abbrev MState.store (σ : MState hw) (cpu : hw.Hart) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
-    (excl : Bool) : MState hw :=
+abbrev MState.store (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
+    (excl : Bool) : MState :=
   { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) (hartAgent cpu),
            log := σ.log ++ [hartAgent cpu],
            tv := updCpu σ.tv cpu (if excl && (σ.hr cpu).acq then σ.top + 1 else σ.tv cpu),
@@ -177,7 +178,7 @@ abbrev MState.store (σ : MState hw) (cpu : hw.Hart) (pa : PAddr) (n : Nat) (w :
 
 /-- After a fence: the floor per `fencePost`; `fence.i` raises the
 instruction view past the floor and the hart's own last store. -/
-abbrev MState.fence (σ : MState hw) (cpu : hw.Hart) (b : barrier_kind) : MState hw :=
+abbrev MState.fence (σ : MState) (cpu : CPU) (b : barrier_kind) : MState :=
   let pub := ownPub (hartAgent cpu) σ.log
   let tv' := fencePost (fenceDrains b) (fenceAcq b) (σ.tv cpu) (σ.hr cpu).rv pub
   { σ with tv := updCpu σ.tv cpu tv',
@@ -188,9 +189,9 @@ abbrev MState.fence (σ : MState hw) (cpu : hw.Hart) (b : barrier_kind) : MState
 /-- After a DMA write of `w` at `pa` by the disk: the bytes' histories grow,
 the author log grows; no hart's views move (the device is pinned to the top
 of the order). -/
-abbrev MState.storeDma (σ : MState hw) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : MState hw :=
-  { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) hw.harts,
-           log := σ.log ++ [hw.harts],
+abbrev MState.storeDma (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : MState :=
+  { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) NCPU,
+           log := σ.log ++ [NCPU],
            lr := invalidateLR σ.lr pa n }
 
 /-- Every byte of the `n`-byte footprint at `pa` is a device address: the
@@ -206,20 +207,20 @@ def anyReserve {cores : Nat} (resv : Fin cores → Option Resv) (pa : PAddr) (n 
 /-- What a DMA read of `n` bytes at `pa` may answer: every byte the memory
 covers is its byte at the top of the order, the others are anything (the
 Rocq prototype's `mem_view`). -/
-def dmaView (σ : MState hw) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : Prop :=
+def dmaView (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : Prop :=
   ∀ j, j < n → ∀ b, (σ.mem[pa + BitVec.ofNat 64 j]?).bind Hist.top = some b → nthByte w j = b
 
 /-- Update one device's state. -/
-abbrev MState.setDev (σ : MState hw) (d : DevId) (st : DevSt d) : MState hw :=
+abbrev MState.setDev (σ : MState) (d : DevId) (st : DevSt d) : MState :=
   { σ with devs := σ.devs.set d st }
 
 /-- A DMA write and a device's own move are on disjoint fields, so the one
 transition that does both may be read either way round. -/
-theorem MState.storeDma_setDev (σ : MState hw) (d : DevId) (st : DevSt d) (pa : PAddr) (n : Nat)
+theorem MState.storeDma_setDev (σ : MState) (d : DevId) (st : DevSt d) (pa : PAddr) (n : Nat)
     (w : BitVec (8 * n)) : (σ.storeDma pa n w).setDev d st = (σ.setDev d st).storeDma pa n w := rfl
 
 /-- Update one device's task bookkeeping. -/
-abbrev MState.setRt (σ : MState hw) (d : DevId) (rt : DevRt) : MState hw :=
+abbrev MState.setRt (σ : MState) (d : DevId) (rt : DevRt) : MState :=
   { σ with devrt := updCpu' σ.devrt d rt }
 
 /-! ## One cycle of the model -/
@@ -273,16 +274,16 @@ and the era bookkeeping.
 `gen` is the current generation and `pow` the power bit.  A generation's
 threads are live iff the power is on and `gen` is theirs; `PowerOff` bumps
 `gen`, so "`gen` has passed" is a stable death certificate.  The power thread carries the immutable boot image. -/
-structure GState (hw : MachineConfig := bootMachine) where
-  m : MState hw
+structure GState where
+  m : MState
   gen : Nat
   pow : Bool
 
 /-- A generation-`gen` thread is live iff the power is on and `gen` is the
 current generation. -/
-def threadLive (g : GState hw) (gen : Nat) : Prop := g.pow = true ∧ g.gen = gen
+def threadLive (g : GState) (gen : Nat) : Prop := g.pow = true ∧ g.gen = gen
 
-instance (g : GState hw) (gen : Nat) : Decidable (threadLive g gen) := by
+instance (g : GState) (gen : Nat) : Decidable (threadLive g gen) := by
   unfold threadLive; infer_instance
 
 /-! ## What a booted machine looks like -/
@@ -291,18 +292,16 @@ instance (g : GState hw) (gen : Nat) : Decidable (threadLive g gen) := by
 `boot_w64 (Z.of_nat (fin_to_nat c))`). -/
 abbrev bootHid {cores : Nat} (cpu : Fin cores) : BitVec 64 := BitVec.ofNat 64 cpu.val
 
-/-- A concrete initial file used solely to witness boot progress. The
-transition relation below still permits *any* successful starting file. -/
-def bootSeed : RegFile := fun r => by cases r <;> exact default
-
+/-- The register file reached from `bootSeed`. The transition relation
+below still permits *any* successful starting file. -/
 def bootLand {cores : Nat} (cpu : Fin cores) : RegFile :=
   ((bootRun (bootProg (bootHid cpu)) bootSeed).map (·.2)).getD bootSeed
 
 /-- The power thread gives the boot client a fresh image, empty histories
 and an actual successful reset run for each hart. A client must handle
 every such run, regardless of the initial register file. -/
-def bootFacts (image : BootImage) (σ : MState hw) : Prop :=
-  σ.mem = hw.ram.imgFlat (hw.ram.bootImage image) ∧ σ.log = [] ∧
+def bootFacts (image : BootImage) (σ : MState) : Prop :=
+  σ.mem = machine.ram.imgFlat (machine.ram.bootImage image) ∧ σ.log = [] ∧
   (∀ cpu, σ.tv cpu = 0 ∧ σ.itv cpu = 0 ∧ σ.hr cpu = HRead.zero ∧ σ.resv cpu = none) ∧
   (∀ cpu, ∃ f₀ : RegFile, bootRun (bootProg (bootHid cpu)) f₀ = some ((), σ.regs cpu)) ∧
   (∀ d, σ.devrt d = DevRt.init) ∧ ∀ cpu, σ.lr cpu = none
@@ -310,14 +309,14 @@ def bootFacts (image : BootImage) (σ : MState hw) : Prop :=
 /-- The state a `PowerOn` hands over: same generation (`PowerOff` already
 bumped it), power on, a booted machine, and every device reset from what it
 was (the disk keeps its durable image). -/
-def bootShape (image : BootImage) (g g' : GState hw) : Prop :=
+def bootShape (image : BootImage) (g g' : GState) : Prop :=
   g'.gen = g.gen ∧ g'.pow = true ∧ bootFacts image g'.m ∧ g'.m.devs = g.m.devs.reset
 
 /-- A booted state (so the power-on arm is always enabled,
 `MachCSL.bootShape_bootWitness`): run the boot program on every hart's
 witness file, reload the image, reset the devices. -/
-def bootWitness (image : BootImage) (g : GState hw) : GState hw :=
-  { m := ⟨fun cpu => bootLand cpu, hw.ram.imgFlat (hw.ram.bootImage image), [], fun _ => 0, fun _ => 0,
+def bootWitness (image : BootImage) (g : GState) : GState :=
+  { m := ⟨fun cpu => bootLand cpu, machine.ram.imgFlat (machine.ram.bootImage image), [], fun _ => 0, fun _ => 0,
           fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none, fun _ => none⟩,
     gen := g.gen, pow := true }
 
@@ -332,16 +331,16 @@ def powerFork (gen : Nat) : List Expr := cpus.map (Loop gen) ++ DevId.all.map (D
 
 /-- Platform reads use the system-register tag. Ordinary register reads
 continue to use the architectural register file. -/
-def MState.platformRead (σ : MState hw) (cpu : hw.Hart) : (r : Register) → RegisterType r
+def MState.platformRead (σ : MState) (cpu : CPU) : (r : Register) → RegisterType r
   | .reservation_valid => (σ.lr cpu).isSome
   | r => σ.regs cpu r
 
 /-- SC commits and tests the live reservation in one transition. The
 generated write_ram turns the ArchSem error response into false and SC
 reports failure in rd. Failed writes do not update any byte or view. -/
-def scStep (cpu : hw.Hart) (σ : MState hw) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
-    (v : Except Unit Unit) (σ' : MState hw) : Prop :=
-  ramBytes pa n hw.ram ∧ ¬ othersReserve σ.resv cpu pa n ∧
+def scStep (cpu : CPU) (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
+    (v : Except Unit Unit) (σ' : MState) : Prop :=
+  ramBytes pa n ∧ ¬ othersReserve σ.resv cpu pa n ∧
     if lrMatches (σ.lr cpu) pa n then v = .ok () ∧ σ' = (σ.store cpu pa n w true).clearLR cpu
     else v = .error () ∧ σ' = σ.clearLR cpu
 
@@ -354,7 +353,7 @@ reaches a device window (`devAddr`) is an MMIO transaction, serviced by that
 device alone (`devRead`/`devWrite`); an access whose whole footprint is DRAM
 (`ramBytes`) is a memory transaction, and follows `MachCSL.TsoMem` (the Rocq
 prototype's `mnode_step`).  The two are exclusive: a DRAM byte is at or above
-`ramBase = devBound`.  An access that is neither -- a store to an address no
+`devBound ≤ ramBase`.  An access that is neither -- a store to an address no
 device and no DRAM byte answers -- has no answer at all.
 
 The memory transactions:
@@ -371,8 +370,8 @@ The memory transactions:
   on acquire. Only conflicting AMO snapshots block access.
 * A hart write invalidates other harts' overlapping LR granules. SC must pass `scStep`.
 * a **fence** moves the hart's views (`MState.fence`). -/
-abbrev evStep (cpu : hw.Hart) (o : InstructionEffect) (σ : MState hw) :
-    o.ret → MState hw → Prop :=
+abbrev evStep (cpu : CPU) (o : InstructionEffect) (σ : MState) :
+    o.ret → MState → Prop :=
   match o with
   | .regRead r flag => fun v σ' =>
       v = (if flag.isSome then σ.platformRead cpu r else σ.regs cpu r) ∧ σ' = σ
@@ -382,15 +381,15 @@ abbrev evStep (cpu : hw.Hart) (o : InstructionEffect) (σ : MState hw) :
         (devBytes req.address req.size ∧
           ∃ w ds', devRead σ.devs req.address req.size = some (w, ds') ∧ v = .ok (w, 0) ∧
             σ' = { σ with devs := ds' }) ∨
-        (ramBytes req.address req.size hw.ram ∧ akIfetch req.accessKind = true ∧
+        (ramBytes req.address req.size ∧ akIfetch req.accessKind = true ∧
           ∃ (tvn : Nat) (w : BitVec (8 * req.size)), σ.itv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
             σ.mem.readBytes (ifetchAgent cpu) tvn req.address req.size w ∧ v = .ok (w, 0) ∧ σ' = σ) ∨
-        (ramBytes req.address req.size hw.ram ∧ akPlain req.accessKind = true ∧
+        (ramBytes req.address req.size ∧ akPlain req.accessKind = true ∧
           ∃ (tvn : Nat) (w : BitVec (8 * req.size)), σ.tv cpu ≤ tvn ∧ tvn ≤ σ.top ∧
             (σ.hr cpu).cohOk req.address req.size tvn ∧
             σ.mem.readBytes (hartAgent cpu) tvn req.address req.size w ∧ v = .ok (w, 0) ∧
             σ' = σ.afterLoad cpu req.address req.size tvn) ∨
-        (ramBytes req.address req.size hw.ram ∧ akExcl req.accessKind = true ∧
+        (ramBytes req.address req.size ∧ akExcl req.accessKind = true ∧
           ¬ othersReserve σ.resv cpu req.address req.size ∧
           ∃ w : BitVec (8 * req.size), σ.mem.topBytes req.address req.size w ∧ v = .ok (w, 0) ∧
             σ' = σ.afterExcl cpu req.address req.size w (akAcq req.accessKind) (akLR req.accessKind)))
@@ -400,7 +399,7 @@ abbrev evStep (cpu : hw.Hart) (o : InstructionEffect) (σ : MState hw) :
         (devBytes req.address req.size ∧
           ∃ ds', devWrite σ.devs req.address req.size w = some ds' ∧
             v = .ok () ∧ σ' = { σ with devs := ds' }) ∨
-        (ramBytes req.address req.size hw.ram ∧ ¬ othersReserve σ.resv cpu req.address req.size ∧
+        (ramBytes req.address req.size ∧ ¬ othersReserve σ.resv cpu req.address req.size ∧
             v = .ok () ∧ σ' = σ.store cpu req.address req.size w (akExcl req.accessKind)))
   | .memWriteAnnounce req => fun _ σ' => req.numTag = 0 ∧ σ' = σ
   | .barrier b => fun _ σ' => σ' = σ.fence cpu b
@@ -417,7 +416,7 @@ abbrev evStep (cpu : hw.Hart) (o : InstructionEffect) (σ : MState hw) :
 /-- `blockedStep cpu o σ σ'`: event `o` is blocked by another hart's
 AMO snapshot. The hart retries the event. A blocked exclusive read also
 drops the hart's own AMO snapshot. -/
-abbrev blockedStep (cpu : hw.Hart) (o : InstructionEffect) (σ σ' : MState hw) : Prop :=
+abbrev blockedStep (cpu : CPU) (o : InstructionEffect) (σ σ' : MState) : Prop :=
   match o with
   | .memRead req =>
       akExcl req.accessKind = true ∧ othersReserve σ.resv cpu req.address req.size ∧
@@ -589,13 +588,13 @@ def walkAfter {cores : Nat} (cpu : Fin cores) (o : InstructionEffect) (m : SailM
     if ak_is_ttw req.accessKind then updCpu prev cpu (some ⟨req.address, req.size, m⟩) else prev
   | _ => prev
 
-abbrev MState.recordWalk (σ : MState hw) (cpu : hw.Hart) (o : InstructionEffect) (m : SailM Unit) : MState hw :=
+abbrev MState.recordWalk (σ : MState) (cpu : CPU) (o : InstructionEffect) (m : SailM Unit) : MState :=
   { σ with walk := walkAfter cpu o m σ.walk }
 
 /-- Publish a PTE without consuming an unrelated guest reservation or
 its acquire flag. It invalidates other harts' overlapping LR sets. -/
-noncomputable def MState.publishPte (σ : MState hw) (cpu : hw.Hart) (pa : PAddr) (n : Nat)
-    (w : BitVec (8 * n)) : MState hw := by
+noncomputable def MState.publishPte (σ : MState) (cpu : CPU) (pa : PAddr) (n : Nat)
+    (w : BitVec (8 * n)) : MState := by
   classical
   exact { σ with
     mem := σ.mem.writeBytes pa n w (σ.top + 1) (hartAgent cpu)
@@ -607,20 +606,20 @@ noncomputable def MState.publishPte (σ : MState hw) (cpu : hw.Hart) (pa : PAddr
 /-- Only the tagged CAS may take this transition. It compares the complete
 word at the top of the store order. A mismatch discards the stale continuation
 and restarts the step-2 read with no write, fault, or retry limit. -/
-def pteStep (cpu : hw.Hart) (σ : MState hw) (m' : SailM Unit) (σ' : MState hw) :
+def pteStep (cpu : CPU) (σ : MState) (m' : SailM Unit) (σ' : MState) :
     (o : InstructionEffect) → (o.ret → SailM Unit) → Prop
   | .memWrite q w _, k =>
     ∃ (expected : BitVec 64),
       pteExpected q.accessKind = some expected ∧
       q.numTag = 0 ∧ (q.size = 4 ∨ q.size = 8) ∧ q.address.toNat % q.size = 0 ∧
-      ramBytes q.address q.size hw.ram ∧ ¬ othersReserve σ.resv cpu q.address q.size ∧
+      ramBytes q.address q.size ∧ ¬ othersReserve σ.resv cpu q.address q.size ∧
       let same := σ.mem.topBytes q.address q.size (BitVec.ofNat _ expected.toNat)
       (same ∧ m' = k (.ok ()) ∧ σ' = σ.publishPte cpu q.address q.size w) ∨
       (¬ same ∧ σ' = σ ∧ ∃ point, σ.walk cpu = some point ∧
         point.addr = q.address ∧ point.size = q.size ∧ m' = point.resume)
   | _, _ => False
 
-theorem pteStep_exclusive {cpu : hw.Hart} {σ σ' : MState hw} {m' : SailM Unit}
+theorem pteStep_exclusive {cpu : CPU} {σ σ' : MState} {m' : SailM Unit}
     {o : InstructionEffect} {k : o.ret → SailM Unit} (h : pteStep cpu σ m' σ' o k)
     (hr : (∃ v s, evStep cpu o σ v s) ∨ ∃ s, blockedStep cpu o σ s) : False := by
   cases o <;> try exact h.elim
@@ -630,7 +629,7 @@ theorem pteStep_exclusive {cpu : hw.Hart} {σ σ' : MState hw} {m' : SailM Unit}
     contradiction
   · exact hn hb
 
-theorem pteStep_devs {cpu : hw.Hart} {σ σ' : MState hw} {m' : SailM Unit}
+theorem pteStep_devs {cpu : CPU} {σ σ' : MState} {m' : SailM Unit}
     {o : InstructionEffect} {k : o.ret → SailM Unit} (h : pteStep cpu σ m' σ' o k) :
     σ'.devs = σ.devs := by
   cases o <;> try exact h.elim
@@ -640,12 +639,12 @@ theorem pteStep_devs {cpu : hw.Hart} {σ σ' : MState hw} {m' : SailM Unit}
 /-- `hartStep cpu m σ m' σ'`: hart `cpu`, with `m` left to run in state `σ`,
 consumes one event (or restarts the cycle at the boundary, or is blocked and
 retries the event) and continues with `m'` in state `σ'`. -/
-def hartStep (cpu : hw.Hart) (m : SailM Unit) (σ : MState hw) (m' : SailM Unit) (σ' : MState hw) : Prop :=
+def hartStep (cpu : CPU) (m : SailM Unit) (σ : MState) (m' : SailM Unit) (σ' : MState) : Prop :=
   match m with
   | .pure _ => ∃ tick : Bool, m' = riscvStep tick ∧ σ' = σ
   | .impure (.inl (.error _)) _ => False
   | .impure (.inl (.ok o)) k =>
-      (∃ (v : o.ret) (s : MState hw), m' = k v ∧ evStep cpu o σ v s ∧ σ' = s.recordWalk cpu o m) ∨
+      (∃ (v : o.ret) (s : MState), m' = k v ∧ evStep cpu o σ v s ∧ σ' = s.recordWalk cpu o m) ∨
       (blockedStep cpu o σ σ' ∧ m' = m) ∨ pteStep cpu σ m' σ' o k
   | .impure (.inr n) k => ∃ i : Fin n, m' = k i ∧ σ' = σ
 

@@ -6,6 +6,8 @@ output through all generations. A client may supply a sparse image or use
 
 namespace MachCSL
 
+variable [platform : Board]
+
 structure BootImage where
   byte : Nat → BitVec 8
 
@@ -78,15 +80,15 @@ theorem bootImageList_spec (valid : bank.Valid) : BootImageSpec bank image (Std.
 
 end RamBank
 
-def bootImageList := bootMachine.ram.bootImageList image
-def BootImageSpec := bootMachine.ram.BootImageSpec image
+def bootImageList := machine.ram.bootImageList image
+def BootImageSpec := machine.ram.BootImageSpec image
 
 theorem bootImageList_distinct :
     (bootImageList image).Pairwise (fun a b => ¬ compare a.1 b.1 = .eq) :=
-  bootMachine.ram.bootImageList_distinct image bootRam_valid
+  machine.ram.bootImageList_distinct image bootRam_valid
 
 theorem bootImageList_spec : BootImageSpec image (Std.ExtTreeMap.ofList (bootImageList image) compare) :=
-  bootMachine.ram.bootImageList_spec image bootRam_valid
+  machine.ram.bootImageList_spec image bootRam_valid
 
 /-- Keep the full RAM map out of definitional equality checks. The
 no-wrap proof is needed for the lookup law, not to construct a state. -/
@@ -100,7 +102,7 @@ theorem RamBank.bootImage_get? {bank : RamBank} (hb : bank.Valid) (a : PAddr) :
     (bank.bootImage image)[a]? = if bank.contains a 1 then some (image.byte a.toNat) else none :=
   (bank.sealedImage image).2 hb a
 
-def bootImage := bootMachine.ram.bootImage image
+def bootImage := machine.ram.bootImage image
 
 theorem bootImage_get? (a : PAddr) :
     (bootImage image)[a]? = if inRam a 1 then some (image.byte a.toNat) else none :=

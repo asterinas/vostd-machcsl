@@ -3,6 +3,8 @@ import MachCSL.WpAtomic
 /-! Exclusive pairs over bytes owned by one execution context. -/
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

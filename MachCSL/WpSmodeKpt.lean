@@ -15,6 +15,8 @@ import MachCSL.WpSmodeSatp
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -53,7 +55,7 @@ theorem sConfOf_setSatp (mode : PagingMode) (tier : KTier) (root root' : BitVec 
 
 /-- The installed table does not look at the tier. -/
 theorem kptOn_toKpt (mode : PagingMode) (X : CurCtx) (t : PTree) (M : RegMapF (BitVec 64)) :
-    @PagingMode.kptOn hlc GF _ mode X t M = @PagingMode.kptOn hlc GF _ mode (X.toKpt mode) t M := rfl
+    @PagingMode.kptOn platform hlc GF _ mode X t M = @PagingMode.kptOn platform hlc GF _ mode (X.toKpt mode) t M := rfl
 
 set_option maxHeartbeats 4000000 in
 /-- `csrw satp, rs1` with `rs1` holding the selected RV64 satp word of `root`, from the

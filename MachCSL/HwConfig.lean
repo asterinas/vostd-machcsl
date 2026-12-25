@@ -18,17 +18,12 @@ import MachCSL.Wp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
-
-/-- Obtain the PMA table from the generated register initialization.
-The ownership assertions below require this exact table. -/
-def bootPMA : List PMA_Region :=
-  match bootRun (sail_model_init ()) bootSeed with
-  | some (_, f) => f .pma_regions
-  | none => []
 
 /-- The registers frozen at reset, at their (pinned) value. -/
 def hwVal : (r : Register) → Option (RegisterType r)

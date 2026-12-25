@@ -56,6 +56,8 @@ import MachCSL.Lang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris.ProgramLogic
 open Sail
 open LeanRV64D

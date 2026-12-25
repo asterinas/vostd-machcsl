@@ -5,6 +5,8 @@ import MachCSL.Binary.Elf
 should invoke Lean directly on their verification file after each relink. -/
 
 namespace MachCSL.Binary
+
+variable [platform : Board]
 open Lean Elab Term
 
 def embed (path : System.FilePath) : TermElabM Lean.Expr := do

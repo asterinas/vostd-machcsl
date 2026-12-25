@@ -55,10 +55,57 @@ structure MachineConfig where
   ram : RamBank
   deriving DecidableEq, Repr
 
-/-- The board used for the compiled MachCSL machine. The firmware can
+/-- The reference board matching the generated Sail PMA table. The firmware can
 advertise a smaller bank and a subset of the harts to its client. -/
 abbrev bootMachine : MachineConfig := ⟨8, ⟨0x80000000, 128 * 1024 * 1024⟩⟩
 
-theorem bootRam_valid : bootMachine.ram.Valid := by constructor <;> decide
+/-- The fixed MMIO fabric ends here. -/
+def devBound : Nat := 0x80000000
+
+namespace MachineConfig
+
+structure Valid (m : MachineConfig) : Prop where
+  nonempty : 0 < m.harts
+  representable : m.harts ≤ 2^64
+  bank : m.ram.Valid
+  aboveDevices : devBound ≤ m.ram.base
+
+/-- The board has one page-aligned DRAM region, following ROM and IO.
+The generated model implements 56 physical address bits. -/
+structure SailCompatible (m : MachineConfig) : Prop extends m.Valid where
+  basePage : m.ram.base % 4096 = 0
+  sizePage : m.ram.size % 4096 = 0
+  physical : m.ram.limit ≤ 2^56
+
+theorem reference : bootMachine.SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+
+end MachineConfig
+
+/-- One configuration for the machine, its device programs and all
+Iris resources. A default instance is provided only to clients. -/
+class Board where
+  hw : MachineConfig
+  compatible : hw.SailCompatible
+
+abbrev machine [b : Board] := b.hw
+
+variable [platform : Board]
+
+theorem bootRam_valid : machine.ram.Valid := platform.compatible.bank
+
+theorem ramLimit_lt : machine.ram.limit < 2^64 :=
+  Nat.lt_of_le_of_lt platform.compatible.physical (by decide)
+
+/-- The boot client's TOR entry cannot cover the last four physical bytes. -/
+class TorRam : Prop where
+  below : machine.ram.limit < 2^56 - 4
+
+/-- Additional layout hypothesis only for the low Sv39 identity map. -/
+class LowRam : Prop where
+  below : machine.ram.limit < 2^38
+
+instance [LowRam] : TorRam := ⟨Nat.lt_trans LowRam.below (by decide)⟩
+
 
 end MachCSL

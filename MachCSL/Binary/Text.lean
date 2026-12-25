@@ -5,6 +5,8 @@ import MachCSL.Binary.Decode
 obligations. A snapshot is only an elaboration input, never a proof premise. -/
 
 namespace MachCSL.Binary
+
+variable [platform : Board]
 open Iris Iris.BI Iris.ProofMode
 
 abbrev Code := List (Addr × Row)

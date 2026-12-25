@@ -6,6 +6,8 @@ import MachCSL.WpSmodeRules
 separate from the proof fields that authorize each execution step. -/
 
 namespace MachCSL.Binary
+
+variable [platform : Board]
 open LeanRV64D LeanRV64D.Functions Iris Iris.BI Iris.ProofMode
 
 abbrev Reg := BitVec 5

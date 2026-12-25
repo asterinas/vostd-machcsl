@@ -25,6 +25,8 @@ import MachCSL.UExecCtlJump
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions

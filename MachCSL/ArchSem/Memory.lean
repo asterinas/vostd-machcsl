@@ -4,6 +4,8 @@ import LeanRV64D.PhysMemInterface
 /-! Link the generated physical RAM operations to ArchSem requests. -/
 
 namespace MachCSL.ArchSem
+
+variable [platform : Board]
 open LeanRV64D.Functions
 open Sail.ArchSem (FreeM)
 open Iris Iris.BI Iris.ProofMode

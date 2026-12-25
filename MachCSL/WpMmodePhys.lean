@@ -8,6 +8,8 @@ evidence. No supervisor page-table claim is needed at those addresses. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

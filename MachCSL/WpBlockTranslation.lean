@@ -6,6 +6,8 @@ still carry the actual access type, ordering, and reservation flags. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail LeanRV64D LeanRV64D.Functions
 
 set_option maxHeartbeats 750000

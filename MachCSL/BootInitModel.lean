@@ -12,6 +12,7 @@ import MachCSL.BootBoard
 import MachCSL.BootPmp
 
 namespace MachCSL
+
 set_option Elab.async false
 
 set_option maxRecDepth 65536
@@ -23,9 +24,9 @@ open LeanRV64D LeanRV64D.Functions
 
 /-- Rocq `post_ok` = `reset_regs`: the reset facts of a booted hart with id
 `hid` and PMA table `pma`. -/
-def bootPost (hid : BitVec 64) (pma : List PMA_Region) (initial f : BootRegs) : Prop :=
-  f .PC = 0x80000000#64 ∧
-  f .nextPC = 0x80000000#64 ∧
+def bootPost [Board] (hid : BitVec 64) (pma : List PMA_Region) (initial f : BootRegs) : Prop :=
+  f .PC = resetVector ∧
+  f .nextPC = resetVector ∧
   f .cur_privilege = Privilege.Machine ∧
   f .hart_state = HartState.HART_ACTIVE () ∧
   f .mhartid = hid ∧
@@ -43,7 +44,10 @@ def bootPost (hid : BitVec 64) (pma : List PMA_Region) (initial f : BootRegs) : 
   f .senvcfg = 0#64 ∧
   -- mstateen0 from the spec's `reset_stateen`; sstateen0 from the board
   f .mstateen0 = 0#64 ∧
-  f .sstateen0 = 0#32
+  f .sstateen0 = 0#32 ∧
+  f .hstatus = 0x200000000#64 ∧
+  f .written_trigger_index = none ∧
+  f .triggers = Vector.replicate 8 (.T_disabled default)
 
 /- Evaluate each closed configuration check separately. In particular the
 PMA validation consumes the board table after the register reads. -/
@@ -64,16 +68,87 @@ private theorem boot_check_stateen_config : check_stateen_config () = true := by
 
 private theorem boot_check_mmio : check_mmio_devices () = pure true := by kernel_rfl
 
-private theorem boot_check_pma : check_pma_regions bootPMA (zeros (n := 64)) (zeros (n := 64))
-    { zama16b := true, ziccamoa := true, ziccamoc := true, ziccif := true, zicclsm := true,
-      ziccrse := true, ssccptr := true, svadu := true } false = true := by kernel_rfl
+/- The generated table is the reference instance of the board API. -/
+theorem default_pma : pmaFor bootMachine.ram = generatedPMA := by kernel_rfl
+
+def pmaCheckOptions : pma_check_opts :=
+  { zama16b := true, ziccamoa := true, ziccamoc := true, ziccif := true, zicclsm := true,
+    ziccrse := true, ssccptr := true, svadu := true }
+
+private theorem prefix_pma (rest : List PMA_Region) :
+    check_pma_regions (generatedPMA[0]! :: generatedPMA[1]! :: rest) (zeros (n := 64)) (zeros (n := 64)) pmaCheckOptions false =
+      check_pma_regions rest 0x2000000#64 0x10000000#64 pmaCheckOptions false := by kernel_rfl
+
+private theorem alignedWord {n : Nat} (h : n % 4096 = 0) (ht : n < 2^64) :
+    (Sail.BitVec.extractLsb (BitVec.ofNat 64 n) (LeanRV64D.Functions.pagesize_bits -i 1) 0 != zeros (n := (((12 -i 1) -i 0) +i 1))) = false := by
+  have e : BitVec.extractLsb' 0 12 (BitVec.ofNat 64 n) = 0#12 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.extractLsb'_toNat,BitVec.toNat_ofNat,Nat.mod_eq_of_lt ht,Nat.shiftRight_zero]
+    exact h
+  change (BitVec.extractLsb' 0 12 (BitVec.ofNat 64 n) != 0#12) = false
+  rw [e]
+  decide
+
+private theorem ram_check (b : RamBank) (hb : b.base % 4096 = 0) (hs : b.size % 4096 = 0)
+    (ht : b.limit < 2^64) : check_pma_region (ramRegionFor b) = true := by
+  unfold RamBank.limit at ht
+  have a := alignedWord hb (by omega)
+  have z := alignedWord hs (by omega)
+  unfold check_pma_region
+  simp only [ramRegionFor, a, z, Bool.false_eq_true, ite_false]
+  with_unfolding_all rfl
+
+private theorem unsigned_ge {x y : BitVec 64} (h : y.toNat ≤ x.toNat) :
+    zopz0zI_u x y = false := by
+  unfold zopz0zI_u
+  exact decide_eq_false (Int.not_lt.mpr (Int.ofNat_le.mpr h))
+
+private theorem ram_tail (b : RamBank) (lo : devBound ≤ b.base)
+    (hi : b.limit ≤ 2^56) (hr : check_pma_region (ramRegionFor b) = true) :
+    check_pma_regions [ramRegionFor b] 0x2000000#64 0x10000000#64 pmaCheckOptions false = true := by
+  unfold devBound at lo
+  unfold RamBank.limit at hi
+  have a : zopz0zI_u (ramRegionFor b).base (0x2000000#64 + 0x10000000#64) = false := by
+    apply unsigned_ge
+    change 0x12000000 ≤ (BitVec.ofNat 64 b.base).toNat
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show b.base < 2^64 by omega)]
+    exact Nat.le_trans (by decide) lo
+  have e : decide (Sail.BitVec.toNatInt (ramRegionFor b).base +
+      Sail.BitVec.toNatInt (ramRegionFor b).size > (2: Int) ^i LeanRV64D.Functions.physaddr_bits) = false := by
+    simp only [ramRegionFor, Sail.BitVec.toNatInt, Int.ofNat_eq_natCast, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (show b.base < 2^64 by omega),
+      Nat.mod_eq_of_lt (show b.size < 2^64 by omega)]
+    exact decide_eq_false (by change ¬ (_ > (72057594037927936 : Int)); omega)
+  rw [check_pma_regions]
+  simp only [a, e, hr, LeanRV64D.not, Bool.not_true, Bool.false_eq_true, ite_false]
+  with_unfolding_all rfl
+
+variable [platform : Board]
+
+theorem boot_check_pma : check_pma_regions bootPMA (zeros (n := 64)) (zeros (n := 64))
+    pmaCheckOptions false = true := by
+  have ok := platform.compatible
+  unfold bootPMA pmaFor
+  rw [prefix_pma]
+  exact ram_tail _ ok.aboveDevices ok.physical (ram_check _ ok.basePage ok.sizePage ramLimit_lt)
+
+private theorem bootFin_mem_layout_aux (f : BootRegs) (rest : List PMA_Region)
+    (hpma : f .pma_regions = generatedPMA[0]! :: generatedPMA[1]! :: rest)
+    (hcheck : check_pma_regions (generatedPMA[0]! :: generatedPMA[1]! :: rest)
+      (zeros (n := 64)) (zeros (n := 64))
+      { zama16b := true, ziccamoa := true, ziccamoc := true, ziccif := true, zicclsm := true,
+        ziccrse := true, ssccptr := true, svadu := true } false = true) :
+    BootFin (fun ok g => ok = true ∧ g = f) (check_mem_layout ()) f := by
+  boot_until matching_pma_region_bits_range
+  have hc : matching_pma_region_bits_range (generatedPMA[0]! :: generatedPMA[1]! :: rest)
+      (get_slice_int 64 33554432 0) (get_slice_int 64 49152 0) = some generatedPMA[1]! := by kernel_rfl
+  have hm : (generatedPMA[1]!.attributes.mem_type != MemoryRegionType.IOMemory) = false := by kernel_rfl
+  simp only [hcheck, hc, hm, Bool.false_eq_true, ite_false]
+  exact bootFin_pure _ true _ ⟨rfl, rfl⟩
 
 private theorem bootFin_mem_layout (f : BootRegs) (hpma : f .pma_regions = bootPMA) :
-    BootFin (fun ok g => ok = true ∧ g = f) (check_mem_layout ()) f := by
-  boot_peel
-  simp only [boot_check_pma]
-  refine bootFin_pure _ _ _ ?_
-  exact ⟨rfl, rfl⟩
+    BootFin (fun ok g => ok = true ∧ g = f) (check_mem_layout ()) f :=
+  bootFin_mem_layout_aux f [ramRegionFor machine.ram] hpma boot_check_pma
 
 private theorem bootFin_validate (f : BootRegs) (hpma : f .pma_regions = bootPMA) :
     BootFin (fun ok g => ok = true ∧ g = f) (config_is_valid ()) f := by
@@ -314,7 +389,7 @@ local elab "boot_to_stateen" : tactic => do
 own `init_model ""` lands in a file satisfying `bootPost`. -/
 theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBoardOk hid initial f) :
     BootFin (fun _ f' => bootPost hid bootPMA initial f') (init_model "") f := by
-  obtain ⟨hmisa, hmstat, hmsec, hmenv, hhtif, hpma, hpcr, hmhid, hmie, hmdl, hsenv, hsse, hhenv⟩ := hb
+  obtain ⟨hmisa, hmstat, hmsec, hmenv, hhtif, hpma, hpcr, hmhid, hmie, hmdl, hsenv, hsse, hhenv, hhstatus, hwritten, htrig⟩ := hb
   unfold init_model
   apply bootFin_seq _ _ _ _ _ (bootFin_validate f hpma)
   rintro _ _ ⟨rfl, rfl⟩
@@ -371,7 +446,7 @@ theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBo
   rintro _ _ ⟨hframesstateen0, h_sstateen0⟩
   boot_peel [bootFin_reset_triggers]
   refine bootFin_pure _ _ _
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals boot_lk
   all_goals first | rfl | assumption | decide +kernel | skip
   · intro h

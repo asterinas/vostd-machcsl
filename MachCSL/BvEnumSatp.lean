@@ -13,6 +13,8 @@ existing declaration.
 
 namespace MachCSL
 
+variable [platform : Board]
+
 theorem bvEnumSatp_refl (a b : LeanRV64D.SATPMode) (h : a = b) : b = a := by
   bv_decide
 

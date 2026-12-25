@@ -8,6 +8,8 @@ address to persistent code ownership removes it from the writable pool.
 Overlapping instruction windows can then share those bytes. -/
 
 namespace MachCSL.BootImage
+
+variable [platform : Board]
 open Iris Iris.BI Iris.ProofMode Iris.Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

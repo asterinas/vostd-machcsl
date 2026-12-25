@@ -77,6 +77,7 @@ import MachCSL.Tactics
 
 namespace MachCSL
 
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -503,6 +504,8 @@ theorem runRW_bind_none {X Y : Type} (m : SailM X) (f : X → SailM Y) (orc : UO
 end toolkit
 
 /-! ## The frames -/
+
+variable [platform : Board]
 
 section iris
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

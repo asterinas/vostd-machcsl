@@ -20,6 +20,8 @@ import MachCSL.SailMemory
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Lean Elab Tactic Meta
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -251,8 +253,8 @@ macro "sail_norm" : tactic =>
 
 /-- Find the `swp cpu m Φ` in the goal and return `m`. -/
 def isSwp (t : Lean.Expr) : Bool :=
-  t.isAppOfArity ``MachCSL.swp 7 || t.isAppOfArity ``MachCSL.swpKeep 7 ||
-    t.isAppOfArity ``MachCSL.swpRetry 9
+  t.isAppOfArity ``MachCSL.swp 8 || t.isAppOfArity ``MachCSL.swpKeep 8 ||
+    t.isAppOfArity ``MachCSL.swpRetry 10
 
 partial def swpConclusion (e : Lean.Expr) : Option Lean.Expr :=
   if e.isMData then swpConclusion e.mdataExpr!

@@ -5,6 +5,8 @@ import MachCSL.UByteFrame
 or large page. The tree shares a single leaf between all its subpages. -/
 
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail LeanRV64D LeanRV64D.Functions
 
 variable {n : Nat}

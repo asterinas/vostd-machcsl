@@ -22,6 +22,8 @@ values of the walker state (`UwkPins`), never as register rules (D52).
 import MachCSL.UWalkPte
 
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D LeanRV64D.Functions

@@ -85,6 +85,8 @@ import MachCSL.Dev.DevLang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-! ## Geometry and identity -/
 
 namespace Virtio

@@ -27,6 +27,8 @@ import MachCSL.Wp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

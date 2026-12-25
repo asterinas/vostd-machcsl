@@ -600,6 +600,7 @@ theorem iris_meta_pages {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS 
 
 run_cmd do
   for name in [``MachCSL.bootRun_succeeds, ``MachCSL.bootShape_bootWitness, ``MachineConfig.Valid.boot,
+               ``default_pma, ``boot_check_pma, ``bootFacts.pma_match,
                ``MachineConfig.SailCompatible.matching, ``Runtime.Input.boot, ``Runtime.Input.injective,
                ``Runtime.Input.powerOn, ``Runtime.Input.loaded, ``Runtime.Input.count, ``Runtime.Input.table, ``Runtime.template, ``Runtime.room.copies,
                ``Runtime.room.descriptors, ``runtime_config, ``request_code, ``request_layout,

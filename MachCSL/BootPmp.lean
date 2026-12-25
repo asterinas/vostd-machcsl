@@ -20,6 +20,8 @@ import MachCSL.WpPmpDefs
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (InstructionEffect)
 open Sail.ArchSem (FreeM)

@@ -6,6 +6,8 @@ observe a different entry. The physical read itself consumes the later,
 including when the root is already a leaf. -/
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

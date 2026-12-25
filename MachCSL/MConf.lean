@@ -17,6 +17,8 @@ import MachCSL.WpPmpDefs
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open LeanRV64D LeanRV64D.Functions
 

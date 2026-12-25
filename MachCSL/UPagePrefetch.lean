@@ -5,6 +5,8 @@ import MachCSL.UPageTlb
 kinds retain the normal permission checks and leave A/D unchanged. -/
 
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail LeanRV64D LeanRV64D.Functions
 
 theorem PagingMode.ume_pt_walk_pf_pages (m : PagingMode) (D : UFoot) (orc : UOrc) (s : UWSt) (hp : UwkPins D s.file) (t : PTree) (hwf : t.wfUserPages m.rootLevel)

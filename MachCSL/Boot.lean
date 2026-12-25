@@ -9,6 +9,8 @@ import MachCSL.Resources
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Std
 open Sail
 open LeanRV64D

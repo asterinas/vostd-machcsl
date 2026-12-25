@@ -6,6 +6,8 @@ miss and the implicit re-walk for hardware A/D updates read the owned
 memory. A usable TLB hit agrees with the walk and leaves memory alone. -/
 
 namespace MachCSL
+
+variable [platform : Board] [TorRam]
 open Sail LeanRV64D LeanRV64D.Functions
 
 private theorem page_update (w : BitVec 64) (acc : MemoryAccessType mem_payload) (ha : utrAcc acc = true) :

@@ -27,6 +27,8 @@ import MachCSL.Dev.DevLang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- The PLIC's state. -/
 structure PlicState where
   /-- per-source priority (0 = never interrupts) -/
@@ -186,7 +188,7 @@ def body : DevM PlicState Empty Unit := do
     let c ← DevM.chooseLt NCPU
     let mm ← DevM.chooseBool
     let p ← DevM.get
-    DevM.setPin ⟨c % NCPU, Nat.mod_lt _ (by decide)⟩ mm (eip p (if mm then mctx c else sctx c))
+    DevM.setPin ⟨c % NCPU, Nat.mod_lt _ platform.compatible.nonempty⟩ mm (eip p (if mm then mctx c else sctx c))
 
 /-- The device, as the fabric sees it.  The PLIC drives no source. -/
 def sig : DevSig :=

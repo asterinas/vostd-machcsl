@@ -11,6 +11,8 @@ import MachCSL.PmpTorDefs
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- `satp` at each tier: Bare, or the selected mode at the kernel root. -/
 def satpOf : KTier → BitVec 44 → BitVec 64
   | .bare, _ => 0#64

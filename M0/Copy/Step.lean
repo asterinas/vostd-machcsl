@@ -1,3 +1,4 @@
+import M0.Reference
 import M0.Copy.Spec
 
 /-! A single iteration of the aligned memcpy loop. Keep the hardware
@@ -52,7 +53,7 @@ theorem Range.rest {a : Addr} {n : Nat} (h : Range a (8 + n)) : Range (a + 8) n 
 theorem Range.pa {a : Addr} (h : Range a 8) :
     inRam (phys a) 8 ∧ (phys a).toNat % 8 = 0 := by
   obtain ⟨ha, hl, hu⟩ := h
-  simp [phys, inRam, ramBase, ramEnd, RamBank.limit]
+  simp [phys, inRam, referenceBase, referenceLimit]
   omega
 
 def branchPC (l : KernelLayout) (base : RegMap) (d : Addr) : Addr :=

@@ -51,6 +51,8 @@ import MachCSL.TsoMem
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- The primitives of a device program over local state `S` with task
 names `T`. -/
 inductive DevOp (S T : Type) : Type where

@@ -18,6 +18,8 @@ import MachCSL.WpPmp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -41,9 +43,9 @@ theorem toNat_to_bits_small (width : Nat) (h : width < 2 ^ 64) :
   have : ((width : Int) % (2 ^ 65 : Nat)) = width := Int.emod_eq_of_lt (by omega) (by omega)
   rw [this, Int.toNat_natCast, Nat.mod_eq_of_lt h]
 
-theorem pmpOk_of_inRam {addr : BitVec 64} {width : Nat} (h : inRam addr width) : pmpOk addr width := by
-  have hlo : 0 < ramBase := by decide
-  have hhi : ramEnd < 72057594037927932 := by decide
+theorem pmpOk_of_inRam [TorRam] {addr : BitVec 64} {width : Nat} (h : inRam addr width) : pmpOk addr width := by
+  have hlo : 0 < ramBase := Nat.lt_of_lt_of_le (by decide : 0 < devBound) platform.compatible.aboveDevices
+  have hhi : ramEnd < 72057594037927932 := TorRam.below
   unfold inRam at h
   unfold pmpOk
   omega
@@ -106,7 +108,7 @@ theorem swp_pmpCheck_ent0 (cpu : CPU) (dq : DFrac) (addr : BitVec 64) (width : N
 
 /-- A configuration whose PMP entry 0 satisfies `pmpEnt0Ok` passes the PMP check for
 kernel accesses, whatever its other entries. -/
-theorem pmpPassesM_ent0 (cpu : CPU) (dq : DFrac) (c : MConf) (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) :
+theorem pmpPassesM_ent0 [TorRam] (cpu : CPU) (dq : DFrac) (c : MConf) (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) :
     pmpPassesM (GF := GF) cpu dq c := by
   intro addr width acc Φ hacc hram _
   exact swp_pmpCheck_ent0 cpu dq addr width acc Φ c.pmpcfg c.pmpaddr h0 hacc (pmpOk_of_inRam hram)
@@ -118,7 +120,7 @@ theorem pmpPassesM_allOff (cpu : CPU) (dq : DFrac) (c : MConf) (hcfg : pmpAllOff
   intro addr width acc Φ _ _ _
   exact swp_pmpCheck_allOff cpu dq addr width acc Φ c.pmpcfg c.pmpaddr hcfg
 
-theorem MConf.ok_ent0 (c : MConf) (hm : c.mok) (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) :
+theorem MConf.ok_ent0 [TorRam] (c : MConf) (hm : c.mok) (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) :
     MConf.ok (GF := GF) c :=
   ⟨hm, fun cpu dq => pmpPassesM_ent0 cpu dq c h0⟩
 

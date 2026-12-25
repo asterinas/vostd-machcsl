@@ -26,6 +26,8 @@ import MachCSL.Dev.DevLang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- The state of one 16550. -/
 structure UartState where
   /-- receive FIFO; head = next byte RHR returns -/

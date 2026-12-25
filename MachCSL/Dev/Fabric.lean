@@ -19,6 +19,8 @@ import MachCSL.Dev.Virtio
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-! ## The instances -/
 
 /-- The board's devices. -/
@@ -121,8 +123,6 @@ def uartSize : Nat := 8
 def plicBase : Nat := 0xc000000
 def plicSize : Nat := 0x400000
 
-/-- The device fabric owns every bus address below the DRAM bank. -/
-def devBound : Nat := 0x80000000
 def devAddr (pa : PAddr) : Bool := decide (pa.toNat < devBound)
 
 /-- Which device answers address `pa`, and at which byte offset of its window. -/

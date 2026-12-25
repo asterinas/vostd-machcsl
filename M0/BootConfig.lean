@@ -1,4 +1,4 @@
-import MachCSL.MachineConfig
+import MachCSL.Reference
 
 /-! Memory visible to the booting kernel, separate from the machine's
 physical bank. The low reservation holds firmware. The flattened device

@@ -6,6 +6,8 @@ even when the two leaves have different levels and the hashes collide. -/
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail LeanRV64D LeanRV64D.Functions
 

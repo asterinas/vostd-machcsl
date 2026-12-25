@@ -21,6 +21,8 @@ import MachCSL.Paging
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors}
@@ -63,14 +65,14 @@ theorem paOf_mod (ppn : BitVec 44) (va : BitVec 64) (n : Nat) (hn : 4096 % n = 0
   rw [← Nat.mod_mod_of_dvd (paOf ppn va).toNat hd, paOf_mod4096, Nat.mod_mod_of_dvd _ hd]
 
 /-- A RAM address is below `2^38` (a canonical kernel address). -/
-theorem inRam_lt38 (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 38 := by
-  have hmax : ramEnd < 2 ^ 38 := by decide
+theorem inRam_lt38 [LowRam] (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 38 := by
+  have hmax : ramEnd < 2 ^ 38 := LowRam.below
   unfold inRam at h
   omega
 
 /-- A RAM address is below `2^39`. -/
-theorem inRam_lt (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 39 := by
-  have hmax : ramEnd < 2 ^ 38 := by decide
+theorem inRam_lt [LowRam] (va : BitVec 64) (n : Nat) (h : inRam va n) : va.toNat < 2 ^ 39 := by
+  have hmax : ramEnd < 2 ^ 38 := LowRam.below
   unfold inRam at h
   omega
 

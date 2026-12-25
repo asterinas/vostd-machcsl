@@ -53,20 +53,48 @@ private def largeBank : BootConfig :=
 
 private def wider : MachineConfig := ⟨16,smallBank.ram⟩
 
-example : wider.SailCompatible := by
-  refine ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,?_⟩
-  rw [bootPMA_ram]
-  exact ⟨by decide,by decide⟩
+private theorem widerOk : wider.SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
 
-example (img : BootImage) (g : GState wider) :
+section
+local instance : Board := ⟨wider,widerOk⟩
+
+example (img : BootImage) (g : GState) :
     bootShape img g (bootWitness img g) := bootShape_bootWitness img g
+example : cpus.length = 16 := by decide
+example : (bootHid (⟨15,by decide⟩ : CPU)).toNat = 15 := by decide
+example : (bootRun (bootProg (bootHid (⟨15,by decide⟩ : CPU))) bootSeed).isSome = true :=
+  bootRun_succeeds _
+example : LeanRV64D.Functions.matching_pma_region bootPMA (.Physaddr 0x84000000#64) 1 =
+    none := by decide +kernel
+end
 
-example : (bootHid (⟨15,by decide⟩ : wider.Hart)).toNat = 15 := by decide
-example : ¬(MachineConfig.mk 8 largeBank.ram).SailCompatible := by
-  intro h
-  have pma := h.pma
-  rw [bootPMA_ram] at pma
-  exact absurd pma.2 (by decide)
+private def largeBoard : MachineConfig := ⟨8,largeBank.ram⟩
+private theorem largeOk : largeBoard.SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+
+section
+local instance : Board := ⟨largeBoard,largeOk⟩
+
+-- The final page is above the end of the generated 128 MiB region.
+example (img : BootImage) (g : GState) (cpu : CPU) :
+    LeanRV64D.Functions.matching_pma_region ((bootWitness img g).m.regs cpu .pma_regions)
+      (.Physaddr 0x8ffff000#64) 4096 = some ramRegion :=
+  (bootShape_bootWitness img g).2.2.1.pma_match cpu (by decide) (by decide) (by decide)
+example : LeanRV64D.Functions.matching_pma_region bootPMA (.Physaddr 0x90000000#64) 1 =
+    none := by decide +kernel
+end
+
+example : (MachineConfig.mk 32 ⟨0x100000000,2^31⟩).SailCompatible :=
+  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+example : ¬(MachineConfig.mk 8 ⟨0x80000001,4096⟩).SailCompatible :=
+  fun h => absurd h.basePage (by decide)
+example : ¬(MachineConfig.mk 8 ⟨0x80000000,4097⟩).SailCompatible :=
+  fun h => absurd h.sizePage (by decide)
+example : ¬(MachineConfig.mk 8 ⟨2^56,4096⟩).SailCompatible :=
+  fun h => absurd h.physical (by decide)
+example : ¬(MachineConfig.mk 8 ⟨0x2000000,4096⟩).SailCompatible :=
+  fun h => absurd h.aboveDevices (by decide)
 
 private theorem smallFits : smallBank.SupportedBy bootMachine :=
   ⟨by constructor <;> decide, by decide, ⟨by decide,by decide⟩⟩

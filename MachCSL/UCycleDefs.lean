@@ -6,6 +6,8 @@ including trigger checks, interrupt sampling and early returns. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail LeanRV64D LeanRV64D.Functions
 open Register HartState Step ExecutionResult FetchResult ExceptionType Trig_Action MemoryTriggerPayload
 

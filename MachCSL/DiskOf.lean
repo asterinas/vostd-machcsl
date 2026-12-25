@@ -17,6 +17,8 @@ import MachCSL.Lang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open LeanRV64D
 

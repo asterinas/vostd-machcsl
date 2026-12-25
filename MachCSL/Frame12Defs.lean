@@ -9,6 +9,8 @@ import MachCSL.WpDmaCtx2
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open LeanRV64D LeanRV64D.Functions
@@ -63,7 +65,7 @@ theorem wordPointsTo_split8 [CurCtx] (a : BitVec 64) (w : BitVec 64) :
     simp only [BitVec.toNat_ofNat, Nat.reducePow]
     omega
   have hpp4 : (paOf ppn a + 4#64).toNat = (paOf ppn a).toNat + 4 := by
-    have hmax : ramEnd < 2^64 := by decide
+    have hmax : ramEnd < 2^64 := ramLimit_lt
     unfold inRam at hram
     rw [BitVec.toNat_add]
     simp only [BitVec.toNat_ofNat, Nat.reducePow]
@@ -129,7 +131,7 @@ theorem wordPointsTo_join8 [CurCtx] (a : BitVec 64) (lo hi : BitVec 32)
   have hpa4 : paOf ppn (a + 4#64) = paOf ppn a + 4#64 := by
     unfold paOf; revert h3; bv_decide
   have hpp4 : (paOf ppn a + 4#64).toNat = (paOf ppn a).toNat + 4 := by
-    have hmax : ramEnd < 2^64 := by decide
+    have hmax : ramEnd < 2^64 := ramLimit_lt
     unfold inRam at hram
     rw [BitVec.toNat_add]
     simp only [BitVec.toNat_ofNat, Nat.reducePow]

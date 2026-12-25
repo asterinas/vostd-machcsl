@@ -2,6 +2,8 @@ import MachCSL.WpBlockTranslation
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail LeanRV64D LeanRV64D.Functions
 
 set_option maxHeartbeats 500000

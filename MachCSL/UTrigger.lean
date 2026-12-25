@@ -2,8 +2,10 @@ import MachCSL.URunRW
 
 /-! V2 checks hardware triggers before and after memory accesses, even when
 no trigger is armed. Keep that assumption explicit in the register footprint.
-The concrete boot witness is checked separately from arbitrary reset runs. -/
+The reset proof for every hart is in MachCSL.BootRunFacts. -/
 namespace MachCSL
+
+variable [platform : Board]
 
 open LeanRV64D LeanRV64D.Functions
 
@@ -49,24 +51,5 @@ theorem TriggersOff.icount {D : UFoot} {s : UWSt} (h : TriggersOff D s) (orc : U
     (priv : Privilege) (reentrance : Bool) :
     runRW D orc s (match_icount_triggers priv reentrance) = some ((), s, orc) :=
   h.walk orc _ _ (by kernel_rfl)
-
-theorem bootLand_triggers (cpu : CPU) : bootLand cpu .triggers = disabledTriggers := by
-  have h : ∀ c : CPU, c = ⟨0, by decide⟩ ∨
-      c = ⟨1, by decide⟩ ∨
-      c = ⟨2, by decide⟩ ∨
-      c = ⟨3, by decide⟩ ∨
-      c = ⟨4, by decide⟩ ∨
-      c = ⟨5, by decide⟩ ∨
-      c = ⟨6, by decide⟩ ∨
-      c = ⟨7, by decide⟩ := by decide
-  rcases h cpu with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact (show bootLand ⟨0, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨1, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨2, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨3, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨4, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨5, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨6, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
-  · exact (show bootLand ⟨7, by decide⟩ .triggers = disabledTriggers by kernel_rfl)
 
 end MachCSL
