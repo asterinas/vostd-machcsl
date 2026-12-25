@@ -15,7 +15,7 @@ private theorem collapse (r : RegMap) (d t : Reg) (x y : Addr) (ht : d ≠ t) :
     (((r.set d x).set t y).set d 0).set t 1 = (r.set d 0).set t 1 := by
   rw [RegMap.set_comm _ t d _ _ (Ne.symm ht), RegMap.set_set_same, RegMap.set_set_same]
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def fdtExchange : Exchange where
   start := (KA.fdtSlow + 0xe)
@@ -31,7 +31,7 @@ def fdtExchange : Exchange where
   va := (KA.deviceTree + 0x38)
   pa := oncePA
 
-omit [CurCtx] in
+omit platform [CurCtx] in
 private theorem fdtMask (r : RegMap) :
     fdtExchange.midOK ((r.set 12 255).set 14 1) := by
   intro x y
@@ -45,7 +45,7 @@ private theorem fdtMask (r : RegMap) :
   rw [collapse _ _ _ _ _ (by decide)] at h
   exact h
 
-theorem fdtAcquire (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem fdtAcquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hp : r.get 13 = (KA.deviceTree + 0x38)) (hm : r.get 12 = 255) (ho : r.get 14 = 1) :
     path (GF := GF) cpu c (KA.fdtSlow + 0xe) iprop(gprFile cpu r ∗ status oncePA 0)
       exchangeRows (KA.fdtSlow + 0x2e)
@@ -71,7 +71,7 @@ def earlyExchange : Exchange where
   va := (KA.earlyInfo + 0x3070)
   pa := earlyPA
 
-omit [CurCtx] in
+omit platform [CurCtx] in
 private theorem earlyMask (r : RegMap) :
     earlyExchange.midOK ((r.set 10 255).set 12 1) := by
   intro x y
@@ -85,7 +85,7 @@ private theorem earlyMask (r : RegMap) :
   rw [collapse _ _ _ _ _ (by decide)] at h
   exact h
 
-theorem earlyAcquire (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem earlyAcquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hp : r.get 9 = (KA.earlyInfo + 0x3070)) (hm : r.get 10 = 255) (ho : r.get 12 = 1) :
     path (GF := GF) cpu c (KA.infoSlow + 0x2e) iprop(gprFile cpu r ∗ status earlyPA 0)
       exchange2Rows (KA.infoSlow + 0x46)

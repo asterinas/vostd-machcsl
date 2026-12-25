@@ -12,7 +12,7 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 10000
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P Q : IProp GF}
 
 private theorem guardedStep {i : Row} (hc : Config (GF := GF) c)

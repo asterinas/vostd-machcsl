@@ -6,21 +6,26 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. The [continuous Iris proof](M0/FrameMeta.lean) follows
-CPU 0 from a fixed firmware stub through Sv48 setup, BSS clearing, device
-tree parsing, early allocator initialization and CPU identification.
-It covers **4,391 distinct kernel PCs** on the checked QEMU input.
-During [frame metadata initialization](docs/m0.md#frame-metadata), the
-kernel scans the physical memory ranges, acquires the serial lock and
-calls `core::fmt::write`. The proof stops at that function's entry.
+local OSTD checkout. The [parameterized Iris proof](M0/Runtime/Verification.lean)
+follows one selected hart from reset through Sv48 setup, BSS clearing,
+device tree parsing, allocator initialization and CPU-local storage setup.
+It reaches the call to `core::fmt::write` during
+[frame metadata initialization](docs/m0.md#frame-metadata).
 
-The [parameterized boot proof](M0/Runtime/TreeBoot.lean) covers **320
-distinct kernel PCs** through the return of `Fdt::from_ptr`. It follows
-the boot hart through 17 SBI calls, the store of the hardware hart ID
-and the decoding of the 40-byte device tree header. The same ELF is
-checked with different boot harts and DTB placements on 64, 128 and
-256 MiB boards. The independent concrete Sail trace covers the first
-68 kernel instructions.
+The [four QEMU inputs](docs/m0.md#multi-hart-and-ram-checks) use the same
+ELF. The single-hart run covers **4,391 distinct kernel PCs**. The 2, 4
+and 8-hart runs each cover **4,557** and include allocation and copying
+for secondary harts. A synthetic 96 MiB input with enabled IDs 0, 2 and 3
+also exercises the CPU status rejection branch. Only the boot hart
+executes. The independent
+[reference proof](M0/FrameMeta.lean) still checks the single-hart path,
+and the concrete Sail trace covers the first 68 kernel instructions.
+
+The first 478 PCs have a symbolic proof up to `find_node`. For the rest,
+[the checker](M0/Runtime/DeviceBoot.lean) evaluates the decoded blocks
+against the input DTB and verifies the returned state. The general proof
+is conditional on success. The optional long regressions use Lean's
+native evaluator, adding compiler trust for those individual results.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,
@@ -71,7 +76,9 @@ artifact paths and the exact scope of the checks. The command re-reads the
 linked ELF on every invocation. Supply `.lake/m0/virt.dtb` to check the
 device-tree search against a real input. Without it the continuous artifact
 check stops at the start of the early boot information builder. The regular
-Lake tests use embedded fixtures.
+Lake tests use embedded fixtures. After generating the four DTBs in
+[the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run
+`lake env lean tools/verify_m0_configs.lean` for the cross-board checks.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function
@@ -182,11 +189,10 @@ safety properties it needs and discharge those obligations.
   scheduler, devices and the Iris proofs use that same board. The
   [configuration checks](docs/m0.md#machine-capacity-and-boot-configuration)
   include a 256 MiB board. The current PLIC window covers both interrupt
-  contexts of every hart for up to 256 harts. The longer M0 trace uses
-  the reference board with one enabled hart. The
-  [runtime checks](M0/Runtime/Input.lean) read CPU IDs and the RAM bank
-  from the supplied DTB. The [multi-hart branch](M0/Processors/Dispatch.lean)
-  is verified separately up to the first allocation request.
+  contexts of every hart for up to 256 harts. The
+  [runtime checks](M0/Runtime/Selection.lean) read enabled CPU IDs and
+  one RAM bank from the supplied DTB. The physical machine can have
+  additional slots and RAM outside that description.
   The proofs use MachCSL's TSO model.
   Refinement to RVWMO remains open.
 - **Reset.** [Power-on](MachCSL/Lang.lean) allows any initial register

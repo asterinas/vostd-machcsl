@@ -72,7 +72,7 @@ def access (a : Addr) (n : Nat) (v : Option (BitVec (8 * n))) :
     if s.covers a n then some (s.read a n, s.set a n v :: rest)
     else (access a n v rest).map fun (w, m') => (w, s :: m')
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def Span.own (s : Span) : IProp GF := block s.base s.len s.bytes
 

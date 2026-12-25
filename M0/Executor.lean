@@ -9,10 +9,10 @@ namespace M0.Mapped
 open MachCSL MachCSL.Block M0.Bare Iris
 
 def advance (pc : Addr) (i : Row) (s : State) : Option (Addr × State) :=
-  if fetchOK pc then (recover i.op).val.compute pc (i.npc pc) s.regs s.slots
+  if CodeRange pc 4 then (recover i.op).val.compute pc (i.npc pc) s.regs s.slots kernelWindow
   else none
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def executor (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) : Binary.Executor State GF where
   cpu := cpu
@@ -26,9 +26,9 @@ def executor (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) : Binary.Executo
     unfold advance at h
     split at h
     · rename_i hf
-      have he := (recover i.op).val.sound cpu c hc pc (i.npc pc) s.regs s.slots pc' s' h
+      have he := (recover i.op).val.sound BootWindow.covered cpu c hc pc (i.npc pc) s.regs s.slots pc' s' h
       rw [(recover i.op).property] at he
-      exact step (i := i) hc he rest hf
+      exact step (i := i) hc he rest (hf.start (by decide))
     contradiction
 
 end M0.Mapped

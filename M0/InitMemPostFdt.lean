@@ -17,7 +17,7 @@ def Rust.PostFdt.wordSlots (a : PAddr) (n : Nat) : Slots :=
 
 def Rust.PostFdt.stackSlots : Slots := wordSlots copyPA 7 ++ wordSlots savePA 9
 
-def Image.postFdtLayoutOK (img : Image) : Bool :=
+def Image.postFdtLayoutOK [platform : Board] (img : Image) : Bool :=
   img.codeLayout rows && img.slotsLayout stackSlots
 
 def FreeRAM.takePostFdt (r : FreeRAM) : FreeRAM := (r.takeRows rows).takeSlots stackSlots
@@ -29,7 +29,8 @@ private theorem post_rows_free : afterFdt.rowsOK rows = true := by decide +kerne
 private theorem post_stack_free :
     (afterFdt.takeRows rows).slotsOK stackSlots = true := by decide +kernel
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+section
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem Image.stack_words (img : Image) (a : PAddr) (n : Nat) :
     img.slots (GF := GF) (wordSlots a n) =
@@ -63,6 +64,10 @@ theorem Image.reserve_postFdt_from (img : Image) {real : BootImage} (hl : img.Lo
   icases img.post_slots $$ Hslots with ⟨Hcopy, Hsave⟩
   imodintro
   iframe Hcode Hcopy Hsave H
+
+end
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem Image.reserve_postFdt (img : Image) {real : BootImage} (hl : img.Loaded real)
     (h : img.postFdtLayoutOK = true) :

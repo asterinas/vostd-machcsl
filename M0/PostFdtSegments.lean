@@ -37,9 +37,9 @@ def saved (r : RegMap) : WordArray
   | 1 => r.get 22
   | _ => r.get 23
 
-def frameSlots (save spill copy glob : WordArray) : Block.Slots :=
+def frameSlots (blob : Addr) (save spill copy glob : WordArray) : Block.Slots :=
   series savePA 9 save ++ series (savePA + 72) 2 spill ++
-  [((KA.stackTop - 0x80), dtb)] ++ series copyPA 7 copy ++ series globalPA 7 glob
+  [((KA.stackTop - 0x80), blob)] ++ series copyPA 7 copy ++ series globalPA 7 glob
 
 def fastRegs (r : RegMap) (w : WordArray) : RegMap :=
   ((copyRegs r w).set 12 0).set 13 2
@@ -70,48 +70,48 @@ def fast2Regs (r : RegMap) (w : WordArray) : RegMap :=
   let q := ((earlyRegs r w).set 12 0x3000).set 12 (KA.earlyInfo + 0x3000)
   (q.set 12 0).set 13 2
 
-def enter2Regs (r : RegMap) (w : WordArray) : RegMap :=
-  let q := (((fast2Regs r w).set 2 (KA.sp - 0x90)).set 11 dtb).set 8 KA.earlyInfo
+def enter2Regs (blob : Addr) (r : RegMap) (w : WordArray) : RegMap :=
+  let q := (((fast2Regs r w).set 2 (KA.sp - 0x90)).set 11 blob).set 8 KA.earlyInfo
   let q := ((q.set 1 (KA.infoOnce + 0x1e)).set 1 (KA.infoOnce + 0x26)).set 2 (KA.sp - 0x280)
   let q := ((q.set 12 0x3000).set 12 0x2f10).set 2 (KA.sp - 0x3190)
   let q := ((q.set 8 KA.earlyInfo).set 18 0x3000).set 9 0x3070
   ((q.set 9 (KA.earlyInfo + 0x3070)).set 10 255).set 12 1
 
-def acquired2 (r : RegMap) (w : WordArray) : RegMap :=
-  ((enter2Regs r w).set 13 0).set 14 0
+def acquired2 (blob : Addr) (r : RegMap) (w : WordArray) : RegMap :=
+  ((enter2Regs blob r w).set 13 0).set 14 0
 
-def exitRegs (r : RegMap) (w : WordArray) : RegMap := (acquired2 r w).set 14 0
+def exitRegs (blob : Addr) (r : RegMap) (w : WordArray) : RegMap := (acquired2 blob r w).set 14 0
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-  (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+  (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (blob : Addr)
 
 theorem checkEnter (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
-    (executor cpu c hc).Proves (KA.fdtOnce + 0x10) ⟨fastRegs r w, frameSlots save (initialOuter s0 s1) w g⟩
+    (executor cpu c hc).Proves (KA.fdtOnce + 0x10) ⟨fastRegs r w, frameSlots blob save (initialOuter s0 s1) w g⟩
       (enterRows ++ startRows)
-      (KA.fdtSlow + 0xe) ⟨enterRegs r w, frameSlots (firstSaved save) (firstOuter r) w g⟩ := by
+      (KA.fdtSlow + 0xe) ⟨enterRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩ := by
   symexec_until (KA.fdtSlow + 0xe)
 
 theorem checkPublish (r : RegMap) (w save g : WordArray) :
-    (executor cpu c hc).Proves (KA.fdtSlow + 0x2e) ⟨acquired r w, frameSlots (firstSaved save) (firstOuter r) w g⟩
+    (executor cpu c hc).Proves (KA.fdtSlow + 0x2e) ⟨acquired r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩
       (testRows ++ publishRows)
-      (KA.fdtSlow + 0x8e) ⟨publishRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩ := by
+      (KA.fdtSlow + 0x8e) ⟨publishRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩ := by
   symexec_until (KA.fdtSlow + 0x8e)
 
 theorem checkLeave (r : RegMap) (w save : WordArray) :
-    (executor cpu c hc).Proves (KA.fdtSlow + 0x98) ⟨releaseRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+    (executor cpu c hc).Proves (KA.fdtSlow + 0x98) ⟨releaseRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
       (leaveRows ++ returnRows ++ earlyRows)
-      KA.infoOnce ⟨earlyRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩ := by
+      KA.infoOnce ⟨earlyRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩ := by
   symexec_until KA.infoOnce
 
 theorem checkEnter2 (r : RegMap) (w save : WordArray) :
-    (executor cpu c hc).Proves (KA.infoOnce + 0x14) ⟨fast2Regs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+    (executor cpu c hc).Proves (KA.infoOnce + 0x14) ⟨fast2Regs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
       (enter2Rows ++ start2Rows)
-      (KA.infoSlow + 0x2e) ⟨enter2Regs r w, frameSlots (saved r) (outer r) w w⟩ := by
+      (KA.infoSlow + 0x2e) ⟨enter2Regs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
   symexec_until (KA.infoSlow + 0x2e)
 
 theorem checkExit (r : RegMap) (w : WordArray) :
-    (executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨acquired2 r w, frameSlots (saved r) (outer r) w w⟩ test2Rows
-      (KA.infoSlow + 0x96) ⟨exitRegs r w, frameSlots (saved r) (outer r) w w⟩ := by
+    (executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨acquired2 blob r w, frameSlots blob (saved r) (outer r) w w⟩ test2Rows
+      (KA.infoSlow + 0x96) ⟨exitRegs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
   symexec_until (KA.infoSlow + 0x96)
 
 end M0.Rust.PostFdt

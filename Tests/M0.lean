@@ -1,3 +1,5 @@
+import Tests.M0.Atomic
+import Tests.M0.Cache
 import Tests.M0.DeviceTree
 import MachCSL.Tactic.Elf
 import M0

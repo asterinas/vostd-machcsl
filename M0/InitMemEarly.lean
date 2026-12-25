@@ -7,7 +7,7 @@ performing a memory access. -/
 namespace M0.Early
 open MachCSL Iris Iris.BI Iris.ProofMode
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem block_word (a : PAddr) (n : Nat) (vs : Bytes) (w : BitVec (8 * n))
     (h : ∀ j < n, vs j = nthByte w j) :

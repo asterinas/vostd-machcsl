@@ -26,11 +26,12 @@ def site (pc : Addr) (act : Act) (row : Row)
 
 def code (xs : List Site) : Switch.Code := xs.map fun i => (i.pc, i.row)
 
-def run (pc : Addr) (s : State) : List Site → Option (Addr × State)
+def run (pc : Addr) (s : State) (sites : List Site) (bank : RamBank := bootMachine.ram) :
+    Option (Addr × State) := match sites with
   | [] => some (pc, s)
   | i :: xs =>
     if pc = i.pc then
-      (i.act.run i.pc (i.row.npc i.pc) s).bind fun q => run q.1 q.2 xs
+      (i.act.run i.pc (i.row.npc i.pc) s bank).bind fun q => run q.1 q.2 xs bank
     else none
 
 def valid (pc : Addr) (s : State) (xs : List Site) (pf : Addr) : Bool :=
@@ -41,11 +42,13 @@ def valid (pc : Addr) (s : State) (xs : List Site) (pf : Addr) : Bool :=
 def finish (pc : Addr) (s : State) (xs : List Site) : State :=
   ((run pc s xs).getD (pc, s)).2
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+section
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-theorem run_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem run_pathIn [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc : Addr) (s : State) (xs : List Site) (pf : Addr) (t : State)
-    (h : run pc s xs = some (pf, t)) :
+    (h : run pc s xs bank = some (pf, t)) :
     path (GF := GF) cpu c pc (s.own cpu) (code xs) pf (t.own cpu) := by
   induction xs generalizing pc s with
   | nil =>
@@ -58,9 +61,20 @@ theorem run_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     rename_i hp
     subst pc
     obtain ⟨⟨p, u⟩, hu, ht⟩ := Option.bind_eq_some_iff.mp h
-    have he := i.act.sound cpu c hc i.pc (i.row.npc i.pc) s p u hu
+    have he := i.act.sound within cpu c hc i.pc (i.row.npc i.pc) s p u hu
     rw [← i.decoded] at he
-    exact step hc he (ih p u ht) i.fetch
+    have hf : CodeRange i.pc 4 := ⟨i.fetch.2.1, i.fetch.2.2.2.1, i.fetch.2.2.2.2⟩
+    exact step hc he (ih p u ht) (hf.start (by decide))
+
+end
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+theorem run_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc : Addr) (s : State) (xs : List Site) (pf : Addr) (t : State)
+    (h : run pc s xs = some (pf, t)) :
+    path (GF := GF) cpu c pc (s.own cpu) (code xs) pf (t.own cpu) := by
+  exact run_pathIn (bank := bootMachine.ram) ⟨by decide, by decide⟩ cpu c hc pc s xs pf t h
 
 theorem certify (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc : Addr) (s : State) (xs : List Site) (pf : Addr)

@@ -11,7 +11,7 @@ open M0.Bare
 
 abbrev Bytes := Nat → BitVec 8
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def block (base : Addr) (n : Nat) (vs : Bytes) : IProp GF := iprop%
   [∗list] j ∈ List.range n, ctxByte curCtx (base + BitVec.ofNat 64 j) (DFrac.own 1) (vs j)

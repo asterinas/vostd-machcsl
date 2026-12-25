@@ -25,10 +25,10 @@ def physical (va : Addr) : Addr :=
 
 def mapped (va : Addr) : Bool :=
   if 0xffffffff80200000 ≤ va.toNat then va.toNat < 0xffffffff80400000
-  else 0xffff800080000000 ≤ va.toNat && va.toNat < 0xffff800088000000
+  else 0xffff800000000000 ≤ va.toNat && va.toNat < 0xffff808000000000
 
-def legal (va : Addr) (n : Nat) : Bool :=
-  mapped va && va.toNat % n == 0 && (physical va).toNat % n == 0 && decide (inRam (physical va) n)
+def legal (va : Addr) (n : Nat) (bank : RamBank := bootMachine.ram) : Bool :=
+  mapped va && va.toNat % n == 0 && (physical va).toNat % n == 0 && decide (bank.contains (physical va) n)
 
 def effective (r : RegMap) (rs : Reg) (off : BitVec 12) : Addr :=
   r.get rs + BitVec.signExtend 64 off
@@ -58,9 +58,10 @@ def Load.extend : (op : Load) → BitVec (8 * op.width) → Addr
 def Load.ast (op : Load) (d rs : Reg) (off : BitVec 12) : instruction :=
   .LOAD (off, .Regidx rs, .Regidx d, op.unsigned, op.width)
 
-def Load.run (op : Load) (d rs : Reg) (off : BitVec 12) (s : State) : Option State :=
+def Load.run (op : Load) (d rs : Reg) (off : BitVec 12) (s : State)
+    (bank : RamBank := bootMachine.ram) : Option State :=
   withWord (applyWord (· + ·) (s.regs.get rs) (BitVec.signExtend 64 off)) fun va =>
-  if d != 0#5 && legal va op.width then
+  if d != 0#5 && legal va op.width bank then
     (access (physical va) op.width none s.mem).map fun (v, m) =>
       ⟨s.regs.set d (op.extend v), m⟩
   else none
@@ -80,14 +81,15 @@ def Store.value : (op : Store) → Addr → BitVec (8 * op.width)
 def Store.ast (op : Store) (rs rt : Reg) (off : BitVec 12) : instruction :=
   .STORE (off, .Regidx rt, .Regidx rs, op.width)
 
-def Store.run (op : Store) (rs rt : Reg) (off : BitVec 12) (s : State) : Option State :=
+def Store.run (op : Store) (rs rt : Reg) (off : BitVec 12) (s : State)
+    (bank : RamBank := bootMachine.ram) : Option State :=
   withWord (applyWord (· + ·) (s.regs.get rs) (BitVec.signExtend 64 off)) fun va =>
-  if legal va op.width then
+  if legal va op.width bank then
     (access (physical va) op.width (some (op.value (s.regs.get rt))) s.mem).map fun (_, m) =>
       ⟨s.regs, m⟩
   else none
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def State.own (cpu : CPU) (s : State) : IProp GF := iprop(gprFile cpu s.regs ∗ owns s.mem)
 
@@ -95,7 +97,7 @@ def Retires (cpu : CPU) (c : MConf) (i : instruction) (pc npc pf : Addr) (s t : 
   execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c i pc npc pf
     iprop(T cpu ∗ s.own cpu) iprop(T cpu ∗ t.own cpu)
 
-theorem translation (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (va : Addr)
+theorem translation [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (va : Addr)
     (hm : mapped va = true) (acc : MemoryAccessType mem_payload) (ha : kernelAccess acc) :
     transSpecA cpu c (T (GF := GF) cpu) va acc (physical va) := by
   unfold mapped at hm
@@ -109,9 +111,10 @@ theorem translation (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (va : Add
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hm
     exact translateLinear cpu hc _ _ _ ha ⟨by omega, by omega, rfl⟩
 
-theorem Load.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem Load.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc npc : Addr) (op : Load) (d rs : Reg) (off : BitVec 12) (s t : State)
-    (h : op.run d rs off s = some t) :
+    (h : op.run d rs off s bank = some t) :
     Retires (GF := GF) cpu c (op.ast d rs off) pc npc npc s t := by
   unfold Load.run at h
   rw [withWord_eq, applyWord_eq] at h
@@ -119,7 +122,8 @@ theorem Load.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   case isFalse => contradiction
   rename_i hv
   simp only [legal, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, decide_eq_true_eq] at hv
-  obtain ⟨hd, ⟨⟨hm, hal⟩, hp⟩, hram⟩ := hv
+  obtain ⟨hd, ⟨⟨hm, hal⟩, hp⟩, hbank⟩ := hv
+  have hram := within.contains hbank
   have ht := translation cpu hc _ hm (.Load .Data) (Or.inr (Or.inl rfl))
   obtain ⟨⟨v, m'⟩, hmem, rfl⟩ := Option.map_eq_some_iff.mp h
   have hacc := access_own (GF := GF) hmem
@@ -146,9 +150,10 @@ theorem Load.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     exact (execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
 
-theorem Store.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem Store.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc npc : Addr) (op : Store) (rs rt : Reg) (off : BitVec 12) (s t : State)
-    (h : op.run rs rt off s = some t) :
+    (h : op.run rs rt off s bank = some t) :
     Retires (GF := GF) cpu c (op.ast rs rt off) pc npc npc s t := by
   unfold Store.run at h
   rw [withWord_eq, applyWord_eq] at h
@@ -156,7 +161,8 @@ theorem Store.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   case isFalse => contradiction
   rename_i hv
   simp only [legal, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv
-  obtain ⟨⟨⟨hm, hal⟩, hp⟩, hram⟩ := hv
+  obtain ⟨⟨⟨hm, hal⟩, hp⟩, hbank⟩ := hv
+  have hram := within.contains hbank
   have ht := translation cpu hc _ hm (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
   obtain ⟨⟨v, m'⟩, hmem, rfl⟩ := Option.map_eq_some_iff.mp h
   have hacc := access_own (GF := GF) hmem

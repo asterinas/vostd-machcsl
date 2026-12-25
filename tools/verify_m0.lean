@@ -294,7 +294,120 @@ theorem copy_code : Mapped.codeOK image Copy.rows = true := by decide +kernel
 
 theorem post_code : Mapped.codeOK image Rust.PostFdt.rows = true := by decide +kernel
 theorem post_layout : image.postFdtLayoutOK = true := by decide +kernel
+
+theorem linked_once : Runtime.OnceCode image := ⟨linked_parser, post_code, post_layout⟩
+
+/-- This ELF publishes the DTB and acquires the EarlyBootInfo initializer
+on any board satisfying the same boot and placement contracts. -/
+theorem once_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) :
+    i.bootToOnce (GF := GF) k a image :=
+  i.onceWitness k a args image linked_once.onBoard placement
+
+theorem supervisor_once_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (placement : image.fits i.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (mapped : pa.toNat + 40 ≤ 2^39) :
+    i.supervisorToOnce (GF := GF) k image :=
+  i.supervisorOnceWitness k image linked_once.onBoard placement reserved mapped
+
+theorem runtime_once {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).bootToOnce (GF := GF) ⟨0, Nat.zero_lt_succ 0⟩ Reset.reference image := by
+  refine once_on_board _ _ _ ?_ ?_
+  · exact ⟨rfl, rfl, by rw [runtime_config]; decide, Reset.fits_program, Reset.fits_handler⟩
+  rw [runtime_config]
+  exact fits
+
 theorem early_layout : image.earlyLayoutOK = true := by decide +kernel
+
+theorem linked_chosen_call : Runtime.ChosenCode image :=
+  ⟨linked_once, by decide +kernel, by decide +kernel, early_layout⟩
+
+theorem chosen_call_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) :
+    i.bootToChosen (GF := GF) k a image :=
+  i.chosenWitness k a args image linked_chosen_call.onBoard placement
+
+theorem supervisor_chosen_call_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (placement : image.fits i.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (mapped : pa.toNat + 40 ≤ 2^39) :
+    i.supervisorToChosen (GF := GF) k image :=
+  i.supervisorChosenWitness k image linked_chosen_call.onBoard placement reserved mapped
+
+theorem runtime_chosen_call {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).bootToChosen (GF := GF) ⟨0, Nat.zero_lt_succ 0⟩ Reset.reference image := by
+  refine chosen_call_on_board _ _ _ ?_ ?_
+  · exact ⟨rfl, rfl, by rw [runtime_config]; decide, Reset.fits_program, Reset.fits_handler⟩
+  rw [runtime_config]
+  exact fits
+
+theorem linked_find : Runtime.FindCode image :=
+  ⟨linked_chosen_call, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+theorem find_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) :
+    i.bootToFind (GF := GF) k a image :=
+  i.findWitness k a args image linked_find.onBoard placement
+
+theorem supervisor_find_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (placement : image.fits i.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (mapped : pa.toNat + 40 ≤ 2^39) :
+    i.supervisorToFind (GF := GF) k image :=
+  i.supervisorFindWitness k image linked_find.onBoard placement reserved mapped
+
+theorem runtime_find {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).bootToFind (GF := GF) ⟨0, Nat.zero_lt_succ 0⟩ Reset.reference image := by
+  refine find_on_board _ _ _ ?_ ?_
+  · exact ⟨rfl, rfl, by rw [runtime_config]; decide, Reset.fits_program, Reset.fits_handler⟩
+  rw [runtime_config]
+  exact fits
+
+set_option maxHeartbeats 40000000 in
+theorem linked_runtime : Runtime.Linked image :=
+  Runtime.Linked.ofChecks linked_find (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+/-- Check any enabled hart on a compatible board against this ELF. The
+concrete search is intentionally a separate, executable premise. -/
+theorem format_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) {budget blocks distinct : Nat}
+    (check : i.checkBoot k image budget = some (blocks, distinct)) :
+    i.bootTo k a image (i.formatPoint (GF := GF) k image blocks) ∧ i.Result k image blocks distinct :=
+  i.bootFormat k a args linked_runtime.onBoard placement check
+
+theorem supervisor_format_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (placement : image.fits i.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (mapped : pa.toNat + 40 ≤ 2^39) {budget blocks distinct : Nat}
+    (check : i.checkBoot k image budget = some (blocks, distinct)) :
+    i.supervisorTo k image (i.formatPoint (GF := GF) k image blocks) ∧ i.Result k image blocks distinct :=
+  i.supervisorFormat k linked_runtime.onBoard placement reserved mapped check
+
 theorem chosen_code : Mapped.codeOK image Early.chosenRows = true := by decide +kernel
 theorem publish_code : Mapped.codeOK image Publish.rows = true := by decide +kernel
 theorem chosen_layout : image.codeLayout Early.chosenRows = true := by decide +kernel
@@ -672,6 +785,32 @@ run_cmd do
                ``Runtime.Input.fromHandoffToTree, ``Runtime.Input.fromResetToTree,
                ``Runtime.Input.treeWitness, ``Runtime.Input.supervisorWitness, ``supervisor_on_board,
                ``linked_parser, ``tree_on_board, ``runtime_tree,
+               ``Mapped.certifyIn, ``Early.run_pathIn, ``Rust.PostFdt.postPath,
+               ``Runtime.OnceCode.onBoard, ``Runtime.Input.onceFree, ``Runtime.Input.recordWords,
+               ``Runtime.Input.recordStart, ``Runtime.Input.treeToOnce, ``Runtime.Input.fromResetToOnce,
+               ``Runtime.Input.onceWitness, ``Runtime.Input.supervisorOnceWitness, ``linked_once,
+               ``once_on_board, ``supervisor_once_on_board, ``runtime_once,
+               ``Runtime.Chosen.count, ``Runtime.Chosen.invoke, ``Runtime.ChosenCode.onBoard,
+               ``Runtime.Input.reserveCall, ``Runtime.Input.readyToSearch, ``Runtime.Input.onceToChosen,
+               ``Runtime.Input.chosenWitness, ``Runtime.Input.supervisorChosenWitness,
+               ``linked_chosen_call, ``chosen_call_on_board, ``supervisor_chosen_call_on_board,
+               ``runtime_chosen_call,
+               ``Runtime.Input.extendSupervisor, ``Runtime.Input.extendReset,
+               ``Runtime.Input.structureBounds, ``Runtime.Find.start_eq, ``Runtime.Find.length_eq,
+               ``Runtime.Find.within, ``Runtime.Find.run, ``Runtime.Find.count, ``Runtime.Find.keyRange,
+               ``Runtime.Find.args, ``Runtime.FindCode.onBoard, ``Runtime.Input.chosenToFind,
+               ``Runtime.Input.findWitness, ``Runtime.Input.supervisorFindWitness,
+               ``Runtime.bootArguments, ``Runtime.bootGprs, ``Runtime.Input.replayStart_eq,
+               ``Runtime.Replay.Program.sound, ``Runtime.Replay.Program.executeCached_eq,
+               ``Runtime.Coverage.search_sound, ``Runtime.Coverage.checked, ``Runtime.Coverage.linkedRows,
+               ``Runtime.Input.tailMemory, ``Runtime.Input.tailReserve, ``Runtime.Input.tailFits,
+               ``Runtime.ProgramLayout.available, ``Runtime.Linked.onBoard, ``Runtime.Input.runTo,
+               ``Runtime.reportFor_sound, ``Runtime.Report.Word.borrow, ``Runtime.Report.cpuCount,
+               ``Runtime.Report.partition, ``Runtime.Report.descriptorSpace, ``Runtime.Report.apSlot,
+               ``Runtime.Input.checkBoot_onBoard, ``Runtime.Input.checkBoot_sound, ``Runtime.Input.bootFormat, ``Runtime.Input.supervisorFormat,
+               ``Runtime.fromDevice, ``Runtime.fromStub,
+               ``linked_runtime, ``format_on_board, ``supervisor_format_on_board,
+               ``linked_find, ``find_on_board, ``supervisor_find_on_board, ``runtime_find,
                ``Processors.Request.slots, ``Processors.Request.bounds, ``Processors.Request.post,
                ``Processors.Dispatch.single, ``Processors.Dispatch.multi, ``Allocator.SelectOK.allocate,
                ``FrameMeta.ScanOK.toFormat, ``FrameMeta.trackedBounds, ``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,

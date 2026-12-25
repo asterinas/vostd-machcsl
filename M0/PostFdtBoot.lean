@@ -71,20 +71,21 @@ theorem post_continue (img : Image) (hfit : img.fits = true)
   let len := BitVec.setWidth 64 (Fdt.word data 1)
   let cs := fun i => img.pte [] (copyPA + BitVec.ofNat 64 (8 * i))
   let ss := fun i => img.pte [] (savePA + BitVec.ofNat 64 (8 * i))
-  have hp := postPath hart _ hk q (Fdt.return_sp _ _) len (Fdt.word data) cs ss (fun _ => 0)
+  have hp := postPath dtb (by decide) hart _ hk q (Fdt.return_sp _ _) len (Fdt.word data) cs ss (fun _ => 0)
     ((fdtRegs r).get 8) ((fdtRegs r).get 9) (land f .x1) img hcode
+  rw [show linearVA dtb = dtbVA by rfl] at hp
   unfold resumeAt at hp
   iapply hp
   iframe Hcode Hc Hclk Hp HT Hr Hres Hcopy Hsave Hglobal Honce Hearly Hspill Hstack
   iintro Hc Hclk Hp HT ⟨Hr, Hres, Hcopy, Hsave, Hglobal, Honce, Hearly, Houter, Hstack⟩
   iapply HΦ $$ Hc Hclk Hp HT
-  unfold postState record
-  iexists (exitRegs q (packed len (Fdt.word data)))
+  unfold postState record packed
+  iexists (exitRegs dtb q (Fdt.packAt dtbVA len (Fdt.word data)))
   iframe Hr Hglobal Honce Hpool Hcode
   isplit
   · ipureintro
-    exact ⟨exitReady _ _, hlive.2.2⟩
-  unfold postFrame record
+    exact ⟨exitReady dtb _ _, hlive.2.2⟩
+  unfold postFrame record packed
   iexists r
   iframe Hheader Hres Hcopy Hsave Houter Hearly Hbss Hhart Hstack Hport Hbare Hleaf Htrap
     Hhandler Hunused

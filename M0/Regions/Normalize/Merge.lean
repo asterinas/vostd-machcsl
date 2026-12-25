@@ -193,7 +193,8 @@ theorem execute_eq (pc : Addr) (s : State) (gs : List (List Site × Nat)) :
     | none => rfl
     | some p =>
       obtain ⟨a,t⟩ := p
-      simp only [Option.bind_some, move_eq, run_append]
+      simp only [Option.bind_some, move_eq]
+      rw [run_append]
       cases Early.run a t moves with
       | none => rfl
       | some p => exact ih p.1 p.2

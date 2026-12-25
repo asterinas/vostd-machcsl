@@ -12,7 +12,7 @@ set_option maxHeartbeats 2400000
 def unread (rows : Switch.Code) (shared : List PAddr) : List PAddr :=
   (codeBytes (Mapped.pcs rows)).filter (fun a => !shared.contains a)
 
-def SharedCode (old : Switch.Code) (shared : List PAddr) : Prop :=
+def SharedCode [platform : Board] (old : Switch.Code) (shared : List PAddr) : Prop :=
   ∀ a ∈ shared, ∃ pc ∈ Mapped.pcs old, inRam pc 4 ∧ a ∈ BootImage.window pc 4
 
 /-- Check availability against a small collection of free intervals.
@@ -27,7 +27,7 @@ theorem FreeRAM.freshBytes (r : FreeRAM) (ranges : Slots) (rows : Switch.Code)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at he
   exact r.sound (List.all_eq_true.mp hf q hq) _ he.1 he.2
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem Image.previousByte (img : Image) (old : Switch.Code) (a pc : PAddr)
     (hp : pc ∈ Mapped.pcs old) (hr : inRam pc 4) (ha : a ∈ BootImage.window pc 4) :
@@ -35,7 +35,19 @@ theorem Image.previousByte (img : Image) (old : Switch.Code) (a pc : PAddr)
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
   obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ha
   rw [img.byte_of_readLE _ _ hr j (List.mem_range.mp hj)]
-  refine BI.Entails.trans (windows_member img hx) ?_
+  have bytes : windows (GF := GF) img old ⊢ imgBytes (phys x.1) 4 (img.word (phys x.1).toNat) := by
+    clear hp
+    induction old with
+    | nil => contradiction
+    | cons y old ih =>
+      obtain ⟨p, row⟩ := y
+      rw [windows, MachCSL.Binary.windows]
+      rcases List.mem_cons.mp hx with rfl | hm
+      · iintro ⟨H, _⟩
+        iexact H
+      iintro ⟨_, H⟩
+      iapply ih hm $$ H
+  refine BI.Entails.trans bytes ?_
   unfold imgBytes
   exact BigSepL.bigSepL_mem hj
 

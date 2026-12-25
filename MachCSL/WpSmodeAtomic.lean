@@ -437,6 +437,7 @@ theorem execSpecF_fence_rw_w (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC HF
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `sltiu rd, rs1, imm` (covers `seqz`). -/
 theorem execSpecF_sltiu (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (imm : BitVec 12)

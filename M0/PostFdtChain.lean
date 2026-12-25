@@ -18,7 +18,7 @@ def chainRows : Switch.Code :=
 theorem rows_eq : rows = copyRows ++ chainRows := by
   simp only [rows, chainRows, List.append_assoc]
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def state (cpu : CPU) (r : RegMap) (xs : Block.Slots) (f e : BitVec 32) : IProp GF :=
   iprop(Block.State.own cpu ⟨r, xs⟩ ∗ status oncePA f ∗ status earlyPA e)
@@ -49,6 +49,8 @@ private theorem second {cpu : CPU} {c : MConf} {pc pf : Addr} {r t : RegMap}
     iintro ⟨⟨Hr, He⟩, Hs, Hf⟩
     iframe Hr Hs Hf He
 
+variable [BootWindow]
+
 private theorem doublewords (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     {pc pf : Addr} {r t : RegMap} {xs ys : Block.Slots} {code : Switch.Code}
     (h : (executor cpu c hc).Proves pc ⟨r, xs⟩ code pf ⟨t, ys⟩) (f e : BitVec 32) :
@@ -56,26 +58,26 @@ private theorem doublewords (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   (show path (GF := GF) cpu c pc (Block.State.own cpu ⟨r, xs⟩) code pf
     (Block.State.own cpu ⟨t, ys⟩) from h).frame _
 
-theorem chain (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem chain (blob : Addr) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
     path (GF := GF) cpu c KA.fdtOnce
-      (state cpu (copyRegs r w) (frameSlots save (initialOuter s0 s1) w g) 0 0)
+      (state cpu (copyRegs r w) (frameSlots blob save (initialOuter s0 s1) w g) 0 0)
       chainRows (KA.infoSlow + 0x96)
-      (state cpu (exitRegs r w) (frameSlots (saved r) (outer r) w w) 2 1) := by
-  let m0 := frameSlots save (initialOuter s0 s1) w g
-  let m1 := frameSlots (firstSaved save) (firstOuter r) w g
-  let m2 := frameSlots (firstSaved save) (firstOuter r) w w
-  let m3 := frameSlots (saved r) (outer r) w w
+      (state cpu (exitRegs blob r w) (frameSlots blob (saved r) (outer r) w w) 2 1) := by
+  let m0 := frameSlots blob save (initialOuter s0 s1) w g
+  let m1 := frameSlots blob (firstSaved save) (firstOuter r) w g
+  let m2 := frameSlots blob (firstSaved save) (firstOuter r) w w
+  let m3 := frameSlots blob (saved r) (outer r) w w
   have h₁ := first (fastPath cpu c hc r w) m0 0
-  have h₂ := doublewords cpu c hc (checkEnter cpu c hc r w save g s0 s1) 0 0
+  have h₂ := doublewords cpu c hc (checkEnter cpu c hc blob r w save g s0 s1) 0 0
   have h₃ := first (fdtAcquire cpu c hc (enterRegs r w) rfl rfl rfl) m1 0
-  have h₄ := doublewords cpu c hc (checkPublish cpu c hc r w save g) 1 0
+  have h₄ := doublewords cpu c hc (checkPublish cpu c hc blob r w save g) 1 0
   have h₅ := first (releasePath cpu c hc r w) m2 0
-  have h₆ := doublewords cpu c hc (checkLeave cpu c hc r w save) 2 0
+  have h₆ := doublewords cpu c hc (checkLeave cpu c hc blob r w save) 2 0
   have h₇ := second (fast2Path cpu c hc r w) m2 2
-  have h₈ := doublewords cpu c hc (checkEnter2 cpu c hc r w save) 2 0
-  have h₉ := second (earlyAcquire cpu c hc (enter2Regs r w) rfl rfl rfl) m3 2
-  have h₁₀ := doublewords cpu c hc (checkExit cpu c hc r w) 2 1
+  have h₈ := doublewords cpu c hc (checkEnter2 cpu c hc blob r w save) 2 0
+  have h₉ := second (earlyAcquire cpu c hc (enter2Regs blob r w) rfl rfl rfl) m3 2
+  have h₁₀ := doublewords cpu c hc (checkExit cpu c hc blob r w) 2 1
   have h := (((h₁.append h₂).append h₃).append h₄).append h₅
   exact ((((h.append h₆).append h₇).append h₈).append h₉).append h₁₀
 

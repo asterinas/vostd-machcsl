@@ -1,4 +1,5 @@
-import M0.Runtime.Supervisor
+import M0.Runtime.ChosenBoot
+import M0.Runtime.Selection
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -23,7 +24,8 @@ private def cpu (name : String) (id : Nat) (status mmu : String) :=
   node name (prop "reg" (word id) ++ prop "device_type" (str "cpu") ++
     prop "status" (str status) ++ prop "mmu-type" (str mmu) ++ node "interrupt-controller" [])
 
-private def fixture (last : Nat) (bytes : Nat := 0x4000000) : M0.File :=
+private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
+    (declared : Option Nat := none) : M0.File :=
   let ns := keys.flatMap str
   let cpus := node "cpus" (prop "#address-cells" (word 1) ++ prop "#size-cells" (word 0) ++
     cpu "cpu@2" 2 "okay" "riscv,sv48" ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" ++
@@ -31,9 +33,11 @@ private def fixture (last : Nat) (bytes : Nat := 0x4000000) : M0.File :=
   let ram := node "memory@80000000" (prop "reg" ([0,0x80000000,bytes >>> 32,bytes].flatMap word))
   let body := node "" (prop "#address-cells" (word 2) ++ prop "#size-cells" (word 2) ++
     word 4 ++ cpus ++ ram) ++ word 9
-  let size := 56 + body.length + ns.length
-  let header := [0xd00dfeed,size,56,56+body.length,40,17,16,2,ns.length,body.length].flatMap word
-  let bytes := header ++ List.replicate 16 0 ++ body ++ ns
+  let start := 56 + padding
+  let size := start + body.length + ns.length
+  let header := [0xd00dfeed, size, start, start + body.length, 40, 17, 16, 2, ns.length,
+    declared.getD body.length].flatMap word
+  let bytes := header ++ List.replicate (16 + padding) 0 ++ body ++ ns
   -- This fixture occupies one little-endian File chunk.
   ⟨bytes.length, [bytes.reverse.foldl (fun w b => (w <<< 8) + b) 0]⟩
 
@@ -41,6 +45,17 @@ private def board : MachineConfig := ⟨16,⟨0x80000000,0x4000000⟩⟩
 private def sample := fixture 15
 
 example : sample.size ≤ M0.chunkSize := by decide +kernel
+
+/-- Select a physical ID, including the last sparse ID. Reject a disabled
+hart, duplicated IDs, a missing slot and a misplaced blob. -/
+example : (selectHart board sample 0x83e00000 0x200000 15).map
+    (fun s => (s.input.config.harts, s.index.val, (s.input.hart s.index).val)) =
+      some (2,1,15) := by decide +kernel
+
+example : (selectHart board sample 0x83e00000 0x200000 3).isNone := by decide +kernel
+example : (selectHart board (fixture 2) 0x83e00000 0x200000 2).isNone := by decide +kernel
+example : (selectHart {board with harts := 8} sample 0x83e00000 0x200000 2).isNone := by decide +kernel
+example : (selectHart board sample 0x84000000 0x200000 15).isNone := by decide +kernel
 
 private def sparse : Input board sample 0x83e00000 0x200000 where
   resources := ⟨board.ram,[2,15]⟩
@@ -64,6 +79,16 @@ example : ¬Nonempty (Input board (fixture 2) 0x83e00000 0x200000) := by
   exact absurd hn (by decide)
 
 example : discover {sample with size := sample.size - 1} = none := by decide +kernel
+
+/-- With a maximal declared length, adding the offset overflows a
+32-bit sum. The decoder rejects it and the RV64 check takes the error edge. -/
+private def tooLong := fixture 15 (declared := some 0xffffffff)
+
+example : Fdt.header tooLong = none := by decide +kernel
+
+example : bcond .BLTU (Find.size 0x83e00000 tooLong)
+    (Mapped.applyWord (· + ·) (Find.length 0x83e00000 tooLong) (Find.start 0x83e00000 tooLong)) =
+    true := by decide +kernel
 
 section Startup
 open Iris Iris.BI
@@ -100,9 +125,14 @@ example : (BitVec.extractLsb' 0 32 (bootHid (sparse.hart first))).toNat = 2 :=
   sparse.storedId first
 
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (img : Image) (hc : Runtime.Parser img) (fits : img.fits sparse.config = true) :
-    sparse.bootToTree (GF := GF) first stub img :=
-  sparse.treeWitness first stub checked img hc fits
+    (img : Image) (hc : Runtime.FindCode img) (fits : img.fits sparse.config = true) :
+    sparse.bootToTree (GF := GF) first stub img ∧ sparse.bootToOnce (GF := GF) first stub img ∧
+    sparse.bootToChosen (GF := GF) first stub img ∧
+    sparse.bootToFind (GF := GF) first stub img :=
+  ⟨sparse.treeWitness first stub checked img hc.toParser fits,
+    sparse.onceWitness first stub checked img hc.toOnceCode fits,
+    sparse.chosenWitness first stub checked img hc.toChosenCode fits,
+    sparse.findWitness first stub checked img hc fits⟩
 
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (img : Image) (hc : Runtime.Parser img) (fits : img.fits sparse.config = true)
@@ -148,14 +178,29 @@ example : inRam 0x7fffffffd9 40 := by decide
 example : ¬Rust.Fdt.Reachable 0x7fffffffd9 := fun h => absurd h.mapped (by decide)
 
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (img : Image) (hc : @Runtime.Parser referenceBoard img) (fits : img.fits sparse.config = true) :
-    sameInput.bootToTree (GF := GF) first stub img :=
-  sameInput.treeWitness first stub
-    (checked.expand expanded (by decide) ⟨by decide, by decide⟩) img hc.onBoard fits
+    (img : Image) (hc : @Runtime.FindCode referenceBoard img) (fits : img.fits sparse.config = true) :
+    sameInput.bootToTree (GF := GF) first stub img ∧ sameInput.bootToOnce (GF := GF) first stub img ∧
+    sameInput.bootToChosen (GF := GF) first stub img ∧
+    sameInput.bootToFind (GF := GF) first stub img := by
+  have h := checked.expand expanded (by decide) ⟨by decide, by decide⟩
+  exact ⟨sameInput.treeWitness first stub h img hc.onBoard.toParser fits,
+    sameInput.onceWitness first stub h img hc.onBoard.toOnceCode fits,
+    sameInput.chosenWitness first stub h img hc.onBoard.toChosenCode fits,
+    sameInput.findWitness first stub h img hc.onBoard fits⟩
+
+example : Early.legal (Rust.linearVA 0x7ffffffff8) 8 expanded.ram = true ∧
+    Early.legal (Rust.linearVA 0x8000000000) 8 expanded.ram = false ∧
+    Early.legal (Rust.linearVA 0x27fe00000) 8 board.ram = false := by decide +kernel
 
 -- The input advertises 8 GiB and puts the file 2 MiB below the end.
 -- A direct supervisor entry can pass the full pointer in a1.
-private def large : Input expanded (fixture 15 0x200000000) 0x27fe00000 0x200000 where
+-- Shift the structure block independently of the file's physical address.
+private def highTree := fixture 15 0x200000000 24
+
+example : (Find.start 0x27fe00000 highTree).toNat = 80 ∧
+    Find.ptr 0x27fe00000 highTree = Rust.linearVA 0x27fe00050 := by decide +kernel
+
+private def large : Input expanded highTree 0x27fe00000 0x200000 where
   resources := ⟨⟨0x80000000, 0x200000000⟩, [2, 15]⟩
   decoded := by decide +kernel
   placement := by decide
@@ -173,9 +218,15 @@ example (a : Reset.Args) : ¬large.Stub ⟨1, by decide⟩ a := by
   exact absurd low (by decide)
 
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (img : Image) (hc : @Runtime.Parser referenceBoard img) (fits : img.fits large.config = true) :
-    large.supervisorToTree (GF := GF) ⟨1, by decide⟩ img :=
-  large.supervisorWitness _ img hc.onBoard fits (by decide +kernel) (by decide +kernel)
+    (img : Image) (hc : @Runtime.FindCode referenceBoard img) (fits : img.fits large.config = true) :
+    large.supervisorToTree (GF := GF) ⟨1, by decide⟩ img ∧
+    large.supervisorToOnce (GF := GF) ⟨1, by decide⟩ img ∧
+    large.supervisorToChosen (GF := GF) ⟨1, by decide⟩ img ∧
+    large.supervisorToFind (GF := GF) ⟨1, by decide⟩ img :=
+  ⟨large.supervisorWitness _ img hc.onBoard.toParser fits (by decide +kernel) (by decide +kernel),
+    large.supervisorOnceWitness _ img hc.onBoard.toOnceCode fits (by decide +kernel) (by decide +kernel),
+    large.supervisorChosenWitness _ img hc.onBoard.toChosenCode fits (by decide +kernel) (by decide +kernel),
+    large.supervisorFindWitness _ img hc.onBoard fits (by decide +kernel) (by decide +kernel)⟩
 
 end Expanded
 end Tests.DeviceTree

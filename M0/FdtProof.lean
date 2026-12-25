@@ -78,7 +78,7 @@ theorem fdt_block_ready (img : Image) (hc : img.FdtCode) (cpu : CPU) (f : RegFil
   ihave Htrap := Sbi.trap_ready_of_tcontrol cpu ht $$ Hmc
   iapply h2
   iframe Hs Hc Hclk Hp HT Hr Htrap HF
-  iintro %r %hl Hc Hclk Hp HT Hr Htrap HF
+  iintro %r %hl %_ Hc Hclk Hp HT Hr Htrap HF
   have h3 := Rust.afterPath cpu (afterService f) hk r hl.1 (img.word hartPA.toNat)
     (Rust.stack (f .x1) dtb) img hc.afterPrint
   have h4 := Fdt.constructorPath (blob := dtb) ⟨by decide, by decide⟩ cpu (afterService f) hk (fdtRegs r) hl.1.sp rfl rfl rfl data ha

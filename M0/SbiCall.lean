@@ -19,6 +19,28 @@ theorem LiveAt.result {hid blob : Addr} {r : RegMap} (h : LiveAt hid blob r) (er
     LiveAt hid blob (resultRegs r err value) :=
   ⟨⟨h.1.sp, h.1.dtbPtr, h.1.hart, h.1.serial, h.1.sie⟩, h.2.1, h.2.2⟩
 
+/-- Along the print loop only the two service results and the function
+selector can be written. The selector is always set to 2. -/
+def Returns (initial final : RegMap) : Prop :=
+  ∀ j, j ≠ 10 → j ≠ 11 → final j = (initial.set 16 2) j
+
+theorem Returns.trans {r s t : RegMap} (a : Returns r s) (b : Returns s t) : Returns r t := by
+  intro j h k
+  rw [b j h k]
+  by_cases hj : j = 16
+  · simp [hj]
+  simpa only [RegMap.set, ite_eq_right hj] using a j h k
+
+theorem Returns.result {r : RegMap} (h : r.get 16 = 2) (err value : Addr) :
+    Returns r (resultRegs r err value) := by
+  intro j h₁ h₂
+  change r 16 = 2 at h
+  simp only [resultRegs, RegMap.set, ite_eq_right h₁, ite_eq_right h₂]
+  split
+  · subst j
+    exact h
+  rfl
+
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem post_config [TorRam] {c : MConf} (hc : Config (GF := GF) c) (h : Ready c) (pc : Addr) :
@@ -34,8 +56,8 @@ def trap (cpu : CPU) (vec : Addr) : IProp GF := iprop%
 
 variable [CurCtx]
 
-def resume (hid blob : Addr) (cpu : CPU) (vec : Addr) (F : IProp GF) (c : MConf) (pc : Addr) : IProp GF := iprop%
-  ∀ r, ⌜LiveAt hid blob r⌝ -∗ sConf cpu (DFrac.own 1) c -∗ clockCells cpu -∗ pcIs cpu pc -∗
+def resume (initial : RegMap) (hid blob : Addr) (cpu : CPU) (vec : Addr) (F : IProp GF) (c : MConf) (pc : Addr) : IProp GF := iprop%
+  ∀ r, ⌜LiveAt hid blob r⌝ -∗ ⌜Returns initial r⌝ -∗ sConf cpu (DFrac.own 1) c -∗ clockCells cpu -∗ pcIs cpu pc -∗
     T cpu -∗ gprFile cpu r -∗ trap cpu vec -∗ F -∗ wpLoop cpu
 
 /-- A small block returning from its final ECALL at address `last`.
@@ -45,7 +67,7 @@ def block (hid blob : Addr) (cpu : CPU) (vec : Addr) (F : IProp GF) (pc last : A
   ∀ (img : Image) (c : MConf) (r : RegMap), Config (GF := GF) c → Ready c → pre r →
     codeOK img code = true →
     windows img code ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu pc ∗
-    T cpu ∗ gprFile cpu r ∗ trap cpu vec ∗ F ∗ resume hid blob cpu vec F (post c last) (last + 4)
+    T cpu ∗ gprFile cpu r ∗ trap cpu vec ∗ F ∗ resume r hid blob cpu vec F (post c last) (last + 4)
       ⊢ wpLoop cpu
 
 def ArgsAt (hid blob : Addr) (r : RegMap) : Prop := LiveAt hid blob r ∧ r.get 16 = 2 ∧ (r.get 10).toNat < 256
@@ -85,7 +107,7 @@ theorem single (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
   iapply (hs c pc r hr heven hlive.2.1 h16 h10)
   iframe Hc Hclk Hp Htrap Hr HF
   iintro %err %v Hc Hclk Hp Htrap Hr HF
-  iapply HΦ $$ %(resultRegs r err v) %(hlive.result err v) Hc Hclk Hp HT Hr [Htrap] HF
+  iapply HΦ $$ %(resultRegs r err v) %(hlive.result err v) %(Returns.result h16 err v) Hc Hclk Hp HT Hr [Htrap] HF
   iexists 9, 0, 0, 0
   iexact Htrap
 
@@ -101,9 +123,12 @@ theorem block.append {pc middle last : Addr} {xs ys : Switch.Code} {pre : RegMap
   icases windows_append img xs ys $$ Hw with ⟨Hx, Hy⟩
   iapply hx
   iframe Hx Hc Hclk Hp HT Hr Htrap HF
-  iintro %r' %ha' Hc Hclk Hp HT Hr Htrap HF
+  iintro %r' %ha' %hret Hc Hclk Hp HT Hr Htrap HF
   iapply (hy img (post c middle) r' (post_config hc hr middle) (hr.postReady middle) ha' hw.2)
   rw [show post (post c middle) last = post c last by rfl]
-  iframe Hy Hc Hclk Hp HT Hr Htrap HF HΦ
+  iframe Hy Hc Hclk Hp HT Hr Htrap HF
+  unfold resume
+  iintro %t %ht %hnext
+  iapply HΦ $$ %t %ht %(hret.trans hnext)
 
 end M0.Sbi

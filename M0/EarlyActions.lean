@@ -76,17 +76,18 @@ def Act.ast : Act → instruction
   | .store op s t k => op.ast s t k
   | .jump d k => .JAL (k, .Regidx d)
 
-def Act.run (pc npc : Addr) (s : State) : Act → Option (Addr × State)
-  | .core a => (a.compute pc npc s.regs []).map fun (pf, t) => (pf, ⟨t.regs, s.mem⟩)
+def Act.run (pc npc : Addr) (s : State) (a : Act) (bank : RamBank := bootMachine.ram) :
+    Option (Addr × State) := match a with
+  | .core a => (a.compute pc npc s.regs [] bank).map fun (pf, t) => (pf, ⟨t.regs, s.mem⟩)
   | .alu d op => if d = 0#5 then none else some (npc, s.set d (op.value s.regs))
-  | .load op d rs k => (op.run d rs k s).map fun t => (npc, t)
-  | .store op rs t k => (op.run rs t k s).map fun t => (npc, t)
+  | .load op d rs k => (op.run d rs k s bank).map fun t => (npc, t)
+  | .store op rs t k => (op.run rs t k s bank).map fun t => (npc, t)
   | .jump d k =>
     let pf := pc + BitVec.signExtend 64 k
     if pf.toNat % 2 = 0 then some (pf, if d = 0#5 then s else s.set d npc)
     else none
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d : Reg)
     (hd : d ≠ 0#5) (op : IntegerOp) :
@@ -105,16 +106,17 @@ theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d :
   | mulhu a b => exact ((execSpecF_mulhu cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | xori a k => exact ((execSpecF_xori cpu _ c pc npc k d a hd s.regs).frame _).frameL _
 
-theorem Act.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem Act.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc npc : Addr) (s : State) (a : Act) (pf : Addr) (t : State)
-    (h : a.run pc npc s = some (pf, t)) :
+    (h : a.run pc npc s bank = some (pf, t)) :
     Retires (GF := GF) cpu c a.ast pc npc pf s t := by
   cases a with
   | core a =>
     rw [run] at h
     obtain ⟨⟨p, q⟩, ha, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    have hstep := Mapped.Action.sound cpu c hc pc npc s.regs [] a p q ha
+    have hstep := Mapped.Action.sound within cpu c hc pc npc s.regs [] a p q ha
     unfold Block.State.own at hstep
     refine hstep.memAccess ?_
     rw [Block.cells]
@@ -134,12 +136,12 @@ theorem Act.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     rw [run] at h
     obtain ⟨u, hv, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact op.sound cpu c hc pc npc d rs k s _ hv
+    exact op.sound within cpu c hc pc npc d rs k s _ hv
   | store op rs rt k =>
     rw [run] at h
     obtain ⟨u, hv, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact op.sound cpu c hc pc npc rs rt k s _ hv
+    exact op.sound within cpu c hc pc npc rs rt k s _ hv
   | jump d k =>
     rw [run] at h
     dsimp only at h

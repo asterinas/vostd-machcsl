@@ -11,7 +11,7 @@ open Rust.PostFdt
 
 def endPA : PAddr := startPA + BitVec.ofNat 64 size
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 /-- Consecutive one-byte stores give a single contiguous zero block. -/
 theorem cleared_block (base : PAddr) (n : Nat) :

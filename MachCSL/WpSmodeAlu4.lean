@@ -21,6 +21,7 @@ open LeanRV64D LeanRV64D.Functions
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 variable {lent : Bool}
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `srai rd, rs1, shamt` (also `c.srai`): an arithmetic right shift. -/
 theorem execSpecF_srai (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (shamt : BitVec 6)

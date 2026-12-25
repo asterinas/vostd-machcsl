@@ -38,12 +38,12 @@ structure Exchange where
   storeOp : sc.op.ast = .STORECON (false, false, .Regidx payload, .Regidx src, width, .Regidx tmp) := by rfl
   branchOp : back.op.ast = .BTYPE (off, .Regidx 0, .Regidx tmp, .BNE) := by rfl
   target : sc.npc store + BitVec.signExtend 64 off = start := by decide +kernel
-  fetchStart : fetchOK start := by decide +kernel
-  fetchStore : fetchOK store := by decide +kernel
-  fetchBack : fetchOK (sc.npc store) := by decide +kernel
+  fetchStart : CodeRange start 4 := by decide +kernel
+  fetchStore : CodeRange store 4 := by decide +kernel
+  fetchBack : CodeRange (sc.npc store) 4 := by decide +kernel
   range : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
     by decide +kernel
-  ram : inRam pa width := by decide +kernel
+  ram : kernelWindow.contains pa width := by decide +kernel
   valigned : va.toNat % width = 0 := by decide +kernel
   paligned : pa.toNat % width = 0 := by decide +kernel
 
@@ -86,7 +86,7 @@ theorem operand (h : e.supplied r) (y : Addr) :
     RegMap.set_other _ _ _ _ hne]
   exact ho
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def slot (v : BitVec (8 * e.width)) : IProp GF :=
   bytesPointsTo e.pa e.width (DFrac.own 1) v
@@ -97,17 +97,17 @@ def inv (cpu : CPU) : IProp GF := iprop%
 def outcome (cpu : CPU) (ok : Bool) : IProp GF := iprop%
   gprFile cpu (e.beforeBranch r ok) ∗ e.slot (if ok then 1 else 0)
 
-theorem iteration (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem iteration [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (hs : r.get e.src = e.va) (hm : e.midOK r) (hv : e.supplied r) (x y : Addr) :
     path (GF := GF) cpu c e.start iprop(gprFile cpu (e.regs r x y) ∗ e.slot 0)
       e.body (e.sc.npc e.store) iprop(∃ ok : Bool, e.outcome r cpu ok) := by
   have hl := execSpecF_lr_aqMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     e.start (e.lr.npc e.start) e.old e.src e.oldNZ (e.regs r x y) e.width e.supported e.pa 0
-    (by rw [e.src_value r hs]; exact e.valigned) e.ram e.paligned
+    (by rw [e.src_value r hs]; exact e.valigned) (BootWindow.ram e.ram) e.paligned
     (by rw [e.src_value r hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)) e.range)
   have hw := execSpecF_scMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     e.store (e.sc.npc e.store) e.tmp e.src e.payload e.tmpNZ (e.regs r 0 (e.ready y)) e.width e.supported e.pa 0
-    (by rw [e.src_value r hs]; exact e.valigned) e.ram e.paligned
+    (by rw [e.src_value r hs]; exact e.valigned) (BootWindow.ram e.ram) e.paligned
     (by rw [e.src_value r hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))) e.range)
   have hz : BitVec.signExtend 64 (0 : BitVec (8 * e.width)) = (0 : Addr) := by
     rcases e.supported with h | h <;> rw [h] <;> rfl
@@ -129,9 +129,9 @@ theorem iteration (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     · unfold Block.State.own
       iintro ⟨H, _⟩; iexact H
   unfold body
-  refine step hc hl ?_ e.fetchStart
+  refine step hc hl ?_ (e.fetchStart.start (by decide))
   refine (hmid.frame (e.slot 0)).append ?_
-  exact step hc hw (done cpu _ _ _) e.fetchStore
+  exact step hc hw (done cpu _ _ _) (e.fetchStore.start (by decide))
 
 theorem branch (cpu : CPU) (c : MConf) (ok : Bool) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c
@@ -141,7 +141,7 @@ theorem branch (cpu : CPU) (c : MConf) (ok : Bool) :
       iprop(T cpu ∗ (if ok then e.outcome r cpu true else e.inv r cpu)) := by
   have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (e.sc.npc e.store)
     (e.back.npc (e.sc.npc e.store)) e.off e.tmp 0 e.tmpNZ .BNE (e.beforeBranch r ok)
-    (by rw [e.target]; exact e.fetchStart.2.1)
+    (by rw [e.target]; exact e.fetchStart.aligned)
   rw [← e.branchOp, e.target, beforeBranch, e.tmp_value, show ∀ q : RegMap, q.get 0 = 0 by intro; rfl] at hb
   cases ok
   · simp only [Bool.false_eq_true, ↓reduceIte] at hb ⊢
@@ -161,7 +161,7 @@ theorem branch (cpu : CPU) (c : MConf) (ok : Bool) :
     iframe Hr Hw
   · exact (hb.frame (e.slot 1)).frameL _
 
-theorem acquire (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem acquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (hs : r.get e.src = e.va) (hm : e.midOK r) (hv : e.supplied r := by left; rfl) :
     path (GF := GF) cpu c e.start iprop(gprFile cpu r ∗ e.slot 0)
       e.code (e.back.npc (e.sc.npc e.store))
@@ -174,7 +174,7 @@ theorem acquire (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     iapply (e.iteration r cpu c hc hs hm hv x y img h)
     iframe Hw Hc Hclk Hp HT H HΦ
   have hr := retry (i := e.back) (Q := e.outcome r cpu true)
-    hc hb (e.branch r cpu c) e.fetchBack
+    hc hb (e.branch r cpu c) (e.fetchBack.start (by decide))
   refine hr.consequence ?_ ?_
   · unfold inv
     iintro H

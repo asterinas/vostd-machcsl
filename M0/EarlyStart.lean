@@ -67,13 +67,17 @@ def returns (r : RegMap) : Prop :=
   r.get 30 = 0xf4 ∧
   r.get 31 = 0xffffffffffffff8f
 
-def ready (r : RegMap) : Prop :=
+def readyAt (blob : Addr) (r : RegMap) : Prop :=
   r.get 2 = (KA.sp - 0x3190) ∧ r.get 8 = KA.earlyInfo ∧
-  r.get 9 = (KA.earlyInfo + 0x3070) ∧ r.get 11 = dtb ∧ r.get 18 = 0x3000
+  r.get 9 = (KA.earlyInfo + 0x3070) ∧ r.get 11 = blob ∧ r.get 18 = 0x3000
 
-def startRegs (r : RegMap) : RegMap :=
+abbrev ready := readyAt dtb
+
+def startRegsAt (blob : Addr) (r : RegMap) : RegMap :=
   let r := (r.set 2 (KA.sp - 0x3190)).set 8 KA.earlyInfo
-  ((r.set 9 (KA.earlyInfo + 0x3070)).set 11 dtb).set 18 0x3000
+  ((r.set 9 (KA.earlyInfo + 0x3070)).set 11 blob).set 18 0x3000
+
+abbrev startRegs := startRegsAt dtb
 
 theorem set_known (r : RegMap) (i : Reg) (v : Addr) (h : r.get i = v)
     (hn : i ≠ 0#5 := by decide +kernel) : r.set i v = r := by
@@ -85,10 +89,12 @@ theorem set_known (r : RegMap) (i : Reg) (v : Addr) (h : r.get i = v)
     exact h.symm
   rfl
 
-theorem startRegs_eq (r : RegMap) (h : ready r) : startRegs r = r := by
+theorem startRegsAt_eq (blob : Addr) (r : RegMap) (h : readyAt blob r) : startRegsAt blob r = r := by
   obtain ⟨hp, hs, ht, hd, ho⟩ := h
-  simp only [startRegs, set_known r _ _ hp, set_known r _ _ hs, set_known r _ _ ht,
+  simp only [startRegsAt, set_known r _ _ hp, set_known r _ _ hs, set_known r _ _ ht,
     set_known r _ _ hd, set_known r _ _ ho]
+
+theorem startRegs_eq (r : RegMap) (h : ready r) : startRegs r = r := startRegsAt_eq dtb r h
 
 theorem chosenStack_eq (stack : Bytes)
     (h : ∀ i < 7, read stack (0x3ef0 + 8 * i) 8 = chosenWord i) :

@@ -12,7 +12,7 @@ open MachCSL.Block
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem dataTranslation (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (va : Addr) (h : covered va)
@@ -21,8 +21,9 @@ private theorem dataTranslation (cpu : CPU) (c : MConf) (hc : Config (GF := GF) 
   rcases h with ⟨hl, hu⟩ | ⟨hl, hu⟩
   · exact translate cpu hc _ _ a ha ⟨hl, hu, by simp only [dataPA, hl, ↓reduceIte]⟩
   · exact translateLinear cpu hc _ _ a ha
-      ⟨by omega, by omega, by unfold dataPA; rw [ite_eq_right (by omega)]⟩
+      ⟨hl, hu, by unfold dataPA; rw [ite_eq_right (by omega)]⟩
 
+omit [BootWindow] in
 private theorem simpleStep (cpu : CPU) (c : MConf) (pc npc : Addr)
     (r : RegMap) (xs : Slots) (op : Bare.Op) (pf : Addr) (t : State)
     (h : computeSimple pc npc r xs op = some (pf, t)) :
@@ -91,9 +92,10 @@ private theorem simpleStep (cpu : CPU) (c : MConf) (pc npc : Addr)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
     exact keep _ _ (execSpecF_and cpu _ c pc npc d s u hd r)
 
-theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc npc : Addr) (r : RegMap) (xs : Slots) (a : Action) (pf : Addr) (t : State)
-    (h : a.compute pc npc r xs = some (pf, t)) :
+    (h : a.compute pc npc r xs bank = some (pf, t)) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c a.ast pc npc pf
       iprop(T cpu ∗ State.own cpu ⟨r, xs⟩) iprop(T cpu ∗ t.own cpu) := by
   cases a with
@@ -142,7 +144,7 @@ theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     have hload := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-      pc npc i d s hd r _ (.own 1) v hv hr hp
+      pc npc i d s hd r _ (.own 1) v hv (within.contains hr) hp
       (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inl rfl)))
     have h' := Block.update hl hload
     rw [Block.replace_same hl] at h'
@@ -155,12 +157,13 @@ theorem Action.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     exact Block.update hl (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-      pc npc i s u r _ v hv hr hp
+      pc npc i s u r _ v hv (within.contains hr) hp
       (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inr (Or.inl rfl)))))
 
-theorem certify (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem certifyIn {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc : Addr) (s : State) (code : Switch.Code) (pf : Addr) (t : State)
-    (h : run pc s code = some (pf, t) := by rfl) :
+    (h : run pc s code bank = some (pf, t) := by rfl) :
     path (GF := GF) cpu c pc (s.own cpu) code pf (t.own cpu) := by
   induction code generalizing pc s with
   | nil =>
@@ -174,8 +177,14 @@ theorem certify (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     rename_i hr
     obtain ⟨rfl, hf⟩ := hr
     obtain ⟨⟨q, u⟩, hs, ht⟩ := Option.bind_eq_some_iff.mp h
-    have he := (recover i.op).val.sound cpu c hc pc (i.npc pc) s.regs s.slots q u hs
+    have he := (recover i.op).val.sound within cpu c hc pc (i.npc pc) s.regs s.slots q u hs
     rw [(recover i.op).property] at he
-    exact step hc he (ih q u ht) hf
+    exact step hc he (ih q u ht) (hf.start (by decide))
+
+theorem certify (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc : Addr) (s : State) (code : Switch.Code) (pf : Addr) (t : State)
+    (h : run pc s code = some (pf, t) := by rfl) :
+    path (GF := GF) cpu c pc (s.own cpu) code pf (t.own cpu) := by
+  exact certifyIn BootWindow.covered cpu c hc pc s code pf t h
 
 end M0.Mapped

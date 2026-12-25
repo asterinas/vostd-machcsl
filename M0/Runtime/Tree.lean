@@ -11,12 +11,30 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Mapped
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 32768
 
+private theorem sameRegs (pa : PAddr) {r rs : RegMap} (hret : Sbi.Returns r rs)
+    (h16 : r.get 16 = 2) : Rust.fdtRegsAt pa rs = Rust.fdtRegsAt pa r := by
+  have set16 : r.set 16 2 = r := by
+    funext j
+    unfold RegMap.set
+    split
+    · subst j
+      exact h16.symm
+    rfl
+  funext j
+  by_cases h₁ : j = 10
+  · simp [Rust.fdtRegsAt, RegMap.set, h₁]
+  by_cases h₂ : j = 11
+  · simp [Rust.fdtRegsAt, RegMap.set, h₂]
+  have fix := hret j h₁ h₂
+  rw [set16] at fix
+  simp only [Rust.fdtRegsAt, RegMap.set, fix]
+
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def treeState (f : RegFile) (rest : IProp GF) : IProp GF := iprop%
-  ∃ r, ⌜Sbi.LiveAt (bootHid (i.hart k)) pa r⌝ ∗
+  ∃ r, ⌜Sbi.LiveAt (bootHid (i.hart k)) pa r ∧ r = firstRegs f⌝ ∗
     gprFile (i.hart k) (Rust.Fdt.returnRegs (Rust.fdtRegsAt pa r) (Dtb.byte dt)) ∗
     Rust.Fdt.headerAt pa (Dtb.byte dt) ∗
     Rust.Fdt.spills ((Rust.fdtRegsAt pa r).get 8) ((Rust.fdtRegsAt pa r).get 9) ∗
@@ -64,7 +82,7 @@ theorem callToTree [BootWindow] {f : RegFile} (h : i.Handoff k f)
   ihave Htrap := Sbi.trap_ready_of_tcontrol (i.hart k) ht $$ Hmc
   iapply h2
   iframe Hs Hc Hclk Hp HT Hr Htrap HF
-  iintro %rs %hl Hc Hclk Hp HT Hr Htrap HF
+  iintro %rs %hl %hret Hc Hclk Hp HT Hr Htrap HF
   have h3 := Rust.afterPath (i.hart k) (afterService f) hk rs hl.1 (img.word Rust.hartPA.toNat)
     (Rust.stack (f .x1) pa) img hc.afterPrint
   have h4 := Rust.Fdt.constructorPath place (i.hart k) (afterService f) hk (Rust.fdtRegsAt pa rs)
@@ -82,9 +100,11 @@ theorem callToTree [BootWindow] {f : RegFile} (h : i.Handoff k f)
   iintro Hc Hclk Hp HT ⟨Hr, Hheader, Hspills, Hres⟩
   iapply HΦ $$ Hc Hclk Hp HT
   unfold treeState afterTree
-  iexists rs
+  have same := sameRegs pa hret args.2.1
+  iexists (firstRegs f)
+  rw [← same]
   iframe Hr Hheader Hspills Hres Hid Hstack Hport Hspare Htrap Hpool HF Hrest
   ipureintro
-  exact hl
+  exact ⟨args.1, rfl⟩
 
 end M0.Runtime.Input

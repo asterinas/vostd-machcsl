@@ -20,6 +20,7 @@ open LeanRV64D LeanRV64D.Functions
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 variable {lent : Bool}
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `srl rd, rs1, rs2`: a logical right shift by the low six bits of `rs2`. -/
 theorem execSpecF_srl (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (rd rs1 rs2 : BitVec 5)

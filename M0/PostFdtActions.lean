@@ -1,6 +1,6 @@
 import MachCSL.WpBlock
 import MachCSL.WpSmodeAtomic
-import M0.Mapped
+import M0.Relocate
 import M0.RustExec
 
 /-! A checker for mapped supervisor blocks. Each supported case below
@@ -52,17 +52,17 @@ def recover : (op : Bare.Op) → {a : Action // a.ast = op.ast}
 
 def covered (va : Addr) : Prop :=
   (0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000) ∨
-  (0xffff800080000000 ≤ va.toNat ∧ va.toNat < 0xffff800088000000)
+  (0xffff800000000000 ≤ va.toNat ∧ va.toNat < 0xffff808000000000)
 
 instance (va : Addr) : Decidable (covered va) := by unfold covered; infer_instance
 
 def dataPA (va : Addr) : Addr :=
   if 0xffffffff80200000 ≤ va.toNat then phys va else physLinear va
 
-def accessOK (va : Addr) : Prop :=
-  covered va ∧ va.toNat % 8 = 0 ∧ inRam (dataPA va) 8 ∧ (dataPA va).toNat % 8 = 0
+def accessOK (va : Addr) (bank : RamBank) : Prop :=
+  covered va ∧ va.toNat % 8 = 0 ∧ bank.contains (dataPA va) 8 ∧ (dataPA va).toNat % 8 = 0
 
-instance (va : Addr) : Decidable (accessOK va) := by unfold accessOK; infer_instance
+instance (va : Addr) (bank : RamBank) : Decidable (accessOK va bank) := by unfold accessOK; infer_instance
 
 /-- Force a numerically known operand before comparing addresses. With a
 symbolic register tail the evaluator can otherwise leave arithmetic
@@ -114,7 +114,8 @@ def computeSimple (pc npc : Addr) (r : RegMap) (xs : Slots) : Bare.Op → Option
   | .and d s t =>
     if d ≠ 0 then some (npc, ⟨r.set d (applyWord (· &&& ·) (r.get s) (r.get t)), xs⟩) else none
 
-def Action.compute (pc npc : Addr) (r : RegMap) (xs : Slots) : Action → Option (Addr × State)
+def Action.compute (pc npc : Addr) (r : RegMap) (xs : Slots) (a : Action)
+    (bank : RamBank := bootMachine.ram) : Option (Addr × State) := match a with
   | .simple op => computeSimple pc npc r xs op
   | .andi d s i => checkedWrite r xs npc d (applyWord (· &&& ·) (r.get s) (BitVec.signExtend 64 i))
   | .xor d s t => checkedWrite r xs npc d (applyWord (· ^^^ ·) (r.get s) (r.get t))
@@ -125,13 +126,13 @@ def Action.compute (pc npc : Addr) (r : RegMap) (xs : Slots) : Action → Option
   | .ld d s i =>
     withWord (r.get s) fun x =>
     let va := x + BitVec.signExtend 64 i
-    if d ≠ 0 ∧ accessOK va then
+    if d ≠ 0 ∧ accessOK va bank then
       (Block.lookup (dataPA va) xs).map fun v => (npc, ⟨r.set d v, xs⟩)
     else none
   | .sd s t i =>
     withWord (r.get s) fun x =>
     let va := x + BitVec.signExtend 64 i
-    if accessOK va then
+    if accessOK va bank then
       (Block.lookup (dataPA va) xs).map fun _ =>
         (npc, ⟨r, Block.replace (dataPA va) (r.get t) xs⟩)
     else none
@@ -140,13 +141,16 @@ def Action.compute (pc npc : Addr) (r : RegMap) (xs : Slots) : Action → Option
       some (npc, ⟨r, xs⟩)
     else none
 
-def run (pc : Addr) (s : State) : Switch.Code → Option (Addr × State)
+/-- Use a concrete checked bank so block reduction does not need the
+target board. Soundness requires that the board covers that bank. -/
+def run (pc : Addr) (s : State) (code : Switch.Code) (bank : RamBank := kernelWindow) :
+    Option (Addr × State) := match code with
   | [] => some (pc, s)
   | (p, i) :: rest =>
     withWord pc fun x =>
-    if x = p ∧ fetchOK p then
-      ((recover i.op).val.compute p (i.npc p) s.regs s.slots).bind fun q =>
-        run q.1 q.2 rest
+    if x = p ∧ CodeRange p 4 then
+      ((recover i.op).val.compute p (i.npc p) s.regs s.slots bank).bind fun q =>
+        run q.1 q.2 rest bank
     else none
 
 end M0.Mapped

@@ -167,6 +167,7 @@ theorem wp_s_slliw [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)
 
 /-! ## `srliw` / `sraiw` -/
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `srliw rd, rs1, shamt`: the logical 32-bit right shift, sign-extended. -/
 theorem execSpecF_srliw (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64)

@@ -61,7 +61,13 @@ private theorem block.prepare {pc target : Addr} {xs ys : Switch.Code}
   iframe Hx Hc Hclk Hp HT Hr
   iintro Hc Hclk Hp HT Hr
   iapply (hy img c (liRegs r imm) hc hr ha hw.2)
-  iframe Hy Hc Hclk Hp HT Hr Htrap HF HΦ
+  iframe Hy Hc Hclk Hp HT Hr Htrap HF
+  unfold resume
+  iintro %t %ht %hnext
+  have keep : Returns r (liRegs r imm) := by
+    intro j h₁ _
+    simp only [liRegs, RegMap.set, ite_eq_right h₁]
+  iapply HΦ $$ %t %ht %(keep.trans hnext)
 
 variable (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
 include hs hd

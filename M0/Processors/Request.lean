@@ -160,7 +160,8 @@ theorem single_run (s : State) (h : (s.regs.get 10).toNat = 1) :
     Early.run startPC s single = some (skipPC, afterDec s) := by
   have hz : (afterDec s).regs.get 8 = 0 :=
     BitVec.eq_of_toNat_eq (remaining s h (by decide))
-  simp only [single, run_append, dec_run, Option.bind_some, zero_run, hz, beq_self_eq_true, ite_true]
+  rw [single, run_append, dec_run, Option.bind_some, zero_run, hz]
+  rfl
 
 private theorem seq {pc mid pf : Addr} {s t u : State} {xs ys : List Site}
     (a : Early.run pc s xs = some (mid,t)) (b : Early.run mid t ys = some (pf,u)) :

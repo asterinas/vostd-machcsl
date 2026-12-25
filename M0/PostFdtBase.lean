@@ -14,7 +14,7 @@ def globalPA : Addr := (KA.highPA KA.deviceTree)
 def oncePA : Addr := (KA.highPA KA.deviceTree + 0x38)
 def earlyPA : Addr := (KA.highPA KA.earlyInfo + 0x3070)
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def words (base : Addr) (n : Nat) (w : Nat → Addr) : IProp GF := iprop%
   [∗list] i ∈ List.range n,

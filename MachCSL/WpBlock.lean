@@ -7,7 +7,7 @@ own translated address and the corresponding Iris ownership. -/
 
 namespace MachCSL
 
-variable [platform : Board] [LowRam]
+variable [platform : Board]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open Sail LeanRV64D LeanRV64D.Functions
