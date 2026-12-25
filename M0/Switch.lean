@@ -13,6 +13,8 @@ open M0.Bare
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4000000
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-- Reading SATP returns the WARL result of the preceding write. -/
@@ -75,7 +77,7 @@ def fetchOK (cpu : CPU) (c : MConf) (pc : Addr) : Prop :=
   transSpecX cpu c (identityPage (GF := GF) cpu) (pc + 2) (pc + 2)
 
 theorem bare_fetch (cpu : CPU) (c : MConf) (hc : SConfBare (GF := GF) c false)
-    (pc : Addr) (hr : inRam pc 4 ∧ pc.toNat % 2 = 0 := by decide +kernel) :
+    (pc : Addr) (hr : inRam pc 4 ∧ pc.toNat % 2 = 0 := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) :
     fetchOK (GF := GF) cpu c pc :=
   ⟨hr.1, hr.2, translation cpu c hc _ _ (.InstructionFetch ()) (Or.inl rfl),
     translation cpu c hc _ _ (.InstructionFetch ()) (Or.inl rfl)⟩
@@ -87,14 +89,14 @@ instance (va : Addr) : Decidable (lowPC va) := by
   unfold lowPC PagingMode.canonical
   infer_instance
 
-theorem paged_fetch (cpu : CPU) (c : MConf)
+theorem paged_fetch [BootWindow] (cpu : CPU) (c : MConf)
     (hc : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false)
-    (pc : Addr) (h : inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ lowPC pc ∧ lowPC (pc + 2) := by decide +kernel) :
+    (pc : Addr) (h : inRam pc 4 ∧ pc.toNat % 2 = 0 ∧ lowPC pc ∧ lowPC (pc + 2) := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) :
     fetchOK (GF := GF) cpu c pc := by
   obtain ⟨hr, ha, ⟨h1, h2, h3⟩, h4, h5, h6⟩ := h
   exact ⟨hr, ha, identity_fetch cpu c hc _ h1 h2 h3, identity_fetch cpu c hc _ h4 h5 h6⟩
 
-theorem step {cpu : CPU} {c c' cf : MConf} {pc pc' pf : Addr} {r r' rf : RegMap}
+theorem step [TorRam] {cpu : CPU} {c c' cf : MConf} {pc pc' pf : Addr} {r r' rf : RegMap}
     {i : Row} {tail : Code} (hc : SConfPhys (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)
     (hfetch : fetchOK (GF := GF) cpu c pc)

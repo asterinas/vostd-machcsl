@@ -12,8 +12,6 @@ open Sail Sail.ArchSem LeanRV64D LeanRV64D.Functions MachCSL
 set_option maxRecDepth 32768
 set_option maxHeartbeats 4000000
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
-
 private theorem direct_legal (old vec : BitVec 64) (hd : BitVec.extractLsb' 0 2 vec = 0#2) :
     legalize_tvec old vec true 2 true 2 = pure vec := by
   have hm : _get_Mtvec_Mode vec = 0#2 := hd
@@ -31,6 +29,8 @@ private theorem direct_write (vec : BitVec 64) (hd : BitVec.extractLsb' 0 2 vec 
   simp only [plat_mtvec_direct_mode_supported, plat_mtvec_vectored_mode_supported,
     plat_mtvec_direct_base_alignment_exp, plat_mtvec_vectored_base_alignment_exp,
     direct_legal _ vec hd, pure_bind]
+
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 private theorem write_mtvec (cpu : CPU) (old vec : BitVec 64)
     (hd : BitVec.extractLsb' 0 2 vec = 0#2)

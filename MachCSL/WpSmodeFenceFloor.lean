@@ -615,6 +615,7 @@ theorem wp_s_fence_r_rw_floor [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU)
         (tpPin cpu' k.regs) T)
 
 set_option maxHeartbeats 4000000 in
+omit [LowRam] in
 /-- `fence r,rw`, receipt-free (the spin's iterations that read `0`). -/
 theorem execSpecF_fence_r_rw (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (hmenv : c.menvcfg = menvcfgS)

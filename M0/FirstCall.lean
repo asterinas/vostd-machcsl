@@ -30,9 +30,10 @@ theorem toConsole_count : toConsolePCs.length = 108 ∧ toConsolePCs.Nodup := by
 
 def bootConfS (f : RegFile) : MConf := Switch.enabled (MConf.ofRegs f)
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+section
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
-theorem HandoffReady.enabled {f : RegFile} (h : HandoffReady f) :
+theorem HandoffAt.enabled [TorRam] {f : RegFile} {hid blob : PAddr} (h : HandoffAt f hid blob) :
     Config (GF := GF) (bootConfS f) := by
   have hc := h.bare (GF := GF)
   obtain ⟨_, _, _, _, _, _, _, _, he, hmie, _⟩ := h
@@ -45,15 +46,19 @@ def startCells (cpu : CPU) (f : RegFile) : IProp GF := iprop%
   pcIs cpu (f .PC) ∗ ctxTok cpu curCtx ∗ Register.tlb ↦ᵣ[cpu] (f .tlb) ∗
   gprFile cpu (handoffRegs f)
 
+def spareMemory : IProp GF := iprop%
+  Bss.region Bss.startPA (fun _ => 0) Bss.size ∗ Bare.cells Bare.after spareStores ∗
+  bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0)
+
+end
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
 def Image.consoleMemory (img : Image) (bytes : Nat → BitVec 8)
     (ra saved : PAddr) : IProp GF := iprop%
   img.bootMemory ∗ windows img Bss.rows ∗ Bss.region Bss.startPA bytes Bss.size ∗
   bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0) ∗ windows img Rust.entryRows ∗
   Rust.stack ra saved ∗ Rust.port 2
-
-def spareMemory : IProp GF := iprop%
-  Bss.region Bss.startPA (fun _ => 0) Bss.size ∗ Bare.cells Bare.after spareStores ∗
-  bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0)
 
 def atConsole (cpu : CPU) (f : RegFile) : IProp GF := iprop%
   gprFile cpu (firstRegs f) ∗ Rust.stack (f .x1) dtb ∗ Rust.port 0x102 ∗ spareMemory

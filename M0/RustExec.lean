@@ -14,7 +14,7 @@ open M0.Bare M0.Mapped
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 namespace MachCSL
 open Sail

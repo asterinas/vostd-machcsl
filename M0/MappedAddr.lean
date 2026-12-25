@@ -61,6 +61,7 @@ theorem linearGeometry (va : Addr) (hl : 0xffff800080000000 ≤ va.toNat)
     simp [show PagingMode.sv48.vpnBits = 36 by rfl, Nat.shiftRight_eq_div_pow]
     omega
 
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 structure Config (c : MConf) : Prop where
@@ -73,10 +74,10 @@ variable [CurCtx]
 abbrev T (cpu : CPU) : IProp GF :=
   PagingMode.sv48.bootDual cpu (highMapping (.own 1)) linearMapping
 
-theorem token (cpu : CPU) : T (GF := GF) cpu ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ T cpu) :=
+theorem token [TorRam] (cpu : CPU) : T (GF := GF) cpu ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ T cpu) :=
   PagingMode.sv48.bootDual_token cpu _ _
 
-theorem fromHigh (cpu : CPU) :
+theorem fromHigh [TorRam] (cpu : CPU) :
     highPage cpu (DFrac.own 1) ∗ bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0)
       ⊢ T (GF := GF) cpu := by
   iintro ⟨Hh, Hl⟩
@@ -92,7 +93,7 @@ theorem fromHigh (cpu : CPU) :
     show linearMapping.path.frac 3 = DFrac.own 1 by rfl, show linearMapping.ppn = 0 by rfl]
   iexact Hl
 
-theorem translate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+theorem translate [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
       by decide +kernel) :
@@ -104,7 +105,7 @@ theorem translate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (highMapping (.own 1)) linearMapping hc.hok va hcanon acc hacc (by decide)
     (by decide) (high_addresses _) hi (disjointMappings _)
 
-theorem translateLinear (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+theorem translateLinear [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffff800080000000 ≤ va.toNat ∧ va.toNat < 0xffff800088000000 ∧ physLinear va = pa :=
       by decide +kernel) :
@@ -114,8 +115,7 @@ theorem translateLinear (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   have ha : linearMapping.path.validTo linearMapping.vpn 3 3 := by
     intro i h1 h3
     obtain rfl : i = 3 := by omega
-    unfold pteAddrOk inRam
-    decide +kernel
+    exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩
   rw [← hpa]
   exact PagingMode.sv48.swp_translateAddr_bootDual_right cpu (.own 1) c false
     (highMapping (.own 1)) linearMapping hc.hok va hcanon acc hacc (by decide)

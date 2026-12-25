@@ -3,7 +3,7 @@ import MachCSL.WpSmodeFrame12b
 
 namespace MachCSL
 
-variable [platform : Board] [LowRam]
+variable [platform : Board] [TorRam]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail

@@ -15,6 +15,8 @@ theorem codeOK_append (img : Image) (xs ys : Switch.Code) :
     codeOK img (xs ++ ys) = (codeOK img xs && codeOK img ys) :=
   MachCSL.Binary.codeOK_append phys img xs ys
 
+variable [platform : Board]
+
 def fetchOK (pc : Addr) : Prop :=
   inRam (phys pc) 4 ∧ pc.toNat % 2 = 0 ∧ (phys pc).toNat % 4 = pc.toNat % 4 ∧
   0xffffffff80200000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0xffffffff80400000
@@ -44,11 +46,11 @@ theorem done (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) :
     path cpu c pc P [] pc P := by
   exact Binary.done (phys := phys) (T := T cpu) cpu c pc P
 
-theorem step {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
+theorem step [BootWindow] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
     {i : Row} {tail : Switch.Code} (hc : Config (GF := GF) c)
     (hexec : execSpecPP cpu (DFrac.own 1) .Supervisor c .Supervisor c
       i.op.ast pc (i.npc pc) pc' iprop(T cpu ∗ P) iprop(T cpu ∗ P'))
-    (htail : path cpu c pc' P' tail pf Q) (hfetch : fetchOK pc := by decide +kernel) :
+    (htail : path cpu c pc' P' tail pf Q) (hfetch : fetchOK pc := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) :
     path cpu c pc P ((pc, i) :: tail) pf Q := by
   obtain ⟨hr, ha, hal, hl, hu⟩ := hfetch
   have h1 := translate cpu hc pc (phys pc) (.InstructionFetch ()) (Or.inl rfl)

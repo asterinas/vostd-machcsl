@@ -20,12 +20,17 @@ def callRegs (r : RegMap) : RegMap := debugRegs (beforeAmo r)
 
 /-- Arguments to SBI debug console write-byte, together with the live
 registers needed after the call. -/
-theorem debug_args (r : RegMap) (hdtb : r.get 11 = dtb) (hart : r.get 10 = 0) :
-    Preserved (callRegs r) ∧ (callRegs r).get 17 = 0x4442434e ∧
+theorem debug_argsAt {hid blob : Addr} (r : RegMap) (hdtb : r.get 11 = blob) (hart : r.get 10 = hid) :
+    PreservedAt (callRegs r) hid blob ∧ (callRegs r).get 17 = 0x4442434e ∧
       (callRegs r).get 16 = 2 ∧ (callRegs r).get 10 = 0x45 := by
   exact ⟨⟨rfl, hdtb, hart, rfl, rfl⟩, rfl, rfl, rfl⟩
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+theorem debug_args (r : RegMap) (hdtb : r.get 11 = dtb) (hart : r.get 10 = 0) :
+    Preserved (callRegs r) ∧ (callRegs r).get 17 = 0x4442434e ∧
+      (callRegs r).get 16 = 2 ∧ (callRegs r).get 10 = 0x45 :=
+  debug_argsAt r hdtb hart
+
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem lockPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (ha : r.get 11 = serialVA) (hm : r.get 16 = 0x100)
@@ -43,7 +48,7 @@ theorem lockPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     simp only [debugRegs, r7, r6, r5, r4, r3, r2, r1, RegMap.set_set_same]
   have amo := execSpecF_amoor_w_aqMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.riscv_boot + 0x40) (KA.riscv_boot + 0x44) 17 11 16 (by decide) r serialPA 2#32
-    (by rw [ha]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [ha]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [ha]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
   rw [hm, show BitVec.signExtend 64 2#32 = 2 by decide,
     show BitVec.setWidth 32 (0x100 : Addr) ||| 2#32 = 0x102 by decide] at amo

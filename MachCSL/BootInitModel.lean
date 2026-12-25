@@ -47,7 +47,10 @@ def bootPost [Board] (hid : BitVec 64) (pma : List PMA_Region) (initial f : Boot
   f .sstateen0 = 0#32 ∧
   f .hstatus = 0x200000000#64 ∧
   f .written_trigger_index = none ∧
-  f .triggers = Vector.replicate 8 (.T_disabled default)
+  f .triggers = Vector.replicate 8 (.T_disabled default) ∧
+  f .tlb = Vector.replicate 64 none ∧
+  f .tcontrol = 0#64 ∧
+  (initial .medeleg = 0#64 → (f .medeleg).getLsbD 9 = false)
 
 /- Evaluate each closed configuration check separately. In particular the
 PMA validation consumes the board table after the register reads. -/
@@ -267,10 +270,14 @@ private theorem bootFin_mideleg (f : BootRegs) (hm : f .misa = resetMisa) :
   kernel_rfl
 
 private theorem bootFin_medeleg (f : BootRegs) (hm : f .misa = resetMisa) :
-    BootFin (fun _ g => BootFrameExcept .medeleg g f)
+    BootFin (fun _ g => BootFrameExcept .medeleg g f ∧
+      (f .medeleg = 0#64 → (g .medeleg).getLsbD 9 = false))
       (update_medeleg_for_misa ()) f := by
   boot_peel
-  exact bootFin_pure _ _ _ (fun _ hr => BootRegs.set_other _ _ _ _ hr)
+  refine bootFin_pure _ _ _ ⟨fun _ hr => BootRegs.set_other _ _ _ _ hr, ?_⟩
+  intro h
+  rw [BootRegs.set_same, h]
+  kernel_rfl
 
 private theorem bootFin_mie (f : BootRegs) (hm : f .misa = resetMisa) :
     BootFin (fun _ g => BootFrameExcept .mie g f ∧ (f .mie = 0#64 → g .mie = 0#64))
@@ -389,7 +396,7 @@ local elab "boot_to_stateen" : tactic => do
 own `init_model ""` lands in a file satisfying `bootPost`. -/
 theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBoardOk hid initial f) :
     BootFin (fun _ f' => bootPost hid bootPMA initial f') (init_model "") f := by
-  obtain ⟨hmisa, hmstat, hmsec, hmenv, hhtif, hpma, hpcr, hmhid, hmie, hmdl, hsenv, hsse, hhenv, hhstatus, hwritten, htrig⟩ := hb
+  obtain ⟨hmisa, hmstat, hmsec, hmenv, hhtif, hpma, hpcr, hmhid, hmie, hmdl, hsenv, hsse, hhenv, hhstatus, hwritten, htrig, htc, hmdeleg⟩ := hb
   unfold init_model
   apply bootFin_seq _ _ _ _ _ (bootFin_validate f hpma)
   rintro _ _ ⟨rfl, rfl⟩
@@ -419,7 +426,7 @@ theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBo
   rintro _ _ ⟨hframemideleg, h_mideleg⟩
   apply bootFin_seq _ _ _ _ _ (bootFin_medeleg _ ?hi)
   case hi => boot_lk; rfl
-  rintro _ _ hframemedeleg
+  rintro _ _ ⟨hframemedeleg, h_medeleg⟩
   apply bootFin_seq _ _ _ _ _ (bootFin_mie _ ?hi)
   case hi => boot_lk; rfl
   rintro _ _ ⟨hframemie, h_mie⟩
@@ -446,7 +453,7 @@ theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBo
   rintro _ _ ⟨hframesstateen0, h_sstateen0⟩
   boot_peel [bootFin_reset_triggers]
   refine bootFin_pure _ _ _
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals boot_lk
   all_goals first | rfl | assumption | decide +kernel | skip
   · intro h
@@ -457,5 +464,9 @@ theorem bootFin_init_model (hid : BitVec 64) (initial f : BootRegs) (hb : bootBo
     have h0 := h_mideleg (by boot_lk; rfl)
     rw [h0]
     decide +kernel
+  · intro h
+    apply h_medeleg
+    boot_lk
+    rfl
 
 end MachCSL

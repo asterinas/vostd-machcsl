@@ -621,7 +621,8 @@ private theorem links : Bss.Links rebased := by
   · decide +kernel
   · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
   · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
-  all_goals decide +kernel
+  · constructor <;> decide +kernel
+  · decide +kernel
 
 private def relocated : KernelInit.Layout :=
   ⟨rebased, KA.startKernel + 0x1000, KA.ostdInit + 0x1000, KA.extensionInit + 0x1000⟩

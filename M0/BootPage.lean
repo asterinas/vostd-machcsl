@@ -1,3 +1,4 @@
+import M0.Runtime.Window
 import M0.Bootstrap
 import MachCSL.WpBootDual
 import MachCSL.WpSmodePmp
@@ -23,11 +24,12 @@ def highPath (dq : DFrac) : OwnedPath where
     | _ => 0
   frac _ := dq
 
-theorem high_addresses (dq : DFrac) :
+theorem high_addresses [platform : Board] [BootWindow] (dq : DFrac) :
     (highPath dq).validTo (PagingMode.sv48.vpnOf highPC) 1 3 := by
   intro i hi hj
   obtain rfl | rfl | rfl : i = 1 ∨ i = 2 ∨ i = 3 := by omega
-  all_goals unfold pteAddrOk inRam; simp only [OwnedPath.addr, highPath]; decide +kernel
+  all_goals unfold pteAddrOk; simp only [OwnedPath.addr, highPath]
+  all_goals exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩
 
 /-- All surviving TLB entries are confined to the low Sv48 half.
 Bit 35 of the VPN corresponds to bit 47 of the virtual address. -/
@@ -103,6 +105,7 @@ theorem Image.jump_ready (img : Image) (h : img.jumpOK = true) :
     exact ⟨t, f, rfl, of_decide_eq_true h⟩
   | none => rw [he] at h; contradiction
 
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def highPage (cpu : CPU) (dq : DFrac) : IProp GF :=
@@ -150,6 +153,8 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
   iframe Htlb
   ipureintro
   exact hr
+
+variable [BootWindow]
 
 /-- Reuse the same Iris resource across all 512 subpages of the high
 bootstrap mapping. The low nine VPN bits determine the translated PPN. -/
@@ -208,7 +213,7 @@ theorem high_step (img : Image) (hw : img.word highPA.toNat = highRow.word)
     ht ht2 (hexec.frameL (highPage cpu dq)))
   iframe Hc Hclk Hpc Ht HR HΦ
   iapply (Binary.text_instr img highPC highPA highRow hw
-    (by unfold inRam; decide +kernel) rfl rfl)
+    (BootWindow.ram (by decide +kernel)) rfl rfl)
   iexact Himg
 
 /-- Iris ownership at the concrete 67-cycle checkpoint. The precondition

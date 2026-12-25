@@ -38,9 +38,10 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-! ## The two-byte owned accesses (`lhu`, `sh`) -/
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- A 2-byte aligned data load from RAM returns the bytes owned. -/
-theorem swp_checked_mem_read_load2_S [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c : MConf) (sie : Bool)
+theorem swp_checked_mem_read_load2_S [TorRam] [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie)
     (pa : BitVec 64) (w : BitVec (8 * 2)) (hram : inRam pa 2) (hal : pa.toNat % 2 = 0)
     (Φ : Result ((BitVec (8 * 2)) × Unit) (physaddr × ExceptionType) → IProp GF) :
@@ -51,10 +52,11 @@ theorem swp_checked_mem_read_load2_S [CurCtx] (cpu : CPU) (dq dq' : DFrac) (c : 
         Privilege.Supervisor (physaddr.Physaddr pa) 2 false false false false) Φ := by
   checked_mem_read_S_load_proof pa 2 hram hal
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- A 2-byte aligned data store to RAM overwrites the bytes owned. -/
-theorem swp_checked_mem_write_store2_S [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
+theorem swp_checked_mem_write_store2_S [TorRam] [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie)
     (pa : BitVec 64) (w data : BitVec (8 * 2)) (hram : inRam pa 2) (hal : pa.toNat % 2 = 0)
     (Φ : Result Bool (physaddr × ExceptionType) → IProp GF) :

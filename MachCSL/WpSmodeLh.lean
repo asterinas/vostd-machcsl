@@ -66,12 +66,14 @@ theorem wp_s_lh [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)
 
 /-! ## `sllw` -/
 
+omit [LowRam] in
 /-- Sail's `sllw` shift amount `rs2[31:0][4:0]` is `rs2 mod 32`. -/
 theorem sllwAmt_toNat (x : BitVec 64) :
     (BitVec.extractLsb' 0 5 (BitVec.extractLsb' 0 32 x)).toNat = x.toNat % 32 := by
   simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_zero]
   omega
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `sllw rd, rs1, rs2` (Sail's form of the shift amount, `rs2[31:0][4:0]`). -/
 theorem execSpecF_sllw_raw (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (rd rs1 rs2 : BitVec 5)
@@ -106,6 +108,7 @@ theorem execSpecF_sllw_raw (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : Bit
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC HF
 
+omit [LowRam] in
 /-- `sllw rd, rs1, rs2`: `signExtend 64 (rs1[31:0] <<< (rs2 mod 32))`. -/
 theorem execSpecF_sllw (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (rd rs1 rs2 : BitVec 5)
     (hrd : rd ≠ 0#5) (R : RegMap) (p : Privilege := Privilege.Supervisor) :

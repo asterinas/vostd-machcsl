@@ -49,6 +49,8 @@ theorem readLE_byte (f : Nat → BitVec 8) (p n j : Nat) (hj : j < n) :
   have := (f (p + j)).isLt
   omega
 
+variable [platform : Board]
+
 theorem Image.byte_of_readLE (img : Image) (a : PAddr) (n : Nat) (ha : inRam a n) :
     ∀ j < n, img.boot.byte (a + BitVec.ofNat 64 j).toNat =
       nthByte (BitVec.ofNat (8 * n) (readLE (fun x => (img.boot.byte x).toNat) a.toNat n)) j := by
@@ -62,12 +64,14 @@ must agree with its interpretation of the image. -/
 def Image.Loaded (img : Image) (real : BootImage) : Prop :=
   ∀ s ∈ img.segments, ∀ p, s.pa ≤ p → p < s.pa + s.memsz → real.byte p = img.boot.byte p
 
+omit platform in
 theorem Image.loaded_boot (img : Image) : img.Loaded img.boot :=
   fun _ _ _ _ _ => rfl
 
 def Image.Agrees (img : Image) (real : BootImage) (a : PAddr) (n : Nat) : Prop :=
   ∀ p, a.toNat ≤ p → p < a.toNat + n → real.byte p = img.boot.byte p
 
+omit platform in
 theorem Image.Loaded.agrees {img : Image} {real : BootImage} (h : img.Loaded real)
     {a : PAddr} {n : Nat} {s : Segment} (hs : s ∈ img.segments)
     (lo : s.pa ≤ a.toNat) (hi : a.toNat + n ≤ s.pa + s.memsz) :
@@ -143,7 +147,7 @@ private theorem Image.initial_ram {img : Image} {a : PAddr} {n : Nat}
   simp only [Image.initialBytes, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
   have lo : inRam a 1 := by simpa using (h 0 (List.mem_range.mpr hn.1)).1
   have hi := (h (n-1) (List.mem_range.mpr (by omega))).1
-  have hmax : ramEnd < 2^56 := by decide
+  have hmax : ramEnd ≤ 2^56 := platform.compatible.physical
   unfold inRam at lo hi ⊢
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at hi
   omega

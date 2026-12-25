@@ -44,6 +44,8 @@ theorem IdentityCache.low {tlb : Tlb} (h : IdentityCache tlb) : lowTlb tlb := by
     rw [h i.val i.isLt e he]
     decide +kernel
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def identityPage (cpu : CPU) : IProp GF :=
@@ -56,7 +58,7 @@ theorem identity_open (cpu : CPU) :
   rfl
 
 /-- The translation result is the physical PC even after SATP changes. -/
-theorem identity_fetch (cpu : CPU) (c : MConf)
+theorem identity_fetch [BootWindow] (cpu : CPU) (c : MConf)
     (hok : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false)
     (va : BitVec 64) (hc : PagingMode.sv48.canonical va)
     (hv : PagingMode.sv48.vpnOf va = bootVPN)
@@ -66,8 +68,7 @@ theorem identity_fetch (cpu : CPU) (c : MConf)
     intro i hi hj
     obtain rfl : i = 3 := by omega
     rw [hv]
-    unfold pteAddrOk
-    decide +kernel
+    exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩
   have ht := PagingMode.sv48.swp_translateAddr_boot_with cpu (DFrac.own 1) c false
     identityPath hok va hc (.InstructionFetch ()) (Or.inl rfl) 0 3 (by decide) (by decide) ha
     IdentityCache (by

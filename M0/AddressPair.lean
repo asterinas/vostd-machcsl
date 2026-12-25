@@ -32,6 +32,8 @@ structure Placed (p : Pair) (pc dest : Addr) : Prop where
   code : CodeRange pc 8
   linked : target p pc = dest
 
+variable [platform : Board] [BootWindow]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   {p : Pair} {pc dest : Addr} {d : Reg} (hv : Valid p d) (hp : Placed p pc dest)

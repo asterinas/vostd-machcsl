@@ -12,7 +12,7 @@ abbrev Slots := List (PAddr × Nat)
 def Image.value (img : Image) (a : PAddr) (n : Nat) : BitVec (8 * n) :=
   BitVec.ofNat (8 * n) (readLE (fun x => (img.boot.byte x).toNat) a.toNat n)
 
-def Image.slotsLayout (img : Image) (xs : Slots) : Bool :=
+def Image.slotsLayout [platform : Board] (img : Image) (xs : Slots) : Bool :=
   xs.all fun q => decide (inRam q.1 q.2) && img.dataLayout q.1 q.2 true
 
 def afterSlots (free : Nat → Prop) (xs : Slots) (p : Nat) : Prop :=
@@ -62,7 +62,7 @@ def FreeRAM.slotsOK (r : FreeRAM) (xs : Slots) : Bool :=
   (xs.all fun q => r.allows q.1 q.2) &&
     decide (xs.Pairwise fun q t => apart q.1 q.2 t.1 t.2)
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem Image.reserve_code (img : Image) {real : BootImage} (hl : img.Loaded real)
     (r : FreeRAM) (rows : Switch.Code) (h : img.codeLayout rows = true)

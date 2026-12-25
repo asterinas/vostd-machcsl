@@ -33,6 +33,7 @@ open LeanRV64D LeanRV64D.Functions
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 variable {lent : Bool}
 
+omit [LowRam] in
 /-- Framing an execute stage. -/
 theorem execSpecPP.frame {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege} {c' : MConf}
     {ast : instruction} {pc npc₀ npc : BitVec 64} {P Q : IProp GF}

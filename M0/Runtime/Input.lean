@@ -26,6 +26,18 @@ variable {m : MachineConfig} {dt : File} {pa : PAddr} {firmware : Nat}
 
 def config := i.resources.config dt pa firmware
 
+/-- Use a larger machine with the same firmware-visible RAM, enabled
+hart IDs and DTB. The kernel's BootConfig is definitionally unchanged. -/
+def expand (target : MachineConfig) (cores : m.harts ≤ target.harts)
+    (bank : m.ram.Within target.ram) : Input target dt pa firmware where
+  resources := i.resources
+  decoded := i.decoded
+  placement := i.placement
+  distinct := i.distinct
+  present := fun id h => Nat.lt_of_lt_of_le (i.present id h) cores
+  supported := ⟨i.supported.valid, Nat.le_trans i.supported.harts cores,
+    Nat.le_trans bank.1 i.supported.bank.1, Nat.le_trans i.supported.bank.2 bank.2⟩
+
 theorem address : i.config.dtb = pa := by
   apply BitVec.eq_of_toNat_eq
   have ht := i.placement

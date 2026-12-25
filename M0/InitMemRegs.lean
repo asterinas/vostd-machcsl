@@ -61,6 +61,7 @@ def needed : List Register :=
 theorem disjoint : (Register.sig_seip :: Register.sig_meip :: needed).Nodup := by
   decide +kernel
 
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 private theorem frozen (cpu : CPU) (f : RegFile) (hp : pins f = true) :
@@ -116,6 +117,7 @@ private theorem traps_intro (cpu : CPU) (f : RegFile) :
 
 end HandoffRegs
 open HandoffRegs
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-- All registers outside the instruction rules' working set, with the
@@ -166,7 +168,7 @@ theorem init_hartCells [CurCtx] (cpu : CPU) (f : RegFile) (p : Privilege)
 /-- Start with the register map after the firmware handoff, along with
 the context token. Splitting it once rules out aliases between supervisor
 state, trap state, and remaining registers. -/
-theorem init_startCells [CurCtx] (cpu : CPU) (f : RegFile) (h : HandoffReady f) :
+theorem init_startCells [CurCtx] (cpu : CPU) (f : RegFile) {hartId blob : BitVec 64} (h : HandoffAt f hartId blob) :
     regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ⊢@{IProp GF}
       |==> (startCells cpu f ∗
         mTrapCells cpu (f .mtvec) (f .tcontrol) (f .mcause) (f .mtval) (f .mtval2) (f .mtinst) ∗

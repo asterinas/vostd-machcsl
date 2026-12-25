@@ -13,6 +13,8 @@ def matchesELF (img : Image) (pc : Addr) : List Row → Bool
   | [] => true
   | i :: tail => img.word pc.toNat == i.word && matchesELF img (i.npc pc) tail
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 def text (img : Image) (pc : Addr) : List Row → IProp GF

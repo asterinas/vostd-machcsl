@@ -1,3 +1,4 @@
+import M0.Runtime.Window
 import M0.Bootstrap
 import MachCSL.Binary.Decode
 import MachCSL.WpSmodeSatpU
@@ -11,6 +12,8 @@ pass both Sail decoders and the corresponding MachCSL execution rule. -/
 namespace M0.Bare
 
 open MachCSL LeanRV64D LeanRV64D.Functions Iris Iris.BI Iris.ProofMode
+
+variable [platform : Board]
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
@@ -63,7 +66,7 @@ def cells (value : Addr → BitVec 64 → BitVec 64) : Stores → IProp GF
 def before (img : Image) (a : Addr) (_ : BitVec 64) := img.pte [] a
 def after (_ : Addr) (w : BitVec 64) := w
 
-theorem execute_op (img : Image) (cpu : CPU) (c : MConf)
+theorem execute_op [TorRam] (img : Image) (cpu : CPU) (c : MConf)
     (hc : SConfBare (GF := GF) c false) (pc npc : Addr) (r : RegMap)
     (op : Op) (hv : op.valid pc r) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c op.ast pc npc npc

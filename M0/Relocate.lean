@@ -1,4 +1,3 @@
-import M0.Reference
 import M0.MappedLoop
 
 /-! Relative PCs in the active high boot leaf. Four-byte instruction
@@ -11,12 +10,13 @@ structure CodeRange (base : Addr) (bytes : Nat) : Prop where
   lower : 0xffffffff80200000 ≤ base.toNat
   upper : base.toNat + bytes ≤ 0xffffffff80400000
 
+variable [platform : Board] [BootWindow]
+
 theorem CodeRange.atOffset {base : Addr} {bytes : Nat} (h : CodeRange base bytes)
     (n : Nat) (hn : n % 2 = 0) (hb : n + 4 ≤ bytes) :
     fetchOK (base + BitVec.ofNat 64 n) := by
   obtain ⟨ha, hl, hu⟩ := h
-  simp [fetchOK, inRam, phys, referenceBase, referenceLimit]
-  omega
+  refine ⟨BootWindow.ram ?_, ?_⟩ <;> simp [phys, RamBank.contains, RamBank.limit, kernelWindow] <;> omega
 
 theorem CodeRange.start {base : Addr} {bytes : Nat} (h : CodeRange base bytes)
     (hb : 4 ≤ bytes) : fetchOK base := by

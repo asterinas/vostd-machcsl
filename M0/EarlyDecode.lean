@@ -58,7 +58,7 @@ elab "rv_sites% " c:ident "[" args:term,+ "]" : term => do
     unless opt.isAppOf ``Option.some do throwError "unsupported FDT operation at PC {pc}"
     let act ← operands opt.appArg!
     let partialSite ← closeEqs (mkApp3 (mkConst ``site) addr act row) 1
-    let valid ← mkDecideProof (mkApp (mkConst ``fetchOK) addr)
+    let valid ← mkDecideProof (← mkAppM ``fetchOK #[addr])
     return mkApp partialSite valid
   mkListLit (mkConst ``Site) sites
 

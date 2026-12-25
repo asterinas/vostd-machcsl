@@ -13,7 +13,11 @@ It covers **4,391 distinct kernel PCs** on the checked QEMU input.
 During [frame metadata initialization](docs/m0.md#frame-metadata), the
 kernel scans the physical memory ranges, acquires the serial lock and
 calls `core::fmt::write`. The proof stops at that function's entry.
-The independent concrete Sail trace covers the first 68 kernel instructions.
+The [parameterized boot proof](M0/Runtime/Console.lean) covers the first
+108 distinct kernel PCs through preparation of the first SBI call. The
+same ELF is checked with different boot harts and DTB placements on
+64, 128 and 256 MiB boards. The independent concrete Sail trace covers
+the first 68 kernel instructions.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,
@@ -175,8 +179,8 @@ safety properties it needs and discharge those obligations.
   scheduler, devices and the Iris proofs use that same board. The
   [configuration checks](docs/m0.md#machine-capacity-and-boot-configuration)
   include a 256 MiB board. The current PLIC window covers both interrupt
-  contexts of every hart for up to 256 harts. The continuous M0 boot trace uses the
-  reference board with one enabled hart. The
+  contexts of every hart for up to 256 harts. The longer M0 trace uses
+  the reference board with one enabled hart. The
   [runtime checks](M0/Runtime/Input.lean) read CPU IDs and the RAM bank
   from the supplied DTB. The [multi-hart branch](M0/Processors/Dispatch.lean)
   is verified separately up to the first allocation request.

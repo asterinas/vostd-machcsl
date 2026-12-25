@@ -12,7 +12,7 @@ def Rust.entrySlots : Slots := [((KA.stackTop - 0x8), 8), ((KA.stackTop - 0x80),
 
 /-- Check the stack and serial globals against writable segments and
 read the actual port mode and lock bits from the ELF. -/
-def Image.rustLayoutOK (img : Image) : Bool :=
+def Image.rustLayoutOK [platform : Board] (img : Image) : Bool :=
   img.codeLayout Rust.entryRows && img.slotsLayout Rust.entrySlots &&
     img.word Rust.serialPA.toNat == 2#32
 
@@ -26,7 +26,7 @@ private theorem rust_data_free :
     (afterBss.takeRows Rust.entryRows).slotsOK Rust.entrySlots = true := by
   decide +kernel
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem Image.rust_slots (img : Image) (hp : img.word Rust.serialPA.toNat = 2#32) :
     img.slots Rust.entrySlots ⊢@{IProp GF}
@@ -41,23 +41,30 @@ private theorem Image.rust_slots (img : Image) (hp : img.word Rust.serialPA.toNa
 
 /-- From the RAM left over after booking the boot path, reserve all
 resources up to the first debug-console call and preserve the rest. -/
-theorem Image.reserve_rust (img : Image) {real : BootImage} (hl : img.Loaded real)
-    (h : img.rustLayoutOK = true) :
-    real.pool bssSpare ⊢@{IProp GF}
+theorem Image.reserve_rustAt (img : Image) {real : BootImage} (hl : img.Loaded real)
+    (h : img.rustLayoutOK = true) (r : FreeRAM) (hrows : r.rowsOK Rust.entryRows = true)
+    (hslots : (r.takeRows Rust.entryRows).slotsOK Rust.entrySlots = true) :
+    real.pool r.free ⊢@{IProp GF}
       |==> (Mapped.windows img Rust.entryRows ∗
         Rust.stack (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80)) ∗
-        Rust.port 2 ∗ real.pool afterRust.free) := by
+        Rust.port 2 ∗ real.pool ((r.takeRows Rust.entryRows).takeSlots Rust.entrySlots).free) := by
   simp only [rustLayoutOK, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨hc, hs⟩, hp⟩ := h
-  have hcode := img.reserve_code (GF := GF) hl afterBss _ hc rust_rows_free
-  have hdata := img.reserve_slots (GF := GF) hl (afterBss.takeRows Rust.entryRows) _ hs rust_data_free
-  unfold afterRust
-  change real.pool afterBss.free ⊢@{IProp GF} _
+  have hcode := img.reserve_code (GF := GF) hl r _ hc hrows
+  have hdata := img.reserve_slots (GF := GF) hl (r.takeRows Rust.entryRows) _ hs hslots
   iintro H
   imod hcode $$ H with ⟨Hcode, H⟩
   icases hdata $$ H with ⟨Hslots, H⟩
   icases img.rust_slots hp $$ Hslots with ⟨Hstack, Hport⟩
   imodintro
   iframe Hcode Hstack Hport H
+
+theorem Image.reserve_rust (img : Image) {real : BootImage} (hl : img.Loaded real)
+    (h : img.rustLayoutOK = true) :
+    real.pool bssSpare ⊢@{IProp GF}
+      |==> (Mapped.windows img Rust.entryRows ∗
+        Rust.stack (img.pte [] (KA.stackTop - 0x8)) (img.pte [] (KA.stackTop - 0x80)) ∗
+        Rust.port 2 ∗ real.pool afterRust.free) :=
+  img.reserve_rustAt hl h afterBss rust_rows_free rust_data_free
 
 end M0

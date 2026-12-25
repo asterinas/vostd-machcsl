@@ -1,4 +1,5 @@
 import M0.Runtime.Count
+import M0.Runtime.Certificate
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -65,4 +66,61 @@ example : ¬Nonempty (Input board (fixture 2) 0x83e00000 0x200000) := by
 
 example : discover {sample with size := sample.size - 1} = none := by decide +kernel
 
+section Startup
+
+local instance : Board where
+  hw := board
+  compatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
+    by decide, by decide, by decide⟩
+
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+
+private def first : Fin sparse.config.harts := ⟨0, by decide⟩
+private def stub : Reset.Args :=
+  ⟨2, 0x3e00, Bare.base 0x00200513 (.addi 10 0 2), Bare.base 0x03e00597 (.auipc 11 0x3e00),
+    rfl, rfl, rfl, rfl⟩
+
+private theorem checked : sparse.Stub first stub := by constructor <;> decide +kernel
+
+/-- Logical CPU zero is hardware hart 2. A dense-index substitution or
+a stale DTB address must fail even when both firmware words decode. -/
+example : ¬sparse.Stub first Reset.reference := fun h => absurd h.id (by decide +kernel)
+example : ¬sparse.Stub first ⟨2, 0x7e00, stub.hartRow, Reset.reference.highRow,
+    rfl, rfl, rfl, rfl⟩ := fun h => absurd h.address (by decide +kernel)
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : Runtime.Console img) (fits : img.fits sparse.config = true) :
+    sparse.bootToCall (GF := GF) first stub img :=
+  sparse.consoleWitness first stub checked img hc fits
+
+end Startup
+
+section Expanded
+/-- Keep the 64 MiB DTB and its sparse IDs on hardware with 32 slots
+and 512 GiB. This bank crosses the low Sv39 identity-map limit. -/
+private def expanded : MachineConfig := ⟨32, ⟨0x80000000, 2^39⟩⟩
+local instance : Board where
+  hw := expanded
+  compatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
+    by decide, by decide, by decide⟩
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+
+private def sameInput := sparse.expand expanded (by decide) ⟨by decide, by decide⟩
+
+example : ¬LowRam := fun h => absurd h.below (by decide)
+example : sameInput.config = sparse.config := rfl
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : @Runtime.Console referenceBoard img) (fits : img.fits sparse.config = true) :
+    sameInput.bootToCall (GF := GF) first stub img :=
+  sameInput.consoleWitness first stub
+    (checked.expand expanded (by decide) ⟨by decide, by decide⟩) img hc.onBoard fits
+
+end Expanded
 end Tests.DeviceTree

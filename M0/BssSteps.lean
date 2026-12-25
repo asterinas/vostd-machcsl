@@ -1,4 +1,3 @@
-import M0.Reference
 import M0.BssRows
 import M0.Relocate
 import MachCSL.WpMappedMem
@@ -17,6 +16,8 @@ private theorem overwrite (r : RegMap) (i : Reg) (x y : Addr) :
   funext k
   by_cases h : k = i <;> simp [RegMap.set, h]
 
+variable [platform : Board] [BootWindow]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (r : RegMap)
 
@@ -28,13 +29,13 @@ structure Placement (l : KernelLayout) : Prop where
   valid : l.Valid
   leaf : l.kernelBase = 0xffffffff80200000
 
-omit [MachGS hlc GF] [CurCtx] hc in
+omit platform [BootWindow] [MachGS hlc GF] [CurCtx] hc in
 theorem here : Placement KA.linked := ⟨KA.valid, rfl⟩
 
 namespace Placement
 variable {l : KernelLayout}
 
-omit [CurCtx] hc in
+omit platform [BootWindow] [CurCtx] hc in
 theorem range (h : Placement l) : CodeRange l.bssLoop 14 := by
   have hs := h.valid.stack
   have ht := h.valid.text
@@ -49,7 +50,7 @@ theorem range (h : Placement l) : CodeRange l.bssLoop 14 := by
     omega
   · omega
 
-omit [CurCtx] hc in
+omit platform [BootWindow] [CurCtx] hc in
 theorem stop (h : Placement l) : l.bssLoop + 12 = l.bssExit := by
   have hlen := h.valid.text.2.1
   apply BitVec.eq_of_toNat_eq
@@ -91,7 +92,8 @@ theorem store (va : Addr) (old : BitVec 8) (hl : l.bssStart.toNat ≤ va.toNat)
   have hm := hloc.range.lower
   simp [hloc.leaf] at hd
   have hram : inRam (phys va) 1 := by
-    simp [inRam, referenceBase, referenceLimit, phys]
+    apply BootWindow.ram
+    simp [RamBank.contains, RamBank.limit, kernelWindow, phys]
     omega
   have htr := translate cpu hc va (phys va) (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
     ⟨by omega, by omega, rfl⟩

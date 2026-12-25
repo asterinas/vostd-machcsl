@@ -6,6 +6,7 @@ even when a loop executes the same code multiple times. -/
 namespace M0.Mapped
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare
 
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
   {xs ys : Switch.Code}

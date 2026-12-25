@@ -8,6 +8,8 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode
 
 set_option maxHeartbeats 2000000
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem take_cells (v : Addr → BitVec 64 → BitVec 64) (xs ys : Stores) :
@@ -51,7 +53,7 @@ def block (img : Image) (cpu : CPU) (c : MConf) (pc : Addr) (r : RegMap)
     ctxTok cpu curCtx ∗ gprFile cpu r ∗ cells (before img) ws ∗ resume cpu c endPC endRegs ws
     ⊢ wpLoop (GF := GF) cpu
 
-theorem verify (img : Image) (cpu : CPU) (c : MConf)
+theorem verify [TorRam] (img : Image) (cpu : CPU) (c : MConf)
     (hc : SConfBare (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)
     (pc : Addr) (r : RegMap) (code : List Row)

@@ -11,6 +11,8 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
+variable [platform : Board] [BootWindow]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (r : RegMap)
 

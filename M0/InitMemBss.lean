@@ -14,7 +14,7 @@ def Mapped.pcs (rows : Switch.Code) : List PAddr := rows.map fun x => Mapped.phy
 
 /-- Require each fetch window to be in the executable, file-backed
 portion of a load segment, as well as within physical RAM. -/
-def Image.codeLayout (img : Image) (rows : Switch.Code) : Bool :=
+def Image.codeLayout [platform : Board] (img : Image) (rows : Switch.Code) : Bool :=
   (Mapped.pcs rows).all fun pc =>
     decide (inRam pc 4) && img.segments.any fun s =>
       (s.flags &&& 1) == 1 && s.pa ≤ pc.toNat &&
@@ -35,7 +35,7 @@ theorem Image.Loaded.data {img : Image} {real : BootImage} (hl : img.Loaded real
 
 /-- The linker gives this BSS its own writable PT_LOAD. Also check
 that no file-backed portion of any load segment intersects the range. -/
-def Image.bssLayoutOK (img : Image) : Bool :=
+def Image.bssLayoutOK [platform : Board] (img : Image) : Bool :=
   (img.segments.all fun s => decide (s.filesz ≤ s.memsz)) &&
   img.codeLayout Bss.rows && img.dataLayout (KA.rootPageTable + 0x800) 8 false &&
   (img.segments.any fun s => (s.flags &&& 2) == 2 && s.pa == Bss.startPA.toNat &&
@@ -43,7 +43,7 @@ def Image.bssLayoutOK (img : Image) : Bool :=
   (img.segments.all fun s =>
     decide (s.pa + s.filesz ≤ Bss.startPA.toNat ∨ Bss.startPA.toNat + Bss.size ≤ s.pa))
 
-theorem Image.bss_zero (img : Image) (h : img.bssLayoutOK = true)
+theorem Image.bss_zero [platform : Board] (img : Image) (h : img.bssLayoutOK = true)
     (p : Nat) (lo : Bss.startPA.toNat ≤ p) (hi : p < Bss.startPA.toNat + Bss.size) :
     img.boot.byte p = 0 := by
   simp only [Image.bssLayoutOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
@@ -56,7 +56,7 @@ theorem Image.bss_zero (img : Image) (h : img.bssLayoutOK = true)
     have := h.2 s hs
     exact img.zero_fill s p he (by omega)
 
-theorem Image.Loaded.bss {img : Image} {real : BootImage} (hl : img.Loaded real)
+theorem Image.Loaded.bss [platform : Board] {img : Image} {real : BootImage} (hl : img.Loaded real)
     (h : img.bssLayoutOK = true) : img.Agrees real Bss.startPA Bss.size := by
   simp only [Image.bssLayoutOK, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at h
   obtain ⟨s, hs, ⟨⟨_, hpa⟩, _⟩, hn⟩ := h.1.2
@@ -102,6 +102,7 @@ theorem available.after_rows {free : Nat → Prop} {a : PAddr} {n : Nat} {rows :
     available (afterRows free rows) a n :=
   fun p lo hi => ⟨h p lo hi, avoids_outside hd p lo hi⟩
 
+variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem Image.mapped_windows (img : Image) {pcs : List PAddr} (rows : Switch.Code)
@@ -147,6 +148,7 @@ segments. The supplied byte function is indexed from the DTB start. -/
 def Image.withDtb (img : Image) (data : Nat → BitVec 8) : BootImage where
   byte p := if p < dtb.toNat then img.boot.byte p else data (p - dtb.toNat)
 
+omit platform in
 theorem Image.withDtb_loaded (img : Image) (h : img.fits = true) (data : Nat → BitVec 8) :
     img.Loaded (img.withDtb data) := by
   simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -154,6 +156,7 @@ theorem Image.withDtb_loaded (img : Image) (h : img.fits = true) (data : Nat →
   have : s.pa + s.memsz ≤ dtb.toNat := (h s hs).2
   exact ite_eq_left (by omega)
 
+omit platform in
 theorem Image.withDtb_byte (img : Image) (data : Nat → BitVec 8) (i : Nat) :
     (img.withDtb data).byte (dtb.toNat + i) = data i := by
   simp [Image.withDtb, show ¬ dtb.toNat + i < dtb.toNat by omega]
@@ -187,7 +190,7 @@ theorem Image.pool_region [CurCtx] (img : Image) {real : BootImage} {free : Nat 
       curCtx a 1 (img.boot.byte a.toNat) hr hv (fun p lo hi => hf p lo (by omega))
       (fun _ hp => hp)
     have he : (a + 1).toNat = a.toNat + 1 := by
-      have hmax : ramEnd < 2^64 := by decide
+      have hmax : ramEnd < 2^64 := ramLimit_lt
       unfold inRam at ha
       simp only [BitVec.toNat_add, show (1 : PAddr).toNat = 1 by rfl]
       omega
@@ -207,6 +210,9 @@ theorem Image.pool_region [CurCtx] (img : Image) {real : BootImage} {free : Nat 
     icases hrec $$ H with ⟨Htail, H⟩
     iframe Ha Htail
     iapply real.pool_restrict hrest $$ H
+
+section
+omit platform
 
 /-- Every RAM byte other than the prefix resources, the remaining
 boot assembly, the BSS, and the linear-map root entry. -/
@@ -236,10 +242,12 @@ private theorem bss_linear_free :
     available (afterRange (afterRows bootSpare Bss.rows) Bss.startPA Bss.size) (KA.rootPageTable + 0x800) 8 :=
   ((available_boot (by decide +kernel)).after_rows (by decide +kernel)).after_range (by decide +kernel)
 
+end
+
 /-- The full initial memory obligation for the path to Rust. This does
 not require the DTB reservation to be empty. All bytes outside the
 claimed ranges retain their actual contents, including firmware data. -/
-theorem Image.init_bssMemory [CurCtx] (img : Image) (h : img.layoutOK = true)
+theorem Image.init_bssMemory [BootWindow] [CurCtx] (img : Image) (h : img.layoutOK = true)
     (hbss : img.bssLayoutOK = true) (hlinear : img.pte [] (KA.rootPageTable + 0x800) = bootLeaf 0)
     {real : BootImage} (hl : img.Loaded real) (σ : MState) (hb : bootFacts real σ) :
     memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ⊢@{IProp GF}
@@ -247,12 +255,12 @@ theorem Image.init_bssMemory [CurCtx] (img : Image) (h : img.layoutOK = true)
         Bss.region Bss.startPA img.boot.byte Bss.size ∗
         bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0) ∗ real.pool bssSpare) := by
   have hdata := img.pool_region (GF := GF) _ _ (hl.bss hbss)
-    (by decide +kernel) bss_data_free
+    (BootWindow.ram (by decide +kernel)) bss_data_free
   simp only [Image.bssLayoutOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hbss
   obtain ⟨⟨⟨⟨hsizes, hc⟩, hpte⟩, _⟩, _⟩ := hbss
   have hinit := img.init_bootMemory_loaded (GF := GF) h hsizes hl σ hb
   have hcode := img.pool_mapped (GF := GF) hl Bss.rows hc bss_code_free
-  have hram : inRam (KA.rootPageTable + 0x800) 8 := by decide
+  have hram : inRam (KA.rootPageTable + 0x800) 8 := BootWindow.ram (by decide +kernel)
   have hleaf := real.pool_word (GF := GF) (keep := bssSpare) curCtx (KA.rootPageTable + 0x800) 8
     (img.pte [] (KA.rootPageTable + 0x800)) hram ((hl.data hpte).read_bytes hram) bss_linear_free
     (fun _ hp => hp)

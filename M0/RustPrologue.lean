@@ -18,7 +18,7 @@ def prologueRegs (r : RegMap) : RegMap :=
 
 def serialRegs (r : RegMap) : RegMap := ((r.set 10 2).set 11 2).set 15 0
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 /-- Two slots touched before the first call. The rest of the 128-byte stack
 frame remains with the caller. -/
@@ -43,11 +43,11 @@ theorem prologuePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     simp +decide [r4, r3, r2, r1, RegMap.get, RegMap.set]
   have store1 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.riscv_boot + 0x2) (KA.riscv_boot + 0x4) 120#12 2 1 r1 (KA.stackTop - 0x8) ra
-    (by rw [s1]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [s1]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [s1]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   have store2 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.riscv_boot + 0xc) (KA.riscv_boot + 0xe) 0#12 2 11 r4 (KA.stackTop - 0x80) dtb
-    (by rw [s2]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [s2]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [s2]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [show r1.get 1 = r.get 1 by rfl] at store1
   rw [show r4.get 11 = r.get 11 by rfl] at store2
@@ -83,6 +83,7 @@ theorem prologuePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
       (by simp +decide [r4, RegMap.get, serialVA])) ?_
   exact done cpu _ _ _
 
+omit [BootWindow] in
 private theorem port_read (F : IProp GF) :
     F ∗ port 2 ⊢ bytesPointsTo serialPA 1 (DFrac.own 1) 2 ∗
       (bytesPointsTo serialPA 1 (DFrac.own 1) 2 -∗ F ∗ port 2) := by
@@ -111,7 +112,7 @@ theorem serialPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   have heq : r4 = serialRegs r := RegMap.set_set_same _ _ _ _
   have load := execSpecF_lbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.riscv_boot + 0x12) (KA.riscv_boot + 0x16) 0 10 14 (by decide) r serialPA (DFrac.own 1) 2#8
-    (by decide +kernel) (by rw [ha]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
+    (BootWindow.ram (by decide +kernel)) (by rw [ha]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
   rw [show BitVec.signExtend 64 2#8 = 2#64 by decide +kernel] at load
   rw [← heq]
   unfold serialRows

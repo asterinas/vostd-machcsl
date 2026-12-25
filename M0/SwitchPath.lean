@@ -19,6 +19,8 @@ theorem row_count : rows.length = 16 := by decide +kernel
 def jumpRegs (r : RegMap) : RegMap :=
   ((r.set 6#5 (PagingMode.sv48.satp KA.rootPPN)).set 2#5 KA.sp).set 5#5 highPC
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 omit [CurCtx] in
@@ -31,7 +33,7 @@ private theorem write_reg {cpu : CPU} {c : MConf} {r : RegMap} {pc npc : Addr}
       (gprFile cpu r) (gprFile cpu (r.set rd w)) := by
   rw [← hv]; exact h
 
-theorem switch_path (cpu : CPU) (c : MConf) (r : RegMap)
+theorem switch_path [BootWindow] (cpu : CPU) (c : MConf) (r : RegMap)
     (hc : SConfBare (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS) :
     path (GF := GF) cpu c fencePC r rows (enabled c) highPC (jumpRegs r) := by

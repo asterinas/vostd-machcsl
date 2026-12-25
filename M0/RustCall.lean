@@ -134,12 +134,14 @@ theorem callPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
 
 /-- Only the registers protected by the SBI ABI are read after printing.
 Both output registers may have arbitrary values. -/
-structure Preserved (r : RegMap) : Prop where
+structure PreservedAt (r : RegMap) (hid blob : Addr) : Prop where
   sp : r.get 2 = stackVA
-  dtbPtr : r.get 12 = dtb
-  hart : r.get 13 = 0
+  dtbPtr : r.get 12 = blob
+  hart : r.get 13 = hid
   serial : r.get 14 = serialVA
   sie : r.get 15 = 0
+
+abbrev Preserved (r : RegMap) := PreservedAt r 0 dtb
 
 theorem afterPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (h : Preserved r) (id : BitVec 32) (F : IProp GF) :

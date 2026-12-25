@@ -17,37 +17,11 @@ def free := afterFdt.takeRange pc size
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Split the reset register file only once. The continuation receives
-the supervisor and trap registers after the actual MRET instruction. -/
 theorem handoff (f : RegFile) (hs : Seed f) (hr : resetRegsRun hart f) :
     words pc program ∗ regCellsNoPins (regName (GF := GF) hart) f ∗ ctxTok hart curCtx ∗
       (startCells hart (land f) -∗ Sbi.machineCells hart (land f) -∗ unusedRegs hart f -∗ wpLoop hart)
-      ⊢@{IProp GF} wpLoop hart := by
-  let z := BootGarb.ofRegs f hr.2
-  have h := run (GF := GF) z (handoffRegs f) (f .mtvec)
-  have hc : bootConfOf z = MConf.ofRegs f := bootConfOf_resetRegsRun hr
-  have hu : supervisor z = MConf.ofRegs (land f) := supervisor_land f hr.2
-  rw [hc, hu] at h
-  have hi := start_machine (GF := GF) hs hr
-  unfold hartCells Sbi.machineCells mTrapCells at hi
-  rw [hr.1 .PC pc rfl, hs.tc] at hi
-  unfold startCells Sbi.machineCells mTrapCells
-  rw [show land f .PC = entryPC by rfl, show land f .tlb = f .tlb by rfl,
-    show land f .mtvec = vector by rfl, show land f .tcontrol = 0#64 from hs.tc,
-    show land f .mcause = f .mcause by rfl, show land f .mtval = f .mtval by rfl,
-    show land f .mtval2 = f .mtval2 by rfl, show land f .mtinst = f .mtinst by rfl]
-  iintro ⟨Hcode, Hreg, HT, HΦ⟩
-  iapply wpLoop_bupd
-  imod hi $$ [Hreg HT] with ⟨⟨Hc, Hclk, Hp, HT, Htlb, Hr⟩, ⟨Hv, Htc, Hrest⟩, Hunused⟩
-  · iframe Hreg HT
-  imodintro
-  iapply h
-  iframe Hcode Hc Hclk Hp Hr Hv Htc
-  iintro Hc Hclk Hp Hr Hv Htc
-  ihave Hr := outRegs_land hart f $$ Hr
-  iapply HΦ $$ [Hc Hclk Hp HT Htlb Hr] [Hv Htc Hrest] Hunused
-  · iframe Hc Hclk Hp HT Htlb Hr
-  iframe Hv Htc Hrest
+      ⊢@{IProp GF} wpLoop hart :=
+  handoffAt hart reference f hs hr
 
 theorem memory (img : Image) (h : img.FdtLayout) (data : Fdt.Header)
     (σ : MState) (hb : bootFacts (boot img data) σ) :

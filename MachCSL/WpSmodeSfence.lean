@@ -15,7 +15,7 @@ import MachCSL.WpSmodeRules
 
 namespace MachCSL
 
-variable [platform : Board] [LowRam]
+variable [platform : Board]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
@@ -137,7 +137,7 @@ theorem tlbClear_full' (tlb0 : Tlb) : tlbClear tlb0 64 = vectorInit none := tlbC
 theorem tlbClear_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
     (tlbClear tlb0 n)[i]! = if i.toNat < n then none else tlb0[i.toNat]'h := by
   show ((tlbClear tlb0 n)[i.toNat]! : Option TLB_Entry) = _
-  rw [tlb_get! _ _ h, tlbClear_get tlb0 n i.toNat h]
+  rw [getElem!_pos (tlbClear tlb0 n) i.toNat h, tlbClear_get tlb0 n i.toNat h]
 
 /-! ### The flush -/
 
@@ -171,7 +171,7 @@ theorem tlbSFlush_get (tlb0 : Tlb) (n j : Nat) (hj : j < 2 ^ 6) :
 theorem tlbSFlush_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
     (tlbSFlush tlb0 n)[i]! = if i.toNat < n then retainOtherStage (tlb0[i.toNat]'h) else tlb0[i.toNat]'h := by
   show ((tlbSFlush tlb0 n)[i.toNat]! : Option TLB_Entry) = _
-  rw [tlb_get! _ _ h, tlbSFlush_get tlb0 n i.toNat h]
+  rw [getElem!_pos (tlbSFlush tlb0 n) i.toNat h, tlbSFlush_get tlb0 n i.toNat h]
 
 theorem tlbSFlush_zero (tlb0 : Tlb) : tlbSFlush tlb0 0 = tlb0 := by
   apply Vector.ext
@@ -291,6 +291,8 @@ theorem execSpecF_sfence_vma (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPh
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC [HF Htlb]
   iframe HF Htlb
+
+variable [LowRam]
 
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sfence.vma zero, zero` at the kernel-page-table

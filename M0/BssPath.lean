@@ -25,7 +25,7 @@ structure Links (l : KernelLayout) : Prop extends Placement l where
   fallthrough : l.high + 8 + 8 = l.bssLoop
   gp : Placed gpPair l.bssExit l.cpuLocal
   rust : Placed rustPair (l.bssExit + 8) l.riscvBoot
-  fetch : fetchOK (l.bssExit + 8 + 8)
+  fetch : CodeRange (l.bssExit + 8 + 8) 4
   alignedTarget : jumpPc l.riscvBoot = l.riscvBoot
 
 theorem linked : Links KA.linked := by
@@ -36,7 +36,8 @@ theorem linked : Links KA.linked := by
   · decide +kernel
   · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
   · exact ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
-  all_goals decide +kernel
+  · constructor <;> decide +kernel
+  · decide +kernel
 
 def setupAt (l : KernelLayout) : Switch.Code :=
   [(l.high + 4, startPair.lo)] ++ AddressPair.rows endPair (l.high + 8)
@@ -49,6 +50,8 @@ def rustState (l : KernelLayout) (r : RegMap) :=
   ((cursor l r l.bssEnd).set 3 l.cpuLocal).set 5 l.riscvBoot
 
 namespace Links
+variable [platform : Board] [BootWindow]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) {l : KernelLayout} (loc : Links l)
 
@@ -73,7 +76,7 @@ theorem leave (r : RegMap) :
   rw [show (rustState l r).get 5 = l.riscvBoot by rfl, show BitVec.signExtend 64 0#12 = 0#64 by
     decide, BitVec.add_zero, loc.alignedTarget] at ht
   refine (ha.append hb).append ?_
-  exact step hc (ht.frameL _) (done cpu _ _ _) loc.fetch
+  exact step hc (ht.frameL _) (done cpu _ _ _) (loc.fetch.start (by decide))
 
 theorem toRust (r : RegMap) (h : r.get 5 = intermediate startPair l.high)
     (bytes : Nat → BitVec 8) :

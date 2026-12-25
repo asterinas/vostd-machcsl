@@ -50,7 +50,7 @@ theorem row_count : rows.length = 12 := by decide +kernel
 
 /-- The byte addresses are physical. No assumption on the old contents
 is needed to establish that bsp_zero_bss_loop clears every byte. -/
-def region {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+def region [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (pa : Addr) (bytes : Nat → BitVec 8) : Nat → IProp GF
   | 0 => iprop(emp)
   | n+1 => iprop(bytesPointsTo pa 1 (DFrac.own 1) (bytes pa.toNat) ∗ region (pa + 1) bytes n)

@@ -1,6 +1,6 @@
 import M0.ResetSeed
 
-/-! A 92-byte RV64 firmware image for hart 0. Every instruction is a base
+/-! A 92-byte RV64 firmware image with two configurable instructions. Every instruction is a base
 instruction decoded by the Sail decoders. The handler lives separately at
 `vector`. No memory accesses are required before the supervisor entry. -/
 
@@ -38,22 +38,45 @@ def configRows : List Row := [
   base 0xfc028293 (.addi 5 5 0xfc0),
   base 0x34129073 (csrw 0x341) ]
 
-def hartRows : List Row := [base 0x00000513 (.addi 10 0 0)]
+/-- The two variable words carry the actual decoded operations. Only the
+small reset stub needs immediates of these widths. -/
+structure Args where
+  hartImm : BitVec 12
+  upper : BitVec 20
+  hartRow : Row
+  highRow : Row
+  hartOp : hartRow.op = .addi 10 0 hartImm
+  highOp : highRow.op = .auipc 11 upper
+  hartBase : hartRow.rvc = false
+  highBase : highRow.rvc = false
 
-def dtbRows : List Row := [
-  base 0x07e00597 (.auipc 11 0x7e00),
+def Args.hid (a : Args) : Addr := a.hartImm.signExtend 64
+def Args.blob (a : Args) : Addr :=
+  0x80000050 + BitVec.signExtend 64 (a.upper ++ 0#12) + BitVec.signExtend 64 0xfb0#12
+
+def reference : Args :=
+  ⟨0, 0x7e00, base 0x00000513 (.addi 10 0 0), base 0x07e00597 (.auipc 11 0x7e00),
+    rfl, rfl, rfl, rfl⟩
+
+def Args.hartRows (a : Args) : List Row := [a.hartRow]
+
+def Args.dtbRows (a : Args) : List Row := [
+  a.highRow,
   base 0xfb058593 (.addi 11 11 0xfb0) ]
 
 def retRow : Row := base 0x30200073 (.explicit (.MRET ()))
 
-def rows : List Row :=
-  trapRows ++ pmpRows ++ configRows ++ hartRows ++ dtbRows ++ [retRow]
+def Args.rows (a : Args) : List Row :=
+  trapRows ++ pmpRows ++ configRows ++ a.hartRows ++ a.dtbRows ++ [retRow]
 
-def program : List (BitVec 32) := rows.map MachCSL.Binary.Row.word
+def Args.program (a : Args) : List (BitVec 32) := a.rows.map MachCSL.Binary.Row.word
 
-theorem length : program.length = 23 := rfl
+abbrev rows := reference.rows
+abbrev program := reference.program
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+theorem length (a : Args) : a.program.length = 23 := rfl
+
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 def words (a : Addr) : List (BitVec 32) → IProp GF
   | [] => iprop(emp)

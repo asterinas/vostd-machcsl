@@ -2,8 +2,8 @@ import M0
 import MachCSL.Binary.Embed
 
 /-! Optional regression on three real QEMU device trees and one ELF.
-See docs/m0.md for the dump commands. The tests exercise local code
-paths and the actual reset PMA on each board. -/
+See docs/m0.md for the dump commands. The tests check the reset PMA, boot
+through the first SBI call boundary, and exercise later local code paths. -/
 namespace M0.ConfigChecks
 open MachCSL M0.Regions.Normalize
 
@@ -97,5 +97,88 @@ theorem boot {m : MachineConfig} (ok : m.SailCompatible)
 theorem boot2 : BootCheck supported2 two := boot supported2 two small.placement
 theorem boot4 : BootCheck supported4 four := boot supported4 four middle.placement
 theorem boot8 : BootCheck supported8 eight := boot supported8 eight big.placement
+
+/-- Check the ELF bytes once. Each target board reuses this certificate. -/
+theorem linked : Runtime.Console image := by
+  constructor
+  · constructor <;> decide +kernel
+  · decide +kernel
+  · decide +kernel
+
+/-- Exercise nonzero boot IDs as well as three different DTB pointers.
+These instructions belong to the test firmware, outside the ELF. -/
+def stub2 : Reset.Args :=
+  ⟨1, 0x3e00, Bare.base 0x00100513 (.addi 10 0 1), Bare.base 0x03e00597 (.auipc 11 0x3e00),
+    rfl, rfl, rfl, rfl⟩
+def stub4 : Reset.Args :=
+  ⟨3, 0x7e00, Bare.base 0x00300513 (.addi 10 0 3), Bare.base 0x07e00597 (.auipc 11 0x7e00),
+    rfl, rfl, rfl, rfl⟩
+def stub8 : Reset.Args :=
+  ⟨7, 0xfe00, Bare.base 0x00700513 (.addi 10 0 7), Bare.base 0x0fe00597 (.auipc 11 0xfe00),
+    rfl, rfl, rfl, rfl⟩
+
+section
+variable [platform : Board] {dt : File} {pa : PAddr} (i : Runtime.Input machine dt pa 0x200000)
+    (k : Fin i.config.harts) (a : Reset.Args)
+
+def Execution : Prop :=
+  ∀ {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx],
+    i.bootToRust (GF := GF) k a image ∧ i.bootToCall (GF := GF) k a image
+
+theorem execute [Reset.StubWindow] (h : i.Stub k a) (fits : image.fits i.config = true) :
+    Execution i k a := by
+  intro hlc GF gs ctx
+  have hc : Runtime.Console image := linked.onBoard
+  exact ⟨i.witness k a h image hc.toAssembly fits, i.consoleWitness k a h image hc fits⟩
+end
+
+section
+local instance : Board := ⟨board 2 64, supported2⟩
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+theorem args2 : two.Stub ⟨1, by decide⟩ stub2 := by constructor <;> decide +kernel
+theorem run2 : Execution two ⟨1, by decide⟩ stub2 :=
+  execute _ _ _ args2 small.placement
+end
+
+section
+local instance : Board := ⟨board 4 128, supported4⟩
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+theorem run4 : Execution four ⟨3, by decide⟩ stub4 :=
+  execute _ _ _ (by constructor <;> decide +kernel) middle.placement
+end
+
+section
+local instance : Board := ⟨board 8 256, supported8⟩
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+theorem run8 : Execution eight ⟨7, by decide⟩ stub8 :=
+  execute _ _ _ (by constructor <;> decide +kernel) big.placement
+end
+
+section
+/-- Increase the hardware capacity while keeping the exact same DTB,
+ELF, firmware and boot hart as run2. -/
+def expanded := board 32 (512 * 1024)
+local instance : Board where
+  hw := expanded
+  compatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
+    by decide, by decide, by decide⟩
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+
+def limited := two.expand expanded (by decide) ⟨by decide, by decide⟩
+theorem runExpanded : Execution limited ⟨1, by decide⟩ stub2 :=
+  execute _ _ _ (args2.expand expanded (by decide) ⟨by decide, by decide⟩) small.placement
+end
 
 end M0.ConfigChecks

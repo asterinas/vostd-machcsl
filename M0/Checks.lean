@@ -39,6 +39,8 @@ theorem separated :
 
 theorem fetch_count : fetchPCs.length = 68 := by decide +kernel
 
+variable [platform : Board]
+
 def Image.initialBytes (img : Image) (a : PAddr) (n : Nat) (w : BitVec (8 * n)) : Bool :=
   (List.range n).all fun j =>
     let p := a + BitVec.ofNat 64 j
@@ -88,6 +90,7 @@ noncomputable def Image.exitOK (img : Image) : Bool :=
   | some initial, some (_, out) => decide (ExitMatches initial out)
   | _, _ => false
 
+omit platform in
 theorem Image.exit_matches (img : Image) (h : img.exitOK = true) :
     ∃ initial t out, img.handoff = some initial ∧ img.afterSwitch = some (t, out) ∧
       ExitMatches initial out := by

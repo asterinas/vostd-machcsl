@@ -19,6 +19,8 @@ Sv48 walk. They stay owned along with the identity mapping. -/
 def spareStores : Stores :=
   [((KA.highPA KA.loadedOffset), 0xffffffff00000000), ((KA.fallbackL3 + 0xff0), kPtr KA.l2PPN)]
 
+variable [platform : Board]
+
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 /-- All code windows and mutable physical words required at handoff.
@@ -60,7 +62,8 @@ private theorem high_from_stores (img : Image) (cpu : CPU) (tlb : Tlb) (ht : Ide
     iframe HT Htlb H1 H2 H3
   · iframe Hoff Hfallback
 
-theorem boot_block (img : Image) (cpu : CPU) (f : RegFile) (h : HandoffReady f)
+theorem boot_block [BootWindow] (img : Image) (cpu : CPU) (f : RegFile) {hartId blob : BitVec 64}
+    (h : HandoffAt f hartId blob)
     (hp : Bare.matchesELF img Bare.entryPC Bare.prefixRows = true)
     (hs : Switch.codeOK img Switch.rows = true)
     (hi : img.pte [] KA.rootPageTable = bootLeaf 0)

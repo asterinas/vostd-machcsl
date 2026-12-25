@@ -17,6 +17,8 @@ def handoffRegs (f : RegFile) : RegMap := fun i =>
 theorem handoff_gprs (f : RegFile) : gprList (handoffRegs f) = hartGprs f := by
   rfl
 
+variable [platform : Board]
+
 /-- Check the active hart and all fixed values in `confCells`. -/
 def pins (f : RegFile) : Bool :=
   (match f .hart_state with | .HART_ACTIVE () => true | _ => false) &&
@@ -25,16 +27,18 @@ def pins (f : RegFile) : Bool :=
   f .mstateen0 == 0#64 && f .sstateen0 == 0#32 && f .hstatus == 0x200000000#64 &&
   f .triggers == Vector.replicate 8 (.T_disabled default) && (f .written_trigger_index).isNone
 
-def HandoffReady (f : RegFile) : Prop :=
+def HandoffAt (f : RegFile) (hartId blob : BitVec 64) : Prop :=
   f .PC = Bare.entryPC ∧ (f .cur_privilege == .Supervisor) = true ∧
   f .nextPC = f .PC ∧ pins f = true ∧
-  f .x10 = 0#64 ∧ f .x11 = dtb ∧ f .satp = 0#64 ∧
+  f .x10 = hartId ∧ f .x11 = blob ∧ f .satp = 0#64 ∧
   (∀ i : Fin 64, ((f .tlb)[i.val]).isNone = true) ∧
   f .menvcfg = menvcfgS ∧ f .mie &&& ~~~f .mideleg = 0#64 ∧
   smFacts (f .mstatus) false ∧ pmpEnt0Ok (f .pmpcfg_n) (f .pmpaddr_n)
 
+abbrev HandoffReady (f : RegFile) : Prop := HandoffAt f 0 dtb
+
 instance (f : RegFile) : Decidable (HandoffReady f) := by
-  unfold HandoffReady smFacts pmpEnt0Ok
+  unfold HandoffReady HandoffAt smFacts pmpEnt0Ok
   infer_instance
 
 noncomputable def Image.handoffOK (img : Image) : Bool :=
@@ -51,8 +55,8 @@ theorem Image.handoff_ready (img : Image) (h : img.handoffOK = true) :
     exact ⟨f, rfl, of_decide_eq_true h⟩
   | none => rw [he] at h; contradiction
 
-theorem HandoffReady.bare {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF]
-    {f : RegFile} (h : HandoffReady f) :
+theorem HandoffAt.bare [TorRam] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF]
+    {f : RegFile} {hartId blob : BitVec 64} (h : HandoffAt f hartId blob) :
     SConfBare (GF := GF) (MConf.ofRegs f) false := by
   obtain ⟨_, _, _, _, _, _, hs, _, he, _, hsm, hpmp⟩ := h
   refine ⟨⟨fun i q => pmpPassesS_ent0 i q _ hpmp, hsm, ?_, ?_⟩, ?_⟩

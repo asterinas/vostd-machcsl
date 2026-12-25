@@ -6,7 +6,7 @@ accesses. Both halfword translations are proved at each step. -/
 
 namespace MachCSL.Binary
 
-variable [platform : Board] [TorRam]
+variable [platform : Board]
 open LeanRV64D Iris Iris.BI Iris.ProofMode
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -29,7 +29,7 @@ theorem done (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) :
   iintro ⟨_, Hc, Hclk, Hp, HT, HP, HΦ⟩
   iapply HΦ $$ Hc Hclk Hp HT HP
 
-theorem step {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
+theorem step [TorRam] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
     {i : Row} {tail : Code} (hok : SConfPhys (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)
     (hr : inRam (phys pc) 4) (ha : pc.toNat % 2 = 0) (hal : (phys pc).toNat % 4 = pc.toNat % 4)

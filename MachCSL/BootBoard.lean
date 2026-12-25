@@ -38,14 +38,16 @@ def bootBoardOk (hid : BitVec 64) (initial : BootRegs) (f : BootRegs) : Prop :=
   f .henvcfg = 0#64 ∧
   f .hstatus = 0x200000000#64 ∧
   f .written_trigger_index = none ∧
-  f .triggers = Vector.replicate 8 (.T_disabled default)
+  f .triggers = Vector.replicate 8 (.T_disabled default) ∧
+  f .tcontrol = 0#64 ∧
+  f .medeleg = initial .medeleg
 
 /-- Rocq `exec_board_init`: the board's writes, from ANY file. -/
 theorem bootFin_boardInit (hid : BitVec 64) (f : BootRegs) :
     BootFin (fun _ f' => bootBoardOk hid f f') (boardInit hid) f := by
   unfold boardInit
   boot_peel
-  refine bootFin_pure _ _ _ ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine bootFin_pure _ _ _ ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals boot_lk
   all_goals first | rfl | decide +kernel | with_unfolding_all rfl
 

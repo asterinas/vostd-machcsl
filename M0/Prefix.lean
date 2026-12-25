@@ -22,8 +22,8 @@ private theorem get_set (r : RegMap) (d j : Reg) (w : BitVec 64) :
     (r.set d w).get j = if j = 0#5 then 0#64 else if j = d then w else r.get j := by
   by_cases h : j = 0#5 <;> simp [RegMap.get, RegMap.set, h]
 
-theorem prefix_checks (r : RegMap) : checks entryPC r prefixRows = true := by
-  simp +decide only [prefixRows, checks, base, short, MachCSL.Binary.Row.npc, instrLen, MachCSL.Binary.Op.next, MachCSL.Binary.Op.valid,
+theorem prefix_checks [platform : Board] [BootWindow] (r : RegMap) : checks entryPC r prefixRows = true := by
+  simp +decide only [prefixRows, checks, base, short, MachCSL.Binary.Row.npc, instrLen, MachCSL.Binary.Op.next, MachCSL.Binary.Op.valid, BootWindow.ram,
     get_set, ite_true, ite_false]
 
 theorem prefix_writes (r : RegMap) : writes entryPC r prefixRows = bootStores := by
@@ -53,7 +53,7 @@ theorem prefix_regs (r : RegMap) : finalRegs entryPC r prefixRows = fenceRegs r 
 
 /-- From the handoff to the first SFENCE.VMA. All five words in
 `bootStores` are returned with full physical ownership. -/
-theorem prefix_wp {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+theorem prefix_wp [platform : Board] [BootWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (img : Image) (cpu : CPU) (c : MConf) (r : RegMap)
     (hc : SConfBare (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)

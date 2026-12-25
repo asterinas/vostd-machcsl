@@ -42,6 +42,16 @@ theorem bootLand_interrupts (cpu : Fin cores) :
     bootLand cpu .mie = 0#64 ∧ bootLand cpu .mideleg = 0x1444#64 :=
   bootRun_interrupts_of_zero cpu bootSeed _ (bootRun_bootLand cpu) rfl rfl
 
+/-- The board clears tcontrol and the generated reset empties the TLB.
+The power-on witness also starts with zero medeleg, so S-mode ECALLs
+remain undelegated. -/
+theorem bootLand_firmware (cpu : Fin cores) :
+    bootLand cpu .tlb = Vector.replicate 64 none ∧
+    bootLand cpu .tcontrol = 0#64 ∧ (bootLand cpu .medeleg).getLsbD 9 = false := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, hc, hd⟩ :=
+    bootPost_of_run cpu bootSeed _ (bootRun_bootLand cpu)
+  exact ⟨ht, hc, hd rfl⟩
+
 /-! ## Reset facts independent of initial register values -/
 
 /-- The register values common to all runs. The PMP configuration is
@@ -75,7 +85,7 @@ def resetRegsRun (cpu : Fin cores) (f : RegFile) : Prop :=
 theorem resetRegsRun_of_bootPost (cpu : Fin cores) (initial f : RegFile)
     (h : bootPost (bootHid cpu) bootPMA initial f) :
     resetRegsRun cpu f := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, _⟩ := h
   refine ⟨fun r v hv => ?_, h15⟩
   unfold resetValRun at hv
   split at hv <;> (try simp only [Option.some.injEq, reduceCtorEq] at hv) <;> subst hv <;>

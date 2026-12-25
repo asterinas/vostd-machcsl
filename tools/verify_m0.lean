@@ -223,6 +223,29 @@ theorem runtime_config (dt : File) (hdt : deviceTree = some dt) :
   dsimp only
   decide +kernel
 
+/-- Reuse the ELF checks above for the runtime boot proof. -/
+theorem linked_console : Runtime.Console image :=
+  ⟨⟨entry, prefix_code, switch_code, identity_word, high_word, bss_code, layout, bss_layout,
+    linear_word⟩, rust_code, rust_layout⟩
+
+/-- One linked ELF on any machine covering its bootstrap mapping.
+The caller supplies the actual DTB and placement. -/
+theorem boot_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) :
+    i.bootToCall (GF := GF) k a image :=
+  i.consoleWitness k a args image linked_console.onBoard placement
+
+theorem runtime_console {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).bootToCall (GF := GF) ⟨0, Nat.zero_lt_succ 0⟩ Reset.reference image := by
+  refine boot_on_board _ _ _ ?_ ?_
+  · exact ⟨rfl, rfl, by rw [runtime_config]; decide, Reset.fits_program, Reset.fits_handler⟩
+  rw [runtime_config]
+  exact fits
+
 theorem request_code : Mapped.codeOK image Processors.Dispatch.rows = true := by decide +kernel
 theorem request_layout : image.codeLayout Processors.Dispatch.rows = true := by decide +kernel
 
@@ -602,8 +625,14 @@ run_cmd do
   for name in [``MachCSL.bootRun_succeeds, ``MachCSL.bootShape_bootWitness, ``MachineConfig.Valid.boot,
                ``default_pma, ``boot_check_pma, ``bootFacts.pma_match,
                ``MachineConfig.SailCompatible.matching, ``Runtime.Input.boot, ``Runtime.Input.injective,
+               ``Runtime.Input.expand, ``Runtime.Input.Stub.expand,
                ``Runtime.Input.powerOn, ``Runtime.Input.loaded, ``Runtime.Input.count, ``Runtime.Input.table, ``Runtime.template, ``Runtime.room.copies,
                ``Runtime.room.descriptors, ``runtime_config, ``request_code, ``request_layout,
+               ``bootLand_firmware, ``Reset.witnessAt, ``Reset.handoffAt, ``Runtime.Input.rustArgs,
+               ``Runtime.Input.assembly, ``Runtime.Input.fromReset, ``Runtime.Input.witness,
+               ``Runtime.Assembly.onBoard, ``Runtime.Console.onBoard, ``Runtime.Input.fromResetToCall,
+               ``Runtime.Input.rustToCall, ``Runtime.Input.fromHandoffToCall,
+               ``Runtime.Input.consoleWitness, ``linked_console, ``boot_on_board, ``runtime_console,
                ``Processors.Request.slots, ``Processors.Request.bounds, ``Processors.Request.post,
                ``Processors.Dispatch.single, ``Processors.Dispatch.multi, ``Allocator.SelectOK.allocate,
                ``FrameMeta.ScanOK.toFormat, ``FrameMeta.trackedBounds, ``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
