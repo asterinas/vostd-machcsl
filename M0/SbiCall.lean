@@ -11,15 +11,17 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-def Live (r : RegMap) : Prop := Rust.Preserved r ∧ r.get 17 = 0x4442434e ∧ bootGP r
+def LiveAt (hid blob : Addr) (r : RegMap) : Prop := Rust.PreservedAt r hid blob ∧ r.get 17 = 0x4442434e ∧ bootGP r
 
-theorem Live.result {r : RegMap} (h : Live r) (err value : Addr) :
-    Live (resultRegs r err value) :=
+abbrev Live := LiveAt 0 dtb
+
+theorem LiveAt.result {hid blob : Addr} {r : RegMap} (h : LiveAt hid blob r) (err value : Addr) :
+    LiveAt hid blob (resultRegs r err value) :=
   ⟨⟨h.1.sp, h.1.dtbPtr, h.1.hart, h.1.serial, h.1.sie⟩, h.2.1, h.2.2⟩
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
-theorem post_config {c : MConf} (hc : Config (GF := GF) c) (h : Ready c) (pc : Addr) :
+theorem post_config [TorRam] {c : MConf} (hc : Config (GF := GF) c) (h : Ready c) (pc : Addr) :
     Config (GF := GF) (post c pc) := by
   refine ⟨⟨⟨?_, ?_, hc.hok.1.2.2⟩, hc.hok.2⟩, hc.hmie, hc.he⟩
   · exact fun i q => pmpPassesS_ent0 i q _ h.pmp
@@ -32,27 +34,29 @@ def trap (cpu : CPU) (vec : Addr) : IProp GF := iprop%
 
 variable [CurCtx]
 
-def resume (cpu : CPU) (vec : Addr) (F : IProp GF) (c : MConf) (pc : Addr) : IProp GF := iprop%
-  ∀ r, ⌜Live r⌝ -∗ sConf cpu (DFrac.own 1) c -∗ clockCells cpu -∗ pcIs cpu pc -∗
+def resume (hid blob : Addr) (cpu : CPU) (vec : Addr) (F : IProp GF) (c : MConf) (pc : Addr) : IProp GF := iprop%
+  ∀ r, ⌜LiveAt hid blob r⌝ -∗ sConf cpu (DFrac.own 1) c -∗ clockCells cpu -∗ pcIs cpu pc -∗
     T cpu -∗ gprFile cpu r -∗ trap cpu vec -∗ F -∗ wpLoop cpu
 
 /-- A small block returning from its final ECALL at address `last`.
 The input may include a specific argument in addition to the live GPRs. -/
-def block (cpu : CPU) (vec : Addr) (F : IProp GF) (pc last : Addr)
-    (code : Switch.Code) (pre : RegMap → Prop := Live) : Prop :=
+def block (hid blob : Addr) (cpu : CPU) (vec : Addr) (F : IProp GF) (pc last : Addr)
+    (code : Switch.Code) (pre : RegMap → Prop := LiveAt hid blob) : Prop :=
   ∀ (img : Image) (c : MConf) (r : RegMap), Config (GF := GF) c → Ready c → pre r →
     codeOK img code = true →
     windows img code ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu pc ∗
-    T cpu ∗ gprFile cpu r ∗ trap cpu vec ∗ F ∗ resume cpu vec F (post c last) (last + 4)
+    T cpu ∗ gprFile cpu r ∗ trap cpu vec ∗ F ∗ resume hid blob cpu vec F (post c last) (last + 4)
       ⊢ wpLoop cpu
 
-def Args (r : RegMap) : Prop := Live r ∧ r.get 16 = 2 ∧ (r.get 10).toNat < 256
+def ArgsAt (hid blob : Addr) (r : RegMap) : Prop := LiveAt hid blob r ∧ r.get 16 = 2 ∧ (r.get 10).toNat < 256
 
-variable {cpu : CPU} {vec : Addr} {F : IProp GF}
+abbrev Args := ArgsAt 0 dtb
+
+variable [BootWindow] {hid blob : Addr} {cpu : CPU} {vec : Addr} {F : IProp GF}
 
 theorem single (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
     (pc : Addr) (hf : fetchOK pc) :
-    block cpu vec F pc pc [(pc, call)] Args := by
+    block hid blob cpu vec F pc pc [(pc, call)] (ArgsAt hid blob) := by
   intro img c r hc hr ha hw
   obtain ⟨hlive, h16, h10⟩ := ha
   obtain ⟨hram, heven, hal, hl, hu⟩ := hf
@@ -86,9 +90,9 @@ theorem single (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
   iexact Htrap
 
 theorem block.append {pc middle last : Addr} {xs ys : Switch.Code} {pre : RegMap → Prop}
-    (hx : block cpu vec F pc middle xs pre)
-    (hy : block cpu vec F (middle + 4) last ys) :
-    block cpu vec F pc last (xs ++ ys) pre := by
+    (hx : block hid blob cpu vec F pc middle xs pre)
+    (hy : block hid blob cpu vec F (middle + 4) last ys) :
+    block hid blob cpu vec F pc last (xs ++ ys) pre := by
   intro img c r hc hr ha hw
   rw [codeOK_append, Bool.and_eq_true] at hw
   specialize hx img c r hc hr ha hw.1

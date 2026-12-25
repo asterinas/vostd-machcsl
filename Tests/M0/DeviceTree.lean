@@ -1,5 +1,4 @@
-import M0.Runtime.Count
-import M0.Runtime.Certificate
+import M0.Runtime.Supervisor
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -24,12 +23,12 @@ private def cpu (name : String) (id : Nat) (status mmu : String) :=
   node name (prop "reg" (word id) ++ prop "device_type" (str "cpu") ++
     prop "status" (str status) ++ prop "mmu-type" (str mmu) ++ node "interrupt-controller" [])
 
-private def fixture (last : Nat) : M0.File :=
+private def fixture (last : Nat) (bytes : Nat := 0x4000000) : M0.File :=
   let ns := keys.flatMap str
   let cpus := node "cpus" (prop "#address-cells" (word 1) ++ prop "#size-cells" (word 0) ++
     cpu "cpu@2" 2 "okay" "riscv,sv48" ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" ++
     cpu "cpu@4" 4 "okay" "riscv,none" ++ cpu "cpu@f" last "ok" "riscv,sv39")
-  let ram := node "memory@80000000" (prop "reg" ([0,0x80000000,0,0x4000000].flatMap word))
+  let ram := node "memory@80000000" (prop "reg" ([0,0x80000000,bytes >>> 32,bytes].flatMap word))
   let body := node "" (prop "#address-cells" (word 2) ++ prop "#size-cells" (word 2) ++
     word 4 ++ cpus ++ ram) ++ word 9
   let size := 56 + body.length + ns.length
@@ -67,6 +66,7 @@ example : ¬Nonempty (Input board (fixture 2) 0x83e00000 0x200000) := by
 example : discover {sample with size := sample.size - 1} = none := by decide +kernel
 
 section Startup
+open Iris Iris.BI
 
 local instance : Board where
   hw := board
@@ -96,6 +96,25 @@ example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     sparse.bootToCall (GF := GF) first stub img :=
   sparse.consoleWitness first stub checked img hc fits
 
+example : (BitVec.extractLsb' 0 32 (bootHid (sparse.hart first))).toNat = 2 :=
+  sparse.storedId first
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : Runtime.Parser img) (fits : img.fits sparse.config = true) :
+    sparse.bootToTree (GF := GF) first stub img :=
+  sparse.treeWitness first stub checked img hc fits
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : Runtime.Parser img) (fits : img.fits sparse.config = true)
+    (firmware : BootImage) :
+    let real := sparse.initial img (stub.overlay firmware)
+    let r := Input.afterConsole Input.afterStub
+    Rust.Fdt.headerAt (GF := GF) 0x83e00000 (Dtb.byte sample) ∗
+      real.pool (Input.afterTree r 0x83e00000).free ⊢
+      Input.fileBytes 0x83e00000 sample ∗
+       real.pool (Input.afterBlob r 0x83e00000 sample.size).free :=
+  sparse.recoverDtb Input.stubMemory hc fits (stub.overlay firmware)
+
 end Startup
 
 section Expanded
@@ -121,6 +140,42 @@ example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     sameInput.bootToCall (GF := GF) first stub img :=
   sameInput.consoleWitness first stub
     (checked.expand expanded (by decide) ⟨by decide, by decide⟩) img hc.onBoard fits
+
+/-- RAM continues past the end of the single Sv48 linear leaf. The
+last complete header fits, while moving it one byte further fails. -/
+example : Rust.Fdt.Reachable 0x7fffffffd8 := ⟨by decide, by decide⟩
+example : inRam 0x7fffffffd9 40 := by decide
+example : ¬Rust.Fdt.Reachable 0x7fffffffd9 := fun h => absurd h.mapped (by decide)
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : @Runtime.Parser referenceBoard img) (fits : img.fits sparse.config = true) :
+    sameInput.bootToTree (GF := GF) first stub img :=
+  sameInput.treeWitness first stub
+    (checked.expand expanded (by decide) ⟨by decide, by decide⟩) img hc.onBoard fits
+
+-- The input advertises 8 GiB and puts the file 2 MiB below the end.
+-- A direct supervisor entry can pass the full pointer in a1.
+private def large : Input expanded (fixture 15 0x200000000) 0x27fe00000 0x200000 where
+  resources := ⟨⟨0x80000000, 0x200000000⟩, [2, 15]⟩
+  decoded := by decide +kernel
+  placement := by decide
+  distinct := by decide
+  present := by
+    intro id hi
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+    rcases hi with rfl | rfl <;> decide
+  supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide, by decide⟩⟩
+
+example (a : Reset.Args) : ¬large.Stub ⟨1, by decide⟩ a := by
+  intro h
+  have low := Input.stubAddress a
+  rw [h.address] at low
+  exact absurd low (by decide)
+
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (img : Image) (hc : @Runtime.Parser referenceBoard img) (fits : img.fits large.config = true) :
+    large.supervisorToTree (GF := GF) ⟨1, by decide⟩ img :=
+  large.supervisorWitness _ img hc.onBoard fits (by decide +kernel) (by decide +kernel)
 
 end Expanded
 end Tests.DeviceTree

@@ -246,6 +246,38 @@ theorem runtime_console {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS 
   rw [runtime_config]
   exact fits
 
+theorem linked_parser : Runtime.Parser image :=
+  ⟨linked_console, sbi_code, after_code, fdt_code, sbi_layout, fdt_layout⟩
+
+/-- The same placement and firmware arguments suffice to return from
+the FDT constructor using the ten words in the supplied DTB. -/
+theorem tree_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) :
+    i.bootToTree (GF := GF) k a image :=
+  i.treeWitness k a args image linked_parser.onBoard placement
+
+/-- The supervisor register file can pass pointers outside the range
+of the test stub's AUIPC sequence. Only the handler runs here. -/
+theorem supervisor_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (placement : image.fits i.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (mapped : pa.toNat + 40 ≤ 2^39) :
+    i.supervisorToTree (GF := GF) k image :=
+  i.supervisorWitness k image linked_parser.onBoard placement reserved mapped
+
+theorem runtime_tree {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    (runtime dt hdt).bootToTree (GF := GF) ⟨0, Nat.zero_lt_succ 0⟩ Reset.reference image := by
+  refine tree_on_board _ _ _ ?_ ?_
+  · exact ⟨rfl, rfl, by rw [runtime_config]; decide, Reset.fits_program, Reset.fits_handler⟩
+  rw [runtime_config]
+  exact fits
+
 theorem request_code : Mapped.codeOK image Processors.Dispatch.rows = true := by decide +kernel
 theorem request_layout : image.codeLayout Processors.Dispatch.rows = true := by decide +kernel
 
@@ -633,6 +665,13 @@ run_cmd do
                ``Runtime.Assembly.onBoard, ``Runtime.Console.onBoard, ``Runtime.Input.fromResetToCall,
                ``Runtime.Input.rustToCall, ``Runtime.Input.fromHandoffToCall,
                ``Runtime.Input.consoleWitness, ``linked_console, ``boot_on_board, ``runtime_console,
+               ``Runtime.Parser.onBoard, ``Runtime.headerWord, ``Runtime.Input.header,
+               ``Runtime.Input.hartId_bound, ``Runtime.Input.storedId, ``Runtime.Input.Stub.reachable,
+               ``Runtime.Input.headerBytes, ``Runtime.Input.headerFree, ``Runtime.Input.callToTree,
+               ``Runtime.Input.Stub.mapped, ``Runtime.Input.translateByte, ``Runtime.Input.recoverDtb,
+               ``Runtime.Input.fromHandoffToTree, ``Runtime.Input.fromResetToTree,
+               ``Runtime.Input.treeWitness, ``Runtime.Input.supervisorWitness, ``supervisor_on_board,
+               ``linked_parser, ``tree_on_board, ``runtime_tree,
                ``Processors.Request.slots, ``Processors.Request.bounds, ``Processors.Request.post,
                ``Processors.Dispatch.single, ``Processors.Dispatch.multi, ``Allocator.SelectOK.allocate,
                ``FrameMeta.ScanOK.toFormat, ``FrameMeta.trackedBounds, ``bootConfig_supported, ``loadable, ``loaded, ``relimit, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,

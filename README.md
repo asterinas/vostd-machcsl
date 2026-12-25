@@ -13,11 +13,14 @@ It covers **4,391 distinct kernel PCs** on the checked QEMU input.
 During [frame metadata initialization](docs/m0.md#frame-metadata), the
 kernel scans the physical memory ranges, acquires the serial lock and
 calls `core::fmt::write`. The proof stops at that function's entry.
-The [parameterized boot proof](M0/Runtime/Console.lean) covers the first
-108 distinct kernel PCs through preparation of the first SBI call. The
-same ELF is checked with different boot harts and DTB placements on
-64, 128 and 256 MiB boards. The independent concrete Sail trace covers
-the first 68 kernel instructions.
+
+The [parameterized boot proof](M0/Runtime/TreeBoot.lean) covers **320
+distinct kernel PCs** through the return of `Fdt::from_ptr`. It follows
+the boot hart through 17 SBI calls, the store of the hardware hart ID
+and the decoding of the 40-byte device tree header. The same ELF is
+checked with different boot harts and DTB placements on 64, 128 and
+256 MiB boards. The independent concrete Sail trace covers the first
+68 kernel instructions.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,

@@ -35,7 +35,8 @@ structure Ready (c : MConf) : Prop where
 theorem Ready.postReady {c : MConf} (h : Ready c) (pc : Addr) : Ready (post c pc) :=
   ⟨show ecallMstatus 0xa00000080 = 0xa00000800 by decide +kernel, h.env, h.pmp, h.delegate⟩
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+section
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 /-- The same five words can reside at a separate machine vector
 when the reset address is occupied by firmware. -/
@@ -62,7 +63,7 @@ def Service (cpu : CPU) (vec : Addr) (F : IProp GF) : Prop :=
     ⊢ wpLoop cpu
 
 local macro "firmware_addr" : tactic =>
-  `(tactic| (simp [inRam, referenceBase, referenceLimit, BitVec.add_assoc] at *; omega))
+  `(tactic| (have := ramLimit_lt; simp [inRam, ramEnd, BitVec.add_assoc] at *; omega))
 
 private theorem code (vec : Addr) (hram : inRam vec 20) (he : vec.toNat % 2 = 0) :
     fallbackAt (GF := GF) vec ⊢
@@ -100,7 +101,7 @@ private theorem legal_pc (pc : Addr) (h : pc.toNat % 2 = 0) : legalize_xepc pc =
 /-- The machine program reads MEPC, advances it by four bytes, writes
 it back, sets a0 to -2, and returns via MRET. No firmware step is
 assumed for this witness of the service contract. -/
-theorem fallback_service_at (cpu : CPU) (vec : Addr) (hram : inRam vec 20)
+theorem fallback_service_at [TorRam] (cpu : CPU) (vec : Addr) (hram : inRam vec 20)
     (he : vec.toNat % 2 = 0) : Service cpu vec (fallbackAt (GF := GF) vec) := by
   intro c pc r hc heven _ _ _
   let m := ecallConf c pc
@@ -164,6 +165,10 @@ theorem fallback_service_at (cpu : CPU) (vec : Addr) (hram : inRam vec 20)
   unfold resultRegs
   rw [RegMap.set_self]
   iapply Hback $$ Hreg
+
+end
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem fallback_service (cpu : CPU) : Service cpu vector (fallbackCode (GF := GF)) :=
   fallback_service_at cpu vector (by decide) (by decide)

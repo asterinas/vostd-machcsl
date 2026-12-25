@@ -81,9 +81,12 @@ theorem fdt_block_ready (img : Image) (hc : img.FdtCode) (cpu : CPU) (f : RegFil
   iintro %r %hl Hc Hclk Hp HT Hr Htrap HF
   have h3 := Rust.afterPath cpu (afterService f) hk r hl.1 (img.word hartPA.toNat)
     (Rust.stack (f .x1) dtb) img hc.afterPrint
-  have h4 := Fdt.constructorPath cpu (afterService f) hk (fdtRegs r) hl.1.sp rfl rfl rfl data ha
+  have h4 := Fdt.constructorPath (blob := dtb) ⟨by decide, by decide⟩ cpu (afterService f) hk (fdtRegs r) hl.1.sp rfl rfl rfl data ha
     (img.pte [] (KA.stackTop - 0x88)) (img.pte [] (KA.stackTop - 0x90)) (img.pte [] (KA.stackTop - 0x40))
     (img.pte [] (KA.stackTop - 0x38)) (Fdt.initialWords img) img hc.constructorOK
+  rw [show BitVec.extractLsb' 0 32 (0 : BitVec 64) = 0 by decide] at h3
+  rw [show fdtRegsAt dtb r = fdtRegs r by rfl] at h3
+  rw [show linearVA dtb = dtbVA by rfl] at h4
   unfold resumeAt at h3 h4
   unfold afterService at h3 h4 ⊢
   iapply h3

@@ -21,7 +21,7 @@ private theorem dataTranslation (cpu : CPU) (c : MConf) (hc : Config (GF := GF) 
   rcases h with ⟨hl, hu⟩ | ⟨hl, hu⟩
   · exact translate cpu hc _ _ a ha ⟨hl, hu, by simp only [dataPA, hl, ↓reduceIte]⟩
   · exact translateLinear cpu hc _ _ a ha
-      ⟨hl, hu, by unfold dataPA; rw [ite_eq_right (by omega)]⟩
+      ⟨by omega, by omega, by unfold dataPA; rw [ite_eq_right (by omega)]⟩
 
 private theorem simpleStep (cpu : CPU) (c : MConf) (pc npc : Addr)
     (r : RegMap) (xs : Slots) (op : Bare.Op) (pf : Addr) (t : State)

@@ -3,7 +3,7 @@ import MachCSL.Binary.Embed
 
 /-! Optional regression on three real QEMU device trees and one ELF.
 See docs/m0.md for the dump commands. The tests check the reset PMA, boot
-through the first SBI call boundary, and exercise later local code paths. -/
+through the FDT constructor, and exercise later local code paths. -/
 namespace M0.ConfigChecks
 open MachCSL M0.Regions.Normalize
 
@@ -99,11 +99,12 @@ theorem boot4 : BootCheck supported4 four := boot supported4 four middle.placeme
 theorem boot8 : BootCheck supported8 eight := boot supported8 eight big.placement
 
 /-- Check the ELF bytes once. Each target board reuses this certificate. -/
-theorem linked : Runtime.Console image := by
+theorem linked : Runtime.Parser image := by
   constructor
-  · constructor <;> decide +kernel
-  · decide +kernel
-  · decide +kernel
+  · constructor
+    · constructor <;> decide +kernel
+    all_goals decide +kernel
+  all_goals decide +kernel
 
 /-- Exercise nonzero boot IDs as well as three different DTB pointers.
 These instructions belong to the test firmware, outside the ELF. -/
@@ -123,13 +124,15 @@ variable [platform : Board] {dt : File} {pa : PAddr} (i : Runtime.Input machine 
 
 def Execution : Prop :=
   ∀ {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx],
-    i.bootToRust (GF := GF) k a image ∧ i.bootToCall (GF := GF) k a image
+    i.bootToRust (GF := GF) k a image ∧ i.bootToCall (GF := GF) k a image ∧
+    i.bootToTree (GF := GF) k a image
 
 theorem execute [Reset.StubWindow] (h : i.Stub k a) (fits : image.fits i.config = true) :
     Execution i k a := by
   intro hlc GF gs ctx
-  have hc : Runtime.Console image := linked.onBoard
-  exact ⟨i.witness k a h image hc.toAssembly fits, i.consoleWitness k a h image hc fits⟩
+  have hc : Runtime.Parser image := linked.onBoard
+  exact ⟨i.witness k a h image hc.toAssembly fits, i.consoleWitness k a h image hc.toConsole fits,
+    i.treeWitness k a h image hc fits⟩
 end
 
 section

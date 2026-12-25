@@ -31,7 +31,7 @@ theorem magic_output (r : RegMap) (h : Header) (ha : Accepts h) :
   rw [h0, h1, h2, h3]
   decide +kernel
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem bound {cpu : CPU} {c : MConf} {pc pb pn pf : Addr}
     {r : RegMap} {F Q : IProp GF} {i b : Row} {tail : Switch.Code}
@@ -44,7 +44,7 @@ private theorem bound {cpu : CPU} {c : MConf} {pc pb pn pf : Addr}
     (hpn : b.npc pb = pn := by decide +kernel)
     (hk : (BitVec.signExtend 64 k).toNat ≤ 40 := by decide +kernel)
     (htgt : (pb + BitVec.signExtend 64 off).toNat % 2 = 0 := by decide +kernel)
-    (hf : fetchOK pc := by decide +kernel) (hfb : fetchOK pb := by decide +kernel) :
+    (hf : fetchOK pc := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) (hfb : fetchOK pb := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) :
     path cpu c pc iprop(gprFile cpu r ∗ F) ((pc, i) :: (pb, b) :: tail) pf Q := by
   let r' := r.set 13 (BitVec.signExtend 64 k)
   have hge : bcond .BLTU (r'.get 12) (r'.get 13) = false := by
@@ -78,32 +78,32 @@ theorem boundPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   simp only [RegMap.set_set_same]
   exact done cpu _ _ _
 
-theorem parsePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (hptr : r.get 11 = dtbVA) (h : Header) (ha : Accepts h) (F : IProp GF) :
-    path cpu c fdtEntry iprop(gprFile cpu r ∗ headerBytes h ∗ F)
-      parseRows (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerBytes h ∗ F) := by
-  have hl := linear cpu c hc
+theorem parsePath {blob : Addr} (place : Reachable blob) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (hptr : r.get 11 = linearVA blob) (h : Header) (ha : Accepts h) (F : IProp GF) :
+    path cpu c fdtEntry iprop(gprFile cpu r ∗ headerAt blob h ∗ F)
+      parseRows (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ F) := by
+  have hl := linear cpu c hc place
   let r1 := sizeRegs r h
   let r2 := r1.set 13 40
   let r3 := parseRegs r h
   have hsize : 40 ≤ (r1.get 12).toNat := size_ge h ha
   have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c fdtEntry (KA.fromPtr + 0x4)
     0x202 11 0#5 (by decide) .BEQ r (by decide +kernel)
-  rw [hptr, RegMap.get_zero] at hb
+  rw [hptr, RegMap.get_zero, beq_ne _ (linearVA_ne_zero place.mapped), ite_eq_right (by decide)] at hb
   have hmagic := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (KA.fromPtr + 0x84) (KA.fromPtr + 0x88)
     0x18a 13 14 (by decide) .BNE r3 (by decide +kernel)
   rw [show r3.get 13 = r3.get 14 from magic_output r h ha, bcond, bne_self_eq_false,
     ite_eq_right (by decide)] at hmagic
-  have hn : path cpu c fdtEntry iprop(gprFile cpu r ∗ headerBytes h ∗ F)
-      nonnullRows (KA.fromPtr + 0x4) iprop(gprFile cpu r ∗ headerBytes h ∗ F) := by
+  have hn : path cpu c fdtEntry iprop(gprFile cpu r ∗ headerAt blob h ∗ F)
+      nonnullRows (KA.fromPtr + 0x4) iprop(gprFile cpu r ∗ headerAt blob h ∗ F) := by
     unfold nonnullRows
     exact step hc ((hb.frame _).frameL _) (done cpu _ _ _)
-  have hm : path cpu c (KA.fromPtr + 0x84) iprop(gprFile cpu r3 ∗ headerBytes h ∗ F)
-      magicRows (KA.fromPtr + 0x88) iprop(gprFile cpu r3 ∗ headerBytes h ∗ F) := by
+  have hm : path cpu c (KA.fromPtr + 0x84) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F)
+      magicRows (KA.fromPtr + 0x88) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F) := by
     unfold magicRows
     exact step hc ((hmagic.frame _).frameL _) (done cpu _ _ _)
   have hs := read_path cpu c hc hl (KA.fromPtr + 0x4) (KA.fromPtr + 0x26) r hptr h F sizeMoves
-  have hx := boundPath cpu c hc r1 hsize iprop(headerBytes h ∗ F)
+  have hx := boundPath cpu c hc r1 hsize iprop(headerAt blob h ∗ F)
   have hy := read_path cpu c hc hl (KA.fromPtr + 0x5a) (KA.fromPtr + 0x84) r2 hptr h F magicMoves
   exact (((hn.append hs).append hx).append hy).append hm
 

@@ -1,4 +1,5 @@
 import M0.RustFdtBase
+import M0.Relocate
 
 /-! A checked sequence of header reads and ALU instructions. The same
 operand description determines both the Sail AST and the register-file
@@ -95,24 +96,19 @@ def code (pc : Addr) : List Move → Switch.Code
 
 def safe (pc pf : Addr) : List Move → Bool
   | [] => pc == pf
-  | m :: tail => decide (fetchOK pc) && safe (m.row.npc pc) pf tail
+  | m :: tail => decide (CodeRange pc 4) && safe (m.row.npc pc) pf tail
 
-theorem byte_ram (i : Fin 40) : inRam (bytePA i.val) 1 := by
-  exact bootRam_valid.subrange bootConfig_supported.dtb_ram i.val 1
-    (Nat.lt_of_lt_of_le i.isLt bootConfig_supported.valid.header)
-    (Nat.le_trans i.isLt bootConfig_supported.valid.header)
+variable [platform : Board] [BootWindow] {blob : Addr} {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-
-theorem move_exec (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linear (GF := GF) cpu c)
-    (pc npc : Addr) (r : RegMap) (ha : r.get 11 = dtbVA) (h : Header) (F : IProp GF) (m : Move) :
+theorem move_exec (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linear (GF := GF) cpu c blob)
+    (pc npc : Addr) (r : RegMap) (ha : r.get 11 = linearVA blob) (h : Header) (F : IProp GF) (m : Move) :
     execSpecPP cpu (DFrac.own 1) .Supervisor c .Supervisor c m.row.op.ast pc npc npc
-      iprop(T cpu ∗ gprFile cpu r ∗ headerBytes h ∗ F)
-      iprop(T cpu ∗ gprFile cpu (m.next h r) ∗ headerBytes h ∗ F) := by
+      iprop(T cpu ∗ gprFile cpu r ∗ headerAt blob h ∗ F)
+      iprop(T cpu ∗ gprFile cpu (m.next h r) ∗ headerAt blob h ∗ F) := by
   rw [m.agrees]
   obtain ⟨d, x, i, hd, _, _⟩ := m
   cases x with
-  | byte u j => exact readByte cpu c hc hl pc npc d hd r ha h F u j.val j.isLt (byte_ram j)
+  | byte u j => exact readByte cpu c hc hl pc npc d hd r ha h F u j.val j.isLt
   | or s t => exact ((execSpecF_or cpu _ c pc npc d s t hd r).frame _).frameL _
   | andi s k => exact ((execSpecF_andi cpu _ c pc npc k d s hd r).frame _).frameL _
   | slli s k => exact ((execSpecF_slli cpu _ c pc npc k d s hd r).frame _).frameL _
@@ -121,11 +117,11 @@ theorem move_exec (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linea
   | lui k => exact ((execSpecF_lui cpu _ c pc npc k d hd r).frame _).frameL _
   | addi s k => exact ((execSpecF_addi cpu _ c pc npc k d s hd r).frame _).frameL _
 
-theorem read_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linear (GF := GF) cpu c)
-    (pc pf : Addr) (r : RegMap) (ha : r.get 11 = dtbVA) (h : Header) (F : IProp GF)
+theorem read_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linear (GF := GF) cpu c blob)
+    (pc pf : Addr) (r : RegMap) (ha : r.get 11 = linearVA blob) (h : Header) (F : IProp GF)
     (xs : List Move) (hs : safe pc pf xs = true := by decide +kernel) :
-    path cpu c pc iprop(gprFile cpu r ∗ headerBytes h ∗ F)
-      (code pc xs) pf iprop(gprFile cpu (run h r xs) ∗ headerBytes h ∗ F) := by
+    path cpu c pc iprop(gprFile cpu r ∗ headerAt blob h ∗ F)
+      (code pc xs) pf iprop(gprFile cpu (run h r xs) ∗ headerAt blob h ∗ F) := by
   induction xs generalizing pc r with
   | nil =>
     simp only [safe, beq_iff_eq] at hs
@@ -133,11 +129,11 @@ theorem read_path (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (hl : Linea
     exact done cpu c pc _
   | cons m xs ih =>
     simp only [safe, Bool.and_eq_true, decide_eq_true_eq] at hs
-    have hkeep : (m.next h r).get 11 = dtbVA := by
+    have hkeep : (m.next h r).get 11 = linearVA blob := by
       unfold Move.next RegMap.get
       rw [ite_eq_right (by decide : (11 : Reg) ≠ 0#5), RegMap.set_other _ _ _ _ m.keep]
       exact ha
     exact step hc (move_exec cpu c hc hl pc (m.row.npc pc) r ha h F m)
-      (ih _ _ hkeep hs.2) hs.1
+      (ih _ _ hkeep hs.2) (hs.1.start (by decide))
 
 end M0.Rust.Fdt

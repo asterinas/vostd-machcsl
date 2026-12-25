@@ -25,7 +25,7 @@ theorem callee_saved (r : RegMap) (h : Header) :
     (returnRegs r h).get 1 = r.get 1 ∧ (returnRegs r h).get 8 = r.get 8 ∧
     (returnRegs r h).get 9 = r.get 9 := by exact ⟨rfl, rfl, rfl⟩
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem restorePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = spillVA) (hra : r.get 1 = fdtReturn)
@@ -41,11 +41,11 @@ theorem restorePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     rw [show r1.get 2 = spillVA from hsp]; decide +kernel
   have h0 := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x1ee) (KA.fromPtr + 0x1f0) 8#12 8 2 (by decide) r (KA.stackTop - 0x88) (DFrac.own 1) s0
-    (by rw [a0]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a0]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
   have h1 := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x1f0) (KA.fromPtr + 0x1f2) 0#12 9 2 (by decide) r1 (KA.stackTop - 0x90) (DFrac.own 1) s1
-    (by rw [a1]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a1]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inl rfl)))
   have ret := execSpecF_ret cpu (DFrac.own 1) c false hc.hok.1 (KA.fromPtr + 0x1f4) (KA.fromPtr + 0x1f6) 1 r3
   rw [show r3.get 1 = fdtReturn from hra, show jumpPc fdtReturn = fdtReturn by decide +kernel] at ret
@@ -70,20 +70,20 @@ theorem restorePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   refine step (pc' := fdtReturn) hc ((ret.frame _).frameL _) ?_
   exact done cpu _ _ _
 
-theorem constructorPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = dtbVA)
+theorem constructorPath {blob : Addr} (place : Reachable blob) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = linearVA blob)
     (hout : r.get 10 = resultVA) (hra : r.get 1 = fdtReturn)
     (h : Header) (ha : Accepts h) (s0 s1 ptr len : Addr) (w : Words) :
     path (GF := GF) cpu c fdtEntry
-      iprop(gprFile cpu r ∗ headerBytes h ∗ spills s0 s1 ∗ result ptr len w)
-      rows fdtReturn iprop(gprFile cpu (returnRegs r h) ∗ headerBytes h ∗
-        spills (r.get 8) (r.get 9) ∗ result dtbVA (BitVec.setWidth 64 (word h 1)) (word h)) := by
-  have p := parsePath cpu c hc r hptr h ha iprop(spills s0 s1 ∗ result ptr len w)
-  have b := bodyPath cpu c hc r hsp hptr h s0 s1 (result ptr len w)
+      iprop(gprFile cpu r ∗ headerAt blob h ∗ spills s0 s1 ∗ result ptr len w)
+      rows fdtReturn iprop(gprFile cpu (returnRegs r h) ∗ headerAt blob h ∗
+        spills (r.get 8) (r.get 9) ∗ result (linearVA blob) (BitVec.setWidth 64 (word h 1)) (word h)) := by
+  have p := parsePath place cpu c hc r hptr h ha iprop(spills s0 s1 ∗ result ptr len w)
+  have b := bodyPath place cpu c hc r hsp hptr h s0 s1 (result ptr len w)
   have s := storePath cpu c hc (bodyRegs r h) h ha (output r h hout hptr) ptr len w
-    (headerBytes h) (spills (r.get 8) (r.get 9))
+    (headerAt blob h) (spills (r.get 8) (r.get 9))
   have x := restorePath cpu c hc (magicReg (bodyRegs r h)) rfl hra (r.get 8) (r.get 9)
-    (headerBytes h) (result dtbVA (BitVec.setWidth 64 (word h 1)) (word h))
+    (headerAt blob h) (result (linearVA blob) (BitVec.setWidth 64 (word h 1)) (word h))
   exact p.append ((b.append s).append x)
 
 end M0.Rust.Fdt

@@ -42,8 +42,8 @@ theorem geometry (va : Addr) (hl : 0xffffffff80200000 ≤ va.toNat)
     simp [show PagingMode.sv48.vpnBits = 36 by rfl, Nat.shiftRight_eq_div_pow]
     omega
 
-theorem linearGeometry (va : Addr) (hl : 0xffff800080000000 ≤ va.toNat)
-    (hu : va.toNat < 0xffff800088000000) :
+theorem linearGeometry (va : Addr) (hl : 0xffff800000000000 ≤ va.toNat)
+    (hu : va.toNat < 0xffff808000000000) :
     PagingMode.sv48.canonical va ∧
     sameLeafIndices 3 3 linearMapping.vpn (PagingMode.sv48.vpnOf va) ∧
     paOf (pagePpn 3 0 (PagingMode.sv48.vpnOf va)) va = physLinear va := by
@@ -107,7 +107,7 @@ theorem translate [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c
 
 theorem translateLinear [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
-    (hrange : 0xffff800080000000 ≤ va.toNat ∧ va.toNat < 0xffff800088000000 ∧ physLinear va = pa :=
+    (hrange : 0xffff800000000000 ≤ va.toNat ∧ va.toNat < 0xffff808000000000 ∧ physLinear va = pa :=
       by decide +kernel) :
     transSpecA cpu c (T (GF := GF) cpu) va acc pa := by
   obtain ⟨hl, hu, rfl⟩ := hrange

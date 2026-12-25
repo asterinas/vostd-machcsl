@@ -122,7 +122,7 @@ end
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
-private theorem handler :
+theorem handler [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] :
     words (GF := GF) vector Sbi.fallbackWords ⊢ Sbi.fallbackAt vector := by
   unfold Sbi.fallbackWords Sbi.fallbackAt
   simp only [words]

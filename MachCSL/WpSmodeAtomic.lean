@@ -415,6 +415,7 @@ theorem execSpecF_amoswap_w_aq [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (si
   iframe
 
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `fence rw,w` (the `__sync_lock_release` fence): a barrier event; no
 resources move -- the receipts the memory model hands out at the

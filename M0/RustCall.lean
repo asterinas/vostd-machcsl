@@ -16,15 +16,19 @@ set_option maxRecDepth 8192
 
 def fdtEntry : Addr := KA.fromPtr
 def fdtReturn : Addr := (KA.riscv_boot + 0x13e)
-def dtbVA : Addr := 0xffff800000000000 + dtb
+def linearVA (blob : Addr) : Addr := 0xffff800000000000 + blob
+def dtbVA := linearVA dtb
 def resultVA : Addr := link_addr% (KA.sp - 0x40)
 def hartPA : Addr := (KA.highPA KA.hartId)
 
-def fdtRegs (r : RegMap) : RegMap := ((r.set 11 dtbVA).set 10 resultVA).set 1 fdtReturn
+def fdtRegsAt (blob : Addr) (r : RegMap) : RegMap :=
+  ((r.set 11 (linearVA blob)).set 10 resultVA).set 1 fdtReturn
+
+abbrev fdtRegs := fdtRegsAt dtb
 
 theorem dtb_linear : dtb + (0xffffffffffffffff#64 <<< 47) = dtbVA := by decide +kernel
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def hartSlot (id : BitVec 32) : IProp GF := bytesPointsTo hartPA 4 (DFrac.own 1) id
 
@@ -45,12 +49,12 @@ private theorem port_unlock (F : IProp GF) :
   iintro ⟨H1, _⟩
   iframe HF H0 H1 H2 H3
 
-theorem releasePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+theorem releasePath [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (ha : r.get 14 = serialVA) (hsie : r.get 15 = 0) (F : IProp GF) :
     path cpu c afterPrint iprop(gprFile cpu r ∗ F ∗ port 0x102)
       releaseRows (KA.riscv_boot + 0x124) iprop(gprFile cpu r ∗ F ∗ port 2) := by
   have store := execSpecF_sbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-    (KA.riscv_boot + 0x118) (KA.riscv_boot + 0x11c) 1 14 0#5 r (KA.highPA KA.serialPort + 0x1) 1 (by decide +kernel)
+    (KA.riscv_boot + 0x118) (KA.riscv_boot + 0x11c) 1 14 0#5 r (KA.highPA KA.serialPort + 0x1) 1 (BootWindow.ram (by decide +kernel))
     (by rw [ha]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [RegMap.get_zero, show BitVec.extractLsb' 0 8 0#64 = 0 by decide] at store
   have b := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (KA.riscv_boot + 0x11c) (KA.riscv_boot + 0x11e)
@@ -63,24 +67,24 @@ theorem releasePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   refine step (pc' := (KA.riscv_boot + 0x124)) hc ((b.frame _).frameL _) ?_
   exact done cpu _ _ _
 
-omit [CurCtx] in
+omit platform [CurCtx] in
 private theorem result_addr :
     stackVA + BitVec.signExtend 64 (64 : BitVec 12) = resultVA := by
   simp [stackVA, resultVA, KA.sp, KernelLayout.highStack, KernelLayout.offset,
     KA.linked, KA.kernelBase, KA._start, KA.stackTop]
 
-theorem callPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (hsp : r.get 2 = stackVA) (hdtb : r.get 12 = dtb) (hh : r.get 13 = 0)
+theorem callPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (hsp : r.get 2 = stackVA) (hdtb : r.get 12 = blob) (hh : r.get 13 = hid)
     (id : BitVec 32) (F : IProp GF) :
     path cpu c (KA.riscv_boot + 0x124) iprop(gprFile cpu r ∗ hartSlot id ∗ F) callRows fdtEntry
-      iprop(gprFile cpu (fdtRegs r) ∗ hartSlot 0 ∗ F) := by
+      iprop(gprFile cpu (fdtRegsAt blob r) ∗ hartSlot (BitVec.extractLsb' 0 32 hid) ∗ F) := by
   let r1 := r.set 10 0xffffffffffffffff
   let r2 := r1.set 11 (KA.riscv_boot + 0x2b126)
   let r3 := r2.set 10 0xffff800000000000
-  let r4 := r3.set 11 dtbVA
+  let r4 := r3.set 11 (linearVA blob)
   let r5 := r4.set 10 resultVA
   let r6 := r5.set 1 (KA.riscv_boot + 0x12136)
-  have heq : r6.set 1 fdtReturn = fdtRegs r := by
+  have heq : r6.set 1 fdtReturn = fdtRegsAt blob r := by
     funext i
     by_cases h1 : i = 1#5
     · subst i; rfl
@@ -88,14 +92,14 @@ theorem callPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     · subst i; rfl
     by_cases h11 : i = 11#5
     · subst i; rfl
-    simp [fdtRegs, r6, r5, r4, r3, r2, r1, RegMap.set, h1, h10, h11]
+    simp [fdtRegsAt, r6, r5, r4, r3, r2, r1, RegMap.set, h1, h10, h11]
   have hs : r3.get 11 + BitVec.signExtend 64 0xc9c#12 = KA.hartId := by
     simp [r3, r2, RegMap.set, RegMap.get, KA.hartId, KA.riscv_boot]
   have store := execSpecF_swMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.riscv_boot + 0x12c) (KA.riscv_boot + 0x130) 0xc9c#12 11 13 r3 hartPA id
-    (by rw [hs]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [hs]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
-  rw [show r3.get 13 = 0 from hh, show BitVec.extractLsb' 0 32 (0 : Addr) = 0 by decide] at store
+  rw [show r3.get 13 = hid from hh] at store
   have hj := execSpecF_jalrImm cpu (DFrac.own 1) c false hc.hok.1
     (KA.riscv_boot + 0x13a) fdtReturn 0x38e 1 1 (by decide) r6
   rw [show r6.get 1 = (KA.riscv_boot + 0x12136) by rfl] at hj
@@ -113,7 +117,7 @@ theorem callPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   refine step (pc' := (KA.riscv_boot + 0x12c)) hc
     (regWrite (execSpecF_slli cpu _ c _ _ 47 10 10 (by decide) r2) 0xffff800000000000
       (by simp +decide [r2, r1, RegMap.set, RegMap.get])) ?_
-  refine step (pc' := (KA.riscv_boot + 0x130)) (P' := iprop(gprFile cpu r3 ∗ hartSlot 0 ∗ F))
+  refine step (pc' := (KA.riscv_boot + 0x130)) (P' := iprop(gprFile cpu r3 ∗ hartSlot (BitVec.extractLsb' 0 32 hid) ∗ F))
     hc (store.memAccess ?_) ?_
   · unfold hartSlot
     iintro ⟨H, HF⟩
@@ -121,8 +125,8 @@ theorem callPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     iintro H
     iframe H HF
   refine step (pc' := (KA.riscv_boot + 0x134)) hc
-    (regWrite (execSpecF_add cpu _ c _ _ 11 12 10 (by decide) r3) dtbVA
-      (by rw [show r3.get 12 = dtb from hdtb]; exact dtb_linear)) ?_
+    (regWrite (execSpecF_add cpu _ c _ _ 11 12 10 (by decide) r3) (linearVA blob)
+      (by rw [show r3.get 12 = blob from hdtb]; exact BitVec.add_comm _ _)) ?_
   refine step (pc' := (KA.riscv_boot + 0x136)) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 64 10 2 (by decide) r4) resultVA
       (by rw [show r4.get 2 = stackVA from hsp]; exact result_addr)) ?_
@@ -143,10 +147,10 @@ structure PreservedAt (r : RegMap) (hid blob : Addr) : Prop where
 
 abbrev Preserved (r : RegMap) := PreservedAt r 0 dtb
 
-theorem afterPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (h : Preserved r) (id : BitVec 32) (F : IProp GF) :
+theorem afterPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (h : PreservedAt r hid blob) (id : BitVec 32) (F : IProp GF) :
     path cpu c afterPrint iprop(gprFile cpu r ∗ hartSlot id ∗ F ∗ port 0x102)
-      afterRows fdtEntry iprop(gprFile cpu (fdtRegs r) ∗ hartSlot 0 ∗ F ∗ port 2) := by
+      afterRows fdtEntry iprop(gprFile cpu (fdtRegsAt blob r) ∗ hartSlot (BitVec.extractLsb' 0 32 hid) ∗ F ∗ port 2) := by
   have hx := releasePath cpu c hc r h.serial h.sie iprop(hartSlot id ∗ F)
   have hy := callPath cpu c hc r h.sp h.dtbPtr h.hart id iprop(F ∗ port 2)
   refine path.append (hx.consequence ?_ ?_) hy

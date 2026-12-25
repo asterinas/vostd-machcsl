@@ -31,7 +31,7 @@ private theorem moveLayout (h : @Image.layoutOK source img = true) : img.layoutO
   exact ⟨⟨bytes (h.2 a ha).1.1 (of_decide_eq_true (List.all_eq_true.mp hw a ha)),
     (h.2 a ha).1.2⟩, (h.2 a ha).2⟩
 
-private theorem code {rows : Switch.Code}
+theorem moveCode {rows : Switch.Code}
     (h : @Image.codeLayout source img rows = true)
     (within : (Mapped.pcs rows).all (fun a => decide (kernelWindow.contains a 4)) = true) :
     img.codeLayout rows = true := by
@@ -39,23 +39,26 @@ private theorem code {rows : Switch.Code}
   intro a ha
   exact ⟨BootWindow.ram (within a ha), (h a ha).2⟩
 
+theorem moveSlots {slots : Slots} (hs : @Image.slotsLayout source img slots = true)
+    (hw : slots.all (fun q => decide (kernelWindow.contains q.1 q.2)) = true) :
+    img.slotsLayout slots = true := by
+  simp only [Image.slotsLayout, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs hw ⊢
+  intro q hq
+  exact ⟨BootWindow.ram (hw q hq), (hs q hq).2⟩
+
 theorem Assembly.onBoard (h : @Assembly source img) : Assembly img := by
   obtain ⟨entry, bare, switch, identity, high, bss, hl, hb, linear⟩ := h
   refine ⟨entry, bare, switch, identity, high, bss, moveLayout hl, ?_, linear⟩
   simp only [Image.bssLayoutOK, Bool.and_eq_true] at hb ⊢
   obtain ⟨⟨⟨⟨ha, hc⟩, hd⟩, he⟩, hf⟩ := hb
-  exact ⟨⟨⟨⟨ha, code hc (by decide +kernel)⟩, hd⟩, he⟩, hf⟩
+  exact ⟨⟨⟨⟨ha, moveCode hc (by decide +kernel)⟩, hd⟩, he⟩, hf⟩
 
 theorem Console.onBoard (h : @Console source img) : Console img := by
   obtain ⟨ha, rust, hr⟩ := h
   refine ⟨Assembly.onBoard ha, rust, ?_⟩
   simp only [Image.rustLayoutOK, Bool.and_eq_true] at hr ⊢
   obtain ⟨⟨hc, hs⟩, hp⟩ := hr
-  refine ⟨⟨code hc (by decide +kernel), ?_⟩, hp⟩
-  have hw : Rust.entrySlots.all (fun q => decide (kernelWindow.contains q.1 q.2)) = true :=
-    by decide +kernel
-  simp only [Image.slotsLayout, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs hw ⊢
-  intro q hq
-  exact ⟨BootWindow.ram (hw q hq), (hs q hq).2⟩
+  refine ⟨⟨moveCode hc (by decide +kernel), ?_⟩, hp⟩
+  exact moveSlots hs (by decide +kernel)
 
 end M0.Runtime

@@ -84,7 +84,31 @@ private theorem parse_bound {dt : File} {t : Tree} (ok : parse dt = some t) :
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at *
   omega
 
+private theorem hartId_bound {dt : File} {node : Node} {id : Nat}
+    (h : hartId dt node = some id) : id < 2^32 := by
+  unfold hartId at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  case' isTrue => iterate 2 obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  all_goals
+    iterate 4 obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    unfold cell at h
+    iterate 2 obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain rfl := Option.some.inj h
+    exact word_bound _ _
+
 end Fdt
+
+/-- A single reg cell bounds each ID independently of the CPU count. -/
+theorem Input.hartId_bound {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
+    (i : Input m dt pa fw) (k : Fin i.config.harts) : (i.hart k).val < 2^32 := by
+  have mem : (i.hart k).val ∈ i.resources.ids := List.get_mem _ _
+  obtain ⟨t, _, h⟩ := Option.bind_eq_some_iff.mp i.decoded
+  unfold Fdt.resources at h
+  iterate 4 obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  rw [← Option.some.inj h] at mem
+  obtain ⟨_, _, hd⟩ := List.mem_filterMap.mp mem
+  exact Fdt.hartId_bound hd
 
 /-- Each candidate CPU node consumes a structure token. The FDT's
 32-bit total length bounds even the count before it is filtered. -/

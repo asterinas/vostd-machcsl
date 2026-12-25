@@ -30,15 +30,19 @@ theorem Stub.expand {i : Input m dt pa fw} {k : Fin i.config.harts} {a : Reset.A
     (bank : m.ram.Within target.ram) : (i.expand target cores bank).Stub k a :=
   ⟨h.id, h.address, h.reserved, h.program, h.handler⟩
 
-theorem installed (h : i.Stub k a) (img : Image) (firmware : BootImage) :
+theorem overlayInstalled (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (img : Image) (firmware : BootImage) :
     a.Installed (i.initial img (a.overlay firmware)) := by
   intro p hp
   have hd : i.config.kernelFloor < i.config.dtb.toNat := i.supported.valid.reserved.1
   rw [i.address] at hd
-  have := h.reserved
   simp only [initial, ite_eq_right (show ¬ (pa.toNat ≤ p ∧ p < pa.toNat + dt.size) by omega),
     ite_eq_right (show ¬ (i.config.kernelFloor ≤ p ∧ p < pa.toNat) by omega)]
   exact a.installed firmware p hp
+
+theorem installed (h : i.Stub k a) (img : Image) (firmware : BootImage) :
+    a.Installed (i.initial img (a.overlay firmware)) :=
+  i.overlayInstalled a h.reserved img firmware
 
 end
 

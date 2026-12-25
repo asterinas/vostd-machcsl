@@ -15,9 +15,9 @@ def spillVA : Addr := (KA.sp - 0x90)
 def saveRegs (r : RegMap) : RegMap := r.set 2 spillVA
 def bodyRegs (r : RegMap) (h : Header) : RegMap := run h (saveRegs (parseRegs r h)) bodyMoves
 
-structure Output (r : RegMap) (h : Header) : Prop where
+structure Output (blob : Addr) (r : RegMap) (h : Header) : Prop where
   out : r.get 10 = resultVA
-  ptr : r.get 11 = dtbVA
+  ptr : r.get 11 = linearVA blob
   len : r.get 31 = BitVec.setWidth 64 (word h 1)
   total : r.get 12 = sizeValue h
   field2 : r.get 13 = BitVec.setWidth 64 (word h 2)
@@ -29,8 +29,8 @@ structure Output (r : RegMap) (h : Header) : Prop where
   field8 : r.get 6 = BitVec.setWidth 64 (word h 8)
   field9 : r.get 5 = BitVec.setWidth 64 (word h 9)
 
-theorem output (r : RegMap) (h : Header) (hout : r.get 10 = resultVA) (hptr : r.get 11 = dtbVA) :
-    Output (bodyRegs r h) h := by
+theorem output {blob : Addr} (r : RegMap) (h : Header) (hout : r.get 10 = resultVA) (hptr : r.get 11 = linearVA blob) :
+    Output blob (bodyRegs r h) h := by
   refine ⟨hout, hptr, slice_size h, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (BitVec.or_comm (lowBytes (h 10) (h 11)) (highBytes (h 8) (h 9))).trans (packed h 2)
   · exact packed h 3
@@ -41,7 +41,7 @@ theorem output (r : RegMap) (h : Header) (hout : r.get 10 = resultVA) (hptr : r.
   · exact packed h 8
   · exact packed h 9
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (s0 s1 : Addr) (F G : IProp GF) :
@@ -54,11 +54,11 @@ theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     simp +decide [r1, saveRegs, RegMap.get]
   have h0 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x8a) (KA.fromPtr + 0x8c) 8#12 2 8 r1 (KA.stackTop - 0x88) s0
-    (by rw [a0]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a0]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   have h1 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x8c) (KA.fromPtr + 0x8e) 0#12 2 9 r1 (KA.stackTop - 0x90) s1
-    (by rw [a1]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a1]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [show r1.get 8 = r.get 8 by rfl] at h0
   rw [show r1.get 9 = r.get 9 by rfl] at h1
@@ -82,14 +82,14 @@ theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     iframe HF HG H0 H1
   exact done cpu _ _ _
 
-theorem bodyPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = dtbVA)
+theorem bodyPath {blob : Addr} (place : Reachable blob) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = linearVA blob)
     (h : Header) (s0 s1 : Addr) (F : IProp GF) :
-    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerBytes h ∗ spills s0 s1 ∗ F)
+    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ spills s0 s1 ∗ F)
       (saveRows ++ code (KA.fromPtr + 0x8e) bodyMoves) (KA.fromPtr + 0x1c2)
-      iprop(gprFile cpu (bodyRegs r h) ∗ headerBytes h ∗ spills (r.get 8) (r.get 9) ∗ F) := by
-  have hs := savePath cpu c hc (parseRegs r h) hsp s0 s1 (headerBytes h) F
-  have hm := read_path cpu c hc (linear cpu c hc) (KA.fromPtr + 0x8e) (KA.fromPtr + 0x1c2)
+      iprop(gprFile cpu (bodyRegs r h) ∗ headerAt blob h ∗ spills (r.get 8) (r.get 9) ∗ F) := by
+  have hs := savePath cpu c hc (parseRegs r h) hsp s0 s1 (headerAt blob h) F
+  have hm := read_path cpu c hc (linear cpu c hc place) (KA.fromPtr + 0x8e) (KA.fromPtr + 0x1c2)
     (saveRegs (parseRegs r h)) hptr h iprop(spills (r.get 8) (r.get 9) ∗ F) bodyMoves
   exact hs.append hm
 

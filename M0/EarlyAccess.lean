@@ -107,7 +107,7 @@ theorem translation (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (va : Add
   · rename_i h
     rw [ite_eq_right h]
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hm
-    exact translateLinear cpu hc _ _ _ ha ⟨hm.1, hm.2, rfl⟩
+    exact translateLinear cpu hc _ _ _ ha ⟨by omega, by omega, rfl⟩
 
 theorem Load.sound (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc npc : Addr) (op : Load) (d rs : Reg) (off : BitVec 12) (s t : State)

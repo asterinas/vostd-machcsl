@@ -26,8 +26,9 @@ theorem fill_done (h : Header) (w : Words) : fill h w 10 = word h := by
 
 def magicReg (r : RegMap) : RegMap := r.set 13 0xffffffffd00dfeed
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
+omit [BootWindow] in
 private theorem field_access (h : Header) (w : Words) (ptr len : Addr) (F G : IProp GF)
     (i n : Nat) (hi : i < 10) (hn : (i + 8) % 10 = n) :
     F ∗ G ∗ result ptr len (fill h w n) ⊢ bytesPointsTo (fieldPA i) 4 (DFrac.own 1) (w i) ∗
@@ -52,7 +53,7 @@ private theorem field_exec (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (imm : BitVec 12) (rs : Reg) (i n : Nat) (hv : BitVec.setWidth 32 (r.get rs) = word h i)
     (hi : i < 10 := by decide) (hn : (i + 8) % 10 = n := by decide)
     (hal : (resultVA + BitVec.signExtend 64 imm).toNat % 4 = 0 := by decide +kernel)
-    (hr : inRam (fieldPA i) 4 := by decide +kernel)
+    (hr : inRam (fieldPA i) 4 := by exact BootWindow.ram (by decide +kernel))
     (hp : (fieldPA i).toNat % 4 = 0 := by decide +kernel)
     (ht : 0xffffffff80200000 ≤ (resultVA + BitVec.signExtend 64 imm).toNat ∧
       (resultVA + BitVec.signExtend 64 imm).toNat < 0xffffffff80400000 ∧
@@ -67,12 +68,12 @@ private theorem field_exec (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   rw [← BitVec.setWidth_eq_extractLsb' (by decide : 32 ≤ 64), hv] at st
   exact st.memAccess (field_access h w ptr len F G i n hi hn)
 
-theorem storePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
-    (r : RegMap) (h : Header) (ha : Accepts h) (ho : Output r h)
+theorem storePath {blob : Addr} (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (r : RegMap) (h : Header) (ha : Accepts h) (ho : Output blob r h)
     (ptr len : Addr) (w : Words) (F G : IProp GF) :
     path cpu c (KA.fromPtr + 0x1c2) iprop(gprFile cpu r ∗ F ∗ G ∗ result ptr len w)
       storeRows (KA.fromPtr + 0x1ee) iprop(gprFile cpu (magicReg r) ∗ F ∗ G ∗
-        result dtbVA (BitVec.setWidth 64 (word h 1)) (word h)) := by
+        result (linearVA blob) (BitVec.setWidth 64 (word h 1)) (word h)) := by
   let r1 := r.set 13 0xffffffffd00e0000
   let r2 := r1.set 13 0xffffffffd00dfeed
   have a0 : r2.get 10 + BitVec.signExtend 64 0#12 = resultVA := by
@@ -81,13 +82,13 @@ theorem storePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     rw [show r2.get 10 = resultVA from ho.out]; decide +kernel
   have s0 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x1e4) (KA.fromPtr + 0x1e6) 0#12 10 11 r2 (KA.stackTop - 0x40) ptr
-    (by rw [a0]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a0]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   have s1 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
     (KA.fromPtr + 0x1e6) (KA.fromPtr + 0x1ea) 8#12 10 31 r2 (KA.stackTop - 0x38) len
-    (by rw [a1]; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by rw [a1]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
-  rw [show r2.get 11 = dtbVA from ho.ptr] at s0
+  rw [show r2.get 11 = linearVA blob from ho.ptr] at s0
   rw [show r2.get 31 = BitVec.setWidth 64 (word h 1) from ho.len] at s1
   rw [← show r2 = magicReg r from RegMap.set_set_same _ _ _ _, ← fill_zero h w, ← fill_done h w]
   unfold storeRows
@@ -122,14 +123,14 @@ theorem storePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (regWrite (execSpecF_addi cpu _ c _ _ 0xeed 13 13 (by decide) r1) 0xffffffffd00dfeed
       (by simp +decide [r1, RegMap.get])) ?_
   refine step (pc' := (KA.fromPtr + 0x1e6))
-    (P' := iprop(gprFile cpu r2 ∗ F ∗ G ∗ result dtbVA len (fill h w 8))) hc (s0.memAccess ?_) ?_
+    (P' := iprop(gprFile cpu r2 ∗ F ∗ G ∗ result (linearVA blob) len (fill h w 8))) hc (s0.memAccess ?_) ?_
   · unfold result
     iintro ⟨HF, HG, Hp, Hl, Hw⟩
     iframe Hp
     iintro Hp
     iframe HF HG Hp Hl Hw
   refine step (pc' := (KA.fromPtr + 0x1ea))
-    (P' := iprop(gprFile cpu r2 ∗ F ∗ G ∗ result dtbVA (BitVec.setWidth 64 (word h 1)) (fill h w 8)))
+    (P' := iprop(gprFile cpu r2 ∗ F ∗ G ∗ result (linearVA blob) (BitVec.setWidth 64 (word h 1)) (fill h w 8)))
     hc (s1.memAccess ?_) ?_
   · unfold result
     iintro ⟨HF, HG, Hp, Hl, Hw⟩

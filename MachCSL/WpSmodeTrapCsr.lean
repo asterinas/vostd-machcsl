@@ -49,6 +49,7 @@ variable {lent : Bool}
     (do pure (.Ok (← set_xepc (← (do
       if ← inVirtualPrivilege () then pure .VirtualSupervisor else pure .Supervisor)) v))) := rfl
 
+omit [LowRam] in
 /-- Clearing bit 0 of an even value is the identity. -/
 theorem and_lsb0_of_even (pc : BitVec 64) (h : pc.toNat % 2 = 0) : pc &&& 0xFFFFFFFFFFFFFFFE#64 = pc := by
   have h0 : pc.getLsbD 0 = false := (lsb0_iff_even pc).2 h

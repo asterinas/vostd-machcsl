@@ -10,6 +10,10 @@ structure CodeRange (base : Addr) (bytes : Nat) : Prop where
   lower : 0xffffffff80200000 ≤ base.toNat
   upper : base.toNat + bytes ≤ 0xffffffff80400000
 
+instance (a : Addr) (n : Nat) : Decidable (CodeRange a n) :=
+  decidable_of_iff (a.toNat % 2 = 0 ∧ 0xffffffff80200000 ≤ a.toNat ∧ a.toNat + n ≤ 0xffffffff80400000)
+    ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.aligned, h.lower, h.upper⟩⟩
+
 variable [platform : Board] [BootWindow]
 
 theorem CodeRange.atOffset {base : Addr} {bytes : Nat} (h : CodeRange base bytes)

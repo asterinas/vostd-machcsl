@@ -7,7 +7,7 @@ physical ownership at the wider width. -/
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode
 open M0.Bare
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 namespace MachCSL
 
