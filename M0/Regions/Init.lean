@@ -16,7 +16,7 @@ theorem init_count : frameRows.length = 27 ∧ loopRows.length = 5 ∧
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def afterCopy (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (lo hi : Bytes), ⌜ready r⌝ ∗
+  ∃ (r : RegMap) (lo hi : Bytes), ⌜ready r ∧ bootGP r⌝ ∗
     copiedState cpu (finished (frameRegs r) (oldSrc (cat 0xc000 lo (saved r hi))))
       (cat 0xc000 lo (saved r hi)) ro dt
 

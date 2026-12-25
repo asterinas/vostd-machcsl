@@ -1,3 +1,4 @@
+import M0.Live
 import M0.EarlyObserve
 
 /-! Preserve a live register across a checked schedule. Each distinct
@@ -155,5 +156,27 @@ theorem observe_path_live {α : Type} (cpu : CPU) {c : MConf} (hc : Config (GF :
     subst pf
     exact (run_path cpu c hc _ _ _ _ _ he).consequence .rfl
       (post t (run_preserves hk he) h)
+
+/-- Check the write set once on the static code. The result applies
+to any successful execution, irrespective of the input memory. -/
+def keepsRegs (ks : List Reg) (xs : List Site) := ks.all fun k => keeps k xs
+
+omit [CurCtx] in
+theorem replay_preserves {ks : List Reg} {table : Blocks} (idx : List Nat)
+    {pc pf : Addr} {s t : State} (hk : keepsRegs ks table.flatten = true)
+    (h : run pc s (replay table idx) = some (pf,t)) : PreservesRegs ks s.regs t.regs := by
+  intro k hmem
+  exact run_preserves (keeps_replay (List.all_eq_true.mp hk k hmem) idx) h
+
+/-- Keep the bootstrap CPU's base jointly with a partial observation.
+Nothing about gp is assumed of the post-state. -/
+theorem observe_boot {α : Type} (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    {pc pf : Addr} {s : State} {xs : List Site}
+    {check : State → Option α} {out : α} {Q : IProp GF}
+    (h : observe pc s xs pf check = some out)
+    (hg : bootGP s.regs) (hk : keeps 3 xs = true)
+    (post : ∀ t : State, bootGP t.regs → check t = some out → t.own cpu ⊢ Q) :
+    path cpu c pc (s.own cpu) (code xs) pf Q :=
+  observe_path_live cpu hc hk h fun t he => post t (he.trans hg)
 
 end M0.Early

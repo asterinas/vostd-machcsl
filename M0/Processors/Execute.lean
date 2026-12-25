@@ -20,7 +20,7 @@ def countResult (P : Addr → Bool) (cpu : CPU) (ro dt : Bytes) : IProp GF :=
 def doneWith (P : Addr → Bool) (cpu : CPU) (ro dt : Bytes) : IProp GF :=
   stopped cpu (Logger.levels ro dt) (withReg 3 P Bsp.check)
 
-def done := doneWith (GF := GF) (fun _ => true)
+def done := doneWith (GF := GF) Reset.primaryGP
 
 omit [CurCtx] in
 theorem keeps_gp : keeps 3 KernelInit.Processors.table.flatten = true := by decide +kernel

@@ -49,7 +49,7 @@ theorem ready {f : RegFile} (h : HandoffReady f) (hx : Extra f) : Ready (bootCon
 
 theorem firstArgs {f : RegFile} (h : HandoffReady f) : Args (firstRegs f) := by
   obtain ⟨hl, ha7, ha6, ha0⟩ := first_args h
-  exact ⟨⟨hl, ha7⟩, ha6, by rw [ha0]; decide⟩
+  exact ⟨⟨hl, ha7, show (firstRegs f).get 3 = KA.cpuLocal from rfl⟩, ha6, by rw [ha0]; decide⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 

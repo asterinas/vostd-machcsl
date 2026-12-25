@@ -41,7 +41,7 @@ def postFrame (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
     Sbi.trap hart (land f .mtvec) ∗ Sbi.fallbackAt vector ∗ unusedRegs hart f
 
 def postState (img : Image) (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
-  ∃ r, ⌜Early.ready r⌝ ∗ gprFile hart r ∗ PostFdt.words globalPA 7 (record data) ∗
+  ∃ r, ⌜Early.ready r ∧ bootGP r⌝ ∗ gprFile hart r ∗ PostFdt.words globalPA 7 (record data) ∗
     status oncePA 2 ∗ (boot img data).pool free.takePostFdt.free ∗ windows img PostFdt.rows ∗ postFrame data f
 
 def postPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
@@ -83,7 +83,7 @@ theorem post_continue (img : Image) (hfit : img.fits = true)
   iframe Hr Hglobal Honce Hpool Hcode
   isplit
   · ipureintro
-    exact exitReady _ _
+    exact ⟨exitReady _ _, hlive.2.2⟩
   unfold postFrame record
   iexists r
   iframe Hheader Hres Hcopy Hsave Houter Hearly Hbss Hhart Hstack Hport Hbare Hleaf Htrap

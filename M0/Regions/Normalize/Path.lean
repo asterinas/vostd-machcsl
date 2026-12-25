@@ -39,10 +39,10 @@ theorem second (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) :
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨H1,H2⟩,HΦ⟩
   icases H1 with ⟨%r,%save,%dst,%gap,%hr,H1⟩
   icases H2 with ⟨%xs,%ys,%n,Hx,Hy,Hn⟩
-  obtain ⟨ha,hs,hd⟩ := hr
+  obtain ⟨hgp,ha,hs,hd⟩ := hr
   have hb := buffers cpu hc r xs ys ha.1 ha.2.2.2.1 ha.2.2.2.2.1
   have hm := Merge.merge cpu hc (finished r xs) (cat 0x3000 (Fill.filled xs) n) dst
-    (preserved r xs ha) hd
+    (preserved r xs ha) hd hgp
   have ht := ((hb.frame (bridge dst n)).consequence .rfl
     (connect cpu _ (Fill.filled xs) dst n)).append (hm.frame _)
   specialize ht img ho

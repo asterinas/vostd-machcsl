@@ -58,10 +58,7 @@ def afterPublished := afterNormalized.takeRows Publish.extraRows
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Keep a caller-selected predicate on the live CPU-local base. -/
-def parsedWith (P : Addr → Bool) (cpu : CPU) : IProp GF := iprop%
-  ∃ (r : RegMap) (vs : Bytes), ⌜Publish.ready r ∧ Normalize.describes vs ∧ P (r.get 3) = true⌝ ∗
-    gprFile cpu r ∗ block Normalize.infoBase Copy.infoSize vs
+def primaryGP (v : Addr) : Bool := v == KA.cpuLocal
 
 def published (P : Addr → Bool) (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (vs : Bytes),
@@ -79,13 +76,13 @@ def publishedFrame (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
     Sbi.trap hart (land f .mtvec) ∗ Sbi.fallbackAt vector ∗ unusedRegs hart f
 
 theorem publishResult (data : Fdt.Header) (f : RegFile) {c : MConf}
-    (hc : Config (GF := GF) c) (ro dt : Bytes) (P : Addr → Bool) :
+    (hc : Config (GF := GF) c) (ro dt : Bytes) :
     path (GF := GF) hart c Publish.start
-      iprop(((parsedWith P hart ∗ Normalize.retired) ∗ Normalize.spare ro dt) ∗ postFrame data f)
+      iprop(((Normalize.returned hart ∗ Normalize.retired) ∗ Normalize.spare ro dt) ∗ postFrame data f)
       Publish.allRows Publish.caller
-      iprop(((published P hart ∗ Normalize.retired) ∗ Normalize.spare ro dt) ∗ publishedFrame data f) := by
+      iprop(((published primaryGP hart ∗ Normalize.retired) ∗ Normalize.spare ro dt) ∗ publishedFrame data f) := by
   intro img ho
-  unfold resumeAt parsedWith Normalize.infoBase Copy.infoSize postFrame
+  unfold resumeAt Normalize.returned Normalize.infoBase Copy.infoSize postFrame
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨⟨Hresult,Hret⟩,Hfree⟩,HF⟩,HΦ⟩
   icases Hresult with ⟨%r,%xs,%hr,Hr,Hx⟩
   icases HF with ⟨%q,%hq,Hheader,Hobj,Hcopy,Hsave,Houter,Hst,Hbss,Hhart,Hstack,Hport,
@@ -110,7 +107,7 @@ theorem publishResult (data : Fdt.Header) (f : RegFile) {c : MConf}
     iframe Hr Hmem Hst
     ipureintro
     have h := Publish.result r xs (saved u) (outer u)
-    exact ⟨h.1,h.2.1,Normalize.survives r xs hr.2.1,hr.2.2⟩
+    exact ⟨h.1,h.2.1,Normalize.survives r xs hr.2.1,beq_iff_eq.mpr hr.2.2⟩
   unfold publishedFrame Publish.frames
   rw [show Publish.outerPA = savePA + 72 by decide +kernel]
   iexists q
@@ -120,7 +117,7 @@ theorem publishResult (data : Fdt.Header) (f : RegFile) {c : MConf}
 
 def publishedPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterPublished Publish.allRows Publish.caller
-    iprop((published (GF := GF) (fun _ => true) hart ∗ Normalize.retired) ∗
+    iprop((published (GF := GF) primaryGP hart ∗ Normalize.retired) ∗
       Normalize.spare (roBytes img) (fun i => data (40 + i))) (publishedFrame data (σ.regs hart))
 
 theorem witness_published (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
@@ -131,10 +128,7 @@ theorem witness_published (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold normalizedPrefix at hp
   refine hp.withFrame hl.fits witness h.extension ?_
   intro c hk
-  have hp := publishResult data ((bootWitness (boot img data) g).m.regs hart) hk
-    (roBytes img) (fun i => data (40 + i)) (fun _ => true)
-  simp only [parsedWith, and_true] at hp
-  exact hp
+  exact publishResult data _ hk _ _
 
 end Reset
 end M0

@@ -35,7 +35,7 @@ def stoppedWith (P : Addr → Bool) (cpu : CPU) (ro dt : Bytes) : IProp GF := ip
   ∃ (r : RegMap) (xs : Bytes), ⌜ready r ∧ P (r.get 3) = true⌝ ∗
     State.own cpu ⟨r, KernelInit.work xs (Logger.levels ro dt)⟩
 
-def stopped := stoppedWith (GF := GF) (fun _ => true)
+def stopped := stoppedWith (GF := GF) Reset.primaryGP
 
 theorem point (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) :
@@ -105,7 +105,7 @@ theorem witness_cpuLocal (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold processorsPrefix at hp
   refine hp.next hl.fits witness h.extension ?_
   intro c hk
-  exact CpuLocal.executeWith hart hk (fun _ => true) _ _
+  exact CpuLocal.executeWith hart hk primaryGP _ _
 
 end Reset
 end M0

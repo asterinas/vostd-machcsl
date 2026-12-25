@@ -57,7 +57,7 @@ theorem startAllocator (data : Fdt.Header) (f : RegFile) {c : MConf} (hc : Confi
 
 def allocatorPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterAllocator Allocator.allRows Allocator.retPC
-    (Allocator.active (GF := GF) (fun _ => true) hart)
+    (Allocator.active (GF := GF) primaryGP hart)
     (allocatorFrame data (σ.regs hart) (roBytes img) (fun i => data (40 + i)))
 
 theorem witness_allocator (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
@@ -68,7 +68,7 @@ theorem witness_allocator (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold extensionsPrefix at hp
   refine hp.withFrame hl.fits witness h.extension ?_
   intro c hk
-  exact startAllocator data _ hk _ _ (fun _ => true)
+  exact startAllocator data _ hk _ _ primaryGP
 
 end Reset
 end M0

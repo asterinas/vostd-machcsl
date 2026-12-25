@@ -5,8 +5,8 @@ for its machine code in MachCSL, then turn the proofs of individual OSTD
 operations into contracts that other kernels can reuse.
 
 **Status** — [M0](m0.md) follows the single-hart path from a fixed reset
-program through processor counting to the first CPU-local store for the
-checked QEMU input. The proof stops just before that store.
+program into frame metadata initialization for the checked QEMU input.
+The proof reaches the call to `core::fmt::write` while the serial lock is held.
 M1 remains open. The final continuation, other harts and production
 firmware are outside this proof.
 
@@ -55,17 +55,19 @@ uses the OSDK and OSTD sources from the same local checkout.
    regions. [Publication](../M0/Publication.lean) copies the table into
    `EarlyBootInfo`. The [early allocator](../M0/Allocator.lean) selects
    its largest usable interval.
-9. The [continuous prefix](../M0/CpuLocal.lean) also covers ISA flags,
-   logging, the processor count and the computation of the first
-   CPU-local address. [Two stores and the next call](../M0/CpuLocal/Publish.lean)
-   have a separate proof requiring the bootstrap CPU's `gp` value.
+9. The [CPU-local proof](../M0/CpuLocal/Memory.lean) carries the boot
+   CPU's `gp` through the parser, ISA checks, logging and processor count.
+   It proves that the kernel stores CPU ID zero and CPU count one.
+10. [Frame metadata initialization](../M0/FrameMeta.lean) computes the
+    tracked range and starts logging it. The [page ownership proof](../M0/FrameMeta/Pages.lean)
+    accounts for the two MiB required for metadata in the current boot.
 
 Reaching `kernel_main` belongs to M1. The [shared kernel rules](../MachCSL/WpPtWalk.lean)
 support mixed page sizes under RX/RW permissions. The [bootstrap rule](../MachCSL/WpBootPage.lean)
 covers temporary RWX mappings separately. The remaining proof obligations
-include preserving `gp` across the earlier calls, discharging the final
-continuation and showing how OSTD replaces the bootstrap mappings
-with the shared kernel table.
+include returning from formatting, releasing the serial lock, verifying
+`early_alloc` and initializing the metadata slots. The final continuation
+and the transition to shared kernel mappings also remain open.
 
 ### Boot assumptions to resolve
 

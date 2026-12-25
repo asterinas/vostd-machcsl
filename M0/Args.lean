@@ -14,14 +14,15 @@ set_option maxRecDepth 16384
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem fromStack (cpu : CPU) {c : MConf} (hc : Mapped.Config (GF := GF) c)
-    (r : RegMap) (stack ro dt : Bytes) (hr : Early.returns r) (hi : inputOK ro dt = true) :
+    (r : RegMap) (stack ro dt : Bytes) (hr : Early.returns r ∧ bootGP r) (hi : inputOK ro dt = true) :
     Mapped.path (GF := GF) cpu c chosenReturn
       (State.own cpu ⟨r, startMem (chosenStack stack) ro dt⟩)
       (chosenRows ++ extraRows) returnPC (result cpu ro dt) := by
   have ht := certificate r stack ro dt
   obtain ⟨hr1, hd⟩ := project_eq ro dt hi
-  rw [hr1, hd, entryRegs_eq r hr] at ht
-  exact path_subset (observe_path cpu c hc _ _ _ _ _ _ _ ht
+  rw [hr1, hd, entryRegs_eq r hr.1] at ht
+  exact path_subset (observe_boot cpu hc ht hr.2
+    (keeps_replay (table := table) (by decide +kernel) indices)
     (observeArgs_sound cpu ro dt)) covered
 
 theorem path (cpu : CPU) {c : MConf} (hc : Mapped.Config (GF := GF) c)

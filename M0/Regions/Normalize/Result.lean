@@ -46,10 +46,10 @@ theorem certificate (r : RegMap) (xs dst : Bytes) :
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def result (cpu : CPU) : IProp GF := iprop%
-  ∃ (r : RegMap) (xs dst : Bytes), ⌜ready r ∧ encodes xs expected⌝ ∗
+  ∃ (r : RegMap) (xs dst : Bytes), ⌜bootGP r ∧ ready r ∧ encodes xs expected⌝ ∗
     State.own cpu ⟨r, work xs dst⟩
 
-theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
+theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some ()) :
     s.own (GF := GF) cpu ⊢ result cpu := by
   obtain ⟨r, spans⟩ := s
   match spans with
@@ -65,7 +65,7 @@ theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
     iexists r, xs, dst
     isplit
     · ipureintro
-      refine ⟨?_, hc⟩
+      refine ⟨hg, ?_, hc⟩
       simp only [check, ready, Bool.and_eq_true, checkWord_eq, and_assoc] at hr ⊢
       exact hr
     unfold work
@@ -74,11 +74,12 @@ theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
 
 theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
-    (hd : records dst (pageUp kernelBytes) (pageUp 0x10f6)) :
+    (hd : records dst (pageUp kernelBytes) (pageUp 0x10f6)) (hg : bootGP r) :
     path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
       rows Copy.entry (result cpu) := by
   have ht := certificate r xs dst
   rw [start, Reserved.update_eq _ _ hr, seed_eq _ _ _ hd] at ht
-  exact replay_path all indices (observe_path cpu c hc _ _ _ _ _ _ _ ht (sound cpu))
+  exact replay_path all indices (observe_boot cpu hc ht hg
+    (keeps_replay (table := all) (by decide +kernel) indices) (sound cpu))
 
 end M0.Regions.Normalize.Merge

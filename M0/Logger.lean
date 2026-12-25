@@ -63,7 +63,7 @@ theorem startLogger (data : Fdt.Header) (f : RegFile) {c : MConf} (hc : Config (
 
 def loggerPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterLogger Logger.allRows Logger.retPC
-    (Logger.running (GF := GF) (fun _ => true) hart (roBytes img) (fun i => data (40 + i)))
+    (Logger.running (GF := GF) primaryGP hart (roBytes img) (fun i => data (40 + i)))
     (loggerFrame data (σ.regs hart))
 
 theorem witness_logger (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
@@ -75,7 +75,7 @@ theorem witness_logger (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   have hr := hp.reserve hl.fits Logger.objectPA 16 true h.writable (by decide +kernel) object_free
   refine hr.withFrame hl.fits witness h.extension ?_
   intro c hk
-  exact startLogger data _ hk _ _ _ h.table (fun _ => true)
+  exact startLogger data _ hk _ _ _ h.table primaryGP
 
 end Reset
 end M0

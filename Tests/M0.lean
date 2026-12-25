@@ -306,6 +306,13 @@ example : loggerPCs.length = 3816 ∧ loggerPCs.Nodup := logger_count
 example : processorsPCs.length = 4149 ∧ processorsPCs.Nodup := processors_count
 example : cpuLocalPCs.length = 4159 ∧ cpuLocalPCs.Nodup := cpuLocal_count
 example : metaPCs.length = 4167 ∧ metaPCs.Nodup := meta_count
+example : formatPCs.length = 4391 ∧ formatPCs.Nodup := format_count.2
+
+example : FrameMeta.formatRecord (fun _ => 0) = false := by decide +kernel
+
+example : Early.keepsRegs [3,4] FrameMeta.Sites.all.flatten = true := by decide +kernel
+example : Early.keepsRegs [3,8] FrameMeta.Sites.all.flatten = false := by decide +kernel
+example : Early.Act.keeps 3 (.alu 3 (.srl 12 16)) = false := by decide +kernel
 
 /- Reading gp is permitted. Any instruction that could change it must
 fail the preservation test, even if its effect is input-dependent. -/
@@ -347,8 +354,36 @@ example : 331614 + Allocator.enterRows.length + Allocator.program.length +
     Processors.Bsp.count]
   decide +kernel
 
+example : 357431 + CpuLocal.publishRows.length + FrameMeta.program.length +
+    FrameMeta.logRows.length = 357723 := by
+  rw [CpuLocal.publish_count.1, FrameMeta.counts.2, format_count.1]
+
 example : Allocator.chosen.start = 0x80290000 ∧
     Allocator.chosen.size = 0x7b70000 := by decide +kernel
+
+example : Allocator.initial.Fits Allocator.initial.tail (512 * 4096) :=
+  FrameMeta.fits_initial
+
+example : (Allocator.initial.advance Allocator.initial.tail FrameMeta.requiredBytes).tail =
+    0x80490000 := by decide +kernel
+
+example : ¬Allocator.initial.Fits (Allocator.initial.tail + 1) 4096 := by
+  unfold Allocator.Cursor.Fits
+  decide +kernel
+
+example : ¬Allocator.initial.Fits Allocator.initial.tail (31601 * 4096) := by
+  unfold Allocator.Cursor.Fits
+  decide +kernel
+
+example : ¬(Allocator.initial.advance Allocator.initial.tail FrameMeta.requiredBytes).Fits
+    Allocator.initial.tail 4096 := by
+  unfold Allocator.Cursor.Fits
+  decide +kernel
+
+example : ¬Allocator.Cursor.Fits ⟨0xfffffffffffff000,0xffffffffffffffff⟩
+    0xfffffffffffff000 4096 := by
+  unfold Allocator.Cursor.Fits
+  decide +kernel
 
 example (base slot : MachCSL.Binary.Addr) :
     CpuLocal.address base base slot = slot := CpuLocal.primary base slot

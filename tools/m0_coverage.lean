@@ -34,7 +34,10 @@ def phases : List (String × Switch.Code) :=
    ("Logger", Logger.extraRows),
    ("Processors", Processors.traversal),
    ("Processors.Bsp", Processors.Bsp.rows),
-   ("CpuLocal", CpuLocal.extraRows)]
+   ("CpuLocal", CpuLocal.extraRows),
+   ("CpuLocal.publish", CpuLocal.publishRows),
+   ("FrameMeta", FrameMeta.scanRows),
+   ("FrameMeta.log", FrameMeta.logRows)]
 
 private def hex (n : Nat) : String := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
@@ -51,7 +54,7 @@ private def source (pc word : Nat) : IO String := do
 
 def report : IO String := do
   let listed := phases.flatMap fun (_, rows) => rows.map Prod.fst
-  unless listed == cpuLocalPCs do
+  unless listed == formatPCs do
     throw (IO.userError "phase list differs from the reset coverage theorem")
   let mut out := #["phase\tpc\tphysical_address\twidth\tfetch_word_le\tsnapshot\trange_index\trange_start\trange_offset\n"]
   for (name,rows) in phases do
@@ -69,4 +72,4 @@ def main : IO Unit := do
   let text ← Coverage.report
   IO.FS.createDirAll ".lake/m0"
   IO.FS.writeFile path text
-  IO.println s!"Wrote {cpuLocalPCs.length} distinct kernel PCs to {path}."
+  IO.println s!"Wrote {formatPCs.length} distinct kernel PCs to {path}."

@@ -109,7 +109,7 @@ theorem frame_check (r : RegMap) (stack ro dt : Bytes) (h : ready r) :
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def framed (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (stack : Bytes), ⌜ready r⌝ ∗
+  ∃ (r : RegMap) (stack : Bytes), ⌜ready r ∧ bootGP r⌝ ∗
     State.own cpu ⟨frameRegs r, startMem (saved r stack) ro dt⟩
 
 theorem enter (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes) :
@@ -120,7 +120,7 @@ theorem enter (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes)
   unfold initial resumeAt framed
   iintro ⟨Hw, Hc, Hclk, Hp, Ht, H, HΦ⟩
   icases H with ⟨%r, %stack, %hr, Hs⟩
-  have he := Early.run_path cpu c hc _ _ _ _ _ (frame_check r stack ro dt hr) img ho
+  have he := Early.run_path cpu c hc _ _ _ _ _ (frame_check r stack ro dt hr.1) img ho
   unfold resumeAt at he
   iapply he
   iframe Hw Hc Hclk Hp Ht Hs

@@ -2,6 +2,7 @@ import M0.EarlyAccess
 import M0.PostFdtBlock
 import MachCSL.WpSmodeSltu
 import MachCSL.WpMulHigh
+import MachCSL.WpSmodeAlu2
 import MachCSL.WpSmodeAlu4
 import MachCSL.WpSmodeFrame12b
 
@@ -23,6 +24,7 @@ inductive IntegerOp where
   | addiw (s : Reg) (k : BitVec 12)
   | slliw (s : Reg) (k : Reg)
   | srliw (s : Reg) (k : Reg)
+  | srl (s t : Reg)
   | srai (s : Reg) (k : BitVec 6)
   | addw (s t : Reg)
   | subw (s t : Reg)
@@ -36,6 +38,7 @@ def IntegerOp.ast (d : Reg) : IntegerOp → instruction
   | .addiw s k => .ADDIW (k, .Regidx s, .Regidx d)
   | .slliw s k => .SHIFTIWOP (k, .Regidx s, .Regidx d, .SLLIW)
   | .srliw s k => .SHIFTIWOP (k, .Regidx s, .Regidx d, .SRLIW)
+  | .srl s t => .RTYPE (.Regidx t, .Regidx s, .Regidx d, .SRL)
   | .srai s k => .SHIFTIOP (k, .Regidx s, .Regidx d, .SRAI)
   | .addw s t => .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .ADDW)
   | .subw s t => .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .SUBW)
@@ -51,6 +54,7 @@ def IntegerOp.value (r : RegMap) : IntegerOp → Addr
   | .addiw s k => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s + BitVec.signExtend 64 k))
   | .slliw s k => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) <<< k.toNat)
   | .srliw s k => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) >>> k.toNat)
+  | .srl s t => r.get s >>> Sail.BitVec.extractLsb (r.get t) 5 0
   | .srai s k => shift_bits_right_arith (r.get s) k
   | .addw s t => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) + BitVec.extractLsb' 0 32 (r.get t))
   | .subw s t => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) - BitVec.extractLsb' 0 32 (r.get t))
@@ -93,6 +97,7 @@ theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d :
   | addiw a k => exact ((execSpecF_addiw cpu _ c pc npc k d a hd s.regs).frame _).frameL _
   | slliw a k => exact ((execSpecF_slliw cpu _ c pc npc k d a hd s.regs).frame _).frameL _
   | srliw a k => exact ((execSpecF_srliw cpu _ c pc npc k d a hd s.regs).frame _).frameL _
+  | srl a b => exact ((execSpecF_srl cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | srai a k => exact ((execSpecF_srai cpu _ c pc npc k d a hd s.regs).frame _).frameL _
   | addw a b => exact ((execSpecF_addw cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | subw a b => exact ((execSpecF_subw cpu _ c pc npc d a b hd s.regs).frame _).frameL _

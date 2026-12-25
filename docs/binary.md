@@ -107,6 +107,24 @@ the schedule again. The [processor search](../M0/Processors/Execute.lean)
 uses it across an aligned copy. Both sides of the copy reuse the same
 table certificate.
 
+[`PreservesRegs`](../M0/Live.lean) composes register equalities across
+calls. `Early.replay_preserves` lifts a static check to a list of live
+registers. For example, `Early.observe_boot` retains the equality between
+`gp` and `__cpu_local_start` while the parser checks selected outputs.
+The [CPU ID stores](../M0/CpuLocal/Memory.lean) use that equality to
+identify the physical slot owned by the bootstrap CPU.
+
+### Taking pages from the remaining RAM
+
+A [cursor](../M0/Allocator/Cursor.lean) records the next physical address
+and an exclusive upper bound. `Cursor.Valid` relates the suffix to
+`FreeRAM`. `Cursor.Fits` checks alignment and uses natural numbers for
+the end address. `Cursor.Valid.take` separates the exact boot bytes from
+the pool. `Cursor.Valid.advance` proves the new suffix is still valid.
+The [stage rule](../M0/FrameMeta/Pages.lean) can prepare this ownership
+for a continuation at the same PC. Proving a call to the allocator
+also requires checking the executed instructions and the updated cursor.
+
 ## Layout and relocation
 
 The [layout record](../M0/KernelLayout.lean) distinguishes link-time

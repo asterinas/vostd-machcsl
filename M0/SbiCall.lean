@@ -1,3 +1,4 @@
+import M0.Live
 import M0.SbiFirmware
 import M0.RustEntry
 
@@ -10,11 +11,11 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-def Live (r : RegMap) : Prop := Rust.Preserved r ∧ r.get 17 = 0x4442434e
+def Live (r : RegMap) : Prop := Rust.Preserved r ∧ r.get 17 = 0x4442434e ∧ bootGP r
 
 theorem Live.result {r : RegMap} (h : Live r) (err value : Addr) :
     Live (resultRegs r err value) :=
-  ⟨⟨h.1.sp, h.1.dtbPtr, h.1.hart, h.1.serial, h.1.sie⟩, h.2⟩
+  ⟨⟨h.1.sp, h.1.dtbPtr, h.1.hart, h.1.serial, h.1.sie⟩, h.2.1, h.2.2⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
@@ -77,7 +78,7 @@ theorem single (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
   inext
   iintro Hc Hclk Hp HT Htrap
   rw [show ecallTcontrol 0 = 0 by decide +kernel]
-  iapply (hs c pc r hr heven hlive.2 h16 h10)
+  iapply (hs c pc r hr heven hlive.2.1 h16 h10)
   iframe Hc Hclk Hp Htrap Hr HF
   iintro %err %v Hc Hclk Hp Htrap Hr HF
   iapply HΦ $$ %(resultRegs r err v) %(hlive.result err v) Hc Hclk Hp HT Hr [Htrap] HF

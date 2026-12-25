@@ -33,7 +33,7 @@ theorem withOffset (cpu : CPU) (r : RegMap) (lo dst gap src ro dt : Bytes) :
     (block Search.gapPA 0xf0 gap) (block (phys source) 0x3000 src) (owns (sharedMem ro dt)) offsetSlot.own
 
 def complete (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (lo dst gap src : Bytes), ⌜recorded r dst gap⌝ ∗
+  ∃ (r : RegMap) (lo dst gap src : Bytes), ⌜recorded r dst gap ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, Dram.mem lo dst gap src ro dt⟩
 
 theorem release (cpu : CPU) (ro dt : Bytes) :
@@ -56,8 +56,9 @@ theorem collect (cpu : CPU) {c : MConf} (hk : Config (GF := GF) c)
   iintro ⟨Hw, Hc, Hclk, Hp, Ht, ⟨Hs, Ho⟩, HΦ⟩
   icases Hs with ⟨%r, %lo, %dst, %gap, %src, %hr, Hs⟩
   have ht := certificate r lo dst gap src ro dt
-  rw [start_eq _ _ _ _ _ _ _ hr.1 hr.2 hi, (project_eq ro dt hi).1, (project_eq ro dt hi).2] at ht
-  have he := (path_subset (observe_path cpu c hk _ _ _ _ _ _ _ ht
+  rw [start_eq _ _ _ _ _ _ _ hr.1.1 hr.1.2 hi, (project_eq ro dt hi).1, (project_eq ro dt hi).2] at ht
+  have he := (path_subset (observe_boot cpu hk ht hr.2
+    (keeps_replay (table := table) (by decide +kernel) indices)
     (sound cpu ro dt)) covered).consequence (withOffset cpu r lo dst gap src ro dt).1
       (release cpu ro dt) img ho
   unfold resumeAt at he

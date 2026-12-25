@@ -52,6 +52,7 @@ theorem last (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) :
   simp only [owns, Span.own]
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨H1,H2⟩,H3⟩,HΦ⟩
   icases H1 with ⟨%r,%xs,%dst,%hr,Hr,Hx,Hd,_⟩
+  obtain ⟨hgp,hr⟩ := hr
   icases H2 with ⟨%save,%gap,%bufBytes,%hs,Hs,Hg,Hb⟩
   icases H3 with ⟨%old,%lo,%hi,%hold,Hup⟩
   let up := Restore.upper old lo hi
@@ -70,8 +71,8 @@ theorem last (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) :
     iframe Hr
     isplit
     · ipureintro
-      exact ⟨(Restore.execute (copied r xs) old save lo hi hr.1.2.1 hold hs).2,
-        described up xs hr.2⟩
+      have he := Restore.execute (copied r xs) old save lo hi hr.1.2.1 hold hs
+      exact ⟨he.2, described up xs hr.2, (run_preserves (k := 3) (by decide +kernel) he.1).trans hgp⟩
     iapply closeTop up xs
     iframe Hy Ho
   iexists save, up, gap, bufBytes, dst, xs

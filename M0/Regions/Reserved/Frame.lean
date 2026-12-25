@@ -55,7 +55,7 @@ def arrays : IProp GF := iprop%
 
 def result (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
   ∃ (r : RegMap) (lo dst gap src : Bytes),
-    ⌜Dram.recorded r lo dst gap ∧ read gap 0x40 8 = 0⌝ ∗
+    ⌜(Dram.recorded r lo dst gap ∧ read gap 0x40 8 = 0) ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, Dram.mem lo dst gap src ro dt⟩
 
 omit [MachGS hlc GF] [CurCtx] in
@@ -76,10 +76,10 @@ theorem enter (cpu : CPU) (ro dt : Bytes) :
     Dram.result (GF := GF) cpu ro dt ⊢ cut0.own cpu ro dt ∗ arrays := by
   unfold Dram.result Point.own arrays
   iintro ⟨%r, %lo, %dst, %gap, %src, %h, Hs⟩
-  obtain ⟨hc, hr⟩ := entry_ok _ _ _ _ h
+  obtain ⟨hc, hr⟩ := entry_ok _ _ _ _ h.1
   icases (split cpu r lo dst gap src ro dt).1 $$ Hs with ⟨Hs, Hd, Hb⟩
   isplitl [Hs]
-  · iexists r, lo, gap; iframe Hs; ipureintro; exact hc
+  · iexists r, lo, gap; iframe Hs; ipureintro; exact ⟨hc,h.2⟩
   iexists dst, src
   iframe Hd Hb
   ipureintro
@@ -91,7 +91,7 @@ theorem leave (cpu : CPU) (ro dt : Bytes) :
   iintro ⟨⟨%r, %lo, %gap, %h, Hs⟩, %dst, %src, %hr, Hd, Hb⟩
   iexists r, lo, dst, gap, src
   isplit
-  · ipureintro; exact exit_ok _ _ _ _ h hr
+  · ipureintro; exact ⟨exit_ok _ _ _ _ h.1 hr,h.2⟩
   iapply (split cpu r lo dst gap src ro dt).2
   iframe Hs Hd Hb
 

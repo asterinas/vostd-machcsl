@@ -38,8 +38,9 @@ theorem parse (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   icases Hrest with ⟨%q, %old, %hi, %hq, Hd, Htop⟩
   let dst := Fill.filled (oldSrc (cat 0xc000 old (saved q hi)))
   have ht := certificate r lo dst gap src ro dt
-  rw [start_eq _ _ _ _ _ _ _ hr.1 hr.2 hd, project_eq _ hd] at ht
-  have he := (path_subset (observe_path cpu c hc _ _ _ _ _ _ _ ht
+  rw [start_eq _ _ _ _ _ _ _ hr.1.1 hr.1.2 hd, project_eq _ hd] at ht
+  have he := (path_subset (observe_boot cpu hc ht hr.2
+    (keeps_replay (table := Sites.all) (by decide +kernel) indices)
     (sound cpu ro dt)) covered).consequence (accept cpu r lo dst gap src ro dt) .rfl img ho
   unfold resumeAt at he
   iapply he

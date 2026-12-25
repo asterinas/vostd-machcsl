@@ -521,15 +521,36 @@ theorem idsEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.IdInput image (Dtb.byte dt) :=
   ⟨cpuLocalEvidence dt hdt, ids_data.1, ids_data.2, ids_code, ids_layout⟩
 
-/-- The suffix is connected to a stronger parser postcondition. The
-current iris_normalized theorem does not yet supply parsedOnPrimary. -/
-theorem iris_meta_from_parser {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState)
-    (h : Reset.parsedOnPrimary (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m) :
+theorem iris_meta {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.metaPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_meta image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (idsEvidence dt hdt) g
+
+theorem format_code : Mapped.codeOK image FrameMeta.extraRows = true := by decide +kernel
+theorem format_layout : image.codeLayout FrameMeta.extraRows = true := by decide +kernel
+
+theorem formatEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.FormatInput image (Dtb.byte dt) :=
+  ⟨idsEvidence dt hdt, format_code, format_layout⟩
+
+theorem iris_format {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.formatPrefix (GF := GF) image (Dtb.byte dt)
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
+  have hh := header_checks
+  rw [hdt, Option.all_some] at hh
+  exact Reset.witness_format image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (Dtb.readable hh).1 (formatEvidence dt hdt) g
+
+theorem iris_meta_pages {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+    Reset.withMetaPages (GF := GF) image (Dtb.byte dt)
       (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
-  Reset.toMetaFromParser (idsEvidence dt hdt) fits Reset.witness h
+  (iris_format dt hdt g).pages
 
 run_cmd do
   for name in [``loadable, ``loaded, ``symbols, ``KA.valid, ``KernelLayout.Valid.bss_separate,
@@ -574,11 +595,16 @@ run_cmd do
                ``processor_samples, ``processors_code, ``processors_layout, ``processors_count, ``iris_processors,
                ``CpuLocal.disabled, ``CpuLocal.interrupt, ``CpuLocal.placed, ``CpuLocal.locate, ``CpuLocal.target, ``cpuLocal_code, ``cpuLocal_layout, ``cpuLocal_count, ``iris_cpuLocal,
                ``CpuLocal.publish, ``CpuLocal.publish_count, ``Reset.toMeta, ``ids_code, ``ids_layout, ``ids_data, ``idsEvidence,
-               ``Early.run_preserves, ``Early.observe_path_live, ``KernelInit.observe_live,
+               ``Early.run_preserves, ``Early.observe_path_live, ``Early.observe_boot, ``Early.replay_preserves, ``KernelInit.observe_live,
                ``CpuLocal.established, ``CpuLocal.parser_preserves, ``CpuLocal.chosen_keeps,
                ``CpuLocal.args_keeps, ``CpuLocal.setup_keeps, ``CpuLocal.buffers_preserve,
-               ``CpuLocal.epilogues_preserve, ``Reset.toMetaFromParser, ``meta_count,
-               ``iris_meta_from_parser] do
+               ``CpuLocal.epilogues_preserve, ``Reset.witness_meta, ``meta_count,
+               ``iris_meta, ``FrameMeta.counts, ``FrameMeta.visited, ``FrameMeta.certificate,
+               ``FrameMeta.bounds, ``FrameMeta.interrupt, ``FrameMeta.takeLock, ``FrameMeta.execute,
+               ``format_count, ``format_code, ``format_layout, ``formatEvidence, ``iris_format,
+               ``Allocator.Cursor.Fits.noWrap, ``Allocator.Cursor.Valid.advance, ``Allocator.Cursor.excluded,
+               ``Allocator.Cursor.Valid.take, ``Allocator.initial_free, ``Allocator.decoded_free,
+               ``FrameMeta.sizing, ``FrameMeta.fits, ``FrameMeta.residual, ``iris_meta_pages] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then
       throwError "{name} depends on sorryAx"

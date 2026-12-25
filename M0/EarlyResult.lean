@@ -55,7 +55,7 @@ def sharedMem (ro dt : Bytes) : Memory := (startMem (fun _ => 0) ro dt).tail
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-theorem checkChosen_sound (cpu : CPU) (ro dt : Bytes) (s : State)
+theorem checkChosen_sound (cpu : CPU) (ro dt : Bytes) (s : State) (hg : bootGP s.regs)
     (h : checkChosen s = some (sharedMem ro dt)) :
     s.own (GF := GF) cpu ⊢ chosenResult cpu ro dt := by
   obtain ⟨r, mem⟩ := s
@@ -75,7 +75,7 @@ theorem checkChosen_sound (cpu : CPU) (ro dt : Bytes) (s : State)
     iexists r, stack
     isplit
     · ipureintro
-      exact hr
+      exact ⟨hr,hg⟩
     rw [checkStack_eq stack hs, show startMem stack ro dt =
       ⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩ :: sharedMem ro dt by rfl]
     iexact H

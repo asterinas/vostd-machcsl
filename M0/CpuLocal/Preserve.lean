@@ -1,8 +1,7 @@
 import M0.CpuLocal.Memory
 
-/-! Register preservation facts for the parser certificates. These
-lemmas work on the transitions themselves. To use them after reset,
-the intermediate Iris assertions must retain the live register. -/
+/-! Register preservation facts for the parser certificates. The reset
+proof carries this information through each intermediate assertion. -/
 namespace M0.CpuLocal
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Regions
 
@@ -25,7 +24,9 @@ theorem parser_preserves {table : Blocks} (ht : table ∈ parserTables)
     (idx : List Nat) {pc pf : Addr} {s t : State}
     (h : Early.run pc s (replay table idx) = some (pf,t)) :
     t.regs.get 3 = s.regs.get 3 :=
-  run_preserves (keeps_replay (List.all_eq_true.mp parser_keeps table ht) idx) h
+  replay_preserves (ks := [3]) idx (by
+    simp only [keepsRegs, List.all_cons, List.all_nil, Bool.and_true]
+    exact List.all_eq_true.mp parser_keeps table ht) h 3 (by simp)
 
 theorem chosen_keeps : keeps 3 chosenSites = true := by
   have ht : keeps 3 Early.Sites.all.flatten = true :=
@@ -58,8 +59,7 @@ namespace M0
 set_option maxRecDepth 65536
 set_option maxHeartbeats 5400000
 
-/-- Conditional coverage only. This list is deliberately separate from
-the CPU-local prefix established on the actual reset witness. -/
+/-- Distinct instruction starts through the call to frame::meta::init. -/
 def metaPCs := cpuLocalPCs ++ CpuLocal.publishRows.map Prod.fst
 
 theorem meta_count : metaPCs.length = 4167 ∧ metaPCs.Nodup :=

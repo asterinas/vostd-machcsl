@@ -139,6 +139,8 @@ private def initNames : List (String × Selector) := [
   ("copyBsp", .rust ["_RNvNtNt", "4ostd3cpu5local15copy_bsp_for_ap"]),
   ("currentCpu", .rust ["4ostd3cpu2id7current11CURRENT_CPU"]),
   ("numCpus", .rust ["4ostd3cpu2id8NUM_CPUS"]),
+  ("writeLog", .rust ["4ostd3log6logger18___write_log_record"]),
+  ("fmtWrite", .rust ["4core3fmt5write"]),
   ("frameMeta", .rust ["4ostd2mm5frame4meta4init"]),
   ("isaExtensions", .rust ["4ostd4arch3cpu9extension21GLOBAL_ISA_EXTENSIONS"])]
 
@@ -154,6 +156,9 @@ private def initSpans : List (String × Nat × Nat) := [
   ("copyBsp", 0, 0x1e),
   ("copyBsp", 0xf8, 0x112),
   ("allocatorInit", 0, 0x256),
+  ("writeLog", 0, 0xe4),
+  ("frameMeta", 0, 0x146),
+  ("frameMeta", 0x3f4, 0x4be),
   ("extensionInit", 0, 0x7c8),
   ("cpus", 0, 0x152),
   ("nodeString", 0, 0x3e),

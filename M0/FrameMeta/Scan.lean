@@ -1,0 +1,83 @@
+import M0.FrameMeta.Sites
+import M0.FrameMeta.Lock
+import M0.Allocator.Input
+import M0.Logger.Setup
+
+/-! Compute both ends of the physical range tracked by frame metadata.
+The log call is taken with the level set during logger initialization.
+The fallback path reads the uninitialized custom logger flag in BSS
+and the initialized serial port before reading sstatus. -/
+namespace M0.FrameMeta
+open MachCSL LeanRV64D Iris Iris.BI M0.Bare M0.Mapped M0.Early
+open M0.Rust.PostFdt M0.Regions.Normalize M0.KernelInit
+
+set_option maxHeartbeats 5000000
+set_option maxRecDepth 65536
+
+def program := replay Sites.all Sites.indices
+def scanRows := code Sites.all.flatten
+def metaSP := KernelInit.linked.second - 0x160
+def logSP := metaSP - 0x70
+def resumePC := KA.frameMeta + 0x146
+
+theorem counts : scanRows.length = 203 ∧ program.length = 263 := by decide +kernel
+
+theorem visited : ∀ x ∈ scanRows, x ∈ code program :=
+  Regions.Normalize.visited Sites.all Sites.indices (by decide +kernel)
+
+def tail (vs ro dt : Bytes) : Memory :=
+  ⟨KA.highPA KA.earlyInfo, Copy.infoSize, vs⟩ ::
+  ⟨earlyPA, 4, Publish.bytes 2⟩ ::
+  ⟨Logger.logPA + 1, globalPA.toNat - (Logger.logPA + 1).toNat, fun _ => 0⟩ ::
+  ⟨Rust.serialPA, 4, Publish.bytes 2⟩ :: Logger.levels ro dt
+
+/-- Preserve the three (argument, formatter) pairs and their backing
+values. Each pointer is relative to the corresponding stack or symbol.
+Unwritten padding and the caller's other saved registers stay arbitrary. -/
+def formatRecord (xs : Bytes) : Bool :=
+  xs 0x2f0f == 6 &&
+  Cpus.present xs 0x2f10 [1, 0, metaSP + 0x68,
+    logSP + 0xf, KA.writeLog + 0x46 - 0x1000 - 0x338,
+    logSP + 0x10, KA.writeLog + 0x54 + 0x7000 + 0x226,
+    logSP + 0x20, KA.writeLog + 0x64 + 0x7000 + 0x20c] &&
+  Cpus.present xs 0x2fa8 [metaSP, KA.frameMeta + 0xf4 - 0x5000 + 0x606] &&
+  Cpus.present xs 0x2fc8 [1, 0, KA.frameMeta + 0x10c + 0x15000 + 0x756,
+    metaSP + 0x38, KA.frameMeta + 0x116 + 0x15000 + 0x783, 0x15,
+    KA.frameMeta + 0x128 + 0x15000 + 0x786, 0x38] &&
+  checkWord (read xs 0x3008 4) 0x1d0 && xs 0x300c == 6
+
+/-- Offsets from the bottom of the owned boot stack. The caller's
+range is kept across the nested log call, along with both return PCs. -/
+def check (r : RegMap) (xs : Bytes) :=
+  checkWord (r.get 1) resumePC && checkWord (r.get 2) logSP &&
+  checkWord (r.get 8) KA.serialPort && checkWord (r.get 10) 2 &&
+  checkWord (r.get 18) (ram.start + ram.size) &&
+  checkWord (read xs 0x2f68 8) resumePC &&
+  checkWord (read xs 0x2f70 8) ram.start &&
+  checkWord (read xs 0x2f78 8) (ram.start + ram.size) &&
+  checkWord (read xs 0x2f80 8) ram.start &&
+  checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xf6) && formatRecord xs
+
+theorem certificate (r : RegMap) (xs vs ro dt : Bytes)
+    (ha : r.get 1 = KA.ostdInit + 0xf6) (hs : r.get 2 = KernelInit.linked.second)
+    (hg : bootGP r) (hv : describes vs) :
+    observe KA.frameMeta ⟨r, work xs (tail vs ro dt)⟩ program csrPC
+      (observeFrame (withReg 3 Reset.primaryGP check)) = some (tail vs ro dt) := by
+  refine observe_live (keeps_replay (table := Sites.all) (by decide +kernel) Sites.indices)
+    (show Reset.primaryGP (r.get 3) = true from beq_iff_eq.mpr hg) ?_
+  have h : observe KA.frameMeta
+      ⟨(r.set 1 (KA.ostdInit + 0xf6)).set 2 KernelInit.linked.second,
+        work xs (tail (Allocator.seed vs) ro dt)⟩ program csrPC (observeFrame check) =
+        some (tail (Allocator.seed vs) ro dt) := by kernel_rfl
+  rw [set_known r _ _ ha, set_known r _ _ hs, Allocator.seed_eq vs hv] at h
+  exact h
+
+theorem bounds {r : RegMap} {xs : Bytes} (h : check r xs = true) :
+    read xs 0x2f70 8 = BitVec.ofNat 64 ramBase ∧
+    read xs 0x2f78 8 = BitVec.ofNat 64 ramEnd ∧
+    read xs 0x2f80 8 = BitVec.ofNat 64 ramBase := by
+  simp only [check, Bool.and_eq_true, checkWord_eq, _root_.and_assoc] at h
+  obtain ⟨_,_,_,_,_,_,lo,hi,copy,_⟩ := h
+  exact ⟨lo,hi,copy⟩
+
+end M0.FrameMeta

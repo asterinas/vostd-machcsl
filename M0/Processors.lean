@@ -49,7 +49,7 @@ theorem witness_processors (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold loggerPrefix at hp
   refine hp.next hl.fits witness h.extension ?_
   intro c hk
-  exact Processors.executeWith hart hk (fun _ => true) _ _ h.samples
+  exact Processors.executeWith hart hk primaryGP _ _ h.samples
 
 end Reset
 end M0

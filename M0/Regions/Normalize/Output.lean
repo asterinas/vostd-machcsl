@@ -68,7 +68,7 @@ theorem closeTop (up xs : Bytes) :
   iframe Ha Hx Hb
 
 def returned (cpu : CPU) : IProp GF := iprop%
-  ∃ (r : RegMap) (vs : Bytes), ⌜Publish.ready r ∧ describes vs⌝ ∗
+  ∃ (r : RegMap) (vs : Bytes), ⌜Publish.ready r ∧ describes vs ∧ bootGP r⌝ ∗
     gprFile cpu r ∗ block infoBase Copy.infoSize vs
 
 def retired : IProp GF := iprop%

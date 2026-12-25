@@ -67,10 +67,10 @@ def observeDram (s : State) : Option Memory :=
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def result (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (lo dst gap src : Bytes), ⌜recorded r lo dst gap⌝ ∗
+  ∃ (r : RegMap) (lo dst gap src : Bytes), ⌜recorded r lo dst gap ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, mem lo dst gap src ro dt⟩
 
-theorem sound (cpu : CPU) (ro dt : Bytes) (s : State)
+theorem sound (cpu : CPU) (ro dt : Bytes) (s : State) (hg : bootGP s.regs)
     (h : observeDram s = some (sharedMem ro dt)) :
     s.own (GF := GF) cpu ⊢ result cpu ro dt := by
   obtain ⟨r, spans⟩ := s
@@ -87,7 +87,7 @@ theorem sound (cpu : CPU) (ro dt : Bytes) (s : State)
     iintro H
     iexists r, lo, dst, gap, src
     isplit
-    · ipureintro; exact hret
+    · ipureintro; exact ⟨hret, hg⟩
     unfold mem
     iexact H
   | [] | [_] | [_, _] | [_, _, _] => contradiction

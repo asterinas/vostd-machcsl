@@ -84,9 +84,9 @@ def observeIterator (s : State) : Option Memory :=
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def result (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (lo gap src : Bytes), ⌜iterator r gap ∧ read lo 0x6d10 8 = dtb⌝ ∗ State.own cpu ⟨r, work lo gap src ro dt⟩
+  ∃ (r : RegMap) (lo gap src : Bytes), ⌜(iterator r gap ∧ read lo 0x6d10 8 = dtb) ∧ bootGP r⌝ ∗ State.own cpu ⟨r, work lo gap src ro dt⟩
 
-theorem observe_sound (cpu : CPU) (ro dt : Bytes) (s : State)
+theorem observe_sound (cpu : CPU) (ro dt : Bytes) (s : State) (hg : bootGP s.regs)
     (h : observeIterator s = some (sharedMem ro dt)) :
     s.own (GF := GF) cpu ⊢ result cpu ro dt := by
   obtain ⟨r, mem⟩ := s
@@ -103,7 +103,7 @@ theorem observe_sound (cpu : CPU) (ro dt : Bytes) (s : State)
     iintro H
     iexists r, lo, gap, src
     isplit
-    · ipureintro; exact ⟨hret, hslot⟩
+    · ipureintro; exact ⟨⟨hret, hslot⟩, hg⟩
     unfold work
     iexact H
   | [] | [_] | [_, _] => contradiction

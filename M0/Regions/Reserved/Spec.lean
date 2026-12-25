@@ -72,10 +72,10 @@ def Point.inspect (p : Point) (s : State) : Option Memory :=
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def Point.own (p : Point) (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (lo gap : Bytes), ⌜p.matchesAt r lo gap = true⌝ ∗
+  ∃ (r : RegMap) (lo gap : Bytes), ⌜p.matchesAt r lo gap = true ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, work lo gap ro dt⟩
 
-theorem Point.sound (p : Point) (cpu : CPU) (ro dt : Bytes) (s : State)
+theorem Point.sound (p : Point) (cpu : CPU) (ro dt : Bytes) (s : State) (hg : bootGP s.regs)
     (h : p.inspect s = some (sharedMem ro dt)) :
     s.own (GF := GF) cpu ⊢ p.own cpu ro dt := by
   obtain ⟨r, spans⟩ := s
@@ -92,7 +92,7 @@ theorem Point.sound (p : Point) (cpu : CPU) (ro dt : Bytes) (s : State)
     iintro H
     iexists r, lo, gap
     isplit
-    · ipureintro; exact hret
+    · ipureintro; exact ⟨hret, hg⟩
     unfold work
     iexact H
   | [] | [_] => contradiction

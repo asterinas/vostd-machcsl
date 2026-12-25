@@ -77,7 +77,7 @@ theorem beginInit (data : Fdt.Header) (f : RegFile) {c : MConf}
 
 def isaPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterIsa KernelInit.allRows KernelInit.Isa.acquirePC
-    (KernelInit.done (GF := GF) (fun _ => true) hart (roBytes img) (fun i => data (40 + i))) (isaFrame data (σ.regs hart))
+    (KernelInit.done (GF := GF) primaryGP hart (roBytes img) (fun i => data (40 + i))) (isaFrame data (σ.regs hart))
 
 theorem witness_isa (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
     (hcode : codeOK img PostFdt.rows = true) (hlayout : img.postFdtLayoutOK = true)
@@ -87,6 +87,6 @@ theorem witness_isa (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold publishedPrefix at hp
   refine hp.withFrame hl.fits witness h.extension ?_
   intro c hk
-  exact beginInit data _ hk _ _ h.cpu h.ext (fun _ => true)
+  exact beginInit data _ hk _ _ h.cpu h.ext primaryGP
 
 end M0.Reset

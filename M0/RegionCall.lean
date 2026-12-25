@@ -55,7 +55,7 @@ theorem call_args (r : RegMap) (h : Args.returned r) : ready (called r) :=
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def initial (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (stack : Bytes), ⌜ready r⌝ ∗ State.own cpu ⟨r, startMem stack ro dt⟩
+  ∃ (r : RegMap) (stack : Bytes), ⌜ready r ∧ bootGP r⌝ ∗ State.own cpu ⟨r, startMem stack ro dt⟩
 
 theorem call (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes) :
     path (GF := GF) cpu c Args.returnPC (Args.result cpu ro dt)
@@ -65,7 +65,7 @@ theorem call (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes) 
   unfold Args.result resumeAt initial
   iintro ⟨Hw, Hc, Hclk, Hp, Ht, H, HΦ⟩
   icases H with ⟨%r, %stack, %hr, Hs⟩
-  have he := Early.run_path cpu c hc _ _ _ _ _ (call_check r stack ro dt hr.1 hr.2) img ho
+  have he := Early.run_path cpu c hc _ _ _ _ _ (call_check r stack ro dt hr.1.1 hr.1.2) img ho
   unfold resumeAt at he
   iapply he
   iframe Hw Hc Hclk Hp Ht Hs
@@ -74,6 +74,6 @@ theorem call (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes) 
   iexists (called r), stack
   iframe Hs
   ipureintro
-  exact call_args r hr.1
+  exact ⟨call_args r hr.1.1, hr.2⟩
 
 end M0.Regions

@@ -29,6 +29,7 @@ def selectAction (op : Bare.Op) : Option Act :=
       | _ => none
     return .store l s t k
   | .JAL (k, .Regidx d) => some (.jump d k)
+  | .RTYPE (.Regidx t, .Regidx s, .Regidx d, .SRL) => some (.alu d (.srl s t))
   | .RTYPE (.Regidx t, .Regidx s, .Regidx d, .SLTU) => some (.alu d (.sltu s t))
   | .ITYPE (k, .Regidx s, .Regidx d, .SLTIU) => some (.alu d (.sltiu s k))
   | .ITYPE (k, .Regidx s, .Regidx d, .XORI) => some (.alu d (.xori s k))

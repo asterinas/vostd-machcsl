@@ -62,8 +62,9 @@ theorem Certificate.path {a b : Point} {indices : List Nat} (hc : Certificate a 
   icases H with ⟨%r, %lo, %gap, %hr, Hs⟩
   have ht := hc r lo gap ro dt
   obtain ⟨h1, h2⟩ := project_eq ro dt hi
-  rw [h1, h2, a.seed_eq _ _ _ _ _ hr] at ht
-  have he := path_subset (observe_path cpu c hk _ _ _ _ _ _ _ ht
+  rw [h1, h2, a.seed_eq _ _ _ _ _ hr.1] at ht
+  have he := path_subset (observe_boot cpu hk ht hr.2
+    (keeps_replay (table := table) (by decide +kernel) indices)
     (b.sound cpu ro dt)) (covered indices) img ho
   unfold resumeAt Point.own at he
   iapply he

@@ -1,3 +1,4 @@
+import M0.EarlyPreserve
 import M0.EarlySchedule
 import M0.InitMemEarly
 
@@ -104,7 +105,7 @@ theorem chosenStack_eq (stack : Bytes)
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def chosenResult (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (stack : Bytes), ⌜returns r⌝ ∗
+  ∃ (r : RegMap) (stack : Bytes), ⌜returns r ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, startMem (chosenStack stack) ro dt⟩
 
 end M0.Early

@@ -54,10 +54,10 @@ def observeArgs (s : State) : Option Memory :=
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def result (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
-  ∃ (r : RegMap) (stack : Bytes), ⌜returned r ∧ read stack 0x3ef0 8 = 0⌝ ∗
+  ∃ (r : RegMap) (stack : Bytes), ⌜(returned r ∧ read stack 0x3ef0 8 = 0) ∧ bootGP r⌝ ∗
     State.own cpu ⟨r, startMem stack ro dt⟩
 
-theorem observeArgs_sound (cpu : CPU) (ro dt : Bytes) (s : State)
+theorem observeArgs_sound (cpu : CPU) (ro dt : Bytes) (s : State) (hg : bootGP s.regs)
     (h : observeArgs s = some (sharedMem ro dt)) :
     s.own (GF := GF) cpu ⊢ result cpu ro dt := by
   obtain ⟨r, mem⟩ := s
@@ -77,7 +77,7 @@ theorem observeArgs_sound (cpu : CPU) (ro dt : Bytes) (s : State)
     iexists r, stack
     isplit
     · ipureintro
-      exact ⟨hr, hs⟩
+      exact ⟨⟨hr, hs⟩,hg⟩
     rw [show startMem stack ro dt = ⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩ :: sharedMem ro dt by rfl]
     iexact H
 

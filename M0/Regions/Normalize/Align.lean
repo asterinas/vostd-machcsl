@@ -68,10 +68,10 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def aligned (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (save dst gap : Bytes),
-    ⌜ready r ∧ read save 0x40 8 = entry + 0x45e ∧ records dst (pageUp kernelBytes) (pageUp 0x10f6)⌝ ∗
+    ⌜bootGP r ∧ ready r ∧ read save 0x40 8 = entry + 0x45e ∧ records dst (pageUp kernelBytes) (pageUp 0x10f6)⌝ ∗
     State.own cpu ⟨r, work save dst gap⟩
 
-theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
+theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some ()) :
     s.own (GF := GF) cpu ⊢ aligned cpu := by
   obtain ⟨r, spans⟩ := s
   match spans with
@@ -87,6 +87,7 @@ theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
     iexists r, save, dst, gap
     isplit
     · ipureintro
+      refine ⟨hg, ?_⟩
       simp only [check, ready, records, Bool.and_eq_true, checkWord_eq, Region.check_eq,
         and_assoc] at hx ⊢
       exact hx
@@ -95,11 +96,12 @@ theorem sound (cpu : CPU) (s : State) (h : inspect s = some ()) :
   | [] | [_] | [_, _] | _ :: _ :: _ :: _ :: _ => contradiction
 
 theorem align (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (save dst gap : Bytes) (hr : Collect.recorded r dst gap) :
+    (r : RegMap) (save dst gap : Bytes) (hr : Collect.recorded r dst gap ∧ bootGP r) :
     path (GF := GF) cpu c base (State.own cpu ⟨r, work save dst gap⟩)
       rows (base + 0x140) (aligned cpu) := by
   have ht := certificate r save dst gap
-  rw [start_eq _ _ _ _ hr] at ht
-  exact replay_path all indices (observe_path cpu c hc _ _ _ _ _ _ _ ht (sound cpu))
+  rw [start_eq _ _ _ _ hr.1] at ht
+  exact replay_path all indices (observe_boot cpu hc ht hr.2
+    (keeps_replay (table := all) (by decide +kernel) indices) (sound cpu))
 
 end M0.Regions.Normalize.Align

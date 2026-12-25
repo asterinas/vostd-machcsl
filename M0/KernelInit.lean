@@ -66,7 +66,7 @@ theorem finishInit (data : Fdt.Header) (f : RegFile) {c : MConf} (hc : Config (G
 
 def extensionsPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterExtensions Extensions.allRows KernelInit.Cpus.savedPC
-    (KernelInit.Isa.initialized (GF := GF) (fun _ => true) hart)
+    (KernelInit.Isa.initialized (GF := GF) primaryGP hart)
     (extensionsFrame data (σ.regs hart) (roBytes img) (fun i => data (40 + i)))
 
 theorem witness_extensions (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
@@ -77,7 +77,7 @@ theorem witness_extensions (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
   unfold isaPrefix at hp
   refine hp.withFrame hl.fits witness h.extension ?_
   intro c hk
-  exact finishInit data _ hk _ _ (fun _ => true)
+  exact finishInit data _ hk _ _ primaryGP
 
 end Reset
 end M0

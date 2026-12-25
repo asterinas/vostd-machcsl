@@ -48,8 +48,9 @@ theorem searchPath (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   have ht := certificate (finished (frameRegs r) (oldSrc xs)) xs (slice xs 0x9d18)
     (Fill.filled (oldSrc xs)) ro dt
   obtain ⟨hr1, hd⟩ := project_eq ro dt hi
-  rw [hr1, hd, inputs_eq r (oldSrc xs) hr] at ht
-  have he := path_subset (observe_path cpu c hc _ _ _ _ _ _ _ ht
+  rw [hr1, hd, inputs_eq r (oldSrc xs) hr.1] at ht
+  have he := path_subset (observe_boot cpu hc ht hr.2
+    (keeps_replay (table := table) (by decide +kernel) indices)
     (observe_sound cpu ro dt)) (covered (rest := Regions.rows) (more := initRows)) img hcode
   unfold resumeAt at he
   icases (prepare cpu _ xs ro dt) $$ Hs with ⟨Hs, Hrest⟩
@@ -60,7 +61,7 @@ theorem searchPath (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   iframe Hs
   iexists r, low, high
   isplit
-  · ipureintro; exact hr
+  · ipureintro; exact hr.1
   iexact Hrest
 
 end M0.Regions.Search

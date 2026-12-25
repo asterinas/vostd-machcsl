@@ -2,7 +2,7 @@ import M0.CpuLocal
 
 /-! The two CPU-ID stores and call to frame::meta::init. This local
 rule requires gp to point at the bootstrap CPU's instance. The reset
-prefix proves the arithmetic on gp but does not yet supply that premise. -/
+proof supplies this premise through the live register checks. -/
 namespace M0.CpuLocal
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Rust M0.Early M0.Regions
 

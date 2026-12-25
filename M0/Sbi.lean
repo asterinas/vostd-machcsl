@@ -51,7 +51,7 @@ private theorem block.prepare {pc target : Addr} {xs ys : Switch.Code}
   rw [codeOK_append, Bool.and_eq_true] at hw
   have h := hx c r hc img hw.1
   have ha : Args (liRegs r imm) := ⟨⟨⟨hl.1.sp, hl.1.dtbPtr, hl.1.hart, hl.1.serial,
-    hl.1.sie⟩, hl.2⟩, rfl, hb⟩
+    hl.1.sie⟩, hl.2.1, hl.2.2⟩, rfl, hb⟩
   unfold resumeAt at h
   iintro ⟨Hw, Hc, Hclk, Hp, HT, Hr, Htrap, HF, HΦ⟩
   icases windows_append img xs ys $$ Hw with ⟨Hx, Hy⟩

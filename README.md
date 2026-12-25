@@ -6,13 +6,13 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. The [continuous Iris proof](M0/CpuLocal.lean) follows
+local OSTD checkout. The [continuous Iris proof](M0/FrameMeta.lean) follows
 CPU 0 from a fixed firmware stub through Sv48 setup, BSS clearing, device
-tree parsing, memory-region publication, early allocator initialization,
-logging and processor counting. It covers **4,159 distinct kernel PCs** on
-the checked QEMU input and stops before the first store to `CURRENT_CPU`.
-The next [eight instructions](M0/CpuLocal/Publish.lean) require a separate
-premise about `gp` at the [memory parser return](docs/m0.md#first-cpu-local-write).
+tree parsing, early allocator initialization and CPU identification.
+It covers **4,391 distinct kernel PCs** on the checked QEMU input.
+During [frame metadata initialization](docs/m0.md#frame-metadata), the
+kernel scans the physical memory ranges, acquires the serial lock and
+calls `core::fmt::write`. The proof stops at that function's entry.
 The independent concrete Sail trace covers the first 68 kernel instructions.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
