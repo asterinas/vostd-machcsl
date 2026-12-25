@@ -22,7 +22,7 @@ private theorem guardedStep {i : Row} (hc : Config (GF := GF) c)
     (img : Image) (h : codeOK img [(pc, i)] = true) :
     windows img [(pc, i)] ∗ confCells cpu (DFrac.own 1) .Supervisor c ∗ clockCells cpu ∗
     pcIs cpu pc ∗ T cpu ∗ P ∗ ▷ resumeAt cpu c pc' Q ⊢ wpLoop cpu := by
-  rw [codeOK, Bool.and_eq_true, beq_iff_eq] at h
+  rw [codeOK, MachCSL.Binary.codeOK, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨hw, _⟩ := h
   obtain ⟨hr, ha, hal, hl, hu⟩ := hfetch
   have h1 := translate cpu hc pc (phys pc) (.InstructionFetch ()) (Or.inl rfl)
@@ -33,7 +33,7 @@ private theorem guardedStep {i : Row} (hc : Config (GF := GF) c)
         simp only [phys, BitVec.sub_eq_add_neg, BitVec.add_assoc]
         rw [BitVec.add_comm (2 : Addr)]
       refine ⟨?_, ?_, he⟩ <;> simp <;> omega)
-  rw [windows, hw]
+  rw [windows, MachCSL.Binary.windows, hw]
   unfold resumeAt
   iintro ⟨⟨Hw, _⟩, Hc, Hclk, Hp, HT, HP, HΦ⟩
   iapply (wpLoop_sT_instr cpu c c hc.hok.1 hc.hmie hc.he .Supervisor (Or.inl rfl)

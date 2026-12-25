@@ -1,4 +1,4 @@
-import M0.Copy.Rows
+import M0.Copy.Spec
 
 /-! A single iteration of the aligned memcpy loop. Keep the hardware
 mapping live across the LD and the SD. The returned address chooses
@@ -34,17 +34,6 @@ private theorem moveSrc (base : RegMap) (d s x v : Addr) :
   by_cases h : i = 16#5
   · subst i; rfl
   simp [pointers, RegMap.set, h]
-
-/-- The whole range is aligned and stays within the high 2 MiB leaf. -/
-structure Range (a : Addr) (n : Nat) : Prop where
-  aligned : a.toNat % 8 = 0
-  lower : 0xffffffff80200000 ≤ a.toNat
-  upper : a.toNat + n ≤ 0xffffffff80400000
-
-instance (a : Addr) (n : Nat) : Decidable (Range a n) :=
-  decidable_of_iff (a.toNat % 8 = 0 ∧ 0xffffffff80200000 ≤ a.toNat ∧
-      a.toNat + n ≤ 0xffffffff80400000)
-    ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.aligned, h.lower, h.upper⟩⟩
 
 theorem Range.first {a : Addr} {n : Nat} (h : Range a (8 + n)) : Range a 8 :=
   ⟨h.aligned, h.lower, by have := h.upper; omega⟩

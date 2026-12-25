@@ -48,7 +48,7 @@ theorem keep_windows (img : Image) (xs ys : Switch.Code) :
     iexact Hy
   | cons x xs ih =>
     cases x
-    rw [List.cons_append, windows, windows]
+    rw [List.cons_append, windows, MachCSL.Binary.windows, MachCSL.Binary.windows]
     iintro ⟨⟨Hx, Hrest⟩, Hy⟩
     iframe Hx
     iapply ih

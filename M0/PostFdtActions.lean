@@ -96,9 +96,9 @@ def computeSimple (pc npc : Addr) (r : RegMap) (xs : Slots) : Bare.Op → Option
         some ((if bcond b x y then pc + BitVec.signExtend 64 i else npc), ⟨r, xs⟩)
     else none
   | .auipc d i =>
-    if d ≠ 0 then some (npc, ⟨(Op.auipc d i).next pc r, xs⟩) else none
+    if d ≠ 0 then some (npc, ⟨(MachCSL.Binary.Op.auipc d i).next pc r, xs⟩) else none
   | .lui d i =>
-    if d ≠ 0 then some (npc, ⟨(Op.lui d i).next pc r, xs⟩) else none
+    if d ≠ 0 then some (npc, ⟨(MachCSL.Binary.Op.lui d i).next pc r, xs⟩) else none
   | .addi d s i =>
     if d ≠ 0 then some (npc, ⟨r.set d (applyWord (· + ·) (r.get s) (BitVec.signExtend 64 i)), xs⟩) else none
   | .ori d s i =>

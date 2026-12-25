@@ -10,26 +10,9 @@ open M0.Bare
 set_option maxRecDepth 4096
 set_option maxHeartbeats 6000000
 
-private def fence := base 0x12000073 (.explicit (.SFENCE_VMA (.Regidx 0, .Regidx 0)))
-
 def rows : Code :=
-  [(0x802000b2, fence),
-   (0x802000b6, base 0x00001297 (.auipc 5 1)),
-   (0x802000ba, base 0xf4a28293 (.addi 5 5 0xf4a)),
-   (0x802000be, short 0x13725365 (.C_LI (0x39, .Regidx 6)) (.addi 6 0 0xff9)),
-   (0x802000c0, short 0xd2931372 (.C_SLLI (0x3c, .Regidx 6)) (.slli 6 6 60)),
-   (0x802000c2, base 0x00c2d293 (.srli 5 5 12)),
-   (0x802000c6, base 0x0062e2b3 (.explicit (.RTYPE (.Regidx 6, .Regidx 5, .Regidx 5, .OR)))),
-   (0x802000ca, base 0x18029073 (.explicit (.CSRReg (0x180, .Regidx 5, .Regidx 0, .CSRRW)))),
-   (0x802000ce, base 0x18002373 (.explicit (.CSRReg (0x180, .Regidx 0, .Regidx 6, .CSRRS)))),
-   (0x802000d2, base 0x02628363 (.branch .BEQ 5 6 0x26)),
-   (0x802000f8, fence),
-   (0x802000fc, base 0x80245137 (.lui 2 0x80245)),
-   (0x80200100, base 0x00010113 (.addi 2 2 0)),
-   (0x80200104, base 0x8025e2b7 (.lui 5 0x8025e)),
-   (0x80200108, base 0x1a228293 (.addi 5 5 0x1a2)),
-   (0x8020010c, short 0x00018282 (.C_JR (.Regidx 5))
-     (.explicit (.JALR (0, .Regidx 5, .Regidx 0))))]
+  rv_code% KA.snapshot [KA._start + 0xb2, KA._start + 0xd6,
+    KA._start + 0xf8, KA._start + 0x10e]
 
 theorem row_count : rows.length = 16 := by decide +kernel
 

@@ -15,34 +15,26 @@ def endVA : Addr := 0xffffffff8028f5c8
 def startPA : Addr := 0x8028b9d0
 def size : Nat := 15352
 
-def loopPC : Addr := 0xffffffff8025e1b2
-def exitPC : Addr := 0xffffffff8025e1be
-def rustPC : Addr := 0xffffffff802605de
+def loopPC : Addr := KA.bsp_zero_bss_loop
+def exitPC : Addr := KA.bsp_zero_bss_end
+def rustPC : Addr := KA.riscv_boot
 
 def setupRows : Switch.Code :=
-  [(0xffffffff8025e1a6, base 0x82e28293 (.addi 5 5 0x82e)),
-   (0xffffffff8025e1aa, base 0x00031317 (.auipc 6 0x31)),
-   (0xffffffff8025e1ae, base 0x41e30313 (.addi 6 6 0x41e))]
+  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x4, KA.bsp_boot_virt + 0x10]
 
 def testRows : Switch.Code :=
-  [(loopPC, base 0x0062f663 (.branch .BGEU 5 6 12))]
+  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x10, KA.bsp_boot_virt + 0x14]
 
 def storeRows : Switch.Code :=
-  [(0xffffffff8025e1b6, base 0x00028023 (.explicit (.STORE (0, .Regidx 0, .Regidx 5, 1))))]
+  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x14, KA.bsp_boot_virt + 0x18]
 
 def nextRows : Switch.Code :=
-  [(0xffffffff8025e1ba, short 0xbfdd0285 (.C_ADDI (1, .Regidx 5)) (.addi 5 5 1)),
-   (0xffffffff8025e1bc, short 0xd197bfdd (.C_J 0x7fb) (.explicit (.JAL (0x1ffff6, .Regidx 0))))]
+  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x18, KA.bsp_boot_virt + 0x1c]
 
 def loopRows := testRows ++ (storeRows ++ nextRows)
 
 def exitRows : Switch.Code :=
-  [(exitPC, base 0x0002d197 (.auipc 3 0x2d)),
-   (0xffffffff8025e1c2, base 0x24a18193 (.addi 3 3 0x24a)),
-   (0xffffffff8025e1c6, base 0x00002297 (.auipc 5 2)),
-   (0xffffffff8025e1ca, base 0x41828293 (.addi 5 5 0x418)),
-   (0xffffffff8025e1ce, short 0xa0018282 (.C_JR (.Regidx 5))
-     (.explicit (.JALR (0, .Regidx 5, .Regidx 0))))]
+  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x1c, KA.bsp_boot_virt + 0x2e]
 
 def rows := setupRows ++ loopRows ++ exitRows
 

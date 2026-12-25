@@ -45,15 +45,10 @@ theorem enabled_ok {c : MConf} (hc : SConfBare (GF := GF) c false) (he : c.menvc
   · exact ⟨fun i q => hc.1.1 i q, hc.1.2⟩
   all_goals simp only [enabled]; first | decide +kernel | rw [he]; rfl
 
-abbrev Code := List (Addr × Row)
+abbrev Code := MachCSL.Binary.Code
 
-def codeOK (img : Image) : Code → Bool
-  | [] => true
-  | (pc, i) :: tail => img.word pc.toNat == i.word && codeOK img tail
-
-def windows (img : Image) : Code → IProp GF
-  | [] => iprop(emp)
-  | (pc, _) :: tail => iprop(imgBytes pc 4 (img.word pc.toNat) ∗ windows img tail)
+abbrev codeOK := MachCSL.Binary.codeOK (fun pc => pc)
+abbrev windows := MachCSL.Binary.windows (GF := GF) (fun pc => pc)
 
 variable [CurCtx]
 
@@ -109,10 +104,10 @@ theorem step {cpu : CPU} {c c' cf : MConf} {pc pc' pf : Addr} {r r' rf : RegMap}
     (htail : path (GF := GF) cpu c' pc' r' tail cf pf rf) :
     path (GF := GF) cpu c pc r ((pc, i) :: tail) cf pf rf := by
   intro img h
-  rw [codeOK, Bool.and_eq_true, beq_iff_eq] at h
+  rw [codeOK, MachCSL.Binary.codeOK, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨hw, ht⟩ := h
   obtain ⟨hr, ha, h1, h2⟩ := hfetch
-  rw [windows, hw]
+  rw [windows, MachCSL.Binary.windows, hw]
   iintro ⟨⟨Hw, Hrest⟩, Hc, Hclk, Hp, HT, Hr, HΦ⟩
   iapply (wpLoop_sT_instr cpu c c' hc hmie he .Supervisor (Or.inl rfl)
     pc pc pc' i.rvc i.op.ast (identityPage cpu) _ _ h1 h2 hexec)

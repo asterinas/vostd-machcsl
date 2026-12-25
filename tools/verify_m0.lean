@@ -1,3 +1,5 @@
+import MachCSL.Tactic.Elf
+import MachCSL.Binary.Embed
 import Lean
 import M0
 
@@ -9,31 +11,17 @@ open MachCSL
 
 namespace M0.Artifact
 
-private def embed (path : System.FilePath) : TermElabM Lean.Expr := do
-  let bytes ← IO.FS.readBinFile path
-  let file := File.pack bytes
-  -- Round-trip every byte before embedding the packed literals.
-  let chunks := file.chunks.toArray
-  for i in [:bytes.size] do
-    let x := chunks[i / chunkSize]! >>> (8 * (i % chunkSize))
-    unless x % 256 == bytes[i]!.toNat do
-      throwError "{path} literal packing mismatch at offset {i}"
-  logInfo m!"{path} has {file.size} bytes"
-  return mkApp2 (mkConst ``File.mk) (toExpr file.size) (toExpr file.chunks)
-
-elab "m0_elf%" : term => embed ".lake/m0/m0.elf"
-
 elab "m0_dtb%" : term => do
   let path : System.FilePath := ".lake/m0/virt.dtb"
   if ← path.pathExists then
-    return mkApp2 (mkConst ``Option.some [.zero]) (mkConst ``File) (← embed path)
+    return mkApp2 (mkConst ``Option.some [.zero]) (mkConst ``File) (← MachCSL.Binary.embed path)
   logInfo "No virt.dtb supplied. DTB-specific results remain conditional."
   return mkApp (mkConst ``Option.none [.zero]) (mkConst ``File)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-def elf : File := m0_elf%
+def elf : File := binary_file% ".lake/m0/m0.elf"
 
 theorem loadable : elf.load.isSome = true := by decide +kernel
 
@@ -41,7 +29,15 @@ def image : Image := elf.load.get loadable
 
 theorem loaded : elf.load = some image := (Option.some_get loadable).symm
 
+theorem symbols : image.checkSymbols KA.bindings = true := by decide +kernel
+
 theorem entry : image.entry = 0x80200000 := by decide +kernel
+
+/-- Exercise the direct ELF frontend on the complete Bare prefix. Every
+other offline row is independently matched to this image below. -/
+def livePrefix : List Binary.Row := elf_rows% image [KA._start, Bare.fencePC]
+
+theorem live_prefix : livePrefix = Bare.prefixRows := by rfl
 
 theorem word : image.word image.entry = 0x00000297#32 := by decide +kernel
 
@@ -82,7 +78,7 @@ theorem mappings : image.mappingsOK = true := by decide +kernel
 
 theorem paged : image.switchOK = true := by decide +kernel
 
-theorem high_word : image.word highPA.toNat = 0x0002e297#32 := by decide +kernel
+theorem high_word : image.word highPA.toNat = highRow.word := by decide +kernel
 
 theorem jump : image.jumpOK = true := by decide +kernel
 
@@ -249,7 +245,7 @@ theorem iris_regions {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc
     ⟨⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩, hx, extra_code, extra_layout⟩ g
 
 run_cmd do
-  for name in [``loadable, ``loaded, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
+  for name in [``loadable, ``loaded, ``symbols, ``live_prefix, ``fits, ``entry, ``word, ``initial_read, ``iris_entry,
                ``first_step, ``checks, ``store, ``mappings, ``paged, ``high_word, ``jump,
                ``high_page_intro, ``iris_high, ``handoff, ``prefix_code, ``switch_code,
                ``identity_word, ``separated, ``layout, ``initial_windows, ``exit_agrees, ``iris_boot,
@@ -257,7 +253,7 @@ run_cmd do
                ``toConsole_count, ``Bss.allBytes, ``first_args, ``iris_first_call,
                ``service_handoff, ``checkedCode, ``checkedLayout, ``fdt_count, ``Sbi.text,
                ``Sbi.fallback_service, ``iris_fdt, ``header_checks, ``iris_qemu_header,
-               ``copy_code, ``Copy.memcpy, ``Copy.info, ``post_code, ``post_layout,
+               ``copy_code, ``Copy.linked, ``Copy.memcpy, ``Copy.info, ``post_code, ``post_layout,
                ``early_layout, ``chosen_code, ``publish_code, ``chosen_layout,
                ``publish_layout, ``chosen_checks, ``Early.chosenFromCaller, ``Early.chosenCounts,
                ``Early.chosenVisited, ``chosen_count, ``Reset.post_count, ``iris_reset, ``iris_post,

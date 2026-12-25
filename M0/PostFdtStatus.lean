@@ -1,5 +1,5 @@
 import M0.PostFdtSegments
-import M0.EarlyCheck
+import M0.EarlyDecode
 
 /-! The fast paths inspect the low status byte with an acquire fence.
 An SB and release fence publish the FDT. The proofs preserve the other
@@ -12,23 +12,13 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16000
 
 private def fast : List Early.Site :=
-  [Early.site 0xffffffff80258994 (.load .lb 12 10 56) fastRows[0].2,
-   Early.site 0xffffffff80258998 (.core (.simple (.addi 13 0 2))) fastRows[1].2,
-   Early.site 0xffffffff8025899a (.core (.fence 0 2 3 0 0)) fastRows[2].2,
-   Early.site 0xffffffff8025899e (.core (.simple (.branch .BNE 12 13 6))) fastRows[3].2]
+  rv_sites% KA.snapshot [0xffffffff80258994, 0xffffffff802589a2]
 
 private def fast2 : List Early.Site :=
-  [Early.site 0xffffffff80258b5c (.core (.simple (.lui 12 3))) fast2Rows[0].2,
-   Early.site 0xffffffff80258b5e (.core (.simple (.add 12 12 10))) fast2Rows[1].2,
-   Early.site 0xffffffff80258b60 (.load .lb 12 12 112) fast2Rows[2].2,
-   Early.site 0xffffffff80258b64 (.core (.simple (.addi 13 0 2))) fast2Rows[3].2,
-   Early.site 0xffffffff80258b66 (.core (.fence 0 2 3 0 0)) fast2Rows[4].2,
-   Early.site 0xffffffff80258b6a (.core (.simple (.branch .BNE 12 13 6))) fast2Rows[5].2]
+  rv_sites% KA.snapshot [0xffffffff80258b5c, 0xffffffff80258b6e]
 
 private def release : List Early.Site :=
-  [Early.site 0xffffffff80258a4c (.core (.simple (.addi 11 0 2))) releaseRows[0].2,
-   Early.site 0xffffffff80258a4e (.core (.fence 0 3 1 0 0)) releaseRows[1].2,
-   Early.site 0xffffffff80258a52 (.store .sb 10 11 56) releaseRows[2].2]
+  rv_sites% KA.snapshot [0xffffffff80258a4c, 0xffffffff80258a56]
 
 private def bytes (w : BitVec 32) : Early.Bytes := nthByte (n := 4) w
 

@@ -1,3 +1,4 @@
+import MachCSL.Tactic.Elf
 import M0
 
 /-! Small loader fixtures for machines without a local Asterinas checkout.
@@ -38,6 +39,83 @@ AUIPC writes the handoff PC to t0. -/
 example : (tiny (word := 0x297)).load.map Image.firstStep = some true := by decide +kernel
 example : (tiny (word := 0x2b7)).load.map Image.firstStep = some false := by decide +kernel
 
+section Binary
+
+open MachCSL
+
+private def fixture : Image := (tiny).load.get (by decide +kernel)
+
+private def direct : List Binary.Row :=
+  elf_rows% fixture [0x80200000, 0x80200004]
+
+example : direct = Bare.prefixRows.take 1 := by rfl
+example : fixture.physical? 0x80200002 = none := by decide +kernel
+example : fixture.physical? 0x80200004 = none := by decide +kernel
+example : fixture.decodeAt 0x80200001 = none := by rfl
+example : fixture.decodeAt 0x80200000 = some auipcT0 := by
+  apply Binary.Image.decodeAt_sound fixture _ 0x80200000 direct[0] <;> decide +kernel
+
+/-- error: range ends inside an instruction at PC 2149580802 -/
+#guard_msgs in
+example : List Binary.Row := elf_rows% fixture [0x80200000, 0x80200002]
+
+private def compressed : Binary.Snapshot := [⟨0x1000, 6, 0x0001137d8512⟩]
+private def shortPair : Binary.Code := rv_code% compressed [0x1000, 0x1004]
+
+example : shortPair.map Prod.fst = [0x1000, 0x1002] := by decide +kernel
+example : shortPair[0].2.op = .add 10 0 4 := by rfl
+example : shortPair[1].2.op = .addi 6 6 4095 := by rfl
+example : Binary.lookup compressed 0x1004 = none := by decide +kernel
+
+/-- error: missing fetch window at PC 4100 -/
+#guard_msgs in
+example : Binary.Code := rv_code% compressed [0x1000, 0x1006]
+
+/-- A synthetic ELF section table with one defined symbol. -/
+private def symbols (other := 0) (link := 2) (length := 4) (size := 588) : File :=
+  let hdr := field 40 256 + field 58 64 + field 60 4
+  let tab := field 4 2 + field 24 512 + field 32 72 + field 40 link + field 56 24
+  let str := field 4 3 + field 24 584 + field 32 length
+  let sym := 1 + field 6 3 + field 8 0x80200000
+  ⟨size, [hdr + field 320 tab + field 384 str + field 536 sym + field 560 (other * sym)
+    + field 584 0x626100]⟩
+
+private def resolve (f : File) (s : String) :=
+  f.symbols?.bind fun t => t.resolve s
+
+example : resolve (symbols) "ab" = some (1, 0x80200000) := by decide +kernel
+example : resolve (symbols) "a" = none := by decide +kernel
+example : resolve (symbols (other := 1)) "ab" = none := by decide +kernel
+example : resolve (symbols (link := 5)) "ab" = none := by decide +kernel
+example : resolve (symbols (length := 3)) "ab" = none := by decide +kernel
+example : resolve (symbols (size := 587)) "ab" = none := by decide +kernel
+example : fixture.checkSymbols KA.bindings = false := by decide +kernel
+example : ({ fixture with file := symbols } : Image).checkSymbols
+    [⟨"ab", 1, 0x80200000⟩] = true := by decide +kernel
+example : ({ fixture with file := symbols } : Image).checkSymbols
+    [⟨"ab", 1, 0x80200004⟩] = false := by decide +kernel
+
+/-- One real ALU instruction, followed by a taken branch. Changing the low
+byte produces the fall-through PC, so the same path can no longer close. -/
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
+    (Mapped.executor cpu c hc).Proves 0xffffffff80258bd2 ⟨r.set 13 0, xs⟩ Rust.PostFdt.test2Rows
+      0xffffffff80258c22 ⟨(r.set 13 0).set 14 0, xs⟩ := by
+  machine_step
+  symexec_until 0xffffffff80258c22
+
+/-- With a nonzero low byte, stop before C.BEQZ and prove fall-through. -/
+example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
+    (Mapped.executor cpu c hc).Proves 0xffffffff80258bd2 ⟨r.set 13 1, xs⟩ Rust.PostFdt.test2Rows
+      0xffffffff80258bd8 ⟨(r.set 13 1).set 14 1, xs⟩ := by
+  fail_if_success symexec_until 0xffffffff80258c22
+  symexec_until 0xffffffff80258bd6
+  machine_step
+  exact Binary.Executor.finish
+
+end Binary
+
 section BootBlock
 
 open MachCSL
@@ -70,7 +148,7 @@ example : Bare.checks 0x8020003a (zeroRegs.set 28 0x8028b381)
 example (r : RegMap) :
     (finalRegs r).get 10 = r.get 10 ∧ (finalRegs r).get 11 = r.get 11 ∧
     (finalRegs r).get 2 = 0xffffffff80245000 ∧ (finalRegs r).get 5 = 0xffffffff8028c1a2 := by
-  simp +decide [finalRegs, Switch.jumpRegs, Bare.fenceRegs, RegMap.get, RegMap.set, highPC]
+  simp +decide [finalRegs, Switch.jumpRegs, Bare.fenceRegs, RegMap.get, RegMap.set, highPC, KA.bsp_boot_virt]
 
 end BootBlock
 
@@ -198,6 +276,13 @@ set_option maxHeartbeats 3000000 in
 example : Reset.postPCs.length + (Bss.size - 1) * Bss.loopRows.length + 1 +
     Early.chosenSites.length + Args.program.length + Regions.sites.length = 111563 := by
   decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+example : let pcs := regionPCs ++ Publish.rows.map Prod.fst
+    pcs.length = 1677 ∧ pcs.Nodup := by
+  intro pcs
+  exact ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
 end DeviceTree
 

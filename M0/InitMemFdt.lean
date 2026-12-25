@@ -43,7 +43,7 @@ private theorem Image.fdt_slots (img : Image) :
       Rust.Fdt.spills (img.pte [] 0x80244f78) (img.pte [] 0x80244f70) ∗
       Rust.Fdt.result (img.pte [] 0x80244fc0) (img.pte [] 0x80244fc8) (Rust.Fdt.initialWords img) := by
   simp only [Rust.Fdt.initSlots, Rust.Fdt.fieldSlots, slots_cons, slots_map, Rust.Fdt.spills,
-    Rust.Fdt.result, Rust.Fdt.fields, Rust.Fdt.initialWords, Image.value, Image.word,
+    Rust.Fdt.result, Rust.Fdt.fields, Rust.Fdt.initialWords, Image.value, MachCSL.Binary.Image.word,
     Image.pte, List.lookup_nil]
   iintro ⟨H0, H1, Hptr, Hlen, Hfields⟩
   iframe H0 H1 Hptr Hlen Hfields

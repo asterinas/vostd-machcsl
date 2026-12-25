@@ -24,11 +24,6 @@ def site (pc : Addr) (act : Act) (row : Row)
     (decoded : row.op.ast = act.ast := by rfl) (fetch : fetchOK pc := by decide +kernel) : Site :=
   ⟨pc, act, row, decoded, fetch⟩
 
-macro "baseAt" pc:term:max w:term:max act:term:max : term =>
-  `(site $pc $act (base $w (.explicit (Act.ast $act))))
-macro "shortAt" pc:term:max w:term:max raw:term:max act:term:max : term =>
-  `(site $pc $act (short $w $raw (.explicit (Act.ast $act))))
-
 def code (xs : List Site) : Switch.Code := xs.map fun i => (i.pc, i.row)
 
 def run (pc : Addr) (s : State) : List Site → Option (Addr × State)

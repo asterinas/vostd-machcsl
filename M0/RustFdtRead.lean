@@ -56,10 +56,32 @@ def move (d : Reg) (x : Expr) (row : Row)
     (agrees : row.op.ast = (x.op d).ast := by rfl) : Move :=
   ⟨d, x, row, hd, keep, agrees⟩
 
-macro "fbase" w:term:max d:term:max x:term:max : term =>
-  `(move $d $x (base $w (Expr.op $d $x)))
-macro "fshort" w:term:max raw:term:max d:term:max x:term:max : term =>
-  `(move $d $x (short $w $raw (Expr.op $d $x)))
+def selectMove : instruction → Option (Reg × Expr)
+  | .LOAD (i, .Regidx s, .Regidx d, u, 1) =>
+    if h : i.toNat < 40 then
+      if s = 11 then some (d, .byte u ⟨i.toNat, h⟩) else none
+    else none
+  | .RTYPE (.Regidx t, .Regidx s, .Regidx d, .OR) => some (d, .or s t)
+  | .ITYPE (i, .Regidx s, .Regidx d, .ANDI) => some (d, .andi s i)
+  | .ITYPE (i, .Regidx s, .Regidx d, .ADDI) => some (d, .addi s i)
+  | .UTYPE (i, .Regidx d, .LUI) => some (d, .lui i)
+  | .SHIFTIOP (i, .Regidx s, .Regidx d, .SLLI) => some (d, .slli s i)
+  | .SHIFTIOP (i, .Regidx s, .Regidx d, .SRLI) => some (d, .srli s i)
+  | .SHIFTIWOP (i, .Regidx s, .Regidx d, .SLLIW) => some (d, .slliw s i)
+  | _ => none
+
+open Lean Meta Elab Term MachCSL.Tactic in
+elab "fdt_moves% " c:ident "[" lo:term "," hi:term "]" : term => do
+  let xs ← ranges c #[lo] #[hi]
+  let moves ← xs.toList.mapM fun (pc, row) => do
+    let op := mkApp (mkConst ``Binary.Row.op) row
+    let opt ← closedWHNF (mkApp (mkConst ``selectMove) (mkApp (mkConst ``Binary.Op.ast) op))
+    unless opt.isAppOf ``Option.some do throwError "unsupported header read at PC {pc}"
+    let d ← exprToSyntax (← operands (← mkAppM ``Prod.fst #[opt.appArg!]))
+    let x ← exprToSyntax (← operands (← mkAppM ``Prod.snd #[opt.appArg!]))
+    let r ← exprToSyntax row
+    elabTerm (← `(move $d $x $r)) (some (mkConst ``Move))
+  mkListLit (mkConst ``Move) moves
 
 def Move.next (m : Move) (h : Header) (r : RegMap) : RegMap := r.set m.d (m.x.value h r)
 

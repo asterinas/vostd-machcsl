@@ -169,12 +169,12 @@ private theorem Image.switch_windows (img : Image) {pcs : List PAddr} (xs : Swit
     img.boot.frozen (codeBytes pcs) ⊢@{IProp GF} Switch.windows img xs := by
   induction xs with
   | nil =>
-    rw [Switch.windows]
+    rw [Switch.windows, MachCSL.Binary.windows]
     iintro _
     iempintro
   | cons x xs ih =>
     obtain ⟨pc, i⟩ := x
-    rw [Switch.windows]
+    rw [Switch.windows, MachCSL.Binary.windows]
     rw [List.map_cons] at hs
     have h := hs pc List.mem_cons_self
     iintro #H

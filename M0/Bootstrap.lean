@@ -1,3 +1,4 @@
+import M0.Image
 import M0.Entry
 import MachCSL.Superpage
 
@@ -58,7 +59,7 @@ private def runBoot (img : Image) : Nat → BootTrace → Trace → Option (Boot
 noncomputable def Image.afterJump (img : Image) : Option (BootTrace × RegFile) :=
   runBoot img 160 {} (start img 67)
 
-def highPC : BitVec 64 := 0xffffffff8025e1a2
+def highPC : BitVec 64 := KA.bsp_boot_virt
 
 /-- Both prepared roots must cover the identity fetch after the SATP
 write and the first virtual instruction. Only Sv48 runs on this hart. -/

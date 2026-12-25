@@ -1,4 +1,4 @@
-import M0.EarlyCheck
+import M0.EarlyDecode
 
 /-! Static basic blocks and repeated dynamic schedules. A path may visit
 any checked instruction arbitrarily often. The persistent fetch windows
@@ -31,7 +31,7 @@ theorem codeOK_member (img : Image) {xs : Switch.Code}
   | nil => contradiction
   | cons y ys ih =>
     obtain ⟨p, i⟩ := y
-    rw [codeOK, Bool.and_eq_true, beq_iff_eq] at h
+    rw [codeOK, MachCSL.Binary.codeOK, Bool.and_eq_true, beq_iff_eq] at h
     rcases List.mem_cons.mp hx with rfl | hm
     · exact h.1
     exact ih h.2 hm
@@ -42,7 +42,7 @@ theorem codeOK_subset (img : Image) {xs ys : Switch.Code}
   | nil => rfl
   | cons x xs ih =>
     obtain ⟨p, i⟩ := x
-    rw [codeOK, Bool.and_eq_true, beq_iff_eq]
+    rw [codeOK, MachCSL.Binary.codeOK, Bool.and_eq_true, beq_iff_eq]
     exact ⟨codeOK_member (x := (p, i)) img h (hs _ (.head _)), ih fun y hy => hs _ (.tail _ hy)⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -53,7 +53,7 @@ theorem windows_member (img : Image) {ys : Switch.Code} {x : Addr × Row} (hx : 
   | nil => contradiction
   | cons y ys ih =>
     obtain ⟨p, i⟩ := y
-    rw [windows]
+    rw [windows, MachCSL.Binary.windows]
     rcases List.mem_cons.mp hx with rfl | hm
     · iintro ⟨H, _⟩
       iexact H
@@ -65,12 +65,12 @@ theorem windows_subset (img : Image) {xs ys : Switch.Code}
     windows (GF := GF) img ys ⊢ windows img xs := by
   induction xs with
   | nil =>
-    rw [windows]
+    rw [windows, MachCSL.Binary.windows]
     iintro _
     iempintro
   | cons x xs ih =>
     obtain ⟨p, i⟩ := x
-    rw [windows]
+    rw [windows, MachCSL.Binary.windows]
     iintro #H
     isplit
     · iapply windows_member (x := (p, i)) img (hs _ (.head _)) $$ H

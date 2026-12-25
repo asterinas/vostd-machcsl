@@ -60,6 +60,10 @@ device-tree search against a real input. Without it the continuous artifact
 check stops at the start of the early boot information builder. The regular
 Lake tests use embedded fixtures.
 
+See [Proving machine code from an ELF](docs/binary.md) for the two ways
+to decode a code range, the symbolic execution tactics and the function
+contract used by the M0 `memcpy` proof.
+
 ## RV64 paging
 
 Choose a [`PagingMode`](MachCSL/Paging.lean) when constructing a page
@@ -147,6 +151,7 @@ harts and devices can take steps between events of the same instruction.
 | Memory ownership | [Resources](MachCSL/Resources.lean) relates machine state to Iris resources. [Ctx](MachCSL/Ctx.lean) defines byte ownership and [Wp](MachCSL/Wp.lean) defines `swp` for Sail computations. |
 | Address translation | [KptInv](MachCSL/KptInv.lean) describes the kernel page-table invariant. The supervisor rules cover [shared](MachCSL/WpPtWalk.lean) and [owned](MachCSL/WpSuperpage.lean) page tables. |
 | Symbolic execution | [Tactics](MachCSL/Tactics.lean) supports proofs over generated Sail code. [UCycleSwp](MachCSL/UCycleSwp.lean) connects the user-mode walker to Iris. |
+| Linked machine code | [Binary](MachCSL/Binary/) loads ELF segments, resolves symbols and connects Sail decoding to Iris. [Tactic](MachCSL/Tactic/) builds instruction lists and steps through supplied paths. |
 
 ## Scope of the guarantees
 

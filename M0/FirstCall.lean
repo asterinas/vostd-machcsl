@@ -67,7 +67,7 @@ structure Image.ConsoleCode (img : Image) : Prop where
   prefixOK : Bare.matchesELF img Bare.entryPC Bare.prefixRows = true
   switchOK : Switch.codeOK img Switch.rows = true
   identity : img.pte [] 0x80201000 = bootLeaf 0
-  high : img.word highPA.toNat = 0x0002e297#32
+  high : img.word highPA.toNat = highRow.word
   bss : codeOK img Bss.rows = true
   rust : codeOK img Rust.entryRows = true
 

@@ -32,7 +32,7 @@ theorem geometry (va : Addr) (hl : 0xffffffff80200000 ≤ va.toNat)
     all_goals
       apply BitVec.eq_of_toNat_eq
       simp [vpnIdx, PagingMode.vpnOf, show PagingMode.sv48.vpnBits = 36 by rfl,
-        highPC, Nat.shiftRight_eq_div_pow]
+        highPC, KA.bsp_boot_virt, Nat.shiftRight_eq_div_pow]
       omega
   · apply BitVec.eq_of_toNat_eq
     unfold paOf pagePpn PagingMode.vpnOf phys

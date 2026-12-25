@@ -12,24 +12,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 2000000
 
 def callSites : List Site :=
-  [baseAt 0xffffffff80258c22 0x00033517 (.core (.simple (.auipc 10 51))),
-   baseAt 0xffffffff80258c26 0x60650503 (.load .lb 10 10 1542),
-   shortAt 0xffffffff80258c2a 0x000f4609 (.C_LI (2, .Regidx 12)) (.core (.simple (.addi 12 0 2))),
-   baseAt 0xffffffff80258c2c 0x0230000f (.core (.fence 0 2 3 0 0)),
-   baseAt 0xffffffff80258c30 0x10c51363 (.core (.simple (.branch .BNE 10 12 262))),
-   shortAt 0xffffffff80258c34 0x080889ae (.C_MV (.Regidx 19, .Regidx 11)) (.core (.simple (.add 19 0 11))),
-   shortAt 0xffffffff80258c36 0x658d0808 (.C_ADDI4SPN (.Cregidx 2, 4)) (.core (.simple (.addi 10 2 16))),
-   shortAt 0xffffffff80258c38 0x8593658d (.C_LUI (3, .Regidx 11)) (.core (.simple (.lui 11 3))),
-   baseAt 0xffffffff80258c3a 0x08058593 (.core (.simple (.addi 11 11 128))),
-   baseAt 0xffffffff80258c3e 0x00b10b33 (.core (.simple (.add 22 2 11))),
-   shortAt 0xffffffff80258c42 0x3597992a (.C_ADD (.Regidx 18, .Regidx 10)) (.core (.simple (.add 18 18 10))),
-   baseAt 0xffffffff80258c44 0x00033597 (.core (.simple (.auipc 11 51))),
-   baseAt 0xffffffff80258c48 0x5ac58593 (.core (.simple (.addi 11 11 1452))),
-   shortAt 0xffffffff80258c4c 0x0513650d (.C_LUI (3, .Regidx 10)) (.core (.simple (.lui 10 3))),
-   baseAt 0xffffffff80258c4e 0x08050513 (.core (.simple (.addi 10 10 128))),
-   shortAt 0xffffffff80258c52 0xa097950a (.C_ADD (.Regidx 10, .Regidx 2)) (.core (.simple (.add 10 10 2))),
-   baseAt 0xffffffff80258c54 0x0001a097 (.core (.simple (.auipc 1 26))),
-   baseAt 0xffffffff80258c58 0xd5c080e7 (.core (.jalr 1 1 3420))]
+  rv_sites% KA.snapshot [0xffffffff80258c22, 0xffffffff80258c5c]
 
 def route : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,

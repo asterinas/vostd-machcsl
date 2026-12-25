@@ -1,3 +1,4 @@
+import M0.Executor
 import M0.PostFdtCopy
 import M0.PostFdtOnce
 import MachCSL.URunRW
@@ -81,33 +82,36 @@ def acquired2 (r : RegMap) (w : WordArray) : RegMap :=
 
 def exitRegs (r : RegMap) (w : WordArray) : RegMap := (acquired2 r w).set 14 0
 
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+  (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+
 theorem checkEnter (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
-    run 0xffffffff802589a4 ⟨fastRegs r w, frameSlots save (initialOuter s0 s1) w g⟩
-      (enterRows ++ startRows) =
-    some (0xffffffff802589cc, ⟨enterRegs r w, frameSlots (firstSaved save) (firstOuter r) w g⟩) := by
-  kernel_rfl
+    (executor cpu c hc).Proves 0xffffffff802589a4 ⟨fastRegs r w, frameSlots save (initialOuter s0 s1) w g⟩
+      (enterRows ++ startRows)
+      0xffffffff802589cc ⟨enterRegs r w, frameSlots (firstSaved save) (firstOuter r) w g⟩ := by
+  symexec_until 0xffffffff802589cc
 
 theorem checkPublish (r : RegMap) (w save g : WordArray) :
-    run 0xffffffff802589ec ⟨acquired r w, frameSlots (firstSaved save) (firstOuter r) w g⟩
-      (testRows ++ publishRows) =
-    some (0xffffffff80258a4c, ⟨publishRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩) := by
-  kernel_rfl
+    (executor cpu c hc).Proves 0xffffffff802589ec ⟨acquired r w, frameSlots (firstSaved save) (firstOuter r) w g⟩
+      (testRows ++ publishRows)
+      0xffffffff80258a4c ⟨publishRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩ := by
+  symexec_until 0xffffffff80258a4c
 
 theorem checkLeave (r : RegMap) (w save : WordArray) :
-    run 0xffffffff80258a56 ⟨releaseRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
-      (leaveRows ++ returnRows ++ earlyRows) =
-    some (0xffffffff80258b5c, ⟨earlyRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩) := by
-  kernel_rfl
+    (executor cpu c hc).Proves 0xffffffff80258a56 ⟨releaseRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+      (leaveRows ++ returnRows ++ earlyRows)
+      0xffffffff80258b5c ⟨earlyRegs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩ := by
+  symexec_until 0xffffffff80258b5c
 
 theorem checkEnter2 (r : RegMap) (w save : WordArray) :
-    run 0xffffffff80258b70 ⟨fast2Regs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
-      (enter2Rows ++ start2Rows) =
-    some (0xffffffff80258bba, ⟨enter2Regs r w, frameSlots (saved r) (outer r) w w⟩) := by
-  kernel_rfl
+    (executor cpu c hc).Proves 0xffffffff80258b70 ⟨fast2Regs r w, frameSlots (firstSaved save) (firstOuter r) w w⟩
+      (enter2Rows ++ start2Rows)
+      0xffffffff80258bba ⟨enter2Regs r w, frameSlots (saved r) (outer r) w w⟩ := by
+  symexec_until 0xffffffff80258bba
 
 theorem checkExit (r : RegMap) (w : WordArray) :
-    run 0xffffffff80258bd2 ⟨acquired2 r w, frameSlots (saved r) (outer r) w w⟩ test2Rows =
-    some (0xffffffff80258c22, ⟨exitRegs r w, frameSlots (saved r) (outer r) w w⟩) := by
-  kernel_rfl
+    (executor cpu c hc).Proves 0xffffffff80258bd2 ⟨acquired2 r w, frameSlots (saved r) (outer r) w w⟩ test2Rows
+      0xffffffff80258c22 ⟨exitRegs r w, frameSlots (saved r) (outer r) w w⟩ := by
+  symexec_until 0xffffffff80258c22
 
 end M0.Rust.PostFdt

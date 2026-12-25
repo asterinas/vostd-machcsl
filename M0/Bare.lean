@@ -1,4 +1,5 @@
 import M0.Bootstrap
+import MachCSL.Binary.Decode
 import MachCSL.WpSmodeSatpU
 import MachCSL.WpSmodeRules
 import MachCSL.DecodeBridge
@@ -49,64 +50,7 @@ theorem translation (cpu : CPU) (c : MConf) (hc : SConfBare (GF := GF) c false)
   conf_intro Hc
   iapply HΦ $$ Hc HT
 
-abbrev Reg := BitVec 5
-abbrev Addr := BitVec 64
-
-/-- The instruction forms needed before the first fence. Branches in
-this prefix fall through. The check below proves each branch condition. -/
-inductive Op where
-  | auipc (rd : Reg) (imm : BitVec 20)
-  | lui (rd : Reg) (imm : BitVec 20)
-  | addi (rd rs : Reg) (imm : BitVec 12)
-  | ori (rd rs : Reg) (imm : BitVec 12)
-  | slli (rd rs : Reg) (imm : BitVec 6)
-  | srli (rd rs : Reg) (imm : BitVec 6)
-  | add (rd rs rt : Reg)
-  | sub (rd rs rt : Reg)
-  | and (rd rs rt : Reg)
-  | branch (b : bop) (rs rt : Reg) (imm : BitVec 13)
-  | sd (base src : Reg)
-  /-- Used only with an explicit execution proof at a control transfer.
-  The automatic fall-through check rejects this constructor. -/
-  | explicit (i : instruction)
-
-def Op.ast : Op → instruction
-  | .explicit i => i
-  | .auipc d i => .UTYPE (i, .Regidx d, .AUIPC)
-  | .lui d i => .UTYPE (i, .Regidx d, .LUI)
-  | .addi d s i => .ITYPE (i, .Regidx s, .Regidx d, .ADDI)
-  | .ori d s i => .ITYPE (i, .Regidx s, .Regidx d, .ORI)
-  | .slli d s i => .SHIFTIOP (i, .Regidx s, .Regidx d, .SLLI)
-  | .srli d s i => .SHIFTIOP (i, .Regidx s, .Regidx d, .SRLI)
-  | .add d s t => .RTYPE (.Regidx t, .Regidx s, .Regidx d, .ADD)
-  | .sub d s t => .RTYPE (.Regidx t, .Regidx s, .Regidx d, .SUB)
-  | .and d s t => .RTYPE (.Regidx t, .Regidx s, .Regidx d, .AND)
-  | .branch b s t i => .BTYPE (i, .Regidx t, .Regidx s, b)
-  | .sd s t => .STORE (0#12, .Regidx t, .Regidx s, 8)
-
-def Op.next (pc : Addr) (r : RegMap) : Op → RegMap
-  | .auipc d i => r.set d (pc + BitVec.signExtend 64 (i ++ 0#12))
-  | .lui d i => r.set d (BitVec.signExtend 64 (i ++ 0#12))
-  | .addi d s i => r.set d (r.get s + BitVec.signExtend 64 i)
-  | .ori d s i => r.set d (r.get s ||| BitVec.signExtend 64 i)
-  | .slli d s i => r.set d (r.get s <<< i.toNat)
-  | .srli d s i => r.set d (r.get s >>> i.toNat)
-  | .add d s t => r.set d (r.get s + r.get t)
-  | .sub d s t => r.set d (r.get s - r.get t)
-  | .and d s t => r.set d (r.get s &&& r.get t)
-  | .branch .. | .sd .. | .explicit .. => r
-
-def Op.valid (pc : Addr) (r : RegMap) : Op → Prop
-  | .explicit _ => False
-  | .auipc d _ | .lui d _ | .addi d .. | .ori d .. | .slli d .. | .srli d ..
-  | .add d .. | .sub d .. | .and d .. => d ≠ 0#5
-  | .branch b s t i => s ≠ 0#5 ∧ (pc + BitVec.signExtend 64 i).toNat % 2 = 0 ∧
-      bcond b (r.get s) (r.get t) = false
-  | .sd s _ => inRam (r.get s) 8 ∧ (r.get s).toNat % 8 = 0
-
-def Op.writes (r : RegMap) : Op → Stores
-  | .sd s t => [(r.get s, r.get t)]
-  | _ => []
+export MachCSL.Binary (Reg Addr Op Row base short checks writes finalRegs finalPC)
 
 variable [CurCtx]
 
@@ -134,7 +78,7 @@ theorem execute_op (img : Image) (cpu : CPU) (c : MConf)
     have h := execSpecF_sdX_tier (GF := GF) (tier := .bare) cpu c false 0 hc iprop(emp)
       pc npc 0#12 s t r (r.get s) (img.pte [] (r.get s)) (by rw [hz]; exact hal) hram hal
       (by rw [hz]; exact translation cpu c hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
-    simp only [Op.writes, Op.next, Op.ast, cells, before, after]
+    simp only [MachCSL.Binary.Op.writes, MachCSL.Binary.Op.next, MachCSL.Binary.Op.ast, cells, before, after]
     intro Φ
     iintro ⟨Hc, Hp, Hn, ⟨HT, HR, Hw, _⟩, HΦ⟩
     iapply (h Φ)

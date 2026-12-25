@@ -48,11 +48,11 @@ theorem Image.bss_zero (img : Image) (h : img.bssLayoutOK = true)
     img.boot.byte p = 0 := by
   simp only [Image.bssLayoutOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   cases he : img.segments.find? (·.contains p) with
-  | none => simp [Image.boot, he]
+  | none => simp [MachCSL.Binary.Image.boot, he]
   | some s =>
     have hs := List.mem_of_find?_eq_some he
     have hp := List.find?_some he
-    simp only [Segment.contains, Bool.and_eq_true, decide_eq_true_eq] at hp
+    simp only [MachCSL.Binary.Segment.contains, Bool.and_eq_true, decide_eq_true_eq] at hp
     have := h.2 s hs
     exact img.zero_fill s p he (by omega)
 
@@ -109,12 +109,12 @@ theorem Image.mapped_windows (img : Image) {pcs : List PAddr} (rows : Switch.Cod
     img.boot.frozen (codeBytes pcs) ⊢@{IProp GF} Mapped.windows img rows := by
   induction rows with
   | nil =>
-    rw [Mapped.windows]
+    rw [Mapped.windows, MachCSL.Binary.windows]
     iintro _
     iempintro
   | cons x xs ih =>
     obtain ⟨pc, i⟩ := x
-    rw [Mapped.windows]
+    rw [Mapped.windows, MachCSL.Binary.windows]
     simp only [Mapped.pcs, List.map_cons] at hs
     have h := hs _ List.mem_cons_self
     iintro #H

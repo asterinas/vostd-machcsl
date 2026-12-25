@@ -10,17 +10,11 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 16384
 
-def entry : Addr := 0xffffffff8025f582
+def entry : Addr := KA.parse_memory_regions
 
-def sites : List Site := [
-  baseAt 0xffffffff80258c8a 0x000b3503 (.load .ld 10 22 0),
-  shortAt 0xffffffff80258c8e 0x3503cd05 (.C_BEQZ (28, .Cregidx 2))
-    (.core (.simple (.branch .BEQ 10 0 56))),
-  shortAt 0xffffffff80258cc6 0x85ce4b01 (.C_LI (0, .Regidx 22)) (.core (.simple (.addi 22 0 0))),
-  shortAt 0xffffffff80258cc8 0x00a885ce (.C_MV (.Regidx 11, .Regidx 19)) (.core (.simple (.add 11 0 19))),
-  shortAt 0xffffffff80258cca 0x709700a8 (.C_ADDI4SPN (.Cregidx 2, 18)) (.core (.simple (.addi 10 2 72))),
-  baseAt 0xffffffff80258ccc 0x00007097 (.core (.simple (.auipc 1 7))),
-  baseAt 0xffffffff80258cd0 0x8b6080e7 (.core (.jalr 1 1 2230))]
+def sites : List Site :=
+  rv_sites% KA.snapshot [0xffffffff80258c8a, 0xffffffff80258c90,
+    0xffffffff80258cc6, 0xffffffff80258cd4]
 
 def rows := code sites
 

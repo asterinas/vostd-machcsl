@@ -30,7 +30,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem li_step (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (pc npc : Addr) (i : Row) (rd : Reg) (imm : BitVec 12)
-    (hd : rd ≠ 0#5) (he : i.op.ast = (Op.addi rd 0 imm).ast)
+    (hd : rd ≠ 0#5) (he : i.op.ast = (MachCSL.Binary.Op.addi rd 0 imm).ast)
     (hn : i.npc pc = npc) (hf : fetchOK pc) :
     path (GF := GF) cpu c pc (gprFile cpu r) [(pc, i)] npc
       (gprFile cpu (r.set rd (BitVec.signExtend 64 imm))) := by
@@ -70,7 +70,7 @@ theorem arg_block (a : Arg) (ha : argOK a) : block cpu vec F a.pc (a.pc + 6) a.c
   refine hy.prepare (xs := [(a.pc, setFunction), (a.pc + 2, a.row)]) a.imm hb ?_
   intro c r hc
   have hn : a.row.npc (a.pc + 2) = a.pc + 6 := by
-    rw [Row.npc, a.width, BitVec.add_assoc]
+    rw [MachCSL.Binary.Row.npc, a.width, BitVec.add_assoc]
     rfl
   exact (li_step cpu hc r a.pc (a.pc + 2) setFunction 16 2 (by decide) rfl rfl h1).append
     (li_step cpu hc _ _ _ a.row 10 a.imm (by decide) a.ast hn h2)

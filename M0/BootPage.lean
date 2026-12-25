@@ -2,7 +2,6 @@ import M0.Bootstrap
 import MachCSL.WpBootDual
 import MachCSL.WpSmodePmp
 import MachCSL.WpSmodeSatpU
-import MachCSL.DecodeBridge
 import MachCSL.WpAluFile
 
 /-! The first instruction after OSTD's jump to the Sv48 high mapping.
@@ -180,7 +179,7 @@ theorem high_translations (cpu : CPU) (dq : DFrac) (c : MConf)
     by decide +kernel] at ht2
   exact ⟨ht, ht2⟩
 
-def highAUIPC : instruction := .UTYPE (0x2e#20, .Regidx 5#5, .AUIPC)
+def highRow : Binary.Row := rv_row% KA.snapshot [highPC]
 
 /-- The first virtual instruction fetches from physical ELF bytes.
 Execution updates t0 relative to the virtual PC and preserves the page. -/
@@ -193,7 +192,7 @@ def Image.highStep (img : Image) (cpu : CPU) (dq : DFrac) (c : MConf) (R : RegMa
     ⊢ wpLoop (GF := GF) cpu
 
 /-- A symbolic machine step under the post-jump configuration. -/
-theorem high_step (img : Image) (hw : img.word highPA.toNat = 0x0002e297#32)
+theorem high_step (img : Image) (hw : img.word highPA.toNat = highRow.word)
     (cpu : CPU) (dq : DFrac) (c : MConf) (R : RegMap)
     (hok : PagingMode.sv48.SConfKpt (GF := GF) c 0x80201 false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (hm : c.menvcfg = menvcfgS) :
@@ -205,19 +204,12 @@ theorem high_step (img : Image) (hw : img.word highPA.toNat = 0x0002e297#32)
   rw [show BitVec.signExtend 64 (0x2e#20 ++ 0#12) = (0x2e000 : BitVec 64) from rfl] at hexec
   iintro ⟨#Himg, Hc, Hclk, Hpc, Ht, HR, HΦ⟩
   iapply (wpLoop_sT_instr cpu c c hok.1 hmie hm .Supervisor (Or.inl rfl)
-    highPC highPA (highPC + 4) false highAUIPC (highPage cpu dq) (gprFile cpu R) _
+    highPC highPA (highPC + 4) highRow.rvc highRow.op.ast (highPage cpu dq) (gprFile cpu R) _
     ht ht2 (hexec.frameL (highPage cpu dq)))
   iframe Hc Hclk Hpc Ht HR HΦ
-  unfold instrX
-  iexists FetchResult.F_Base (img.word highPA.toNat)
-  simp only [instrBytesX, decodesTo]
-  iframe Himg
-  ipureintro
-  rw [hw]
-  refine ⟨rfl, rfl, ?_, ?_⟩
-  · unfold inRam
-    decide +kernel
-  · apply decodesAll32_bridge <;> with_unfolding_all rfl
+  iapply (Binary.text_instr img highPC highPA highRow hw
+    (by unfold inRam; decide +kernel) rfl rfl)
+  iexact Himg
 
 /-- Iris ownership at the concrete 67-cycle checkpoint. The precondition
 uses the observed PTE words, PC, configuration and TLB. -/
@@ -235,7 +227,7 @@ def Image.jumpStep (img : Image) (t : BootTrace) (f : RegFile)
        (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (highPC + 0x2e000))) -∗ wpLoop cpu)
     ⊢ wpLoop (GF := GF) cpu
 
-theorem high_step_from_jump (img : Image) (hw : img.word highPA.toNat = 0x0002e297#32)
+theorem high_step_from_jump (img : Image) (hw : img.word highPA.toNat = highRow.word)
     (t : BootTrace) (f : RegFile) (hr : JumpReady t f) (cpu : CPU) (dq : DFrac) (R : RegMap) :
     img.jumpStep (GF := GF) t f cpu dq R := by
   obtain ⟨hstores, hpc, _, _, hlow, hsatp, henv, hmie, hsm, hpmp⟩ := hr

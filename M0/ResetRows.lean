@@ -49,7 +49,7 @@ def retRow : Row := base 0x30200073 (.explicit (.MRET ()))
 def rows : List Row :=
   trapRows ++ pmpRows ++ configRows ++ hartRows ++ dtbRows ++ [retRow]
 
-def program : List (BitVec 32) := rows.map Row.word
+def program : List (BitVec 32) := rows.map MachCSL.Binary.Row.word
 
 theorem length : program.length = 23 := rfl
 
@@ -59,7 +59,7 @@ def words (a : Addr) : List (BitVec 32) → IProp GF
   | [] => iprop(emp)
   | w :: ws => iprop(imgBytes a 4 w ∗ words (a + 4) ws)
 
-def code (a : Addr) (rs : List Row) : IProp GF := words a (rs.map Row.word)
+def code (a : Addr) (rs : List Row) : IProp GF := words a (rs.map MachCSL.Binary.Row.word)
 
 theorem words_append (a : Addr) (xs ys : List (BitVec 32)) :
     words a (xs ++ ys) ⊣⊢@{IProp GF}

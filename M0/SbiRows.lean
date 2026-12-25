@@ -11,37 +11,38 @@ open MachCSL LeanRV64D M0.Bare
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def call := base 0x00000073 (.explicit (.ECALL ()))
+def call := rv_row% KA.snapshot [KA.riscv_boot + 0x72]
 
-def setFunction := short 0x05134809 (.C_LI (2, .Regidx 16)) (.addi 16 0 2)
-def setFunctionLast := short 0x45294809 (.C_LI (2, .Regidx 16)) (.addi 16 0 2)
+def setFunction := rv_row% KA.snapshot [KA.riscv_boot + 0x76]
+def setFunctionLast := rv_row% KA.snapshot [KA.riscv_boot + 0x10c]
 
-def newline := short 0x00734529 (.C_LI (10, .Regidx 10)) (.addi 10 0 10)
+def newline := rv_row% KA.snapshot [KA.riscv_boot + 0x10e]
 
 structure Arg where
   pc : Addr
   imm : BitVec 12
   row : Row
-  ast : row.op.ast = (Op.addi 10 0 imm).ast
+  ast : row.op.ast = (MachCSL.Binary.Op.addi 10 0 imm).ast
   width : row.rvc = false
 
-def args : List Arg :=
-  [
-   ⟨0xffffffff80260654, 0x6e, base 0x06e00513 (.addi 10 0 0x6e), rfl, rfl⟩,
-   ⟨0xffffffff8026065e, 0x74, base 0x07400513 (.addi 10 0 0x74), rfl, rfl⟩,
-   ⟨0xffffffff80260668, 0x65, base 0x06500513 (.addi 10 0 0x65), rfl, rfl⟩,
-   ⟨0xffffffff80260672, 0x72, base 0x07200513 (.addi 10 0 0x72), rfl, rfl⟩,
-   ⟨0xffffffff8026067c, 0x20, base 0x02000513 (.addi 10 0 0x20), rfl, rfl⟩,
-   ⟨0xffffffff80260686, 0x72, base 0x07200513 (.addi 10 0 0x72), rfl, rfl⟩,
-   ⟨0xffffffff80260690, 0x69, base 0x06900513 (.addi 10 0 0x69), rfl, rfl⟩,
-   ⟨0xffffffff8026069a, 0x73, base 0x07300513 (.addi 10 0 0x73), rfl, rfl⟩,
-   ⟨0xffffffff802606a4, 0x63, base 0x06300513 (.addi 10 0 0x63), rfl, rfl⟩,
-   ⟨0xffffffff802606ae, 0x76, base 0x07600513 (.addi 10 0 0x76), rfl, rfl⟩,
-   ⟨0xffffffff802606b8, 0x5f, base 0x05f00513 (.addi 10 0 0x5f), rfl, rfl⟩,
-   ⟨0xffffffff802606c2, 0x62, base 0x06200513 (.addi 10 0 0x62), rfl, rfl⟩,
-   ⟨0xffffffff802606cc, 0x6f, base 0x06f00513 (.addi 10 0 0x6f), rfl, rfl⟩,
-   ⟨0xffffffff802606d6, 0x6f, base 0x06f00513 (.addi 10 0 0x6f), rfl, rfl⟩,
-   ⟨0xffffffff802606e0, 0x74, base 0x07400513 (.addi 10 0 0x74), rfl, rfl⟩]
+/-- Each console character uses LI a6, LI a0, ECALL. Recover its payload
+from Sail and check that the shared first and last rows can be reused. -/
+private def decodeArgs : Switch.Code → Option (List Arg)
+  | [] => some []
+  | (pc, f) :: (pc', i) :: (pc'', e) :: rest => do
+    guard (pc' == pc + 2 && pc'' == pc + 6 && f.word == setFunction.word && e.word == call.word)
+    match h : i.op with
+    | .addi d s imm =>
+      if ok : d = 10 ∧ s = 0 ∧ i.rvc = false then
+        return ⟨pc, imm, i, by rw [h, ok.1, ok.2.1], ok.2.2⟩ :: (← decodeArgs rest)
+      else none
+    | _ => none
+  | _ => none
+
+private def decoded := decodeArgs
+  (rv_code% KA.snapshot [KA.riscv_boot + 0x76, KA.riscv_boot + 0x10c])
+
+def args : List Arg := decoded.get (by decide +kernel)
 
 def Arg.code (a : Arg) : Switch.Code := [(a.pc, setFunction), (a.pc + 2, a.row), (a.pc + 6, call)]
 

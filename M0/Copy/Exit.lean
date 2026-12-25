@@ -12,11 +12,6 @@ set_option maxHeartbeats 2400000
 def lastRegs (r : RegMap) (v : Addr) :=
   pointers (ready r) (r.get 10 + r.get 12) (r.get 11 + r.get 12) v
 
-def returned (r : RegMap) (v : Addr) : RegMap :=
-  let d := r.get 10 + r.get 12
-  let s := r.get 11 + r.get 12
-  (((((((r.set 6 entry).set 11 s).set 12 0).set 13 d).set 14 d).set 15 (r.get 12)).set 16 s).set 17 v
-
 theorem preserved {i : Reg} (r : RegMap) (v : Addr)
     (ht : i ≠ 6) (ha : i.toNat ≤ 10 ∨ 18 ≤ i.toNat) :
     (returned r v).get i = r.get i := by

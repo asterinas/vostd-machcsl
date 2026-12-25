@@ -64,7 +64,7 @@ theorem boot_block (img : Image) (cpu : CPU) (f : RegFile) (h : HandoffReady f)
     (hp : Bare.matchesELF img Bare.entryPC Bare.prefixRows = true)
     (hs : Switch.codeOK img Switch.rows = true)
     (hi : img.pte [] 0x80201000 = bootLeaf 0)
-    (hw : img.word highPA.toNat = 0x0002e297#32) :
+    (hw : img.word highPA.toNat = highRow.word) :
     img.bootBlock (GF := GF) cpu f := by
   have hc := h.bare (GF := GF)
   obtain ⟨hpc, _, _, _, _, _, _, htlb, he, hmie, _, _⟩ := h

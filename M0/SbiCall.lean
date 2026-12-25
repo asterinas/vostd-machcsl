@@ -63,8 +63,8 @@ theorem single (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
         simp only [phys, BitVec.sub_eq_add_neg, BitVec.add_assoc]
         rw [BitVec.add_comm (2 : Addr)]
       refine ⟨?_, ?_, he⟩ <;> simp <;> omega)
-  simp only [codeOK, Bool.and_true, beq_iff_eq] at hw
-  rw [windows, hw]
+  simp only [codeOK, MachCSL.Binary.codeOK, Bool.and_true, beq_iff_eq] at hw
+  rw [windows, MachCSL.Binary.windows, hw]
   unfold resume trap
   iintro ⟨⟨Hi, _⟩, Hc, Hclk, Hp, HT, Hr, ⟨%cause, %val, %val2, %inst, Htrap⟩, HF, HΦ⟩
   have hi : imgBytes (phys pc) 4 call.word ⊢ instrX (GF := GF) pc (phys pc) false (.ECALL ()) :=

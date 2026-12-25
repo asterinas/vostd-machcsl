@@ -7,6 +7,12 @@ import MachCSL.ArchSem.Events
 import MachCSL.ArchSem.Memory
 import MachCSL.ArchSem.Wp
 import MachCSL.BigSepLib
+import MachCSL.Binary.Decode
+import MachCSL.Binary.Elf
+import MachCSL.Binary.Embed
+import MachCSL.Binary.Function
+import MachCSL.Binary.Symbols
+import MachCSL.Binary.Text
 import MachCSL.Boot
 import MachCSL.BootBoard
 import MachCSL.BootImage
@@ -94,6 +100,9 @@ import MachCSL.SmodeDevDefs
 import MachCSL.SmodeMemFacts
 import MachCSL.StackOwnBounds
 import MachCSL.Superpage
+import MachCSL.Tactic.Code
+import MachCSL.Tactic.Elf
+import MachCSL.Tactic.SymExec
 import MachCSL.Tactics
 import MachCSL.Translate
 import MachCSL.TranslateAddr
