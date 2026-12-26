@@ -387,6 +387,40 @@ theorem linked_runtime : Runtime.Linked image :=
   Runtime.Linked.ofChecks linked_find (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
+theorem isa_tables : Runtime.Reloc.Isa.roOK (Early.roBytes image) = true := by decide +kernel
+
+open Runtime.Node.Descendant Runtime.Node.Property in
+theorem child_bytes : deviceTree.all (supportedChild image) = true := by decide +kernel
+
+open Runtime.Node.Descendant Runtime.Node.Property in
+theorem runtime_child {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (dt : File) (hdt : deviceTree = some dt) :
+    ∃ pos key blocks, Group dt 8 pos ∧ childName dt pos = some key ∧
+      (runtime dt hdt).bootTo ⟨0,Nat.zero_lt_succ 0⟩ Reset.reference image
+        ((runtime dt hdt).segmentPoint (GF := GF) ⟨0,Nat.zero_lt_succ 0⟩ image returnedPC blocks) := by
+  refine bootChildName _ _ _ ?_ linked_runtime ?_ ?_ ?_
+  · exact ⟨rfl,rfl,by rw [runtime_config]; decide,Reset.fits_program,Reset.fits_handler⟩
+  · rw [runtime_config]; exact fits
+  · rw [runtime_config]; decide +kernel
+  have h := child_bytes
+  rw [hdt] at h
+  exact h
+
+/-- The wide ASCII load uses a mask from this ELF's read-only segment. -/
+theorem ascii_mask : Early.read (Early.roBytes image) 0x190 8 = Runtime.Ascii.mask := by
+  decide +kernel
+
+theorem copies_on_board [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {dt : File} {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw)
+    (k : Fin i.config.harts) (a : Reset.Args) (args : i.Stub k a)
+    (placement : image.fits i.config = true) (space : Runtime.Geometry.Suitable i.config)
+    {n : Nat} (early : Runtime.Metadata.AtCall i.config (i.commonStart image) n) :
+    i.bootTo k a image (i.formatPoint (GF := GF) k image (n + Runtime.Metadata.suffixBlocks i.config)) ∧
+      (∃ count, i.Result k image (n + Runtime.Metadata.suffixBlocks i.config) count) ∧
+      i.CopiesFrom k image n :=
+  i.bootFromCall k a args linked_runtime.onBoard placement space early
+
 /-- Check any enabled hart on a compatible board against this ELF. The
 concrete search is intentionally a separate, executable premise. -/
 theorem format_on_board [platform : Board] [Reset.StubWindow]
@@ -808,6 +842,84 @@ run_cmd do
                ``Runtime.reportFor_sound, ``Runtime.Report.Word.borrow, ``Runtime.Report.cpuCount,
                ``Runtime.Report.partition, ``Runtime.Report.descriptorSpace, ``Runtime.Report.apSlot,
                ``Runtime.Input.checkBoot_onBoard, ``Runtime.Input.checkBoot_sound, ``Runtime.Input.bootFormat, ``Runtime.Input.supervisorFormat,
+               ``Runtime.Coverage.search_complete, ``Runtime.Coverage.search_stable,
+               ``Runtime.Input.checkBoot_of_run, ``Runtime.Input.checkBoot_exact,
+               ``Runtime.Input.bootSegment, ``Runtime.Input.supervisorSegment,
+               ``Runtime.Input.checkDevice_eq, ``Runtime.Input.checkStub_eq,
+               ``Runtime.Simulation.track, ``Runtime.Simulation.report, ``Runtime.Simulation.hart_word,
+               ``Runtime.View.run, ``Runtime.View.sites_bank, ``Runtime.Replay.Program.of_sites,
+               ``Runtime.Input.uniform_onBoard, ``Runtime.Input.uniform_exact, ``Runtime.Input.template_exact,
+               ``Runtime.Input.requiredSpace, ``Runtime.Input.noReport, ``Runtime.Input.reportFields,
+               ``Runtime.Input.separatedStart, ``Runtime.Input.takeDescriptors,
+               ``Runtime.Geometry.Suitable.mergeOK, ``Runtime.Geometry.Suitable.selectOK,
+               ``Runtime.Geometry.Suitable.scanOK, ``Runtime.Geometry.Normalize.execute,
+               ``Runtime.Geometry.Selection.logger, ``Runtime.Allocation.Processors.fromSelection,
+               ``Runtime.Allocation.Processors.fromCount, ``Runtime.Allocation.fromCaller,
+               ``Runtime.Metadata.finish, ``Runtime.Metadata.complete, ``Runtime.Input.familyCall,
+               ``Runtime.Input.survey_call, ``Runtime.Input.survey_format, ``Runtime.Input.fromCall,
+               ``Runtime.Input.bootFromCall, ``Runtime.Input.supervisorFromCall,
+               ``Runtime.Geometry.DecodeRoute.field, ``Runtime.Geometry.DecodeRoute.run,
+               ``Runtime.Geometry.Parser.start, ``Runtime.Geometry.Parser.memory,
+               ``Runtime.Geometry.Parser.kernel, ``Runtime.Geometry.Parser.publish,
+               ``Runtime.Node.Property.bootValidated, ``Runtime.Node.Descendant.bootScan,
+               ``Runtime.Node.Descendant.bootChildName, ``Runtime.Node.PublishedFrom.globals,
+               ``Runtime.Iterator.endRun, ``Runtime.Iterator.endCount,
+               ``Runtime.Allocation.Processors.Lookup.runAt, ``Runtime.Allocation.Processors.NodeInfo.first,
+               ``Runtime.Allocation.Processors.NodeInfo.more, ``Runtime.Allocation.Processors.FailInfo.first,
+               ``Runtime.Allocation.Processors.FailInfo.more, ``Runtime.Allocation.Processors.CpuMap.child,
+               ``Runtime.Reloc.run_eq, ``Runtime.Reloc.Match.peek,
+               ``Runtime.Reloc.Isa.certificate, ``Runtime.Reloc.Isa.processor,
+               ``Runtime.Reloc.Files.info, ``Runtime.Reloc.Files.failInfo,
+               ``Runtime.Reloc.Files.enterCpus, ``Runtime.Reloc.Child.runChild,
+               ``Runtime.Reloc.Child.runItem, ``Runtime.Reloc.Child.enumerate,
+               ``Runtime.Reloc.Child.Route.run, ``Runtime.Reloc.Snapshot.recover_ok,
+               ``Runtime.Reloc.Snapshot.search_sound, ``Runtime.Input.callFromCpus,
+               ``Runtime.Input.bootFromCpus, ``isa_tables,
+               ``child_bytes, ``runtime_child,
+               ``Runtime.Reloc.Cut.thaw, ``Runtime.Reloc.Cut.correct,
+               ``Runtime.Reloc.Cut.combine, ``Runtime.Reloc.Args.source,
+               ``Runtime.Reloc.Args.execute, ``Runtime.Input.memoryIterator,
+               ``Runtime.Input.bootMemoryIterator, ``Runtime.Input.supervisorMemoryIterator,
+               ``Runtime.Reloc.Snapshot.fromSearch, ``Runtime.Reloc.Snapshot.splitAt,
+               ``Runtime.Input.atMemory, ``Runtime.Input.middleOfSearch,
+               ``Runtime.Input.middleOfPrefix, ``Runtime.Input.callFromMiddle,
+               ``Runtime.Input.bootFromMiddle, ``Runtime.Input.supervisorFromMiddle,
+               ``Runtime.Reloc.Discover.initial, ``Runtime.Reloc.Discover.entered,
+               ``Runtime.Reloc.Discover.source, ``Runtime.Reloc.Discover.context,
+               ``Runtime.Input.ramFromMemory, ``Runtime.Input.atReservations,
+               ``Runtime.Input.afterRamOfSearch, ``Runtime.Input.afterRamOfPrefix,
+               ``Runtime.Input.middleOfRAM, ``Runtime.Input.bootReservations,
+               ``Runtime.Input.supervisorReservations, ``Runtime.Input.bootFromRAM,
+               ``Runtime.Input.supervisorFromRAM,
+               ``Runtime.Reloc.Reserve.mask, ``Runtime.Reloc.Reserve.beginMap,
+               ``Runtime.Reloc.Reserve.prepare, ``Runtime.Reloc.Reserve.kernel,
+               ``Runtime.Reloc.Reserve.publish, ``Runtime.Reloc.Reserve.execute,
+               ``Runtime.Input.extension, ``Runtime.Input.regionResult,
+               ``Runtime.Input.afterRegionsOfSearch, ``Runtime.Input.afterRegionsOfPrefix,
+               ``Runtime.Input.callFromRegions, ``Runtime.Input.bootRegions,
+               ``Runtime.Input.supervisorRegions, ``Runtime.Input.bootFromRegions,
+               ``Runtime.Input.supervisorFromRegions,
+               ``Runtime.Reloc.Select.rebuild, ``Runtime.Reloc.Select.found,
+               ``Runtime.Reloc.Select.cpus, ``Runtime.Input.probeOfSearch,
+               ``Runtime.Input.probeOfPrefix, ``Runtime.Input.afterRegionsOfProbe,
+               ``Runtime.Input.reachFromAllocator, ``Runtime.Reloc.Select.canonical,
+               ``Runtime.Reloc.Value.sltu_eq, ``Runtime.Input.extensionGlobals,
+               ``Runtime.Reloc.IsaBegin.run, ``Runtime.Reloc.Feature.execute,
+               ``Runtime.Reloc.Feature.source, ``Runtime.Reloc.Feature.reached,
+               ``Runtime.Reloc.Feature.ready, ``Runtime.Reloc.IsaExit.run,
+               ``Runtime.Reloc.IsaExit.Done.bits, ``Runtime.Reloc.lowBank_ok,
+               ``Runtime.Input.certifiedProbe, ``Runtime.Input.certifiedCall,
+               ``Runtime.Input.bootCertified, ``Runtime.Input.supervisorCertified,
+               ``Runtime.Input.uniformOfCall, ``Runtime.Input.certifiedBudget,
+               ``Runtime.deviceFits_iff, ``Runtime.stubFits_iff, ``Runtime.Input.mappedLow,
+               ``Runtime.checkDeviceCertified, ``Runtime.checkStubCertified,
+               ``Runtime.fromCertifiedDevice, ``Runtime.fromCertifiedStub,
+               ``Runtime.DtbPlacement.selection_iff, ``Runtime.DtbPlacement.metadata_iff,
+               ``Runtime.DtbPlacement.suitable_iff, ``Runtime.DtbPlacement.contains_iff,
+               ``Runtime.DtbPlacement.relocated, ``Runtime.DtbPlacement.deviceFits_at,
+               ``Runtime.DtbPlacement.supervisorAt, ``Runtime.DtbPlacement.bootAt,
+               ``Runtime.Node.Property.bootName, ``Runtime.Ascii.run, ``Runtime.Ascii.textFile,
+               ``Runtime.Ascii.maskRead, ``ascii_mask, ``copies_on_board,
                ``Runtime.fromDevice, ``Runtime.fromStub,
                ``linked_runtime, ``format_on_board, ``supervisor_format_on_board,
                ``linked_find, ``find_on_board, ``supervisor_find_on_board, ``runtime_find,

@@ -52,13 +52,13 @@ variable {dt : File} {pa : PAddr} {fw : Nat} (i : Input machine dt pa fw) (k : F
 private def slots (f : RegFile) (old : RegMap) : IProp GF :=
   let q := Rust.Fdt.returnRegs (Rust.fdtRegsAt pa old) (Dtb.byte dt)
   iprop(Rust.port 2 ∗ bytesPointsTo (KA.highPA KA.loadedOffset) 8 (DFrac.own 1) 0xffffffff00000000 ∗
-      Rust.hartSlot (BitVec.extractLsb' 0 32 (bootHid (i.hart k))) ∗
       block savePA 72 (Tail.fromWords (Rust.PostFdt.saved q)) ∗
       block (savePA + 72) 16 (Tail.fromWords (outer q)) ∗
       bytesPointsTo (KA.stackTop - 0x80) 8 (DFrac.own 1) pa ∗
       block copyPA 56 (Tail.fromWords (record pa dt)) ∗
       block Rust.Fdt.resultPA 56 (Tail.fromWords (record pa dt)) ∗
-      bytesPointsTo (KA.stackTop - 8) 8 (DFrac.own 1) (f .x1) ∗ emp)
+      bytesPointsTo (KA.stackTop - 8) 8 (DFrac.own 1) (f .x1) ∗
+      Rust.hartSlot (BitVec.extractLsb' 0 32 (bootHid (i.hart k))) ∗ emp)
 
 private def residual (f : RegFile) (rest : IProp GF) : IProp GF := iprop%
   Bare.cells Bare.after [(KA.fallbackL3 + 0xff0, kPtr KA.l2PPN)] ∗

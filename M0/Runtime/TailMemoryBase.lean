@@ -60,7 +60,7 @@ def tailOK (img : Image) : Bool :=
 /-- Keep all stack slots, including the unknown saved caller registers.
 The two halves of the published status doubleword are joined for the
 page-sized AP copy. No read from the ELF is used to reconstruct BSS. -/
-def tailSpans (img : Image) (ra : PAddr) (r q : RegMap) : Memory :=
+def tailBody (img : Image) (ra : PAddr) (r q : RegMap) : Memory :=
   [⟨initStackPA, initStackSize, Find.stack img pa dt r⟩,
    ⟨pa, dt.size, Dtb.byte dt⟩,
    ⟨initRoPA, initRoSize, roBytes img⟩,
@@ -75,13 +75,20 @@ def tailSpans (img : Image) (ra : PAddr) (r q : RegMap) : Memory :=
    ⟨Tail.apPA, Tail.apSize i.config, Tail.fromImage img Tail.apPA⟩,
    ⟨Rust.serialPA, 4, nthByte (n := 4) 2⟩,
    ⟨KA.highPA KA.loadedOffset, 8, nthByte (n := 8) 0xffffffff00000000⟩,
-   ⟨Rust.hartPA, 4, nthByte (n := 4) (BitVec.extractLsb' 0 32 (bootHid (i.hart k)))⟩,
    ⟨savePA, 72, Tail.fromWords (Rust.PostFdt.saved q)⟩,
    ⟨savePA + 72, 16, Tail.fromWords (outer q)⟩,
    ⟨KA.stackTop - 0x80, 8, nthByte (n := 8) pa⟩,
    ⟨copyPA, 56, Tail.fromWords (record pa dt)⟩,
    ⟨Rust.Fdt.resultPA, 56, Tail.fromWords (record pa dt)⟩,
    ⟨KA.stackTop - 8, 8, nthByte (n := 8) ra⟩]
+
+/-- Keep the saved hart ID as the final span. Successful accesses to
+the preceding memory then lift to every value of this slot. -/
+def hartSpan (hid : Nat) : Span :=
+  ⟨Rust.hartPA, 4, nthByte (n := 4) (BitVec.extractLsb' 0 32 (BitVec.ofNat 64 hid))⟩
+
+def tailSpans (img : Image) (ra : PAddr) (r q : RegMap) : Memory :=
+  i.tailBody img ra r q ++ [hartSpan (i.hart k).val]
 
 def tailMem (img : Image) (f : RegFile) (r old : RegMap) : Memory :=
   i.tailSpans k img (f .x1) r (Rust.Fdt.returnRegs (Rust.fdtRegsAt pa old) (Dtb.byte dt))

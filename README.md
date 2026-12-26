@@ -6,7 +6,7 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. The [parameterized Iris proof](M0/Runtime/Verification.lean)
+local OSTD checkout. The [parameterized Iris proof](M0/Runtime/Reloc/Certified.lean)
 follows one selected hart from reset through Sv48 setup, BSS clearing,
 device tree parsing, allocator initialization and CPU-local storage setup.
 It reaches the call to `core::fmt::write` during
@@ -21,11 +21,15 @@ executes. The independent
 [reference proof](M0/FrameMeta.lean) still checks the single-hart path,
 and the concrete Sail trace covers the first 68 kernel instructions.
 
-The first 478 PCs have a symbolic proof up to `find_node`. For the rest,
-[the checker](M0/Runtime/DeviceBoot.lean) evaluates the decoded blocks
-against the input DTB and verifies the returned state. The general proof
-is conditional on success. The optional long regressions use Lean's
-native evaluator, adding compiler trust for those individual results.
+The [file certificate](docs/m0.md#boot-proof-from-file-certificates)
+connects the 478-PC prefix to the formatting call. Lean checks the
+linked instructions for device tree lookup, publication of six memory
+regions, CPU extension detection, allocator and logger initialization,
+[processor counting](M0/Runtime/Reloc/Boot.lean) and CPU-local copies.
+No successful replay is assumed. The same certificate works for every
+enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
+The allocator proof uses the branch where the visible RAM bank ends below
+4 GiB.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,
@@ -76,9 +80,11 @@ artifact paths and the exact scope of the checks. The command re-reads the
 linked ELF on every invocation. Supply `.lake/m0/virt.dtb` to check the
 device-tree search against a real input. Without it the continuous artifact
 check stops at the start of the early boot information builder. The regular
-Lake tests use embedded fixtures. After generating the four DTBs in
+Lake tests use embedded fixtures. With a DTB present, run
+`lake env lean -M 8000 tools/verify_m0_args.lean` to check the complete path to
+`fmt::write` in chunks with the Lean kernel. After generating the four DTBs in
 [the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run
-`lake env lean tools/verify_m0_configs.lean` for the cross-board checks.
+`lake env lean -M 8000 tools/verify_m0_configs.lean` for the cross-board checks.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function

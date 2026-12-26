@@ -1,3 +1,9 @@
+import Tests.M0.Reloc
+import Tests.M0.CpuMap
+import Tests.M0.Iterator
+import Tests.M0.Node
+import Tests.M0.Allocation
+import Tests.M0.Geometry
 import Tests.M0.Atomic
 import Tests.M0.Cache
 import Tests.M0.DeviceTree

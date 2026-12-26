@@ -1,0 +1,100 @@
+import M0.Runtime.Iterator.EndSave
+import M0.Runtime.Iterator.EndPeek
+
+/-! The direct child and end-of-children branches share twelve blocks,
+including two peeks at the same still-unconsumed structure token. -/
+
+namespace M0.Runtime.Iterator
+open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay
+open M0.Runtime.Stack
+open M0.Runtime.Node (one sites read_write read_away)
+open M0.Runtime.Node.Property (Slice Reader address token available available_eq loadSlot)
+
+set_option maxHeartbeats 2600000
+set_option maxRecDepth 65536
+
+variable [win : Stack.Window]
+variable {r u : RegMap} {st : Bytes} {m : Memory} {pa : PAddr} {dt : File}
+  {sp out cursor j tok : Nat}
+
+def between (u : RegMap) (tok : Nat) :=
+  let u := ((u.set 10 1).set 18 4).set 11 (BitVec.ofNat 64 tok)
+  ((u.set 10 (u.get 9)).set 1 (KA.fdtChild+0x62+0x16000)).set 1 (KA.fdtChild+0x6a)
+
+def frontRegs (r : RegMap) (v len : PAddr) (tok : Nat) :=
+  let t := firstCall (activeRegs r len)
+  let t := between (peekRegs t v len tok) tok
+  (peekRegs t v len tok).set 10 1
+
+theorem testFirst (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
+    (v len : PAddr) (tok : Nat) :
+    program.run c.bank (KA.fdtChild+0x26) (frame (peekRegs r v len tok) st m) 1 =
+      some (KA.fdtChild+0x2a,frame ((peekRegs r v len tok).set 10 1) st m) := by
+  rw [one Blocks.b86]
+  simp only [sites,Blocks.b86,basic,Option.getD_some]
+  rfl
+
+theorem prepare (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
+    program.run c.bank (KA.fdtChild+0x2a) (frame r st m) 1 =
+      some (KA.fdtChild+0x4e,frame (r.set 18 4) st m) := by
+  rw [one Blocks.b87]
+  simp only [sites,Blocks.b87,basic,Option.getD_some]
+  rfl
+
+theorem noNop (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
+    (v len : PAddr) (direct : Direct tok) :
+    let u := ((peekRegs r v len tok).set 10 1).set 18 4
+    program.run c.bank (KA.fdtChild+0x4e) (frame u st m) 1 =
+      some (KA.fdtChild+0x60,frame (u.set 11 (BitVec.ofNat 64 tok)) st m) := by
+  dsimp only
+  rw [one Blocks.b88]
+  simp only [sites,Blocks.b88,basic,Option.getD_some]
+  rcases direct with rfl | rfl | rfl | rfl <;> rfl
+
+theorem callSecond (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (tok : Nat) :
+    let u := ((r.set 10 1).set 18 4).set 11 (BitVec.ofNat 64 tok)
+    program.run c.bank (KA.fdtChild+0x60) (frame u st m) 1 =
+      some (KA.peekU32,frame (between r tok) st m) := by
+  dsimp only
+  rw [one Blocks.b89]
+  simp only [sites,Blocks.b89,basic,Option.getD_some]
+  rw [core (KA.fdtChild+0x62) 10 (applyWord (· + ·) 0 (r.get 9)),
+      show applyWord (· + ·) 0 (r.get 9) = r.get 9 by simp [applyWord_eq]]
+  rfl
+
+theorem testSecond (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
+    (v len : PAddr) (tok : Nat) :
+    program.run c.bank (KA.fdtChild+0x6a) (frame (peekRegs r v len tok) st m) 1 =
+      some (KA.fdtChild+0x6e,frame ((peekRegs r v len tok).set 10 1) st m) := by
+  rw [one Blocks.b90]
+  simp only [sites,Blocks.b90,basic,Option.getD_some]
+  rfl
+
+theorem front (c : Context) (reader : Reader c.bank m pa dt)
+    (layout : Layout sp out cursor) (args : Call r sp out cursor)
+    (slice : Slice st cursor pa dt j) (active : st (cursor+72) = 0)
+    (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = tok) (direct : Direct tok) :
+    program.run c.bank KA.fdtChild (frame r st m) 12 =
+      some (KA.fdtChild+0x6e,
+        frame (frontRegs r (address pa dt j) (Node.Property.available dt j) tok) (spill r st sp) m) := by
+  let v := address pa dt j
+  let len := Node.Property.available dt j
+  let stk := spill r st sp
+  let a := activeRegs r len
+  let b := firstCall a
+  let d := peekRegs b v len tok
+  let e := between d tok
+  have enough : 4 ≤ len.toNat := by rw [show len.toNat = _ from available_eq reader j]; omega
+  have flag : stk (cursor+72) = 0 := (spillActive layout r st).trans active
+  have s := spillSlice layout slice r
+  have left := Program.chain (save c m layout args slice enough) (activeCheck c m layout args flag len)
+  have first := peek c reader layout (r := b) (by exact args.slice)
+    (by change (KA.fdtChild+0x26).toNat % 2 = 0; decide +kernel) s room tag direct
+  have second := peek c reader layout (r := e) (by exact args.slice)
+    (by change (KA.fdtChild+0x6a).toNat % 2 = 0; decide +kernel) s room tag direct
+  exact Program.chain left <| Program.chain (callFirst c a stk m) <| Program.chain first <|
+    Program.chain (testFirst c b stk m v len tok) <| Program.chain (prepare c _ stk m) <|
+    Program.chain (noNop c b stk m v len direct) <| Program.chain (callSecond c d stk m tok) <|
+    Program.chain second (testSecond c e stk m v len tok)
+
+end M0.Runtime.Iterator

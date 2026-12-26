@@ -1,0 +1,92 @@
+import M0.Runtime.Allocation.OnceMemory
+
+/-! Both acquire loads see the empty Once. The compiled tail call is
+entered with the table pointer in a1 and the slice length in a2. -/
+
+namespace M0.Runtime.Allocation
+open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime.Blocks
+
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 32768
+
+def observe (r : RegMap) := (((r.set 10 (exitPC + 0x21000)).set 12 0).set 11 2).set 10 0
+
+variable {b : BootConfig} {r old : RegMap} {m : Memory}
+
+theorem observeEmpty (p : Plan b) (h : Empty m) (r : RegMap) :
+    program.run b.ram exitPC ⟨r,m⟩ 2 = some (slow,⟨observe r,m⟩) := by
+  let s := r.set 10 (exitPC + 0x21000)
+  let t := (s.set 12 0).set 11 2
+  have eq : program.step b.ram exitPC ⟨r,m⟩ =
+      (Act.run (exitPC+4) (exitPC+8) ⟨s,m⟩
+        (.load .lb 12 10 0x3a2) b.ram).bind (suffixRun b352 2 b.ram) := by unfold s; kernel_rfl
+  rw [load (op := .lb) (r := s) (d := 12) (rs := 10) (k := 0x3a2)
+    (va := Atomic.apFlag) (a := flag) (by rfl) (by rfl)
+    (p.legal Atomic.apFlag 1) h.byte (by decide), Option.bind_some] at eq
+  have check : program.step b.ram exitPC ⟨r,m⟩ = some (KA.copyBsp + 0xec, ⟨t,m⟩) :=
+    eq.trans (by rfl)
+  have eq' : program.step b.ram (KA.copyBsp + 0xec) ⟨t,m⟩ =
+      (Act.run (KA.copyBsp + 0xec) (KA.copyBsp + 0xf0) ⟨t,m⟩
+        (.load .lb 10 10 0x3a2) b.ram).bind (suffixRun b353 1 b.ram) := by kernel_rfl
+  rw [load (op := .lb) (r := t) (d := 10) (rs := 10) (k := 0x3a2)
+    (va := Atomic.apFlag) (a := flag) (by rfl) (by rfl)
+    (p.legal Atomic.apFlag 1) h.byte (by decide), Option.bind_some] at eq'
+  refine first check ?_
+  rw [Replay.Program.run,eq']
+  rfl
+
+def calledOnce (b : BootConfig) (old r : RegMap) := Stack.tailCall b old (observe r)
+
+theorem onceCall (p : Plan b) (h : Empty m) (regs : LoopRegs b (b.harts-1) r)
+    (slots : Stack.Restores old m) :
+    program.run b.ram exitPC ⟨r,m⟩ 3 = some (apOnceStart,⟨calledOnce b old r,m⟩) := by
+  have live : LoopRegs b (b.harts-1) (observe r) :=
+    ⟨regs.sp, regs.count, regs.tablePtr, regs.size, regs.source, regs.todo, regs.linear,
+      regs.slotPtr⟩
+  exact transfer (observeEmpty p h r) (first (k := 0) (Stack.multi p live slots) rfl)
+
+def oncePrologue (r : RegMap) :=
+  (((r.set 2 (KernelInit.linked.second - 16)).set 13 Atomic.apFlag).set 14 255).set 15 1
+def acquiredRegs (r : RegMap) := ((oncePrologue r).set 16 0).set 17 0
+def busyRegs (r : RegMap) := (acquiredRegs r).set 17 0
+
+structure OnceArgs (b : BootConfig) (r : RegMap) : Prop where
+  link : r.get 1 = resume
+  stack : r.get 2 = KernelInit.linked.second
+  dst : r.get 10 = cpuLocalStorages
+  base : r.get 11 = direct (table b)
+  count : r.get 12 = apCount b
+
+theorem callArgs (b : BootConfig) (ra : old.get 1 = resume) (r : RegMap) :
+    OnceArgs b (calledOnce b old r) := ⟨ra,rfl,rfl,rfl,rfl⟩
+
+theorem startOnce (p : Plan b) (args : OnceArgs b r) (ok : Has m onceRA 8) :
+    program.step b.ram apOnceStart ⟨r,m⟩ =
+      some (apOnceStart+0xe,⟨oncePrologue r,put onceRA 8 resume m⟩) := by
+  have eq : program.step b.ram apOnceStart ⟨r.set 2 KernelInit.linked.second,m⟩ =
+      (Act.run (apOnceStart+2) (apOnceStart+4)
+        ⟨(r.set 2 KernelInit.linked.second).set 2 (KernelInit.linked.second - 16),m⟩
+          (.store .sd 2 1 8) b.ram).bind (suffixRun b80 2 b.ram) := by kernel_rfl
+  rw [set_known _ _ _ args.stack] at eq
+  rw [eq, store (op := .sd) (r := r.set 2 (KernelInit.linked.second - 16))
+    (rs := 2) (rt := 1) (k := 8) (va := KernelInit.linked.second - 8) (a := onceRA)
+    (by change KernelInit.linked.second - 16 + BitVec.signExtend 64 (8#12) = _; decide +kernel)
+    (by rfl) (p.legal (KernelInit.linked.second - 8) 8) ok, Option.bind_some]
+  have rest (t : Memory) : suffixRun b80 2 b.ram
+      (apOnceStart+4, ⟨(r.set 10 cpuLocalStorages).set 2 (KernelInit.linked.second - 16),t⟩) =
+      some (apOnceStart+0xe,⟨oncePrologue (r.set 10 cpuLocalStorages),t⟩) := by kernel_rfl
+  change suffixRun b80 2 b.ram (apOnceStart+4,
+    ⟨r.set 2 (KernelInit.linked.second - 16), put onceRA 8 (r.get 1) m⟩) = _
+  rw [set_known _ _ _ args.dst] at rest
+  rw [rest,args.link]
+
+theorem onceLock (h : Empty m) (r : RegMap) (bank : RamBank) :
+    program.run bank (apOnceStart+0xe) ⟨oncePrologue r,put onceRA 8 resume m⟩ 2 =
+      some (apOnceStart+0x6e,⟨busyRegs r,claim m⟩) := by
+  have eq : program.step bank (apOnceStart+0xe) ⟨oncePrologue r,put onceRA 8 resume m⟩ =
+      (access flag 4 (some 1) (put onceRA 8 resume m)).bind fun q =>
+      if q.1 == 0 then some (apOnceStart+0x2e, ⟨acquiredRegs r,q.2⟩) else none := by kernel_rfl
+  rw [Replay.Program.run,eq,write_ok (other (a := onceRA) (n := 8) h.zero (by decide +kernel) resume)]
+  rfl
+
+end M0.Runtime.Allocation

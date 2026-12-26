@@ -1,5 +1,5 @@
 import M0.Runtime.ChosenBoot
-import M0.Runtime.Selection
+import M0.Runtime.Reloc.VirtRoute
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -43,6 +43,14 @@ private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
 
 private def board : MachineConfig := ⟨16,⟨0x80000000,0x4000000⟩⟩
 private def sample := fixture 15
+
+-- A larger hardware bank is fine. The file proof follows the allocator
+-- branch that needs the advertised end strictly below 4 GiB.
+example : Reloc.lowBank sample 2 = true := by kernel_rfl
+example : Reloc.lowBank sample 4 = false := by kernel_rfl
+example : Reloc.lowBank (fixture 15 0x7ffff000) 2 = true := by kernel_rfl
+example : Reloc.lowBank (fixture 15 0x80000000) 2 = false := by kernel_rfl
+example : Reloc.Child.Route.flags sample = some [true,false,false,true] := by kernel_rfl
 
 example : sample.size ≤ M0.chunkSize := by decide +kernel
 

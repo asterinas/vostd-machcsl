@@ -63,4 +63,56 @@ theorem search_sound {p : Program} {bank : RamBank} {pc target : PAddr} {s : Ear
   rw [Cached.State.erase_ofState] at hr
   exact ⟨bound, hr⟩
 
+/-- If the target has no outgoing block, a successful run to it cannot
+have passed it earlier. The search therefore cannot stop too soon. -/
+private theorem seek_complete {p : Program} {bank : RamBank} {target pc : PAddr}
+    {s : Cached.State} {m last : Seen} {n : Nat} {t : Early.State}
+    (terminal : p.lookup target = none)
+    (run : track p bank pc s.erase m n = some ((target, t), last))
+    (used budget : Nat) (bound : n ≤ budget) :
+    seek p bank target pc s m used budget = some ⟨used+n, t, last⟩ := by
+  induction n generalizing pc s m used budget with
+  | zero =>
+    simp only [track, Option.some.injEq, Prod.mk.injEq] at run
+    obtain ⟨⟨rfl,rfl⟩,rfl⟩ := run
+    cases budget <;> simp [seek]
+  | succ n ih =>
+    cases budget with
+    | zero => omega
+    | succ budget =>
+      have neq : pc ≠ target := by
+        rintro rfl
+        simp [track, Program.step, terminal] at run
+      rw [seek, ite_eq_right neq]
+      rw [track, ← Program.cachedStep_eq] at run
+      cases step : p.cachedStep bank pc s with
+      | none => simp [step] at run
+      | some pair =>
+        obtain ⟨dest,v⟩ := pair
+        simp only [step, Option.map_some, Option.bind_some, Cached.erase] at run
+        simp only [Cached.State.refresh_eq]
+        rw [show used + (n+1) = used + 1 + n by omega]
+        exact ih run _ _ (by omega)
+
+theorem search_complete {p : Program} {bank : RamBank} {target pc : PAddr}
+    {s t : Early.State} {last : Seen} {n budget : Nat}
+    (terminal : p.lookup target = none)
+    (exec : run p bank pc s n = some ((target, t), last))
+    (bound : n ≤ budget) :
+    search p bank pc target s budget = some ⟨n,t,last⟩ := by
+  rw [run_track] at exec
+  have h := seek_complete (s := Cached.State.ofState s) terminal
+    (by rw [Cached.State.erase_ofState]; exact exec) 0 budget bound (last := last) (t := t)
+    (m := Seen.empty) (bank := bank) (pc := pc)
+  simpa only [search, Nat.zero_add] using h
+
+/-- Extending the budget of a successful search preserves all results,
+including coverage. -/
+theorem search_stable {p : Program} {bank : RamBank} {pc target : PAddr} {s : Early.State}
+    {budget budget' : Nat} {hit : Hit}
+    (terminal : p.lookup target = none)
+    (h : search p bank pc target s budget = some hit) (larger : hit.blocks ≤ budget') :
+    search p bank pc target s budget' = some hit :=
+  search_complete terminal (search_sound h).2 larger
+
 end M0.Runtime.Coverage

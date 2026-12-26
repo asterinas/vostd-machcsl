@@ -1,0 +1,76 @@
+import M0.Runtime.Allocation.Fill
+
+/-! After memset, the compiler rounds the linked template length to
+one page, records the source symbol and sets the first table pointer.
+The resulting state satisfies the outer loop invariant at index zero. -/
+
+namespace M0.Runtime.Allocation
+open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime.Blocks
+
+set_option maxHeartbeats 2600000
+set_option maxRecDepth 32768
+
+namespace Seed
+
+def prepare (x : PAddr) (r : RegMap) :=
+  let s := (r.set 10 (fillLink + 0x20000)).set 11 (fillLink + 4 + 0x21000)
+  let t := ((s.set 10 KA.cpuLocal).set 11 KA.cpuLocalEnd).set 11 (KA.cpuLocalEnd - KA.cpuLocal)
+  let u := ((t.set 10 mask).set 19 4095).set 11 (KA.cpuLocalEnd - KA.cpuLocal + 4095)
+  let v := ((u.set 12 0xffffffffffffe000).set 18 4096).set 12 0x7ffffffffffff000
+  ((v.set 19 (KA.copyBsp + 0x9e + 0x20000)).set 19 KA.cpuLocal).set 23 (direct x)
+
+variable {b : BootConfig} {r : RegMap}
+
+theorem enter (p : Plan b) (h : FillLive b r) (m : Memory) :
+    program.run b.ram fillLink ⟨r,m⟩ 3 = some (loopPC, ⟨prepare (table b) r,m⟩) ∧
+    LoopRegs b 0 (prepare (table b) r) ∧ (prepare (table b) r).get 3 = r.get 3 := by
+  have run :
+      program.run b.ram fillLink ⟨(r.set 19 4096).set 9 (direct (table b)),m⟩ 3 =
+        some (loopPC, ⟨prepare (table b) ((r.set 19 4096).set 9 (direct (table b))),m⟩) := by
+    rw [p.table_eq]
+    rfl
+  rw [set_known _ _ _ h.page, set_known _ _ _ h.tablePtr] at run
+  exact ⟨run, ⟨h.sp,h.count,h.tablePtr,rfl,rfl,h.todo,h.linear,(ptr_zero b).symm⟩,rfl⟩
+
+end Seed
+
+def seedBlocks (b : BootConfig) := 13 + 2 + (4 + wordCount b + 3) + 3
+
+variable {b : BootConfig} {m : Memory} {r : RegMap}
+
+theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+    (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
+    (backing : Backing b m) (padding : TableSpace b m) :
+    ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
+      Loop b 0 t ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
+      ∀ i < wordCount b, Report.Word t.mem (slot b i) 8 0 := by
+  obtain ⟨alloc, live, gp, ok, addr, len, f⟩ := allocateTable p multi args fields
+  let out := returned m tableLink (dst b 0)
+  have call := fillCall b out ok addr len
+  have frame := Shape.returned m tableLink (dst b 0)
+  have cells : TableSpace b out := fun i hi => frame.has (padding i hi)
+  obtain ⟨⟨s,u⟩, run, regs, gp', cleared⟩ := fill p multi limit live.args cells
+  obtain ⟨enter, step, last⟩ := Seed.enter p regs u
+  have trace := transfer (transfer (transfer alloc call) run) enter
+  have residual := backing.keep (frame.trans cleared.toShape)
+  have f' := cleared.fields p (Nat.le_refl _) f
+  have src' := (src.returned tableLink (dst b 0)).keep p cleared.toWrites (Nat.le_refl _)
+  have inv : Invariant b 0 u := ⟨Nat.zero_le _,residual,f',src',fun _ h => False.elim (by omega)⟩
+  exact ⟨⟨Seed.prepare (table b) s,u⟩,trace,⟨step,inv⟩,last.trans (gp'.trans gp),
+    (Changes.returned _ _ _).trans (.arena p (Nat.le_refl _) cleared.toWrites),cleared.zero⟩
+
+theorem throughCopies (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+    (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
+    (backing : Backing b m) (padding : TableSpace b m) :
+    ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩
+        (seedBlocks b + (b.harts-1)*538) = some (exitPC,t) ∧
+      LoopRegs b (b.harts-1) t.regs ∧ t.regs.get 3 = r.get 3 ∧
+      Report.Allocator b t.mem ∧ (∀ i : Fin (b.harts - 1), Report.Copy b t.mem i) ∧
+      History b m t.mem (b.harts-1) := by
+  obtain ⟨s, run, inv, gp, delta, _⟩ := seed p multi limit args fields src backing padding
+  obtain ⟨t, tail, out, gp', hist⟩ := inv.run p limit (Nat.le_refl _) delta
+  rw [show loopNext b 0 = loopPC from ite_eq_left (show 0 < b.harts - 1 by omega),
+    show loopNext b (b.harts-1) = exitPC from ite_eq_right (Nat.lt_irrefl _)] at tail
+  exact ⟨t, transfer run tail, out.regs, gp'.trans gp, out.mem.report.1, out.mem.report.2, hist⟩
+
+end M0.Runtime.Allocation
