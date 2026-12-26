@@ -99,7 +99,7 @@ theorem Returns.keeps {a : PAddr} (h : Returns r t a) : Keeps r t := by
 
 theorem issuePage {m : Memory} (p : Plan b) (more : j < b.harts - 1)
     (h : LoopRegs b j r) (f : Fields b m (dst b j)) :
-    let t := resultRegs (issued r) 4096 (dst b j) b.dtb
+    let t := resultRegs (issued r) 4096 (dst b j) b
     let out := returned m pageLink (dst b (j+1))
     program.run b.ram loopPC ⟨r,m⟩ 14 = some (pageLink, ⟨t,out⟩) ∧
     LoopRegs b j t ∧ t.get 3 = r.get 3 ∧ t.get 10 = 1 ∧ t.get 11 = dst b j ∧

@@ -16,9 +16,20 @@ theorem template : KA.cpuLocal.toNat < KA.cpuLocalEnd.toNat ∧ localBytes = 409
 def copiesStart (b : BootConfig) := (layoutFor b).kernelEnd + Request.bytesFor b.harts
 def copyStart (b : BootConfig) (j : Nat) := copiesStart b + j * localBytes
 def metaStart (b : BootConfig) := copyStart b (b.harts - 1)
-def room (b : BootConfig) := metaStart b + FrameMeta.bytesFor b.ram ≤ b.dtbStart
+/-- The AP table, CPU-local copies and frame descriptors must fit in
+the low pool on this path. The descriptors cover both pools. -/
+def room (b : BootConfig) :=
+  metaStart b + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32)
 
 instance (b : BootConfig) : Decidable (room b) := by unfold room; infer_instance
+
+theorem room.dtb {b : BootConfig} (h : room b) :
+    metaStart b + FrameMeta.bytesFor b.ram ≤ b.dtbStart :=
+  Nat.le_trans h (Nat.min_le_left ..)
+
+theorem room.low {b : BootConfig} (h : room b) :
+    metaStart b + FrameMeta.bytesFor b.ram ≤ 2^32 :=
+  Nat.le_trans h (Nat.min_le_right ..)
 
 theorem room.metadata {b : BootConfig} (h : room b) : FrameMeta.fitsGap (layoutFor b) := by
   change (layoutFor b).kernelEnd + FrameMeta.bytesFor b.ram ≤ b.dtbStart
@@ -44,7 +55,7 @@ theorem room.copies {b : BootConfig} (h : room b) (hb : b.Valid) (v : (layoutFor
 
 theorem room.descriptors {b : BootConfig} (h : room b)
     (v : (layoutFor b).Valid) : metaStart b % 4096 = 0 ∧
-    b.ram.base ≤ metaStart b ∧ metaStart b + FrameMeta.bytesFor b.ram ≤ b.dtbStart := by
+    b.ram.base ≤ metaStart b ∧ metaStart b + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) := by
   have hk := v.kernelPage
   have hl : b.ram.base < (layoutFor b).kernelEnd := Nat.lt_trans v.before v.kernel
   refine ⟨?_,?_,h⟩ <;> unfold metaStart copyStart copiesStart Request.bytesFor <;>

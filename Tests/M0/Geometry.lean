@@ -30,20 +30,59 @@ example : (shifted exactPages).Valid ∧ Suitable (shifted exactPages) :=
 example : ¬ Suitable (shifted (exactPages - 1)) := by decide +kernel
 example : ¬ Suitable {bootConfig with dtbBytes := bootConfig.dtbReserve} := by decide +kernel
 
-example {b : BootConfig} (hb : b.Valid) (lo : 0 < b.ram.base) (ht : b.ram.limit < 2^32)
+example {b : BootConfig} (hb : b.Valid) (lo : 0 < b.ram.base)
     (h : Suitable b) :
-    Merge.MergeOK b ∧ Allocator.SelectOK (layoutFor b) ∧
+    Merge.MergeOK b ∧ Geometry.Selection.SelectOK (layoutFor b) ∧
     FrameMeta.ScanOK b (layoutFor b).regions ∧ room b :=
-  ⟨h.mergeOK hb lo,h.selectOK hb lo ht,h.scanOK hb lo,h.room hb⟩
+  ⟨h.mergeOK hb lo,h.selectOK hb lo,h.scanOK hb lo,h.room hb⟩
 
 private def above4G : BootConfig :=
   {bootConfig with ram := ⟨0x80000000,0x100000000⟩, harts := 64}
 
 example : 2^32 < above4G.ram.limit ∧ Merge.MergeOK above4G ∧
+    Geometry.Selection.SelectOK (layoutFor above4G) ∧
     FrameMeta.ScanOK above4G (layoutFor above4G).regions := by
   have h : Suitable above4G := by decide +kernel
   have v : above4G.Valid := by constructor <;> decide
-  exact ⟨by decide,h.mergeOK v (by decide),h.scanOK v (by decide)⟩
+  exact ⟨by decide,h.mergeOK v (by decide),h.selectOK v (by decide),h.scanOK v (by decide)⟩
+
+section Pools
+open MachCSL _root_.M0.Early
+set_option maxRecDepth 65536
+set_option maxHeartbeats 3600000
+
+-- Run the actual dispatcher from the caller through the lock release.
+-- The independent expected endpoints also catch mistakes in the selection
+-- formula. All fixtures use the same two-page DTB reservation in the table.
+private def check (limit dtb low first last count : Nat) : Bool :=
+  let b := { bootConfig with ram := ⟨0x80000000,limit-0x80000000⟩, dtbReserve := limit-dtb }
+  let l := layoutFor b
+  let table := Allocator.seedFor l.regions (fun _ => 0)
+  let m := Geometry.Selection.work (fun _ => 0) (fun _ => 0xff) table
+  let r : RegMap := fun _ => 0
+  let s : State := ⟨r.set 2 KernelInit.linked.second,m⟩
+  decide (Suitable b) && Geometry.Selection.toCpus b == count &&
+    match program.run b.ram Allocator.callPC s (Geometry.Selection.callBlocks b) with
+    | some (pc,t) =>
+      pc == Allocator.retPC && (Geometry.Selection.inspect l t).isSome &&
+        (Runtime.Pools.lowEnd l).toNat == low &&
+        (Runtime.Pools.highStart l).toNat == first && (Runtime.Pools.highEnd l).toNat == last
+    | none => false
+
+-- The RAM limit is below, equal to, or above the cut.
+example : check 0xfffff000 0xffe00000 0xffe00000 0 0 53 = true := by kernel_rfl
+example : check 0x100000000 0xffe00000 0xffe00000 0 0 57 = true := by kernel_rfl
+example : check 0x180000000 0xffe00000 0xffe00000 0x100000000 0x180000000 59 = true := by kernel_rfl
+-- The DTB ends at, straddles or starts at the cut.
+example : check 0x180000000 0xffffe000 0xffffe000 0x100000000 0x180000000 55 = true := by kernel_rfl
+example : check 0x180000000 0xfffff000 0xfffff000 0x100001000 0x180000000 54 = true := by kernel_rfl
+example : check 0x180000000 0x100000000 0x100000000 0x100002000 0x180000000 58 = true := by kernel_rfl
+-- The high range before the DTB wins ties. One more page flips the decision.
+example : check 0x180002000 0x140000000 0x100000000 0x100000000 0x140000000 58 = true := by kernel_rfl
+example : check 0x180003000 0x140000000 0x100000000 0x140002000 0x180003000 59 = true := by kernel_rfl
+example : check 0x280000000 0x27fe00000 0x100000000 0x100000000 0x27fe00000 58 = true := by kernel_rfl
+
+end Pools
 
 section Iterator
 open MachCSL _root_.M0.Early _root_.M0.Mapped _root_.M0.Regions

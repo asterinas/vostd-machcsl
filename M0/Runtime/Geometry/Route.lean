@@ -16,13 +16,13 @@ private def entries (table : Blocks) (indices : List Nat) : List PAddr :=
   indices.filterMap fun k => ((table[k]?).bind List.head?).map Site.pc
 
 def mergeEntries := entries Merge.all Merge.indices
-def selectEntries := entries Allocator.Sites.all Allocator.Sites.indices
 
 theorem mergeSites : program.flatten mergeEntries = some Merge.program := by kernel_rfl
-theorem selectSites : program.flatten selectEntries = some Allocator.program := by kernel_rfl
+theorem selectSites (p : Selection.Route) :
+    program.flatten (Selection.entries p) = some (Selection.sites p) := by
+  cases p <;> kernel_rfl
 
 theorem mergeCount : mergeEntries.length = 180 := by decide +kernel
-theorem selectCount : selectEntries.length = 39 := by decide +kernel
 
 theorem mergeRoute {bank : RamBank} {s t : State} (covered : View.backed bank s.mem)
     (exec : Early.run afterCopy s Merge.program = some (Copy.entry,t)) :
@@ -30,10 +30,9 @@ theorem mergeRoute {bank : RamBank} {s t : State} (covered : View.backed bank s.
   rw [← mergeCount]
   exact Replay.Program.of_sites mergeSites (View.sites_bank covered exec)
 
-theorem selectRoute {bank : RamBank} {s t : State} (covered : View.backed bank s.mem)
-    (exec : Early.run Allocator.checkPC s Allocator.program = some (Allocator.retPC,t)) :
-    program.run bank Allocator.checkPC s 39 = some (Allocator.retPC,t) := by
-  rw [← selectCount]
-  exact Replay.Program.of_sites selectSites (View.sites_bank covered exec)
+theorem selectRoute (p : Selection.Route) {bank : RamBank} {s t : State} (covered : View.backed bank s.mem)
+    (exec : Early.run Allocator.checkPC s (Selection.sites p) = some (Allocator.retPC,t)) :
+    program.run bank Allocator.checkPC s (Selection.entries p).length = some (Allocator.retPC,t) := by
+  exact Replay.Program.of_sites (selectSites p) (View.sites_bank covered exec)
 
 end M0.Runtime.Geometry

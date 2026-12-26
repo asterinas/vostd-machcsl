@@ -5,6 +5,7 @@ memory words. All accessibility obligations follow from the span layout,
 including arbitrarily many backing pages and every padding word. -/
 
 namespace M0.Runtime.Allocation
+open M0.Regions.Normalize
 open MachCSL LeanRV64D M0.Early M0.Runtime.Report M0.Runtime.View
 
 set_option maxHeartbeats 2800000
@@ -14,11 +15,11 @@ structure Contents (b : BootConfig) (m : Memory) : Prop where
   lock : Word m alloc 4 0
   active : Word m (alloc+8) 8 1
   base : Word m (alloc+0x10) 8 (table b)
-  limit : Word m (alloc+0x18) 8 b.dtb
-  second : Word m (alloc+0x20) 8 0
-  high : Word m (alloc+0x28) 8 0
+  limit : Word m (alloc+0x18) 8 (Pools.lowEnd (layoutFor b))
+  second : Word m (alloc+0x20) 8 (Pools.highStart (layoutFor b))
+  high : Word m (alloc+0x28) 8 (Pools.highEnd (layoutFor b))
   cursor : Word m bump 8 (table b)
-  last : Word m (alloc+0x38) 8 0
+  last : Word m (alloc+0x38) 8 (Pools.highStart (layoutFor b))
   slice : Word m storages 8 0
   length : Word m (storages+8) 8 0
   state : Word m flag 4 0

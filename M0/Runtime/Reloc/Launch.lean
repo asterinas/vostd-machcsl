@@ -17,7 +17,7 @@ def deviceFits (m : MachineConfig) (img : Image) (dt : File) (pa : PAddr)
   | some s =>
     let b := s.input.config
     img.fits b && decide (Reset.pc.toNat + Reset.size ≤ b.kernelFloor ∧
-      Geometry.Suitable b ∧ b.harts = harts ∧ b.ram.limit < 2^32)
+      Geometry.Suitable b ∧ b.harts = harts)
 
 def stubFits (m : MachineConfig) (img : Image) (dt : File) (fw : Nat)
     (a : Reset.Args) (harts : Nat) : Bool :=
@@ -31,8 +31,7 @@ theorem deviceFits_iff :
     deviceFits m img dt pa fw hid harts = true ↔
       ∃ s : Selection m dt pa fw hid,
         img.fits s.input.config = true ∧ Reset.pc.toNat + Reset.size ≤ s.input.config.kernelFloor ∧
-        Geometry.Suitable s.input.config ∧ s.input.config.harts = harts ∧
-        s.input.config.ram.limit < 2^32 := by
+        Geometry.Suitable s.input.config ∧ s.input.config.harts = harts := by
   constructor
   · unfold deviceFits
     split
@@ -48,7 +47,7 @@ theorem stubFits_iff :
     stubFits m img dt fw a harts = true ↔
       ∃ s : Selection m dt a.blob fw a.hid.toNat, s.input.Stub s.index a ∧
         img.fits s.input.config = true ∧ Geometry.Suitable s.input.config ∧
-        s.input.config.harts = harts ∧ s.input.config.ram.limit < 2^32 := by
+        s.input.config.harts = harts := by
   rw [stubFits,Bool.and_eq_true,Bool.and_eq_true,deviceFits_iff]
   constructor
   · rintro ⟨⟨prog,handler⟩,s,fits,reserved,h⟩
@@ -58,12 +57,6 @@ theorem stubFits_iff :
   rintro ⟨s,args,fits,h⟩
   exact ⟨⟨args.program,args.handler⟩,s,fits,args.reserved,h⟩
 
-theorem Input.mappedLow (i : Input m dt pa fw) (h : i.config.ram.limit < 2^32) :
-    pa.toNat + dt.size ≤ 2^39 := by
-  have bank : i.config.ram.contains i.config.dtb dt.size := i.supported.valid.reserved.2.2
-  rw [i.address] at bank
-  exact Nat.le_trans bank.2 (Nat.le_trans (Nat.le_of_lt h) (by decide))
-
 variable [platform : Board] (c : Certificate img dt harts)
 
 include c in
@@ -71,10 +64,10 @@ theorem checkDeviceCertified (linked : Linked img)
     (fits : deviceFits machine img dt pa fw hid harts = true) :
     ∃ n count, ∀ budget, checkDevice img dt pa fw hid budget =
       if n ≤ budget then some (n,count) else none := by
-  obtain ⟨⟨i,k,rfl⟩,image,reserved,h,rfl,top⟩ := deviceFits_iff.mp fits
-  have mapped := i.mappedLow top
+  obtain ⟨⟨i,k,rfl⟩,image,reserved,h,rfl⟩ := deviceFits_iff.mp fits
+  have mapped := i.mappedOfSuitable h
   obtain ⟨n,count,_,proof⟩ := i.certifiedBudget c h
-    (i.geometryFits h linked.tailLayout image) mapped top
+    (i.geometryFits h linked.tailLayout image)
   have bound := Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
   refine ⟨n,count,fun budget => ?_⟩
   rw [i.checkDevice_eq k image reserved bound]
@@ -99,9 +92,8 @@ theorem fromCertifiedDevice (linked : Linked img)
       let n := ap+suffixBlocks s.input.config
       s.input.supervisorTo s.index img (s.input.formatPoint (GF := GF) s.index img n) ∧
         (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap := by
-  obtain ⟨s,image,reserved,h,rfl,top⟩ := deviceFits_iff.mp fits
-  exact ⟨s,s.input.supervisorCertified s.index c linked image reserved
-    (s.input.mappedLow top) h top⟩
+  obtain ⟨s,image,reserved,h,rfl⟩ := deviceFits_iff.mp fits
+  exact ⟨s,s.input.supervisorCertified s.index c linked image reserved h⟩
 
 include c in
 theorem fromCertifiedStub (linked : Linked img) (fits : stubFits machine img dt fw a harts = true) :
@@ -109,7 +101,7 @@ theorem fromCertifiedStub (linked : Linked img) (fits : stubFits machine img dt 
       let n := ap+suffixBlocks s.input.config
       s.input.bootTo s.index a img (s.input.formatPoint (GF := GF) s.index img n) ∧
         (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap := by
-  obtain ⟨s,args,image,h,rfl,top⟩ := stubFits_iff.mp fits
-  exact ⟨s,s.input.bootCertified s.index c a args linked image h top⟩
+  obtain ⟨s,args,image,h,rfl⟩ := stubFits_iff.mp fits
+  exact ⟨s,s.input.bootCertified s.index c a args linked image h⟩
 
 end M0.Runtime

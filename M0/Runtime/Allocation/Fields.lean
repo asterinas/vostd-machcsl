@@ -6,6 +6,7 @@ with a byte store. The other three bytes stay zero. The model records
 the actual stores and keeps the seven published doublewords separate. -/
 
 namespace M0.Runtime.Allocation
+open M0.Regions.Normalize
 open MachCSL LeanRV64D M0.Early M0.Runtime.Report
 
 set_option maxHeartbeats 1600000
@@ -60,11 +61,11 @@ structure Fields (b : BootConfig) (m : Memory) (tail : PAddr) (lock : BitVec 32 
   flag : Word m alloc 4 lock
   active : Word m (alloc + 8) 8 1
   base : Word m (alloc + 0x10) 8 (table b)
-  limit : Word m (alloc + 0x18) 8 b.dtb
-  second : Word m (alloc + 0x20) 8 0
-  high : Word m (alloc + 0x28) 8 0
+  limit : Word m (alloc + 0x18) 8 (Pools.lowEnd (layoutFor b))
+  second : Word m (alloc + 0x20) 8 (Pools.highStart (layoutFor b))
+  high : Word m (alloc + 0x28) 8 (Pools.highEnd (layoutFor b))
   cursor : Word m bump 8 tail
-  last : Word m (alloc + 0x38) 8 0
+  last : Word m (alloc + 0x38) 8 (Pools.highStart (layoutFor b))
 
 namespace Fields
 variable {b : BootConfig} {m : Memory} {tail : PAddr} {lock : BitVec 32}

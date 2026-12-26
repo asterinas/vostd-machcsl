@@ -66,7 +66,7 @@ structure Checks (b : BootConfig) (pages : Nat) : Prop where
   capacity : Runtime.room b
   metadata : FrameMeta.pageCount b.ram = pages
   merge : Merge.MergeOK b
-  select : Allocator.SelectOK (layoutFor b)
+  select : Runtime.Geometry.Selection.SelectOK (layoutFor b)
   scan : FrameMeta.ScanOK b (layoutFor b).regions
 
 local macro "check_config" : tactic =>
@@ -74,7 +74,7 @@ local macro "check_config" : tactic =>
     by decide +kernel,by decide +kernel,
     Runtime.Geometry.Suitable.mergeOK (by decide +kernel) (by constructor <;> decide +kernel) (by decide),
     Runtime.Geometry.Suitable.selectOK (by decide +kernel) (by constructor <;> decide +kernel)
-      (by decide) (by decide),
+      (by decide),
     Runtime.Geometry.Suitable.scanOK (by decide +kernel) (by constructor <;> decide +kernel) (by decide)⟩)
 
 theorem small : Checks two.config 256 := by check_config
@@ -401,7 +401,7 @@ theorem dualPlacement (q : PAddr) (k : Fin two.config.harts) :
     Runtime.deviceFits (board 2 64) image dt2 q 0x200000 (two.hart k).val 2 = true ↔
       q.toNat % 4096 = 0 ∧ 0x82147000 ≤ q.toNat ∧ q.toNat ≤ 0x83ffd000 := by
   have h := Runtime.DtbPlacement.deviceFits_at (q := q) two k small.placement
-    (by decide) (by decide +kernel) (by decide +kernel)
+    (by decide) (by decide +kernel)
   rw [ranges.2.1] at h
   exact h
 
@@ -600,12 +600,12 @@ def FromCount (n : Nat) : Prop :=
 
 theorem proveRoute {n : Nat} {q : Route} (fits : image.fits i.config = true)
     (h : Runtime.Geometry.Suitable i.config)
-    (top : i.config.ram.limit < 2^32) (pref : i.untilAllocator image 200000 = some n)
+    (pref : i.untilAllocator image 200000 = some n)
     (valid : q.valid image dt i.config.harts = true) :
-    FromCount i (n+53) := by
+    FromCount i (n+Runtime.Geometry.Selection.toCpus i.config) := by
   intro k a args hlc GF gs ctx
   have ok := i.geometryFits h fullCode.onBoard.tailLayout fits
-  have ready := i.reachFromAllocator h ok top pref
+  have ready := i.reachFromAllocator h ok pref
   obtain ⟨steps,call⟩ := i.callFromCpus h ok args.mapped ready valid
   exact ⟨steps,i.bootFromCall k a args fullCode.onBoard fits h call⟩
 end
@@ -624,9 +624,9 @@ theorem probe1 :
   one.probeOfPrefix (by decide +kernel) before1
 theorem afterRegions1 :
     one.AfterRegions image (Runtime.Input.regionBlocks 10675 23654 5338) 9179 :=
-  one.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) (by decide +kernel) probe1
+  one.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe1
 theorem format1 : FromCount one 58874 :=
-  proveRoute one (by decide +kernel) (by decide +kernel) (by decide +kernel) before1 route1
+  proveRoute one (by decide +kernel) (by decide +kernel) before1 route1
 end
 
 section
@@ -643,9 +643,9 @@ theorem probe2 :
   two.probeOfPrefix (by decide +kernel) before2
 theorem afterRegions2 :
     two.AfterRegions image (Runtime.Input.regionBlocks 12945 25924 6473) 15544 :=
-  two.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) (by decide +kernel) probe2
+  two.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe2
 theorem format2 : FromCount two 70914 :=
-  proveRoute two (by decide +kernel) (by decide +kernel) (by decide +kernel) before2 route2
+  proveRoute two (by decide +kernel) (by decide +kernel) before2 route2
 end
 
 section
@@ -662,9 +662,9 @@ theorem probe3 :
   three.probeOfPrefix (by decide +kernel) before3
 theorem afterRegions3 :
     three.AfterRegions image (Runtime.Input.regionBlocks 17485 30464 8743) 23446 :=
-  three.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) (by decide +kernel) probe3
+  three.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe3
 theorem format3 : FromCount three 90166 :=
-  proveRoute three (by decide +kernel) (by decide +kernel) (by decide +kernel) before3 route3
+  proveRoute three (by decide +kernel) (by decide +kernel) before3 route3
 end
 
 section
@@ -681,9 +681,9 @@ theorem probe4 :
   four.probeOfPrefix (by decide +kernel) before4
 theorem afterRegions4 :
     four.AfterRegions image (Runtime.Input.regionBlocks 17485 30464 8743) 28274 :=
-  four.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) (by decide +kernel) probe4
+  four.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe4
 theorem format4 : FromCount four 94994 :=
-  proveRoute four (by decide +kernel) (by decide +kernel) (by decide +kernel) before4 route4
+  proveRoute four (by decide +kernel) (by decide +kernel) before4 route4
 end
 
 section
@@ -700,9 +700,9 @@ theorem probe8 :
   eight.probeOfPrefix (by decide +kernel) before8
 theorem afterRegions8 :
     eight.AfterRegions image (Runtime.Input.regionBlocks 26565 39544 13283) 53734 :=
-  eight.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) (by decide +kernel) probe8
+  eight.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe8
 theorem format8 : FromCount eight 143154 :=
-  proveRoute eight (by decide +kernel) (by decide +kernel) (by decide +kernel) before8 route8
+  proveRoute eight (by decide +kernel) (by decide +kernel) before8 route8
 end
 
 end Children

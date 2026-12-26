@@ -1,8 +1,7 @@
 import M0.Runtime.Reloc.Select
 
-/-! On the below-4-GiB selection branch the only execution obligation
-between publication and CPU counting is the extension probe. The next
-53 blocks follow from the allocator and logger proofs. -/
+/-! Compose the extension probe with the allocator, logger and CPU
+counting prologue. The selected instruction count follows the layout. -/
 
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Geometry Reloc
@@ -30,15 +29,15 @@ theorem probeOfPrefix (h : Suitable i.config)
     (Select.found (i.spaceCommon img (i.plan h).capacity) found)
 
 theorem afterRegionsOfProbe (h : Suitable i.config) (ok : i.tailOK img = true)
-    (top : i.config.ram.limit < 2^32) (probe : i.ISAProbe img n m) :
-    i.AfterRegions img n (m+53) := by
+    (probe : i.ISAProbe img n m) :
+    i.AfterRegions img n (m+Geometry.Selection.toCpus i.config) := by
   intro s initial
-  exact Select.cpus (i.plan h) h top (Reserve.top ok) (probe s initial)
+  exact Select.cpus (i.plan h) h (Reserve.top ok) (probe s initial)
 
 theorem reachFromAllocator (h : Suitable i.config) (ok : i.tailOK img = true)
-    (top : i.config.ram.limit < 2^32) (found : i.untilAllocator img budget = some n) :
-    Snapshot.Reached pa dt img i.config (i.commonStart img) (n+53) :=
-  Select.cpus (i.plan h) h top (Reserve.top ok)
+    (found : i.untilAllocator img budget = some n) :
+    Snapshot.Reached pa dt img i.config (i.commonStart img) (n+Geometry.Selection.toCpus i.config) :=
+  Select.cpus (i.plan h) h (Reserve.top ok)
     (Select.found (i.spaceCommon img (i.plan h).capacity) found)
 
 end M0.Runtime.Input

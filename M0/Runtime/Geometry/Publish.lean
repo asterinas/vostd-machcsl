@@ -7,7 +7,6 @@ release store, on a bank with an arbitrary initial stack and payload. -/
 
 namespace M0.Runtime.Geometry.Selection
 open MachCSL LeanRV64D M0.Bare M0.Mapped M0.Early M0.Regions.Normalize
-open private pick splitPC ready choices justified prepend release from M0.Runtime.Geometry.Selection
 
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 65536
@@ -39,31 +38,20 @@ private theorem prologue (r : RegMap) (xs d vs : Bytes) :
       Allocator.callPC ⟨r.set 2 KernelInit.linked.second,work xs d vs⟩ call =
       (body d vs = body d vs) := by kernel_rfl
 
-private def setRegs (r : RegMap) :=
-  (((r.set 2 Allocator.sp).set 8 KA.allocator).set 10 1).set 11 0
-
 def held (xs d vs : Bytes) := Allocation.put Allocator.lockPA 4 1 (work xs d vs)
 
-private theorem checkHeld (l : RegionLayout) (r : RegMap) (xs d vs : Bytes) :
-    let table := Allocator.seedFor l.regions vs
-    Conditions.obligations pick splitPC
-      (fun t => ready t table l.main.start (BitVec.ofNat 64 l.dtbStart)) Allocator.checkPC
-       ⟨setRegs r, held (write xs 0x98 8 Allocator.retPC) d table⟩
-         (Allocator.program.take 127) =
-      choices l (Allocator.tableMem table) := by dsimp only; kernel_rfl
-
 private theorem executeHeld {l : RegionLayout} (v : l.Valid) (prefer : Prefer l)
-    (top : l.ram.limit < 2^32) (r : RegMap) (xs d vs : Bytes)
+    (r : RegMap) (xs d vs : Bytes)
     (hr : r.get 2 = Allocator.sp) (ha : r.get 8 = KA.allocator) (hv : r.get 10 = 1)
     (ret : read xs 0x98 8 = Allocator.retPC) (enc : encodes (slice vs 0x38) l.regions) :
-    ∃ t, Early.run Allocator.checkPC ⟨r.set 11 0,held xs d vs⟩ Allocator.program =
-      some (Allocator.retPC,t) ∧ Allocator.inspect l t = some (Allocator.tableMem vs) := by
-  have e := checkHeld l r xs d vs
-  rw [setRegs,set_known r _ _ hr,set_known r _ _ ha,set_known r _ _ hv,
-    Regions.Dram.unchanged _ ret,Allocator.seedFor_eq _ _ enc] at e
-  obtain ⟨t,run,outputs⟩ := Conditions.sound (Eq.mpr e (justified v prefer top _))
-  have h := prepend run (release l t _ outputs)
-  rw [List.take_append_drop, Early.observe] at h
+    ∃ t, Early.run Allocator.checkPC ⟨r.set 11 0,held xs d vs⟩ (sites (route l)) =
+      some (Allocator.retPC,t) ∧ inspect l t = some (Allocator.tableMem vs) := by
+  have h := selectOK v prefer r xs d vs
+  dsimp only at h
+  rw [setupRegs,set_known r _ _ hr,set_known r _ _ ha,set_known r _ _ hv,
+    Regions.Dram.unchanged _ ret,Allocator.seedFor_eq _ _ enc,Early.observe] at h
+  change ∃ t, Early.run Allocator.checkPC ⟨r.set 11 0,lockedMem xs d vs⟩ (sites (route l)) =
+      some (Allocator.retPC,t) ∧ inspect l t = some (Allocator.tableMem vs)
   split at h
   case h_2 => contradiction
   rename_i pc u exec

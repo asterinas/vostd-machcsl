@@ -35,10 +35,10 @@ theorem certifiedProbe (h : Suitable i.config) (ok : i.tailOK img = true)
   subst s'
   exact Feature.reached old init pub (Reserve.top ok) path (Feature.preserved beginning loop done) done
 
-theorem certifiedCall (h : Suitable i.config) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (top : i.config.ram.limit < 2^32) :
-    ∃ steps, AtCall i.config (i.commonStart img) (c.regionCount+(c.probeBlocks+53)+steps) := by
-  have bridge := i.afterRegionsOfProbe h ok top (i.certifiedProbe c h ok mapped).1
+theorem certifiedCall (h : Suitable i.config) (ok : i.tailOK img = true) :
+    ∃ steps, AtCall i.config (i.commonStart img) (c.regionCount+(c.probeBlocks+Geometry.Selection.toCpus i.config)+steps) := by
+  have mapped := i.mappedOfSuitable h
+  have bridge := i.afterRegionsOfProbe h ok (i.certifiedProbe c h ok mapped).1
   exact i.callFromRegions h ok mapped c.chosen c.ram c.tables bridge c.cpus
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
@@ -47,21 +47,22 @@ include c in
 /-- Instantiate the same file evidence at any admissible hart, DTB address
 and firmware reservation. The caller supplies no intermediate states. -/
 theorem bootCertified (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
-    (fits : img.fits i.config = true) (h : Suitable i.config) (top : i.config.ram.limit < 2^32) :
+    (fits : img.fits i.config = true) (h : Suitable i.config) :
     ∃ ap, i.bootTo k a img (i.formatPoint (GF := GF) k img (ap+suffixBlocks i.config)) ∧
       (∃ count, i.Result k img (ap+suffixBlocks i.config) count) ∧ i.CopiesFrom k img ap := by
-  obtain ⟨_,call⟩ := i.certifiedCall c h (i.geometryFits h linked.tailLayout fits) args.mapped top
+  obtain ⟨_,call⟩ := i.certifiedCall c h (i.geometryFits h linked.tailLayout fits)
   exact ⟨_,i.bootFromCall k a args linked fits h call⟩
 
 include c in
 theorem supervisorCertified (linked : Linked img) (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config) (top : i.config.ram.limit < 2^32) :
+    (h : Suitable i.config) :
     ∃ ap, i.supervisorTo k img (i.formatPoint (GF := GF) k img (ap+suffixBlocks i.config)) ∧
       (∃ count, i.Result k img (ap+suffixBlocks i.config) count) ∧ i.CopiesFrom k img ap := by
+  have mapped := i.mappedOfSuitable h
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
-  obtain ⟨_,call⟩ := i.certifiedCall c h (i.geometryFits h linked.tailLayout fits) mapped top
+  obtain ⟨_,call⟩ := i.certifiedCall c h (i.geometryFits h linked.tailLayout fits)
   exact ⟨_,i.supervisorFromCall k linked fits reserved bound h call⟩
 
 end M0.Runtime.Input

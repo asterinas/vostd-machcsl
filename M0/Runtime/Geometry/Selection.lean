@@ -1,9 +1,7 @@
-import M0.Runtime.Geometry.Conditions
-import M0.Runtime.Geometry.Bounds
+import M0.Runtime.Geometry.SelectionScan
 
-/-! Discharge the linked allocator's 156-instruction selection path.
-This trace scans the low 4 GiB only. The first usable run is superseded
-by the middle run and the final comparison keeps that choice on a tie. -/
+/-! Publish the two selected ranges and both cursors. A nonempty
+high range triggers a second level test before the release store. -/
 
 namespace M0.Runtime.Geometry
 open MachCSL LeanRV64D M0.Bare M0.Mapped M0.Early
@@ -14,150 +12,9 @@ set_option maxRecDepth 65536
 
 namespace Selection
 
-private def pick (pc : Addr) : Bool :=
-  [0xc4,0xca,0xd0,0xe6,0xf6].contains (pc - KA.allocatorInit).toNat
-
-private def mv (x : Addr) := applyWord (· + ·) 0 x
-private def upper (x : Addr) := withWord x (fun y => y >>> 32)
-private def start (x : Region) := pack x.start
-private def stop (x : Region) := applyWord (· + ·) (pack x.size) (start x)
-
-private def best (a z : Addr) : Addr :=
-  let len := applyWord (· - ·) z a
-  let borrow := if z.ult len then (1 : Addr) else 0
-  let mask := applyWord (· + ·) borrow 0xffffffffffffffff
-  applyWord (· &&& ·) mask len
-
-private def low (l : RegionLayout) := span l.ram.base l.kernelStart 8
-private def high (l : RegionLayout) := span l.dtbEnd l.ram.limit 8
-
-private def round (x : Region) (a z : Addr) (keep : Bool) (rest : Prop) : Prop :=
-  bcond .BNE (upper (start x)) 0 = false ∧
-  bcond .BLTU (stop x) 0x100000000 = true ∧
-  bcond .BGEU (start x) (stop x) = false ∧
-  bcond .BGEU (best a z) (applyWord (· - ·) (mv (stop x)) (start x)) = keep ∧
-  bcond .BEQ (upper (stop x)) 0 = true ∧ rest
-
-private def readyMem (m rest : Memory) : Prop :=
-  match m with
-  | a :: f :: d :: tail =>
-    if checkWord a.base (phys Allocator.sp) && a.len == 0xa0 &&
-       checkWord f.base Allocator.lockPA && f.len == 4 &&
-       checkWord d.base (Allocator.lockPA + 8) && d.len == 56 &&
-       checkWord (read a.bytes 0x98 8) Allocator.retPC &&
-       (List.range 4).all (fun i => f.bytes i == Publish.bytes 1 i)
-    then tail = rest else False
-  | _ => False
-
-private def ready (s : Early.State) (vs : Bytes) (a z : Addr) : Prop :=
-  s.regs.get 2 = Allocator.sp ∧ s.regs.get 8 = KA.allocator ∧ s.regs.get 9 = 0 ∧
-  s.regs.get 10 = 0 ∧ s.regs.get 12 = 0 ∧ s.regs.get 13 = z ∧ s.regs.get 14 = a ∧
-  s.regs.get 18 = 0 ∧ readyMem s.mem (Allocator.tableMem vs)
-
-private def choices (l : RegionLayout) (m : Memory) :=
-  round (low l) 0 0 false <|
-  round l.main (mv (start (low l))) (mv (mv (stop (low l)))) false <|
-  round (high l) (mv (start l.main)) (mv (mv (stop l.main))) true <|
-  Allocator.sp = Allocator.sp ∧ KA.allocator = KA.allocator ∧ (0 : Addr) = 0 ∧
-    (0 : Addr) = 0 ∧ (0 : Addr) = 0 ∧
-    mv (mv (stop l.main)) = BitVec.ofNat 64 l.dtbStart ∧
-    mv (start l.main) = l.main.start ∧ (0 : Addr) = 0 ∧ m = m
-
-private def splitPC := KA.allocatorInit + 0x12a
-
-private theorem checked (l : RegionLayout) (r : RegMap) (xs vs : Bytes) :
-    let table := Allocator.seedFor l.regions vs
-    obligations pick splitPC
-      (fun t => ready t table l.main.start (BitVec.ofNat 64 l.dtbStart)) Allocator.checkPC
-       ⟨Allocator.acquired r, Allocator.work (Allocator.stored r xs) table⟩
-         (Allocator.program.take 127) =
-      choices l (Allocator.tableMem table) := by dsimp only; kernel_rfl
-
-private theorem highZero (x : Addr) (h : x.toNat < 2^32) : upper x = 0 := by
-  rw [upper, withWord_eq]
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt h]
-  rfl
-
-private theorem best_eq (a z : Addr) (h : a.toNat ≤ z.toNat) : best a z = z - a := by
-  have hsub := BitVec.toNat_sub_of_le (x := z) (y := a) h
-  have n : ¬ z.ult (z - a) = true := by rw [BitVec.ult_iff_toNat_lt, hsub]; omega
-  simp only [best, applyWord_eq, ite_eq_right n]
-  exact BitVec.allOnes_and
-
-private theorem test (x : Region) (a z : Addr) (keep : Bool) (rest : Prop)
-    (ha : a.toNat ≤ z.toNat) (hx : x.start.toNat < x.stop) (top : x.stop < 2^32)
-    (hk : (x.size.toNat ≤ z.toNat - a.toNat) ↔ keep = true) (hr : rest) :
-    round x a z keep rest := by
-  have bound : x.start.toNat < 2^32 := Nat.lt_trans hx top
-  have hs : (stop x).toNat = x.stop := by
-    rw [stop, start, applyWord_eq, pack_eq, pack_eq, BitVec.toNat_add]
-    unfold Region.stop at *
-    omega
-  have hs0 := highZero (stop x) (by omega)
-  have ha0 := highZero x.start bound
-  have hle : x.start ≤ stop x := by
-    change x.start.toNat ≤ (stop x).toNat
-    omega
-  have hm : mv (stop x) = stop x := by rw [mv,applyWord_eq]; apply BitVec.zero_add
-  simp only [round,start,pack_eq,ha0,hs0,hm,applyWord_eq,best_eq a z ha]
-  refine ⟨by decide,?_,?_,?_,by decide,hr⟩
-  · rw [bcond, BitVec.ult_iff_toNat_lt,hs]; exact top
-  · rw [bcond,Bool.not_eq_false',BitVec.ult_iff_toNat_lt,hs]
-    exact hx
-  · rw [bcond]
-    have d : ((stop x) - x.start).toNat = x.size.toNat := by
-      rw [BitVec.toNat_sub_of_le hle,hs, Region.stop]
-      omega
-    cases keep <;> simp only [Bool.not_eq_false', Bool.not_eq_true', Bool.false_eq_true,
-      iff_false, iff_true] at hk ⊢
-    · rw [BitVec.ult_iff_toNat_lt, BitVec.toNat_sub_of_le (show a ≤ z from ha),d]
-      omega
-    · apply Bool.eq_false_iff.mpr
-      rw [ne_eq,BitVec.ult_iff_toNat_lt, BitVec.toNat_sub_of_le (show a ≤ z from ha),d]
-      omega
-
-private theorem stop_eq (x : Region) (h : x.stop < 2^64) : (stop x).toNat = x.stop := by
-  rw [stop, start, applyWord_eq, pack_eq, pack_eq, BitVec.toNat_add]
-  unfold Region.stop at *
-  omega
-
-private theorem mv_eq (x : Addr) : mv x = x := by
-  rw [mv,applyWord_eq]; apply BitVec.zero_add
-
-private theorem justified {l : RegionLayout} (v : l.Valid) (p : Prefer l)
-    (top : l.ram.limit < 2^32) (m : Memory) : choices l m := by
-  have ht := v.top
-  have ha := v.before
-  have hb := v.kernel
-  have hc := v.gap
-  have hd := v.blob
-  have he := v.after
-  have ha' : (low l).start.toNat = l.ram.base ∧
-      (low l).size.toNat = l.kernelStart - l.ram.base ∧ (low l).stop = l.kernelStart :=
-    span_eq ha (by omega) _
-  have he' : (high l).start.toNat = l.dtbEnd ∧
-      (high l).size.toNat = l.ram.limit - l.dtbEnd ∧ (high l).stop = l.ram.limit :=
-    span_eq he ht _
-  have hm := v.mainSize
-  have hs := stop_eq (low l) (by omega)
-  have hz := stop_eq l.main (by omega)
-  have pm := p.1
-  have pe := p.2
-  simp only [choices, mv_eq,start,pack_eq]
-  refine test _ _ _ _ _ (Nat.le_refl _) (by omega) (by omega) ?_ ?_
-  · simp only [Bool.false_eq_true, iff_false]; omega
-  refine test _ _ _ _ _ (by omega) (by omega) (by omega) ?_ ?_
-  · simp only [Bool.false_eq_true, iff_false]; omega
-  refine test _ _ _ _ _ (by omega) (by omega) (by omega) ?_ ?_
-  · simp only [iff_true]; omega
-  have e : stop l.main = BitVec.ofNat 64 l.dtbStart :=
-    BitVec.eq_of_toNat_eq (by rw [hz,hm.2.2,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)])
-  simp only [e, and_self]
-
-private def fixRegs (r : RegMap) (a z : Addr) :=
-  let t := (((r.set 2 Allocator.sp).set 8 KA.allocator).set 9 0).set 10 0
-  (((t.set 12 0).set 13 z).set 14 a).set 18 0
+private def fixRegs (r : RegMap) (a z u w : Addr) :=
+  let t := (((r.set 2 Allocator.sp).set 8 KA.allocator).set 9 u).set 10 w
+  (((t.set 12 u).set 13 z).set 14 a).set 18 w
 
 private def lock (f : Bytes) : Bytes :=
   fun j => if j < 4 then Publish.bytes 1 j else f j
@@ -174,18 +31,18 @@ private def project (Q : Bytes → Memory → Prop) (s : Early.State) : Prop :=
     else False
   | _ => False
 
-private def stack (xs : Bytes) (a z : Addr) :=
+private def stack (xs : Bytes) (a z u w : Addr) :=
   let sp := write (write xs 0 8 a) 8 8 z
-  write (write sp 16 8 0) 24 8 0
+  write (write sp 16 8 u) 24 8 w
 
-private def output (d : Bytes) (a z : Addr) :=
+private def output (d : Bytes) (a z u w : Addr) :=
   let d := write (write (write d 0 8 1) 8 8 a) 16 8 z
-  let d := write (write d 24 8 0) 32 8 0
-  write (write d 40 8 a) 48 8 0
+  let d := write (write d 24 8 u) 32 8 w
+  write (write d 40 8 a) 48 8 u
 
 
-private def regsD (r : RegMap) (a z : Addr) :=
-  ((((((r.set 8 KA.allocator).set 9 0).set 18 0).set 10 a).set 11 z).set 12 1)
+private def regsD (r : RegMap) (a z u w : Addr) :=
+  ((((((r.set 8 KA.allocator).set 9 u).set 18 w).set 10 a).set 11 z).set 12 1)
 private def memD (xs f d : Bytes) (m : Memory) : Memory :=
   ⟨phys Allocator.sp,0xa0,xs⟩ ::
     ⟨Allocator.lockPA,4,f⟩ :: ⟨Allocator.lockPA + 8,56,d⟩ :: m
@@ -214,10 +71,10 @@ private theorem store {r : RegMap} {xs f d : Bytes} {m : Memory} {i : Site}
   simp only [Act.run, Store.run, Store.width, Store.value, withWord_eq, applyWord_eq, hs, hv,
     hl, ite_true,memD,Early.access,h1,h2,h3,h4,Span.set,Bool.false_eq_true,ite_false,Option.map_some,Option.bind_some]
 
-private theorem storeOutput (r : RegMap) (a z : Addr) (xs f d : Bytes) (m : Memory) :
-    Early.run (KA.allocatorInit + 0x208) ⟨regsD r a z, memD xs f d m⟩
+private theorem storeOutput (r : RegMap) (a z u w : Addr) (xs f d : Bytes) (m : Memory) :
+    Early.run (KA.allocatorInit + 0x208) ⟨regsD r a z u w, memD xs f d m⟩
       ((Allocator.Sites.b17.drop 3).take 7) =
-      some (KA.allocatorInit + 0x218, ⟨regsD r a z,memD xs f (output d a z) m⟩) := by
+      some (KA.allocatorInit + 0x218, ⟨regsD r a z u w,memD xs f (output d a z u w) m⟩) := by
   rw [show ((Allocator.Sites.b17.drop 3).take 7) =
       [Allocator.Sites.b17[3],Allocator.Sites.b17[4],Allocator.Sites.b17[5],
        Allocator.Sites.b17[6],Allocator.Sites.b17[7],Allocator.Sites.b17[8],
@@ -228,19 +85,19 @@ private theorem storeOutput (r : RegMap) (a z : Addr) (xs f d : Bytes) (m : Memo
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
   refine Eq.trans (store 11 16 (KA.allocatorInit + 0x20e) z
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 9 24 (KA.allocatorInit + 0x210) 0
+  refine Eq.trans (store 9 24 (KA.allocatorInit + 0x210) u
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 18 32 (KA.allocatorInit + 0x214) 0
+  refine Eq.trans (store 18 32 (KA.allocatorInit + 0x214) w
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
   refine Eq.trans (store 10 40 (KA.allocatorInit + 0x216) a
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 9 48 (KA.allocatorInit + 0x218) 0
+  refine Eq.trans (store 9 48 (KA.allocatorInit + 0x218) u
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
   rfl
 
-private theorem storeStack (r : RegMap) (a z : Addr) (xs f d : Bytes) (m : Memory) :
-    Early.run splitPC ⟨fixRegs r a z, memD xs f d m⟩ (Allocator.Sites.b14.take 4) =
-      some (KA.allocatorInit + 0x132, ⟨fixRegs r a z,memD (stack xs a z) f d m⟩) := by
+private theorem storeStack (r : RegMap) (a z u w : Addr) (xs f d : Bytes) (m : Memory) :
+    Early.run splitPC ⟨fixRegs r a z u w, memD xs f d m⟩ (Allocator.Sites.b14.take 4) =
+      some (KA.allocatorInit + 0x132, ⟨fixRegs r a z u w,memD (stack xs a z u w) f d m⟩) := by
   rw [show Allocator.Sites.b14.take 4 =
       [Allocator.Sites.b14[0],Allocator.Sites.b14[1],Allocator.Sites.b14[2],
        Allocator.Sites.b14[3]] by rfl]
@@ -260,18 +117,22 @@ private theorem storeStack (r : RegMap) (a z : Addr) (xs f d : Bytes) (m : Memor
   rfl
 
 private def midPC := KA.allocatorInit + 0x132
-private def mid := (Allocator.program.drop 131).take 6
-private def loaded (s : Early.State) (m : Memory) : Prop :=
-  s.regs.get 2 = Allocator.sp ∧ s.regs.get 8 = KA.allocator ∧ s.regs.get 9 = 0 ∧
-  s.regs.get 18 = 0 ∧ s.mem = m
+private def mid (high : Bool) :=
+  (Allocator.Sites.b14.drop 4) ++ Allocator.Sites.b15 ++ Allocator.Sites.b16 ++
+    (if high then highLog else [])
 
-private theorem skipLog (r : RegMap) (a z : Addr) (xs f d vs : Bytes) :
+private def loaded (s : Early.State) (m : Memory) (u w : Addr) : Prop :=
+  s.regs.get 2 = Allocator.sp ∧ s.regs.get 8 = KA.allocator ∧ s.regs.get 9 = u ∧
+  s.regs.get 18 = w ∧ s.mem = m
+
+private theorem skipLog (high : Bool) (r : RegMap) (a z u w : Addr) (xs f d vs : Bytes) :
     let m := memD xs f d (Allocator.tableMem vs)
-    obligations (fun _ => false) (KA.allocatorInit + 0x202)
-      (fun s => loaded s m) midPC ⟨fixRegs r a z,m⟩ mid =
-      (Allocator.sp = Allocator.sp ∧ KA.allocator = KA.allocator ∧ (0:Addr) = 0 ∧ (0:Addr) = 0 ∧ m = m) := by
+    obligations (fun pc => pc == KA.allocatorInit + 0x19a) (KA.allocatorInit + 0x202)
+      (fun s => loaded s m u w) midPC ⟨fixRegs r a z u w,m⟩ (mid high) =
+      (bcond .BGEU u w = !high ∧ Allocator.sp = Allocator.sp ∧ KA.allocator = KA.allocator ∧
+        u = u ∧ w = w ∧ m = m) := by
   dsimp only
-  kernel_rfl
+  cases high <;> kernel_rfl
 
 private theorem restore (r : RegMap) (xs f d vs : Bytes) (Q : Bytes → Memory → Prop) :
     obligations (fun _ => false) Allocator.retPC (project Q) (KA.allocatorInit + 0x218)
@@ -313,21 +174,44 @@ private theorem reload (r : RegMap) (xs : Bytes) (m : Memory) (h : r.get 2 = All
     (by kernel_rfl) rfl (by kernel_rfl) h (by decide +kernel)) ?_
   rfl
 
-private theorem stackFacts (xs : Bytes) (a z : Addr) :
-    read (stack xs a z) 0 8 = a ∧ read (stack xs a z) 8 8 = z ∧
-    read (stack (write xs 0x98 8 Allocator.retPC) a z) 0x98 8 = Allocator.retPC := by
+private theorem stackFacts (xs : Bytes) (a z u w : Addr) :
+    read (stack xs a z u w) 0 8 = a ∧ read (stack xs a z u w) 8 8 = z ∧
+    read (stack (write xs 0x98 8 Allocator.retPC) a z u w) 0x98 8 = Allocator.retPC := by
   refine ⟨?_,?_,?_⟩
   all_goals apply Eq.trans _ (pack_eq _); kernel_rfl
 
+def descriptor (l : RegionLayout) (ys : Bytes) :=
+  KernelInit.Cpus.present ys 0
+    [1,l.main.start,Pools.lowEnd l,Pools.highStart l,Pools.highEnd l,l.main.start,Pools.highStart l]
+
+theorem fields (ys : Bytes) {l : RegionLayout} (h : descriptor l ys = true) :
+    read ys 0 8 = 1 ∧ read ys 8 8 = l.main.start ∧ read ys 16 8 = Pools.lowEnd l ∧
+    read ys 24 8 = Pools.highStart l ∧ read ys 32 8 = Pools.highEnd l ∧
+    read ys 40 8 = l.main.start ∧ read ys 48 8 = Pools.highStart l := by
+  simp only [descriptor,KernelInit.Cpus.present,Bool.and_eq_true,checkWord_eq,and_true] at h
+  exact h
+
+def inspect (l : RegionLayout) (s : Early.State) : Option Memory :=
+  match s.mem with
+  | a :: f :: d :: rest =>
+    if checkWord (s.regs.get 2) KernelInit.linked.second &&
+       checkWord a.base (phys Allocator.sp) && a.len == 0xa0 &&
+       checkWord f.base Allocator.lockPA && f.len == 4 &&
+       checkWord d.base (Allocator.lockPA + 8) && d.len == 56 &&
+       (List.range 4).all (fun i => f.bytes i == Publish.bytes 0 i) &&
+       descriptor l d.bytes
+    then some rest else none
+  | _ => none
+
 private theorem selected (l : RegionLayout) (d : Bytes) :
-    Allocator.selected (output d l.main.start (BitVec.ofNat 64 l.dtbStart)) l = true := by
-  simp only [Allocator.selected,KernelInit.Cpus.present,Bool.and_eq_true,checkWord_eq,and_true]
+    descriptor l (output d l.main.start (Pools.lowEnd l) (Pools.highStart l) (Pools.highEnd l)) = true := by
+  simp only [descriptor,KernelInit.Cpus.present,Bool.and_eq_true,checkWord_eq,and_true]
   refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
   all_goals apply Eq.trans _ (pack_eq _); kernel_rfl
 
 private theorem project_ok {s : Early.State} {vs : Bytes} {l : RegionLayout}
-    (h : project (fun d m => Allocator.selected d l = true ∧ m = Allocator.tableMem vs) s) :
-    Allocator.inspect l s = some (Allocator.tableMem vs) := by
+    (h : project (fun d m => descriptor l d = true ∧ m = Allocator.tableMem vs) s) :
+    inspect l s = some (Allocator.tableMem vs) := by
   unfold project at h
   split at h
   case h_2 => contradiction
@@ -335,17 +219,17 @@ private theorem project_ok {s : Early.State} {vs : Bytes} {l : RegionLayout}
   split at h
   case isFalse => contradiction
   rename_i ok
-  rw [Allocator.inspect,eq]
+  rw [inspect,eq]
   simp only [ok,h.1,h.2,Bool.true_and,ite_true]
 
 private theorem finishRun (r : RegMap) (xs f d vs : Bytes) (l : RegionLayout)
     (ha : r.get 2 = Allocator.sp) (hb : r.get 8 = KA.allocator)
-    (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f) (hd : Allocator.selected d l = true) :
+    (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f) (hd : descriptor l d = true) :
     Early.observe (KA.allocatorInit + 0x218) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
-      (Allocator.Sites.b17.drop 10) Allocator.retPC (Allocator.inspect l) =
+      (Allocator.Sites.b17.drop 10) Allocator.retPC (inspect l) =
       some (Allocator.tableMem vs) := by
   have eq := restore r xs f d vs
-    (fun d m => Allocator.selected d l = true ∧ m = Allocator.tableMem vs)
+    (fun d m => descriptor l d = true ∧ m = Allocator.tableMem vs)
   rw [set_known r _ _ ha,set_known r _ _ hb, Regions.Dram.unchanged _ hc,hf] at eq
   obtain ⟨t,run,h⟩ := Conditions.sound (Eq.mpr eq ⟨hd,rfl⟩)
   rw [Early.observe,run]
@@ -361,52 +245,61 @@ private theorem prepend {pc target pf : Addr} {s t : Early.State} {ops code : Li
 
 private theorem publish (r : RegMap) (xs f d vs : Bytes) (l : RegionLayout)
     (ha : r.get 2 = Allocator.sp) (hb : r.get 8 = KA.allocator)
-    (hj : r.get 9 = 0) (hs : r.get 18 = 0)
+    (hj : r.get 9 = Pools.highStart l) (hs : r.get 18 = Pools.highEnd l)
     (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f)
-    (h0 : read xs 0 8 = l.main.start) (h8 : read xs 8 8 = BitVec.ofNat 64 l.dtbStart) :
+    (h0 : read xs 0 8 = l.main.start) (h8 : read xs 8 8 = Pools.lowEnd l) :
     Early.observe (KA.allocatorInit + 0x202) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
       (Allocator.Sites.b17.take 3 ++ ((Allocator.Sites.b17.drop 3).take 7 ++
-        Allocator.Sites.b17.drop 10)) Allocator.retPC (Allocator.inspect l) =
+        Allocator.Sites.b17.drop 10)) Allocator.retPC (inspect l) =
       some (Allocator.tableMem vs) := by
   let m := Allocator.tableMem vs
   let a := l.main.start
-  let z := BitVec.ofNat 64 l.dtbStart
+  let z := Pools.lowEnd l
   have hr := reload r xs
     (⟨Allocator.lockPA,4,f⟩ :: ⟨Allocator.lockPA + 8,56,d⟩ :: m) ha
   rw [h0,h8] at hr
-  have hs' := storeOutput r a z xs f d m
+  have hs' := storeOutput r a z (Pools.highStart l) (Pools.highEnd l) xs f d m
   unfold regsD at hs'
   rw [set_known r _ _ hb,set_known r _ _ hj,set_known r _ _ hs] at hs'
   refine prepend hr (prepend hs' ?_)
   exact finishRun _ _ _ _ _ _ ha hb hc hf (selected l d)
 
+private theorem finish_eq (high : Bool) :
+    (finish high).flatten = Allocator.Sites.b14.take 4 ++
+      (mid high ++ (Allocator.Sites.b17.take 3 ++ ((Allocator.Sites.b17.drop 3).take 7 ++
+        Allocator.Sites.b17.drop 10))) := by
+  cases high <;> kernel_rfl
+
 private theorem suffix (l : RegionLayout) (r : RegMap) (xs f d vs : Bytes)
-    (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f) :
+    (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f)
+    (br : bcond .BGEU (Pools.highStart l) (Pools.highEnd l) = !(route l).hasHigh) :
     Early.observe splitPC
-      ⟨fixRegs r l.main.start (BitVec.ofNat 64 l.dtbStart), memD xs f d (Allocator.tableMem vs)⟩
-      (Allocator.program.drop 127) Allocator.retPC (Allocator.inspect l) =
+      ⟨fixRegs r l.main.start (Pools.lowEnd l) (Pools.highStart l) (Pools.highEnd l),
+        memD xs f d (Allocator.tableMem vs)⟩
+      (finish (route l).hasHigh).flatten Allocator.retPC (inspect l) =
       some (Allocator.tableMem vs) := by
   let a := l.main.start
-  let z := BitVec.ofNat 64 l.dtbStart
-  let ys := stack xs a z
-  obtain ⟨h0,h8,_⟩ := stackFacts xs a z
+  let z := Pools.lowEnd l
+  let i := Pools.highStart l
+  let j := Pools.highEnd l
+  let ys := stack xs a z i j
+  obtain ⟨h0,h8,_⟩ := stackFacts xs a z i j
   have hr : read ys 0x98 8 = Allocator.retPC := by
-    have e := (stackFacts xs a z).2.2
+    have e := (stackFacts xs a z i j).2.2
     rw [Regions.Dram.unchanged _ hc] at e
     exact e
-  have eq := skipLog r a z ys f d vs
-  obtain ⟨⟨u,m⟩,run,lo⟩ := Conditions.sound (Eq.mpr eq ⟨rfl,rfl,rfl,rfl,rfl⟩)
+  have eq := skipLog (route l).hasHigh r a z i j ys f d vs
+  obtain ⟨⟨u,m⟩,run,lo⟩ := Conditions.sound (Eq.mpr eq ⟨br,rfl,rfl,rfl,rfl,rfl⟩)
   obtain ⟨sp,g8,g9,g18,mem⟩ := lo
   change m = memD ys f d (Allocator.tableMem vs) at mem
   subst m
-  rw [show Allocator.program.drop 127 = Allocator.Sites.b14.take 4 ++
-    (mid ++ (Allocator.Sites.b17.take 3 ++ ((Allocator.Sites.b17.drop 3).take 7 ++
-      Allocator.Sites.b17.drop 10))) by kernel_rfl]
-  exact prepend (storeStack r a z xs f d _) (prepend run (publish u ys f d vs l sp g8 g9 g18 hr hf h0 h8))
+  rw [finish_eq]
+  exact prepend (storeStack r a z i j xs f d _) (prepend run (publish u ys f d vs l sp g8 g9 g18 hr hf h0 h8))
 
 private theorem release (l : RegionLayout) (s : Early.State) (vs : Bytes)
-    (h : ready s vs l.main.start (BitVec.ofNat 64 l.dtbStart)) :
-    Early.observe splitPC s (Allocator.program.drop 127) Allocator.retPC (Allocator.inspect l) =
+    (h : ready l vs s)
+    (br : bcond .BGEU (Pools.highStart l) (Pools.highEnd l) = !(route l).hasHigh) :
+    Early.observe splitPC s (finish (route l).hasHigh).flatten Allocator.retPC (inspect l) =
       some (Allocator.tableMem vs) := by
   obtain ⟨r,m⟩ := s
   obtain ⟨sp,h8,h9,h10,h12,h13,h14,h18,hm⟩ := h
@@ -425,7 +318,7 @@ private theorem release (l : RegionLayout) (s : Early.State) (vs : Bytes)
       split
       · next hi => exact (hf _ hi).symm
       rfl
-    have hs := suffix l r xs f d vs hc lockEq
+    have hs := suffix l r xs f d vs hc lockEq br
     dsimp only [fixRegs] at hs
     rw [set_known r _ _ sp,set_known r _ _ h8,set_known r _ _ h9,set_known r _ _ h10,
       set_known r _ _ h12,set_known r _ _ h13,set_known r _ _ h14,set_known r _ _ h18] at hs
@@ -433,18 +326,24 @@ private theorem release (l : RegionLayout) (s : Early.State) (vs : Bytes)
     exact hs
   | [] | [_] | [_,_] => contradiction
 
-theorem selectOK {l : RegionLayout} (v : l.Valid) (prefer : Prefer l) (top : l.ram.limit < 2^32) :
-    Allocator.SelectOK l := by
-  intro r xs vs
-  obtain ⟨t,run,outputs⟩ := Conditions.sound (Eq.mpr (checked l r xs vs) (justified v prefer top _))
-  rw [← List.take_append_drop 127 Allocator.program]
-  exact prepend run (release l t _ outputs)
+/-- A proof for the live, locked descriptor with arbitrary old bytes.
+The schedule depends only on the normalized physical layout. -/
+def SelectOK (l : RegionLayout) : Prop :=
+  ∀ (r : RegMap) (xs d vs : Bytes),
+    let table := Allocator.seedFor l.regions vs
+    Early.observe Allocator.checkPC
+      ⟨setupRegs r,lockedMem (write xs 0x98 8 Allocator.retPC) d table⟩
+      (sites (route l)) Allocator.retPC (inspect l) = some (Allocator.tableMem table)
+
+theorem selectOK {l : RegionLayout} (v : l.Valid) (prefer : Prefer l) : SelectOK l := by
+  intro r xs d vs
+  obtain ⟨t,run,outputs⟩ := scanRun v prefer r xs d vs
+  exact prepend run (release l t _ outputs (highBranch v prefer))
 
 end Selection
 
 theorem Suitable.selectOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
-    (positive : 0 < b.ram.base) (top : b.ram.limit < 2^32) :
-    Allocator.SelectOK (layoutFor b) :=
-  Selection.selectOK (h.layout hb positive) h.prefer top
+    (positive : 0 < b.ram.base) : Selection.SelectOK (layoutFor b) :=
+  Selection.selectOK (h.layout hb positive) h.prefer
 
 end M0.Runtime.Geometry

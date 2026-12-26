@@ -17,7 +17,7 @@ variable {bank : RamBank} {pc : PAddr} {s : Early.State} {n : Nat}
 theorem linkedKeys : (Keys program).Nodup :=
   distinctKeys 0 _ (by decide +kernel)
 
-theorem linkedRows : program.rows.length = 4096 ∧
+theorem linkedRows : program.rows.length = 4116 ∧
     (Find.pcs ++ program.rows.map Prod.fst).Nodup :=
   ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 

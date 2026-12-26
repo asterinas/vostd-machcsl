@@ -4,8 +4,10 @@ Usage from the repository root:
     python tools/m0_boot_trace.py --check --report
     python tools/m0_boot_trace.py --write
 
-The four inputs and a synthetic variant are described in docs/m0.md. All traces
-are proposals. The generated files contain only instruction boundaries,
+The four inputs and a synthetic variant are described in docs/m0.md. The
+allocator also has branches for RAM reaching or exceeding 4 GiB. These
+blocks are checked against the ELF independently of the example runs.
+All traces are proposals. The generated files contain only instruction boundaries,
 additional fetch windows and a lookup tree. Lean checks instruction bytes,
 operands, control flow and memory operations for the actual input.
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from bisect import bisect_left
 from pathlib import Path
 
 from m0_rust_trace import Candidate, IMAGE, KA, KERNEL, LINEAR, MASK, objdump, signed
@@ -32,6 +35,16 @@ INPUTS = {
 AP = 0xFFFFFFFF80259BF8
 FILL = 0xFFFFFFFF802784CE
 ANCHORS = {**{v: f"KA.{k}" for k, v in KA.items()}, AP: "apOnceStart", FILL: "fillStart"}
+
+# Append blocks absent from the example runs in a separate, stable order.
+# Proofs refer to the original b0 ... b682 identifiers directly.
+ALLOCATOR_BLOCKS = {
+    KA["allocatorInit"] + start: KA["allocatorInit"] + stop
+    for start, stop in (
+        (0xce, 0xd0), (0xfa, 0xfe), (0xfe, 0x100),
+        (0x100, 0x120), (0x120, 0x12a), (0x19e, 0x1a8),
+    )
+}
 
 # The addresses denote entry and continuation, so the interval can
 # contain skipped instructions (e.g. the SIE branch in logStatus).
@@ -230,6 +243,23 @@ def partition(traces: Paths, windows: Windows) -> Spans:
     return spans
 
 
+def allocator_pcs(dis: dict[int, tuple[str, str]], image: dict[int, int]) -> set[int]:
+    """Check instruction boundaries and reject any internal control transfer."""
+    pcs = set()
+    for start, stop in ALLOCATOR_BLOCKS.items():
+        pc = start
+        while pc < stop:
+            if pc not in dis:
+                raise ValueError(f"no instruction at allocator PC {pc:#x}")
+            word = sum(image[pc - KERNEL + j] << (8 * j) for j in range(4))
+            nxt = pc + width(word)
+            if nxt > stop or (transfer(word) and nxt != stop):
+                raise ValueError(f"invalid allocator block end {stop:#x} at {pc:#x}")
+            pcs.add(pc)
+            pc = nxt
+    return pcs
+
+
 def render_part(spans: Spans, start: int, windows: Windows) -> str:
     lines = ["import M0.Runtime.Replay", "import M0.EarlyDecode", "import M0.InitImage",
              "import M0.Runtime.Blocks.Extra", "",
@@ -249,7 +279,11 @@ def render_part(spans: Spans, start: int, windows: Windows) -> str:
 def tree(entries: list[tuple[int, str]], level: int = 0) -> str:
     if len(entries) == 1:
         return f"(.leaf {entries[0][1]})"
-    left = len(entries) // 2
+    # Preserve the original pivots. Only subdivide the leaves that gain
+    # allocator branches, balancing the new subtrees by their own PCs.
+    original = [pc for pc, _ in entries if pc not in ALLOCATOR_BLOCKS]
+    left = (bisect_left(entries, (original[len(original) // 2], ""))
+            if len(original) > 1 else len(entries) // 2)
     split = entries[left][0]
     indent = "\n" + "  " * (level + 2) if len(entries) > 3 else " "
     return (f"(.fork {split:#x}" + indent + tree(entries[:left], level + 1)
@@ -329,12 +363,17 @@ def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
         variant.mem.update(enumerate(new, pa + offset))
     traces[3] = capture(variant)
     pcs = set.union(*map(set, traces.values()))
+    supplemental = allocator_pcs(variant.dis, image)
+    if supplemental & pcs:
+        raise ValueError("allocator blocks overlap a traced path")
+    pcs.update(supplemental)
     extra_source = extra(pcs, windows, image)
     for pc in pcs:
         word = sum(image[pc - KERNEL + j] << (8 * j) for j in range(4))
         if word != windows[pc][1]:
             raise ValueError(f"stale snapshot at {pc:#x}, regenerate the linked image snapshots")
     spans = partition(traces, windows)
+    spans.extend(ALLOCATOR_BLOCKS.items())
     return traces, windows, spans, extra_source
 
 

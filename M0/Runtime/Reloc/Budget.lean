@@ -41,20 +41,20 @@ theorem uniformOfCall (h : Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^39)
 smaller budget fails for every choice of boot hart. This says nothing
 about the number of retries an atomic instruction can take in hardware. -/
 theorem certifiedBudget (c : Certificate img dt i.config.harts) (h : Suitable i.config)
-    (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (top : i.config.ram.limit < 2^32) :
+    (ok : i.tailOK img = true) :
     ∃ n count, i.uniform img n = some (n,count) ∧
       ∀ {other : Board} {fw' : Nat} (j : Input other.hw dt pa fw') (k : Fin j.config.harts)
         (budget : Nat), @checkBoot other dt pa fw' j k img budget =
           if n ≤ budget then some (n,count) else none := by
-  obtain ⟨steps,call⟩ := i.certifiedCall c h ok mapped top
+  obtain ⟨steps,call⟩ := i.certifiedCall c h ok
+  have mapped := i.mappedOfSuitable h
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
   obtain ⟨count,checked⟩ := i.uniformOfCall h bound call
   refine ⟨_,count,checked,?_⟩
   intro other fw' j k budget
   have eq := @uniform_onBoard platform dt pa fw i other fw' j img
-    (c.regionCount+(c.probeBlocks+53)+steps+suffixBlocks i.config)
+    (c.regionCount+(c.probeBlocks+Geometry.Selection.toCpus i.config)+steps+suffixBlocks i.config)
   exact @uniform_exact other dt pa fw' j k img _ _ _ (eq.symm.trans checked) budget
 
 end M0.Runtime.Input

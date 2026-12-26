@@ -22,17 +22,36 @@ structure Progress (b : BootConfig) (r : FreeRAM) (j : Nat) : Prop where
 
 variable {b : BootConfig} {r : FreeRAM} {j : Nat}
 
+/-- Restrict the free suffix to the low pool without consuming any of
+the memory above the allocator's physical-address boundary. -/
+theorem Plan.initialLow (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFor b)) b.ram) :
+    Cursor.Valid r (lowInitial b) b.ram := by
+  have earlier : (table b).toNat ≤ metaStart b := by
+    rw [p.base]
+    exact Nat.le_trans (Nat.le_add_right _ _) (p.copyBound (j := 0) (Nat.zero_le _)).2.1
+  have bound : (Pools.lowEnd (layoutFor b)).toNat ≤ b.dtb.toNat := by
+    rw [Pools.lowEnd_eq,p.valid.dtb_toNat]
+    exact Nat.min_le_left ..
+  refine ⟨v.lower,Nat.le_trans earlier (Nat.le_of_lt p.end_low),Nat.le_trans bound v.upper,
+    v.aligned,?_,fun q lo hi => v.free q lo (Nat.lt_of_lt_of_le hi bound)⟩
+  change (Pools.lowEnd (layoutFor b)).toNat % 4096 = 0
+  rw [Pools.lowEnd_eq]
+  have page := p.layout.dtbPage
+  omega
+
 theorem Plan.start (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFor b)) b.ram) :
     Progress b r 0 := by
+  have low := p.initialLow v
   refine ⟨Nat.zero_le _, ?_, ?_⟩
   · rw [remaining, reserveTable]
     split
     · rename_i lo
       rw [← p.firstCursor lo]
-      exact v.advance (p.tableFits lo)
+      exact low.advance (p.tableFits lo)
     · rename_i one
       have := p.valid.hartsPos
-      rwa [← p.skipCursor (by omega)]
+      rw [← p.skipCursor (by omega)]
+      exact low
   · intro q
     rw [remaining, reserveTable, copyStart, Nat.zero_mul, Nat.add_zero, copiesStart, ← p.base]
     split
@@ -87,7 +106,7 @@ theorem Plan.nextMetadata (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFo
   have last := p.progress v (Nat.le_refl _)
   let c := cursor b (b.harts - 1)
   have base : c.tail.toNat = metaStart b := p.dst_eq (Nat.le_refl _)
-  have lim : c.limit.toNat = b.dtbStart := p.valid.dtb_toNat
+  have lim : c.limit.toNat = min b.dtbStart (2^32) := Pools.lowEnd_eq _
   have fits : c.Fits c.tail (FrameMeta.bytesFor b.ram) := by
     apply last.valid.fitsPages (FrameMeta.countBounds p.valid).1
     change c.tail.toNat + FrameMeta.bytesFor b.ram ≤ c.limit.toNat

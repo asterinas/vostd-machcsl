@@ -1,3 +1,4 @@
+import M0.Runtime.Pools
 import M0.Runtime.Budget
 import M0.Runtime.Blocks.Bindings
 
@@ -110,14 +111,15 @@ def Regions (b : BootConfig) (m : Memory) : Prop :=
   ∀ i : Fin rs.length, Entry m i rs[i]
 
 /-- The allocator lock has been released. Its cursor points past
-the AP table and all copies, before the frame descriptor allocation. -/
+the AP table and all copies in the low pool. The high cursor remains
+at the start of the selected high pool. -/
 def Allocator (b : BootConfig) (m : Memory) : Prop :=
   Word m alloc 4 0 ∧ Word m (alloc + 8) 8 1 ∧
   Word m (alloc + 0x10) 8 (layoutFor b).main.start ∧
-  Word m (alloc + 0x18) 8 b.dtb ∧
-  Word m (alloc + 0x20) 8 0 ∧ Word m (alloc + 0x28) 8 0 ∧
+  Word m (alloc + 0x18) 8 (Pools.lowEnd (layoutFor b)) ∧
+  Word m (alloc + 0x20) 8 (Pools.highStart (layoutFor b)) ∧ Word m (alloc + 0x28) 8 (Pools.highEnd (layoutFor b)) ∧
   Word m (alloc + 0x30) 8 (BitVec.ofNat 64 (metaStart b)) ∧
-  Word m (alloc + 0x38) 8 0
+  Word m (alloc + 0x38) 8 (Pools.highStart (layoutFor b))
 
 /-- AP slots hold physical addresses. Their targets still have the
 initial logical CPU ID. AP entry has not assigned individual IDs yet. -/
@@ -225,9 +227,9 @@ theorem partition (h : Report b s) :
 /-- There is room for all frame descriptors after the cursor read from
 the allocator. This bound precedes the actual descriptor allocation. -/
 theorem descriptorSpace (h : Report b s) :
-    ∃ c : PAddr, Word s.mem (alloc + 0x30) 8 c ∧ Word s.mem (alloc + 0x18) 8 b.dtb ∧
+    ∃ c : PAddr, Word s.mem (alloc + 0x30) 8 c ∧ Word s.mem (alloc + 0x18) 8 (Pools.lowEnd (layoutFor b)) ∧
       c.toNat = metaStart b ∧ c.toNat % 4096 = 0 ∧ b.ram.base ≤ c.toNat ∧
-      c.toNat + FrameMeta.bytesFor b.ram ≤ b.dtbStart := by
+      c.toNat + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) := by
   obtain ⟨_,_,_,lim,_,_,cursor,_⟩ := h.allocator
   have v := h.layout
   have bound : b.dtbStart < 2^64 := Nat.lt_trans v.blob (Nat.lt_trans v.after v.top)

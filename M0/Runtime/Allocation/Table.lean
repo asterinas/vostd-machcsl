@@ -122,7 +122,7 @@ theorem Live.keep {r t : RegMap} (h : Live b r) (k : Keeps r t) (sp : t.get 2 = 
 
 theorem allocateTable {m : Memory} {r : RegMap} (p : Plan b) (multi : 1 < b.harts)
     (a : TableArgs b r) (f : Fields b m (table b)) :
-    let t := resultRegs r (tableSize b) (table b) b.dtb
+    let t := resultRegs r (tableSize b) (table b) b
     let out := returned m tableLink (dst b 0)
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (tableLink, ⟨t,out⟩) ∧
       Live b t ∧ t.get 3 = r.get 3 ∧ t.get 10 = 1 ∧ t.get 11 = table b ∧

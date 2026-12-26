@@ -21,8 +21,8 @@ structure Returns (r t : RegMap) (a : PAddr) : Prop where
   some : t.get 10 = 1
   data : t.get 11 = a
 
-theorem preserved (r : RegMap) (size tail lim : PAddr) (sp : r.get 2 = callerSP) :
-    Returns r (resultRegs r size tail lim) tail := by
+theorem preserved (r : RegMap) (size tail : PAddr) (b : BootConfig) (sp : r.get 2 = callerSP) :
+    Returns r (resultRegs r size tail b) tail := by
   refine ⟨rfl, sp.symm, rfl, ?_, rfl, rfl⟩
   intro i hi
   have diff (k : Reg) (hk : k.toNat < 8 ∨ (10 ≤ k.toNat ∧ k.toNat < 18)) : i ≠ k := by
@@ -36,7 +36,7 @@ theorem preserved (r : RegMap) (size tail lim : PAddr) (sp : r.get 2 = callerSP)
 private theorem runArgs (p : Plan b) (req : Request b tail size)
     (h : Fields b m tail) (sp : r.get 2 = callerSP) :
     program.run b.ram KA.earlyAlloc ⟨args r size,m⟩ 13 =
-      some (jumpPc (r.get 1), ⟨resultRegs r size tail b.dtb,
+      some (jumpPc (r.get 1), ⟨resultRegs r size tail b,
         returned m (r.get 1) (tail + size)⟩) := by
   have hs : (args r size).get 2 = callerSP := sp
   have acq := (h.save (r.get 1)).acquire
@@ -57,7 +57,7 @@ private theorem runArgs (p : Plan b) (req : Request b tail size)
 
 theorem allocate (p : Plan b) (req : Request b tail size) (h : Fields b m tail)
     (sp : r.get 2 = callerSP) (alignment : r.get 10 = 4096) (amount : r.get 11 = size) :
-    let t := resultRegs r size tail b.dtb
+    let t := resultRegs r size tail b
     let out := returned m (r.get 1) (tail + size)
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (jumpPc (r.get 1), ⟨t,out⟩) ∧
       Returns r t tail ∧ Fields b out (tail + size) := by

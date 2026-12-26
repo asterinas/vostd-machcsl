@@ -140,4 +140,22 @@ def b681 : Replay.Piece :=
 def b682 : Replay.Piece :=
   Replay.basic (KA.memcpy) (rv_sites% KA.snapshot [KA.memcpy, KA.memcpy + 0x8])
 
+def b683 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0xce) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0xce, KA.allocatorInit + 0xd0])
+
+def b684 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0xfa) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0xfa, KA.allocatorInit + 0xfe])
+
+def b685 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0xfe) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0xfe, KA.allocatorInit + 0x100])
+
+def b686 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0x100) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0x100, KA.allocatorInit + 0x120])
+
+def b687 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0x120) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0x120, KA.allocatorInit + 0x12a])
+
+def b688 : Replay.Piece :=
+  Replay.basic (KA.allocatorInit + 0x19e) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0x19e, KA.allocatorInit + 0x1a8])
+
 end M0.Runtime.Blocks

@@ -37,11 +37,11 @@ theorem Preserved.high {a n v} (post : Preserved m t) (h : Word m a n v)
   exact Nat.le_trans (by decide +kernel) lo
 
 theorem fromSelectionKeep (p : Plan b) (prefer : Prefer (layoutFor b))
-    (top : b.ram.limit < 2^32) (h : Selection.BeforeLog b s) :
-    ∃ out, program.run b.ram Allocator.callPC s 53 = some (KA.cpus,out) ∧
+    (h : Selection.BeforeLog b s) :
+    ∃ out, program.run b.ram Allocator.callPC s (Selection.toCpus b) = some (KA.cpus,out) ∧
       AtCpus b out ∧ Preserved s.mem out.mem := by
-  obtain ⟨out,run,final⟩ := fromSelection p prefer top h
-  obtain ⟨u,left,mid⟩ := Selection.publish h.source p.layout prefer top h.sp h.gp
+  obtain ⟨out,run,final⟩ := fromSelection p prefer h
+  obtain ⟨u,left,mid⟩ := Selection.publish h.source p.layout prefer h.sp h.gp
   obtain ⟨v,mem⟩ := h.max
   have input : Log.Input u.mem :=
     ⟨mid.early,mid.keep h.sample (by decide +kernel),mid.keep h.state (by decide +kernel),
@@ -50,7 +50,8 @@ theorem fromSelectionKeep (p : Plan b) (prefer : Prefer (layoutFor b))
   have tree := Log.keep (mid.keep h.tree (by decide +kernel)) (by decide +kernel)
   obtain ⟨t,last,w,_⟩ := start p space (hs.trans mid.sp) tree
   have all := transfer left (transfer right last)
-  rw [run] at all
+  unfold Selection.toCpus at run
+  rw [← Nat.add_assoc, run] at all
   obtain rfl := (Prod.mk.inj (Option.some.inj all)).2
   refine ⟨_,run,final,runShape run,?_⟩
   intro a n z hz stable away high

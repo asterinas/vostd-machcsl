@@ -30,17 +30,17 @@ def flags (dt : File) : Option (List Bool) := do
 
 end Child.Route
 
-/-- Both the number of harts and the low-memory branch condition
-can be read from the resource parser independently of the stub. -/
-def lowBank (dt : File) (harts : Nat) : Bool :=
+/-- Check the CPU count against the resource parser independently of
+RAM size, physical placement and the firmware stub. -/
+def hartCountOK (dt : File) (harts : Nat) : Bool :=
   match discover dt with
-  | some r => r.ids.length == harts && decide (r.ram.limit < 2^32)
+  | some r => r.ids.length == harts
   | none => false
 
-theorem lowBank_ok {dt : File} {pa : PAddr} {fw harts : Nat} {m : MachineConfig}
-    (i : Input m dt pa fw) (h : lowBank dt harts = true) :
-    i.config.harts = harts ∧ i.config.ram.limit < 2^32 := by
-  simp only [lowBank,i.decoded,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
+theorem hartCount_eq {dt : File} {pa : PAddr} {fw harts : Nat} {m : MachineConfig}
+    (i : Input m dt pa fw) (h : hartCountOK dt harts = true) :
+    i.config.harts = harts := by
+  simp only [hartCountOK,i.decoded,beq_iff_eq] at h
   exact h
 
 end M0.Runtime.Reloc

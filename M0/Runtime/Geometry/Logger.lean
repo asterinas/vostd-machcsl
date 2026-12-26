@@ -61,9 +61,9 @@ private theorem contents {b : BootConfig} {m : Memory} (h : Contents b m) :
   all_goals decide +kernel
 
 theorem logger {b : BootConfig} {s : State} (p : Plan b)
-    (prefer : Prefer (layoutFor b)) (top : b.ram.limit < 2^32) (h : BeforeLog b s) :
-    ∃ t, program.run b.ram Allocator.callPC s 50 = some (Logger.retPC,t) ∧ AfterLog b t := by
-  obtain ⟨u,left,out⟩ := publish h.source p.layout prefer top h.sp h.gp
+    (prefer : Prefer (layoutFor b)) (h : BeforeLog b s) :
+    ∃ t, program.run b.ram Allocator.callPC s (callBlocks b + 8) = some (Logger.retPC,t) ∧ AfterLog b t := by
+  obtain ⟨u,left,out⟩ := publish h.source p.layout prefer h.sp h.gp
   obtain ⟨v,mem⟩ := h.max
   have input : Log.Input u.mem :=
     ⟨out.early,out.keep h.sample (by decide +kernel),out.keep h.state (by decide +kernel),

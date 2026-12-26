@@ -3,7 +3,8 @@ import M0.Runtime.Reloc.Launch
 /-! Turn the conditions on the two gaps around the DTB into an exact
 interval of physical addresses. Endpoints include the first and last
 acceptable page. The lower bound also covers the ELF, AP copies, and
-frame descriptor allocation. -/
+frame descriptor allocation below 4 GiB. That capacity condition
+already places the entire DTB inside the bootstrap linear map. -/
 
 namespace M0.Runtime.DtbPlacement
 open MachCSL M0.Regions.Normalize Geometry
@@ -40,15 +41,18 @@ def metadataEnd (ram : RamBank) (n : Nat) :=
 the last. The half-sum is the minimum address for the second comparison. -/
 def selectionStart (ram : RamBank) (bytes : Nat) :=
   max (imageEnd + (imageStart - ram.base) + 1)
-    ((ram.limit + imageEnd - RegionLayout.pageBytes bytes + 1) / 2)
+    ((min ram.limit (2^32) + imageEnd - RegionLayout.pageBytes bytes + 1) / 2)
 
 def bounds (img : Image) (dt : File) (r : Resources) (fw : Nat) : Range :=
-  let required := max (max (elfEnd img.segments) (r.ram.base + fw + 1))
-    (max (metadataEnd r.ram r.ids.length) (selectionStart r.ram dt.size))
-  ⟨(required+4095)/4096*4096,(r.ram.limit - dt.size - 4096)/4096*4096⟩
+  let low := max (metadataEnd r.ram r.ids.length) (selectionStart r.ram dt.size)
+  let required := max (max (elfEnd img.segments) (r.ram.base + fw + 1)) low
+  let last := r.ram.limit - dt.size - 4096
+  if low ≤ 2^32 then
+    ⟨(required+4095)/4096*4096,last/4096*4096⟩
+  else ⟨4096,0⟩
 
 theorem selection_iff {b : BootConfig} (valid : b.Valid) (before : b.ram.base < imageStart) :
-    forSelection b ≤ b.ram.size ↔ selectionStart b.ram b.dtbBytes ≤ b.dtbStart := by
+    forSelection b ≤ b.ram.size ↔ selectionStart b.ram b.dtbBytes ≤ min b.dtbStart (2^32) := by
   have endAfter : imageStart ≤ imageEnd := by decide +kernel
   have h := valid.room
   unfold forSelection reserved selectionStart BootConfig.dtbStart RamBank.limit
@@ -56,7 +60,7 @@ theorem selection_iff {b : BootConfig} (valid : b.Valid) (before : b.ram.base < 
   omega
 
 theorem metadata_iff {b : BootConfig} (valid : b.Valid) (before : b.ram.base < imageStart) :
-    forMetadata b ≤ b.ram.size ↔ metadataEnd b.ram b.harts ≤ b.dtbStart := by
+    forMetadata b ≤ b.ram.size ↔ metadataEnd b.ram b.harts ≤ min b.dtbStart (2^32) := by
   rw [← room_iff valid before]
   unfold Runtime.room metadataEnd
   rw [apBytes_eq,metaStart,copyStart,copiesStart,← Nat.add_assoc imageEnd]
@@ -77,13 +81,13 @@ theorem aligned (i : Input m dt pa fw) : pa.toNat % 4096 = 0 := by
 theorem suitable_iff (i : Input m dt pa fw) (before : i.config.ram.base < imageStart) :
     Suitable i.config ↔
     max (metadataEnd i.resources.ram i.resources.ids.length)
-      (selectionStart i.resources.ram dt.size) ≤ pa.toNat ∧
+      (selectionStart i.resources.ram dt.size) ≤ min pa.toNat (2^32) ∧
       pa.toNat + dt.size + 4096 ≤ i.resources.ram.limit := by
   have valid : i.config.Valid := i.supported.valid
   have pos : i.config.dtbStart = pa.toNat := valid.dtb_toNat.symm.trans (congrArg BitVec.toNat i.address)
   have cap : minimum i.config ≤ i.config.ram.size ↔
       max (metadataEnd i.config.ram i.config.harts) (selectionStart i.config.ram i.config.dtbBytes)
-        ≤ pa.toNat := by
+        ≤ min pa.toNat (2^32) := by
     rw [minimum,Nat.max_le,Nat.max_le,metadata_iff valid before,selection_iff valid before,pos]
   have eq := valid.reserved.2.1
   rw [i.address] at eq
@@ -100,12 +104,12 @@ theorem contains_iff :
     (bounds img dt r fw).contains q ↔
       q.toNat % 4096 = 0 ∧ elfEnd img.segments ≤ q.toNat ∧
       r.ram.base + fw < q.toNat ∧
-      max (metadataEnd r.ram r.ids.length) (selectionStart r.ram dt.size) ≤ q.toNat ∧
+      max (metadataEnd r.ram r.ids.length) (selectionStart r.ram dt.size) ≤ min q.toNat (2^32) ∧
       q.toNat + dt.size + 4096 ≤ r.ram.limit := by
-  simp only [Range.contains,bounds]
+  simp only [bounds]
   generalize elfEnd img.segments = e
   generalize max (metadataEnd r.ram r.ids.length) (selectionStart r.ram dt.size) = d
-  omega
+  split <;> simp only [Range.contains] <;> omega
 
 def move (i : Input m dt pa fw) (q : PAddr) (page : q.toNat % 4096 = 0)
     (lo : i.resources.ram.base + fw < q.toNat)
@@ -130,7 +134,8 @@ def move (i : Input m dt pa fw) (q : PAddr) (page : q.toNat % 4096 = 0)
     omega
 
 theorem contains (i : Input m dt pa fw) (fits : img.fits i.config = true)
-    (h : Suitable i.config) : (bounds img dt i.resources fw).contains pa := by
+    (h : Suitable i.config) :
+    (bounds img dt i.resources fw).contains pa := by
   have floor : i.config.kernelFloor < pa.toNat := by
     have h : i.config.kernelFloor < i.config.dtb.toNat := i.supported.valid.reserved.1
     rwa [i.address] at h
@@ -160,12 +165,12 @@ range works for every enabled boot hart. -/
 theorem deviceFits_at (i : Input m dt pa fw) (k : Fin i.config.harts)
     (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (before : i.config.ram.base < imageStart) (top : i.config.ram.limit < 2^32) :
+    (before : i.config.ram.base < imageStart) :
     deviceFits m img dt q fw (i.hart k).val i.config.harts = true ↔
       (bounds img dt i.resources fw).contains q := by
   rw [deviceFits_iff]
   constructor
-  · rintro ⟨s,loaded,_,suitable,_,_⟩
+  · rintro ⟨s,loaded,_,suitable,_⟩
     have eq := Option.some.inj (s.input.decoded.symm.trans i.decoded)
     rw [← eq]
     exact contains s.input loaded suitable
@@ -173,7 +178,7 @@ theorem deviceFits_at (i : Input m dt pa fw) (k : Fin i.config.harts)
   obtain ⟨⟨r,decoded,lt,nd,pr,sup⟩,eq,loaded,suitable⟩ := relocated i fits before valid
   change r = i.resources at eq
   subst r
-  exact ⟨⟨⟨_,decoded,lt,nd,pr,sup⟩,k,rfl⟩,loaded,reserved,suitable,rfl,top⟩
+  exact ⟨⟨⟨_,decoded,lt,nd,pr,sup⟩,k,rfl⟩,loaded,reserved,suitable,rfl⟩
 
 open Metadata Iris
 
@@ -186,20 +191,20 @@ formatting call, including the per-iteration copy relation. -/
 theorem supervisorAt (c : Reloc.Certificate img dt i.config.harts) (linked : Linked img)
     (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (before : i.config.ram.base < imageStart) (top : i.config.ram.limit < 2^32)
+    (before : i.config.ram.base < imageStart)
     (placement : (bounds img dt i.resources fw).contains q) :
     ∃ (s : Selection machine dt q fw (i.hart k).val) (ap : Nat),
       let n := ap+suffixBlocks s.input.config
       s.input.supervisorTo s.index img (s.input.formatPoint (GF := GF) s.index img n) ∧
         (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
-  fromCertifiedDevice c linked ((deviceFits_at i k fits reserved before top).mpr placement)
+  fromCertifiedDevice c linked ((deviceFits_at i k fits reserved before).mpr placement)
 
 /-- Reset also requires the firmware to encode the new address and
 the selected hardware hart in its instruction words. -/
 theorem bootAt (c : Reloc.Certificate img dt i.config.harts) (linked : Linked img)
     (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (before : i.config.ram.base < imageStart) (top : i.config.ram.limit < 2^32)
+    (before : i.config.ram.base < imageStart)
     (a : Reset.Args) (hart : a.hid.toNat = (i.hart k).val)
     (placement : (bounds img dt i.resources fw).contains a.blob)
     (prog : a.fits Reset.pc a.program = true) (handler : a.fits Reset.vector Sbi.fallbackWords = true) :
@@ -209,6 +214,6 @@ theorem bootAt (c : Reloc.Certificate img dt i.config.harts) (linked : Linked im
         (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap := by
   apply fromCertifiedStub c linked
   rw [stubFits,Bool.and_eq_true,Bool.and_eq_true,hart]
-  exact ⟨⟨prog,handler⟩,(deviceFits_at i k fits reserved before top).mpr placement⟩
+  exact ⟨⟨prog,handler⟩,(deviceFits_at i k fits reserved before).mpr placement⟩
 
 end M0.Runtime.DtbPlacement

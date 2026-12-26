@@ -1,4 +1,5 @@
 import M0.Runtime.TailMemoryBudget
+import M0.Runtime.Pools
 
 /-! Geometry of the early AP allocation. The pointer table consumes a
 page-rounded prefix. Each following allocation consumes exactly one page.
@@ -23,7 +24,10 @@ theorem fromInput {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
 def table (b : BootConfig) := (layoutFor b).main.start
 def slot (b : BootConfig) (j : Nat) := table b + BitVec.ofNat 64 (8 * j)
 def dst (b : BootConfig) (j : Nat) := BitVec.ofNat 64 (copyStart b j)
-def cursor (b : BootConfig) (j : Nat) : Cursor := ⟨dst b j, b.dtb⟩
+/-- The machine allocator advances only its low pointer. The free-memory
+resource may extend further, up to the DTB. -/
+def lowInitial (b : BootConfig) : Cursor := ⟨table b, Pools.lowEnd (layoutFor b)⟩
+def cursor (b : BootConfig) (j : Nat) : Cursor := ⟨dst b j, Pools.lowEnd (layoutFor b)⟩
 
 variable {b : BootConfig} {j k : Nat}
 
@@ -53,10 +57,16 @@ theorem bottom : b.ram.base < (table b).toNat := by
 theorem top : b.dtbStart < b.ram.limit ∧ b.ram.limit < 2^64 :=
   ⟨Nat.lt_trans p.layout.blob p.layout.after, p.valid.top⟩
 
-theorem end_lt : metaStart b < b.dtbStart := by
+theorem end_low : metaStart b < (Pools.lowEnd (layoutFor b)).toNat := by
+  rw [Pools.lowEnd_eq]
   have positive : 0 < FrameMeta.bytesFor b.ram :=
     Nat.mul_pos (FrameMeta.countBounds p.valid).1 (by decide)
   exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right positive) p.capacity
+
+theorem end_lt : metaStart b < b.dtbStart := by
+  have low := p.end_low
+  rw [Pools.lowEnd_eq] at low
+  exact Nat.lt_of_lt_of_le low (Nat.min_le_left ..)
 
 theorem tableBound : 8 * (b.harts - 1) ≤ Request.bytesFor b.harts ∧
     Request.bytesFor b.harts ≤ 2^35 ∧ Request.bytesFor b.harts % 4096 = 0 := by
@@ -109,38 +119,38 @@ theorem separation (hj : j < k) (hk : k < b.harts - 1) :
 theorem nextFits (hj : j < b.harts - 1) : (cursor b j).Fits (dst b j) 4096 := by
   refine ⟨Nat.le_refl _, ?_, by decide, by decide, ?_⟩
   · rw [p.dst_eq (Nat.le_of_lt hj), p.dst_aligned]
-  change (dst b j).toNat + 4096 ≤ b.dtb.toNat
-  rw [p.dst_eq (Nat.le_of_lt hj), ← step, p.valid.dtb_toNat]
-  exact Nat.le_of_lt (p.copyBound hj).2.2.1
+  change (dst b j).toNat + 4096 ≤ (Pools.lowEnd (layoutFor b)).toNat
+  rw [p.dst_eq (Nat.le_of_lt hj), ← step]
+  exact Nat.le_trans (p.copyBound hj).2.1 (Nat.le_of_lt p.end_low)
 
 theorem nextCursor (hj : j < b.harts - 1) :
     (cursor b j).advance (dst b j) 4096 = cursor b (j + 1) := by
   have ht := (p.nextFits hj).noWrap
   rw [p.dst_eq (Nat.le_of_lt hj), ← step, ← p.dst_eq hj] at ht
-  exact congrArg (fun a => Cursor.mk a b.dtb) (BitVec.eq_of_toNat_eq ht)
+  exact congrArg (fun a => Cursor.mk a (Pools.lowEnd (layoutFor b))) (BitVec.eq_of_toNat_eq ht)
 
 theorem tableFits (lo : 1 < b.harts) :
-    (initialFor (layoutFor b)).Fits (table b) (Request.bytesFor b.harts) := by
+    (lowInitial b).Fits (table b) (Request.bytesFor b.harts) := by
   refine ⟨Nat.le_refl _, p.base.symm ▸ p.layout.kernelPage,
     (Request.bounds lo (Nat.le_of_lt p.count)).1, p.tableBound.2.2, ?_⟩
-  change (table b).toNat + Request.bytesFor b.harts ≤ b.dtb.toNat
-  rw [p.base, p.valid.dtb_toNat]
-  have h := (p.copyBound (j := 0) (Nat.zero_le _)).2.2.1
-  simpa [copyStart, copiesStart] using Nat.le_of_lt h
+  change (table b).toNat + Request.bytesFor b.harts ≤ (Pools.lowEnd (layoutFor b)).toNat
+  rw [p.base]
+  have h := (p.copyBound (j := 0) (Nat.zero_le _)).2.1
+  simpa [copyStart, copiesStart] using Nat.le_trans h (Nat.le_of_lt p.end_low)
 
 theorem firstCursor (lo : 1 < b.harts) :
-    (initialFor (layoutFor b)).advance (table b) (Request.bytesFor b.harts) = cursor b 0 := by
+    (lowInitial b).advance (table b) (Request.bytesFor b.harts) = cursor b 0 := by
   have ht := (p.tableFits lo).noWrap
   rw [p.base, show (layoutFor b).kernelEnd + Request.bytesFor b.harts = copyStart b 0 by
     simp [copyStart, copiesStart], ← p.dst_eq (Nat.zero_le _)] at ht
-  exact congrArg (fun a => Cursor.mk a b.dtb) (BitVec.eq_of_toNat_eq ht)
+  exact congrArg (fun a => Cursor.mk a (Pools.lowEnd (layoutFor b))) (BitVec.eq_of_toNat_eq ht)
 
-theorem skipCursor (one : b.harts = 1) : initialFor (layoutFor b) = cursor b 0 := by
+theorem skipCursor (one : b.harts = 1) : lowInitial b = cursor b 0 := by
   have ht : table b = dst b 0 := by
     apply BitVec.eq_of_toNat_eq
     rw [p.base, p.dst_eq (Nat.zero_le _)]
     simp [copyStart, copiesStart, Request.bytesFor, one]
-  exact congrArg (fun a => Cursor.mk a b.dtb) ht
+  exact congrArg (fun a => Cursor.mk a (Pools.lowEnd (layoutFor b))) ht
 
 end Plan
 end M0.Runtime.Allocation

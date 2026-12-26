@@ -38,13 +38,23 @@ def seedBlocks (b : BootConfig) := 13 + 2 + (4 + wordCount b + 3) + 3
 
 variable {b : BootConfig} {m : Memory} {r : RegMap}
 
+/-- The memset caller uses only these registers from the allocator.
+Hide the remaining scratch registers, including the two pool bounds. -/
+private theorem tableReturn (p : Plan b) (multi : 1 < b.harts)
+    (a : TableArgs b r) (f : Fields b m (table b)) :
+    ∃ t : RegMap, let out := returned m tableLink (dst b 0)
+    program.run b.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (tableLink, ⟨t,out⟩) ∧
+      Live b t ∧ t.get 3 = r.get 3 ∧ t.get 10 = 1 ∧ t.get 11 = table b ∧
+      t.get 18 = tableSize b ∧ Fields b out (dst b 0) :=
+  ⟨_, allocateTable p multi a f⟩
+
 theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
     (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
     (backing : Backing b m) (padding : TableSpace b m) :
     ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
       Loop b 0 t ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
       ∀ i < wordCount b, Report.Word t.mem (slot b i) 8 0 := by
-  obtain ⟨alloc, live, gp, ok, addr, len, f⟩ := allocateTable p multi args fields
+  obtain ⟨u, alloc, live, gp, ok, addr, len, f⟩ := tableReturn p multi args fields
   let out := returned m tableLink (dst b 0)
   have call := fillCall b out ok addr len
   have frame := Shape.returned m tableLink (dst b 0)

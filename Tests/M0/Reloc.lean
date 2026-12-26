@@ -96,6 +96,6 @@ example : Feature.Final (masks KernelInit.Isa.high) := by decide +kernel
 example : ¬Feature.Final (masks (KernelInit.Isa.high+1)) := by decide +kernel
 example : ¬Feature.Final {masks KernelInit.Isa.high with pc := KA.cpus} := by decide +kernel
 example : Child.Route.flags ⟨0,[]⟩ = none := by decide +kernel
-example : lowBank ⟨0,[]⟩ 1 = false := by decide +kernel
+example : hartCountOK ⟨0,[]⟩ 1 = false := by decide +kernel
 
 end Tests.Reloc

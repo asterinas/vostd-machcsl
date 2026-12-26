@@ -153,7 +153,7 @@ local macro "check_children" : tactic => `(tactic|
 
 theorem cpuTrace : route.valid image dt harts = true := by check_children
 
-theorem resources : lowBank dt harts = true := by kernel_rfl
+theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
 theorem globals : Reloc.Globals.imageOK image = true := by kernel_rfl
 
@@ -206,7 +206,12 @@ theorem throughRegions [platform : Board] [Reset.StubWindow]
       i.RegionResult k image total :=
   i.bootRegions k a args code.onBoard fits h noLeadingNop trace memoryCert tableTrace
 
-/-- Derive the CPU count and the selection branch from the same DTB.
+theorem counted {m : MachineConfig} {pa : PAddr} {fw : Nat} (i : Runtime.Input m dt pa fw) :
+    Nonempty (Reloc.Certificate image dt i.config.harts) := by
+  rw [hartCount_eq i resources]
+  exact ⟨evidence⟩
+
+/-- Derive the CPU count from the DTB and select both physical pools.
 The theorem is uniform in placement, boot hart and firmware reservation. -/
 theorem throughFormat [platform : Board] [Reset.StubWindow]
     {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -215,16 +220,25 @@ theorem throughFormat [platform : Board] [Reset.StubWindow]
     (h : Runtime.Geometry.Suitable i.config) :
     ∃ ap, i.bootTo k a image (i.formatPoint (GF := GF) k image (ap+Metadata.suffixBlocks i.config)) ∧
       (∃ count, i.Result k image (ap+Metadata.suffixBlocks i.config) count) ∧ i.CopiesFrom k image ap := by
-  obtain ⟨enabledCount,top⟩ := lowBank_ok i resources
-  have cert : Reloc.Certificate image dt i.config.harts := by
-    rw [enabledCount]
-    exact evidence
-  exact i.bootCertified k cert a args code.onBoard fits h top
+  obtain ⟨cert⟩ := counted i
+  exact i.bootCertified k cert a args code.onBoard fits h
+
+/-- A supervisor handoff supplies the DTB pointer in a1, including
+placements beyond the address range of the small reset stub. -/
+theorem supervisorThroughFormat [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw) (k : Fin i.config.harts)
+    (fits : image.fits i.config = true) (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
+    (h : Runtime.Geometry.Suitable i.config) :
+    ∃ ap, i.supervisorTo k image (i.formatPoint (GF := GF) k image (ap+Metadata.suffixBlocks i.config)) ∧
+      (∃ count, i.Result k image (ap+Metadata.suffixBlocks i.config) count) ∧ i.CopiesFrom k image ap := by
+  obtain ⟨cert⟩ := counted i
+  exact i.supervisorCertified k cert code.onBoard fits reserved h
 
 run_cmd do
   let deps := (← Lean.collectAxioms ``throughMemory) ++ (← Lean.collectAxioms ``throughReservations) ++
     (← Lean.collectAxioms ``throughRegions) ++
-    (← Lean.collectAxioms ``throughFormat)
+    (← Lean.collectAxioms ``throughFormat) ++ (← Lean.collectAxioms ``supervisorThroughFormat)
   let unexpected := deps.filter fun n => n == ``sorryAx || n.toString.startsWith "M0."
   unless unexpected.isEmpty do
     throwError "unexpected client axioms {unexpected}"

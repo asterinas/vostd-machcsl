@@ -1,5 +1,7 @@
 import M0.Runtime.ChosenBoot
 import M0.Runtime.Reloc.VirtRoute
+import M0.Runtime.Reloc.Placement
+import M0.Runtime.Geometry.HighPool
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -44,12 +46,12 @@ private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
 private def board : MachineConfig := ⟨16,⟨0x80000000,0x4000000⟩⟩
 private def sample := fixture 15
 
--- A larger hardware bank is fine. The file proof follows the allocator
--- branch that needs the advertised end strictly below 4 GiB.
-example : Reloc.lowBank sample 2 = true := by kernel_rfl
-example : Reloc.lowBank sample 4 = false := by kernel_rfl
-example : Reloc.lowBank (fixture 15 0x7ffff000) 2 = true := by kernel_rfl
-example : Reloc.lowBank (fixture 15 0x80000000) 2 = false := by kernel_rfl
+-- CPU enumeration is independent of the split at 4 GiB.
+example : Reloc.hartCountOK sample 2 = true := by kernel_rfl
+example : Reloc.hartCountOK sample 4 = false := by kernel_rfl
+example : Reloc.hartCountOK (fixture 15 0x7ffff000) 2 = true := by kernel_rfl
+example : Reloc.hartCountOK (fixture 15 0x80000000) 2 = true := by kernel_rfl
+example : Reloc.hartCountOK (fixture 15 0x200000000) 2 = true := by kernel_rfl
 example : Reloc.Child.Route.flags sample = some [true,false,false,true] := by kernel_rfl
 
 example : sample.size ≤ M0.chunkSize := by decide +kernel
@@ -218,6 +220,35 @@ private def large : Input expanded highTree 0x27fe00000 0x200000 where
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with rfl | rfl <;> decide
   supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide, by decide⟩⟩
+
+-- The last page before the DTB is free, but the DTB page is excluded.
+example : available large.afterDescriptors.free 0x27fdff000 4096 ∧
+    ¬(highCursor large.config).Fits 0x27fe00000 4096 := by
+  have v := large.highValid (by decide +kernel) (by decide)
+  refine ⟨v.available (by unfold Allocator.Cursor.Fits; decide +kernel),?_⟩
+  unfold Allocator.Cursor.Fits
+  decide +kernel
+
+-- Moving the same file to the split selects the trailing high interval.
+private def nearCut : Input expanded highTree 0x100000000 0x200000 where
+  resources := large.resources
+  decoded := large.decoded
+  placement := by decide
+  distinct := large.distinct
+  present := large.present
+  supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide, by decide⟩⟩
+
+example : available nearCut.afterDescriptors.free 0x100001000 4096 ∧
+    available nearCut.afterDescriptors.free 0x27ffff000 4096 := by
+  have v := nearCut.highValid (by decide +kernel) (by decide)
+  constructor <;> apply v.available <;> unfold Allocator.Cursor.Fits <;> decide +kernel
+
+-- A high DTB is admitted by the supervisor entry. The stub still
+-- has to encode its pointer using the two immediate fields.
+example (img : Image) (fits : img.fits large.config = true) :
+    deviceFits expanded img highTree 0x27fe00000 0x200000 15 2 = true := by
+  exact deviceFits_iff.mpr ⟨⟨large,⟨1,by decide⟩,by decide +kernel⟩,fits,
+    by decide +kernel,by decide +kernel,rfl⟩
 
 example (a : Reset.Args) : ¬large.Stub ⟨1, by decide⟩ a := by
   intro h

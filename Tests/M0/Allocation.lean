@@ -38,6 +38,64 @@ example {r : RegMap} {m : Memory} (args : Args (config 514) r)
 
 example : ¬ room (config 0x1000000) := by decide +kernel
 
+section
+open M0.Regions.Normalize
+
+-- The DTB is above 4 GiB. The second pool is nonempty but the AP
+-- allocations must stay inside the first, even on the last iteration.
+private def wide := { config 514 with ram := ⟨0x80000000,0x100000000⟩, dtbReserve := 0x200000 }
+
+private theorem widePlan : Plan wide :=
+  ⟨by constructor <;> decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel⟩
+
+example : Pools.highStart (layoutFor wide) = 2^32 ∧ Pools.highEnd (layoutFor wide) = wide.dtb ∧
+    (cursor wide 513).limit = 2^32 ∧ (cursor wide 513).limit ≠ wide.dtb := by decide +kernel
+
+example {r : RegMap} {m : Memory} (h : Fields wide m (dst wide 512))
+    (sp : r.get 2 = callerSP) (amount : r.get 11 = 4096) (align : r.get 10 = 4096) :
+    ∃ t, program.run wide.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (jumpPc (r.get 1),t) ∧
+      Fields wide t.mem (dst wide 513) := by
+  obtain ⟨run,_,fields⟩ := allocate widePlan
+    (Request.pageRequest widePlan (j := 512) (by decide)) h sp align amount
+  rw [widePlan.advancePage (j := 512) (by decide)] at fields
+  exact ⟨_,run,fields⟩
+
+example {r : RegMap} {m : Memory} (args : Args wide r) (mem : Before wide m) :
+    ∃ out, program.run wide.ram KA.copyBsp ⟨r,m⟩ (blocks wide) =
+      some (KA.frameMeta,out) ∧ AtMeta wide m out :=
+  toMeta widePlan (by decide +kernel) args mem
+
+-- Crossing the pool boundary invalidates the low-pool request even
+-- though there is enough RAM before the DTB.
+example : ¬ Request wide (2^32 - 4096) 8192 := by
+  intro h
+  have no : ¬ ((2^32 - 4096 : PAddr).toNat + (8192 : PAddr).toNat ≤
+      (Pools.lowEnd (layoutFor wide)).toNat) := by decide +kernel
+  exact no h.fits
+
+-- Each 4 KiB RAM page needs a 64-byte descriptor. Size the bank
+-- so that the last descriptor ends at the exclusive low-pool limit.
+-- The next AP leaves the table size unchanged but costs another page.
+private def exactBank := { wide with ram := ⟨0x80000000,(2^32 - metaStart wide) * 64⟩ }
+private def extraAP := { exactBank with harts := 515 }
+
+private theorem exactPlan : Plan exactBank :=
+  ⟨by constructor <;> decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel⟩
+
+example {r : FreeRAM}
+    (v : Allocator.Cursor.Valid r (Allocator.initialFor (layoutFor exactBank)) exactBank.ram) :
+    let c := cursor exactBank 513
+    c.Fits c.tail (FrameMeta.bytesFor exactBank.ram) ∧
+      c.tail.toNat + FrameMeta.bytesFor exactBank.ram = c.limit.toNat :=
+  ⟨(exactPlan.nextMetadata v).2.1,by decide +kernel⟩
+
+example : metaStart exactBank + FrameMeta.bytesFor exactBank.ram = 2^32 ∧
+    metaStart extraAP + FrameMeta.bytesFor extraAP.ram = 2^32 + 4096 ∧
+    metaStart extraAP + FrameMeta.bytesFor extraAP.ram ≤ extraAP.dtbStart ∧ ¬ room extraAP :=
+  by decide +kernel
+
+end
+
 example : Stable Rust.PostFdt.earlyPA 4 ∧ ¬ Stable Report.alloc 4 ∧
     ¬ Stable bump 8 ∧ ¬ Stable Report.storages 8 ∧ ¬ Stable current 4 := by decide +kernel
 

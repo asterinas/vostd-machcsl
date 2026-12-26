@@ -14,17 +14,17 @@ set_option maxRecDepth 65536
 theorem sameArea (xs d vs : Bytes) : (work xs d vs).map View.area = footprint := by rfl
 
 theorem dispatch {b : BootConfig} (v : (layoutFor b).Valid) (prefer : Prefer (layoutFor b))
-    (top : b.ram.limit < 2^32) (r : RegMap) (xs d vs : Bytes) {m : Memory}
+    (r : RegMap) (xs d vs : Bytes) {m : Memory}
     (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r)
     (rel : Aligned.Rel (work xs d vs) m)
     (enc : encodes (slice vs 0x38) (layoutFor b).regions) :
-    ∃ t small, program.run b.ram Allocator.callPC ⟨r,m⟩ 42 = some (Allocator.retPC,t) ∧
-      bootGP t.regs ∧ Allocator.inspect (layoutFor b) ⟨t.regs,small⟩ = some (Allocator.tableMem vs) ∧
+    ∃ t small, program.run b.ram Allocator.callPC ⟨r,m⟩ (callBlocks b) = some (Allocator.retPC,t) ∧
+      bootGP t.regs ∧ inspect (layoutFor b) ⟨t.regs,small⟩ = some (Allocator.tableMem vs) ∧
       Aligned.Rel small t.mem ∧ View.Frame (work xs d vs) m t.mem ∧ t.mem.map View.area = m.map View.area := by
   obtain ⟨q,ys,enter,sp',ha,hv,ret⟩ := callRaw r xs d vs sp
-  obtain ⟨u,raw,post⟩ := executeHeld v prefer top q ys d vs sp' ha hv ret enc
+  obtain ⟨u,raw,post⟩ := executeHeld v prefer q ys d vs sp' ha hv ret enc
   have gp1 := Early.run_preserves (k := 3) (by decide +kernel) enter
-  have gp2 := Early.run_preserves (k := 3) (by decide +kernel) raw
+  have gp2 := Early.run_preserves (k := 3) (keepsGP _) raw
   have gp3 : bootGP u.regs := gp2.trans ((show q.get 3 = r.get 3 from gp1).trans gp)
   have a := View.sites_bank (backing (m := work xs d vs) v rfl rfl (sameArea xs d vs)) enter
   have w := claim ys d vs
@@ -35,8 +35,7 @@ theorem dispatch {b : BootConfig} (v : (layoutFor b).Valid) (prefer : Prefer (la
   obtain ⟨m3,out3,h3,fr3,_,dom3⟩ := Aligned.run (s := ⟨q.set 11 0,held ys d vs⟩) h2 c
   have first := Replay.Program.of_sites callSites out1
   have second := atomic ha hv b.ram out2
-  have third := Replay.Program.of_sites selectSites out3
-  rw [selectCount] at third
+  have third := Replay.Program.of_sites (selectSites _) out3
   refine ⟨⟨u.regs,m3⟩,u.mem,Allocation.transfer first (Allocation.first second third),gp3,post,h3,
     ?_,dom3.trans ((View.shape out2).trans dom1)⟩
   intro a n z outside old
@@ -89,7 +88,7 @@ private theorem extract {s : Span} {m t : Memory} (rel : Aligned.Rel m t)
 private theorem payload {m : Memory} {d : Bytes} {b : BootConfig}
     (hsep : View.separated m) (space : Allocation.Space b m)
     (hf : Word m alloc 4 0) (has : hasSpan m ⟨alloc + 8,56,d⟩)
-    (ok : Allocator.selected d (layoutFor b) = true) :
+    (ok : descriptor (layoutFor b) d = true) :
     Allocation.Fields b m (Allocation.table b) := by
   have readField {a : Addr} {v : Addr} (off : Nat)
       (hit : (Span.mk (alloc+8) 56 (fun _ => 0)).covers a 8 = true)
@@ -98,7 +97,7 @@ private theorem payload {m : Memory} {d : Bytes} {b : BootConfig}
     rw [View.field hsep has hit]
     change Early.read d _ 8 = v
     exact (congrArg (fun j => Early.read d j 8) pos).trans value
-  obtain ⟨h0,h8,h16,h24,h32,h40,h48⟩ := Allocator.fields d ok
+  obtain ⟨h0,h8,h16,h24,h32,h40,h48⟩ := fields d ok
   exact ⟨Allocation.hasInside space.low (by unfold Interval.inside; decide +kernel),
     Allocation.wholeWord hsep ⟨_,hf⟩,hf,
     readField 0 (by decide +kernel) (by decide +kernel) h0,
@@ -116,14 +115,14 @@ private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
     (source : Source b m) (gp : bootGP t.regs)
     (enc : encodes (slice vs 0x38) (layoutFor b).regions)
     (pre : hasSpan m ⟨Report.info,Copy.infoSize,vs⟩)
-    (insp : Allocator.inspect (layoutFor b) ⟨t.regs,small⟩ = some (Allocator.tableMem vs))
+    (insp : inspect (layoutFor b) ⟨t.regs,small⟩ = some (Allocator.tableMem vs))
     (rel : Aligned.Rel small t.mem) (fr : View.Frame (work xs d vs) m t.mem)
     (shape : t.mem.map area = m.map area) : Published b m t := by
   have space := source.space.transport shape
   have sep := space.sep
   match small with
   | ⟨a,n,ys⟩ :: ⟨f,k,lock⟩ :: ⟨q,j,data⟩ :: rest =>
-    simp only [Allocator.inspect] at insp
+    simp only [inspect] at insp
     split at insp
     case isFalse => contradiction
     rename_i ok
@@ -167,12 +166,12 @@ private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
   | [] | [_] | [_,_] => contradiction
 
 theorem publish {b : BootConfig} {m : Memory} {r : RegMap} (h : Source b m)
-    (valid : (layoutFor b).Valid) (prefer : Prefer (layoutFor b)) (top : b.ram.limit < 2^32)
+    (valid : (layoutFor b).Valid) (prefer : Prefer (layoutFor b))
     (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) :
-    ∃ t, program.run b.ram Allocator.callPC ⟨r,m⟩ 42 = some (Allocator.retPC,t) ∧
+    ∃ t, program.run b.ram Allocator.callPC ⟨r,m⟩ (callBlocks b) = some (Allocator.retPC,t) ∧
       Published b m t := by
   obtain ⟨xs,d,vs,small,enc,pre⟩ := h.small
-  obtain ⟨t,foot,run,reg,observed,rel,frame,shape⟩ := dispatch valid prefer top r xs d vs sp gp small enc
+  obtain ⟨t,foot,run,reg,observed,rel,frame,shape⟩ := dispatch valid prefer r xs d vs sp gp small enc
   exact ⟨t,run,returned h reg enc pre observed rel frame shape⟩
 
 /-- The caller supplies only the independent pre-existing Once and

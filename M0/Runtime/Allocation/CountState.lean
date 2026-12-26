@@ -69,9 +69,9 @@ theorem afterLog (p : Plan b) (h : Selection.AfterLog b s) :
   exact ⟨_,run,rfl,h.gp,rfl,rfl,rfl,rfl,globals.keep (runShape run) (fun v lo => w.keep v (Or.inl lo)),s.regs,held⟩
 
 theorem fromSelection (p : Plan b) (prefer : Prefer (layoutFor b))
-    (top : b.ram.limit < 2^32) (h : Selection.BeforeLog b s) :
-    ∃ out, program.run b.ram Allocator.callPC s 53 = some (KA.cpus,out) ∧ AtCpus b out := by
-  obtain ⟨t,left,mid⟩ := Selection.logger p prefer top h
+    (h : Selection.BeforeLog b s) :
+    ∃ out, program.run b.ram Allocator.callPC s (Selection.toCpus b) = some (KA.cpus,out) ∧ AtCpus b out := by
+  obtain ⟨t,left,mid⟩ := Selection.logger p prefer h
   obtain ⟨u,right,final⟩ := afterLog p mid
   exact ⟨u,transfer left right,final⟩
 

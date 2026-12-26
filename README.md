@@ -28,8 +28,10 @@ regions, CPU extension detection, allocator and logger initialization,
 [processor counting](M0/Runtime/Reloc/Boot.lean) and CPU-local copies.
 No successful replay is assumed. The same certificate works for every
 enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
-The allocator proof uses the branch where the visible RAM bank ends below
-4 GiB.
+The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM
+ending below, at or above 4 GiB. [Two-hart regressions](tools/verify_m0_pools.lean)
+with 4 and 8 GiB of visible RAM reach **4,577 distinct kernel PCs**.
+The AP storage and frame descriptor array must fit in the selected low range.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,

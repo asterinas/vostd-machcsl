@@ -5,6 +5,7 @@ and registers only. The table clearing loop, allocations, every copy,
 Once publication, extrema scans and log call are proved separately. -/
 
 namespace M0.Runtime
+open M0.Regions.Normalize
 open MachCSL LeanRV64D M0.Early M0.Rust.PostFdt M0.Runtime.Report
 
 set_option maxHeartbeats 1500000
@@ -17,11 +18,11 @@ instance (b : BootConfig) (m : Memory) : Decidable (Contents b m) := by
     (Word m alloc 4 0 ∧
      Word m (alloc+8) 8 1 ∧
      Word m (alloc+0x10) 8 (table b) ∧
-     Word m (alloc+0x18) 8 b.dtb ∧
-     Word m (alloc+0x20) 8 0 ∧
-     Word m (alloc+0x28) 8 0 ∧
+     Word m (alloc+0x18) 8 (Pools.lowEnd (layoutFor b)) ∧
+     Word m (alloc+0x20) 8 (Pools.highStart (layoutFor b)) ∧
+     Word m (alloc+0x28) 8 (Pools.highEnd (layoutFor b)) ∧
      Word m bump 8 (table b) ∧
-     Word m (alloc+0x38) 8 0 ∧
+     Word m (alloc+0x38) 8 (Pools.highStart (layoutFor b)) ∧
      Word m storages 8 0 ∧
      Word m (storages+8) 8 0 ∧
      Word m flag 4 0 ∧

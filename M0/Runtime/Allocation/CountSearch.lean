@@ -36,12 +36,12 @@ theorem StackHead.work (h : StackHead m) : Work m := by
   unfold View.Interval.inside
   decide +kernel
 
-theorem toSearch (p : Plan b) (prefer : Prefer (layoutFor b)) (top : b.ram.limit < 2^32)
+theorem toSearch (p : Plan b) (prefer : Prefer (layoutFor b))
     (h : Selection.BeforeLog b s) (stack : StackHead s.mem) (data : Node.Descriptor s.mem pa dt)
     (bound : Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size) (small : dt.size < 2^64) :
-    ∃ t, program.run b.ram Allocator.callPC s 56 = some (KA.nodeFind,t) ∧
+    ∃ t, program.run b.ram Allocator.callPC s (Selection.toCpus b + 3) = some (KA.nodeFind,t) ∧
       Node.Cpus.Started b pa dt t ∧ Preserved s.mem t.mem := by
-  obtain ⟨u,left,ready,post⟩ := fromSelectionKeep p prefer top h
+  obtain ⟨u,left,ready,post⟩ := fromSelectionKeep p prefer h
   obtain ⟨t,right,started,safe⟩ := Node.Cpus.search p ready (stack.keep post.shape)
     (post.descriptor data) bound small
   have run := transfer left right
