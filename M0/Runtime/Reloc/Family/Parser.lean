@@ -2,7 +2,7 @@ import M0.Runtime.Reloc.Family.Suffix
 
 /-! Check the footprint of the independent resource parser once on
 the template. Tokens, node names and property headers are read. Property
-payloads are skipped, and the strings block lies beyond the tuple. -/
+payloads are skipped, and the strings block lies beyond all variable fields. -/
 
 namespace M0.Runtime.Reloc.Family
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -10,31 +10,65 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
-def clear (src : File) (stop pos : Nat) : Nat → Bool
+def Mask.before (mask : Mask) (endPos : Nat) : Prop :=
+  mask.ram.start + mask.ram.size ≤ endPos ∧
+    ∀ p ∈ mask.fields, p.start+p.size ≤ endPos
+
+instance (m : Mask) (e : Nat) : Decidable (m.before e) := by unfold Mask.before; infer_instance
+
+theorem Mask.part {m : Mask} {i n j k : Nat} (ok : m.outside i n)
+    (left : i ≤ j) (right : j+k ≤ i+n) : m.outside j k := by
+  have sub (p : Hole) (good : p.outside i n) : p.outside j k := by
+    unfold Hole.outside at *
+    omega
+  exact ⟨sub _ ok.1,fun p hp => sub _ (ok.2 p hp)⟩
+
+def clear (mask : Mask) (src : File) (stop pos : Nat) : Nat → Bool
   | 0 => true
   | fuel+1 =>
-    decide ((bank src).outside pos 4) &&
+    decide (mask.outside pos 4) &&
     match Fdt.word src pos with
     | 1 =>
       match Fdt.cstr src (pos+4) (stop-(pos+4)) with
       | none => false
       | some name =>
-        decide ((bank src).outside (pos+4) (name.length+1)) &&
-          clear src stop (Fdt.align4 (pos+5+name.length)) fuel
-    | 2 | 4 => clear src stop (pos+4) fuel
+        decide (mask.outside (pos+4) (name.length+1)) &&
+          clear mask src stop (Fdt.align4 (pos+5+name.length)) fuel
+    | 2 | 4 => clear mask src stop (pos+4) fuel
     | 3 =>
-      decide ((bank src).outside (pos+4) 8) &&
-        clear src stop (Fdt.align4 (pos+12+Fdt.word src (pos+4))) fuel
+      decide (mask.outside (pos+4) 8) &&
+        clear mask src stop (Fdt.align4 (pos+12+Fdt.word src (pos+4))) fuel
     | _ => true
 
-def parserLayout (src : File) : Bool :=
+def parserClear (mask : Mask) (src : File) : Bool :=
   match Fdt.header src with
   | none => false
-  | some h => decide (finish src ≤ h.strings) && clear src h.stop h.start ((h.stop-h.start)/4)
+  | some h => decide (mask.before h.strings) && clear mask src h.stop h.start ((h.stop-h.start)/4)
 
-namespace Layout
-variable {src dt : File} (a : Layout src dt)
+def parserLayout (src : File) := parserClear ⟨bank src,[]⟩ src
+
+namespace Agreement
+variable {src dt : File} {mask : Mask} (a : Agreement mask src dt)
 include a
+
+theorem byte (j : Nat) (out : mask.outside j 1) : dt.byte j = src.byte j := by
+  by_cases lt : j < src.size
+  · exact a.bytes j lt out
+  · simp only [Binary.File.byte,a.size,ite_eq_right lt]
+
+theorem word (j : Nat) (out : mask.outside j 4) : Fdt.word dt j = Fdt.word src j := by
+  have eq (k : Nat) (hk : k < 4) := a.byte (j+k) (Mask.sub out hk)
+  simp only [Fdt.word,Fdt.be,eq 0 (by decide),eq 1 (by decide),eq 2 (by decide),eq 3 (by decide)]
+
+theorem names {e : Nat} (before : mask.before e) (i n : Nat) :
+    Fdt.cstr dt (e + i) n = Fdt.cstr src (e + i) n := by
+  induction n generalizing i with
+  | zero => rfl
+  | succ n ih =>
+    have out : mask.outside (e + i) 1 := by
+      exact ⟨.inr (Nat.le_trans before.1 (Nat.le_add_right _ _)),
+        fun p hp => .inr (Nat.le_trans (before.2 p hp) (Nat.le_add_right _ _))⟩
+    rw [Fdt.cstr,Fdt.cstr,a.byte _ out,Nat.add_assoc,ih]
 
 theorem header_eq : Fdt.header dt = Fdt.header src := by
   simp only [Fdt.header,a.size,a.hdr 0 (by decide),a.hdr 4 (by decide),a.hdr 8 (by decide),
@@ -42,12 +76,12 @@ theorem header_eq : Fdt.header dt = Fdt.header src := by
     a.hdr 36 (by decide)]
 
 theorem string_ok {pos n : Nat} {name : Fdt.Name} (ok : Fdt.cstr src pos n = some name)
-    (out : (bank src).outside pos (name.length+1)) : Fdt.cstr dt pos n = some name := by
+    (out : mask.outside pos (name.length+1)) : Fdt.cstr dt pos n = some name := by
   induction n generalizing pos name with
   | zero => cases ok
   | succ n ih =>
     rw [Fdt.cstr] at ok ⊢
-    rw [a.byte pos (by unfold Hole.outside at *; omega)]
+    rw [a.byte pos (Mask.part out (by omega) (by omega))]
     dsimp only at ok ⊢
     split at ok
     · rename_i eq
@@ -55,11 +89,11 @@ theorem string_ok {pos n : Nat} {name : Fdt.Name} (ok : Fdt.cstr src pos n = som
     · rename_i ne
       rw [ite_eq_right ne]
       obtain ⟨tail,read,rfl⟩ := Option.map_eq_some_iff.mp ok
-      rw [ih read (by simp only [List.length_cons,Hole.outside] at *; omega)]
+      rw [ih read (Mask.part out (by omega) (by simp only [List.length_cons]; omega))]
       rfl
 
-theorem walk_eq (h : Fdt.Header) (strings : finish src ≤ h.strings) (fuel pos : Nat)
-    (ok : clear src h.stop pos fuel = true) (stack : List Fdt.Node) (t : Fdt.PartialTree) :
+theorem walk_eq (h : Fdt.Header) (strings : mask.before h.strings) (fuel pos : Nat)
+    (ok : clear mask src h.stop pos fuel = true) (stack : List Fdt.Node) (t : Fdt.PartialTree) :
     Fdt.walk dt h pos stack t fuel = Fdt.walk src h pos stack t fuel := by
   induction fuel generalizing pos stack t with
   | zero => rfl
@@ -78,20 +112,33 @@ theorem walk_eq (h : Fdt.Header) (strings : finish src ≤ h.strings) (fuel pos 
     | 2 | 4 => simp only [ih (pos+4) rest]
     | 3 =>
       simp only [Bool.and_eq_true,decide_eq_true_eq] at rest
-      have size := a.word (pos+4) (by unfold Hole.outside at *; omega)
-      have off := a.word (pos+8) (by unfold Hole.outside at *; omega)
-      have names (i n : Nat) := a.cstr (i := h.strings + i) (by omega) n
+      have size := a.word (pos+4) (Mask.part rest.1 (by omega) (by omega))
+      have off := a.word (pos+8) (Mask.part rest.1 (by omega) (by omega))
+      have names := a.names strings
       simp only [size,off,names,ih _ rest.2]
     | 0 | 5 | 6 | 7 | 8 | 9 | _+10 => rfl
 
-theorem parse (ok : parserLayout src = true) : Fdt.parse dt = Fdt.parse src := by
-  rw [parserLayout] at ok
+theorem parse (ok : parserClear mask src = true) : Fdt.parse dt = Fdt.parse src := by
+  rw [parserClear] at ok
   split at ok
   · contradiction
   rename_i h header
   rw [Bool.and_eq_true,decide_eq_true_eq] at ok
   rw [Fdt.parse,Fdt.parse,a.header_eq,header]
   exact a.walk_eq h ok.1 _ _ ok.2 [] {}
+
+theorem offset (ok : parserClear mask src = true) :
+    Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src := by
+  rw [Geometry.DecodeRoute.offset,Geometry.DecodeRoute.offset,a.parse ok]
+
+end Agreement
+
+namespace Layout
+variable {src dt : File} (a : Layout src dt)
+include a
+
+theorem parse (ok : parserLayout src = true) : Fdt.parse dt = Fdt.parse src :=
+  (a.agreement []).parse ok
 
 theorem offset (ok : parserLayout src = true) :
     Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src := by

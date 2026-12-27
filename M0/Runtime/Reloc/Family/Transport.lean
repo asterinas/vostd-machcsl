@@ -10,14 +10,14 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
-structure Compatible (h : Hole) (d e : Data) : Prop where
+structure Compatible (h : Mask) (d e : Data) : Prop where
   size : e.size = d.size
   ro : e.ro = d.ro
   writable : e.writable = d.writable
   extra : e.extra = d.extra
   text : ∀ j < d.size, h.outside j 1 → e.text j = d.text j
 
-variable [Stack.Window] {h : Hole} {d e : Data} {pc pf : PAddr} {s t : Model}
+variable [Stack.Window] {h : Mask} {d e : Data} {pc pf : PAddr} {s t : Model}
 
 namespace Compatible
 
@@ -31,7 +31,7 @@ theorem fetch_ptr (a : Compatible h d e) (cs : Cells) (op : Load) (k : PAddr)
     simp only [readable,Bool.and_eq_true,decide_eq_true_eq] at bound
     rw [Allocation.read_ext e.text d.text k.toNat op.width (by
       intro j hj
-      exact a.text _ (by omega) (by unfold Hole.outside at *; omega))]
+      exact a.text _ (by omega) (Mask.sub ok hj))]
   · rfl
 
 theorem act_eq (a : Compatible h d e) (pc npc : PAddr) {op : Act}

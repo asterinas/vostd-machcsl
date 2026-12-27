@@ -1,8 +1,8 @@
 import M0.Runtime.Reloc.Boot
 
-/-! Propose a CPU walk for the QEMU virt node layout. The proposed
-offsets, block counts, node kinds and enabled flags are all rechecked
-by Route.valid. No theorem trusts the schedule generator. -/
+/-! Propose a CPU schedule by following the linked iterator. The input
+tree provides only the sequence of names and enabled flags. Return PCs,
+cursor offsets, name lengths and step counts are checked again by Route.valid. -/
 
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -12,16 +12,46 @@ set_option maxRecDepth 16384
 
 namespace Child.Route
 
-def cpu (j : Nat) (ok : Bool) : Item :=
-  ⟨⟨520,568+400*j,968+400*j,5,1112⟩,.cpu ok⟩
+open Allocation Allocation.Processors Node.Cpus
 
-def topology (n : Nat) : Item :=
-  let pos := 568+400*n
-  ⟨⟨520,pos,pos+(36+32*n),7,188+85*n⟩,.topology⟩
+/-- This bounded search is only used to propose witnesses. The proof
+checks the exact run without assuming that this search succeeds. -/
+private def untilReturn (d : Data) (entry stop : PAddr) (initial : Model)
+    (budget : Nat) : Option (Nat × Model) := do
+  let mut pc := entry
+  let mut s := initial
+  for j in [:budget] do
+    let (nextPC,t) ← Reloc.step program d pc s
+    if nextPC == stop then return (j+1,t)
+    pc := nextPC
+    s := t
+  none
 
-def virt (enabled : List Bool) : Route :=
-  let nodes := enabled.zipIdx.map fun (ok,j) => cpu j ok
-  ⟨2526,⟨520,568,nodes ++ [topology enabled.length]⟩⟩
+private def cursor (dt : File) (t : Model) (slot : Nat) : Option Nat := do
+  let some (.ptr k) := Reloc.lookup slot 8 t.cells | none
+  guard (Fdt.word dt 8 ≤ k.toNat)
+  return k.toNat - Fdt.word dt 8
+
+def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
+  let tree ← Fdt.parse dt
+  let ro := roBytes img
+  let (blocks,t) ← untilReturn (Enter.data dt ro) KA.cpus Buffer.startPC Enter.initial budget
+  let parent ← cursor dt t 0x3d88
+  let start ← cursor dt t 0x3d60
+  let mut pos := start
+  let mut children := #[]
+  for node in tree.children do
+    let kind ← if node.named "cpu" then some (Kind.cpu (Fdt.hartId dt node).isSome)
+      else if node.name == Fdt.ascii "cpu-map" then some Kind.topology else none
+    let f := counting children.isEmpty
+    let step : Step := ⟨parent,pos,0,node.name.length,0⟩
+    let (n,u) ← untilReturn (raw dt ro (writable f)) KA.fdtChild f.ret
+      (Child.start f step dt) budget
+    let stop ← cursor dt u f.cursor
+    guard (pos < stop)
+    children := children.push (Item.mk {step with stop,blocks := n} kind)
+    pos := stop
+  return ⟨blocks,⟨parent,start,children.toList⟩⟩
 
 def flags (dt : File) : Option (List Bool) := do
   let t ← Fdt.parse dt

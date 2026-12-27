@@ -1,11 +1,11 @@
 import M0.Runtime.Reloc.Certified
 import M0.Runtime.Reloc.Family
-import M0.Runtime.Reloc.VirtRoute
+import M0.Runtime.Reloc.Proposals
 import MachCSL.Binary.Embed
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
-The checked traces exclude the RAM tuple, so a single template covers
-changes to the RAM base and capacity at any allowed DTB placement. -/
+The guards exclude RAM, hart IDs and the timebase. The ISA loop
+can read status, so it has its own check. -/
 
 namespace M0.ArgumentChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc
@@ -22,69 +22,37 @@ elab "args_dtb%" : term => do
 
 def dt : File := args_dtb%
 
-deriving instance Lean.ToExpr for Value
-deriving instance Lean.ToExpr for Cell
-deriving instance Lean.ToExpr for Cut
-
-/- The generator proposes a complete symbolic state every 1,200 blocks.
-It may stop early or produce a wrong state. The equality at each cut
-and the postcondition at each return are checked in the kernel. -/
-section
-variable [Runtime.Stack.Window]
-
-def propose (d : Data) (start : Cut) (stop : PAddr) : Elab.Term.TermElabM Lean.Expr := do
-  let mut steps := 0
-  let mut pc := start.pc
-  let mut state := start.model
-  let mut parts := #[]
-  for i in [:200000] do
-    let some (dest,t) := Family.step (Family.bank dt) d pc state
-      | throwError "unsupported operation or a load overlapping memory/reg in block {i} at {pc}"
-    state := t
-    pc := dest
-    steps := steps + 1
-    if steps == 1200 || pc == stop then
-      parts := parts.push (steps, Cut.freeze pc state)
-      steps := 0
-    if pc == stop then
-      logInfo m!"proposed {i+1} blocks in {parts.size} chunks to {pc}"
-      return toExpr parts.toList
-  throwError "did not reach {stop} within 200000 blocks"
-
-end
-
 def input := Reloc.Args.data image dt
 def start := Reloc.Args.start dt
 
-elab "args_trace%" : term => propose input start M0.Args.returnPC
+elab "args_trace%" : term => proposeCuts (Family.scanMask dt) input start M0.Args.returnPC
 
 def parts : List (Nat × Cut) := args_trace%
 
-theorem certificate : Family.checked (Family.bank dt) input Reloc.Args.Final start parts := by
+theorem certificate : Family.checked (Family.scanMask dt) input Reloc.Args.Final start parts := by
   repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def blocks := (parts.map Prod.fst).sum
 
-
 section
 local instance : Runtime.Stack.Window := Runtime.Stack.Window.deep
 
 elab "reserve_trace%" : term =>
-  propose (Discover.data image dt) (Reserve.start dt) Runtime.Geometry.CollectStart.pc
+  proposeCuts (Family.scanMask dt) (Discover.data image dt) (Reserve.start dt) Runtime.Geometry.CollectStart.pc
 
 elab "initrd_trace%" : term =>
-  propose (Reserve.initData image dt) Reserve.initStart Runtime.Geometry.CollectEnd.pc
+  proposeCuts (Family.scanMask dt) (Reserve.initData image dt) Reserve.initStart Runtime.Geometry.CollectEnd.pc
 
 def first : List (Nat × Cut) := reserve_trace%
 def second : List (Nat × Cut) := initrd_trace%
 
-theorem reserve : Family.checked (Family.bank dt) (Discover.data image dt) (fun c => Reserve.empty c = true)
+theorem reserve : Family.checked (Family.scanMask dt) (Discover.data image dt) (fun c => Reserve.empty c = true)
     (Reserve.start dt) first := by
   repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
-theorem initrd : Family.checked (Family.bank dt) (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
+theorem initrd : Family.checked (Family.scanMask dt) (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
     Reserve.initStart second := by
   repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
@@ -95,26 +63,22 @@ def initrdBlocks := (second.map Prod.fst).sum
 end
 
 elab "feature_trace%" : term =>
-  propose (Feature.data image dt) Feature.start Feature.stop
+  proposeCuts (Family.probeMask dt) (Feature.data image dt) Feature.start Feature.stop
 
 def featureParts : List (Nat × Cut) := feature_trace%
 
-theorem features : Family.checked (Family.bank dt) (Feature.data image dt) Feature.Final Feature.start featureParts := by
+theorem features : Family.checked (Family.probeMask dt) (Feature.data image dt) Feature.Final Feature.start featureParts := by
   repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def featureBlocks := (featureParts.map Prod.fst).sum
 
-
 open Reloc.Child
 
-elab "cpu_flags%" : term => do
-  let some flags := Route.flags dt | throwError "invalid device tree"
-  return toExpr flags
+elab "cpu_route%" : term => proposeRoute image dt
 
-def enabled : List Bool := cpu_flags%
-def harts := (enabled.filter id).length
-def route := Route.virt enabled
+def route : Route := cpu_route%
+def harts := (route.children.items.map (fun x => x.kind.delta)).sum
 
 private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
     (head : Family.child image dt (counting first) x.step = true)
@@ -262,7 +226,7 @@ run_cmd do
   let unexpected := deps.filter fun n => n == ``sorryAx || n.toString.startsWith "M0."
   unless unexpected.isEmpty do
     throwError "unexpected client axioms {unexpected}"
-  logInfo m!"checked RAM-independent traces for the 16-byte tuple at offset {(Family.bank dt).start}"
+  logInfo m!"checked RAM and CPU payload guards with {(Family.scanMask dt).fields.length} extra fields"
   logInfo m!"six memory regions checked at {total} blocks from find_node"
   logInfo m!"CPU extension loop checked over {featureBlocks} blocks"
   logInfo m!"launch to fmt::write checked with {harts} enabled harts"

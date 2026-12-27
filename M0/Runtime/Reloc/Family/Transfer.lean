@@ -10,12 +10,12 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
 variable {src dt : File} {img : Image} {n : Nat}
-namespace Layout
+namespace Agreement
 
 section
 local instance : Stack.Window := Stack.Window.deep
 
-theorem discover_ok (a : Layout src dt)
+theorem discover_ok (a : Agreement (scanMask src) src dt)
     (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
     (ok : discover img src = true) : Discover.check img dt = true := by
   unfold discover at ok
@@ -31,13 +31,13 @@ theorem discover_ok (a : Layout src dt)
   simp only [Discover.Answer,field] at ans ⊢
   exact ans
 
-theorem reservations_ok (a : Layout src dt) {k : Nat}
+theorem reservations_ok (a : Agreement (scanMask src) src dt) {k : Nat}
     (ok : reservations img src n k) : Reserve.Verified img dt n k := by
   rw [Reserve.Verified,a.off,a.size,a.reserve]
   exact ⟨ok.1,(a.memory img).assemble ok.2.1,(a.initrd img).assemble ok.2.2⟩
 end
 
-theorem enter_ok (a : Layout src dt) {r : Child.Route}
+theorem enter_ok (a : Agreement (scanMask src) src dt) {r : Child.Route}
     (ok : enter img src r = true) :
     Enter.check img dt r.children.parent r.children.start r.lookupBlocks = true := by
   unfold enter at ok
@@ -51,7 +51,7 @@ theorem enter_ok (a : Layout src dt) {r : Child.Route}
   simp only [Enter.Answer,a.ptr,a.len] at ans ⊢
   exact ans
 
-theorem child_ok (a : Layout src dt) {f : Child.Frame} {s : Child.Step}
+theorem child_ok (a : Agreement (scanMask src) src dt) {f : Child.Frame} {s : Child.Step}
     (ok : Family.child img src f s = true) : Child.check img dt f s = true := by
   unfold Family.child at ok
   split at ok
@@ -64,7 +64,7 @@ theorem child_ok (a : Layout src dt) {f : Child.Frame} {s : Child.Step}
   simp only [Child.Answer,a.ptr,a.len,a.name] at ans ⊢
   exact ans
 
-theorem verify (a : Layout src dt) {xs : List Child.Item} {first : Bool} {p pos k : Nat}
+theorem verify (a : Agreement (scanMask src) src dt) {xs : List Child.Item} {first : Bool} {p pos k : Nat}
     (ok : walk img src xs first = true) (data : items img dt p n xs first pos k = true) :
     Child.verify img dt p n xs first pos k = true := by
   induction xs generalizing first pos k with
@@ -77,17 +77,58 @@ theorem verify (a : Layout src dt) {xs : List Child.Item} {first : Bool} {p pos 
     rw [Child.Item.valid,Bool.and_eq_true,Bool.and_eq_true]
     exact ⟨⟨Bool.and_eq_true_iff.mpr data.1.1,a.child_ok ok.1⟩,data.1.2⟩
 
-end Layout
+end Agreement
 
-def Certificate.transfer (c : Certificate img src n) (a : Layout src dt)
+/-- Keep the source traversal and replace only the CPU classifications.
+Each classification is checked against the target file by metadata. -/
+def classify (img : Image) (dt : File) (x : Child.Item) : Child.Item :=
+  { x with kind := match x.kind with
+    | .topology => .topology
+    | .cpu _ => .cpu (acceptsCpu img dt x.step.props) }
+
+def schedule (img : Image) (dt : File) (q : Child.Schedule) : Child.Schedule :=
+  {q with items := q.items.map (classify img dt)}
+
+theorem walk_classify (img : Image) (src dt : File) (xs : List Child.Item) (first : Bool) :
+    walk img src (xs.map (classify img dt)) first = walk img src xs first := by
+  induction xs generalizing first with
+  | nil => rfl
+  | cons x xs ih => rw [List.map_cons,walk,walk,ih]; rfl
+
+namespace Certificate
+
+variable (c : Certificate img src n)
+
+theorem probe_ok (a : Agreement (probeMask src) src dt) :
+    Feature.Verified img dt c.features := (a.features img).assemble c.probe
+
+/-- A new number of enabled CPUs may change the allocator path. The
+target's count and each enabled or failed branch must be rechecked.
+The ISA loop is supplied separately because it reads status itself. -/
+def rebuild {target features : Nat} (a : Agreement (scanMask src) src dt)
     (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
-    (cpu : metadata img dt c.route.children n = true) : Reloc.Certificate img dt n := by
-  refine ⟨c.args,c.reserved,c.initrd,c.features,c.route,?_,a.discover_ok field c.ram,
-    a.reservations_ok c.tables,c.globals,(a.features img).assemble c.probe,?_⟩
+    (xs : List Child.Item) (calls : walk img src xs true = true)
+    (cpu : metadata img dt {c.route.children with items := xs} target = true)
+    (isa : Feature.Verified img dt features) : Reloc.Certificate img dt target := by
+  let route := {c.route with children := {c.route.children with items := xs}}
+  refine ⟨c.args,c.reserved,c.initrd,features,route,?_,a.discover_ok field c.ram,
+    a.reservations_ok c.tables,c.globals,isa,?_⟩
   · rw [Args.Verified,a.chosen]
     exact (a.args img).assemble c.chosen
   · rw [metadata,Bool.and_eq_true] at cpu
     rw [Child.Route.valid,Bool.and_eq_true,Child.Schedule.valid,Bool.and_eq_true]
-    exact ⟨a.enter_ok c.cpus,cpu.1,a.verify c.children cpu.2⟩
+    exact ⟨a.enter_ok c.cpus,cpu.1,a.verify calls cpu.2⟩
 
+def transfer (a : Layout src dt)
+    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+    (cpu : metadata img dt c.route.children n = true) : Reloc.Certificate img dt n :=
+  c.rebuild (a.agreement _) field _ c.children cpu (c.probe_ok (a.agreement _))
+
+def reconfigure {target features : Nat} (a : Agreement (scanMask src) src dt)
+    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+    (cpu : metadata img dt (schedule img dt c.route.children) target = true)
+    (isa : Feature.Verified img dt features) : Reloc.Certificate img dt target :=
+  c.rebuild a field _ (by rw [walk_classify]; exact c.children) cpu isa
+
+end Certificate
 end M0.Runtime.Reloc.Family

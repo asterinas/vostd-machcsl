@@ -1,9 +1,9 @@
-import M0.Runtime.Reloc.Family.Transfer
-import M0.Runtime.Reloc.Family.Resources
+import M0.Runtime.Reloc.Family.Variants
+import M0.Runtime.Reloc.Family.CpuEdit
 import M0.Runtime.Reloc.Family.Cpus
 import M0.Runtime.Reloc.Launch
 
-/-! One template certificate for all replacements of the RAM tuple.
+/-! One template certificate for replacements of the RAM tuple and variable CPU fields.
 The ordinary launch checks apply to the new file, including its actual
 bank, physical placement, hart selection and allocator geometry. -/
 
@@ -62,5 +62,28 @@ theorem fromFamilyStub (layout : Layout src dt) (linked : Linked img)
       s.input.bootTo s.index a img (s.input.formatPoint (GF := GF) s.index img n) ∧
         (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
   fromCertifiedStub (c.instantiate layout) linked fits
+
+variable (cert : Family.Certificate img src harts)
+
+/-- The target's enabled count is checked independently by discovery and
+by the compiled CPU traversal. Only the scan certificate is needed here.
+The RAM-only template's ordering of CPU nodes after memory is unnecessary. -/
+theorem fromCpuDevice {target : Nat} (extra : List (Probe.Entry img))
+    (ok : cert.supported extra dt target = true) (linked : Linked img)
+    (fits : deviceFits machine img dt pa fw hid target = true) :
+    ∃ (s : Selection machine dt pa fw hid) (ap : Nat),
+      let n := ap+suffixBlocks s.input.config
+      s.input.supervisorTo s.index img (s.input.formatPoint (GF := GF) s.index img n) ∧
+        (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
+  fromCertifiedDevice (cert.reuseAny extra ok) linked fits
+
+theorem fromCpuStub {target : Nat} (extra : List (Probe.Entry img))
+    (ok : cert.supported extra dt target = true) (linked : Linked img)
+    (fits : stubFits machine img dt fw a target = true) :
+    ∃ (s : Selection machine dt a.blob fw a.hid.toNat) (ap : Nat),
+      let n := ap+suffixBlocks s.input.config
+      s.input.bootTo s.index a img (s.input.formatPoint (GF := GF) s.index img n) ∧
+        (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
+  fromCertifiedStub (cert.reuseAny extra ok) linked fits
 
 end M0.Runtime

@@ -18,7 +18,7 @@ example : Value.band (.ptr 15) (.lit (-16)) = none := by decide
 
 -- The complete load must be disjoint, including a partial overlap at either end.
 private def allowed (offset : Nat) (op : Load) : Bool :=
-  Family.permits ⟨44,16⟩ ⟨Regs.init.set 5 (.ptr (BitVec.ofNat 64 offset)),[]⟩ (.load op 1 5 0)
+  Family.permits ⟨⟨44,16⟩,[⟨84,4⟩,⟨100,5⟩]⟩ ⟨Regs.init.set 5 (.ptr (BitVec.ofNat 64 offset)),[]⟩ (.load op 1 5 0)
 
 example : allowed 43 .lbu = true := by kernel_rfl
 example : allowed 44 .lbu = false := by kernel_rfl
@@ -27,6 +27,11 @@ example : allowed 60 .lbu = true := by kernel_rfl
 example : allowed 40 .ld = false := by kernel_rfl
 example : allowed 56 .ld = false := by kernel_rfl
 example : allowed 64 .ld = true := by kernel_rfl
+example : allowed 80 .ld = false := by kernel_rfl
+example : allowed 88 .ld = true := by kernel_rfl
+example : allowed 96 .ld = false := by kernel_rfl
+example : allowed 104 .lbu = false := by kernel_rfl
+example : allowed 105 .lbu = true := by kernel_rfl
 
 private def cells : Cells := [⟨0,8,.lit 0x1122334455667788⟩,⟨8,8,.ptr 24⟩]
 private def changed := Cell.put ⟨3,1,.lit 0xaa⟩ cells

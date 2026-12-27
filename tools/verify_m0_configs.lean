@@ -230,18 +230,16 @@ end
 section
 /-- An in-memory variant of the 4-hart fixture. Replace the bank size
 with 96 MiB and the status of cpu@1 with "fail". The FDT offsets, CPU
-nodes and referenced phandles are preserved. Chunks are little-endian. -/
+nodes and referenced phandles are preserved. -/
 def sparse : File :=
-  let c := dt4.chunks.headD 0
-  let size := c - (2 <<< (8 * 556))
-  let status := size - ((0x79616b6f - 0x6c696166) <<< (8 * 1096))
-  {dt4 with chunks := status :: dt4.chunks.tail}
+  let sized := Runtime.Reloc.Family.withBank dt4 ⟨0x80000000,96 * 2^20⟩
+  (Runtime.Reloc.Family.withStatus sized 1 false).get (by decide +kernel)
 
 theorem variant :
-    dt4.byte 556 = 8 ∧ sparse.byte 556 = 6 ∧
-    (List.range 4).map (fun n => dt4.byte (1096+n)) = Runtime.Fdt.ascii "okay" ∧
-    (List.range 4).map (fun n => sparse.byte (1096+n)) = Runtime.Fdt.ascii "fail" ∧
-    Runtime.discover sparse = some ⟨(board 5 96).ram, [0,2,3]⟩ := by decide +kernel
+    Runtime.discover sparse = some ⟨(board 5 96).ram, [0,2,3]⟩ ∧
+    Runtime.Reloc.Child.Route.flags sparse = some [true,false,true,true] ∧
+    ((Runtime.Reloc.Family.cpuNode sparse 1).bind fun x =>
+      Runtime.Fdt.stringProp sparse x "status") = some (Runtime.Fdt.ascii "fail") := by decide +kernel
 
 theorem supported3 : (board 5 96).SailCompatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
     by decide, by decide, by decide⟩
@@ -253,7 +251,7 @@ local instance : Reset.StubWindow where
 
 def three : Runtime.Input (board 5 96) sparse 0x85e00000 0x200000 where
   resources := ⟨(board 5 96).ram, [0,2,3]⟩
-  decoded := variant.2.2.2.2
+  decoded := variant.1
   placement := by decide
   distinct := by decide
   present := by
@@ -554,23 +552,33 @@ open Runtime.Reloc.Child
 
 theorem linkedIsa : Runtime.Reloc.Isa.roOK (Early.roBytes image) = true := by decide +kernel
 
-def checkCpu (dt : File) (j : Nat) :=
-  let props := 580 + 400*j
-  Runtime.Reloc.Isa.supports image dt props &&
-    Runtime.Reloc.acceptsCpu image dt props &&
-    Runtime.Reloc.cpuName dt (628 + 400*j) 5
+elab "cpu_plan1%" : term => Runtime.Reloc.proposeRoute image dt1
+elab "cpu_plan2%" : term => Runtime.Reloc.proposeRoute image dt2
+elab "cpu_plan3%" : term => Runtime.Reloc.proposeRoute image sparse
+elab "cpu_plan4%" : term => Runtime.Reloc.proposeRoute image dt4
+elab "cpu_plan8%" : term => Runtime.Reloc.proposeRoute image dt8
 
-def checkNodes (dt : File) (count : Nat) :=
+def plan1 : Route := cpu_plan1%
+def plan2 : Route := cpu_plan2%
+def plan3 : Route := cpu_plan3%
+def plan4 : Route := cpu_plan4%
+def plan8 : Route := cpu_plan8%
+
+def checkCpu (dt : File) (x : Item) :=
+  match x.kind with
+  | .topology => true
+  | .cpu _ =>
+    Runtime.Reloc.Isa.supports image dt x.step.props &&
+      Runtime.Reloc.acceptsCpu image dt x.step.props &&
+      Runtime.Reloc.cpuName dt (x.step.name dt) x.step.length
+
+def checkNodes (dt : File) (plan : Route) :=
   Runtime.Node.Descendant.supportedChild image dt &&
-    (List.range count).all (checkCpu dt)
+    plan.children.items.all (checkCpu dt)
 
-theorem allNodes : checkNodes dt1 1 && checkNodes dt2 2 && checkNodes dt4 4 && checkNodes dt8 8 := by
+theorem allNodes :
+    checkNodes dt1 plan1 && checkNodes dt2 plan2 && checkNodes dt4 plan4 && checkNodes dt8 plan8 := by
   decide +kernel
-
-open Runtime.Reloc.Child
-
-def route (n : Nat) (failed : Option Nat := none) : Route :=
-  Route.virt ((List.range n).map fun j => failed != some j)
 
 private theorem cons_ok {dt : File} {parent expected n pos : Nat} {first : Bool}
     {x : Item} {xs : List Item}
@@ -617,7 +625,7 @@ local instance : Reset.StubWindow where
   covered := ⟨by decide, by decide⟩
   base := rfl
 
-theorem route1 : (route 1).valid image dt1 1 = true := by check_children
+theorem route1 : plan1.valid image dt1 1 = true := by check_children
 theorem before1 : one.untilAllocator image 200000 = some 58821 := by decide +native
 theorem probe1 :
     one.ISAProbe image (Runtime.Input.regionBlocks 10675 23654 5338) 9126 :=
@@ -636,7 +644,7 @@ local instance : Reset.StubWindow where
   covered := ⟨by decide, by decide⟩
   base := rfl
 
-theorem route2 : (route 2).valid image dt2 2 = true := by check_children
+theorem route2 : plan2.valid image dt2 2 = true := by check_children
 theorem before2 : two.untilAllocator image 200000 = some 70861 := by decide +native
 theorem probe2 :
     two.ISAProbe image (Runtime.Input.regionBlocks 12945 25924 6473) 15491 :=
@@ -655,7 +663,7 @@ local instance : Reset.StubWindow where
   covered := ⟨by decide, by decide⟩
   base := rfl
 
-theorem route3 : (route 4 (some 1)).valid image sparse 3 = true := by check_children
+theorem route3 : plan3.valid image sparse 3 = true := by check_children
 theorem before3 : three.untilAllocator image 200000 = some 90113 := by decide +native
 theorem probe3 :
     three.ISAProbe image (Runtime.Input.regionBlocks 17485 30464 8743) 23393 :=
@@ -674,7 +682,7 @@ local instance : Reset.StubWindow where
   covered := ⟨by decide, by decide⟩
   base := rfl
 
-theorem route4 : (route 4).valid image dt4 4 = true := by check_children
+theorem route4 : plan4.valid image dt4 4 = true := by check_children
 theorem before4 : four.untilAllocator image 200000 = some 94941 := by decide +native
 theorem probe4 :
     four.ISAProbe image (Runtime.Input.regionBlocks 17485 30464 8743) 28221 :=
@@ -693,7 +701,7 @@ local instance : Reset.StubWindow where
   covered := ⟨by decide, by decide⟩
   base := rfl
 
-theorem route8 : (route 8).valid image dt8 8 = true := by check_children
+theorem route8 : plan8.valid image dt8 8 = true := by check_children
 theorem before8 : eight.untilAllocator image 200000 = some 143101 := by decide +native
 theorem probe8 :
     eight.ISAProbe image (Runtime.Input.regionBlocks 26565 39544 13283) 53681 :=

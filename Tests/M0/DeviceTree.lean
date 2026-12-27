@@ -1,6 +1,6 @@
 import M0.Runtime.ChosenBoot
 import M0.Runtime.Reloc.VirtRoute
-import M0.Runtime.Reloc.Family.Resources
+import M0.Runtime.Reloc.Family.Settings
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.DescriptorAccess
@@ -72,6 +72,53 @@ example : sameLayout sample (withBank sample ⟨0x100000000,0x180000000⟩) = tr
 example : sameLayout sample (Edit.put sample 0 0) = false := by kernel_rfl
 example : sameLayout sample (fixture 3) = false := by kernel_rfl
 example : sameLayout sample {sample with size := sample.size-1} = false := by kernel_rfl
+
+-- CPU properties are located by parsing the tree, including a sparse ID.
+private def slot := (Slot.find sample 0).get (by decide +kernel)
+private theorem clearCPU : parserClear (scanMask sample) sample = true := by kernel_rfl
+example (id : BitVec 32) : withId sample 0 id = some (slot.setId id) := slot.withId_eq id
+example (id : BitVec 32) :
+    ((cpuNode (slot.setId id) 0).bind fun n => Fdt.cell (slot.setId id) n "reg") = some id.toNat :=
+  slot.cell id clearCPU
+example (id : BitVec 32) : Fdt.word (slot.setId id) slot.field.off = id.toNat := slot.read id
+example (id : BitVec 32) : Agreement (probeMask sample) sample (slot.setId id) :=
+  slot.changed id false
+
+private def lastSlot := (Slot.find sample 3).get (by decide +kernel)
+private def values (a b : BitVec 32) : List (Setting sample) :=
+  [(slot.regField,a),(lastSlot.regField,b)]
+
+private theorem separate (a b : BitVec 32) : Setting.Disjoint (values a b) := by
+  simp only [Setting.Disjoint,values,List.pairwise_cons,List.forall_mem_cons]
+  decide +kernel
+
+example (a b : BitVec 32) (ram : RamBank) (base : ram.base < 2^64) (cap : ram.size < 2^64) :
+    let dt := Setting.applyAll ram (values a b)
+    Fdt.parse dt = Fdt.parse sample ∧
+    Fdt.word dt slot.field.off = a.toNat ∧ Fdt.word dt lastSlot.field.off = b.toNat ∧
+    Fdt.be dt (bank sample).start 8 = ram.base ∧
+    Fdt.be dt ((bank sample).start + 8) 8 = ram.size := by
+  have clear := separate a b
+  exact ⟨(Setting.agreement ram (values a b) (by decide +kernel) (by decide +kernel) true).parse clearCPU,
+    Setting.read ram _ slot.packed clear (slot.regField,a) (.head _),
+    Setting.read ram _ slot.packed clear (lastSlot.regField,b) (.tail _ (.head _)),
+    Setting.readBank ram _ slot.packed (by decide +kernel) clear base cap⟩
+
+example : ¬Setting.Disjoint [(slot.regField,1),(slot.regField,2)] := by decide +kernel
+example : timebaseField sample = none := by kernel_rfl
+
+private def moved := (withId sample 0 7).get (by decide +kernel)
+private def failed := (withStatus sample 0 false).get (by decide +kernel)
+example : Runtime.discover moved = some ⟨⟨0x80000000,0x4000000⟩,[7,15]⟩ := by kernel_rfl
+example : Runtime.discover failed = some ⟨⟨0x80000000,0x4000000⟩,[15]⟩ := by kernel_rfl
+example : agrees (scanMask sample) sample moved = true := by kernel_rfl
+example : agrees (probeMask sample) sample moved = true := by kernel_rfl
+example : agrees (scanMask sample) sample failed = true := by kernel_rfl
+example : agrees (probeMask sample) sample failed = false := by kernel_rfl
+example : agrees (scanMask sample) sample (Edit.put sample 0 0) = false := by kernel_rfl
+example : withId sample 4 8 = none := by kernel_rfl
+-- The old "disabled" string has a different width. Never overwrite the next token.
+example : withStatus sample 1 true = none := by kernel_rfl
 
 -- An eight-byte field can straddle the packed file's 4 KiB boundary.
 private def crossing := Edit.write ⟨4102,[0,0]⟩ 4092 8 0x1122334455667788
