@@ -44,6 +44,8 @@ run_cmd do
                        (``reset,``Runtime.fromCertifiedStub),
                        (``supervisorFor,``Runtime.fromCertifiedDevice),
                        (``resetFor,``Runtime.fromCertifiedStub),
+                       (``boot_of_layout,``Runtime.fromCertifiedDevice),
+                       (``reset_of_layout,``Runtime.fromCertifiedStub),
                        (``m0_boot_safe,``Runtime.fromCertifiedDevice),
                        (``m0_reset_safe,``Runtime.fromCertifiedStub)] do
     let deps ← Lean.collectAxioms name

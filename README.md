@@ -101,10 +101,12 @@ and `lake test` work without the local ELF or device trees. See the
 [optional regressions](docs/m0.md#verification-modules).
 
 The [boot theorems](docs/m0.md#launching-with-an-external-dtb) allow
-simultaneous changes to RAM, hart IDs, timebase and enabled CPUs. The
-[optional QEMU proof](Verification/M0/Platforms.lean) covers four layouts
-with 1, 2, 4 and 8 CPU nodes. A new structural layout still needs one
-template proof. Each launch concerns one selected boot hart.
+simultaneous changes to RAM, hart IDs, timebase and enabled CPUs.
+[LayoutFits](Verification/M0/Layout.lean) handles changes in the number
+of CPU and core nodes within the supported QEMU device tree structure.
+The [cached proofs](Verification/M0/Platforms.lean) also allow quick
+payload checks against four known layouts. Each launch concerns one
+selected boot hart through the call to `fmt::write`.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function

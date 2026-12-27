@@ -12,6 +12,7 @@ namespace Arg
 def mask (x y : Word) : Option Word :=
   if y = Word.val (-1) then some x
   else if x = Word.val (-1) then some y
+  else if x = Word.val 0 ∨ y = Word.val 0 then some (Word.val 0)
   else do return Word.val ((← x.known) &&& (← y.known))
 
 def band : Arg → Arg → Option Arg
@@ -38,6 +39,12 @@ theorem mask_ok {w : Word} (h : mask x y = some w) :
   · rename_i e
     cases h
     rw [e,Word.const_eval,(ones _).2]
+  split at h
+  · rename_i zero
+    cases h
+    rcases zero with hx|hy
+    · simp [hx]
+    · simp [hy]
   obtain ⟨_,l,h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨_,r,eq⟩ := Option.bind_eq_some_iff.mp h
   cases eq

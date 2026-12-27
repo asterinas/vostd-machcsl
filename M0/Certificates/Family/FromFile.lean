@@ -40,8 +40,8 @@ def harts (dt : File) :=
   ((route dt).children.items.map (fun x => x.kind.delta)).sum
 
 /-- Each field can be checked independently. The same obligations
-apply for every slot count. Instructions are still checked in the
-three paths between the CPU loops. -/
+apply for every slot count. The three search equalities can be
+derived from shared proofs using FileChecks.LayoutFits.ready. -/
 structure Ready (img : Image) (dt : File) : Prop where
   chosen : arguments img dt = true
   memory : Pattern.Discovery.guarded img dt = true

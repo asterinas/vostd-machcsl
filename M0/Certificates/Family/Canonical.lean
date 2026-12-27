@@ -1,4 +1,5 @@
 import M0.Certificates.Family.Canonical.Parts
+import M0.Certificates.Checks.ISA.MaskUpdate
 import M0.Certificates.Family.Statuses
 import M0.Certificates.Family.ProbeProof
 
@@ -24,9 +25,20 @@ def disabled (img : Image) (src : File) (i : Nat) (rest : List Nat) :=
 
 def enabled (img : Image) (src : File) (i : Nat) :=
   let path := inspect src i
-  let pc := returnAt src i
   visible img (paint src i true) (branchMask src i) (beginAt src i) path &&
-    (update img src (endpoint path) pc false && update img src (endpoint path) pc true)
+    (binding src i false).any MaskUpdate.valid
+
+private theorem updates {src : File} {i : Nat} (img : Image)
+    (ok : (binding src i false).any MaskUpdate.valid = true) :
+    let a := endpoint (inspect src i)
+    let b := returnAt src i
+    (update img src a b false && update img src a b true) = true := by
+  obtain ⟨p,h,good⟩ := (Option.any_eq_true _ _).mp ok
+  dsimp only
+  unfold inspect returnAt atSlot
+  rw [h]
+  exact Bool.and_eq_true_iff.mpr ⟨(MaskUpdate.update_eq img src p false).trans good,
+    (MaskUpdate.update_eq img src p true).trans good⟩
 
 def continued (img : Image) (src : File) (i : Nat) (rest : List Nat) :=
   let path := toNext src i rest.isEmpty false
@@ -56,7 +68,7 @@ theorem slot_ok (ok : slot img src i is = true) :
   obtain ⟨u,z⟩ := Bool.and_eq_true_iff.mp c
   refine ⟨of_decide_eq_true lo,?_,?_,?_⟩
   · exact check s x
-  · exact check t y
+  · exact check t (updates img y)
   · exact check u z
 
 theorem scan_ok (ok : scan img src is = true) :
