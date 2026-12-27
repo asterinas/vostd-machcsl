@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.Launch
+import M0.Runtime.Reloc.Family
 import MachCSL.Binary.Embed
 
 /-! Optional replay on one ELF and five synthetic two-hart DTBs.
@@ -15,16 +15,18 @@ def elf : File := binary_file% ".lake/m0/m0.elf"
 def image := elf.load.get (by decide +kernel)
 def source : File := binary_file% ".lake/m0/virt-2-64.dtb"
 
--- The memory node's 64-bit big-endian size is in the first little-endian chunk.
-example : (List.range 8).map (fun i => source.byte (552 + i)) = [0,0,0,0,4,0,0,0] := by
-  decide +kernel
+open Reloc.Family
 
-private def sized (gib : Nat) : File :=
-  let n := gib * 2^30
-  let encoded := ((List.range 8).map fun i =>
-    ((n >>> (8 * (7 - i))) % 256) <<< (8 * (552 + i))).sum
-  let chunk := source.chunks.headD 0 - (4 <<< (8*556)) + encoded
-  {source with chunks := chunk :: source.chunks.tail}
+private def sized (gib : Nat) := withBank source ⟨0x80000000,gib * 2^30⟩
+
+private theorem original : Runtime.discover source =
+    some ⟨⟨0x80000000,64 * 2^20⟩,[0,1]⟩ := by kernel_rfl
+
+-- The regressions below are instances of this result for every representable bank.
+theorem parsed (ram : RamBank) (base : ram.base < 2^64) (size : ram.size < 2^64) :
+    Runtime.discover (withBank source ram) = some ⟨ram,[0,1]⟩ :=
+  discover_withBank (by decide +kernel) (by decide +kernel)
+    (by unfold Edit.packed; decide +kernel) (by kernel_rfl) (by kernel_rfl) original base size
 
 def board : MachineConfig := ⟨2,⟨0x80000000,512 * 2^30⟩⟩
 local instance : Board := ⟨board,
@@ -49,11 +51,56 @@ private def devices : List (Nat × PAddr × Nat × Nat) :=
    (512,0x100000000,80244,4577)]   -- descriptors after the DTB
 
 example : stub.blob = 0xffe00000 := by decide
-example : [2,4,8,128,512].all (fun gib =>
-    decide (Runtime.discover (sized gib) = some ⟨⟨0x80000000,gib * 2^30⟩,[0,1]⟩) &&
-    Runtime.stubFits machine image (sized gib) 0x200000 stub 2) = true := by kernel_rfl
-example : devices.all (fun (gib,pa,_,_) =>
-    Runtime.deviceFits machine image (sized gib) pa 0x200000 1 2) = true := by kernel_rfl
+
+-- The symbolic proof and linked-code check are shared by all these instances.
+-- The 3 GiB cases are additional applications outside the PC-count regression.
+section Boot
+local instance : Reset.StubWindow where
+  below := by decide
+  covered := ⟨by decide, by decide⟩
+  base := rfl
+
+private def capacities := [2,3,4,8,128,512]
+
+private theorem resetFits :
+    capacities.all (fun gib => Runtime.stubFits machine image (sized gib) 0x200000 stub 2)
+      = true := by kernel_rfl
+
+private def directFits (row : Nat × PAddr × Nat × Nat) :=
+  Runtime.deviceFits machine image (sized row.1) row.2.1 0x200000 1 2
+
+private theorem allDirect : devices.all directFits = true := by kernel_rfl
+
+variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (template : Reloc.Family.Template image source 2) (linked : Runtime.Linked image)
+include template linked
+
+theorem resetBoot (gib : Nat) (ok : gib ∈ capacities) :
+    ∃ (s : Selection machine (sized gib) stub.blob 0x200000 stub.hid.toNat) (ap : Nat),
+      let n := ap+Metadata.suffixBlocks s.input.config
+      s.input.bootTo s.index stub image (s.input.formatPoint (GF := GF) s.index image n) ∧
+        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+  fromFamilyStub template (template.layout _) linked (List.all_eq_true.mp resetFits _ ok)
+
+theorem directBoot {gib blocks pcs : Nat} {pa : PAddr} (ok : (gib,pa,blocks,pcs) ∈ devices) :
+    ∃ (s : Selection machine (sized gib) pa 0x200000 1) (ap : Nat),
+      let n := ap+Metadata.suffixBlocks s.input.config
+      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
+        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap := by
+  have fits := List.all_eq_true.mp allDirect (gib,pa,blocks,pcs) ok
+  simp only [directFits] at fits
+  exact fromFamilyDevice template (template.layout _) linked fits
+
+-- Moving the start of RAM by 1 MiB leaves a 1 MiB firmware reservation.
+theorem shifted :
+    ∃ (s : Selection machine (withBank source ⟨0x80100000,3 * 2^30⟩) 0x100000000 0x100000 1)
+      (ap : Nat),
+      let n := ap+Metadata.suffixBlocks s.input.config
+      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
+        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+  fromFamilyDevice template (template.layout _) linked (by kernel_rfl)
+
+end Boot
 
 #eval show IO Unit from do
   for gib in [2,4,8,128,512] do

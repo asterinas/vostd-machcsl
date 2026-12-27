@@ -1,5 +1,6 @@
 import M0.Runtime.ChosenBoot
 import M0.Runtime.Reloc.VirtRoute
+import M0.Runtime.Reloc.Family.Resources
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.DescriptorAccess
@@ -54,6 +55,29 @@ example : Reloc.hartCountOK (fixture 15 0x7ffff000) 2 = true := by kernel_rfl
 example : Reloc.hartCountOK (fixture 15 0x80000000) 2 = true := by kernel_rfl
 example : Reloc.hartCountOK (fixture 15 0x200000000) 2 = true := by kernel_rfl
 example : Reloc.Child.Route.flags sample = some [true,false,false,true] := by kernel_rfl
+
+section Family
+open Reloc.Family
+
+-- This fixture puts sparse CPUs before the RAM node, unlike the virt template.
+private theorem original : Runtime.discover sample =
+    some ⟨⟨0x80000000,0x4000000⟩,[2,15]⟩ := by kernel_rfl
+
+example (ram : RamBank) (base : ram.base < 2^64) (size : ram.size < 2^64) :
+    Runtime.discover (withBank sample ram) = some ⟨ram,[2,15]⟩ :=
+  discover_withBank (by decide +kernel) (by decide +kernel)
+    (by unfold Edit.packed; decide +kernel) (by kernel_rfl) (by kernel_rfl) original base size
+
+example : sameLayout sample (withBank sample ⟨0x100000000,0x180000000⟩) = true := by kernel_rfl
+example : sameLayout sample (Edit.put sample 0 0) = false := by kernel_rfl
+example : sameLayout sample (fixture 3) = false := by kernel_rfl
+example : sameLayout sample {sample with size := sample.size-1} = false := by kernel_rfl
+
+-- An eight-byte field can straddle the packed file's 4 KiB boundary.
+private def crossing := Edit.write ⟨4102,[0,0]⟩ 4092 8 0x1122334455667788
+example : Fdt.be crossing 4092 8 = 0x1122334455667788 := by kernel_rfl
+example : crossing.byte 4091 = 0 ∧ crossing.byte 4100 = 0 := by decide +kernel
+end Family
 
 example : sample.size ≤ M0.chunkSize := by decide +kernel
 

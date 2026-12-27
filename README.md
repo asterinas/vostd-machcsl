@@ -90,7 +90,9 @@ device-tree search against a real input. Without it the continuous artifact
 check stops at the start of the early boot information builder. The regular
 Lake tests use embedded fixtures. With a DTB present, run
 `lake env lean -M 8000 tools/verify_m0_args.lean` to check the complete path to
-`fmt::write` in chunks with the Lean kernel. After generating the four DTBs in
+`fmt::write` in chunks with the Lean kernel. One [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
+covers changes to both RAM fields in the DTB under the launch constraints.
+After generating the four DTBs in
 [the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run
 `lake env lean -M 8000 tools/verify_m0_configs.lean` for the cross-board checks.
 

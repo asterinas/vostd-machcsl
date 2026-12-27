@@ -1,9 +1,11 @@
 import M0.Runtime.Reloc.Certified
+import M0.Runtime.Reloc.Family
 import M0.Runtime.Reloc.VirtRoute
 import MachCSL.Binary.Embed
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
-The addresses of the DTB and the RAM configuration remain symbolic. -/
+The checked traces exclude the RAM tuple, so a single template covers
+changes to the RAM base and capacity at any allowed DTB placement. -/
 
 namespace M0.ArgumentChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc
@@ -36,8 +38,8 @@ def propose (d : Data) (start : Cut) (stop : PAddr) : Elab.Term.TermElabM Lean.E
   let mut state := start.model
   let mut parts := #[]
   for i in [:200000] do
-    let some (dest,t) := Reloc.step program d pc state
-      | throwError "unsupported symbolic operation in block {i} at {pc}"
+    let some (dest,t) := Family.step (Family.bank dt) d pc state
+      | throwError "unsupported operation or a load overlapping memory/reg in block {i} at {pc}"
     state := t
     pc := dest
     steps := steps + 1
@@ -49,25 +51,6 @@ def propose (d : Data) (start : Cut) (stop : PAddr) : Elab.Term.TermElabM Lean.E
       return toExpr parts.toList
   throwError "did not reach {stop} within 200000 blocks"
 
-def checked (d : Data) (endCheck : Cut → Prop) (c : Cut) : List (Nat × Cut) → Prop
-  | [] => Cut.advance d c 0 = some c ∧ endCheck c
-  | (n,q)::rest => Cut.advance d c n = some q ∧ checked d endCheck q rest
-
-variable {d : Data} {endCheck : Cut → Prop} {c q : Cut} {n : Nat} {xs : List (Nat × Cut)}
-
-private theorem push (eq : Cut.advance d c n = some q) (tail : checked d endCheck q xs) :
-    checked d endCheck c ((n,q)::xs) := ⟨eq,tail⟩
-
-private theorem assemble (h : checked d endCheck c xs) :
-    ∃ t, Cut.advance d c (xs.map Prod.fst).sum = some t ∧ endCheck t := by
-  induction xs generalizing c with
-  | nil => exact ⟨c,h⟩
-  | cons x xs ih =>
-    obtain ⟨left,right⟩ := h
-    obtain ⟨t,k,last⟩ := ih right
-    simp only [List.map_cons,List.sum_cons]
-    exact ⟨t,Cut.combine left k,last⟩
-
 end
 
 def input := Reloc.Args.data image dt
@@ -77,13 +60,12 @@ elab "args_trace%" : term => propose input start M0.Args.returnPC
 
 def parts : List (Nat × Cut) := args_trace%
 
-theorem certificate : checked input Reloc.Args.Final start parts := by
-  repeat' refine push (by as_aux_lemma => kernel_rfl) ?_
+theorem certificate : Family.checked (Family.bank dt) input Reloc.Args.Final start parts := by
+  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def blocks := (parts.map Prod.fst).sum
 
-theorem trace : Reloc.Args.Verified image dt blocks := assemble certificate
 
 section
 local instance : Runtime.Stack.Window := Runtime.Stack.Window.deep
@@ -97,21 +79,18 @@ elab "initrd_trace%" : term =>
 def first : List (Nat × Cut) := reserve_trace%
 def second : List (Nat × Cut) := initrd_trace%
 
-theorem reserve : checked (Discover.data image dt) (fun c => Reserve.empty c = true)
+theorem reserve : Family.checked (Family.bank dt) (Discover.data image dt) (fun c => Reserve.empty c = true)
     (Reserve.start dt) first := by
-  repeat' refine push (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
-theorem initrd : checked (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
+theorem initrd : Family.checked (Family.bank dt) (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
     Reserve.initStart second := by
-  repeat' refine push (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def lookupBlocks := (first.map Prod.fst).sum
 def initrdBlocks := (second.map Prod.fst).sum
-
-theorem tableTrace : Reserve.Verified image dt lookupBlocks initrdBlocks :=
-  ⟨by decide +kernel,assemble reserve,assemble initrd⟩
 
 end
 
@@ -120,13 +99,12 @@ elab "feature_trace%" : term =>
 
 def featureParts : List (Nat × Cut) := feature_trace%
 
-theorem features : checked (Feature.data image dt) Feature.Final Feature.start featureParts := by
-  repeat' refine push (by as_aux_lemma => kernel_rfl) ?_
+theorem features : Family.checked (Family.bank dt) (Feature.data image dt) Feature.Final Feature.start featureParts := by
+  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def featureBlocks := (featureParts.map Prod.fst).sum
 
-theorem featureTrace : Feature.Verified image dt featureBlocks := assemble features
 
 open Reloc.Child
 
@@ -138,20 +116,21 @@ def enabled : List Bool := cpu_flags%
 def harts := (enabled.filter id).length
 def route := Route.virt enabled
 
-private theorem cons_ok {dt : File} {parent expected n pos : Nat} {first : Bool}
-    {x : Item} {xs : List Item}
-    (head : x.valid image dt first parent pos = true)
-    (tail : Reloc.Child.verify image dt parent expected xs false x.step.stop (n+x.kind.delta) = true) :
-    Reloc.Child.verify image dt parent expected (x::xs) first pos n = true :=
+private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
+    (head : Family.child image dt (counting first) x.step = true)
+    (tail : Family.walk image dt xs false = true) :
+    Family.walk image dt (x::xs) first = true :=
   Bool.and_eq_true_iff.mpr ⟨head,tail⟩
 
-local macro "check_children" : tactic => `(tactic|
-  (refine Bool.and_eq_true_iff.mpr ⟨by as_aux_lemma => kernel_rfl, ?_⟩
-   refine Bool.and_eq_true_iff.mpr ⟨by decide +kernel, ?_⟩
-   repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_
-   kernel_rfl))
+theorem children : Family.walk image dt route.children.items true = true := by
+  repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_
+  kernel_rfl
 
-theorem cpuTrace : route.valid image dt harts = true := by check_children
+theorem cpuSearch : Family.enter image dt route = true := by kernel_rfl
+
+theorem cpuFile : Family.metadata image dt route.children harts = true := by kernel_rfl
+
+theorem memorySearch : Family.discover image dt = true := by kernel_rfl
 
 theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
@@ -168,6 +147,28 @@ theorem code : Runtime.Linked image :=
   Runtime.Linked.ofChecks linked (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
 
+def family : Family.Certificate image dt harts :=
+  ⟨blocks,lookupBlocks,initrdBlocks,featureBlocks,route,
+    ⟨parts,rfl,certificate⟩,memorySearch,
+    ⟨by decide +kernel,⟨first,rfl,reserve⟩,⟨second,rfl,initrd⟩⟩,
+    globals,⟨featureParts,rfl,features⟩,cpuSearch,children,cpuFile⟩
+
+def template : Family.Template image dt harts :=
+  ⟨family,by kernel_rfl,by kernel_rfl,by decide +kernel,by decide +kernel⟩
+
+/-- Apply the template to any DTB differing only in the memory bank. -/
+def forLayout {target : File} (layout : Family.Layout dt target) :
+    Reloc.Certificate image target harts :=
+  template.instantiate layout
+
+def evidence : Reloc.Certificate image dt harts := forLayout template.self
+
+theorem trace : Reloc.Args.Verified image dt blocks := evidence.chosen
+theorem memoryCert : Discover.check image dt = true := evidence.ram
+theorem tableTrace : Reserve.Verified image dt lookupBlocks initrdBlocks := evidence.tables
+theorem featureTrace : Feature.Verified image dt featureBlocks := evidence.probe
+theorem cpuTrace : route.valid image dt harts = true := evidence.cpus
+
 theorem noLeadingNop : Runtime.Node.NoLeadingNop dt := by
   unfold Runtime.Node.NoLeadingNop
   decide +kernel
@@ -180,12 +181,6 @@ theorem throughMemory [platform : Board] [Reset.StubWindow]
     (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config) :
     i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.fdtMemory (blocks+2063)) :=
   i.bootMemoryIterator k a args code.onBoard fits h noLeadingNop trace
-
-theorem memoryCert : Discover.check image dt = true := by kernel_rfl
-
-def evidence : Reloc.Certificate image dt harts :=
-  ⟨blocks,lookupBlocks,initrdBlocks,featureBlocks,route,trace,memoryCert,tableTrace,
-    globals,featureTrace,cpuTrace⟩
 
 /-- The linked code reaches the reservation query with one RAM row. -/
 theorem throughReservations [platform : Board] [Reset.StubWindow]
@@ -235,13 +230,39 @@ theorem supervisorThroughFormat [platform : Board] [Reset.StubWindow]
   obtain ⟨cert⟩ := counted i
   exact i.supervisorCertified k cert code.onBoard fits reserved h
 
+section
+variable [platform : Board] [Reset.StubWindow]
+    {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {target : File} {fw : Nat}
+
+/-- The template and linked image are checked once, independently of the target bank. -/
+theorem familyThroughFormat {a : Reset.Args} (layout : Family.Layout dt target)
+    (fits : Runtime.stubFits machine image target fw a harts = true) :
+    ∃ (s : Selection machine target a.blob fw a.hid.toNat) (ap : Nat),
+      let n := ap+Metadata.suffixBlocks s.input.config
+      s.input.bootTo s.index a image (s.input.formatPoint (GF := GF) s.index image n) ∧
+        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+  fromFamilyStub template layout code.onBoard fits
+
+theorem familySupervisor {pa : PAddr} {hid : Nat} (layout : Family.Layout dt target)
+    (fits : Runtime.deviceFits machine image target pa fw hid harts = true) :
+    ∃ (s : Selection machine target pa fw hid) (ap : Nat),
+      let n := ap+Metadata.suffixBlocks s.input.config
+      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
+        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+  fromFamilyDevice template layout code.onBoard fits
+
+end
+
 run_cmd do
   let deps := (← Lean.collectAxioms ``throughMemory) ++ (← Lean.collectAxioms ``throughReservations) ++
     (← Lean.collectAxioms ``throughRegions) ++
-    (← Lean.collectAxioms ``throughFormat) ++ (← Lean.collectAxioms ``supervisorThroughFormat)
+    (← Lean.collectAxioms ``throughFormat) ++ (← Lean.collectAxioms ``supervisorThroughFormat) ++
+    (← Lean.collectAxioms ``familyThroughFormat) ++ (← Lean.collectAxioms ``familySupervisor)
   let unexpected := deps.filter fun n => n == ``sorryAx || n.toString.startsWith "M0."
   unless unexpected.isEmpty do
     throwError "unexpected client axioms {unexpected}"
+  logInfo m!"checked RAM-independent traces for the 16-byte tuple at offset {(Family.bank dt).start}"
   logInfo m!"six memory regions checked at {total} blocks from find_node"
   logInfo m!"CPU extension loop checked over {featureBlocks} blocks"
   logInfo m!"launch to fmt::write checked with {harts} enabled harts"

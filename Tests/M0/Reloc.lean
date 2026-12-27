@@ -1,4 +1,5 @@
 import M0.Runtime.Reloc.Placement
+import M0.Runtime.Reloc.Family.Guard
 import M0.Runtime.Necessary
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Processor
@@ -14,6 +15,18 @@ example : Value.add (.ptr 1) (.ptr 2) = none := by decide
 example : Value.band (.ptr 15) (.lit (-8)) = some (.ptr 8) := by decide
 -- Eight-byte alignment alone does not justify a stronger mask.
 example : Value.band (.ptr 15) (.lit (-16)) = none := by decide
+
+-- The complete load must be disjoint, including a partial overlap at either end.
+private def allowed (offset : Nat) (op : Load) : Bool :=
+  Family.permits ⟨44,16⟩ ⟨Regs.init.set 5 (.ptr (BitVec.ofNat 64 offset)),[]⟩ (.load op 1 5 0)
+
+example : allowed 43 .lbu = true := by kernel_rfl
+example : allowed 44 .lbu = false := by kernel_rfl
+example : allowed 59 .lbu = false := by kernel_rfl
+example : allowed 60 .lbu = true := by kernel_rfl
+example : allowed 40 .ld = false := by kernel_rfl
+example : allowed 56 .ld = false := by kernel_rfl
+example : allowed 64 .ld = true := by kernel_rfl
 
 private def cells : Cells := [⟨0,8,.lit 0x1122334455667788⟩,⟨8,8,.ptr 24⟩]
 private def changed := Cell.put ⟨3,1,.lit 0xaa⟩ cells
