@@ -13,8 +13,9 @@ set_option maxRecDepth 32768
 
 /-- The descriptor offsets and remaining lengths need not be tied to a
 particular CPU count or even to an index in a list. -/
-def parameters (base names left digit second third outer count : Nat) : Option Params :=
-  if h : base ≤ 2^32-512 ∧ names ≤ 2^32-512 ∧ left ≤ 2^32-512 ∧ digit ≤ 126 ∧
+def parameters (base names left digit second third outer count : Nat)
+    (origin originalLen : Nat := 0) : Option Params :=
+  if h : base ≤ 2^32-512 ∧ names ≤ 2^32-2048 ∧ left ≤ 2^32-512 ∧ digit ≤ 126 ∧
       outer ≤ 2^32-512 ∧ count ≤ 2^32-512 ∧ base % 8 = 0 ∧ names % 8 = 0 then
     some {
       delta := fun
@@ -23,11 +24,14 @@ def parameters (base names left digit second third outer count : Nat) : Option P
         | .names => names
         | .remaining => left
         | .negative => 2^32-512-left
+        | .negativeNames => 2^32-512-names
         | .digit => digit
         | .second => min second 126
         | .third => min third 126
         | .outer => outer
         | .parentLen => count
+        | .origin => min origin (2^32-512)
+        | .originalLen => min originalLen (2^32-512)
       bound := by
         intro a
         cases a
@@ -41,12 +45,16 @@ def parameters (base names left digit second third outer count : Nat) : Option P
         · exact Nat.min_le_right _ _
         · exact h.2.2.2.2.1
         · exact h.2.2.2.2.2.1
+        · exact Nat.min_le_right _ _
+        · exact Nat.min_le_right _ _
+        · exact Nat.sub_le _ _
       zero := rfl
       aligned := by
         rintro _ (rfl|rfl)
         · exact h.2.2.2.2.2.2.1
         · exact h.2.2.2.2.2.2.2
-      opposite := Nat.add_sub_of_le h.2.2.1 }
+      opposite := Nat.add_sub_of_le h.2.2.1
+      oppositeNames := Nat.add_sub_of_le (by omega : names ≤ 2^32-512) }
   else none
 
 def propose (dt : File) (s : Child.Step) : Option Params :=
@@ -96,7 +104,7 @@ theorem answer_ok (h : Bound form p dt s) (ans : Answer form f t) : Child.Answer
 
 def fits (img : Image) (dt : File) (first : Bool) (s : Child.Step) : Bool :=
   match Form.ofLength s.length, propose dt s with
-  | some form, some p => decide (Bound form p dt s) && Probe.accepts form p (Family.scanMask dt)
+  | some form, some p => decide (Bound form p dt s) && Probe.accepts (Probe.cpu form) p (Family.scanMask dt)
       (raw dt (roBytes img) (Child.writable (Child.counting first)))
   | _, _ => false
 
@@ -114,7 +122,7 @@ theorem child_ok {img : Image} {first : Bool} (ok : fits img dt first s = true) 
   split at code
   · contradiction
   rename_i pc t hit
-  have real := run_ok (f := Child.counting first) rfl reads hit
+  have real := run_ok (writable := Child.writable (Child.counting first)) rfl reads hit
   rw [start_eq h] at real
   obtain ⟨ret,ans⟩ := Bool.and_eq_true_iff.mp code
   rw [Family.child,h.1,hn,real]

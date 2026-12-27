@@ -565,16 +565,36 @@ def plan4 : Route := cpu_plan4%
 def plan8 : Route := cpu_plan8%
 
 /-- Require the symbolic proof for all CPU calls, including the disabled
-slot. The mixed-route checks below also validate the topology child. -/
+slot, and require the parametric topology loop for cpu-map. -/
 def sharedCalls (dt : File) (plan : Route) :=
-  let cpus := plan.children.items.filter fun x =>
-    match x.kind with | .cpu _ => true | .topology => false
-  !cpus.isEmpty && Runtime.Reloc.Pattern.covered image dt cpus true
+  !plan.children.items.isEmpty &&
+    Runtime.Reloc.Pattern.covered image dt plan.children.items true
 
 theorem sharedIterator :
     sharedCalls dt1 plan1 && sharedCalls dt2 plan2 && sharedCalls sparse plan3 &&
     sharedCalls dt4 plan4 && sharedCalls dt8 plan8 := by
   decide +kernel
+
+-- Check each lookup independently to bound the peak memory required
+-- to reduce the ELF and the read observations for one layout.
+-- The memory search observes the cell counts, but stops before reading reg.
+private def sharedMemory (dt : File) := Runtime.Reloc.Pattern.Discovery.fits image dt
+
+example : sharedMemory dt1 = true := by kernel_rfl
+example : sharedMemory dt2 = true := by kernel_rfl
+example : sharedMemory sparse = true := by kernel_rfl
+example : sharedMemory dt4 = true := by kernel_rfl
+example : sharedMemory dt8 = true := by kernel_rfl
+example : sharedMemory (Runtime.Reloc.Family.Edit.put dt2 79 1) = false := by kernel_rfl
+
+private def sharedSearch (dt : File) (plan : Route) :=
+  Runtime.Reloc.Pattern.Search.fits image dt plan.children.parent plan.children.start plan.lookupBlocks
+
+example : sharedSearch dt1 plan1 = true := by kernel_rfl
+example : sharedSearch dt2 plan2 = true := by kernel_rfl
+example : sharedSearch sparse plan3 = true := by kernel_rfl
+example : sharedSearch dt4 plan4 = true := by kernel_rfl
+example : sharedSearch dt8 plan8 = true := by kernel_rfl
 
 /-- A changed token, an incorrect return cursor and a wrong block count
 must all fail the fast check. -/
@@ -589,6 +609,21 @@ def rejectsChanges : Bool :=
     !Runtime.Reloc.Pattern.fits image dt2 true {s with blocks := s.blocks + 1}
 
 example : rejectsChanges = true := by kernel_rfl
+
+/-- The topology proof must observe both closing tokens, including the
+one after the last core. It cannot accept a shorter list of cores. -/
+def rejectsTopologyChanges : Bool :=
+  match plan2.children.items.getLast? with
+  | none => false
+  | some x =>
+    let s := x.step
+    let changed := Runtime.Reloc.Family.Edit.put dt2 (Runtime.Fdt.word dt2 8 + s.stop - 1) 1
+    Runtime.Reloc.Pattern.Topology.fits image dt2 false s &&
+      !Runtime.Reloc.Pattern.Topology.fits image changed false s &&
+      !Runtime.Reloc.Pattern.Topology.check image dt2 s [.one] &&
+      !Runtime.Reloc.Pattern.Topology.fits image dt2 true s
+
+example : rejectsTopologyChanges = true := by kernel_rfl
 
 def checkCpu (dt : File) (x : Item) :=
   match x.kind with

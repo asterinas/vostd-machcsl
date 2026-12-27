@@ -52,8 +52,8 @@ theorem extend_ok {op : Load} (h : extend op a = some x) :
   cases op <;> simp only [extend] at h <;> simp only [Reloc.extend]
   all_goals first | exact Arg.unary_ok p _ h | cases h; rfl
 
-theorem fetch_ok {form : Form} {op : Load} {h : Family.Mask} {d : Data}
-    (ok : Probe.accepts form p h d = true) (hit : fetch form cs op a = some x) :
+theorem fetch_ok [Stack.Window] {book : Footprint} {op : Load} {h : Family.Mask} {d : Data}
+    (ok : Probe.accepts book p h d = true) (hit : fetch book cs op a = some x) :
     Probe.allowed h op (a.eval p) = true ∧
       Reloc.fetch d (cs.map (Fact.eval p)) op (a.eval p) = some (x.eval p) := by
   unfold fetch at hit
@@ -73,9 +73,9 @@ theorem put_eval (c : Fact) (cs : Facts) :
   simp only [Fact.put,Cell.put,List.map_cons,List.filter_map]
   rfl
 
-theorem put_ok {op : Store} {f : Child.Frame} {v : Arg} {cs' : Facts}
-    {d : Data} (w : d.writable = Child.writable f)
-    (hit : put f cs op a v = some cs') :
+theorem put_ok [Stack.Window] {op : Store} {writable : Nat → Bool} {v : Arg} {cs' : Facts}
+    {d : Data} (w : d.writable = writable)
+    (hit : put writable cs op a v = some cs') :
     Reloc.put d (cs.map (Fact.eval p)) op (a.eval p) (v.eval p) =
       some (cs'.map (Fact.eval p)) := by
   unfold put at hit

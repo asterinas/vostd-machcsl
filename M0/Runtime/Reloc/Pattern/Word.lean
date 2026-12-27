@@ -28,10 +28,13 @@ def Form.ofLength (n : Nat) : Option Form :=
 
 inductive Axis where
   | fixed | body | names | remaining | negative | digit | second | third | outer | parentLen
+  | origin | originalLen | negativeNames
   deriving DecidableEq, Repr
 
 def Axis.width : Axis → Nat
   | .fixed => 0
+  -- The shared root scan also addresses names from an earlier aligned base.
+  | .names => 2^32 - 2048
   | .digit | .second | .third => 126
   | _ => 2^32 - 512
 
@@ -41,6 +44,7 @@ structure Params where
   zero : delta .fixed = 0
   aligned : ∀ a, a = .body ∨ a = .names → delta a % 8 = 0
   opposite : delta .remaining + delta .negative = 2^32 - 512
+  oppositeNames : delta .names + delta .negativeNames = 2^32 - 512
 
 structure Word where
   axis : Axis
@@ -53,7 +57,8 @@ def eval (p : Params) (x : Word) := x.low + BitVec.ofNat 64 (p.delta x.axis)
 def top (x : Word) := x.low.toNat + x.axis.width
 def safe (x : Word) := decide (x.top < 2^64)
 def shift (x : Word) (k : PAddr) := { x with low := x.low + k }
-def neg (x : Word) := Word.mk .negative (-x.low - (2^32-512))
+def complement (a : Axis) := if a = .names then Axis.negativeNames else .negative
+def neg (x : Word) := Word.mk (complement x.axis) (-x.low - (2^32-512))
 
 variable (p : Params) (x y : Word) (v : PAddr)
 
@@ -61,11 +66,15 @@ variable (p : Params) (x y : Word) (v : PAddr)
 theorem shift_eval : (x.shift v).eval p = x.eval p + v := by
   simp only [eval,shift,BitVec.add_assoc,BitVec.add_comm v]
 
-theorem neg_eval (h : x.axis = .remaining) : x.neg.eval p = -x.eval p := by
-  have hsum := congrArg (BitVec.ofNat 64) p.opposite
+theorem neg_eval (h : x.axis = .remaining ∨ x.axis = .names) : x.neg.eval p = -x.eval p := by
+  have eq : p.delta x.axis + p.delta (complement x.axis) = 2^32 - 512 := by
+    rcases h with a | a <;> rw [a]
+    · exact p.opposite
+    · exact p.oppositeNames
+  have hsum := congrArg (BitVec.ofNat 64) eq
   rw [BitVec.ofNat_add] at hsum
   change _ = (2^32 - 512 : PAddr) at hsum
-  simp only [eval,neg,h,← hsum]
+  simp only [eval,neg,← hsum]
   rw [BitVec.sub_eq_add_neg,BitVec.neg_add,BitVec.neg_add]
   simp only [BitVec.add_assoc,BitVec.sub_add_cancel,BitVec.sub_eq_add_neg (x := -x.low)]
 

@@ -1,5 +1,6 @@
 import M0.Runtime.Reloc.Boot
-import M0.Runtime.Reloc.Pattern.Instance
+import M0.Runtime.Reloc.Pattern
+import M0.Runtime.Reloc.Pattern.Search
 
 /-! Propose a CPU schedule from the verified iterator pattern or by
 following the linked iterator. Return PCs, cursor offsets, name lengths
@@ -36,9 +37,12 @@ private def cursor (dt : File) (t : Model) (slot : Nat) : Option Nat := do
 def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
   let tree ← Fdt.parse dt
   let ro := roBytes img
-  let (blocks,t) ← untilReturn (Enter.data dt ro) KA.cpus Buffer.startPC Enter.initial budget
-  let parent ← cursor dt t 0x3d88
-  let start ← cursor dt t 0x3d60
+  let (blocks,parent,start) ←
+    if Pattern.Search.count ≤ budget && Pattern.Search.fits img dt 520 568 Pattern.Search.count then
+      some (Pattern.Search.count,520,568)
+    else do
+      let (n,t) ← untilReturn (Enter.data dt ro) KA.cpus Buffer.startPC Enter.initial budget
+      pure (n,← cursor dt t 0x3d88,← cursor dt t 0x3d60)
   let mut pos := start
   let mut children := #[]
   for node in tree.children do
@@ -46,9 +50,12 @@ def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
       else if node.name == Fdt.ascii "cpu-map" then some Kind.topology else none
     let f := counting children.isEmpty
     let step : Step := ⟨parent,pos,0,node.name.length,0⟩
-    let n := ((Pattern.Form.ofLength step.length).map Pattern.Form.blocks).getD 0
-    let candidate := {step with stop := pos+400, blocks := n}
-    let (n,stop) ← if candidate.blocks ≤ budget && Pattern.fits img dt children.isEmpty candidate then
+    let candidate := match kind with
+      | .topology => Pattern.Topology.candidate dt step
+      | .cpu _ =>
+        let n := ((Pattern.Form.ofLength step.length).map Pattern.Form.blocks).getD 0
+        {step with stop := pos+400, blocks := n}
+    let (n,stop) ← if candidate.blocks ≤ budget && Pattern.shared img dt children.isEmpty candidate then
         some (candidate.blocks,candidate.stop)
       else do
         let (n,u) ← untilReturn (raw dt ro (writable f)) KA.fdtChild f.ret

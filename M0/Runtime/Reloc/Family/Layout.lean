@@ -50,13 +50,6 @@ theorem name (a : Layout src dt) (s : Child.Step) : s.name dt = s.name src := by
 
 end Layout
 
-/-- The DTB descriptor and length are also read outside the instruction
-guard. Compare them explicitly even for masks supplied by a client. -/
-structure Agreement (h : Mask) (src dt : File) : Prop where
-  size : dt.size = src.size
-  header : ∀ j < 40, dt.byte j = src.byte j
-  bytes : ∀ j < src.size, h.outside j 1 → dt.byte j = src.byte j
-
 def agrees (h : Mask) (src dt : File) : Bool :=
   dt.size == src.size && (List.range 40).all (fun j => dt.byte j == src.byte j) &&
     (List.range src.size).all fun j => decide (h.outside j 1 → dt.byte j = src.byte j)

@@ -1,28 +1,25 @@
-import verify_m0_isa
-import M0.Runtime.Reloc.Family.LoopLaunch
-import M0.Runtime.Reloc.Proposals
-import MachCSL.Binary.Embed
+import verify_m0_args
+import M0.Runtime.Reloc.Family.Reuse
 
 /-! The same ISA induction proof is shared by every nonempty subset.
-Build verify_m0_isa for the two-slot input first, as described in docs/m0.md. -/
+Build verify_m0_args for the two-slot input first, as described in docs/m0.md. -/
 
 namespace M0.CpuChecks
-open Lean MachCSL M0.Runtime M0.Runtime.Reloc
+open MachCSL M0.Runtime M0.Runtime.Reloc
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
-def src : File := binary_file% ".lake/m0/virt-2-64.dtb"
+def image := ArgumentChecks.image
+def src := ArgumentChecks.dt
 
-elab "two_slots%" : term => proposeRoute image src
-def route : Child.Route := two_slots%
+def route : Child.Route := ArgumentChecks.route
 
 def firstOff := (Family.withStatus src 0 false).get (by decide +kernel)
 def secondOff := (Family.withStatus src 1 false).get (by decide +kernel)
 
-def shared : Family.LoopProof image src := ⟨StatusChecks.plan,StatusChecks.check⟩
+def shared : Family.LoopProof image src :=
+  (ArgumentChecks.featureProof.loop? ArgumentChecks.features).get (by kernel_rfl)
 
 private def allFailed := (Family.withStatus firstOff 1 false).get (by decide +kernel)
 example : shared.plan.supports src allFailed = false := by kernel_rfl

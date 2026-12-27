@@ -17,7 +17,7 @@ def mask (x y : Word) : Option Word :=
 def band : Arg → Arg → Option Arg
   | .lit x,.lit y => (mask x y).map lit
   | .lit x,.ptr y => if x = Word.val (-1) then some (.ptr y) else none
-  | .ptr x,.lit y => if y = Word.val (-8) ∧ (x.axis = .body ∨ x.axis = .names)
+  | .ptr x,.lit y => if y = Word.val (-8) ∧ (x.axis = .fixed ∨ x.axis = .body ∨ x.axis = .names)
       then some (.ptr ⟨x.axis,x.low &&& (-8)⟩) else none
   | _,_ => none
 
@@ -55,10 +55,15 @@ theorem band_ok (h : band a b = some z) :
   · split at h <;> try contradiction
     rename_i e
     cases h
-    simp only [eval,e.1,Word.const_eval,Value.band,ite_true,Word.align p _ e.2]
+    rcases e.2 with fixed | reloc
+    · simp [eval,e.1,Value.band,Word.eval,fixed,p.zero,Word.val]
+    simp only [eval,e.1,Word.const_eval,Value.band,ite_true,Word.align p _ reloc]
 
 def test (op : bop) : Arg → Arg → Option Bool
   | .lit x,.lit y => x.predicate op y
+  | .ptr x,.ptr y => match op with
+    | .BEQ | .BNE => x.predicate op y
+    | _ => none
   | .ptr x,.lit y =>
     if x.top < 2^32 ∧ y = Word.val 0 then
       match op with
@@ -72,6 +77,9 @@ theorem test_ok {op : bop} {v : Bool} (h : test op a b = some v) :
     Value.test op (a.eval p) (b.eval p) = some v := by
   cases a <;> cases b <;> simp only [test,reduceCtorEq] at h <;> try contradiction
   · simp only [eval,Value.test,Word.pred_ok p h]
+  case ptr.ptr =>
+    cases op <;> simp only [reduceCtorEq] at h <;> try contradiction
+    all_goals simp only [eval,Value.test,Word.pred_ok p h]
   rename_i x y
   split at h <;> try contradiction
   rename_i e
@@ -86,15 +94,28 @@ theorem test_ok {op : bop} {v : Bool} (h : test op a b = some v) :
 
 def sltu : Arg → Arg → Option Arg
   | .lit x,.lit y => (x.predicate .BLTU y).map fun t => lit (Word.val (if t then 1 else 0))
+  | .lit x,.ptr k =>
+    if x = Word.val 0 ∧ k.top < 2^32 then some (.lit (Word.val 1)) else none
   | _,_ => none
 
 theorem sltu_ok (h : sltu a b = some z) :
     Value.sltu (a.eval p) (b.eval p) = some (z.eval p) := by
   cases a <;> cases b <;> simp only [sltu,Option.map_eq_some_iff,reduceCtorEq] at h
-  obtain ⟨_,e,rfl⟩ := h
-  have k := Word.pred_ok p e
-  rw [bcond] at k
-  simp only [eval,Value.sltu,k,Word.const_eval]
+  · obtain ⟨_,e,rfl⟩ := h
+    have k := Word.pred_ok p e
+    rw [bcond] at k
+    simp only [eval,Value.sltu,k,Word.const_eval]
+  rename_i x k
+  split at h <;> try contradiction
+  rename_i e
+  cases h
+  have small : (k.eval p).toNat < 2^32 := by
+    have lim := e.2
+    rw [Word.nat p _ (decide_eq_true (by omega))]
+    unfold Word.top at lim
+    have := p.bound k.axis
+    omega
+  simp only [eval,e.1,Word.const_eval,Value.sltu,small,true_and,ite_true]
 
 def unary (f : PAddr → PAddr) : Arg → Option Arg
   | .lit x => x.known.map (fun v => .lit (Word.val (f v)))

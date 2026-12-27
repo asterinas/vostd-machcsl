@@ -2,6 +2,9 @@ import M0.Runtime.Reloc.Certified
 import M0.Runtime.Reloc.Family
 import M0.Runtime.Reloc.Proposals
 import M0.Runtime.Reloc.Pattern
+import M0.Runtime.Reloc.Pattern.Discovery
+import M0.Runtime.Reloc.Pattern.Sweep
+import M0.Runtime.Reloc.Family.CheckLoop
 import MachCSL.Binary.Embed
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
@@ -26,12 +29,14 @@ def dt : File := args_dtb%
 def input := Reloc.Args.data image dt
 def start := Reloc.Args.start dt
 
-elab "args_trace%" : term => proposeCuts (Family.scanMask dt) input start M0.Args.returnPC
+elab "args_trace%" : term =>
+  proposeCuts (Family.scanMask dt) input start M0.Args.returnPC
+    (Pattern.Sweep.propose Pattern.Sweep.shallow dt (Family.scanMask dt) input)
 
 def parts : List (Nat × Cut) := args_trace%
 
 theorem certificate : Family.checked (Family.scanMask dt) input Reloc.Args.Final start parts := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.shallow) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def blocks := (parts.map Prod.fst).sum
@@ -41,21 +46,23 @@ local instance : Runtime.Stack.Window := Runtime.Stack.Window.deep
 
 elab "reserve_trace%" : term =>
   proposeCuts (Family.scanMask dt) (Discover.data image dt) (Reserve.start dt) Runtime.Geometry.CollectStart.pc
+    (Pattern.Sweep.propose Pattern.Sweep.deep dt (Family.scanMask dt) (Discover.data image dt))
 
 elab "initrd_trace%" : term =>
   proposeCuts (Family.scanMask dt) (Reserve.initData image dt) Reserve.initStart Runtime.Geometry.CollectEnd.pc
+    (Pattern.Sweep.propose Pattern.Sweep.deep dt (Family.scanMask dt) (Reserve.initData image dt))
 
 def first : List (Nat × Cut) := reserve_trace%
 def second : List (Nat × Cut) := initrd_trace%
 
 theorem reserve : Family.checked (Family.scanMask dt) (Discover.data image dt) (fun c => Reserve.empty c = true)
     (Reserve.start dt) first := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.deep) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 theorem initrd : Family.checked (Family.scanMask dt) (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
     Reserve.initStart second := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.deep) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def lookupBlocks := (first.map Prod.fst).sum
@@ -63,16 +70,17 @@ def initrdBlocks := (second.map Prod.fst).sum
 
 end
 
-elab "feature_trace%" : term =>
-  proposeCuts (Family.probeMask dt) (Feature.data image dt) Feature.start Feature.stop
+elab "feature_trace%" : term => Feature.proposeEvidence image dt
 
-def featureParts : List (Nat × Cut) := feature_trace%
+def featureProof : Feature.Evidence := feature_trace%
+def featureBlocks := featureProof.count dt
 
-theorem features : Family.checked (Family.probeMask dt) (Feature.data image dt) Feature.Final Feature.start featureParts := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-def featureBlocks := (featureParts.map Prod.fst).sum
+theorem features : featureProof.Valid image dt := by
+  unfold featureProof
+  rw [Feature.Evidence.Valid]
+  first
+    | exact ⟨by check_isa_plan,by kernel_rfl⟩
+    | check_isa_parts
 
 open Reloc.Child
 
@@ -92,11 +100,15 @@ theorem children : Family.walk image dt route.children.items true = true := by
   repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_
   kernel_rfl
 
-theorem cpuSearch : Family.enter image dt route = true := by kernel_rfl
+theorem cpuSearch : Family.enter image dt route = true := by
+  rw [← Pattern.Search.guarded_eq]
+  kernel_rfl
 
 theorem cpuFile : Family.metadata image dt route.children harts = true := by kernel_rfl
 
-theorem memorySearch : Family.discover image dt = true := by kernel_rfl
+theorem memorySearch : Family.discover image dt = true := by
+  rw [← Pattern.Discovery.guarded_eq]
+  kernel_rfl
 
 theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
@@ -117,7 +129,7 @@ def family : Family.Certificate image dt harts :=
   ⟨blocks,lookupBlocks,initrdBlocks,featureBlocks,route,
     ⟨parts,rfl,certificate⟩,memorySearch,
     ⟨by decide +kernel,⟨first,rfl,reserve⟩,⟨second,rfl,initrd⟩⟩,
-    globals,⟨featureParts,rfl,features⟩,cpuSearch,children,cpuFile⟩
+    globals,Feature.Evidence.sound features,cpuSearch,children,cpuFile⟩
 
 def template : Family.Template image dt harts :=
   ⟨family,by kernel_rfl,by kernel_rfl,by decide +kernel,by decide +kernel⟩

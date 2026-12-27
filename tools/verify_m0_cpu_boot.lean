@@ -1,7 +1,7 @@
 import verify_m0_args
 import verify_m0_cpus
 import M0.Runtime.Reloc.Family.Settings
-import M0.Runtime.Reloc.Family.Choices
+import M0.Runtime.Reloc.Family.Reuse
 
 /-! Apply the two-slot ELF certificate to all nonempty enabled subsets.
 Build both imports as described in docs/m0.md before running this file. -/
@@ -26,18 +26,8 @@ example : Setting.applyAll board.ram fields = both := by kernel_rfl
 
 /-- The two slots describe a subset of the board, with independent choices
 of status and sparse physical IDs. The count is computed from these choices. -/
-def layout : CpuLayout image src both where
-  isa := shared
-  tree := (Fdt.parse src).get (by decide +kernel)
-  resources := ⟨board.ram,[3,13]⟩
-  source := by unfold Edit.packed; decide +kernel
-  packed := by unfold Edit.packed; decide +kernel
-  agreement := Agreement.check (by kernel_rfl)
-  parser := by kernel_rfl
-  parsed := by kernel_rfl
-  slots := StatusChecks.slots
-  census := by kernel_rfl
-  prior := by kernel_rfl
+def layout : CpuLayout image src both :=
+  (shared.layout? (base := both) (Agreement.check (by kernel_rfl))).get (by kernel_rfl)
 
 theorem anySelection (on : Nat → Bool) :
     Runtime.discover (layout.file on) = some ⟨board.ram,layout.ids on⟩ ∧

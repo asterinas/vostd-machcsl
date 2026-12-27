@@ -1,9 +1,11 @@
 import M0.Runtime.Reloc.Family.Settings
 import M0.Runtime.Reloc.Family.Choices
-import M0.Runtime.Reloc.Family.ProposeLoop
+import M0.Runtime.Reloc.Family.Reuse
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Reloc.Proposals
 import M0.Runtime.Reloc.Pattern
+import M0.Runtime.Reloc.Pattern.Discovery
+import M0.Runtime.Reloc.Pattern.Sweep
 import M0.Runtime.Reloc.Processor
 import M0.Runtime.Geometry.ParserInput
 import M0.Runtime.Node.ChildUtf8

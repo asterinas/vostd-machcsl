@@ -1,5 +1,7 @@
 import M0.Runtime.Reloc.Family.Rounds
 import M0.Runtime.Reloc.Proposals
+import M0.Runtime.Reloc.Pattern.ISA.Advance
+import M0.Runtime.Reloc.Pattern.ISA.LeadApply
 
 /-! Untrusted search for the boundaries of the compiled extension loop.
 The kernel checks the proposed branch runs and both joins separately. -/
@@ -39,6 +41,14 @@ private def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
       n := 0
   throw "ISA branch search exhausted"
 
+/-- When the shape matches, one shared proof replaces the per-branch
+search. The checked plan still names the exact target cut. -/
+private def branch (a : Pattern.ISA.Arm) (img : Image) (dt : File) (guard : Mask)
+    (c : Cut) (endPC : PAddr) (mayStop : Bool) : Except String (Pieces × Cut) :=
+  match Pattern.ISA.tryArm a img dt guard c with
+  | some (n,t) => .ok ([(n,t)],t)
+  | none => traceTo (framed img dt) guard c endPC mayStop
+
 private def strip (c : Cut) : Cut :=
   { c with cells := c.cells.filter (fun x => x.pos + x.width ≤ 0x3cd8 || 0x3d00 ≤ x.pos) }
 
@@ -48,7 +58,9 @@ private def common (x y : Cut) : Cut :=
 def proposePlan (img : Image) (src : File) : Except String Plan := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
   let guard := scanMask src
-  let (before,first) ← traceTo (data img src) guard start stop true
+  let (before,first) ← match Pattern.ISA.Lead.applyAt img src guard start with
+    | some t => pure ([(Pattern.ISA.Lead.count,t)],t)
+    | none => traceTo (data img src) guard start stop true
   let entry := strip first
   unless covers first (invariant entry false) do throw "ISA seed masks missing"
   let mut c := entry
@@ -59,8 +71,8 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
     unless field.len == 5 do throw "expected a five-byte CPU status"
     let pos := field.off
     let mask := branchMask src pos
-    let (skip,left) ← traceTo (framed img (paint src pos false)) mask c stop true
-    let (probe,tail) ← traceTo (framed img (paint src pos true)) mask c
+    let (skip,left) ← branch .disabled img (paint src pos false) mask c stop true
+    let (probe,tail) ← branch .inspect img (paint src pos true) mask c
       (KA.extensionInit + 0x6c2) false
     let some updated := Family.advance guard (data img src) (invariant tail false) 1
       | throw s!"cannot compute extension intersection at {pos}"
@@ -69,7 +81,7 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
     let resume := strip after
     unless update img src tail resume false && update img src tail resume true do
       throw s!"inconsistent mask update at {pos}"
-    let (back,right) ← traceTo (framed img src) guard resume stop true
+    let (back,right) ← branch .resume img src guard resume stop true
     let out := common left right
     unless covers left out && covers right out do
       throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"

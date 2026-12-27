@@ -89,6 +89,19 @@ def items (img : Image) (dt : File) (parent expected : Nat) :
 def metadata (img : Image) (dt : File) (q : Child.Schedule) (n : Nat) : Bool :=
   decide (Fdt.word dt (Fdt.word dt 8) ≠ 4) && items img dt q.parent n q.items true q.start 0
 
+/-- The DTB descriptor and length are also read outside the instruction
+guard. Compare them explicitly even for masks supplied by a client. -/
+structure Agreement (h : Mask) (src dt : File) : Prop where
+  size : dt.size = src.size
+  header : ∀ j < 40, dt.byte j = src.byte j
+  bytes : ∀ j < src.size, h.outside j 1 → dt.byte j = src.byte j
+
+/-- Transport the extension check with the same descriptor and masked
+byte agreement as an ordinary trace. A checked loop with invariant
+branches can discharge this obligation without replaying the full scan. -/
+def FeatureProof (img : Image) (src : File) (n : Nat) : Prop :=
+  ∀ {dt : File}, Agreement (probeMask src) src dt → Feature.Verified img dt n
+
 structure Certificate (img : Image) (src : File) (harts : Nat) where
   args : Nat
   reserved : Nat
@@ -99,7 +112,7 @@ structure Certificate (img : Image) (src : File) (harts : Nat) where
   ram : discover img src = true
   tables : reservations img src reserved initrd
   globals : Globals.imageOK img = true
-  probe : Trace (probeMask src) (Feature.data img src) Feature.Final Feature.start features
+  probe : FeatureProof img src features
   cpus : enter img src route = true
   children : walk img src route.children.items true = true
   cpuFile : metadata img src route.children harts = true

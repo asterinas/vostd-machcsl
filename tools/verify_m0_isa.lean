@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.Family.ProposeLoop
+import M0.Runtime.Reloc.Family.CheckLoop
 import M0.Runtime.Reloc.Family.Statuses
 import MachCSL.Binary.Embed
 
@@ -20,23 +20,7 @@ elab "status_loop%" : term => Feature.proposeLoop image src
 
 def plan : Feature.Plan := status_loop%
 
-private theorem step {c : Cut} {r : Feature.Round} {rs : List Feature.Round}
-    (h : r.valid image src c) (t : Feature.loop image src r.out rs) :
-    Feature.loop image src c (r::rs) := ⟨h,t⟩
-
-local macro "check_parts" : tactic =>
-  `(tactic| (
-    repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
-    exact ⟨by kernel_rfl,by decide +kernel⟩))
-
-theorem check : plan.valid image src := by
-  constructor
-  · check_parts
-  repeat' refine step (by
-    refine ⟨by decide +kernel,?_,?_,?_⟩
-    all_goals check_parts) ?_
-  rw [Feature.loop]
-  decide +kernel
+theorem check : plan.valid image src := by check_isa_plan
 
 theorem slots : Feature.Slots src plan.rounds := by decide +kernel
 
@@ -47,7 +31,31 @@ theorem arbitrary (on : Nat → Bool) (active : ∃ r ∈ plan.rounds, on r.pos 
     (by unfold Family.Edit.packed; decide +kernel)
     (by unfold Family.Edit.packed; decide +kernel) slots active
 
+/-- Regression only. An unsupported layout can still pass the ordinary
+proof via the original evaluator. A strict run detects that fallback. -/
+private def shared (img : Image) (dt : File) (p : Feature.Plan) : Bool := Id.run do
+  let guard := Family.scanMask dt
+  let matchesCut (xs : Feature.Pieces) (v : Option (Nat × Cut)) : Bool :=
+    match xs,v with
+    | [(n,t)],some (m,u) => n == m && Pattern.ISA.same t u
+    | _,_ => false
+  let lead := Pattern.ISA.Lead.applyAt img dt guard Feature.start
+  unless matchesCut p.before (lead.map (Pattern.ISA.Lead.count,·)) do return false
+  let mut c := p.entry
+  for r in p.rounds do
+    let mask := Feature.branchMask dt r.pos
+    unless matchesCut r.skip (Pattern.ISA.tryArm .disabled img (Feature.paint dt r.pos false) mask c)
+      do return false
+    unless matchesCut r.probe (Pattern.ISA.tryArm .inspect img (Feature.paint dt r.pos true) mask c)
+      do return false
+    unless matchesCut r.back (Pattern.ISA.tryArm .resume img dt guard r.resume) do return false
+    c := r.out
+  return true
+
 run_cmd do
+  if (← IO.getEnv "M0_REQUIRE_SHARED") == some "1" then
+    unless shared image src plan do throwError "an ISA segment used the generic evaluator"
+    Lean.logInfo m!"shared ISA prefix and all three paths for {plan.rounds.length} CPU slots"
   let deps ← Lean.collectAxioms ``arbitrary
   let permitted ← Lean.collectAxioms ``Feature.Plan.forAllStatuses
   let extra := deps.filter fun n => !permitted.contains n

@@ -95,12 +95,19 @@ theorem walk_classify (img : Image) (src dt : File) (xs : List Child.Item) (firs
   | nil => rfl
   | cons x xs ih => rw [List.map_cons,walk,walk,ih]; rfl
 
+/-- Full traces remain admissible, including layouts outside the
+reusable CPU patterns. -/
+theorem FeatureProof.ofTrace {blocks : Nat}
+    (tr : Trace (probeMask src) (Feature.data img src) Feature.Final Feature.start blocks) :
+    FeatureProof img src blocks :=
+  fun {_} a => Feature.verifiedOfTrace ((a.features img).assemble tr)
+
 namespace Certificate
 
 variable (c : Certificate img src n)
 
 theorem probe_ok (a : Agreement (probeMask src) src dt) :
-    Feature.Verified img dt c.features := Feature.verifiedOfTrace ((a.features img).assemble c.probe)
+    Feature.Verified img dt c.features := c.probe a
 
 /-- A new number of enabled CPUs may change the allocator path. The
 target's count and each enabled or failed branch must be rechecked.

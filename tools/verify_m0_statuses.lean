@@ -1,10 +1,8 @@
 import verify_m0_args
-import verify_m0_isa
-import M0.Runtime.Reloc.Family.Choices
+import M0.Runtime.Reloc.Family.Reuse
 
-/-! Join the two checks for one layout. No particular board, number of
-slots, active set, RAM placement or boot hart occurs in these theorems.
-Compile the two imported tools for the same ELF and DTB first. -/
+/-! Derive both launch contracts from the same checked layout and ISA
+plan. Build verify_m0_args for the desired template first. -/
 
 namespace M0.StatusChecks
 open MachCSL M0.Runtime M0.Runtime.Reloc M0.Runtime.Reloc.Family
@@ -12,18 +10,13 @@ open MachCSL M0.Runtime M0.Runtime.Reloc M0.Runtime.Reloc.Family
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
-def layout : CpuLayout image src src where
-  isa := ⟨plan,check⟩
-  tree := (Fdt.parse src).get (by decide +kernel)
-  resources := (Runtime.discover src).get (by decide +kernel)
-  source := by unfold Edit.packed; decide +kernel
-  packed := by unfold Edit.packed; decide +kernel
-  agreement := Agreement.refl _ _
-  parser := by kernel_rfl
-  parsed := by kernel_rfl
-  slots := slots
-  census := by kernel_rfl
-  prior := by kernel_rfl
+open ArgumentChecks (image dt)
+
+private def checkedLoop : LoopProof image dt :=
+  (ArgumentChecks.featureProof.loop? ArgumentChecks.features).get (by kernel_rfl)
+
+def layout : CpuLayout image dt dt :=
+  (checkedLoop.layout? (Agreement.refl _ _)).get (by kernel_rfl)
 
 theorem discovered (on : Nat → Bool) :
     Runtime.discover (layout.file on) = some ⟨layout.resources.ram,layout.ids on⟩ ∧
@@ -58,6 +51,6 @@ run_cmd do
     let old ← Lean.collectAxioms basis
     let extra := (← Lean.collectAxioms result).filter fun ax => !old.contains ax
     unless extra.isEmpty do throwError "{result} added dependencies {extra}"
-    Lean.logInfo m!"{result} checked for {plan.rounds.length} CPU slots"
+    Lean.logInfo m!"{result} checked for {layout.isa.plan.rounds.length} CPU slots"
 
 end M0.StatusChecks

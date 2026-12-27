@@ -94,10 +94,12 @@ Lake tests use embedded fixtures. With a DTB present, run
 covers changes to both RAM fields, hart IDs and the timebase under the launch
 constraints. The [ISA loop induction](docs/m0.md#reusing-the-cpu-traversal)
 covers every nonempty subset of enabled CPUs in a checked layout.
-The [CPU child iterator](docs/m0.md#reusing-the-cpu-traversal) reuses
-the same instruction proofs across different node counts and offsets.
-A new layout still needs checks for the surrounding searches, topology
-and ISA loop.
+For matching QEMU layouts the [CPU traversal](docs/m0.md#reusing-the-cpu-traversal)
+shares instruction proofs across node counts for the `/cpus` and `/memory`
+lookups, CPU enumeration, ISA detection and the CPU and topology loops
+inside five other tree searches. A new layout still needs byte and state
+checks, a branch plan and evidence for the code between those loops.
+Each boot theorem concerns one selected boot hart.
 After generating the four DTBs in
 [the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run
 `lake env lean -M 8000 tools/verify_m0_configs.lean` for the cross-board checks.

@@ -1,8 +1,10 @@
 import M0.Runtime.Reloc.Placement
-import M0.Runtime.Reloc.Family.Guard
+import M0.Runtime.Reloc.Family.Reuse
 import M0.Runtime.Necessary
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Pattern
+import M0.Runtime.Reloc.Pattern.Discovery
+import M0.Runtime.Reloc.Pattern.Sweep
 import M0.Runtime.Reloc.Processor
 
 /-! Small regressions for the boundary between byte certificates,
@@ -36,11 +38,65 @@ example : Pattern.Probe.find .three (.ptr ⟨.body,10⟩) .lb =
 example : Pattern.Probe.find .three (.ptr ⟨.body,11⟩) .lbu =
     some (.literal 0) := by kernel_rfl
 
+-- A map starts with a nested cluster. Suffixes change instruction
+-- counts, while every complete core still advances by 32 bytes.
+example : Pattern.Topology.total true [.one,.two,.three] = 455 := by kernel_rfl
+example : Pattern.Topology.total false [.three] = 104 := by kernel_rfl
+example : Pattern.Arg.band (.ptr (Pattern.Word.val 167)) (.literal (-8)) =
+    some (.ptr (Pattern.Word.val 160)) := by decide
+example : Pattern.Arg.band (.ptr (Pattern.Word.val 167)) (.literal (-16)) = none := by decide
+example : Pattern.Arg.sltu (.literal 0) (.ptr ⟨.body,511⟩) = some (.literal 1) := by decide
+example : Pattern.Arg.sltu (.literal 0) (.ptr ⟨.body,512⟩) = none := by decide
+
+-- Unused registers and scratch cells are part of each transition.
+private def stateCut : Cut := ⟨0,[.lit 0,.reg 1],[⟨40,8,.lit 1⟩]⟩
+example : Pattern.ISA.same stateCut stateCut = true := by kernel_rfl
+example : Pattern.ISA.same stateCut {stateCut with regs := [.lit 0,.reg 2]} = false := by kernel_rfl
+example : Pattern.ISA.same stateCut {stateCut with cells := [⟨40,4,.lit 1⟩]} = false := by kernel_rfl
+example : Pattern.ISA.same stateCut {stateCut with pc := 2} = false := by kernel_rfl
+
+-- An old cell can be discarded if even one byte was definitely
+-- overwritten. Merely having write permission is insufficient.
+private def work (i : Nat) : Bool := decide (48 ≤ i ∧ i < 52)
+private def oldCell : Cell := ⟨44,8,.reg 1⟩
+private def newCell : Cell := ⟨48,4,.lit 1⟩
+private def savedCell : Cell := ⟨52,8,.lit 3⟩
+example : Family.Frame.covers work [] [newCell] [oldCell,savedCell] = true := by decide
+example : Family.Frame.covers work [] [] [oldCell] = false := by decide
+example : Family.Frame.covers work [newCell] [newCell] [oldCell] = false := by decide
+example : Family.Frame.outside work savedCell = true := by decide
+example : Family.Frame.outside work oldCell = false := by decide
+
+-- Keep holes that cross either end of a local window. A hole that
+-- only touches the boundary cannot intersect a contained load.
+private def protectedFields : Family.Mask :=
+  ⟨⟨1000,16⟩,[⟨88,4⟩,⟨92,12⟩,⟨120,12⟩,⟨128,8⟩,⟨124,4⟩]⟩
+private def selected := Pattern.Sweep.focus protectedFields 100 28
+example : selected.fields = [⟨92,12⟩,⟨120,12⟩,⟨124,4⟩] := by decide
+example : ¬selected.outside 100 8 := by decide
+example : selected.outside 104 16 := by decide
+example : ¬selected.outside 116 8 := by decide
+
+-- Both forms of evidence can supply the template. Only the plan also
+-- supplies the checked alternatives needed to change the active set.
+example {img : Image} {dt : File} (xs : Feature.Pieces)
+    (h : (Feature.Evidence.trace xs).Valid img dt) :
+    (Feature.Evidence.trace xs).loop? h = none := rfl
+example {img : Image} {dt : File} (p : Feature.Plan)
+    (h : (Feature.Evidence.shared p).Valid img dt) :
+    ((Feature.Evidence.shared p).loop? h).map (·.plan) = some p := rfl
+
 -- Detect any additional trust requirement introduced by the fast checks.
 run_cmd do
   let original ← Lean.collectAxioms ``Family.Agreement.child_ok
   for name in [``Pattern.checked, ``Pattern.run_ok, ``Pattern.child_ok,
-      ``Pattern.covered_ok, ``Pattern.guarded_eq, ``Pattern.valid_eq] do
+      ``Family.Frame.extend, ``Pattern.Sweep.observes_eq,
+      ``Pattern.Sweep.series_ok, ``Pattern.Sweep.advance_eq,
+      ``Pattern.Discovery.guarded_eq, ``Pattern.Search.guarded_eq, ``Pattern.shared_ok, ``Pattern.Topology.check_ok,
+      ``Pattern.covered_ok, ``Pattern.guarded_eq,
+      ``Pattern.valid_eq, ``Pattern.ISA.advance_eq, ``Pattern.ISA.Lead.advance_eq,
+      ``Feature.Plan.evidence, ``Feature.Evidence.sound, ``Feature.Evidence.loop?,
+      ``Family.LoopProof.layout?] do
     let deps ← Lean.collectAxioms name
     let extra := deps.filter fun n => !original.contains n
     unless extra.isEmpty do throwError "{name} adds dependencies {extra}"

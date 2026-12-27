@@ -13,13 +13,13 @@ set_option maxRecDepth 16384
 
 structure Probe (img : Image) (src : File) where
   blocks : Nat
-  trace : Trace (probeMask src) (Feature.data img src) Feature.Final Feature.start blocks
+  proof : FeatureProof img src blocks
 
 variable {img : Image} {src dt sample : File} {n target : Nat}
 
 theorem Probe.apply (p : Probe img sample) (ok : agrees (probeMask sample) sample dt = true) :
     Feature.Verified img dt p.blocks :=
-  Feature.verifiedOfTrace (((Agreement.check ok).features img).assemble p.trace)
+  p.proof (Agreement.check ok)
 
 namespace Certificate
 

@@ -18,7 +18,7 @@ def plus (x y : Word) : Option Word :=
 def minus (x y : Word) : Option Word :=
   if y.axis = .fixed then some (x.shift (-y.low))
   else if x.axis = y.axis then some (val (x.low-y.low))
-  else if x.axis = .fixed ∧ y.axis = .remaining then some (y.neg.shift x.low)
+  else if x.axis = .fixed ∧ (y.axis = .remaining ∨ y.axis = .names) then some (y.neg.shift x.low)
   else none
 
 def known (x : Word) := if x.axis = .fixed then some x.low else none

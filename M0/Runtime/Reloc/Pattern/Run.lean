@@ -13,6 +13,7 @@ structure Fact where
   pos : Nat
   width : Nat
   value : Arg
+  deriving DecidableEq
 
 abbrev Facts := List Fact
 
@@ -40,30 +41,43 @@ def extend (op : Load) (x : Arg) : Option Arg :=
   | .ld => some x
   | _ => Arg.unary (fun v => op.extend (trunc op.width v)) x
 
-def fetch (form : Form) (cs : Facts) (op : Load) (a : Arg) : Option Arg :=
-  match a.fixed with
-  | some (.lit va) =>
-    if legal va op.width Stack.localBank && inStack va op.width then
-      (peek (offset va) op.width cs).bind (extend op)
-    else Probe.find form a op
-  | _ => Probe.find form a op
-
-def put (f : Child.Frame) (cs : Facts) (op : Store) (a v : Arg) : Option Facts :=
-  match a.fixed with
-  | some (.lit va) =>
-    if legal va op.width Stack.localBank = true ∧ inStack va op.width = true ∧
-        (List.range op.width).all (fun j => Child.writable f (offset va+j)) = true then
-      some ((Fact.mk (offset va) op.width v).put cs)
-    else none
-  | _ => none
-
 structure State where
   regs : Bank
   cells : Facts
 
+/-- Exact comparison of boundary states, including the backing slot for x0. -/
+def Same (s t : State) : Prop := (∀ i : Fin 32, s.regs (BitVec.ofFin i) = t.regs (BitVec.ofFin i)) ∧ s.cells = t.cells
+instance (s t : State) : Decidable (Same s t) := by unfold Same; infer_instance
+
+theorem Same.eq {s t : State} (h : Same s t) : s = t := by
+  cases s; cases t
+  exact congr (congrArg State.mk (funext fun d => h.1 d.toFin)) h.2
+
 def State.eval (p : Params) (t : State) : Model := ⟨t.regs.eval p,t.cells.map (Fact.eval p)⟩
 
-def act (form : Form) (f : Child.Frame) (pc npc : PAddr) (s : State) : Act → Option (PAddr × State)
+/- The shallow CPU scans and the deep memory discovery code share the
+same executor. Select the window used by the corresponding Reloc call. -/
+section
+variable [Stack.Window]
+
+def fetch (book : Footprint) (cs : Facts) (op : Load) (a : Arg) : Option Arg :=
+  match a.fixed with
+  | some (.lit va) =>
+    if legal va op.width Stack.localBank && inStack va op.width then
+      (peek (offset va) op.width cs).bind (extend op)
+    else Probe.lookup book a op
+  | _ => Probe.lookup book a op
+
+def put (writable : Nat → Bool) (cs : Facts) (op : Store) (a v : Arg) : Option Facts :=
+  match a.fixed with
+  | some (.lit va) =>
+    if legal va op.width Stack.localBank = true ∧ inStack va op.width = true ∧
+        (List.range op.width).all (fun j => writable (offset va+j)) = true then
+      some ((Fact.mk (offset va) op.width v).put cs)
+    else none
+  | _ => none
+
+def act (book : Footprint) (writable : Nat → Bool) (pc npc : PAddr) (s : State) : Act → Option (PAddr × State)
   | .core op => (s.regs.core pc npc op).map fun (pf,r) => (pf,⟨r,s.cells⟩)
   | .alu rd op =>
     if rd = 0#5 then none else
@@ -71,12 +85,12 @@ def act (form : Form) (f : Child.Frame) (pc npc : PAddr) (s : State) : Act → O
   | .load op rd rs k => do
     if rd != 0#5 then
       let a ← (s.regs.get rs).add (.literal (k.signExtend 64))
-      let x ← fetch form s.cells op a
+      let x ← fetch book s.cells op a
       return (npc,⟨s.regs.set rd x,s.cells⟩)
     else none
   | .store op rs rt k => do
     let a ← (s.regs.get rs).add (.literal (k.signExtend 64))
-    let cs ← put f s.cells op a (s.regs.get rt)
+    let cs ← put writable s.cells op a (s.regs.get rt)
     return (npc,⟨s.regs,cs⟩)
   | .jump rd k =>
     let pf := pc + BitVec.signExtend 64 k
@@ -84,21 +98,23 @@ def act (form : Form) (f : Child.Frame) (pc npc : PAddr) (s : State) : Act → O
       some (pf,if rd = 0#5 then s else ⟨s.regs.set rd (.literal npc),s.cells⟩)
     else none
 
-def sites (form : Form) (f : Child.Frame) (pc : PAddr) (s : State) : List Site → Option (PAddr × State)
+def sites (book : Footprint) (writable : Nat → Bool) (pc : PAddr) (s : State) : List Site → Option (PAddr × State)
   | [] => some (pc,s)
   | i :: xs =>
     if pc = i.pc then
-      (act form f i.pc (i.row.npc i.pc) s i.act).bind fun q => sites form f q.1 q.2 xs
+      (act book writable i.pc (i.row.npc i.pc) s i.act).bind fun q => sites book writable q.1 q.2 xs
     else none
 
-def step (form : Form) (f : Child.Frame) (pc : PAddr) (s : State) := do
+def step (book : Footprint) (writable : Nat → Bool) (pc : PAddr) (s : State) := do
   let b ← program.lookup pc
   let xs ← b.sites
-  sites form f pc s xs
+  sites book writable pc s xs
 
-def run (form : Form) (f : Child.Frame) (pc : PAddr) (s : State) : Nat → Option (PAddr × State)
+def run (book : Footprint) (writable : Nat → Bool) (pc : PAddr) (s : State) : Nat → Option (PAddr × State)
   | 0 => some (pc,s)
-  | n+1 => (step form f pc s).bind fun q => run form f q.1 q.2 n
+  | n+1 => (step book writable pc s).bind fun q => run book writable q.1 q.2 n
+
+end
 
 def start (f : Child.Frame) : State :=
   ⟨(((Bank.set Arg.reg 1 (.literal f.ret)).set 2 (.literal (Stack.addr f.sp))).set 10
@@ -126,7 +142,7 @@ instance (form : Form) (f : Child.Frame) (t : State) : Decidable (Answer form f 
 
 def check (form : Form) (first : Bool) : Bool :=
   let f := Child.counting first
-  match run form f KA.fdtChild (start f) form.blocks with
+  match run (Probe.cpu form) (Child.writable f) KA.fdtChild (start f) form.blocks with
   | none => false
   | some (pc,t) => pc == f.ret && decide (Answer form f t)
 

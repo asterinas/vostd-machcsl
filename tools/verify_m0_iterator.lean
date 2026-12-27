@@ -3,8 +3,8 @@ import M0.Runtime.Reloc.Proposals
 import MachCSL.Binary.Embed
 
 /-! A focused kernel check of the compiled CPU enumeration route.
-CPU nodes must use the shared iterator proof. Only topology children
-may use a per-file trace. Select the DTB with M0_ARGS_DTB. -/
+Every CPU and topology child must use a shared instruction proof.
+Select the DTB with M0_ARGS_DTB. -/
 namespace M0.IteratorChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc M0.Runtime.Reloc.Child
 
@@ -26,7 +26,7 @@ def harts := (route.children.items.map (fun x => x.kind.delta)).sum
 private def accepts (first : Bool) (x : Item) :=
   match x.kind with
   | .cpu _ => Pattern.fits image dt first x.step
-  | .topology => Family.child image dt (counting first) x.step
+  | .topology => Pattern.Topology.fits image dt first x.step
 
 private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
     (head : accepts first x = true) (tail : Family.walk image dt xs false = true) :
@@ -35,7 +35,7 @@ private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
   unfold accepts at head
   split at head
   · exact Pattern.child_ok head
-  exact head
+  exact Pattern.Topology.child_ok head
 
 theorem children : Family.walk image dt route.children.items true = true := by
   repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_
@@ -43,7 +43,9 @@ theorem children : Family.walk image dt route.children.items true = true := by
 
 theorem resources : hartCountOK dt harts = true := by kernel_rfl
 theorem metadata : Family.metadata image dt route.children harts = true := by kernel_rfl
-theorem search : Family.enter image dt route = true := by kernel_rfl
+theorem search : Family.enter image dt route = true := by
+  apply Pattern.Search.fits_ok
+  kernel_rfl
 
 theorem enumeration : route.valid image dt harts = true := by
   have a := Family.Agreement.refl (Family.scanMask dt) dt
@@ -57,6 +59,7 @@ run_cmd do
   unless extra.isEmpty do throwError "unexpected client axioms {extra}"
   let cpus := route.children.items.filter fun item =>
     match item.kind with | .cpu _ => true | .topology => false
-  logInfo m!"checked {cpus.length} CPU calls with shared proofs, {harts} enabled harts"
+  let maps := route.children.items.length - cpus.length
+  logInfo m!"shared search and calls for CPU nodes {cpus.length}, topology nodes {maps}, enabled harts {harts}"
 
 end M0.IteratorChecks

@@ -15,6 +15,10 @@ structure Probe where
   op : Load
   result : Arg
 
+structure Footprint where
+  index : Arg → Nat
+  buckets : List (List Probe)
+
 namespace Probe
 private def body (i : PAddr) (op : Load) (x : PAddr) : Probe :=
   ⟨.ptr ⟨.body,i⟩,op,.literal x⟩
@@ -152,21 +156,27 @@ def table (form : Form) : List (List Probe) :=
      body 392 .lbu 0, body 393 .lbu 0, body 394 .lbu 0, body 395 .lb 2,
      body 396 .lbu 0, body 397 .lbu 0, body 398 .lbu 0, body 399 .lb 2]]
 
-private def index : Arg → Nat
+def index : Arg → Nat
   | .ptr w => 1 + w.low.toNat / 16
   | _ => 0
 
 private def kind : Load → Nat
   | .lb => 0 | .lbu => 1 | .lh => 2 | .lhu => 3 | .lw => 4 | .lwu => 5 | .ld => 6
 
-def find (form : Form) (a : Arg) (op : Load) : Option Arg := do
-  let bucket ← (table form)[index a]?
+def lookup (book : Footprint) (a : Arg) (op : Load) : Option Arg := do
+  let bucket ← book.buckets[book.index a]?
   let q ← bucket.find? fun q => decide (a = q.addr ∧ kind op = kind q.op)
   return q.result
+
+def cpu (form : Form) : Footprint := ⟨index,table form⟩
+
+def find (form : Form) := lookup (cpu form)
 
 def allowed (h : Family.Mask) (op : Load) : Value → Bool
   | .ptr j => decide (h.outside j.toNat op.width)
   | _ => true
+
+variable [Stack.Window]
 
 /-- An empty stack cannot supply any bytes, so a successful read from
 this model is independent of all stack contents. -/
@@ -174,26 +184,28 @@ def valid (p : Params) (h : Family.Mask) (d : Data) (q : Probe) : Bool :=
   allowed h q.op (q.addr.eval p) &&
     decide (Reloc.fetch d [] q.op (q.addr.eval p) = some (q.result.eval p))
 
-def accepts (form : Form) (p : Params) (h : Family.Mask) (d : Data) : Bool :=
-  (table form).all fun bucket => bucket.all (valid p h d)
+def accepts (book : Footprint) (p : Params) (h : Family.Mask) (d : Data) : Bool :=
+  book.buckets.all fun bucket => bucket.all (valid p h d)
 
 private theorem immutable {d : Data} {op : Load} {a x : Value}
     (ok : Reloc.fetch d [] op a = some x) (cs : Cells) :
     Reloc.fetch d cs op a = some x := by
-  cases a <;> try exact ok
+  cases a
+  case reg => exact ok
+  case ptr => exact ok
   rw [Reloc.fetch] at ok ⊢
   split <;> rename_i ha
   · rw [ite_eq_left ha] at ok
     split <;> rename_i hs
     · rw [ite_eq_left hs] at ok
-      simp [peek,narrow,lookup] at ok
+      simp [peek,narrow,Reloc.lookup] at ok
     rw [ite_eq_right hs] at ok
     exact ok
   rw [ite_eq_right ha] at ok
   exact ok
 
-theorem find_ok {form : Form} {p : Params} {h : Family.Mask} {d : Data} {op : Load} {a x : Arg}
-    (ok : accepts form p h d = true) (found : find form a op = some x) (cs : Cells) :
+theorem find_ok {book : Footprint} {p : Params} {h : Family.Mask} {d : Data} {op : Load} {a x : Arg}
+    (ok : accepts book p h d = true) (found : lookup book a op = some x) (cs : Cells) :
     allowed h op (a.eval p) = true ∧ Reloc.fetch d cs op (a.eval p) = some (x.eval p) := by
   obtain ⟨bucket,hit,rest⟩ := Option.bind_eq_some_iff.mp found
   obtain ⟨q,hq,eq⟩ := Option.bind_eq_some_iff.mp rest
