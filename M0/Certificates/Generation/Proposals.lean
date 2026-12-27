@@ -39,9 +39,11 @@ private def cursor (dt : File) (t : Model) (slot : Nat) : Option Nat := do
 def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
   let tree ← Fdt.parse dt
   let ro := roBytes img
+  let p := Family.Queries.parent dt
+  let first := Family.Queries.firstChild dt
   let (blocks,parent,start) ←
-    if Pattern.Search.count ≤ budget && Pattern.Search.fits img dt 520 568 Pattern.Search.count then
-      some (Pattern.Search.count,520,568)
+    if Pattern.Search.count ≤ budget && Pattern.Search.fits img dt p first Pattern.Search.count then
+      some (Pattern.Search.count,p,first)
     else do
       let (n,t) ← untilReturn (Enter.data dt ro) KA.cpus Buffer.startPC Enter.initial budget
       pure (n,← cursor dt t 0x3d88,← cursor dt t 0x3d60)
@@ -56,7 +58,7 @@ def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
       | .topology => Pattern.Topology.candidate dt step
       | .cpu _ =>
         let n := ((Pattern.Form.ofLength step.length).map Pattern.Form.blocks).getD 0
-        {step with stop := pos+400, blocks := n}
+        {step with stop := Family.Queries.nextChild dt pos, blocks := n}
     let (n,stop) ← if candidate.blocks ≤ budget && Pattern.shared img dt children.isEmpty candidate then
         some (candidate.blocks,candidate.stop)
       else do

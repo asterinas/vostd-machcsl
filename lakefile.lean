@@ -75,7 +75,7 @@ lean_lib VerificationDeviceTree where
   moreLeanArgs := verificationArgs
 
 lean_lib VerificationConfigs where
-  roots := #[`Verification.M0.Regression.Configs]
+  roots := #[`Verification.M0.Fixtures, `Verification.M0.Regression.Configs]
   needs := #[m0Fixtures]
   moreLeanArgs := verificationArgs
 

@@ -1,6 +1,7 @@
 import M0
 import M0.Certificates.Generation.Proposals
 import Verification.M0.Image
+import Verification.M0.Fixtures
 
 /-! Optional regression on four QEMU device trees, one synthetic variant and one ELF.
 See docs/m0.md for the dump commands. The tests check the reset PMA and
@@ -16,11 +17,6 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
 open M0.Artifact (elf image)
-
-def dt1 : File := binary_file% ".lake/m0/virt.dtb"
-def dt2 : File := binary_file% ".lake/m0/virt-2-64.dtb"
-def dt4 : File := binary_file% ".lake/m0/virt-4-128.dtb"
-def dt8 : File := binary_file% ".lake/m0/virt-8-256.dtb"
 
 def board (n mib : Nat) : MachineConfig := ⟨n,⟨0x80000000,mib * 1024 * 1024⟩⟩
 def resources (n mib : Nat) : Runtime.Resources := ⟨(board n mib).ram,List.range n⟩

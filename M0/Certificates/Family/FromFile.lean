@@ -26,7 +26,7 @@ def children (dt : File) : Nat → List Fdt.Node → List Child.Item
     let s : Child.Step := ⟨parent dt,pos,0,node.name.length,0⟩
     if node.named "cpu" then
       let form := (Pattern.Form.ofLength s.length).getD .one
-      let step := {s with stop := pos+400, blocks := form.blocks}
+      let step := {s with stop := nextChild dt pos, blocks := form.blocks}
       ⟨step,.cpu (Fdt.hartId dt node).isSome⟩ :: children dt step.stop rest
     else
       let step := Pattern.Topology.candidate dt s
@@ -44,14 +44,14 @@ apply for every slot count. Instructions are still checked in the
 three paths between the CPU loops. -/
 structure Ready (img : Image) (dt : File) : Prop where
   chosen : arguments img dt = true
-  memory : Pattern.Discovery.fits img dt = true
+  memory : Pattern.Discovery.guarded img dt = true
   room : (Reserve.off dt).toNat < dt.size
   tables : Queries.reservations img dt = true
   initrd : initramfs img dt = true
   globals : Globals.imageOK img = true
   isa : accepts img dt (offsets dt) = true
   stable : (Feature.Canonical.layout dt).stable dt = true
-  cpus : Pattern.Search.fits img dt (parent dt) (firstChild dt) Pattern.Search.count = true
+  cpus : Pattern.Search.guarded img dt (route dt) = true
   walk : Pattern.covered img dt (route dt).children.items true = true
   metadata : Family.metadata img dt (route dt).children (harts dt) = true
 
@@ -66,13 +66,13 @@ def Ready.certificate (ok : Ready img dt) : Certificate img dt (harts dt) where
   features := blocks dt dt (offsets dt)
   route := route dt
   chosen := args_ok ok.chosen
-  ram := Pattern.Discovery.fits_ok ok.memory
+  ram := (Pattern.Discovery.guarded_eq img dt).symm.trans ok.memory
   tables := tables_ok ok.room ok.tables ok.initrd
   globals := ok.globals
   probe := by
     rw [blocks_eq]
     exact Feature.Plan.evidence (sound ok.isa) ok.stable
-  cpus := Pattern.Search.fits_ok ok.cpus
+  cpus := (Pattern.Search.guarded_eq img dt _).symm.trans ok.cpus
   children := Pattern.covered_ok ok.walk
   cpuFile := ok.metadata
 

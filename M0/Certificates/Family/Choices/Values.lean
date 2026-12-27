@@ -55,31 +55,31 @@ def payload (src : File) (i : Nat) (b : Bool) :=
   let x := paint src i b
   string x i 3 && (okay x i == b) && (b || failedStatus x i)
 
-def facts (img : Image) (base : File) (rs : List Round) (s : Child.Step) :=
-  headers rs base s.props (Fdt.word base 36 / 4) &&
-  Census.clear rs (s.name base) 4 && cpuName base (s.name base) s.length && cpuKey img &&
+def facts (img : Image) (base : File) (mask : Mask) (s : Child.Step) :=
+  headers mask base s.props (Fdt.word base 36 / 4) &&
+  avoids mask (s.name base) 4 && cpuName base (s.name base) s.length && cpuKey img &&
   (property img base s.props Usable.mmuKey 8 11).any (fun i =>
-    Census.clear rs i 11 && string base i 9 && translated img base i) &&
+    avoids mask i 11 && string base i 9 && translated img base i) &&
   (property img base s.props device 11 4).any (fun i =>
-    Census.clear rs i 4 && string base i 2 && cpuBytes base i) &&
+    avoids mask i 4 && string base i 2 && cpuBytes base i) &&
   (property img base s.props regName 3 4).isSome
 
-def observes (img : Image) (src base : File) (rs : List Round) (s : Child.Step) (i : Nat) :=
-  facts img base rs s && (property img base s.props Usable.statusKey 6 5 == some i) &&
+def observes (img : Image) (src base : File) (mask : Mask) (s : Child.Step) (i : Nat) :=
+  facts img base mask s && (property img base s.props Usable.statusKey 6 5 == some i) &&
     payload src i true && payload src i false
 
 namespace Stable
-variable {rs : List Round} {base dt src : File} (a : Stable rs base dt)
+variable {mask : Mask} {base dt src : File} (a : Stable mask base dt)
     {img : Image} {s : Child.Step} {i : Nat} {b : Bool}
 include a
 
-theorem same {i n : Nat} (ok : Census.clear rs i n = true) : Same dt base i n :=
+theorem same {i n : Nat} (ok : avoids mask i n = true) : Same dt base i n :=
   ⟨a.size,fun j hj => by rw [Dtb.byte,Dtb.byte,a.holes ok j hj]⟩
 
 theorem name (s : Child.Step) : s.name dt = s.name base := by
   rw [Child.Step.name,Child.Step.name,a.hdr 8 (by decide)]
 
-theorem classify (ok : observes img src base rs s i = true)
+theorem classify (ok : observes img src base mask s i = true)
     (read : Same dt (paint src i b) i 5) :
     acceptsCpu img dt s.props = b ∧ countable img dt s b = true := by
   simp only [observes,facts,Bool.and_eq_true,beq_iff_eq] at ok

@@ -1,4 +1,5 @@
 import M0.Safety.Placement
+import M0.Safety.Universal
 import M0.Certificates.Family.Reuse
 import M0.Certificates.Family.Choices.Launch
 import M0.Certificates.Family.Queries.Cost
@@ -142,12 +143,24 @@ example (img : Image) : Family.Queries.arguments img ⟨0,[]⟩ = false := by ke
 
 -- Even a one-byte overlap with an edited status disqualifies a property
 -- header. A field ending immediately before it is disjoint.
-private def edited : Feature.Round :=
-  ⟨100,[],[],⟨0,[],[]⟩,[],⟨0,[],[]⟩⟩
-example : Feature.Choices.headers [edited] ⟨0,[]⟩ 89 1 = false := by kernel_rfl
-example : Feature.Choices.headers [edited] ⟨0,[]⟩ 88 1 = true := by kernel_rfl
-example : Feature.Choices.headers [edited] ⟨0,[]⟩ 104 1 = false := by kernel_rfl
-example : Feature.Choices.headers [edited] ⟨0,[]⟩ 105 1 = true := by kernel_rfl
+private def edited : Family.Mask := ⟨⟨50,16⟩,[⟨80,4⟩,⟨100,5⟩]⟩
+example : Feature.Choices.headers edited ⟨0,[]⟩ 89 1 = false := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 88 1 = true := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 104 1 = false := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 105 1 = true := by kernel_rfl
+
+-- RAM and reg cells receive the same protection as status strings.
+example : Feature.Choices.headers edited ⟨0,[]⟩ 65 1 = false := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 66 1 = true := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 69 1 = false := by kernel_rfl
+example : Feature.Choices.headers edited ⟨0,[]⟩ 84 1 = true := by kernel_rfl
+
+-- Skip a complete nested subtree and reject its truncated version.
+private def nested := File.pack ⟨#[0,0,0,1,97,0,0,0,0,0,0,1,98,0,0,0,0,0,0,2,0,0,0,2]⟩
+example : Family.Queries.skip nested 24 0 0 6 = some 24 := by kernel_rfl
+example : Family.Queries.skip nested 20 0 0 6 = none := by kernel_rfl
+example : Family.Raw.encoded (File.pack ⟨#[111,107,97,121,0]⟩) 0 = true := by kernel_rfl
+example : Family.Raw.encoded (File.pack "fail!".toUTF8) 0 = false := by kernel_rfl
 
 -- Detect any additional trust requirement introduced by the fast checks.
 run_cmd do
@@ -163,7 +176,9 @@ run_cmd do
       ``Family.Queries.trace, ``Family.Queries.reduce, ``Family.Queries.replay_eq,
       ``Family.Queries.scheduled_eq, ``Family.FromFile.Ready.template,
       ``Feature.Plan.evidence, ``Feature.Evidence.sound, ``Feature.Evidence.loop?,
-      ``Family.LoopProof.layout?] do
+      ``Family.LoopProof.layout?, ``Family.Raw.decoded, ``Family.Raw.hit_of_encoded,
+      ``Family.FromFile.harts_eq, ``Family.FromFile.topology_eq,
+      ``Family.Uniform.instantiate, ``Family.Uniform.configured] do
     let deps ← Lean.collectAxioms name
     let extra := deps.filter fun n => n == ``sorryAx || !original.contains n
     unless extra.isEmpty do throwError "{name} adds dependencies {extra}"

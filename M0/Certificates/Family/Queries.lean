@@ -11,22 +11,55 @@ open MachCSL Pattern.Sweep
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4000000
 
-/-- A pass visits each CPU and each core. CPU nodes occupy 400 bytes.
-The topology scan has its own termination and width checks. -/
+/-- A pass visits each CPU and each core in file order. -/
 structure Names where
   cpus : List Pattern.Form
   cores : List Pattern.Form
 
-/-- Relative cursors for the root lookup pattern. The lookup proof
-checks the resulting offsets against both compiled iterator outputs. -/
-def firstChild (dt : File) := 624 - Fdt.word dt 8
-def parent (dt : File) := 576 - Fdt.word dt 8
+/-- The FDT parser records properties in reverse order. The parent
+cursor points at the first property header. The child list starts
+after the last padded property. The search proof checks both cursors. -/
+def cursors (dt : File) : Option (Nat × Nat) := do
+  let t ← Fdt.parse dt
+  let (_,first) ← t.cpus.props.getLast?
+  let (_,last) ← t.cpus.props.head?
+  let start := Fdt.word dt 8
+  return (first.off - 12 - start, Fdt.align4 (last.off + last.len) - start)
+
+def parent (dt : File) := ((cursors dt).getD (0,0)).1
+def firstChild (dt : File) := ((cursors dt).getD (0,0)).2
+
+/-- Skip a subtree, including nested interrupt controllers. The result
+is a proposed cursor. A malformed or truncated subtree gives no proposal. -/
+def skip (dt : File) (stop pos depth : Nat) : Nat → Option Nat
+  | 0 => none
+  | fuel+1 => do
+    guard (pos+4 ≤ stop)
+    match Fdt.word dt pos with
+    | 1 =>
+      let name ← Fdt.cstr dt (pos+4) (stop-(pos+4))
+      skip dt stop (Fdt.align4 (pos+5+name.length)) (depth+1) fuel
+    | 2 =>
+      if depth == 1 then return pos+4
+      guard (depth > 1)
+      skip dt stop (pos+4) (depth-1) fuel
+    | 3 =>
+      guard (depth > 0 && pos+12 ≤ stop)
+      skip dt stop (Fdt.align4 (pos+12+Fdt.word dt (pos+4))) depth fuel
+    | 4 => skip dt stop (pos+4) depth fuel
+    | _ => none
+
+def nextChild (dt : File) (pos : Nat) : Nat :=
+  let start := Fdt.word dt 8
+  let len := Fdt.word dt 36
+  ((skip dt (start+len) (start+pos) 0 ((len-pos)/4)).getD 0) - start
 
 def names (dt : File) : Option Names := do
   let tree ← Fdt.parse dt
   let cpus ← (tree.children.filter (·.named "cpu")).mapM
     (fun node => Pattern.Form.ofLength node.name.length)
-  let cores := Pattern.Topology.plan dt ⟨parent dt,firstChild dt+400*cpus.length,0,7,0⟩
+  let topology := cpus.foldl (fun pos _ => nextChild dt pos) (firstChild dt)
+  let cores := Pattern.Topology.plan dt ⟨parent dt,topology,0,7,0⟩
   guard (!cpus.isEmpty && !cores.isEmpty)
   return ⟨cpus,cores⟩
 

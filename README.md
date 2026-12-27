@@ -100,12 +100,11 @@ and `lake test` work without the local ELF or device trees. See the
 [trace checker](Verification/M0/Trace.lean) and
 [optional regressions](docs/m0.md#verification-modules).
 
-The [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
-supports changes to the RAM tuple, hart IDs and timebase under the launch
-constraints. The [CPU traversal](docs/m0.md#reusing-the-cpu-traversal)
-shares instruction proofs across matching node layouts. The
-[status proofs](Verification/M0/Statuses.lean) cover all valid selections
-of enabled CPUs within a checked layout. Each launch concerns one boot hart.
+The [boot theorems](docs/m0.md#launching-with-an-external-dtb) allow
+simultaneous changes to RAM, hart IDs, timebase and enabled CPUs. The
+[optional QEMU proof](Verification/M0/Platforms.lean) covers four layouts
+with 1, 2, 4 and 8 CPU nodes. A new structural layout still needs one
+template proof. Each launch concerns one selected boot hart.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function

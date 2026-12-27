@@ -2,7 +2,7 @@ import M0.Certificates.Family.Census
 
 /-! Property lookup under arbitrary choices of enabled CPUs. A check of
 the property headers suffices because the iterator skips their payloads.
-Property names come from a strings block beyond the last status. -/
+Property names come from a strings block beyond all variable payloads. -/
 namespace M0.Runtime.Reloc.Feature.Choices
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped Family
 open Node.Property
@@ -10,30 +10,32 @@ open Node.Property
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
-def headers (rs : List Round) (base : File) (j : Nat) : Nat → Bool
+def avoids (mask : Mask) (i n : Nat) := decide (mask.outside i n)
+
+def headers (mask : Mask) (base : File) (j : Nat) : Nat → Bool
   | 0 => true
   | fuel+1 =>
-    Census.clear rs (Fdt.word base 8 + j) 12 &&
-      (token base j != 3 || headers rs base (afterItem base j) fuel)
+    avoids mask (Fdt.word base 8 + j) 12 &&
+      (token base j != 3 || headers mask base (afterItem base j) fuel)
 
-structure Stable (rs : List Round) (base dt : File) : Prop where
+structure Stable (mask : Mask) (base dt : File) : Prop where
   size : dt.size = base.size
   hdr : ∀ i, i+4 ≤ 40 → Fdt.word dt i = Fdt.word base i
-  holes : ∀ {i n}, Census.clear rs i n = true → ∀ j < n, dt.byte (i+j) = base.byte (i+j)
-  names : ∀ r ∈ rs, r.pos+5 ≤ Fdt.word base 12
+  holes : ∀ {i n}, avoids mask i n = true → ∀ j < n, dt.byte (i+j) = base.byte (i+j)
+  names : mask.before (Fdt.word base 12)
 
 namespace Stable
-variable {rs : List Round} {base dt : File} (a : Stable rs base dt)
+variable {mask : Mask} {base dt : File} (a : Stable mask base dt)
 include a
 
-theorem word {i n k : Nat} (clear : Census.clear rs i n = true) (room : k+4 ≤ n) :
+theorem word {i n k : Nat} (clear : avoids mask i n = true) (room : k+4 ≤ n) :
     Fdt.word dt (i+k) = Fdt.word base (i+k) := by
   have eq (j : Nat) (hj : j < 4) : dt.byte (i+k+j) = base.byte (i+k+j) := by
     rw [Nat.add_assoc]
     exact a.holes clear _ (by omega)
   simp only [Fdt.word,Fdt.be,eq 0 (by decide),eq 1 (by decide),eq 2 (by decide),eq 3 (by decide)]
 
-theorem tokenEq {j : Nat} (clear : Census.clear rs (Fdt.word base 8 + j) 4 = true) :
+theorem tokenEq {j : Nat} (clear : avoids mask (Fdt.word base 8 + j) 4 = true) :
     token dt j = token base j := by
   rw [Node.Property.token,Node.Property.token,a.hdr 8 (by decide)]
   exact a.word (k := 0) clear (by decide)
@@ -41,9 +43,10 @@ theorem tokenEq {j : Nat} (clear : Census.clear rs (Fdt.word base 8 + j) 4 = tru
 theorem namesEq (k j : Nat) :
     dt.byte (Fdt.word base 12 + k + j) = base.byte (Fdt.word base 12 + k + j) := by
   refine a.holes (n := j+1) ?_ _ (by omega)
-  rw [Census.clear,List.all_eq_true]
-  intro r hr
-  exact Bool.or_eq_true_iff.mpr (.inr (decide_eq_true (by have := a.names r hr; omega)))
+  apply decide_eq_true
+  have right (p : Hole) (endPos : p.start+p.size ≤ Fdt.word base 12) :
+      p.outside (Fdt.word base 12 + k) (j+1) := .inr (by omega)
+  exact ⟨right _ a.names.1,fun p hp => right _ (a.names.2 p hp)⟩
 
 theorem lookupEq (i : Nat) : Node.Property.lookup dt i = Node.Property.lookup base i := by
   rw [Node.Property.lookup,Node.Property.lookup,a.hdr 12 (by decide),a.hdr 32 (by decide)]
@@ -55,7 +58,7 @@ theorem keyEq (img : Image) (i : Nat) (q : PAddr) (n : Nat) :
   simp only [equalKey,Dtb.byte,a.namesEq]
 
 theorem find (img : Image) (q : PAddr) (n j fuel : Nat)
-    (ok : headers rs base j fuel = true) :
+    (ok : headers mask base j fuel = true) :
     findKey img dt q n j fuel = findKey img base q n j fuel ∧
     ∀ pos, findKey img base q n j fuel = some pos → count dt pos = count base pos := by
   induction fuel generalizing j with
@@ -88,7 +91,7 @@ theorem find (img : Image) (q : PAddr) (n j fuel : Nat)
       cases Node.Property.lookup base (keyOff base j) <;> simp
 
 theorem prop (img : Image) (q : PAddr) (n len j : Nat)
-    (ok : headers rs base j (Fdt.word base 36 / 4) = true) :
+    (ok : headers mask base j (Fdt.word base 36 / 4) = true) :
     property img dt j q n len = property img base j q n len := by
   obtain ⟨eq,counts⟩ := a.find img q n j _ ok
   rw [property,property,a.hdr 36 (by decide),eq]

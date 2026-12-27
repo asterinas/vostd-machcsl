@@ -1,5 +1,5 @@
 import M0.Certificates.Family.Choices.Launch
-import Verification.M0.Boot
+import Verification.M0.Universal
 
 /-! Prove both launch contracts for every selection of enabled CPUs
 using the same file certificate and the same metadata checks. -/
@@ -43,7 +43,9 @@ run_cmd do
   for (name,basis) in [(``supervisor,``Runtime.fromCertifiedDevice),
                        (``reset,``Runtime.fromCertifiedStub),
                        (``supervisorFor,``Runtime.fromCertifiedDevice),
-                       (``resetFor,``Runtime.fromCertifiedStub)] do
+                       (``resetFor,``Runtime.fromCertifiedStub),
+                       (``m0_boot_safe,``Runtime.fromCertifiedDevice),
+                       (``m0_reset_safe,``Runtime.fromCertifiedStub)] do
     let deps ← Lean.collectAxioms name
     let allowed ← Lean.collectAxioms basis
     let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
