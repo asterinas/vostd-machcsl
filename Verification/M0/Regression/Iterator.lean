@@ -1,6 +1,7 @@
 import M0.Runtime.Reloc.Pattern
 import M0.Runtime.Reloc.Proposals
-import MachCSL.Binary.Embed
+import Verification.M0.Image
+import Verification.M0.DeviceTree
 
 /-! A focused kernel check of the compiled CPU enumeration route.
 Every CPU and topology child must use a shared instruction proof.
@@ -11,14 +12,9 @@ open Lean MachCSL M0.Runtime M0.Runtime.Reloc M0.Runtime.Reloc.Child
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
+open M0.Artifact (image)
 
-elab "iterator_dtb%" : term => do
-  let path := (← IO.getEnv "M0_ARGS_DTB").getD ".lake/m0/virt.dtb"
-  MachCSL.Binary.embed path
-
-def dt : File := iterator_dtb%
+def dt : File := required_tree%
 elab "iterator_route%" : term => proposeRoute image dt
 def route : Route := iterator_route%
 def harts := (route.children.items.map (fun x => x.kind.delta)).sum

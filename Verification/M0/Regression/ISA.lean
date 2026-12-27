@@ -1,20 +1,16 @@
 import M0.Runtime.Reloc.Family.CheckLoop
 import M0.Runtime.Reloc.Family.Statuses
-import MachCSL.Binary.Embed
+import Verification.M0.Image
+import Verification.M0.DeviceTree
 
-namespace M0.StatusChecks
+namespace M0.IsaChecks
 open MachCSL M0.Runtime M0.Runtime.Reloc
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
-elab "loop_dtb%" : term => do
-  let path := (← IO.getEnv "M0_ARGS_DTB").getD ".lake/m0/virt-2-64.dtb"
-  MachCSL.Binary.embed path
-
-def src : File := loop_dtb%
+open M0.Artifact (image)
+def src : File := required_tree%
 
 elab "status_offsets%" : term => return Lean.toExpr (Feature.Canonical.offsets src)
 
@@ -28,6 +24,8 @@ elab "status_loop%" : term => do
 
 def plan : Feature.Plan := status_loop%
 
+-- Only the proof matching this file's elaborated plan is used.
+set_option linter.unreachableTactic false in
 theorem check : plan.valid image src := by
   unfold plan
   first
@@ -52,4 +50,4 @@ run_cmd do
   unless extra.isEmpty do throwError "extra ISA proof axioms {extra}"
   Lean.logInfo m!"ISA loop checked for every nonempty subset of {plan.rounds.length} CPU slots"
 
-end M0.StatusChecks
+end M0.IsaChecks

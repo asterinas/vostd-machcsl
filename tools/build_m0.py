@@ -43,8 +43,17 @@ def main():
     else:
         build_linux(src)
     if args.verify:
-        subprocess.run(["lake", "build", "M0"], cwd=ROOT, check=True)
-        subprocess.run(["lake", "env", "lean", "tools/verify_m0.lean"], cwd=ROOT, check=True)
+        verify_m0()
+
+
+def verify_m0():
+    """Let Lake build and refresh the proof imports for the selected artifacts."""
+    if "M0_ARGS_DTB" in os.environ or (OUT / "virt.dtb").is_file():
+        command = ["lake", "lean", "tools/verify_m0.lean"]
+    else:
+        print("No DTB supplied. Checking the ELF only, with DTB obligations conditional.", flush=True)
+        command = ["lake", "build", "+Verification.M0.Artifact"]
+    subprocess.run(command, cwd=ROOT, check=True)
 
 
 def build_linux(src):

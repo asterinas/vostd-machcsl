@@ -1,5 +1,5 @@
 import M0
-import MachCSL.Binary.Embed
+import Verification.M0.Image
 
 /-! Optional regression on four QEMU device trees, one synthetic variant and one ELF.
 See docs/m0.md for the dump commands. The tests check the reset PMA and
@@ -14,8 +14,7 @@ open MachCSL M0.Regions.Normalize
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
+open M0.Artifact (elf image)
 
 def dt1 : File := binary_file% ".lake/m0/virt.dtb"
 def dt2 : File := binary_file% ".lake/m0/virt-2-64.dtb"

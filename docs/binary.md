@@ -39,9 +39,9 @@ little-endian bytes. Multiple functions can use rows from the same
 snapshot. Separating later code lets boot modules stay cached when
 only later ranges change.
 
-For the actual artifact, [tools/verify_m0.lean](../tools/verify_m0.lean)
-reads the entire ELF at elaboration time. It also builds the prefix directly
-from the loaded image and proves the two lists equal.
+[Image.lean](../Verification/M0/Image.lean) reads the entire ELF at
+elaboration time. [Artifact.lean](../Verification/M0/Artifact.lean) builds
+the prefix directly from the loaded image and proves the two lists equal.
 
 ```lean
 def elf : File := binary_file% ".lake/m0/m0.elf"
@@ -64,7 +64,7 @@ Its window can overlap the next one.
 
 | Input | Result | Example |
 | --- | --- | --- |
-| `elf_rows% image [lo, hi]` | Rows directly from a loaded image | [Entry check](../tools/verify_m0.lean) |
+| `elf_rows% image [lo, hi]` | Rows directly from a loaded image | [Entry check](../Verification/M0/Artifact.lean) |
 | `rv_row% KA.snapshot [pc]` | One row | [First high-half instruction](../M0/BootPage.lean) |
 | `rv_rows% KA.snapshot [lo, hi]` | Consecutive rows | [Bare prefix](../M0/Prefix.lean) |
 | `rv_code% KA.snapshot [lo, hi, lo2, hi2]` | PC and row pairs in the specified range order | [Copy loop and thunk](../M0/Copy/Rows.lean) |
@@ -233,7 +233,7 @@ in place. The Python check needs the matching DTB and `llvm-objdump`.
 lake build M0
 lake env lean --run tools/m0_snapshot.lean --check
 python -B tools/m0_rust_trace.py --regions --check
-lake env lean tools/verify_m0.lean
+lake lean tools/verify_m0.lean
 ```
 
 The first check regenerates both snapshots in memory and compares both

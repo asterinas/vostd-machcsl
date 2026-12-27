@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.Family
-import MachCSL.Binary.Embed
+import Verification.M0.Image
 
 /-! Optional replay on one ELF and five synthetic two-hart DTBs.
 The kernel checks the discovered resources and launch conditions.
@@ -11,8 +11,7 @@ open MachCSL M0.Runtime
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
+open M0.Artifact (image)
 def source : File := binary_file% ".lake/m0/virt-2-64.dtb"
 
 open Reloc.Family

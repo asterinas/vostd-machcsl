@@ -1,6 +1,7 @@
 import M0.Runtime.Reloc.Family.Choices.Launch
 import M0.Runtime.Reloc.Proposals
-import MachCSL.Binary.Embed
+import Verification.M0.Image
+import Verification.M0.DeviceTree
 
 /-! Check a file-driven boot proof. The term elaborators split large
 reductions into local equalities. No cut table is part of the interface. -/
@@ -11,14 +12,8 @@ open Family.Queries
 set_option maxRecDepth 65536
 set_option maxHeartbeats 32000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
-
-elab "boot_file%" : term => do
-  let path := (← IO.getEnv "M0_ARGS_DTB").getD ".lake/m0/virt.dtb"
-  MachCSL.Binary.embed path
-
-def dt : File := boot_file%
+open M0.Artifact (image code)
+def dt : File := required_tree%
 
 private def splitAt [w : Stack.Window] (pick : Cut → Pattern.Sweep.SiteProof w)
     (d : Data) (start : Cut) (s : Search) : Elab.Term.TermElabM Lean.Expr := do
@@ -87,18 +82,6 @@ theorem ready : Ready image dt := by
     repeat' refine child (by as_aux_lemma => kernel_rfl) ?_
     rfl
 
-def choices : Family.Selections ready.certificate dt :=
-  (ready.selections? (Family.Agreement.refl _ _)).get (by kernel_rfl)
-
-theorem linked : Runtime.FindCode image := by
-  iterate 6 constructor
-  all_goals decide +kernel
-
-set_option maxHeartbeats 40000000 in
-theorem code : Runtime.Linked image :=
-  Runtime.Linked.ofChecks linked (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel)
-
 section
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -118,35 +101,6 @@ theorem reset (fits : stubFits machine image dt fw a (harts dt) = true) :
         (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
   ready.reset code.onBoard fits
 
-variable (on : Nat → Bool)
-
-theorem supervisorFor
-    (fits : deviceFits machine image (choices.layout.file on) pa fw hid (choices.layout.harts on) = true) :
-    ∃ (s : Selection machine (choices.layout.file on) pa fw hid) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
-  choices.supervisor on code.onBoard fits
-
-theorem resetFor
-    (fits : stubFits machine image (choices.layout.file on) fw a (choices.layout.harts on) = true) :
-    ∃ (s : Selection machine (choices.layout.file on) a.blob fw a.hid.toNat) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.bootTo s.index a image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
-  choices.reset on code.onBoard fits
-
 end
-
-run_cmd do
-  for (name,basis) in [(``supervisor,``Runtime.fromCertifiedDevice),
-                       (``reset,``Runtime.fromCertifiedStub),
-                       (``supervisorFor,``Runtime.fromCertifiedDevice),
-                       (``resetFor,``Runtime.fromCertifiedStub)] do
-    let deps ← Lean.collectAxioms name
-    let allowed ← Lean.collectAxioms basis
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
-  logInfo m!"reset and supervisor paths to fmt::write for {harts dt} enabled harts and all valid choices among {choices.layout.isa.plan.rounds.length} slots"
 
 end M0.FileChecks

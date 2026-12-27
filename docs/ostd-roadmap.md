@@ -37,7 +37,7 @@ uses the OSDK and OSTD sources from the same local checkout.
    translation disabled. The [bootstrap trace](../M0/Bootstrap.lean)
    checks the page-table writes, Sv48 activation and the jump to
    `bsp_boot_virt`. The fallback Sv39 mappings are checked separately.
-4. [The artifact proof](../tools/verify_m0.lean) checks the entry bytes,
+4. [The artifact proof](../Verification/M0/Artifact.lean) checks the entry bytes,
    instantiates the Iris decoder and execution rules and checks the Sail
    postconditions for instructions 1, 11, 17, 67 and 68.
 5. [The Iris block](../M0/BootProof.lean) composes 51 instructions up to

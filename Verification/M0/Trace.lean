@@ -4,8 +4,9 @@ import M0.Runtime.Reloc.Proposals
 import M0.Runtime.Reloc.Pattern
 import M0.Runtime.Reloc.Pattern.Discovery
 import M0.Runtime.Reloc.Pattern.Sweep
-import M0.Runtime.Reloc.Family.CheckLoop
-import MachCSL.Binary.Embed
+import M0.Runtime.Reloc.Family.Choices.Launch
+import Verification.M0.Image
+import Verification.M0.DeviceTree
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
 The guards exclude RAM, hart IDs and the timebase. The ISA loop
@@ -17,14 +18,8 @@ open Lean MachCSL M0.Runtime M0.Runtime.Reloc
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
-
-elab "args_dtb%" : term => do
-  let path := (← IO.getEnv "M0_ARGS_DTB").getD ".lake/m0/virt.dtb"
-  MachCSL.Binary.embed path
-
-def dt : File := args_dtb%
+open M0.Artifact (image code)
+def dt : File := required_tree%
 
 def input := Reloc.Args.data image dt
 def start := Reloc.Args.start dt
@@ -77,6 +72,8 @@ elab "feature_trace%" : term => Feature.proposeEvidence image dt
 def featureProof : Feature.Evidence := feature_trace%
 def featureBlocks := featureProof.count dt
 
+-- The elaborator picks one of the three evidence constructors per DTB.
+set_option linter.unreachableTactic false in
 theorem features : featureProof.Valid image dt := by
   unfold featureProof
   rw [Feature.Evidence.Valid]
@@ -121,20 +118,18 @@ theorem globals : Reloc.Globals.imageOK image = true := by kernel_rfl
 
 def total := Runtime.Input.regionBlocks blocks lookupBlocks initrdBlocks
 
-theorem linked : Runtime.FindCode image := by
-  iterate 6 constructor
-  all_goals decide +kernel
-
-set_option maxHeartbeats 40000000 in
-theorem code : Runtime.Linked image :=
-  Runtime.Linked.ofChecks linked (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel)
-
 def family : Family.Certificate image dt harts :=
   ⟨blocks,lookupBlocks,initrdBlocks,featureBlocks,route,
     ⟨parts,rfl,certificate⟩,memorySearch,
     ⟨by decide +kernel,⟨first,rfl,reserve⟩,⟨second,rfl,initrd⟩⟩,
     globals,Feature.Evidence.sound features,cpuSearch,children,cpuFile⟩
+
+/-- A checked loop supports the same selection API as the file-driven
+proof. A single trace only establishes its original status choices. -/
+def selections? {base : File} (a : Family.Agreement (Family.scanMask dt) dt base) :
+    Option (Family.Selections family base) := do
+  let loop ← featureProof.loop? features
+  loop.selections? family a
 
 def template : Family.Template image dt harts :=
   ⟨family,by kernel_rfl,by kernel_rfl,by decide +kernel,by decide +kernel⟩

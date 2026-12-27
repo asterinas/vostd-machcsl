@@ -1,26 +1,22 @@
 import M0.Runtime.Reloc.Pattern.Discovery
 import M0.Runtime.Reloc.Pattern.Sweep
 import M0.Runtime.Reloc.Proposals
-import MachCSL.Binary.Embed
+import Verification.M0.Image
+import Verification.M0.DeviceTree
 
-/-! Strict coverage check for the searches in verify_m0_args.
+/-! Strict coverage check for the searches in Verification.M0.Trace.
 The generator finds the actual loop boundaries in the linked execution.
 The kernel checks every proposed series without an interpreter fallback.
-The enclosing paths are certified separately by verify_m0_args. -/
+The enclosing paths are certified separately by Verification.M0.Trace. -/
 namespace M0.SearchChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Pattern.Sweep
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 32000000
 
-def elf : File := binary_file% ".lake/m0/m0.elf"
-def image := elf.load.get (by decide +kernel)
+open M0.Artifact (image)
 
-elab "search_dtb%" : term => do
-  let path := (← IO.getEnv "M0_ARGS_DTB").getD ".lake/m0/virt.dtb"
-  MachCSL.Binary.embed path
-
-def dt : File := search_dtb%
+def dt : File := required_tree%
 
 theorem memory : Family.discover image dt = true :=
   Pattern.Discovery.fits_ok (by kernel_rfl)

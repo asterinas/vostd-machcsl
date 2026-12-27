@@ -29,7 +29,7 @@ regions, CPU extension detection, allocator and logger initialization,
 No successful replay is assumed. The same certificate works for every
 enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
 The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM
-ending below, at or above 4 GiB. [Two-hart regressions](tools/verify_m0_pools.lean)
+ending below, at or above 4 GiB. [Two-hart regressions](Verification/M0/Regression/Pools.lean)
 with 4, 8, 128 and 512 GiB of visible RAM reach **4,577 distinct kernel PCs**
 for the high DTB placements in the example table. The AP copy loop still
 requires low memory. Frame descriptors can use either pool.
@@ -83,31 +83,29 @@ on the Windows host.
 python tools/build_m0.py --verify
 ```
 
-See [M0 build instructions and assumptions](docs/m0.md) for toolchain setup,
-artifact paths and the exact scope of the checks. The command re-reads the
-linked ELF on every invocation. Supply `.lake/m0/virt.dtb` to check the
-device-tree search against a real input. Without it the continuous artifact
-check stops at the start of the early boot information builder. The regular
-Lake tests use embedded fixtures. For the supported QEMU layout, run
-`lake env lean -j2 -M 8000 tools/verify_m0_file.lean` to check both entry
-paths to `fmt::write` in the Lean kernel. The [file checker](docs/m0.md#deriving-a-boot-proof-from-the-files)
-derives the CPU traversal, ISA branches and search lengths from the DTB.
-One [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
-covers changes to both RAM fields, hart IDs and the timebase under the launch
-constraints. The [ISA loop induction](docs/m0.md#reusing-the-cpu-traversal)
-covers every nonempty subset of enabled CPUs in a checked layout.
-The [CPU count proof](M0/Runtime/Reloc/Family/Choices/Route.lean) checks
-both status outcomes once, so each selection needs only its launch checks.
-For matching QEMU layouts the [CPU traversal](docs/m0.md#reusing-the-cpu-traversal)
-shares instruction proofs across node counts for the `/cpus` and `/memory`
-lookups, CPU enumeration, ISA detection and the CPU and topology loops
-inside five other tree searches. Each new layout still requires byte and
-state checks and verification of the instructions between loops.
-`tools/verify_m0_args.lean` retains the general trace checker.
-Each boot theorem concerns one selected boot hart.
-After generating the four DTBs in
-[the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run
-`lake env lean -M 8000 tools/verify_m0_configs.lean` for the cross-board checks.
+With a supported DTB at `.lake/m0/virt.dtb` or a path in `M0_ARGS_DTB`,
+`--verify` checks reset and supervisor handoff through the call to
+`fmt::write`. Without a DTB it checks the ELF and leaves the DTB-specific
+obligations conditional. To recheck existing files without rebuilding Rust,
+run the [verification entry point](tools/verify_m0.lean).
+
+```sh
+lake lean tools/verify_m0.lean
+```
+
+[Verification/M0](Verification/M0) contains the concrete proofs. Lake tracks
+the binary inputs and builds their imports automatically. Ordinary `lake build`
+and `lake test` work without the local ELF or device trees. See the
+[M0 guide](docs/m0.md#reproduce-the-checks) for input generation, the
+[trace checker](Verification/M0/Trace.lean) and
+[optional regressions](docs/m0.md#verification-modules).
+
+The [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
+supports changes to the RAM tuple, hart IDs and timebase under the launch
+constraints. The [CPU traversal](docs/m0.md#reusing-the-cpu-traversal)
+shares instruction proofs across matching node layouts. The
+[status proofs](Verification/M0/Statuses.lean) cover all valid selections
+of enabled CPUs within a checked layout. Each launch concerns one boot hart.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function
