@@ -19,7 +19,7 @@ variable {img : Image} {src dt sample : File} {n target : Nat}
 
 theorem Probe.apply (p : Probe img sample) (ok : agrees (probeMask sample) sample dt = true) :
     Feature.Verified img dt p.blocks :=
-  ((Agreement.check ok).features img).assemble p.trace
+  Feature.verifiedOfTrace (((Agreement.check ok).features img).assemble p.trace)
 
 namespace Certificate
 

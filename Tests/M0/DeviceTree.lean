@@ -1,6 +1,7 @@
 import M0.Runtime.ChosenBoot
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Family.Settings
+import M0.Runtime.Reloc.Family.Census
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.DescriptorAccess
@@ -29,11 +30,14 @@ private def cpu (name : String) (id : Nat) (status mmu : String) :=
     prop "status" (str status) ++ prop "mmu-type" (str mmu) ++ node "interrupt-controller" [])
 
 private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
-    (declared : Option Nat := none) : M0.File :=
+    (declared : Option Nat := none) (slots : Option Nat := none) : M0.File :=
   let ns := keys.flatMap str
-  let cpus := node "cpus" (prop "#address-cells" (word 1) ++ prop "#size-cells" (word 0) ++
-    cpu "cpu@2" 2 "okay" "riscv,sv48" ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" ++
-    cpu "cpu@4" 4 "okay" "riscv,none" ++ cpu "cpu@f" last "ok" "riscv,sv39")
+  let children := match slots with
+    | some n => (List.range n).flatMap fun id => cpu s!"cpu@{id}" id "okay" "riscv,sv48"
+    | none =>
+      cpu "cpu@2" 2 "okay" "riscv,sv48" ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" ++
+      cpu "cpu@4" 4 "okay" "riscv,none" ++ cpu "cpu@f" last "ok" "riscv,sv39"
+  let cpus := node "cpus" (prop "#address-cells" (word 1) ++ prop "#size-cells" (word 0) ++ children)
   let ram := node "memory@80000000" (prop "reg" ([0,0x80000000,bytes >>> 32,bytes].flatMap word))
   let body := node "" (prop "#address-cells" (word 2) ++ prop "#size-cells" (word 2) ++
     word 4 ++ cpus ++ ram) ++ word 9
@@ -125,6 +129,36 @@ private def crossing := Edit.write ⟨4102,[0,0]⟩ 4092 8 0x1122334455667788
 example : Fdt.be crossing 4092 8 = 0x1122334455667788 := by kernel_rfl
 example : crossing.byte 4091 = 0 ∧ crossing.byte 4100 = 0 := by decide +kernel
 end Family
+
+section Census
+open Reloc.Family Reloc.Feature
+
+private def triple := fixture 0 (slots := some 3)
+private def tree := (Fdt.parse triple).get (by decide +kernel)
+
+-- Only the status positions are used by the resource decoder.
+private def rows : List Reloc.Feature.Round := tree.children.map fun n =>
+  ⟨Census.position n, [], [], start, [], start⟩
+
+private theorem ordered : Slots triple rows := by decide +kernel
+private theorem packedTriple : Edit.packed triple := by unfold Edit.packed; decide +kernel
+
+example (on : Nat → Bool) :
+    Runtime.discover (assign on triple rows) =
+        some ⟨board.ram,Census.ids triple on tree.children⟩ ∧
+      (Census.ids triple on tree.children).length = ((rows.map Round.pos).filter on).length :=
+  Census.discover (old := ⟨board.ram,[0,1,2]⟩) on (Agreement.refl _ _)
+    packedTriple packedTriple ordered (by kernel_rfl) (by kernel_rfl)
+    (by kernel_rfl) (by kernel_rfl)
+
+private def middleOff (pos : Nat) := rows[1]?.any (fun r => r.pos != pos)
+example : Runtime.discover (assign middleOff triple rows) = some ⟨board.ram,[0,2]⟩ := by kernel_rfl
+example : ¬ Slots triple (rows ++ rows) := by decide +kernel
+example : (Plan.mk [] start rows).supports triple (assign (fun _ => false) triple rows) = false :=
+  by kernel_rfl
+example : (Plan.mk [] start rows).supports triple (assign middleOff triple rows) = true :=
+  by kernel_rfl
+end Census
 
 example : sample.size ≤ M0.chunkSize := by decide +kernel
 

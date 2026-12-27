@@ -1,0 +1,89 @@
+import M0.Runtime.Reloc.Family.Rounds
+import M0.Runtime.Reloc.Proposals
+
+/-! Untrusted search for the boundaries of the compiled extension loop.
+The kernel checks the proposed branch runs and both joins separately. -/
+
+namespace M0.Runtime.Reloc.Feature
+open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
+
+set_option maxHeartbeats 4400000
+set_option maxRecDepth 32768
+
+open Family
+
+deriving instance Lean.ToExpr for Round
+deriving instance Lean.ToExpr for Plan
+
+private def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
+    (mayStop : Bool) : Except String (Pieces × Cut) := do
+  let mut pc := c.pc
+  let mut s := c.model
+  let mut pieces := #[]
+  let mut n := 0
+  for _ in [:200000] do
+    if pc == endPC then
+      let t := Cut.freeze pc s
+      if n > 0 then pieces := pieces.push (n,t)
+      return (pieces.toList,t)
+    let some (dest,nextState) := Family.step guard d pc s | do
+      if !mayStop then throw s!"cannot advance ISA branch at {pc}"
+      let t := Cut.freeze pc s
+      if n > 0 then pieces := pieces.push (n,t)
+      return (pieces.toList,t)
+    pc := dest
+    s := nextState
+    n := n + 1
+    if n == 1200 then
+      pieces := pieces.push (n,Cut.freeze pc s)
+      n := 0
+  throw "ISA branch search exhausted"
+
+private def strip (c : Cut) : Cut :=
+  { c with cells := c.cells.filter (fun x => x.pos + x.width ≤ 0x3cd8 || 0x3d00 ≤ x.pos) }
+
+private def common (x y : Cut) : Cut :=
+  { x with cells := x.cells.filter (fun c => decide (lookup c.pos c.width y.cells = some c.value)) }
+
+def proposePlan (img : Image) (src : File) : Except String Plan := do
+  let some tree := Fdt.parse src | throw "invalid CPU tree"
+  let guard := scanMask src
+  let (before,first) ← traceTo (data img src) guard start stop true
+  let entry := strip first
+  unless covers first (invariant entry false) do throw "ISA seed masks missing"
+  let mut c := entry
+  let mut rounds := #[]
+  for node in tree.children do
+    if !node.named "cpu" then continue
+    let some field := node.get "status" | throw "missing status"
+    unless field.len == 5 do throw "expected a five-byte CPU status"
+    let pos := field.off
+    let mask := branchMask src pos
+    let (skip,left) ← traceTo (framed img (paint src pos false)) mask c stop true
+    let (probe,tail) ← traceTo (framed img (paint src pos true)) mask c
+      (KA.extensionInit + 0x6c2) false
+    let some updated := Family.advance guard (data img src) (invariant tail false) 1
+      | throw s!"cannot compute extension intersection at {pos}"
+    let some after := Counter.nextCut img src updated
+      | throw s!"unsupported counter branch at {updated.pc}"
+    let resume := strip after
+    unless update img src tail resume false && update img src tail resume true do
+      throw s!"inconsistent mask update at {pos}"
+    let (back,right) ← traceTo (framed img src) guard resume stop true
+    let out := common left right
+    unless covers left out && covers right out do
+      throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"
+    rounds := rounds.push ⟨pos,skip,probe,resume,back,out⟩
+    c := out
+  unless decide (Final (invariant c true)) do throw s!"incomplete ISA return at {c.pc}"
+  return ⟨before,entry,rounds.toList⟩
+
+def proposeLoop (img : Image) (src : File) : Lean.Elab.Term.TermElabM Lean.Expr := do
+  let plan ← match proposePlan img src with
+    | .ok p => pure p
+    | .error err => throwError "{err}"
+  Lean.logInfo m!"ISA prefix {length plan.before} blocks, branch lengths {plan.rounds.map fun r =>
+    (length r.skip, length r.probe + 4 + length r.back)}"
+  return Lean.toExpr plan
+
+end M0.Runtime.Reloc.Feature

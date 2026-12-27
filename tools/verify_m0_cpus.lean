@@ -1,10 +1,10 @@
-import M0.Runtime.Reloc.Family
+import verify_m0_isa
+import M0.Runtime.Reloc.Family.LoopLaunch
 import M0.Runtime.Reloc.Proposals
 import MachCSL.Binary.Embed
 
-/-! A two-slot template with all nonempty enabled subsets. Only the ISA
-loop needs additional symbolic runs for the two failed-CPU cases.
-The CPU search, child calls, reservation and chosen traces are shared. -/
+/-! The same ISA induction proof is shared by every nonempty subset.
+Build verify_m0_isa for the two-slot input first, as described in docs/m0.md. -/
 
 namespace M0.CpuChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc
@@ -22,34 +22,10 @@ def route : Child.Route := two_slots%
 def firstOff := (Family.withStatus src 0 false).get (by decide +kernel)
 def secondOff := (Family.withStatus src 1 false).get (by decide +kernel)
 
-elab "first_off%" : term =>
-  proposeCuts (Family.probeMask firstOff) (Feature.data image firstOff) Feature.start Feature.stop
+def shared : Family.LoopProof image src := ⟨StatusChecks.plan,StatusChecks.check⟩
 
-def firstCuts : List (Nat × Cut) := first_off%
-
-theorem firstChecked : Family.checked (Family.probeMask firstOff)
-    (Feature.data image firstOff) Feature.Final Feature.start firstCuts := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-def firstProbe : Family.Probe image firstOff :=
-  ⟨(firstCuts.map Prod.fst).sum,firstCuts,rfl,firstChecked⟩
-
-elab "second_off%" : term =>
-  proposeCuts (Family.probeMask secondOff) (Feature.data image secondOff) Feature.start Feature.stop
-
-def secondCuts : List (Nat × Cut) := second_off%
-
-theorem secondChecked : Family.checked (Family.probeMask secondOff)
-    (Feature.data image secondOff) Feature.Final Feature.start secondCuts := by
-  repeat' refine Family.push (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-def secondProbe : Family.Probe image secondOff :=
-  ⟨(secondCuts.map Prod.fst).sum,secondCuts,rfl,secondChecked⟩
-
-def variants : List (Family.Probe.Entry image) :=
-  [⟨firstOff,firstProbe⟩,⟨secondOff,secondProbe⟩]
+private def allFailed := (Family.withStatus firstOff 1 false).get (by decide +kernel)
+example : shared.plan.supports src allFailed = false := by kernel_rfl
 
 /-- Keep the slot names, change both reg cells, timebase and RAM together. -/
 private def change (file : File) : Option File := do
@@ -66,10 +42,15 @@ example : Runtime.discover both = some ⟨⟨0x80000000,8 * 2^30⟩,[3,13]⟩ :=
 example : Runtime.discover only13 = some ⟨⟨0x80000000,8 * 2^30⟩,[13]⟩ := by kernel_rfl
 example : Runtime.discover only3 = some ⟨⟨0x80000000,8 * 2^30⟩,[3]⟩ := by kernel_rfl
 
--- A status change cannot silently reuse the original extension loop.
+-- The original fixed-path guard rejects a status change. The loop proof
+-- instead selects the corresponding local arm on every iteration.
 example : Family.agrees (Family.probeMask src) src only13 = false := by kernel_rfl
 example : Family.agrees (Family.probeMask firstOff) firstOff only3 = false := by kernel_rfl
 example : Family.agrees (Family.scanMask src) src (Family.Edit.put src 0 0) = false := by kernel_rfl
+
+example : shared.plan.blocks src both = 15480 := by kernel_rfl
+example : shared.plan.blocks src only13 = 10652 := by kernel_rfl
+example : shared.plan.blocks src only3 = 10652 := by kernel_rfl
 
 def board : MachineConfig := ⟨16,⟨0x80000000,8 * 2^30⟩⟩
 local instance cpuBoard : Board := ⟨board,
@@ -90,18 +71,18 @@ example : deviceFits machine image duplicate pa 0x200000 13 2 = false := by kern
 variable (c : Family.Certificate image src 2) (plan : c.route = route)
 include plan
 
-theorem sameStatus : c.reusable both 2 = true := by
-  unfold Family.Certificate.reusable Family.Certificate.accepts
+theorem sameStatus : c.acceptsLoop shared both 2 = true := by
+  unfold Family.Certificate.acceptsLoop Family.Certificate.accepts
   rw [plan]
   kernel_rfl
 
-theorem firstFailed : c.supported variants only13 1 = true := by
-  unfold Family.Certificate.supported Family.Certificate.accepts
+theorem firstFailed : c.acceptsLoop shared only13 1 = true := by
+  unfold Family.Certificate.acceptsLoop Family.Certificate.accepts
   rw [plan]
   kernel_rfl
 
-theorem secondFailed : c.supported variants only3 1 = true := by
-  unfold Family.Certificate.supported Family.Certificate.accepts
+theorem secondFailed : c.acceptsLoop shared only3 1 = true := by
+  unfold Family.Certificate.acceptsLoop Family.Certificate.accepts
   rw [plan]
   kernel_rfl
 
@@ -116,12 +97,12 @@ def Reached (file : File) (hid : Nat) :=
       (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap
 
 theorem sparseBoot : Reached (GF := GF) both 13 :=
-  fromCertifiedDevice (c.reuse (sameStatus c plan)) linked (by kernel_rfl)
+  fromLoopDevice c shared (sameStatus c plan) linked (by kernel_rfl)
 
 theorem firstFailedBoot : Reached (GF := GF) only13 13 :=
-  fromCertifiedDevice (c.reuseAny variants (firstFailed c plan)) linked (by kernel_rfl)
+  fromLoopDevice c shared (firstFailed c plan) linked (by kernel_rfl)
 
 theorem secondFailedBoot : Reached (GF := GF) only3 3 :=
-  fromCertifiedDevice (c.reuseAny variants (secondFailed c plan)) linked (by kernel_rfl)
+  fromLoopDevice c shared (secondFailed c plan) linked (by kernel_rfl)
 
 end M0.CpuChecks

@@ -35,8 +35,43 @@ instance (c : Cut) : Decidable (Final c) := by
   unfold Final
   infer_instance
 
+/-- A segment in the actual linked dispatcher. Stack facts at a join
+can be forgotten, while the write footprint remains explicit. -/
+def Path (d : Data) (c t : Cut) (n : Nat) : Prop :=
+  ∀ {e : Env} {bank : RamBank} {m : Memory} {st : Bytes},
+    Access e d bank m → Match e st c.cells →
+    ∃ u, program.run bank c.pc (c.model.state e st m) n = some (t.pc,t.model.state e u m) ∧
+      Match e u t.cells ∧ Allows d st u
+
+namespace Path
+
+variable {d : Data} {c t u : Cut} {n k : Nat}
+
+theorem ofAdvance (step : Cut.advance d c n = some t) : Path d c t n :=
+  fun acc mem => run_eq acc mem (Cut.correct step)
+
+theorem trans (a : Path d c t n) (b : Path d t u k) : Path d c u (n+k) := by
+  intro e bank m st acc mem
+  obtain ⟨_,first,mid,left⟩ := a acc mem
+  obtain ⟨_,last,out,right⟩ := b acc mid
+  exact ⟨_,Replay.Program.chain first last,out,left.trans right⟩
+
+theorem weaken (pc : c.pc = t.pc) (regs : c.regs = t.regs)
+    (sub : ∀ x ∈ t.cells, x ∈ c.cells) : Path d c t 0 := by
+  intro e bank m st acc mem
+  refine ⟨st,?_,fun x hx => mem x (sub x hx),Allows.refl d st⟩
+  simp only [Replay.Program.run,Model.state,Cut.model,pc,regs]
+
+end Path
+
 def Verified (img : Image) (dt : File) (n : Nat) : Prop :=
-  ∃ t, Cut.advance (data img dt) start n = some t ∧ Final t
+  ∃ t, Path (data img dt) start t n ∧ Final t
+
+theorem verifiedOfTrace {img : Image} {dt : File} {n : Nat}
+    (trace : ∃ t, Cut.advance (data img dt) start n = some t ∧ Final t) :
+    Verified img dt n := by
+  obtain ⟨t,run,post⟩ := trace
+  exact ⟨t,Path.ofAdvance run,post⟩
 
 variable {e : Env} {m : Memory} {st : Bytes} {s t : State} {dt : File} {img : Image}
 

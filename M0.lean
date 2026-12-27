@@ -1,4 +1,6 @@
 import M0.Runtime.Reloc.Family.Settings
+import M0.Runtime.Reloc.Family.Choices
+import M0.Runtime.Reloc.Family.ProposeLoop
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Reloc.Proposals
 import M0.Runtime.Reloc.Processor

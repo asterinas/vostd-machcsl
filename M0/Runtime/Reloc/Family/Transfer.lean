@@ -100,7 +100,7 @@ namespace Certificate
 variable (c : Certificate img src n)
 
 theorem probe_ok (a : Agreement (probeMask src) src dt) :
-    Feature.Verified img dt c.features := (a.features img).assemble c.probe
+    Feature.Verified img dt c.features := Feature.verifiedOfTrace ((a.features img).assemble c.probe)
 
 /-- A new number of enabled CPUs may change the allocator path. The
 target's count and each enabled or failed branch must be rechecked.

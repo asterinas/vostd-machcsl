@@ -59,13 +59,11 @@ theorem execute (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
   have acc : Access e (data img dt) i.config.ram
       (Node.blob pa dt :: Snapshot.data pa dt img tail) := ⟨a.extra,a.inside,a.text,a.ro⟩
   obtain ⟨c,exec,final⟩ := trace
-  have path := Cut.correct exec
-  rw [start,Cut.thaw] at path
   have seed : Match e st initial.cells :=
     stackInit (m := Node.blob pa dt :: Snapshot.data pa dt img tail)
       (simulation.word rev beginning.low) (simulation.word rev beginning.high)
-  obtain ⟨xs,localRun,mem,allowed⟩ := run_eq acc seed path
-  rw [entered beginning eq,final.1] at localRun
+  obtain ⟨xs,localRun,mem,allowed⟩ := exec acc seed
+  rw [start,Cut.thaw,entered beginning eq,final.1] at localRun
   have pre : simulation.holds ⟨t.regs, Select.mem st pa dt img tail⟩ t := ⟨rfl,rel⟩
   obtain ⟨u,run,out⟩ := simulation.run pre localRun
   obtain ⟨_,sp,gp,low,high⟩ := final
