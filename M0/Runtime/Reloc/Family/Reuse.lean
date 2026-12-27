@@ -2,14 +2,15 @@ import M0.Runtime.Reloc.Family.Choices
 import M0.Runtime.Reloc.Family.CheckLoop
 
 /-! Reuse the ISA plan already checked by the launch certificate.
-A single trace does not establish both branches. Only a checked plan
-can yield a LoopProof. Building a layout from it checks file properties
+Both the file-derived proof and a checked plan establish both branches.
+A single trace cannot yield a LoopProof. Building a layout from it checks file properties
 and the ordered correspondence with the processor census. -/
 namespace M0.Runtime.Reloc
 open MachCSL Family
 
 def Feature.Evidence.loop? {img : Image} {src : File} :
     (e : Feature.Evidence) → e.Valid img src → Option (LoopProof img src)
+  | .derived, ok => some ⟨Feature.Canonical.layout src,Feature.Canonical.sound ok.1⟩
   | .shared p, ok => some ⟨p,ok.1⟩
   | .trace _, _ => none
 

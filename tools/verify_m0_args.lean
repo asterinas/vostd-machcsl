@@ -70,6 +70,8 @@ def initrdBlocks := (second.map Prod.fst).sum
 
 end
 
+elab "feature_offsets%" : term => return toExpr (Feature.Canonical.offsets dt)
+
 elab "feature_trace%" : term => Feature.proposeEvidence image dt
 
 def featureProof : Feature.Evidence := feature_trace%
@@ -79,6 +81,9 @@ theorem features : featureProof.Valid image dt := by
   unfold featureProof
   rw [Feature.Evidence.Valid]
   first
+    | refine ⟨?_,by kernel_rfl⟩
+      rw [show Feature.Canonical.offsets dt = feature_offsets% from by kernel_rfl]
+      check_isa_slots
     | exact ⟨by check_isa_plan,by kernel_rfl⟩
     | check_isa_parts
 

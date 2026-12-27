@@ -1,7 +1,7 @@
 import verify_m0_args
 import verify_m0_cpus
 import M0.Runtime.Reloc.Family.Settings
-import M0.Runtime.Reloc.Family.Reuse
+import M0.Runtime.Reloc.Family.Choices.Launch
 
 /-! Apply the two-slot ELF certificate to all nonempty enabled subsets.
 Build both imports as described in docs/m0.md before running this file. -/
@@ -26,43 +26,53 @@ example : Setting.applyAll board.ram fields = both := by kernel_rfl
 
 /-- The two slots describe a subset of the board, with independent choices
 of status and sparse physical IDs. The count is computed from these choices. -/
-def layout : CpuLayout image src both :=
-  (shared.layout? (base := both) (Agreement.check (by kernel_rfl))).get (by kernel_rfl)
+def choices : Selections ArgumentChecks.family both :=
+  (shared.selections? ArgumentChecks.family (base := both)
+    (Agreement.check (by kernel_rfl))).get (by kernel_rfl)
+
+def layout := choices.layout
 
 theorem anySelection (on : Nat → Bool) :
     Runtime.discover (layout.file on) = some ⟨board.ram,layout.ids on⟩ ∧
-    (layout.ids on).length = layout.harts on :=
-  layout.decoded on
+    (layout.ids on).length = layout.harts on := by
+  rw [← show layout.resources.ram = board.ram from by kernel_rfl]
+  exact layout.decoded on
 
 private def secondOnly (off : Nat) :=
   (layout.isa.plan.rounds.drop 1).any (fun r => r.pos == off)
 
+private def firstOnly (off : Nat) := !secondOnly off
+
+example : deviceFits machine image (layout.file (fun _ => false)) pa 0x200000 3 0 = false :=
+  by kernel_rfl
+example : layout.file firstOnly = only3 := by kernel_rfl
 example : layout.file secondOnly = only13 := by kernel_rfl
 example : layout.harts secondOnly = 1 := by kernel_rfl
 
 variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem selectedBoot (on : Nat → Bool) (hid : Nat)
-    (cpu : layout.cpuCheck on ArgumentChecks.family = true)
     (fits : deviceFits machine image (layout.file on) pa 0x200000 hid (layout.harts on) = true) :
     Reached (GF := GF) (layout.file on) hid :=
-  fromChoicesDevice layout on ArgumentChecks.family cpu ArgumentChecks.code.onBoard fits
+  choices.supervisor on ArgumentChecks.code.onBoard fits
 
-theorem movedBoot : Reached (GF := GF) both 13 :=
-  sparseBoot ArgumentChecks.family rfl ArgumentChecks.code.onBoard
+theorem movedBoot : Reached (GF := GF) both 13 := by
+  rw [← show layout.file (fun _ => true) = both from by kernel_rfl]
+  exact selectedBoot (fun _ => true) 13 (by kernel_rfl)
 
-theorem live13 : Reached (GF := GF) only13 13 :=
-  Runtime.fromLoopDevice (target := 1) ArgumentChecks.family shared
-    (firstFailed ArgumentChecks.family rfl) ArgumentChecks.code.onBoard (by kernel_rfl)
+theorem live13 : Reached (GF := GF) only13 13 := by
+  rw [← show layout.file secondOnly = only13 from by kernel_rfl]
+  exact selectedBoot secondOnly 13 (by kernel_rfl)
 
-theorem live3 : Reached (GF := GF) only3 3 :=
-  secondFailedBoot ArgumentChecks.family rfl ArgumentChecks.code.onBoard
+theorem live3 : Reached (GF := GF) only3 3 := by
+  rw [← show layout.file firstOnly = only3 from by kernel_rfl]
+  exact selectedBoot firstOnly 3 (by kernel_rfl)
 
 run_cmd do
   let old ← Lean.collectAxioms ``M0.Runtime.fromCertifiedDevice
   for proof in [``anySelection,``selectedBoot,``movedBoot,``live13,``live3] do
     let deps ← Lean.collectAxioms proof
-    let new := deps.filter fun ax => !old.contains ax
+    let new := deps.filter fun ax => ax == ``sorryAx || !old.contains ax
     Lean.logInfo m!"{proof} additional dependencies {new}"
     unless new.isEmpty do throwError "unexpected dependencies"
 

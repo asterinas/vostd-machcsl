@@ -95,11 +95,12 @@ def route (dt : File) (off : Bool) (c : Cut) : Option (List Part) := do
   let base := x.toNat - (if off then 72 else 148)
   let pos := base - Fdt.word dt 8
   let s : Child.Step := ⟨0,pos+400,0,7,0⟩
-  let .one::fs := Topology.plan dt s | none
+  let first::fs := Topology.plan dt s | none
   let p ← parameters base (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - 512)
-    (dt.byte (base+436) - 1) 0 0 ((formAt dt base).length-5) 0
+    (dt.byte (base+436) - 1) (dt.byte (base+437) - 1) (dt.byte (base+438) - 1)
+    ((formAt dt base).length-5) 0
   let xs ← rest dt s off (s.pos+60) fs
-  return ⟨descend off,p,descend_ok off⟩ :: xs
+  return ⟨descend off first,p,descend_ok off first⟩ :: xs
 
 def check (img : Image) (dt : File) (h : Family.Mask) (off : Bool) (c : Cut) :=
   (route dt off c).bind (batch img dt h c)

@@ -59,7 +59,7 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
   let guard := scanMask src
   let (before,first) ← match Pattern.ISA.Lead.applyAt img src guard start with
-    | some t => pure ([(Pattern.ISA.Lead.count,t)],t)
+    | some t => pure ([(Pattern.ISA.Lead.count (Pattern.ISA.Lead.form src),t)],t)
     | none => traceTo (data img src) guard start stop true
   let entry := strip first
   unless covers first (invariant entry false) do throw "ISA seed masks missing"

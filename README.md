@@ -88,17 +88,22 @@ artifact paths and the exact scope of the checks. The command re-reads the
 linked ELF on every invocation. Supply `.lake/m0/virt.dtb` to check the
 device-tree search against a real input. Without it the continuous artifact
 check stops at the start of the early boot information builder. The regular
-Lake tests use embedded fixtures. With a DTB present, run
-`lake env lean -M 8000 tools/verify_m0_args.lean` to check the complete path to
-`fmt::write` in chunks with the Lean kernel. One [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
+Lake tests use embedded fixtures. For the supported QEMU layout, run
+`lake env lean -j2 -M 8000 tools/verify_m0_file.lean` to check both entry
+paths to `fmt::write` in the Lean kernel. The [file checker](docs/m0.md#deriving-a-boot-proof-from-the-files)
+derives the CPU traversal, ISA branches and search lengths from the DTB.
+One [template proof](docs/m0.md#reusing-a-boot-proof-across-ram-configurations)
 covers changes to both RAM fields, hart IDs and the timebase under the launch
 constraints. The [ISA loop induction](docs/m0.md#reusing-the-cpu-traversal)
 covers every nonempty subset of enabled CPUs in a checked layout.
+The [CPU count proof](M0/Runtime/Reloc/Family/Choices/Route.lean) checks
+both status outcomes once, so each selection needs only its launch checks.
 For matching QEMU layouts the [CPU traversal](docs/m0.md#reusing-the-cpu-traversal)
 shares instruction proofs across node counts for the `/cpus` and `/memory`
 lookups, CPU enumeration, ISA detection and the CPU and topology loops
-inside five other tree searches. A new layout still needs byte and state
-checks, a branch plan and evidence for the code between those loops.
+inside five other tree searches. Each new layout still requires byte and
+state checks and verification of the instructions between loops.
+`tools/verify_m0_args.lean` retains the general trace checker.
 Each boot theorem concerns one selected boot hart.
 After generating the four DTBs in
 [the configuration guide](docs/m0.md#multi-hart-and-ram-checks), run

@@ -24,50 +24,52 @@ def init : Snapshot :=
 
 /-- The first CPU has a fixed location, and the end of the structure
 block determines the strings base. Re-express the generic entry cut
-using this single parameter and restore the five masked stack cells. -/
-def anchor : Arg → Arg
+using the observed width and relocation, and restore the five masked stack cells. -/
+def anchor (f : Form) : Arg → Arg
   | .ptr w =>
     if w.axis = .body then .ptr (Word.val (w.low+624))
     else if w.axis = .names then .ptr (w.shift 1536) else .ptr w
   | .lit w =>
     if w.axis = .remaining then .lit ⟨.names,w.low+404⟩
     else if w.axis = .names then .lit (w.shift 1536)
-    else if w.axis = .outer then .literal w.low else .lit w
+    else if w.axis = .outer then .literal (w.low + Ascii.idx (f.length-5)) else .lit w
   | .reg r => .reg r
 
-def target : Snapshot :=
-  let cells := entry.cells.map fun c => {c with value := anchor c.value}
-  ⟨entry.pc,entry.regs.map anchor,
+def target (f : Form) : Snapshot :=
+  let cells := entry.cells.map fun c => {c with value := anchor f c.value}
+  ⟨entry.pc,entry.regs.map (anchor f),
    cells.take 79 ++ [⟨0x3cd8,8,.literal 0xfffffffffc2111ad⟩,
     ⟨0x3ce0,8,.literal 0x3ffffffffff⟩,⟨0x3ce8,8,.literal 0⟩] ++ cells.drop 79 ++ init.cells⟩
 
+private def letter (i : PAddr) (a : Axis) : List Probe :=
+  [.lb,.lbu].map fun op => ⟨.ptr (Word.val i),op,.lit ⟨a,1⟩⟩
+
+def footprint (f : Form) : Footprint :=
+  let extra := letter 632 .digit ++ (match f with
+    | .one => [Lead.fixed 633 .lbu 0]
+    | .two => letter 633 .second ++ [Lead.fixed 634 .lbu 0]
+    | .three => letter 633 .second ++ letter 634 .third ++ [Lead.fixed 635 .lbu 0])
+  let keep := fun (q : Probe) => match q.addr with
+    | .ptr w => !(w.axis == .fixed && (w.low == 632 || w.low == 633))
+    | _ => true
+  ⟨index,Lead.reads.buckets.mapIdx fun i xs =>
+    xs.filter keep ++ extra.filter (fun q => index q.addr == i)⟩
+
 def room (k : Nat) := decide (k < 0x3ee8)
 
-def count := 3947
+def count : Form → Nat
+  | .one => 3947
+  | .two => 3955
+  | .three => 3961
 
-def checked : Bool :=
-  match run reads room init.pc init.state count with
+def checked (f : Form) : Bool :=
+  match run (footprint f) room init.pc init.state (count f) with
   | none => false
-  | some (pf,t) => pf == target.pc && decide (Same t target.state)
+  | some (pf,t) => pf == (target f).pc && decide (Same t (target f).state)
 
 set_option maxHeartbeats 64000000 in
-theorem code : checked = true := by kernel_rfl
-
-theorem correct {img : Image} {dt : File} {p : Params} {h : Family.Mask}
-    (obs : Probe.accepts reads p h (Feature.data img dt) = true) :
-    Family.advance h (Feature.data img dt) (init.cut p) count = some (target.cut p) := by
-  have ok := code
-  unfold checked at ok
-  split at ok <;> try contradiction
-  rename_i pf t k
-  obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp ok
-  have rr := run_ok (writable := room) rfl obs k
-  rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
-  unfold Family.advance Snapshot.cut
-  rw [Cut.thaw]
-  change (Family.run h _ init.pc _ _).map _ = _
-  rw [rr]
-  rfl
+theorem code (f : Form) : checked f = true := by
+  cases f <;> kernel_rfl
 
 end Lead
 end M0.Runtime.Reloc.Pattern.ISA

@@ -19,6 +19,14 @@ def start : State :=
 
 def room (k : Nat) := decide (k < 0x3db0)
 
+/-- This search checks the first CPU's begin-node token. Do not constrain its
+unit address, properties or the rest of the child subtree. -/
+def reads : Footprint :=
+  let keep := fun (q : Probe) => match q.addr with
+    | .ptr w => !(w.axis == .fixed && 628 ≤ w.low.toNat)
+    | _ => true
+  ⟨ISA.index,ISA.Lead.reads.buckets.map (·.filter keep)⟩
+
 def count := 2526
 
 def Final (t : State) : Prop :=
@@ -33,7 +41,7 @@ def Final (t : State) : Prop :=
 instance (t : State) : Decidable (Final t) := by unfold Final; infer_instance
 
 def checked : Bool :=
-  match run ISA.Lead.reads room KA.cpus start count with
+  match run reads room KA.cpus start count with
   | none => false
   | some (pf,t) => pf == Buffer.startPC && decide (Final t)
 
@@ -47,7 +55,7 @@ theorem initial (p : Params) : start.eval p = Enter.initial := by
   erw [Bank.set_eval p Arg.reg,Bank.literal]
   rfl
 
-theorem execute (obs : Probe.accepts ISA.Lead.reads p (Family.scanMask dt)
+theorem execute (obs : Probe.accepts reads p (Family.scanMask dt)
     (Enter.data dt (roBytes img)) = true) :
     ∃ t, Family.run (Family.scanMask dt) (Enter.data dt (roBytes img))
       KA.cpus Enter.initial count = some (Buffer.startPC,t.eval p) ∧ Final t := by
@@ -84,7 +92,7 @@ def fits (img : Image) (dt : File) (parent pos n : Nat) : Bool :=
   match parameters 0 (Fdt.word dt 12 - 1540) 0 0 0 0 0 0 with
   | none => false
   | some p => n == count && decide (Cursors p dt parent pos) &&
-      Probe.accepts ISA.Lead.reads p (Family.scanMask dt) (Enter.data dt (roBytes img))
+      Probe.accepts reads p (Family.scanMask dt) (Enter.data dt (roBytes img))
 
 theorem fits_ok (ok : fits img dt r.children.parent r.children.start r.lookupBlocks = true) :
     Family.enter img dt r = true := by

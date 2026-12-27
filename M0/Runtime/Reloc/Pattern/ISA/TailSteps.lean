@@ -14,14 +14,15 @@ namespace Tail
 def arrival : Topology.Slice :=
   ⟨⟨.body,400⟩,⟨.remaining,112⟩,⟨.body,460⟩,⟨.remaining,52⟩⟩
 
-private def descendReads (off : Bool) : Footprint :=
-  let t := (Topology.reads true .one).buckets.map fun b =>
+private def descendReads (off : Bool) (form : Form) : Footprint :=
+  let t := (Topology.reads true form).buckets.map fun b =>
     b.map fun x => {x with addr := shiftArg x.addr}
   let status := if off then ((iteratorReads true .one).buckets.headD []).take 8 else []
   ⟨(iteratorReads off .one).index,(status ++ t.headD []) :: t.tail⟩
 
-def descend (off : Bool) : Segment :=
-  ⟨if off then entry else resume, headSnap off arrival, descendReads off, if off then 293 else 257⟩
+def descend (off : Bool) (form : Form) : Segment :=
+  ⟨if off then entry else resume, headSnap off arrival, descendReads off form,
+   (if off then 208 else 172) + Topology.blocks form⟩
 
 def core (off : Bool) (form : Form) : Segment :=
   ⟨headSnap off Topology.before, headSnap off (Topology.after false),
@@ -39,8 +40,8 @@ private def finishReads : Footprint :=
 def finish (off : Bool) : Segment :=
   ⟨headSnap off Topology.before,endSnap off Topology.before,finishReads,47⟩
 
-theorem descend_ok (off : Bool) : (descend off).checked = true := by
-  cases off <;> kernel_rfl
+theorem descend_ok (off : Bool) (form : Form) : (descend off form).checked = true := by
+  cases off <;> cases form <;> kernel_rfl
 
 theorem core_ok (off : Bool) (form : Form) : (core off form).checked = true := by
   cases off <;> cases form <;> kernel_rfl

@@ -1,5 +1,8 @@
 import M0.Runtime.Reloc.Placement
 import M0.Runtime.Reloc.Family.Reuse
+import M0.Runtime.Reloc.Family.FromFile
+import M0.Runtime.Reloc.Family.Choices.Launch
+import M0.Runtime.Reloc.Family.Queries.Cost
 import M0.Runtime.Necessary
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Pattern
@@ -77,14 +80,45 @@ example : ¬selected.outside 100 8 := by decide
 example : selected.outside 104 16 := by decide
 example : ¬selected.outside 116 8 := by decide
 
--- Both forms of evidence can supply the template. Only the plan also
--- supplies the checked alternatives needed to change the active set.
+-- A single concrete execution cannot supply both status branches.
+-- The data-free constructor recovers them from the file.
+example {img : Image} {dt : File}
+    (h : Feature.Evidence.derived.Valid img dt) :
+    (Feature.Evidence.derived.loop? h).map (·.plan) = some (Feature.Canonical.layout dt) := rfl
 example {img : Image} {dt : File} (xs : Feature.Pieces)
     (h : (Feature.Evidence.trace xs).Valid img dt) :
     (Feature.Evidence.trace xs).loop? h = none := rfl
 example {img : Image} {dt : File} (p : Feature.Plan)
     (h : (Feature.Evidence.shared p).Valid img dt) :
     ((Feature.Evidence.shared p).loop? h).map (·.plan) = some p := rfl
+
+-- Include both the ordinary four-block links within each group and
+-- the explicit links between groups. An incomplete batch is allowed.
+example : Family.Queries.batches .cpu [.one,.two,.three] = [3158] := by kernel_rfl
+example : Family.Queries.batches .core (List.replicate 9 .one) = [676,4,81] := by kernel_rfl
+example : Family.Queries.batches .core [] = [] := by kernel_rfl
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .arguments).sum = 12945 := by kernel_rfl
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .reservations).sum = 25924 := by kernel_rfl
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .initramfs).sum = 6473 := by kernel_rfl
+
+-- The first CPU and first core can have independent widths.
+private def wide : Family.Queries.Names := ⟨[.three,.one],[.two,.one]⟩
+example : (Family.Queries.path wide .arguments).sum = 12969 := by kernel_rfl
+example : (Family.Queries.path wide .reservations).sum = 25948 := by kernel_rfl
+example : (Family.Queries.path wide .initramfs).sum = 6485 := by kernel_rfl
+example : Pattern.ISA.Lead.count .three = 3961 := by kernel_rfl
+example : Family.Queries.schedule ⟨0,[]⟩ .arguments = [] := by kernel_rfl
+example (img : Image) (dt : File) : Feature.Canonical.scan img dt [] = false := rfl
+example (img : Image) : Family.Queries.arguments img ⟨0,[]⟩ = false := by kernel_rfl
+
+-- Even a one-byte overlap with an edited status disqualifies a property
+-- header. A field ending immediately before it is disjoint.
+private def edited : Feature.Round :=
+  ⟨100,[],[],⟨0,[],[]⟩,[],⟨0,[],[]⟩⟩
+example : Feature.Choices.headers [edited] ⟨0,[]⟩ 89 1 = false := by kernel_rfl
+example : Feature.Choices.headers [edited] ⟨0,[]⟩ 88 1 = true := by kernel_rfl
+example : Feature.Choices.headers [edited] ⟨0,[]⟩ 104 1 = false := by kernel_rfl
+example : Feature.Choices.headers [edited] ⟨0,[]⟩ 105 1 = true := by kernel_rfl
 
 -- Detect any additional trust requirement introduced by the fast checks.
 run_cmd do
@@ -95,10 +129,14 @@ run_cmd do
       ``Pattern.Discovery.guarded_eq, ``Pattern.Search.guarded_eq, ``Pattern.shared_ok, ``Pattern.Topology.check_ok,
       ``Pattern.covered_ok, ``Pattern.guarded_eq,
       ``Pattern.valid_eq, ``Pattern.ISA.advance_eq, ``Pattern.ISA.Lead.advance_eq,
+      ``Feature.Canonical.sound, ``Feature.Canonical.fromFile, ``Feature.Canonical.blocks_eq,
+      ``Family.CpuLayout.cpuCheck_of_branches, ``Family.Selections.classified,
+      ``Family.Queries.trace, ``Family.Queries.reduce, ``Family.Queries.replay_eq,
+      ``Family.Queries.scheduled_eq, ``Family.FromFile.Ready.template,
       ``Feature.Plan.evidence, ``Feature.Evidence.sound, ``Feature.Evidence.loop?,
       ``Family.LoopProof.layout?] do
     let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => !original.contains n
+    let extra := deps.filter fun n => n == ``sorryAx || !original.contains n
     unless extra.isEmpty do throwError "{name} adds dependencies {extra}"
 
 -- The complete load must be disjoint, including a partial overlap at either end.

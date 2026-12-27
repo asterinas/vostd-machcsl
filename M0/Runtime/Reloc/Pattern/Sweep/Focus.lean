@@ -1,15 +1,14 @@
 import M0.Runtime.Reloc.Pattern.Reads
 
 /-! Checking each load against every CPU field makes a batch of
-observations expensive on large trees. Filter the mask once for each
-of two address ranges and prove the original whole-load check unchanged.
+observations expensive on large trees. Filter the mask for the current
+node, the following node and the strings. Each whole-load check is unchanged.
 No ordering, packing or disjointness of the holes is required. -/
 namespace M0.Runtime.Reloc.Pattern.Sweep
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 
 set_option maxHeartbeats 8000000
 set_option maxRecDepth 65536
-
 
 open Family
 
@@ -36,6 +35,7 @@ private def select (h : Mask) (p : Params) (op : Load) : Value → Mask
     let base := p.delta .body
     let names := p.delta .names
     if base ≤ i ∧ i+op.width ≤ base+400 then focus h base 400
+    else if base+400 ≤ i ∧ i+op.width ≤ base+400+400 then focus h (base+400) 400
     else if names ≤ i ∧ i+op.width ≤ names+438 then focus h names 438
     else h
   | _ => h
@@ -49,6 +49,8 @@ private theorem allowed (h : Mask) (p : Params) (op : Load) (a : Value) :
     · simp only [focus_outside bound]
     split <;> rename_i bnd
     · simp only [focus_outside bnd]
+    split <;> rename_i strings
+    · simp only [focus_outside strings]
     rfl
   | _ => rfl
 

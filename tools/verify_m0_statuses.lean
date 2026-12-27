@@ -1,5 +1,5 @@
 import verify_m0_args
-import M0.Runtime.Reloc.Family.Reuse
+import M0.Runtime.Reloc.Family.Choices.Launch
 
 /-! Derive both launch contracts from the same checked layout and ISA
 plan. Build verify_m0_args for the desired template first. -/
@@ -15,8 +15,10 @@ open ArgumentChecks (image dt)
 private def checkedLoop : LoopProof image dt :=
   (ArgumentChecks.featureProof.loop? ArgumentChecks.features).get (by kernel_rfl)
 
-def layout : CpuLayout image dt dt :=
-  (checkedLoop.layout? (Agreement.refl _ _)).get (by kernel_rfl)
+def choices : Selections ArgumentChecks.family dt :=
+  (checkedLoop.selections? ArgumentChecks.family (Agreement.refl _ _)).get (by kernel_rfl)
+
+def layout := choices.layout
 
 theorem discovered (on : Nat → Bool) :
     Runtime.discover (layout.file on) = some ⟨layout.resources.ram,layout.ids on⟩ ∧
@@ -26,8 +28,6 @@ theorem discovered (on : Nat → Bool) :
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {pa : PAddr} {fw hid : Nat} {a : Reset.Args} (on : Nat → Bool)
-    (cpu : layout.cpuCheck on ArgumentChecks.family = true)
-include cpu
 
 theorem supervisor
     (fits : deviceFits machine image (layout.file on) pa fw hid (layout.harts on) = true) :
@@ -35,7 +35,7 @@ theorem supervisor
       let n := ap + Metadata.suffixBlocks s.input.config
       s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
         (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
-  fromChoicesDevice layout on ArgumentChecks.family cpu ArgumentChecks.code.onBoard fits
+  choices.supervisor on ArgumentChecks.code.onBoard fits
 
 theorem reset
     (fits : stubFits machine image (layout.file on) fw a (layout.harts on) = true) :
@@ -43,13 +43,13 @@ theorem reset
       let n := ap + Metadata.suffixBlocks s.input.config
       s.input.bootTo s.index a image (s.input.formatPoint (GF := GF) s.index image n) ∧
         (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
-  fromChoicesStub layout on ArgumentChecks.family cpu ArgumentChecks.code.onBoard fits
+  choices.reset on ArgumentChecks.code.onBoard fits
 
 run_cmd do
   for (result,basis) in [(``supervisor,``Runtime.fromCertifiedDevice),
                           (``reset,``Runtime.fromCertifiedStub)] do
     let old ← Lean.collectAxioms basis
-    let extra := (← Lean.collectAxioms result).filter fun ax => !old.contains ax
+    let extra := (← Lean.collectAxioms result).filter fun ax => ax == ``sorryAx || !old.contains ax
     unless extra.isEmpty do throwError "{result} added dependencies {extra}"
     Lean.logInfo m!"{result} checked for {layout.isa.plan.rounds.length} CPU slots"
 

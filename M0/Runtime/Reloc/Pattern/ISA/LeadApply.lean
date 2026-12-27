@@ -10,17 +10,40 @@ set_option maxRecDepth 65536
 
 namespace Lead
 
+def form (dt : File) := formAt dt 624
+
+def binding (dt : File) := parameters 0 (Fdt.word dt 12 - 1540) 0
+  (dt.byte 632 - 1) (dt.byte 633 - 1) (dt.byte 634 - 1) 0 0
+
 def applyAt (img : Image) (dt : File) (h : Family.Mask) (c : Cut) : Option Cut := do
-  let p ← parameters 0 (Fdt.word dt 12 - 1540) 0 0 0 0 0 0
-  if same c (init.cut p) && Probe.accepts reads p h (Feature.data img dt) then
-    some (target.cut p)
+  let p ← binding dt
+  if same c (init.cut p) && Probe.accepts (footprint (form dt)) p h (Feature.data img dt) then
+    some ((target (form dt)).cut p)
   else none
+
+theorem correct {f : Form} {img : Image} {dt : File} {p : Params} {h : Family.Mask}
+    (obs : Probe.accepts (footprint f) p h (Feature.data img dt) = true) :
+    Family.advance h (Feature.data img dt) (init.cut p) (count f) = some ((target f).cut p) := by
+  have ok := code f
+  unfold checked at ok
+  split at ok
+  · cases ok
+  rename_i pf t k
+  obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp ok
+  have rr := run_ok (writable := room) rfl obs k
+  rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
+  unfold Family.advance Snapshot.cut
+  rw [Cut.thaw]
+  change (Family.run h _ init.pc _ _).map _ = _
+  rw [rr]
+  rfl
 
 theorem applyAt_ok {img : Image} {dt : File} {h : Family.Mask} {c t : Cut}
     (hit : applyAt img dt h c = some t) :
-    Family.advance h (Feature.data img dt) c count = some t := by
+    Family.advance h (Feature.data img dt) c (count (form dt)) = some t := by
   obtain ⟨p,_,hit⟩ := Option.bind_eq_some_iff.mp hit
-  split at hit <;> try contradiction
+  split at hit
+  case isFalse => cases hit
   rename_i ok
   obtain ⟨eq,obs⟩ := Bool.and_eq_true_iff.mp ok
   cases hit
@@ -28,7 +51,7 @@ theorem applyAt_ok {img : Image} {dt : File} {h : Family.Mask} {c t : Cut}
   exact correct obs
 
 def advance (h : Family.Mask) (img : Image) (dt : File) (c : Cut) (n : Nat) :=
-  if n = count then
+  if n = count (form dt) then
     match applyAt img dt h c with
     | some t => some t
     | none => Family.advance h (Feature.data img dt) c n
