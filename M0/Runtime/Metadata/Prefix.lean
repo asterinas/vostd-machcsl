@@ -105,7 +105,7 @@ theorem plan (h : Geometry.Suitable i.config) : Allocation.Plan i.config :=
 theorem linearBound (h : Allocation.Plan i.config) (mapped : pa.toNat + 40 ≤ 2^39) :
     metaStart i.config ≤ Allocation.linearLimit := by
   have addr : pa.toNat = i.config.dtbStart := (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
-  have := h.end_lt
+  have := h.end_le
   unfold Allocation.linearLimit
   omega
 

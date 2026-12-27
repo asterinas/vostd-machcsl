@@ -1,6 +1,6 @@
 import M0.Runtime.Allocation.Checks
 
-/-! The fast path reads the high-pool field, rounds size and address,
+/-! The low-pool comparison reads the high-pool field, rounds size and address,
 checks the sum for overflow and compares it with the published limit.
 The branch to the spare pool is never selected under Request.fits. -/
 
@@ -23,9 +23,9 @@ def limitRegs (r : RegMap) (size tail : PAddr) (b : BootConfig) := (sumRegs r si
 def updateRegs (r : RegMap) (size tail : PAddr) (b : BootConfig) :=
   (limitRegs r size tail b).set 10 (KA.allocator + 0x30)
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size : PAddr}
+variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
-theorem sumCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 1) :
+theorem sumCheck (p : imageBank.Within b.ram) (req : PageArgs tail size) (h : Fields b m tail 1 upper f) :
     program.step b.ram (KA.earlyAlloc + 0x54) ⟨tailRegs r size tail,m⟩ =
       some (KA.earlyAlloc + 0x6e, ⟨sumRegs r size tail b,m⟩) := by
   have eq :
@@ -50,10 +50,10 @@ theorem sumCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 1
     rw [applyWord_eq, req.rounded.2.1]
   rw [hl, hb, applyWord_eq] at rounded
   have ok : MachCSL.bcond .BLTU ((sumRegs r size tail b).get 13) ((sumRegs r size tail b).get 11) =
-      false := req.branches.1
+      false := req.monotone
   rw [eq, load (op := .ld) (r := plusRegs r size tail) (d := 15) (rs := 12) (k := 0x28)
     (va := KA.allocator + 0x28) (a := alloc + 0x28) (by rfl) (by rfl)
-    (p.legal (KA.allocator + 0x28) 8) h.high (by decide), Option.bind_some]
+    (imageLegal p (KA.allocator + 0x28) 8) h.high (by decide), Option.bind_some]
   change suffixRun b315 3 b.ram (KA.earlyAlloc+0x5a, ⟨(plusRegs r size tail).set 15 (Pools.highEnd (layoutFor b)),m⟩) = _
   rw [rounded]
   change (Act.run (KA.earlyAlloc+0x6a) (KA.earlyAlloc+0x6e)
@@ -61,9 +61,10 @@ theorem sumCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 1
   rw [branch (pc := KA.earlyAlloc+0x6a) (k := 0x12) ok]
   rfl
 
-theorem limitCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 1) :
+theorem limitCheck (p : imageBank.Within b.ram) (h : Fields b m tail 1 upper f) :
     program.step b.ram (KA.earlyAlloc + 0x6e) ⟨sumRegs r size tail b,m⟩ =
-      some (KA.earlyAlloc + 0x76, ⟨limitRegs r size tail b,m⟩) := by
+      some ((if (Pools.lowEnd (layoutFor b)).ult (tail + size) then KA.earlyAlloc + 0x7c
+        else KA.earlyAlloc + 0x76), ⟨limitRegs r size tail b,m⟩) := by
   have eq :
       program.step b.ram (KA.earlyAlloc + 0x6e) ⟨sumRegs r size tail b,m⟩ =
         (Act.run (KA.earlyAlloc+0x6e) (KA.earlyAlloc+0x72) ⟨sumRegs r size tail b,m⟩
@@ -74,13 +75,18 @@ theorem limitCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail
         (Act.run (KA.earlyAlloc+0x72) (KA.earlyAlloc+0x76) ⟨u,m⟩
           (.core (.simple (.branch .BLTU 17 13 0xa))) b.ram).bind (suffixRun b316 2 b.ram) := by
     kernel_rfl
-  have ok : MachCSL.bcond .BLTU (u.get 17) (u.get 13) = false := req.branches.2
   rw [eq, load (op := .ld) (r := sumRegs r size tail b) (d := 17) (rs := 12) (k := 0x18)
     (va := KA.allocator + 0x18) (a := alloc + 0x18) (by rfl) (by rfl)
-    (p.legal (KA.allocator + 0x18) 8) h.limit (by decide), Option.bind_some]
+    (imageLegal p (KA.allocator + 0x18) 8) h.limit (by decide), Option.bind_some]
   change suffixRun b316 1 b.ram (KA.earlyAlloc+0x72, ⟨u,m⟩) = _
-  rw [cmp, branch (pc := KA.earlyAlloc+0x72) (k := 0xa) ok]
-  rfl
+  rw [cmp]
+  cases e : (Pools.lowEnd (layoutFor b)).ult (tail + size)
+  · have ok : MachCSL.bcond .BLTU (u.get 17) (u.get 13) = false := e
+    rw [branch (pc := KA.earlyAlloc+0x72) (k := 0xa) ok]
+    rfl
+  · have ok : MachCSL.bcond .BLTU (u.get 17) (u.get 13) = true := e
+    rw [branchTaken (pc := KA.earlyAlloc+0x72) (k := 0xa) (dest := KA.earlyAlloc + 0x7c) ok]
+    rfl
 
 theorem choose (bank : RamBank) (r : RegMap) (size tail : PAddr) (b : BootConfig) (m : Memory) :
     program.step bank (KA.earlyAlloc + 0x76) ⟨limitRegs r size tail b,m⟩ =

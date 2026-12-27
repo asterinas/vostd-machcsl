@@ -34,8 +34,13 @@ theorem apBytes_eq (n : Nat) :
 
 /-- One metadata page describes 64 physical pages. The leading partial
 group counts since the kernel rounds the tracked base down to 256 KiB. -/
-def forMetadata (b : BootConfig) :=
+private def forLowMetadata (b : BootConfig) :=
   (64 * (reserved b + apBytes b.harts) + b.ram.base % 0x40000 + 62) / 63
+
+/-- When a contiguous high span fits the descriptors, the low pool
+only needs to cover the AP pointer table and the per-AP copies. -/
+def forMetadata (b : BootConfig) :=
+  if highRoom b then reserved b + apBytes b.harts else forLowMetadata b
 
 /-- Compare only the low part of each usable span. The middle
 candidate must beat the first strictly and may tie the last. -/
@@ -43,7 +48,11 @@ def forSelection (b : BootConfig) :=
   reserved b + max (imageStart - b.ram.base + 1)
     (b.dtbReserve - (b.ram.limit - 2^32) - RegionLayout.pageBytes b.dtbBytes)
 
-def minimum (b : BootConfig) := max (forMetadata b) (forSelection b)
+/-- Reject placements outside the bootstrap linear map. The advertised
+bank may extend beyond the map since boot only needs to read the DTB. -/
+def minimum (b : BootConfig) :=
+  if b.dtbStart + b.dtbBytes ≤ 2^39 then max (forMetadata b) (forSelection b)
+  else b.ram.size + 1
 
 /-- The six-record path requires space before the image and one full
 page after the page-rounded DTB. -/
@@ -67,8 +76,8 @@ theorem pageCount (hb : b.Valid) :
 
 /-- Inverting the metadata cost gives an exact lower bound in bytes.
 This is valid even if the bank starts in the middle of a frame group. -/
-theorem room_iff (hb : b.Valid) (before : b.ram.base < imageStart) :
-    room b ↔ forMetadata b ≤ b.ram.size := by
+private theorem lowRoom_iff (hb : b.Valid) (before : b.ram.base < imageStart) :
+    lowRoom b ↔ forLowMetadata b ≤ b.ram.size := by
   have hs := hb.sizePage
   have ha := hb.basePage
   have hr := hb.aligned
@@ -85,27 +94,39 @@ theorem room_iff (hb : b.Valid) (before : b.ram.base < imageStart) :
   have page : max b.dtbReserve (b.ram.limit - 2^32) % 4096 = 0 := by
     unfold RamBank.limit
     omega
-  rw [room,he,FrameMeta.bytesFor,pageCount hb,clipped]
-  unfold forMetadata reserved
+  rw [lowRoom,he,FrameMeta.bytesFor,pageCount hb,clipped]
+  unfold forLowMetadata reserved
   generalize max b.dtbReserve (b.ram.limit - 2^32) = cap at page ⊢
   unfold RamBank.limit
   omega
 
-theorem Suitable.room (h : Suitable b) (hb : b.Valid) : Runtime.room b :=
-  (room_iff hb h.before).2 (Nat.le_trans (Nat.le_max_left ..) h.capacity)
-
-/-- Each 4 KiB metadata page describes at most 256 KiB of RAM.
-Fitting this array in the low pool already bounds the advertised
-bank more strictly than the 512 GiB bootstrap linear map. -/
-theorem Suitable.mapped (h : Suitable b) (hb : b.Valid) : b.ram.limit < 2^39 := by
-  have bound := (h.room hb).low
-  have tracked : b.ram.size ≤ FrameMeta.bytesFor b.ram * 64 := by
-    rw [FrameMeta.bytesFor,pageCount hb]
+theorem room_iff (hb : b.Valid) (before : b.ram.base < imageStart) :
+    room b ↔ forMetadata b ≤ b.ram.size := by
+  rw [forMetadata]
+  split
+  · rename_i high
+    have endAfter := linked.1
+    have he : metaStart b = imageEnd + apBytes b.harts := by
+      rw [apBytes_eq,metaStart,copyStart,copiesStart,Nat.add_assoc]
+      rfl
+    rw [room,he]
+    simp only [high,or_true,and_true]
+    unfold reserved BootConfig.dtbStart RamBank.limit
     omega
-  have base : b.ram.base < 2^32 :=
-    Nat.lt_trans h.before (show imageStart < 2^32 by decide +kernel)
-  unfold RamBank.limit
-  omega
+  rename_i no
+  rw [← lowRoom_iff hb before]
+  exact ⟨fun h => h.2.resolve_right no,lowRoom.room⟩
+
+theorem minimum_iff : minimum b ≤ b.ram.size ↔
+    forMetadata b ≤ b.ram.size ∧ forSelection b ≤ b.ram.size ∧ b.dtbStart + b.dtbBytes ≤ 2^39 := by
+  unfold minimum
+  split <;> omega
+
+theorem Suitable.room (h : Suitable b) (hb : b.Valid) : Runtime.room b :=
+  (room_iff hb h.before).2 (minimum_iff.mp h.capacity).1
+
+theorem Suitable.mapped (h : Suitable b) : b.dtbStart + b.dtbBytes ≤ 2^39 :=
+  (minimum_iff.mp h.capacity).2.2
 
 theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.base) :
     (layoutFor b).Valid := by
@@ -115,12 +136,13 @@ theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.ba
   have hr := hb.aligned
   have hf := h.after
   have he : imageEnd < b.dtbStart := by
-    have hc := (h.room hb).dtb
-    have positive : 0 < FrameMeta.bytesFor b.ram :=
-      Nat.mul_pos (FrameMeta.countBounds hb).1 (by decide)
-    have start : imageEnd ≤ metaStart b := by
-      change imageEnd ≤ imageEnd + Request.bytesFor b.harts + (b.harts-1) * localBytes
-      omega
+    have hc := (minimum_iff.mp h.capacity).2.1
+    have low : imageEnd - b.ram.base + b.dtbReserve + 1 ≤ forSelection b := by
+      unfold forSelection reserved
+      exact Nat.add_le_add (Nat.add_le_add_left (Nat.le_max_left ..) _)
+        (Nat.le_trans (Nat.le_add_left ..) (Nat.le_max_left ..))
+    have enough := Nat.le_trans low hc
+    unfold BootConfig.dtbStart RamBank.limit
     omega
   refine ⟨positive,h.before,linked.1,he,?_,?_,hb.top,ha,linked.2.1,linked.2.2,?_,?_,?_⟩
   · change b.dtbStart < b.dtbStart + RegionLayout.pageBytes b.dtbBytes
@@ -146,7 +168,7 @@ def Prefer (l : RegionLayout) : Prop :=
   min l.ram.limit (2^32) - l.dtbEnd ≤ min l.dtbStart (2^32) - l.kernelEnd
 
 theorem Suitable.prefer (h : Suitable b) : Prefer (layoutFor b) := by
-  have hc : forSelection b ≤ b.ram.size := Nat.le_trans (Nat.le_max_right ..) h.capacity
+  have hc := (minimum_iff.mp h.capacity).2.1
   unfold forSelection reserved at hc
   change imageEnd < 2^32 ∧ imageStart - b.ram.base < min b.dtbStart (2^32) - imageEnd ∧
     min b.ram.limit (2^32) - (b.dtbStart + RegionLayout.pageBytes b.dtbBytes) ≤
@@ -184,10 +206,8 @@ open MachCSL M0.Regions.Normalize M0.Runtime.Geometry
 theorem mappedOfSuitable {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input m dt pa fw) (h : Geometry.Suitable i.config) : pa.toNat + dt.size ≤ 2^39 := by
   have hb : i.config.Valid := i.supported.valid
-  have full : i.config.dtb.toNat + i.config.dtbBytes ≤ i.config.ram.limit :=
-    hb.reserved.2.2.2
-  rw [i.address] at full
-  exact Nat.le_trans full (Nat.le_of_lt (h.mapped hb))
+  rw [← i.address,hb.dtb_toNat]
+  exact h.mapped
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)

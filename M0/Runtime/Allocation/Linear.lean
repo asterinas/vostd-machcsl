@@ -72,7 +72,7 @@ theorem Plan.slotLegal (p : Plan b) (limit : metaStart b ≤ linearLimit)
   change (slot b j).toNat + 8 ≤ metaStart b at hi
   have bot := p.bottom
   have top := p.top.1
-  have endlt := p.end_lt
+  have endlt := p.end_le
   refine linear (a := slot b j) (by omega) ?_ ⟨?_, by omega⟩
   · rw [p.slot_eq (Nat.le_of_lt more), p.base]
     have := p.layout.kernelPage
@@ -110,7 +110,7 @@ theorem dstLegal (p : Plan b) (hi : i < 512) :
   have a := q.aligned
   have bot := p.bottom
   have top := p.top.1
-  have endlt := p.end_lt
+  have endlt := p.end_le
   have atI := q.dstWord (Nat.le_of_lt hi)
   rw [show wordAt (direct d) i = direct (wordAt d i) from (direct_add _ _).symm]
   exact linear (by unfold linearLimit; omega) (by omega) ⟨by omega, by omega⟩

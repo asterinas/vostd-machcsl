@@ -6,7 +6,9 @@ import M0.Runtime.Node.ChildUtf8
 import M0.Runtime.Node.Validated
 import M0.Runtime.Metadata.Survey
 import M0.Runtime.Geometry.Normalize
-import M0.Runtime.Geometry.HighPool
+import M0.Runtime.Geometry.PoolBoot
+import M0.Runtime.Metadata.DescriptorPath
+import M0.Runtime.Metadata.DescriptorAccess
 import M0.Runtime.Allocation.CountState
 import M0.Runtime.Node.Named
 import M0.Runtime.Ascii.File

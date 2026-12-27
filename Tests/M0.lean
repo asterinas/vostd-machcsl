@@ -3,6 +3,9 @@ import Tests.M0.CpuMap
 import Tests.M0.Iterator
 import Tests.M0.Node
 import Tests.M0.Allocation
+import Tests.M0.Spill
+import Tests.M0.Descriptors
+import Tests.M0.PoolCalls
 import Tests.M0.Geometry
 import Tests.M0.Atomic
 import Tests.M0.Cache

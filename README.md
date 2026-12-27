@@ -30,8 +30,14 @@ No successful replay is assumed. The same certificate works for every
 enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
 The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM
 ending below, at or above 4 GiB. [Two-hart regressions](tools/verify_m0_pools.lean)
-with 4 and 8 GiB of visible RAM reach **4,577 distinct kernel PCs**.
-The AP storage and frame descriptor array must fit in the selected low range.
+with 4, 8, 128 and 512 GiB of visible RAM reach **4,577 distinct kernel PCs**
+for the high DTB placements in the example table. The AP copy loop still
+requires low memory. Frame descriptors can use either pool.
+
+A [separate MachCSL proof](M0/Runtime/Metadata/DescriptorPath.lean)
+starts after the logging call returns. It covers allocation and initialization
+of every tracked frame descriptor within the bootstrap linear map.
+The logging call itself remains open.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,

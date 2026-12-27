@@ -32,7 +32,7 @@ theorem Plan.initialLow (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFor 
   have bound : (Pools.lowEnd (layoutFor b)).toNat ≤ b.dtb.toNat := by
     rw [Pools.lowEnd_eq,p.valid.dtb_toNat]
     exact Nat.min_le_left ..
-  refine ⟨v.lower,Nat.le_trans earlier (Nat.le_of_lt p.end_low),Nat.le_trans bound v.upper,
+  refine ⟨v.lower,Nat.le_trans earlier p.end_low,Nat.le_trans bound v.upper,
     v.aligned,?_,fun q lo hi => v.free q lo (Nat.lt_of_lt_of_le hi bound)⟩
   change (Pools.lowEnd (layoutFor b)).toNat % 4096 = 0
   rw [Pools.lowEnd_eq]
@@ -99,7 +99,7 @@ theorem Plan.finalFree (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFor b
   rw [afterRange, Input.Tail.apEnd]
   rfl
 
-theorem Plan.nextMetadata (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFor b)) b.ram) :
+theorem Plan.nextMetadata (p : Plan b) (low : lowRoom b) (v : Cursor.Valid r (initialFor (layoutFor b)) b.ram) :
     let c := cursor b (b.harts - 1)
     c.tail.toNat = metaStart b ∧ c.Fits c.tail (FrameMeta.bytesFor b.ram) ∧
     available (remaining b r (b.harts - 1)).free c.tail (FrameMeta.bytesFor b.ram) := by
@@ -111,7 +111,7 @@ theorem Plan.nextMetadata (p : Plan b) (v : Cursor.Valid r (initialFor (layoutFo
     apply last.valid.fitsPages (FrameMeta.countBounds p.valid).1
     change c.tail.toNat + FrameMeta.bytesFor b.ram ≤ c.limit.toNat
     rw [base, lim]
-    exact p.capacity
+    exact low
   exact ⟨base, fits, last.valid.available fits⟩
 
 end M0.Runtime.Allocation

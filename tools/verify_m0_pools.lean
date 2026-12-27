@@ -1,7 +1,7 @@
 import M0.Runtime.Reloc.Launch
 import MachCSL.Binary.Embed
 
-/-! Optional replay on one ELF and three synthetic two-hart DTBs.
+/-! Optional replay on one ELF and five synthetic two-hart DTBs.
 The kernel checks the discovered resources and launch conditions.
 The executable regression separately checks block and distinct PC counts. -/
 
@@ -26,7 +26,7 @@ private def sized (gib : Nat) : File :=
   let chunk := source.chunks.headD 0 - (4 <<< (8*556)) + encoded
   {source with chunks := chunk :: source.chunks.tail}
 
-def board : MachineConfig := ⟨2,⟨0x80000000,8 * 2^30⟩⟩
+def board : MachineConfig := ⟨2,⟨0x80000000,512 * 2^30⟩⟩
 local instance : Board := ⟨board,
   ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
 
@@ -44,17 +44,19 @@ private def devices : List (Nat × PAddr × Nat × Nat) :=
    (4,0x13fffe000,80245,4577),   -- longer trailing high range
    (4,0x13ffff000,80244,4577),   -- equal high ranges
    (4,0x17fe00000,80244,4577),   -- longer leading high range
-   (8,0x27fe00000,80244,4577)]
+   (8,0x27fe00000,80244,4577),
+   (128,0x207fe00000,80244,4577),  -- descriptors before the DTB
+   (512,0x100000000,80244,4577)]   -- descriptors after the DTB
 
 example : stub.blob = 0xffe00000 := by decide
-example : [2,4,8].all (fun gib =>
+example : [2,4,8,128,512].all (fun gib =>
     decide (Runtime.discover (sized gib) = some ⟨⟨0x80000000,gib * 2^30⟩,[0,1]⟩) &&
     Runtime.stubFits machine image (sized gib) 0x200000 stub 2) = true := by kernel_rfl
 example : devices.all (fun (gib,pa,_,_) =>
     Runtime.deviceFits machine image (sized gib) pa 0x200000 1 2) = true := by kernel_rfl
 
 #eval show IO Unit from do
-  for gib in [2,4,8] do
+  for gib in [2,4,8,128,512] do
     let out := Runtime.checkStub image (sized gib) 0x200000 stub 200000
     IO.println s!"{gib} GiB, reset -> {out}"
     unless out == some (if gib == 2 then (80243,4569) else (80245,4577)) do

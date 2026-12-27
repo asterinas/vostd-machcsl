@@ -1,4 +1,5 @@
-import M0.Runtime.Reloc.Certified
+import M0.Runtime.Reloc.Placement
+import M0.Runtime.Necessary
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Processor
 
@@ -97,5 +98,61 @@ example : ¬Feature.Final (masks (KernelInit.Isa.high+1)) := by decide +kernel
 example : ¬Feature.Final {masks KernelInit.Isa.high with pc := KA.cpus} := by decide +kernel
 example : Child.Route.flags ⟨0,[]⟩ = none := by decide +kernel
 example : hartCountOK ⟨0,[]⟩ 1 = false := by decide +kernel
+
+namespace Placement
+open M0.Runtime M0.Runtime.Geometry M0.Runtime.DtbPlacement
+
+-- Isolate placement arithmetic from ELF loading and DTB parsing.
+-- The blob occupies two pages, with a partially used second page.
+private def geometry (size pa : Nat) (harts : Nat := 8) : BootConfig :=
+  ⟨⟨0x80000000,size⟩,harts,0x200000,0x80000000+size-pa,0x10f6⟩
+
+private def addresses (size : Nat) (harts : Nat := 8) : DtbPlacement.Range :=
+  boundsFor ⟨⟨0,[]⟩,0x80200000,[]⟩ 0x10f6 ⟨0x80000000,size⟩ harts 0x200000
+
+-- On a 128 GiB board the array needs 2 GiB. A low DTB leaves room
+-- after it, while a DTB near the end of RAM leaves room before it.
+example : Suitable (geometry (2^37) 0xe0000000) ∧ ¬lowRoom (geometry (2^37) 0xe0000000) ∧
+    Suitable (geometry (2^37) (2^37)) ∧ ¬lowRoom (geometry (2^37) (2^37)) := by decide +kernel
+example : (addresses (2^37)).contains 0xe0000000 ∧ (addresses (2^37)).contains (2^37) := by
+  decide +kernel
+
+-- A 1 TiB bank extends past the bootstrap mapping. Check the last
+-- address where the full DTB is mapped and the first page beyond it.
+example : Suitable (geometry (2^40) (2^39-8192)) ∧ ¬Suitable (geometry (2^40) (2^39-4096)) := by
+  decide +kernel
+example : (addresses (2^40)).contains (2^39-8192) ∧
+    ¬(addresses (2^40)).contains (2^39-4096) ∧
+    ¬(addresses (2^40)).contains (2^39-8193) := by decide +kernel
+
+-- A large AP arena leaves too little low memory for descriptors.
+-- Give the DTB 128 MiB of rounded space for the large hart list.
+-- Inside the gap neither high span can fit the contiguous request.
+private def splitCase (pa : Nat) : BootConfig :=
+  {geometry 0x8b000000 pa 520000 with dtbBytes := 0x7ffffff}
+private def splitRange := boundsFor ⟨⟨0,[]⟩,0x80200000,[]⟩ 0x7ffffff
+  ⟨0x80000000,0x8b000000⟩ 520000 0x200000
+
+example : splitRange.gap = some (0x100d40000,0x1022c0000) ∧
+    splitRange.contains 0x100d40000 ∧ ¬splitRange.contains 0x100d41000 ∧
+    ¬splitRange.contains 0x1022bf000 ∧ splitRange.contains 0x1022c0000 := by decide +kernel
+example : Suitable (splitCase 0x100d40000) ∧ ¬Suitable (splitCase 0x100d41000) ∧
+    ¬Suitable (splitCase 0x1022bf000) ∧ Suitable (splitCase 0x1022c0000) := by decide +kernel
+example : maxBankSize (splitCase 0x100d40000) = 0x8b000000 ∧
+    maxBankSize (splitCase 0x100d41000) = 0x8afc0000 := by decide +kernel
+
+-- Track the same physical limit with an unaligned first 256 KiB group.
+private def shifted := {splitCase 0x100d40000 with ram := ⟨0x80001000,0x8afff000⟩}
+example : shifted.Valid ∧ Suitable shifted ∧ maxBankSize shifted = shifted.ram.size :=
+  ⟨by constructor <;> decide +kernel,by decide +kernel,by decide +kernel⟩
+
+-- An exactly full low pool can start a high allocation. One extra
+-- CPU-local page would already exceed the AP arena bound.
+private def full (n : Nat) := {splitCase 0x1022c0000 with harts := n}
+example : metaStart (full 522612) = 2^32 ∧
+    Suitable (full 522612) ∧ ¬Suitable (full 522613) := by
+  decide +kernel
+
+end Placement
 
 end Tests.Reloc

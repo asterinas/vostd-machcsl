@@ -87,11 +87,12 @@ example {r : FreeRAM}
     let c := cursor exactBank 513
     c.Fits c.tail (FrameMeta.bytesFor exactBank.ram) ∧
       c.tail.toNat + FrameMeta.bytesFor exactBank.ram = c.limit.toNat :=
-  ⟨(exactPlan.nextMetadata v).2.1,by decide +kernel⟩
+  ⟨(exactPlan.nextMetadata (by decide +kernel) v).2.1,by decide +kernel⟩
 
 example : metaStart exactBank + FrameMeta.bytesFor exactBank.ram = 2^32 ∧
     metaStart extraAP + FrameMeta.bytesFor extraAP.ram = 2^32 + 4096 ∧
-    metaStart extraAP + FrameMeta.bytesFor extraAP.ram ≤ extraAP.dtbStart ∧ ¬ room extraAP :=
+    metaStart extraAP + FrameMeta.bytesFor extraAP.ram ≤ extraAP.dtbStart ∧
+    ¬ lowRoom extraAP ∧ highRoom extraAP ∧ room extraAP :=
   by decide +kernel
 
 end

@@ -50,8 +50,7 @@ private theorem apEnd (space : room i.config) :
   have addr : pa.toNat = i.config.dtbStart :=
     (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
   rw [Tail.apEnd,addr]
-  unfold room at space
-  omega
+  exact space.dtb
 
 theorem separatedBody (img : Image) (ra : PAddr) (r q : RegMap)
     (space : room i.config) : View.separated (i.tailBody img ra r q) := by

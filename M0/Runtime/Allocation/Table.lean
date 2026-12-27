@@ -50,7 +50,7 @@ theorem cell_eq (hi : i ≤ wordCount b) : (slot b i).toNat = (table b).toNat + 
   have w := p.words.1
   have a := p.tableEnd
   have l := p.startLimit
-  have e := p.end_lt
+  have e := p.end_le
   have t := p.top
   exact wordAt_eq (by omega)
 
@@ -85,7 +85,7 @@ theorem cellLegal (limit : metaStart b ≤ linearLimit) (hi : i < wordCount b) :
   have top := p.startLimit
   have eq := p.cell_eq (Nat.le_of_lt hi)
   have bot := p.bottom
-  have endlt := p.end_lt
+  have endlt := p.end_le
   have lim := p.top.1
   refine linear (a := slot b i) (by omega) ?_ ⟨by omega, by omega⟩
   rw [eq, p.base]

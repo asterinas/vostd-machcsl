@@ -19,6 +19,16 @@ theorem branch {bank : RamBank} {pc npc : PAddr} {r : RegMap} {m : Memory}
   rw [ite_eq_left ok, withWord_eq, withWord_eq, checked]
   rfl
 
+theorem branchTaken {bank : RamBank} {pc npc dest : PAddr} {r : RegMap} {m : Memory}
+    {cond : bop} {s t : Reg} {k : BitVec 13}
+    (checked : MachCSL.bcond cond (r.get s) (r.get t) = true)
+    (ok : s ≠ 0 ∧ (pc + BitVec.signExtend 64 k).toNat % 2 = 0 ∧
+      pc + BitVec.signExtend 64 k = dest := by decide +kernel) :
+    Act.run pc npc ⟨r,m⟩ (.core (.simple (.branch cond s t k))) bank = some (dest, ⟨r,m⟩) := by
+  simp only [Act.run, Action.compute, computeSimple]
+  rw [ite_eq_left ⟨ok.1,ok.2.1⟩, withWord_eq, withWord_eq, checked, ok.2.2]
+  rfl
+
 def args (r : RegMap) (size : PAddr) := (r.set 10 4096).set 11 size
 def activeRegs (r : RegMap) (size : PAddr) := ((entered (args r size)).set 14 0).set 13 1
 def sizeRegs (r : RegMap) (size : PAddr) :=
@@ -28,9 +38,9 @@ def maskRegs (r : RegMap) (size : PAddr) := (((alignRegs r size).set 10 4096).se
 def tailRegs (r : RegMap) (size tail : PAddr) :=
   ((maskRegs r size).set 16 tail).set 17 (tail + 4095)
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size : PAddr}
+variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
-theorem sizeCheck (h : Request b tail size) :
+theorem sizeCheck (h : PageArgs tail size) :
     program.step b.ram (KA.earlyAlloc + 0x2a) ⟨activeRegs r size, m⟩ =
       some (KA.earlyAlloc + 0x34, ⟨sizeRegs r size, m⟩) := by
   have eq :
@@ -53,7 +63,7 @@ theorem maskCheck (size : PAddr) (bank : RamBank) (r : RegMap) (m : Memory) :
     program.step bank (KA.earlyAlloc + 0x3a) ⟨alignRegs r size,m⟩ =
       some (KA.earlyAlloc + 0x48, ⟨maskRegs r size,m⟩) := by kernel_rfl
 
-theorem tailCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 1) :
+theorem tailCheck (p : imageBank.Within b.ram) (req : PageArgs tail size) (h : Fields b m tail 1 upper f) :
     program.step b.ram (KA.earlyAlloc + 0x48) ⟨maskRegs r size,m⟩ =
       some (KA.earlyAlloc + 0x54, ⟨tailRegs r size tail,m⟩) := by
   have eq :
@@ -70,7 +80,7 @@ theorem tailCheck (p : Plan b) (req : Request b tail size) (h : Fields b m tail 
       false := req.rounded.1
   rw [eq, load (op := .ld) (r := maskRegs r size) (d := 16) (rs := 12) (k := 0x30)
     (va := KA.allocator + 0x30) (a := bump) (by rfl) (by rfl)
-    (p.legal (KA.allocator + 0x30) 8) h.cursor (by decide), Option.bind_some]
+    (imageLegal p (KA.allocator + 0x30) 8) h.cursor (by decide), Option.bind_some]
   change suffixRun b314 1 b.ram (KA.earlyAlloc+0x4c, ⟨(maskRegs r size).set 16 tail,m⟩) = _
   unfold tailRegs at ok
   rw [rest, applyWord_eq, branch (pc := KA.earlyAlloc+0x50) (k := 0x78) ok]

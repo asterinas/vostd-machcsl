@@ -224,19 +224,20 @@ theorem partition (h : Report b s) :
   ⟨(layoutFor b).regions,h.regions.1,h.regions.2,h.layout.partition,h.layout.partition.separated,
     h.layout.usable⟩
 
-/-- There is room for all frame descriptors after the cursor read from
-the allocator. This bound precedes the actual descriptor allocation. -/
+/-- The published low cursor leaves space for the entire descriptor
+request, or the high pool provides a single large enough interval. -/
 theorem descriptorSpace (h : Report b s) :
     ∃ c : PAddr, Word s.mem (alloc + 0x30) 8 c ∧ Word s.mem (alloc + 0x18) 8 (Pools.lowEnd (layoutFor b)) ∧
       c.toNat = metaStart b ∧ c.toNat % 4096 = 0 ∧ b.ram.base ≤ c.toNat ∧
-      c.toNat + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) := by
+      c.toNat ≤ min b.dtbStart (2^32) ∧
+      (c.toNat + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) ∨ highRoom b) := by
   obtain ⟨_,_,_,lim,_,_,cursor,_⟩ := h.allocator
   have v := h.layout
   have bound : b.dtbStart < 2^64 := Nat.lt_trans v.blob (Nat.lt_trans v.after v.top)
   obtain ⟨aligned,lo,hi⟩ := h.capacity.descriptors v
   refine ⟨_,cursor,lim,?_⟩
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show metaStart b < 2^64 by omega)]
-  exact ⟨rfl,aligned,lo,hi⟩
+  exact ⟨rfl,aligned,lo,hi,h.capacity.2⟩
 
 /-- Each published AP pointer is read from a slot before the first
 copy. Its full page fits before the next copy and the allocator cursor. -/
@@ -246,7 +247,7 @@ theorem apSlot (h : Report b s) (hb : b.Valid)
     ∃ dst : PAddr, Word s.mem slot 8 dst ∧
       slot.toNat = (layoutFor b).kernelEnd + 8 * i.val ∧ slot.toNat + 8 ≤ copiesStart b ∧
       dst.toNat = copyStart b i ∧ copiesStart b ≤ dst.toNat ∧ dst.toNat % 4096 = 0 ∧
-      dst.toNat + localBytes ≤ metaStart b ∧ metaStart b < b.dtbStart ∧
+      dst.toNat + localBytes ≤ metaStart b ∧ metaStart b ≤ b.dtbStart ∧
       ∀ j : Fin (b.harts - 1), i < j → dst.toNat + localBytes ≤ copyStart b j := by
   have v := h.layout
   have bound : b.dtbStart < 2^64 := Nat.lt_trans v.blob (Nat.lt_trans v.after v.top)

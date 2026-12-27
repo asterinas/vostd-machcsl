@@ -389,11 +389,11 @@ example : Runtime.stubFits (board 5 96) image sparse 0x200000 stub3 4 = false :=
 /-- Inclusive endpoints for the launch checks, with the same firmware
 reservation as above. Each interval covers every enabled boot hart. -/
 theorem ranges :
-    Runtime.DtbPlacement.bounds image dt1 one.resources 0x200000 = ⟨0x84147000,0x87ffd000⟩ ∧
-    Runtime.DtbPlacement.bounds image dt2 two.resources 0x200000 = ⟨0x82147000,0x83ffd000⟩ ∧
-    Runtime.DtbPlacement.bounds image sparse three.resources 0x200000 = ⟨0x83147000,0x85ffd000⟩ ∧
-    Runtime.DtbPlacement.bounds image dt4 four.resources 0x200000 = ⟨0x84147000,0x87ffd000⟩ ∧
-    Runtime.DtbPlacement.bounds image dt8 eight.resources 0x200000 = ⟨0x88147000,0x8fffd000⟩ := by
+    Runtime.DtbPlacement.bounds image dt1 one.resources 0x200000 = ⟨0x84147000,0x87ffd000,none⟩ ∧
+    Runtime.DtbPlacement.bounds image dt2 two.resources 0x200000 = ⟨0x82147000,0x83ffd000,none⟩ ∧
+    Runtime.DtbPlacement.bounds image sparse three.resources 0x200000 = ⟨0x83147000,0x85ffd000,none⟩ ∧
+    Runtime.DtbPlacement.bounds image dt4 four.resources 0x200000 = ⟨0x84147000,0x87ffd000,none⟩ ∧
+    Runtime.DtbPlacement.bounds image dt8 eight.resources 0x200000 = ⟨0x88147000,0x8fffd000,none⟩ := by
   refine ⟨?_,?_,?_,?_,?_⟩
   all_goals kernel_rfl
 

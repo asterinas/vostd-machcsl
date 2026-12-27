@@ -39,8 +39,7 @@ theorem tailFits {img : Image} (layout : Tail.layout img = true)
     have hd : pa.toNat = i.config.dtbStart :=
       (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
     rw [Tail.apEnd, hd]
-    unfold room at capacity
-    omega
+    exact capacity.dtb
   simp only [tailOK, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨layout, low⟩, high⟩
 

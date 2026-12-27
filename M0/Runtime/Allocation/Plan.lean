@@ -57,16 +57,11 @@ theorem bottom : b.ram.base < (table b).toNat := by
 theorem top : b.dtbStart < b.ram.limit ∧ b.ram.limit < 2^64 :=
   ⟨Nat.lt_trans p.layout.blob p.layout.after, p.valid.top⟩
 
-theorem end_low : metaStart b < (Pools.lowEnd (layoutFor b)).toNat := by
+theorem end_low : metaStart b ≤ (Pools.lowEnd (layoutFor b)).toNat := by
   rw [Pools.lowEnd_eq]
-  have positive : 0 < FrameMeta.bytesFor b.ram :=
-    Nat.mul_pos (FrameMeta.countBounds p.valid).1 (by decide)
-  exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right positive) p.capacity
+  exact p.capacity.1
 
-theorem end_lt : metaStart b < b.dtbStart := by
-  have low := p.end_low
-  rw [Pools.lowEnd_eq] at low
-  exact Nat.lt_of_lt_of_le low (Nat.min_le_left ..)
+theorem end_le : metaStart b ≤ b.dtbStart := p.capacity.dtb
 
 theorem tableBound : 8 * (b.harts - 1) ≤ Request.bytesFor b.harts ∧
     Request.bytesFor b.harts ≤ 2^35 ∧ Request.bytesFor b.harts % 4096 = 0 := by
@@ -76,9 +71,9 @@ theorem tableBound : 8 * (b.harts - 1) ≤ Request.bytesFor b.harts ∧
 
 theorem copyBound (hj : j ≤ b.harts - 1) :
     copiesStart b ≤ copyStart b j ∧ copyStart b j ≤ metaStart b ∧
-    copyStart b j < b.dtbStart ∧ copyStart b j < 2^64 := by
+    copyStart b j ≤ b.dtbStart ∧ copyStart b j < 2^64 := by
   have h : copyStart b j ≤ metaStart b := pages hj
-  have e := p.end_lt
+  have e := p.end_le
   have top := p.top
   exact ⟨Nat.le_add_right _ _, h, by omega, by omega⟩
 
@@ -121,7 +116,7 @@ theorem nextFits (hj : j < b.harts - 1) : (cursor b j).Fits (dst b j) 4096 := by
   · rw [p.dst_eq (Nat.le_of_lt hj), p.dst_aligned]
   change (dst b j).toNat + 4096 ≤ (Pools.lowEnd (layoutFor b)).toNat
   rw [p.dst_eq (Nat.le_of_lt hj), ← step]
-  exact Nat.le_trans (p.copyBound hj).2.1 (Nat.le_of_lt p.end_low)
+  exact Nat.le_trans (p.copyBound hj).2.1 p.end_low
 
 theorem nextCursor (hj : j < b.harts - 1) :
     (cursor b j).advance (dst b j) 4096 = cursor b (j + 1) := by
@@ -136,7 +131,7 @@ theorem tableFits (lo : 1 < b.harts) :
   change (table b).toNat + Request.bytesFor b.harts ≤ (Pools.lowEnd (layoutFor b)).toNat
   rw [p.base]
   have h := (p.copyBound (j := 0) (Nat.zero_le _)).2.1
-  simpa [copyStart, copiesStart] using Nat.le_trans h (Nat.le_of_lt p.end_low)
+  simpa [copyStart, copiesStart] using Nat.le_trans h p.end_low
 
 theorem firstCursor (lo : 1 < b.harts) :
     (lowInitial b).advance (table b) (Request.bytesFor b.harts) = cursor b 0 := by

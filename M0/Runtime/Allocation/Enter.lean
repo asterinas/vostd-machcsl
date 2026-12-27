@@ -10,29 +10,37 @@ open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.Blocks
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 65536
 
-def entered (r : RegMap) := (((r.set 2 (callerSP - 16)).set 12
+def entered (r : RegMap) := (((r.set 2 (r.get 2 - 16)).set 12
   (KA.earlyAlloc + 4 + 0x23000)).set 12 KA.allocator).set 13 1
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail : PAddr}
+variable {b : BootConfig} {m : Memory} {r : RegMap} {tail upper : PAddr} {f : CallFrame}
 
-theorem prologue (p : Plan b) (sp : r.get 2 = callerSP) (h : Has m savedPC 8) :
+theorem spillOffset (v : PAddr) : v - 16 + BitVec.signExtend 64 (8#12) = v - 8 := by
+  rw [BitVec.sub_eq_add_neg,BitVec.add_assoc,BitVec.sub_eq_add_neg]
+  exact congrArg (v + ·) (by decide +kernel)
+
+theorem popOffset (v : PAddr) : v - 16 + 16 = v := by
+  rw [BitVec.sub_eq_add_neg,BitVec.add_assoc,show -(16 : PAddr) + 16 = 0#64 by decide +kernel,BitVec.add_zero]
+
+theorem prologue (p : imageBank.Within b.ram) (sp : r.get 2 = f.sp) (h : Has m f.slot 8) :
     program.step b.ram KA.earlyAlloc ⟨r,m⟩ =
-      some (KA.earlyAlloc + 0xe, ⟨entered r, put savedPC 8 (r.get 1) m⟩) := by
+      some (KA.earlyAlloc + 0xe, ⟨entered r, put f.slot 8 (r.get 1) m⟩) := by
   have eq :
-      program.step b.ram KA.earlyAlloc ⟨r.set 2 callerSP,m⟩ =
-        (Act.run (KA.earlyAlloc+2) (KA.earlyAlloc+4) ⟨(r.set 2 callerSP).set 2 (callerSP - 16),m⟩ (.store .sd 2 1 8) b.ram).bind
-          (suffixRun b307 2 b.ram) := by
-    kernel_rfl
-  rw [set_known r _ _ sp] at eq
-  have addr : (r.set 2 (callerSP - 16)).get 2 + BitVec.signExtend 64 (8#12) = callerSP - 8 := by
-    change callerSP - 16 + BitVec.signExtend 64 (8#12) = callerSP - 8
-    decide +kernel
-  rw [eq, store (op := .sd) (r := r.set 2 (callerSP - 16)) (rs := 2) (rt := 1) (k := 8)
-    (va := callerSP - 8) (a := savedPC) addr (by decide +kernel)
-    (p.legal (callerSP - 8) 8) h, Option.bind_some]
+      program.step b.ram KA.earlyAlloc ⟨r,m⟩ =
+        (Act.run (KA.earlyAlloc+2) (KA.earlyAlloc+4)
+          ⟨r.set 2 (applyWord (· + ·) (r.get 2) 0xfffffffffffffff0),m⟩
+          (.store .sd 2 1 8) b.ram).bind (suffixRun b307 2 b.ram) := by kernel_rfl
+  have addr : (r.set 2 (r.get 2 - 16)).get 2 + BitVec.signExtend 64 (8#12) = f.sp - 8 := by
+    change r.get 2 - 16 + BitVec.signExtend 64 (8#12) = f.sp - 8
+    rw [sp,spillOffset]
+  have sub : r.get 2 + 0xfffffffffffffff0 = r.get 2 - 16 := by
+    rw [BitVec.sub_eq_add_neg]
+    rfl
+  rw [eq,applyWord_eq,sub,store (op := .sd) (r := r.set 2 (r.get 2 - 16)) (rs := 2) (rt := 1) (k := 8)
+    (va := f.sp - 8) (a := f.slot) addr f.mapped (imageLegal p _ _ f.legal) h, Option.bind_some]
   rfl
 
-theorem acquire (h : Fields b m tail) :
+theorem acquire (h : Fields b m tail 0 upper f) :
     program.step b.ram (KA.earlyAlloc + 0xe) ⟨entered r,m⟩ =
       some (KA.earlyAlloc + 0x12, ⟨(entered r).set 14 0, put alloc 4 1 m⟩) := by
   have eq :
@@ -52,7 +60,7 @@ theorem acquired (r : RegMap) (m : Memory) (bank : RamBank) :
 theorem proceed (s : State) (bank : RamBank) :
     program.step bank (KA.earlyAlloc + 0x18) s = some (KA.earlyAlloc + 0x26, s) := by kernel_rfl
 
-theorem active (p : Plan b) (h : Fields b m tail 1) :
+theorem active (p : imageBank.Within b.ram) (h : Fields b m tail 1 upper f) :
     program.step b.ram (KA.earlyAlloc + 0x26) ⟨(entered r).set 14 0,m⟩ =
       some (KA.earlyAlloc + 0x2a, ⟨((entered r).set 14 0).set 13 1,m⟩) := by
   have eq :
@@ -61,7 +69,7 @@ theorem active (p : Plan b) (h : Fields b m tail 1) :
           (.load .ld 13 12 8) b.ram).bind (suffixRun b310 1 b.ram) := by kernel_rfl
   rw [eq, load (op := .ld) (r := (entered r).set 14 0) (d := 13) (rs := 12) (k := 8)
     (va := KA.allocator + 8) (a := alloc + 8) (by rfl) (by rfl)
-    (p.legal (KA.allocator + 8) 8) h.active (by decide), Option.bind_some]
+    (imageLegal p (KA.allocator + 8) 8) h.active (by decide), Option.bind_some]
   rfl
 
 end M0.Runtime.Allocation

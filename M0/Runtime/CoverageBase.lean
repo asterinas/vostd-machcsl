@@ -129,19 +129,81 @@ def entries : Program → List Piece
   | .leaf b => [b]
   | .fork _ l r => entries l ++ entries r
 
-def pcs (p : Program) (m : Seen) : List PAddr :=
-  ((entries p).filter fun b => m.has b.pc).flatMap fun b => b.rows.map Prod.fst
+/-- The allocator's short return path enters the epilogue of its
+successful return block. Such a pair occupies adjacent sibling leaves.
+Suppress the shorter list only if both blocks were selected and their
+actual PC lists certify the suffix relation. -/
+private def shared (live : PAddr → Bool) : Program → Program → Bool
+  | .leaf a, .leaf b => live a.pc && live b.pc &&
+      (b.rows.map Prod.fst).isSuffixOf (a.rows.map Prod.fst)
+  | _, _ => false
+
+private theorem shared_spec {live : PAddr → Bool} {l r : Program}
+    (h : shared live l r = true) :
+    ∃ a b, l = .leaf a ∧ r = .leaf b ∧ live a.pc = true ∧ live b.pc = true ∧
+      (b.rows.map Prod.fst).isSuffixOf (a.rows.map Prod.fst) = true := by
+  cases l <;> cases r <;> simp only [shared, Bool.and_eq_true] at h
+  · exact ⟨_,_,rfl,rfl,h.1.1,h.1.2,h.2⟩
+  all_goals contradiction
+
+private def selectRows (live : PAddr → Bool) : Program → List PAddr
+  | .leaf b => if live b.pc then b.rows.map Prod.fst else []
+  | .fork _ l r =>
+    if shared live l r then selectRows live l else selectRows live l ++ selectRows live r
+
+def pcs (p : Program) (m : Seen) : List PAddr := selectRows m.has p
+def allPCs (p : Program) : List PAddr := selectRows (fun _ => true) p
 
 def count (p : Program) (m : Seen) : Nat := (pcs p m).length
 
-theorem subset (p : Program) (m : Seen) :
-    (pcs p m).Sublist (p.rows.map Prod.fst) := by
+private theorem mem_selectRows (live : PAddr → Bool) (p : Program) (q : PAddr) :
+    q ∈ selectRows live p ↔
+      q ∈ (((entries p).filter fun b => live b.pc).flatMap fun b => b.rows.map Prod.fst) := by
   induction p with
   | leaf b =>
-    simp only [pcs, entries, Program.rows, List.filter_cons]
-    split <;> simp
+    cases h : live b.pc <;> simp [selectRows,entries,h]
   | fork pivot l r ihl ihr =>
-    simp only [pcs, entries, Program.rows, List.filter_append, List.flatMap_append, List.map_append]
+    rw [selectRows,entries,List.filter_append,List.flatMap_append,List.mem_append,← ihl,← ihr]
+    split
+    · rename_i h
+      obtain ⟨a,b,rfl,rfl,ha,hb,sub⟩ := shared_spec h
+      simp only [selectRows,ite_eq_left ha,ite_eq_left hb]
+      exact ⟨Or.inl, fun h => h.elim id (fun hq =>
+        (List.isSuffixOf_iff_suffix.mp sub).sublist.subset hq)⟩
+    exact List.mem_append
+
+/-- The selected PC list remains a subsequence of the static list even
+when only the shorter of two overlapping blocks ran. -/
+theorem subset_all (p : Program) (m : Seen) : (pcs p m).Sublist (allPCs p) := by
+  unfold pcs allPCs
+  induction p with
+  | leaf b =>
+    cases h : m.has b.pc <;> simp [selectRows,h]
+  | fork pivot l r ihl ihr =>
+    rw [selectRows,selectRows]
+    split
+    · rename_i h
+      obtain ⟨a,b,rfl,rfl,_,_,sub⟩ := shared_spec h
+      simp [shared,sub,ihl]
+    rename_i absent
+    split
+    · rename_i h
+      obtain ⟨a,b,rfl,rfl,_,_,sub⟩ := shared_spec h
+      cases ha : m.has a.pc <;> cases hb : m.has b.pc <;>
+        simp [selectRows,ha,hb,shared,sub] at absent ⊢
+      exact (List.isSuffixOf_iff_suffix.mp sub).sublist
+    exact ihl.append ihr
+
+theorem subset (p : Program) (m : Seen) :
+    (pcs p m).Sublist (p.rows.map Prod.fst) := by
+  unfold pcs
+  induction p with
+  | leaf b =>
+    cases h : m.has b.pc <;> simp [selectRows,Program.rows,h]
+  | fork pivot l r ihl ihr =>
+    rw [selectRows,Program.rows,List.map_append]
+    split
+    · exact ihl.trans (List.sublist_append_left _ _)
     exact ihl.append ihr
 
 theorem entry {p : Program} {a : PAddr} {b : Piece} (h : p.lookup a = some b) :
@@ -220,7 +282,8 @@ theorem exact_pcs (ok : (Keys p).Nodup) (h : run p bank pc s n = some (out, last
     q ∈ pcs p last ↔ Visited p bank pc s n q := by
   have hr : p.run bank pc s n = some out := by rw [← run_eq, h]; rfl
   rw [run_track] at h
-  simp only [pcs, List.mem_flatMap, List.mem_filter]
+  rw [pcs, mem_selectRows]
+  simp only [List.mem_flatMap, List.mem_filter]
   constructor
   · rintro ⟨b, ⟨hb, hv⟩, hq⟩
     obtain hx | ⟨k, hk, a, t, hp, hslot⟩ := (marked h b.pc).mp hv

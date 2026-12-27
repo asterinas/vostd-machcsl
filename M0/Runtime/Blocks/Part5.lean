@@ -158,4 +158,40 @@ def b687 : Replay.Piece :=
 def b688 : Replay.Piece :=
   Replay.basic (KA.allocatorInit + 0x19e) (rv_sites% KA.initSnapshot [KA.allocatorInit + 0x19e, KA.allocatorInit + 0x1a8])
 
+def b689 : Replay.Piece :=
+  Replay.basic (KA.earlyAlloc + 0x7c) (rv_sites% extraSnapshot [KA.earlyAlloc + 0x7c, KA.earlyAlloc + 0x84])
+
+def b690 : Replay.Piece :=
+  Replay.basic (KA.earlyAlloc + 0x84) (rv_sites% extraSnapshot [KA.earlyAlloc + 0x84, KA.earlyAlloc + 0x92])
+
+def b691 : Replay.Piece :=
+  Replay.basic (KA.earlyAlloc + 0x92) (rv_sites% extraSnapshot [KA.earlyAlloc + 0x92, KA.earlyAlloc + 0x96])
+
+def b692 : Replay.Piece :=
+  Replay.basic (KA.earlyAlloc + 0x96) (rv_sites% extraSnapshot [KA.earlyAlloc + 0x96, KA.earlyAlloc + 0x9a])
+
+def b693 : Replay.Piece :=
+  Replay.basic (KA.earlyAlloc + 0x9e) (rv_sites% extraSnapshot [KA.earlyAlloc + 0x9e, KA.earlyAlloc + 0xac])
+
+def b694 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x146) (rv_sites% extraSnapshot [KA.frameMeta + 0x146, KA.frameMeta + 0x150])
+
+def b695 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x150) (rv_sites% extraSnapshot [KA.frameMeta + 0x150, KA.frameMeta + 0x160])
+
+def b696 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x160) (rv_sites% extraSnapshot [KA.frameMeta + 0x160, KA.frameMeta + 0x16e])
+
+def b697 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x16e) (rv_sites% extraSnapshot [KA.frameMeta + 0x16e, KA.frameMeta + 0x174])
+
+def b698 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x174) (rv_sites% extraSnapshot [KA.frameMeta + 0x174, KA.frameMeta + 0x178])
+
+def b699 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x178) (rv_sites% extraSnapshot [KA.frameMeta + 0x178, KA.frameMeta + 0x18a])
+
+def b700 : Replay.Piece :=
+  Replay.basic (KA.frameMeta + 0x18a) (rv_sites% extraSnapshot [KA.frameMeta + 0x18a, KA.frameMeta + 0x1ae])
+
 end M0.Runtime.Blocks

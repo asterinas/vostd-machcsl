@@ -45,6 +45,26 @@ ALLOCATOR_BLOCKS = {
         (0x100, 0x120), (0x120, 0x12a), (0x19e, 0x1a8),
     )
 }
+# A low-pool miss continues at +0x7c. Both failure branches enter
+# the unlock sequence at +0x9e, skipping the successful cursor store.
+# Keep the complete success block (+0x9a) and reuse its five-row suffix.
+UNLOCK = KA["earlyAlloc"] + 0x9e
+ALLOCATOR_BLOCKS.update({
+    KA["earlyAlloc"] + start: KA["earlyAlloc"] + stop
+    for start, stop in (
+        (0x7c, 0x84), (0x84, 0x92), (0x92, 0x96), (0x96, 0x9a), (0x9e, 0xac),
+    )
+})
+
+# After write_log_record returns, compute the requested descriptor array,
+# call early_alloc, check its Option discriminant and initialize the descriptor slots.
+ALLOCATOR_BLOCKS.update({
+    KA["frameMeta"] + start: KA["frameMeta"] + stop
+    for start, stop in (
+        (0x146, 0x150), (0x150, 0x160), (0x160, 0x16e),
+        (0x16e, 0x174), (0x174, 0x178), (0x178, 0x18a), (0x18a, 0x1ae),
+    )
+})
 
 # The addresses denote entry and continuation, so the interval can
 # contain skipped instructions (e.g. the SIE branch in logStatus).
@@ -364,8 +384,9 @@ def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
     traces[3] = capture(variant)
     pcs = set.union(*map(set, traces.values()))
     supplemental = allocator_pcs(variant.dis, image)
-    if supplemental & pcs:
-        raise ValueError("allocator blocks overlap a traced path")
+    shared = {pc for pc in supplemental if UNLOCK <= pc < ALLOCATOR_BLOCKS[UNLOCK]}
+    if supplemental & pcs != shared:
+        raise ValueError("unexpected allocator overlap outside the shared unlock sequence")
     pcs.update(supplemental)
     extra_source = extra(pcs, windows, image)
     for pc in pcs:

@@ -1,3 +1,4 @@
+import M0.Runtime.Pools
 import M0.FrameMeta.Pages
 import M0.Processors.Dispatch
 
@@ -16,50 +17,70 @@ theorem template : KA.cpuLocal.toNat < KA.cpuLocalEnd.toNat ∧ localBytes = 409
 def copiesStart (b : BootConfig) := (layoutFor b).kernelEnd + Request.bytesFor b.harts
 def copyStart (b : BootConfig) (j : Nat) := copiesStart b + j * localBytes
 def metaStart (b : BootConfig) := copyStart b (b.harts - 1)
-/-- The AP table, CPU-local copies and frame descriptors must fit in
-the low pool on this path. The descriptors cover both pools. -/
-def room (b : BootConfig) :=
+/-- The descriptor array is a single contiguous request. The machine
+tries the rest of the low pool first and then the selected high pool. -/
+def lowRoom (b : BootConfig) :=
   metaStart b + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32)
 
+def highRoom (b : BootConfig) :=
+  FrameMeta.bytesFor b.ram ≤ max (Pools.middleBytes (layoutFor b)) (Pools.lastBytes (layoutFor b))
+
+/-- The AP table and copies precede the descriptor request. They use
+the low pool in the boot path proved up to the formatting call. -/
+def room (b : BootConfig) :=
+  metaStart b ≤ min b.dtbStart (2^32) ∧ (lowRoom b ∨ highRoom b)
+
+instance (b : BootConfig) : Decidable (lowRoom b) := by unfold lowRoom; infer_instance
+instance (b : BootConfig) : Decidable (highRoom b) := by unfold highRoom; infer_instance
 instance (b : BootConfig) : Decidable (room b) := by unfold room; infer_instance
 
-theorem room.dtb {b : BootConfig} (h : room b) :
+theorem lowRoom.room {b : BootConfig} (h : lowRoom b) : room b :=
+  ⟨Nat.le_trans (Nat.le_add_right _ _) h,Or.inl h⟩
+
+theorem room.dtb {b : BootConfig} (h : room b) : metaStart b ≤ b.dtbStart :=
+  Nat.le_trans h.1 (Nat.min_le_left ..)
+
+theorem room.low {b : BootConfig} (h : room b) : metaStart b ≤ 2^32 :=
+  Nat.le_trans h.1 (Nat.min_le_right ..)
+
+theorem lowRoom.dtb {b : BootConfig} (h : lowRoom b) :
     metaStart b + FrameMeta.bytesFor b.ram ≤ b.dtbStart :=
   Nat.le_trans h (Nat.min_le_left ..)
 
-theorem room.low {b : BootConfig} (h : room b) :
+theorem lowRoom.low {b : BootConfig} (h : lowRoom b) :
     metaStart b + FrameMeta.bytesFor b.ram ≤ 2^32 :=
   Nat.le_trans h (Nat.min_le_right ..)
 
-theorem room.metadata {b : BootConfig} (h : room b) : FrameMeta.fitsGap (layoutFor b) := by
+theorem lowRoom.metadata {b : BootConfig} (h : lowRoom b) : FrameMeta.fitsGap (layoutFor b) := by
   change (layoutFor b).kernelEnd + FrameMeta.bytesFor b.ram ≤ b.dtbStart
-  unfold room metaStart copyStart copiesStart at h
+  unfold lowRoom metaStart copyStart copiesStart at h
   omega
 
-theorem room.copies {b : BootConfig} (h : room b) (hb : b.Valid) (v : (layoutFor b).Valid)
+theorem room.copies {b : BootConfig} (h : room b) (_hb : b.Valid) (v : (layoutFor b).Valid)
     (j : Fin (b.harts - 1)) :
     copiesStart b ≤ copyStart b j ∧ copyStart b j % 4096 = 0 ∧
-    copyStart b j + localBytes ≤ metaStart b ∧ metaStart b < b.dtbStart ∧
+    copyStart b j + localBytes ≤ metaStart b ∧ metaStart b ≤ b.dtbStart ∧
     ∀ k : Fin (b.harts - 1), j < k → copyStart b j + localBytes ≤ copyStart b k := by
   have hk := v.kernelPage
-  have hp : 0 < FrameMeta.bytesFor b.ram := by
-    exact Nat.mul_pos (FrameMeta.countBounds hb).1 (by decide)
-  unfold room metaStart copyStart copiesStart at h
-  unfold metaStart copyStart copiesStart Request.bytesFor
-  rw [template.2] at h ⊢
-  refine ⟨by omega,by omega,by omega,?_,?_⟩
-  · unfold Request.bytesFor at h
-    omega
-  · intro k hj
-    omega
+  have hd := h.dtb
+  unfold metaStart copyStart copiesStart Request.bytesFor at hd ⊢
+  rw [template.2] at hd ⊢
+  refine ⟨by omega,by omega,by omega,hd,?_⟩
+  intro k hj
+  omega
 
 theorem room.descriptors {b : BootConfig} (h : room b)
     (v : (layoutFor b).Valid) : metaStart b % 4096 = 0 ∧
-    b.ram.base ≤ metaStart b ∧ metaStart b + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) := by
+    b.ram.base ≤ metaStart b ∧ metaStart b ≤ min b.dtbStart (2^32) := by
   have hk := v.kernelPage
   have hl : b.ram.base < (layoutFor b).kernelEnd := Nat.lt_trans v.before v.kernel
-  refine ⟨?_,?_,h⟩ <;> unfold metaStart copyStart copiesStart Request.bytesFor <;>
+  refine ⟨?_,?_,h.1⟩ <;> unfold metaStart copyStart copiesStart Request.bytesFor <;>
     rw [template.2] <;> omega
+
+theorem lowRoom.descriptors {b : BootConfig} (h : lowRoom b)
+    (v : (layoutFor b).Valid) : metaStart b % 4096 = 0 ∧
+    b.ram.base ≤ metaStart b ∧ metaStart b + FrameMeta.bytesFor b.ram ≤ min b.dtbStart (2^32) :=
+  ⟨(h.room.descriptors v).1,(h.room.descriptors v).2.1,h⟩
 
 namespace Input
 variable {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat} (i : Input m dt pa fw)
@@ -83,7 +104,8 @@ theorem table (lo : 1 < i.config.harts) (v : (layoutFor i.config).Valid)
   have fits : c.Fits c.tail len := by
     refine ⟨Nat.le_refl _,hv.aligned,bounds.1,bounds.2.1,?_⟩
     rw [lim,base]
-    unfold room metaStart copyStart copiesStart at h
+    have hd := h.dtb
+    unfold metaStart copyStart copiesStart at hd
     unfold len
     omega
   exact ⟨fits,hv.inside fits,fits.noWrap.trans (congrArg (· + len) base),hv.advance fits⟩

@@ -45,7 +45,7 @@ theorem pageRequest (p : Plan b) (more : j < b.harts - 1) :
   exact Nat.le_trans (Nat.le_trans h (Nat.le_add_right _ _))
     (p.copyBound (Nat.le_of_lt more)).1
 
-private theorem exact_mask (x : PAddr) (page : x.toNat % 4096 = 0)
+theorem exact_mask (x : PAddr) (page : x.toNat % 4096 = 0)
     (_top : x.toNat + 4095 < 2^64) : (x + 4095#64) &&& mask = x := by
   rw [show (x + 4095#64) &&& mask = ((x + 4095#64) >>> 12) <<< 12 from
     (BitVec.shiftLeft_ushiftRight (x := x + 4095#64) (n := 12)).symm]
@@ -55,30 +55,54 @@ private theorem exact_mask (x : PAddr) (page : x.toNat % 4096 = 0)
   change (((x.toNat + 4095) % 2^64 / 4096) * 4096) % 2^64 = _
   omega
 
-variable (h : Request b tail size)
+end Request
+
+/-- Arithmetic shared by both choices of pool. No fit assumption is
+needed to align the low cursor and compare its end with the limit. -/
+structure PageArgs (tail size : PAddr) : Prop where
+  aligned : tail.toNat % 4096 = 0
+  positive : 0 < size.toNat
+  pages : size.toNat % 4096 = 0
+  sum : tail.toNat + size.toNat < 2^64
+
+namespace PageArgs
+variable {tail size : PAddr} (h : PageArgs tail size)
 include h
 
 theorem noWrap : (tail + size).toNat = tail.toNat + size.toNat := by
-  rw [BitVec.toNat_add, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt h.fits (Pools.lowEnd (layoutFor b)).isLt)]
+  rw [BitVec.toNat_add, Nat.mod_eq_of_lt h.sum]
 
 theorem small : size.ult (0xfffffffffffff001#64) = true := by
-  have := h.low
-  have := h.fits
-  have top := (Pools.lowEnd (layoutFor b)).isLt
+  have := h.pages
+  have top := size.isLt
   change decide (size.toNat < 18446744073709547521) = true
   exact decide_eq_true (by omega)
 
 theorem rounded :
     ((tail + 4095).ult tail = false) ∧
     ((tail + 4095) &&& mask = tail) ∧ ((size + 4095) &&& mask = size) := by
-  have hi := h.fits
+  have hi := h.sum
   have pos := h.positive
   have page := h.pages
-  have lo := h.low
-  have top := (Pools.lowEnd (layoutFor b)).isLt
-  refine ⟨?_, exact_mask _ h.aligned (by omega), exact_mask _ h.pages (by omega)⟩
+  refine ⟨?_, Request.exact_mask _ h.aligned (by omega), Request.exact_mask _ h.pages (by omega)⟩
   change decide ((tail.toNat + 4095) % 2^64 < tail.toNat) = false
   exact decide_eq_false (by omega)
+
+theorem monotone : (tail + size).ult tail = false := by
+  change decide ((tail + size).toNat < tail.toNat) = false
+  rw [h.noWrap]
+  exact decide_eq_false (by omega)
+
+end PageArgs
+
+namespace Request
+variable {b : BootConfig} {tail size : PAddr} (h : Request b tail size)
+include h
+
+theorem args : PageArgs tail size :=
+  ⟨h.aligned,h.positive,h.pages,Nat.lt_of_le_of_lt h.fits (Pools.lowEnd (layoutFor b)).isLt⟩
+
+theorem noWrap : (tail + size).toNat = tail.toNat + size.toNat := h.args.noWrap
 
 theorem branches : (tail + size).ult tail = false ∧ (Pools.lowEnd (layoutFor b)).ult (tail + size) = false := by
   change decide ((tail + size).toNat < tail.toNat) = false ∧

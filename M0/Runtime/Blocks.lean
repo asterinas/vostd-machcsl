@@ -269,7 +269,11 @@ def table (x : Special) : Replay.Program :=
             (.fork 0xffffffff80269882
               (.fork 0xffffffff802697f4
                 (.fork 0xffffffff802697d4
-                  (.fork 0xffffffff80269776 (.leaf b317) (.leaf b318))
+                  (.fork 0xffffffff80269776
+                    (.fork 0xffffffff80269760
+                      (.fork 0xffffffff80269758 (.leaf b317) (.leaf b689))
+                      (.fork 0xffffffff8026976e (.leaf b690) (.fork 0xffffffff80269772 (.leaf b691) (.leaf b692))))
+                    (.fork 0xffffffff8026977a (.leaf b318) (.leaf b693)))
                   (.fork 0xffffffff802697ea (.leaf b319) (.fork 0xffffffff802697ee (.leaf x.allocator) (.leaf b320))))
                 (.fork 0xffffffff80269830
                   (.fork 0xffffffff80269802 (.leaf b321) (.fork 0xffffffff8026981e (.leaf b322) (.leaf b323)))
@@ -320,7 +324,15 @@ def table (x : Special) : Replay.Program :=
                   (.fork 0xffffffff8026b368 (.leaf b367) (.fork 0xffffffff8026b376 (.leaf b368) (.leaf b369)))))
               (.fork 0xffffffff8026b6ea
                 (.fork 0xffffffff8026b6d0
-                  (.fork 0xffffffff8026b692 (.leaf b370) (.leaf b371))
+                  (.fork 0xffffffff8026b692
+                    (.fork 0xffffffff8026b40c
+                      (.fork 0xffffffff8026b3ee
+                        (.fork 0xffffffff8026b3e4 (.leaf b370) (.leaf b694))
+                        (.fork 0xffffffff8026b3fe (.leaf b695) (.leaf b696)))
+                      (.fork 0xffffffff8026b416
+                        (.fork 0xffffffff8026b412 (.leaf b697) (.leaf b698))
+                        (.fork 0xffffffff8026b428 (.leaf b699) (.leaf b700))))
+                    (.leaf b371))
                   (.fork 0xffffffff8026b6d6 (.leaf b372) (.fork 0xffffffff8026b6de (.leaf b373) (.leaf b374))))
                 (.fork 0xffffffff8026b738
                   (.fork 0xffffffff8026b6f6 (.leaf b375) (.fork 0xffffffff8026b732 (.leaf b376) (.leaf b377)))

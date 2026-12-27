@@ -1,7 +1,8 @@
 import M0.Runtime.ChosenBoot
 import M0.Runtime.Reloc.VirtRoute
 import M0.Runtime.Reloc.Placement
-import M0.Runtime.Geometry.HighPool
+import M0.Runtime.Metadata.DescriptorPath
+import M0.Runtime.Metadata.DescriptorAccess
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -242,6 +243,71 @@ example : available nearCut.afterDescriptors.free 0x100001000 4096 ∧
     available nearCut.afterDescriptors.free 0x27ffff000 4096 := by
   have v := nearCut.highValid (by decide +kernel) (by decide)
   constructor <;> apply v.available <;> unfold Allocator.Cursor.Fits <;> decide +kernel
+
+-- A 512 GiB bank needs 8 GiB of descriptors. Leave the DTB on the
+-- first high page, then reserve the next 8 GiB in the trailing pool.
+private def giant : Input expanded (fixture 15 (2^39)) 0x100000000 0x200000 where
+  resources := ⟨expanded.ram,[2,15]⟩
+  decoded := by decide +kernel
+  placement := by decide
+  distinct := large.distinct
+  present := large.present
+  supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide, by decide⟩⟩
+
+example : ¬ lowRoom giant.config ∧ highRoom giant.config ∧
+    (selectedCursor giant.config).tail = 0x100001000 ∧
+    (remainingHigh giant.config).tail = 0x300001000 := by decide +kernel
+
+example : available giant.afterDescriptors.free 0x300001000 4096 ∧
+    available giant.afterDescriptors.free 0xfffff000 4096 ∧
+    ¬giant.afterDescriptors.free 0x300000fff := by
+  have h : Geometry.Suitable giant.config := by decide +kernel
+  refine ⟨(giant.highValid h (by decide)).available ?_, (giant.lowValid h).available ?_,
+    (giant.descriptorResidual h).2.2.2 _ ?_ ?_⟩ <;>
+    first | (unfold Allocator.Cursor.Fits; decide +kernel) | decide +kernel
+
+example (k j : Nat) (hk : k < 134217728) (hj : j < 8) (store : j ≠ 6) :
+    let q := Metadata.Descriptor.cell (selectedCursor giant.config).tail k j
+    Early.physical (Allocation.direct q) = q ∧
+      Early.legal (Allocation.direct q) 8 giant.config.ram = true :=
+  (giant.descriptorAccess (by decide +kernel)).mp (by decide +kernel) k hk j hj store
+
+-- No replay of 134,217,728 loop bodies is needed. The quantified
+-- theorem covers the arbitrary original bytes of the entire 8 GiB array.
+example {s : Early.State} (pre : Metadata.Descriptor.Resume giant.config s) (xs : Early.Bytes) :
+    ∃ k out, 19 ≤ k ∧ k ≤ 22 ∧
+      program.run giant.config.ram FrameMeta.resumePC (Metadata.Descriptor.extend giant.config s xs)
+        (k + 134217728) = some (Metadata.Descriptor.exitPC,out) ∧
+      Metadata.Descriptor.Done giant.config s xs out :=
+  giant.descriptorInitRun (by decide +kernel) pre (by decide +kernel) xs
+
+example {s out : Early.State} {xs : Early.Bytes}
+    (post : Metadata.Descriptor.Done giant.config s xs out) :
+    Report.Word out.mem (Metadata.Descriptor.cell (selectedCursor giant.config).tail 134217727 6) 8
+      (Early.read xs (64 * 134217727 + 48) 8) :=
+  giant.descriptorWord (by decide +kernel) (by decide +kernel) post
+    (k := 134217727) (j := 6) (by decide +kernel) (by decide)
+
+-- The failed 1 TiB request consumes nothing. A 4 GiB request then
+-- uses the high suffix and a final page still fits in the low pool.
+private def requests := [4096,2^40,2^32,4096]
+
+example :
+    let res := (Pools.Cursors.afterMetadata giant.config).run requests
+    let low := (descriptorCursor giant.config).tail
+    res.1.map Pools.Cursors.Event.address =
+      [some low,none,some 0x300001000,some (low + 4096)] ∧
+    res.2.low.tail = low + 8192 ∧ res.2.high.tail = 0x400001000 := by decide +kernel
+
+example :
+    let res := (Pools.Cursors.afterMetadata giant.config).run requests
+    res.1.Pairwise (fun a b => ∀ p, a.covers p → ¬ b.covers p) ∧
+      res.2.Valid (Pools.Cursors.residual giant.afterDescriptors res.1) expanded.ram := by
+  have pages : ∀ n ∈ requests, Pools.Cursors.Pages n := by
+    simp only [requests,List.mem_cons,List.not_mem_nil,or_false]
+    rintro _ (rfl | rfl | rfl | rfl) <;> unfold Pools.Cursors.Pages <;> decide
+  have result := (giant.afterValid (by decide +kernel)).run requests pages
+  exact ⟨result.2.1.disjoint,result.2.2.1⟩
 
 -- A high DTB is admitted by the supervisor entry. The stub still
 -- has to encode its pointer using the two immediate fields.
