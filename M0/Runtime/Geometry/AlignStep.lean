@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.MergeRoute
-import M0.Regions.Normalize.Align
+import M0.Memory.Regions.Normalize.Align
 import Batteries.Tactic.OpenPrivate
 
 namespace M0.Runtime.Geometry.Alignment

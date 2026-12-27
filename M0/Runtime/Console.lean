@@ -1,5 +1,5 @@
 import M0.Runtime.Reset
-import M0.InitMemRust
+import M0.Memory.Init.InitMemRust
 
 /-! Continue the same boot execution into Rust, up to the first ECALL.
 The console lock is taken from the initialized ELF data. -/

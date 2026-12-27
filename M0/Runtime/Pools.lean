@@ -1,4 +1,4 @@
-import M0.Regions.Geometry
+import M0.Memory.Regions.Geometry
 
 /-! Physical ranges published by EarlyFrameAllocator::new on the
 six-record path. Endpoints are exclusive. The earlier candidate

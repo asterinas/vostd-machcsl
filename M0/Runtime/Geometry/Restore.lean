@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.Normalize
-import M0.Regions.Normalize.Restore
+import M0.Memory.Regions.Normalize.Restore
 
 /-! Lift both nested epilogues out of their local stack views.
 The caller supplies the four live saved words of parse_memory_regions.

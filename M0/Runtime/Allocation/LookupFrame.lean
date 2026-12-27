@@ -1,5 +1,5 @@
-import M0.Runtime.Node.Utf8
-import M0.Runtime.Node.Item
+import M0.DeviceTree.Node.Utf8
+import M0.DeviceTree.Node.Item
 
 /-! Stack layout shared by the four calls of the CPU property lookup.
 The caller uses two stack heights and three different result slots.

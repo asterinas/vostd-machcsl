@@ -1,4 +1,4 @@
-import M0.Runtime.ProgramLayout
+import M0.Code.ProgramLayout
 import M0.Runtime.Coverage
 import M0.Runtime.ReplayStart
 import M0.Runtime.TailMemoryBudget

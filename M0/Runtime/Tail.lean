@@ -1,4 +1,4 @@
-import M0.Runtime.ChosenBoot
+import M0.DeviceTree.ChosenBoot
 import M0.Runtime.TailReserve
 import M0.Runtime.TailMemoryCache
 

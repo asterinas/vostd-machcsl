@@ -1,5 +1,5 @@
 import M0.Runtime.Supervisor
-import M0.InitMemPostFdt
+import M0.Memory.Init.InitMemPostFdt
 
 /-! The Once initializers only fetch code and use stack slots in the
 linked image. Reserving the DTB at any legal address leaves these

@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.CountState
-import M0.Runtime.Node.Descriptor
+import M0.DeviceTree.Node.Descriptor
 
 /-! The selected RAM regions, logger writes and register saves cannot
 alter the FDT descriptor or any part of the DTB beyond the kernel. -/

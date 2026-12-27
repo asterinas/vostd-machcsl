@@ -1,4 +1,4 @@
-import M0.InitMem
+import M0.Memory.Init.InitMem
 import M0.Runtime.Input
 
 /-! The boot image for a runtime configuration keeps firmware below

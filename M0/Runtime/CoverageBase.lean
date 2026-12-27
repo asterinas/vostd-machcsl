@@ -1,5 +1,5 @@
 import M0.Runtime.TailMemoryCache
-import M0.EarlyCoverage
+import M0.Runtime.Early.EarlyCoverage
 
 /-! Count distinct instruction PCs in the pieces selected by a successful
 run. A retrying LR/SC piece contributes its rows once. Ordinary pieces

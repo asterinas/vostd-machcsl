@@ -1,3 +1,4 @@
+import M0.Certificates.Family.Choices.Launch
 import Verification.M0.Boot
 
 /-! Prove both launch contracts for every selection of enabled CPUs
@@ -28,18 +29,12 @@ variable (on : Nat → Bool)
 
 theorem supervisorFor
     (fits : deviceFits machine image (choices.layout.file on) pa fw hid (choices.layout.harts on) = true) :
-    ∃ (s : Selection machine (choices.layout.file on) pa fw hid) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    SupervisorSafety (GF := GF) image (choices.layout.file on) pa fw hid :=
   choices.supervisor on code.onBoard fits
 
 theorem resetFor
     (fits : stubFits machine image (choices.layout.file on) fw a (choices.layout.harts on) = true) :
-    ∃ (s : Selection machine (choices.layout.file on) a.blob fw a.hid.toNat) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.bootTo s.index a image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    ResetSafety (GF := GF) image (choices.layout.file on) fw a :=
   choices.reset on code.onBoard fits
 
 end

@@ -1,4 +1,4 @@
-import M0.Runtime.TreeBoot
+import M0.DeviceTree.TreeBoot
 
 /-! A direct supervisor handoff with an in-memory SBI handler. The
 reference firmware occupies the reserved bytes, but execution starts

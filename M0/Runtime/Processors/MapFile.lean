@@ -1,7 +1,7 @@
 import M0.Runtime.Processors.MapScan
-import M0.Runtime.Node.Short
-import M0.Runtime.Node.ChildName
-import M0.Runtime.Node.CpuSource
+import M0.DeviceTree.Node.Short
+import M0.DeviceTree.Node.ChildName
+import M0.DeviceTree.Node.CpuSource
 
 /-! Connect the short-name branch to bytes in the same DTB that
 the specification parsed. In particular, cpu-map is a topology node,

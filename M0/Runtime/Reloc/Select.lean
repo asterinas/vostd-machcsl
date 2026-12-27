@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.RegionBoot
+import M0.DeviceTree.Memory.RegionBoot
 import M0.Runtime.Allocation.CountDescriptor
 
 /-! The allocator, logger and count_processors prologue leave the DTB,

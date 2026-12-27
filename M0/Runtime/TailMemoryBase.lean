@@ -1,6 +1,6 @@
-import M0.Runtime.Find
-import M0.Processors.Request
-import M0.Regions.Geometry
+import M0.DeviceTree.Find
+import M0.Runtime.Init.Processors.Request
+import M0.Memory.Regions.Geometry
 
 /-! Physical ownership for execution from find_node onward. The lower
 stack, the CPU-local image and the storage for AP copies extend the

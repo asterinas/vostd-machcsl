@@ -1,7 +1,7 @@
 import M0.Runtime.Allocation.LookupCompare
 import M0.Runtime.Allocation.LookupNext
 import M0.Runtime.Allocation.LookupCopy
-import M0.Runtime.Node.CpuSource
+import M0.DeviceTree.Node.CpuSource
 
 /-! Search through a sequence of properties. In this DTB every
 preceding key differs in length from the requested key. Equal lengths

@@ -1,5 +1,5 @@
 import M0.Runtime.TailMemory
-import M0.Reuse
+import M0.Memory.Reuse
 
 /-! The compressed instruction immediately before infoSlow shares its
 last two fetch bytes with the first instruction of the earlier Once path.

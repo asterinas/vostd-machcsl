@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.Fill
-import M0.Regions.Normalize.Buffers
+import M0.Memory.Regions.Normalize.Buffers
 
 /-! From the aligned records to the merger entry. Filling the 512
 slots and copying the initialized buffer leave the three input rows

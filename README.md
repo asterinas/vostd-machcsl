@@ -6,7 +6,7 @@ instruction model, MachCSL's concurrent machine semantics and Iris proofs
 in Lean 4.
 
 **Current scope.** [M0](docs/m0.md) builds a minimal RV64 kernel against a
-local OSTD checkout. The [parameterized Iris proof](M0/Runtime/Reloc/Certified.lean)
+local OSTD checkout. The [parameterized Iris proof](M0/Safety/Certified.lean)
 follows one selected hart from reset through Sv48 setup, BSS clearing,
 device tree parsing, allocator initialization and CPU-local storage setup.
 It reaches the call to `core::fmt::write` during
@@ -18,14 +18,14 @@ and 8-hart runs each cover **4,557** and include allocation and copying
 for secondary harts. A synthetic 96 MiB input with enabled IDs 0, 2 and 3
 also exercises the CPU status rejection branch. Only the boot hart
 executes. The independent
-[reference proof](M0/FrameMeta.lean) still checks the single-hart path,
+[reference proof](M0/Memory/FrameMeta.lean) still checks the single-hart path,
 and the concrete Sail trace covers the first 68 kernel instructions.
 
 The [file certificate](docs/m0.md#boot-proof-from-file-certificates)
 connects the 478-PC prefix to the formatting call. Lean checks the
 linked instructions for device tree lookup, publication of six memory
 regions, CPU extension detection, allocator and logger initialization,
-[processor counting](M0/Runtime/Reloc/Boot.lean) and CPU-local copies.
+[processor counting](M0/DeviceTree/CPU/Boot.lean) and CPU-local copies.
 No successful replay is assumed. The same certificate works for every
 enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
 The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM

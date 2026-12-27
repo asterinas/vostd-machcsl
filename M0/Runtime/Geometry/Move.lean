@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.MoveLoop
-import M0.Publish.Rows
+import M0.Runtime.Init.Publish.Rows
 
 /-! Four calls used by the memory region parser. Each prologue and
 epilogue is evaluated at its actual call site. The repeated copy loop

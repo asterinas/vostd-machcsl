@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.Reject
+import M0.DeviceTree.CPU.Reject
 
 /-! Exercise the single-hart skip and both sides of a pointer-table
 page boundary. The large example instantiates the symbolic execution

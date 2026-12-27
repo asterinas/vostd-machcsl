@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.Enumeration
+import M0.DeviceTree.CPU.Enumeration
 import M0.Runtime.Metadata.Boot
 
 /-! Recover the original DTB, ELF read-only span and descriptor at the

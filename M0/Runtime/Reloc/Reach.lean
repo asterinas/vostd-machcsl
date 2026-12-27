@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.Snapshot
-import M0.Runtime.Node.Published
+import M0.DeviceTree.Node.Published
 
 /-! Stop concrete execution at the entry to Fdt::cpus, before the
 processor count is known. Recover exactly the local memory and calling

@@ -1,5 +1,5 @@
-import M0.Runtime.Node.ChildUtf8
-import M0.Runtime.Node.Validated
+import M0.DeviceTree.Node.ChildUtf8
+import M0.DeviceTree.Node.Validated
 
 /-! Exercise the root-property conditions with tiny, structurally valid
 device trees. The generated images only model the UTF-8 mask slot.

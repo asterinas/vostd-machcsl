@@ -1,8 +1,8 @@
 import M0.Runtime.AtomicAccess
-import M0.Runtime.Blocks.Extra
-import M0.Runtime.Blocks.Bindings
-import M0.KernelInit.Acquire
-import M0.Logger.Exchange
+import M0.Code.Blocks.Extra
+import M0.Code.Blocks.Bindings
+import M0.Runtime.Init.KernelInit.Acquire
+import M0.Runtime.Init.Logger.Exchange
 
 /-! The ISA, logger and AP-copy Once initializers are guarded by
 retrying LR/SC loops. The checker predicts the state at successful exit.

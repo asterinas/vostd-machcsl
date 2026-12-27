@@ -1,9 +1,9 @@
-import Verification.M0.Trace
-import M0.Runtime.Reloc.Family.Settings
-import M0.Runtime.Reloc.Family.Choices.Launch
+import Verification.M0.Trace.Source
+import M0.Certificates.Family.Settings
+import M0.Certificates.Family.Choices.Launch
 
 /-! Exercise the trace certificate on the two-slot QEMU tree. Lake
-builds Trace for the same M0_ARGS_DTB before checking these variants. -/
+builds Trace.Source for the same M0_ARGS_DTB before checking these variants. -/
 namespace M0.CpuChecks
 open MachCSL M0.Runtime M0.Runtime.Reloc
 
@@ -89,10 +89,7 @@ variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx
 include linked
 
 def Reached (file : File) (hid : Nat) :=
-  ∃ (s : Selection machine file pa 0x200000 hid) (ap : Nat),
-    let n := ap + Metadata.suffixBlocks s.input.config
-    s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-      (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap
+  SupervisorSafety (GF := GF) image file pa 0x200000 hid
 
 theorem sparseBoot : Reached (GF := GF) both 13 :=
   fromLoopDevice c shared (sameStatus c plan) linked (by kernel_rfl)

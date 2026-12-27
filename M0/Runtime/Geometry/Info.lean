@@ -1,6 +1,6 @@
 import M0.Runtime.Geometry.Restore
 import M0.Runtime.Geometry.Source
-import M0.Regions.Normalize.Table
+import M0.Memory.Regions.Normalize.Table
 
 /-! EarlyBootInfo field stores and publication of the normalized
 table. The stack object may have arbitrary bytes outside the array. -/

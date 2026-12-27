@@ -45,11 +45,20 @@ theorem fromCall (h : Geometry.Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 
+/-- The Iris checkpoint, execution report and page copies use the same run length.
+The entry path supplies the predicate on checkpoints. -/
+abbrev formatAt (img : Image) (ap : Nat) (entry : Checkpoint GF → Prop) : Prop :=
+  let blocks := ap + suffixBlocks i.config
+  entry (i.formatPoint k img blocks) ∧
+    (∃ count, i.Result k img blocks count) ∧ i.CopiesFrom k img ap
+
+abbrev reachesFormat (img : Image) (entry : Checkpoint GF → Prop) : Prop :=
+  ∃ ap, i.formatAt k img ap entry
+
 theorem bootFromCall (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (fits : img.fits i.config = true) (h : Geometry.Suitable i.config)
     (prefixRun : AtCall i.config (i.commonStart img) n) :
-    i.bootTo k a img (i.formatPoint (GF := GF) k img (n + suffixBlocks i.config)) ∧
-      (∃ count, i.Result k img (n + suffixBlocks i.config) count) ∧ i.CopiesFrom k img n := by
+    i.formatAt (GF := GF) k img n (i.bootTo k a img) := by
   have mapped : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) args.mapped
   obtain ⟨⟨count,ok⟩,pages⟩ := i.fromCall k h mapped prefixRun
@@ -60,8 +69,7 @@ theorem supervisorFromCall (linked : Linked img) (fits : img.fits i.config = tru
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (mapped : pa.toNat + 40 ≤ 2^39) (h : Geometry.Suitable i.config)
     (prefixRun : AtCall i.config (i.commonStart img) n) :
-    i.supervisorTo k img (i.formatPoint (GF := GF) k img (n + suffixBlocks i.config)) ∧
-      (∃ count, i.Result k img (n + suffixBlocks i.config) count) ∧ i.CopiesFrom k img n := by
+    i.formatAt (GF := GF) k img n (i.supervisorTo k img) := by
   obtain ⟨⟨count,ok⟩,pages⟩ := i.fromCall k h mapped prefixRun
   obtain ⟨wp,result⟩ := i.supervisorFormat (GF := GF) k linked fits reserved mapped ok
   exact ⟨wp,⟨count,result⟩,pages⟩

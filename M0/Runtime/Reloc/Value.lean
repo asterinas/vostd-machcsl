@@ -1,4 +1,4 @@
-import M0.Runtime.LinkedProgram
+import M0.Code.LinkedProgram
 
 /-! Values used in the linked device-tree string routines. A relative
 address is interpreted at an arbitrary aligned virtual base. Register

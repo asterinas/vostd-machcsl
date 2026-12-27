@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.PoolBounds
-import M0.Runtime.ProgramLayout
+import M0.Code.ProgramLayout
 import Batteries.Tactic.OpenPrivate
 
 /-! The physical ownership left at the frame metadata call suffices

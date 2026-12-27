@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.CountSearch
-import M0.Runtime.Ascii.Run
+import M0.DeviceTree.Ascii.Run
 
 /-! Calling core::str::from_utf8 inside NodeProperty::as_str.
 The same compiled subroutine handles status, mmu-type and device_type

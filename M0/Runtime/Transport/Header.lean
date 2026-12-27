@@ -7,7 +7,7 @@ saved register file, and the initial stack for find_node. In particular
 the parser does not fix any fields inside the structure block. -/
 namespace M0.Runtime
 open MachCSL LeanRV64D M0.Early M0.Rust.Fdt M0.Rust.PostFdt
-open private M0.Runtime.Find.before from M0.Runtime.FindCall
+open private M0.Runtime.Find.before from M0.DeviceTree.FindCall
 
 def SameHeader (d e : File) := ∀ j < 40, Dtb.byte d j = Dtb.byte e j
 

@@ -1,6 +1,6 @@
 import M0.Runtime.Loaded
-import M0.InitMemBss
-import M0.InitMemRegs
+import M0.Memory.Init.InitMemBss
+import M0.Memory.Init.InitMemRegs
 
 /-! The assembly prefix of the linked kernel for an arbitrary firmware
 handoff. The boot hart is selected by logical index in the supplied DTB.

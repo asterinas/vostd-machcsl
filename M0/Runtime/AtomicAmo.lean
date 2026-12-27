@@ -1,6 +1,6 @@
 import M0.Runtime.AtomicAccess
-import M0.Runtime.Blocks.Extra
-import M0.FrameMeta.Lock
+import M0.Code.Blocks.Extra
+import M0.Memory.FrameMeta.Lock
 
 /-! The allocator and serial locks share the same atomic-OR instruction.
 The allocator touches the low byte of its word. The serial lock is one

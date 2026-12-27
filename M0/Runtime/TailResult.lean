@@ -1,6 +1,6 @@
 import M0.Runtime.Pools
 import M0.Runtime.Budget
-import M0.Runtime.Blocks.Bindings
+import M0.Code.Blocks.Bindings
 
 /-! Contents of the machine state at the call to core::fmt::write.
 Every observation uses a physical load in the owned spans. A word must

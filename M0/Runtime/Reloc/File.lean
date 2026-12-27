@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.Access
-import M0.Runtime.Ascii.File
+import M0.DeviceTree.Ascii.File
 
 /-! Discharge the symbolic memory interface from the real DTB slice,
 the read-only image span and the existing placement bounds. -/

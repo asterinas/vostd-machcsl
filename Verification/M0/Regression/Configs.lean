@@ -1,4 +1,5 @@
 import M0
+import M0.Certificates.Generation.Proposals
 import Verification.M0.Image
 
 /-! Optional regression on four QEMU device trees, one synthetic variant and one ELF.
@@ -109,15 +110,9 @@ theorem boot2 : BootCheck supported2 two := boot supported2 two small.placement
 theorem boot4 : BootCheck supported4 four := boot supported4 four middle.placement
 theorem boot8 : BootCheck supported8 eight := boot supported8 eight big.placement
 
-/-- Check the ELF bytes once. Each target board reuses this certificate. -/
-theorem linked : Runtime.FindCode image := by
-  iterate 6 constructor
-  all_goals decide +kernel
-
-set_option maxHeartbeats 40000000 in
-theorem fullCode : Runtime.Linked image :=
-  Runtime.Linked.ofChecks linked (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel)
+/-- Every board uses the same kernel-checked ELF certificate. -/
+theorem linked : Runtime.FindCode image := Artifact.linked
+theorem fullCode : Runtime.Linked image := Artifact.code
 
 /-- Exercise nonzero boot IDs as well as three different DTB pointers.
 These instructions belong to the test firmware, outside the ELF. -/
@@ -662,10 +657,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr}
 def FromCount (n : Nat) : Prop :=
   ∀ (k : Fin i.config.harts) (a : Reset.Args), i.Stub k a →
     ∀ {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx],
-    ∃ steps, i.bootTo k a image
-      (i.formatPoint (GF := GF) k image (n+steps+Runtime.Metadata.suffixBlocks i.config)) ∧
-      (∃ count, i.Result k image (n+steps+Runtime.Metadata.suffixBlocks i.config) count) ∧
-      i.CopiesFrom k image (n+steps)
+    ∃ steps, i.formatAt (GF := GF) k image (n+steps) (i.bootTo k a image)
 
 theorem proveRoute {n : Nat} {q : Route} (fits : image.fits i.config = true)
     (h : Runtime.Geometry.Suitable i.config)

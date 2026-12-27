@@ -1,4 +1,4 @@
-import M0.Elf
+import M0.Code.Elf
 import MachCSL.Binary.Embed
 
 /-! The fixed-layout artifact proof can run without a DTB. A selected

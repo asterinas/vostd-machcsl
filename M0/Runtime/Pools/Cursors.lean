@@ -1,6 +1,6 @@
 import M0.Runtime.Pools
-import M0.Allocator.Cursor
-import M0.Regions.Normalize.Merge
+import M0.Memory.Allocator.Cursor
+import M0.Memory.Regions.Normalize.Merge
 
 /-! Cursor transitions for page-aligned requests measured in bytes.
 Keep the size as a natural number so comparisons never wrap at 64 bits. -/

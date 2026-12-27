@@ -1,5 +1,5 @@
 import M0.Runtime.Replay
-import M0.EarlyStart
+import M0.Runtime.Early.EarlyStart
 
 /-! Lift an atomic instruction or an LR/SC loop to the memory used by
 the boot checker. The word may lie in the middle of any owned span.

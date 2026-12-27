@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.CountDescriptor
-import M0.Runtime.Node.CpuFind
+import M0.DeviceTree.Node.CpuFind
 import M0.Runtime.Allocation.CountCopyLoop
 
 /-! The register saves of count_processors and of Fdt.cpus both fit

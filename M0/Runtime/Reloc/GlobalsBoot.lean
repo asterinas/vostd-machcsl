@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.GlobalsFrame
-import M0.Runtime.Reloc.Regions
+import M0.DeviceTree.Memory.Regions
 
 /-! Recover the complete set of allocator, logger and processor globals
 at the ISA entry from initial memory. Each stage supplies a frame rule

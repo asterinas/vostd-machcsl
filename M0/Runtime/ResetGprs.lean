@@ -1,4 +1,4 @@
-import M0.ResetSeed
+import M0.Boot.Firmware.ResetSeed
 import Batteries.Tactic.OpenPrivate
 
 /-! The Sail boot requirements initialize a0 and a1. Firmware installs

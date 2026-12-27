@@ -1,6 +1,6 @@
 import M0.Runtime.OnceMemory
-import M0.PostFdt
-import M0.InitMemZero
+import M0.Boot.PostFdt.PostFdt
+import M0.Memory.Init.InitMemZero
 
 /-! From the FDT constructor to entry into the EarlyBootInfo builder.
 The first Once publishes the parsed FDT. The second Once is acquired

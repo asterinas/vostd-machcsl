@@ -1,4 +1,4 @@
-import M0.EarlyMemory
+import M0.Runtime.Early.EarlyMemory
 import Std.Data.TreeMap.Lemmas
 
 /-! A sparse overlay on each owned span for long replay runs. The original

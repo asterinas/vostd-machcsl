@@ -1,5 +1,5 @@
-import M0.Runtime.Reloc.Pattern
-import M0.Runtime.Reloc.Proposals
+import M0.Certificates.Checks
+import M0.Certificates.Generation.Proposals
 import Verification.M0.Image
 import Verification.M0.DeviceTree
 

@@ -1,5 +1,5 @@
-import M0.Runtime.Node.Published
-import M0.Runtime.Iterator.EndCount
+import M0.DeviceTree.Node.Published
+import M0.DeviceTree.Iterator.EndCount
 
 /-! Exercise the actual child iterator on small structure-block slices.
 Only the four bytes of one token are present. A nonzero

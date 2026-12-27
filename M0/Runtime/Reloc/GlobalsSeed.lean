@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.Globals
-import M0.Runtime.Reloc.ArgMemory
+import M0.DeviceTree.Arguments.ArgMemory
 
 /-! Separate the untouched BSS and data words from the read-only view
 used by the parser. Only four linked data fields have prescribed ELF

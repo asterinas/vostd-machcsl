@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.Release
-import M0.KernelInit.Frames
+import M0.Runtime.Init.KernelInit.Frames
 
 /-! From riscv_boot through start_kernel and ostd::init into CPU
 extension initialization. The right stack boundary is the end of

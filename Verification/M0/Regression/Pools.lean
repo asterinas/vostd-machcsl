@@ -1,4 +1,4 @@
-import M0.Runtime.Reloc.Family
+import M0.Certificates.Family
 import Verification.M0.Image
 
 /-! Optional replay on one ELF and five synthetic two-hart DTBs.
@@ -75,28 +75,18 @@ variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx
 include template linked
 
 theorem resetBoot (gib : Nat) (ok : gib ∈ capacities) :
-    ∃ (s : Selection machine (sized gib) stub.blob 0x200000 stub.hid.toNat) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.bootTo s.index stub image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    ResetSafety (GF := GF) image (sized gib) 0x200000 stub :=
   fromFamilyStub template (template.layout _) linked (List.all_eq_true.mp resetFits _ ok)
 
 theorem directBoot {gib blocks pcs : Nat} {pa : PAddr} (ok : (gib,pa,blocks,pcs) ∈ devices) :
-    ∃ (s : Selection machine (sized gib) pa 0x200000 1) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap := by
+    SupervisorSafety (GF := GF) image (sized gib) pa 0x200000 1 := by
   have fits := List.all_eq_true.mp allDirect (gib,pa,blocks,pcs) ok
   simp only [directFits] at fits
   exact fromFamilyDevice template (template.layout _) linked fits
 
 -- Moving the start of RAM by 1 MiB leaves a 1 MiB firmware reservation.
 theorem shifted :
-    ∃ (s : Selection machine (withBank source ⟨0x80100000,3 * 2^30⟩) 0x100000000 0x100000 1)
-      (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    SupervisorSafety (GF := GF) image (withBank source ⟨0x80100000,3 * 2^30⟩) 0x100000000 0x100000 1 :=
   fromFamilyDevice template (template.layout _) linked (by kernel_rfl)
 
 end Boot

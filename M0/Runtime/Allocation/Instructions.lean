@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.Fields
-import M0.Runtime.LinkedProgram
+import M0.Code.LinkedProgram
 
 /-! Primitive transitions used to evaluate actual decoded program blocks
 at arbitrary memory placements. All memory facts mention the same list

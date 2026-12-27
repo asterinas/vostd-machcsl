@@ -31,35 +31,35 @@ uses the OSDK and OSTD sources from the same local checkout.
 
 1. The build records the source revision, toolchain, linker script digest,
    symbols and ELF digest in `.lake/m0/build.json`.
-2. [The Lean loader](../M0/Elf.lean) validates the ELF64 program headers
+2. [The Lean loader](../M0/Code/Elf.lean) validates the ELF64 program headers
    and maps each loadable segment into a physical `BootImage`.
-3. [The handoff and trace](../M0/Entry.lean) model an S-mode entry with
-   translation disabled. The [bootstrap trace](../M0/Bootstrap.lean)
+3. [The handoff and trace](../M0/Boot/Entry.lean) model an S-mode entry with
+   translation disabled. The [bootstrap trace](../M0/Boot/Bootstrap.lean)
    checks the page-table writes, Sv48 activation and the jump to
    `bsp_boot_virt`. The fallback Sv39 mappings are checked separately.
 4. [The artifact proof](../Verification/M0/Artifact.lean) checks the entry bytes,
    instantiates the Iris decoder and execution rules and checks the Sail
    postconditions for instructions 1, 11, 17, 67 and 68.
-5. [The Iris block](../M0/BootProof.lean) composes 51 instructions up to
+5. [The Iris block](../M0/Boot/BootProof.lean) composes 51 instructions up to
    the first fence, 16 instructions through the high-address jump and the
    first high-half AUIPC. It derives the page and TLB resources at the
-   jump from the handoff resources. [The checks](../M0/Checks.lean) compare
+   jump from the handoff resources. [The checks](../M0/Code/Checks.lean) compare
    the resulting general-purpose registers and PCs with Sail.
-6. [The reset proof](../M0/Reset.lean) supplies the SBI handoff using a
+6. [The reset proof](../M0/Boot/Firmware/Reset.lean) supplies the SBI handoff using a
    checked machine-mode stub. The kernel enables Sv48, clears BSS, enters
    Rust and handles 17 SBI calls before reading the header.
-7. [The continuous parser proof](../M0/ArgsBoot.lean) connects the
+7. [The continuous parser proof](../M0/DeviceTree/Arguments/ArgsBoot.lean) connects the
    constructor, two atomic initialization loops and the device-tree searches
    for the boot arguments and optional initramfs.
-8. [Normalization](../M0/Regions/Normalize.lean) checks the six memory
-   regions. [Publication](../M0/Publication.lean) copies the table into
-   `EarlyBootInfo`. The [early allocator](../M0/Allocator.lean) selects
+8. [Normalization](../M0/Memory/Regions/Normalize.lean) checks the six memory
+   regions. [Publication](../M0/Runtime/Init/Publication.lean) copies the table into
+   `EarlyBootInfo`. The [early allocator](../M0/Memory/Allocator.lean) selects
    its largest usable interval.
-9. The [CPU-local proof](../M0/CpuLocal/Memory.lean) carries the boot
+9. The [CPU-local proof](../M0/Runtime/Init/CpuLocal/Memory.lean) carries the boot
    CPU's `gp` through the parser, ISA checks, logging and processor count.
    It proves that the kernel stores CPU ID zero and CPU count one.
-10. [Frame metadata initialization](../M0/FrameMeta.lean) computes the
-    tracked range and starts logging it. The [page ownership proof](../M0/FrameMeta/Pages.lean)
+10. [Frame metadata initialization](../M0/Memory/FrameMeta.lean) computes the
+    tracked range and starts logging it. The [page ownership proof](../M0/Memory/FrameMeta/Pages.lean)
     accounts for the two MiB required for metadata in the current boot.
 
 Reaching `kernel_main` belongs to M1. The [shared kernel rules](../MachCSL/WpPtWalk.lean)

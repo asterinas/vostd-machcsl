@@ -1,4 +1,4 @@
-import M0.EarlySchedule
+import M0.Runtime.Early.EarlySchedule
 
 /-! A block of decoded instructions and its MachCSL execution proof.
 A block can implement a plain basic block or a retrying atomic loop.

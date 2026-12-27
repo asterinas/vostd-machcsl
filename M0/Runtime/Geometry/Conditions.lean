@@ -1,4 +1,4 @@
-import M0.EarlyObserve
+import M0.Runtime.Early.EarlyObserve
 
 /-! Reduce a fixed sequence of decoded instructions while leaving
 selected branch comparisons symbolic. All other operations use the

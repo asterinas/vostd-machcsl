@@ -1,5 +1,5 @@
 import MachCSL.Configured
-import M0.Runtime.DeviceTree
+import M0.DeviceTree.DeviceTree
 
 /-! Physical placement is provided by firmware. Hart IDs and the RAM
 range come from the FDT. In particular, a logical CPU index need not

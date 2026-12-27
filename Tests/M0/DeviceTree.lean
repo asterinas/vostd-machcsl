@@ -1,8 +1,8 @@
-import M0.Runtime.ChosenBoot
-import M0.Runtime.Reloc.VirtRoute
-import M0.Runtime.Reloc.Family.Settings
-import M0.Runtime.Reloc.Family.Census
-import M0.Runtime.Reloc.Placement
+import M0.DeviceTree.ChosenBoot
+import M0.DeviceTree.CPU.Boot
+import M0.Certificates.Family.Settings
+import M0.Certificates.Family.Census
+import M0.Safety.Placement
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.DescriptorAccess
 

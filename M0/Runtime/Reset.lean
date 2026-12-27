@@ -1,5 +1,5 @@
 import M0.Runtime.Entry
-import M0.ResetMemory
+import M0.Boot.Firmware.ResetMemory
 
 /-! Use the same powered-on machine for the reset stub and the linked
 kernel. Only this particular firmware has a fixed reset vector and

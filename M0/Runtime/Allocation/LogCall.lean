@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.Source
-import M0.Logger.Setup
+import M0.Runtime.Init.Logger.Setup
 
 /-! At the allocator return, use the now-published early information
 to invoke the linked command-line callback. Its two input words are

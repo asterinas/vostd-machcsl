@@ -1,5 +1,5 @@
-import M0.Runtime.Reloc.ArgBoot
-import M0.Runtime.Reloc.Boot
+import M0.DeviceTree.Arguments.ArgBoot
+import M0.DeviceTree.CPU.Boot
 
 /-! Separate the remaining execution obligation from the two checked
 ends. The entry proof supplies the parser context. The exit proof
@@ -68,8 +68,7 @@ theorem bootFromMiddle (a : Reset.Args) (args : i.Stub k a) (linked : Linked img
     (fits : img.fits i.config = true) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (bridge : i.Middle img n m)
     (valid : route.valid img dt i.config.harts = true) :
-    ∃ ap, i.bootTo k a img (i.formatPoint (GF := GF) k img (ap+suffixBlocks i.config)) ∧
-      (∃ count, i.Result k img (ap+suffixBlocks i.config) count) ∧ i.CopiesFrom k img ap := by
+    i.reachesFormat (GF := GF) k img (i.bootTo k a img) := by
   obtain ⟨_,call⟩ := i.callFromMiddle h (i.geometryFits h linked.tailLayout fits) args.mapped
     trace bridge valid
   exact ⟨_,i.bootFromCall k a args linked fits h call⟩
@@ -79,8 +78,7 @@ theorem supervisorFromMiddle (linked : Linked img) (fits : img.fits i.config = t
     (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (bridge : i.Middle img n m)
     (valid : route.valid img dt i.config.harts = true) :
-    ∃ ap, i.supervisorTo k img (i.formatPoint (GF := GF) k img (ap+suffixBlocks i.config)) ∧
-      (∃ count, i.Result k img (ap+suffixBlocks i.config) count) ∧ i.CopiesFrom k img ap := by
+    i.reachesFormat (GF := GF) k img (i.supervisorTo k img) := by
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
   obtain ⟨_,call⟩ := i.callFromMiddle h (i.geometryFits h linked.tailLayout fits) mapped

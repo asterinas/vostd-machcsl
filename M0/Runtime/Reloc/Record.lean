@@ -1,6 +1,6 @@
 import M0.Runtime.Reloc.File
 import M0.Runtime.Reloc.Run
-import M0.Runtime.Node.Item
+import M0.DeviceTree.Node.Item
 
 /-! Only the four checked read-only descriptor fields can be loaded
 outside the stack, device tree and ELF spans. -/

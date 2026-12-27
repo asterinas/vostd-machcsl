@@ -1,6 +1,6 @@
 import M0.Runtime.Search
-import M0.Runtime.LinkedProgram
-import M0.Runtime.FindArgs
+import M0.Code.LinkedProgram
+import M0.DeviceTree.FindArgs
 
 /-! Block entry keys are distinct. The success and failure exits of
 earlyAlloc share five PCs. The static union contains each address once,

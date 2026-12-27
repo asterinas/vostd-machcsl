@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.StringStart
-import M0.Runtime.Node.NamePop
+import M0.DeviceTree.Node.NamePop
 
 /-! The checked UTF-8 result is a pair (ptr, size). The return address
 stored immediately above the result survives validation. -/

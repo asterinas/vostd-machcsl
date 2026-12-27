@@ -1,5 +1,5 @@
-import M0.Runtime.Reloc.Family.Choices.Launch
-import M0.Runtime.Reloc.Proposals
+import M0.Certificates.Family.FromFile
+import M0.Certificates.Generation.File
 import Verification.M0.Image
 import Verification.M0.DeviceTree
 
@@ -15,21 +15,6 @@ set_option maxHeartbeats 32000000
 open M0.Artifact (image code)
 def dt : File := required_tree%
 
-private def splitAt [w : Stack.Window] (pick : Cut → Pattern.Sweep.SiteProof w)
-    (d : Data) (start : Cut) (s : Search) : Elab.Term.TermElabM Lean.Expr := do
-  let sizes := schedule dt s
-  if sizes.isEmpty then throwError "unsupported CPU or topology layout"
-  let mask := Family.scanMask dt
-  let mut ps := #[]
-  let mut c := start
-  for n in sizes do
-    let some t := Pattern.Sweep.advance pick dt mask d c n
-      | throwError "cannot execute {n} blocks at {c.pc}"
-    ps := ps.push (n,t)
-    c := t
-  logInfo m!"file schedule from {start.pc} to {c.pc} in {sizes.sum} blocks"
-  return toExpr ps.toList
-
 macro "check_search" xs:term "," f:term : tactic =>
   `(tactic| (
     refine Family.Queries.reduce (steps := $xs) (by kernel_rfl) (by kernel_rfl) ?_
@@ -37,7 +22,7 @@ macro "check_search" xs:term "," f:term : tactic =>
     exact ⟨by kernel_rfl,by decide +kernel⟩))
 
 elab "chosen_steps%" : term =>
-  splitAt Pattern.Sweep.shallow (Reloc.Args.data image dt) (Reloc.Args.start dt) .arguments
+  proposeSearch dt Pattern.Sweep.shallow (Reloc.Args.data image dt) (Reloc.Args.start dt) .arguments
 
 theorem chosen : arguments image dt = true := by
   unfold arguments
@@ -47,9 +32,9 @@ section
 local instance : Stack.Window := Stack.Window.deep
 
 elab "reserve_steps%" : term =>
-  splitAt Pattern.Sweep.deep (Discover.data image dt) (Reserve.start dt) .reservations
+  proposeSearch dt Pattern.Sweep.deep (Discover.data image dt) (Reserve.start dt) .reservations
 elab "initrd_steps%" : term =>
-  splitAt Pattern.Sweep.deep (Reserve.initData image dt) Reserve.initStart .initramfs
+  proposeSearch dt Pattern.Sweep.deep (Reserve.initData image dt) Reserve.initStart .initramfs
 
 theorem tables : reservations image dt = true := by
   unfold reservations
@@ -74,8 +59,7 @@ private theorem child {first : Bool} {x : Child.Item} {xs : List Child.Item}
 
 theorem ready : Ready image dt := by
   refine ⟨chosen,by kernel_rfl,by decide +kernel,tables,initrd,by kernel_rfl,
-    ?_,by kernel_rfl,by kernel_rfl,?_,by kernel_rfl,by kernel_rfl,
-    by kernel_rfl,by decide +kernel,by decide +kernel⟩
+    ?_,by kernel_rfl,by kernel_rfl,?_,by kernel_rfl⟩
   · rw [show Feature.Canonical.offsets dt = file_positions% from by kernel_rfl]
     check_isa_slots
   · rw [show (route dt).children.items = file_children% from by kernel_rfl]
@@ -88,17 +72,11 @@ variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {pa : PAddr} {fw hid : Nat} {a : Reset.Args}
 
 theorem supervisor (fits : deviceFits machine image dt pa fw hid (harts dt) = true) :
-    ∃ (s : Selection machine dt pa fw hid) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    SupervisorSafety (GF := GF) image dt pa fw hid :=
   ready.supervisor code.onBoard fits
 
 theorem reset (fits : stubFits machine image dt fw a (harts dt) = true) :
-    ∃ (s : Selection machine dt a.blob fw a.hid.toNat) (ap : Nat),
-      let n := ap+Metadata.suffixBlocks s.input.config
-      s.input.bootTo s.index a image (s.input.formatPoint (GF := GF) s.index image n) ∧
-        (∃ count, s.input.Result s.index image n count) ∧ s.input.CopiesFrom s.index image ap :=
+    ResetSafety (GF := GF) image dt fw a :=
   ready.reset code.onBoard fits
 
 end

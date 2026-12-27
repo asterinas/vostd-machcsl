@@ -1,20 +1,49 @@
-import M0.Runtime.Reloc.Placement
-import M0.Runtime.Reloc.Family.Reuse
-import M0.Runtime.Reloc.Family.FromFile
-import M0.Runtime.Reloc.Family.Choices.Launch
-import M0.Runtime.Reloc.Family.Queries.Cost
+import M0.Safety.Placement
+import M0.Certificates.Family.Reuse
+import M0.Certificates.Family.Choices.Launch
+import M0.Certificates.Family.Queries.Cost
 import M0.Runtime.Necessary
-import M0.Runtime.Reloc.VirtRoute
-import M0.Runtime.Reloc.Pattern
-import M0.Runtime.Reloc.Pattern.Discovery
-import M0.Runtime.Reloc.Pattern.Sweep
-import M0.Runtime.Reloc.Processor
+import M0.Certificates.Checks.ISA.Advance
+import M0.DeviceTree.CPU.Processor
 
 /-! Small regressions for the boundary between byte certificates,
 relocatable execution and the real machine state. -/
 
 namespace Tests.Reloc
 open MachCSL M0 M0.Early M0.Runtime.Reloc
+
+section
+open M0.Runtime Family.FromFile
+
+-- Reconstructing a certificate for the original DTB has no layout premise.
+example {img : Image} {dt : File} (ok : Ready img dt) :
+    Reloc.Certificate img dt (harts dt) := ok.certificate.forSource
+
+-- Where transport is available, it produces exactly the same witness.
+example {img : Image} {dt : File} (ok : Ready img dt) (reuse : Reusable dt) :
+    (ok.template reuse).instantiate (ok.template reuse).self = ok.certificate.forSource := rfl
+
+-- Pin both contracts to the original execution, result and copy obligations.
+variable [Board] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors}
+    [MachGS hlc GF] [CurCtx] (img : Image) (dt : File) (fw : Nat)
+
+example (a : Reset.Args) :
+    ResetSafety (GF := GF) img dt fw a ↔
+    ∃ (s : Selection machine dt a.blob fw a.hid.toNat) (ap : Nat),
+      let n := ap + Metadata.suffixBlocks s.input.config
+      s.input.bootTo s.index a img (s.input.formatPoint (GF := GF) s.index img n) ∧
+        (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
+  Iff.rfl
+
+example (pa : PAddr) (hid : Nat) :
+    SupervisorSafety (GF := GF) img dt pa fw hid ↔
+    ∃ (s : Selection machine dt pa fw hid) (ap : Nat),
+      let n := ap + Metadata.suffixBlocks s.input.config
+      s.input.supervisorTo s.index img (s.input.formatPoint (GF := GF) s.index img n) ∧
+        (∃ count, s.input.Result s.index img n count) ∧ s.input.CopiesFrom s.index img ap :=
+  Iff.rfl
+
+end
 
 example : Value.sub (.ptr 24) (.ptr 7) = some (.lit 17) := by decide
 example : Value.add (.ptr 1) (.ptr 2) = none := by decide

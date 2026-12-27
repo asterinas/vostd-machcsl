@@ -1,4 +1,4 @@
-import M0.Elf
+import M0.Code.Elf
 import MachCSL.Binary.Symbols
 import MachCSL.Binary.Text
 
@@ -257,6 +257,6 @@ def main (args : List String) : IO Unit := do
   let bindings ← resolveAll syms keys
   let boot ← generate img bindings names spans "bindings" "snapshot"
   let kernel ← generate img bindings initNames initSpans "initBindings" "initSnapshot"
-  outputFile args "M0/Image.lean" boot
-  outputFile args "M0/InitImage.lean" kernel
+  outputFile args "M0/Code/Image.lean" boot
+  outputFile args "M0/Code/InitImage.lean" kernel
   IO.println s!"Checked {keys.length} ELF symbols and {spans.length + initSpans.length} code ranges."

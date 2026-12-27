@@ -1,6 +1,6 @@
 import M0.Runtime.Geometry.Parser
 import M0.Runtime.Geometry.DecodeInput
-import M0.Runtime.Header
+import M0.DeviceTree.Header
 
 /-! Pass the saved frame, DTB and linked kernel metadata through the
 memory parser. The header length comes from the high half of the third

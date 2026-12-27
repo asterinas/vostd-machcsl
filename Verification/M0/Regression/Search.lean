@@ -1,6 +1,6 @@
-import M0.Runtime.Reloc.Pattern.Discovery
-import M0.Runtime.Reloc.Pattern.Sweep
-import M0.Runtime.Reloc.Proposals
+import M0.Certificates.Checks.Discovery
+import M0.Certificates.Checks.Sweep
+import M0.Certificates.Generation.Proposals
 import Verification.M0.Image
 import Verification.M0.DeviceTree
 

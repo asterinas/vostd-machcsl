@@ -1,5 +1,5 @@
 import M0.Runtime.Reloc.GlobalsSeed
-import M0.Runtime.Reloc.PublishRun
+import M0.DeviceTree.Reservations.PublishRun
 
 /-! Untouched globals are outside every writable frame. The DTB,
 read-only bytes, descriptor and Once flag belong to the parser view

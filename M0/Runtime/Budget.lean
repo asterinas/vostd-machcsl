@@ -1,6 +1,6 @@
 import M0.Runtime.Pools
-import M0.FrameMeta.Pages
-import M0.Processors.Dispatch
+import M0.Memory.FrameMeta.Pages
+import M0.Runtime.Init.Processors.Dispatch
 
 /-! Joint capacity obligations for the AP pointer table, the per-AP
 copies of the linked CPU-local template, and the frame descriptors.
