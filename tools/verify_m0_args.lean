@@ -1,6 +1,7 @@
 import M0.Runtime.Reloc.Certified
 import M0.Runtime.Reloc.Family
 import M0.Runtime.Reloc.Proposals
+import M0.Runtime.Reloc.Pattern
 import MachCSL.Binary.Embed
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
@@ -81,10 +82,11 @@ def route : Route := cpu_route%
 def harts := (route.children.items.map (fun x => x.kind.delta)).sum
 
 private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
-    (head : Family.child image dt (counting first) x.step = true)
+    (head : Pattern.guarded image dt first x.step = true)
     (tail : Family.walk image dt xs false = true) :
-    Family.walk image dt (x::xs) first = true :=
-  Bool.and_eq_true_iff.mpr ⟨head,tail⟩
+    Family.walk image dt (x::xs) first = true := by
+  rw [Pattern.guarded_eq] at head
+  exact Bool.and_eq_true_iff.mpr ⟨head,tail⟩
 
 theorem children : Family.walk image dt route.children.items true = true := by
   repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_

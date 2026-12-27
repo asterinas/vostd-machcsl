@@ -2,6 +2,7 @@ import M0.Runtime.Reloc.Placement
 import M0.Runtime.Reloc.Family.Guard
 import M0.Runtime.Necessary
 import M0.Runtime.Reloc.VirtRoute
+import M0.Runtime.Reloc.Pattern
 import M0.Runtime.Reloc.Processor
 
 /-! Small regressions for the boundary between byte certificates,
@@ -15,6 +16,34 @@ example : Value.add (.ptr 1) (.ptr 2) = none := by decide
 example : Value.band (.ptr 15) (.lit (-8)) = some (.ptr 8) := by decide
 -- Eight-byte alignment alone does not justify a stronger mask.
 example : Value.band (.ptr 15) (.lit (-16)) = none := by decide
+
+-- The iterator proof can compare offsets in one slice. Independent
+-- slices with overlapping ranges or a possible wrap need a new check.
+example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.body,400⟩ = some .lt := by decide
+example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.names,400⟩ = none := by decide
+example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.body,-1⟩ = none := by decide
+example : (Pattern.parameters 624 5296 4164 47 0 0 576 4724).isSome = true := by decide
+example : (Pattern.parameters 628 5296 4164 47 0 0 576 4724).isSome = false := by decide
+example : (Pattern.parameters 624 5300 4164 47 0 0 576 4724).isSome = false := by decide
+
+-- Each name must terminate in the proposed position.
+example : Pattern.Probe.find .one (.ptr ⟨.body,9⟩) .lbu =
+    some (.literal 0) := by kernel_rfl
+example : Pattern.Probe.find .two (.ptr ⟨.body,9⟩) .lbu =
+    some (.lit ⟨.second,1⟩) := by kernel_rfl
+example : Pattern.Probe.find .three (.ptr ⟨.body,10⟩) .lb =
+    some (.lit ⟨.third,1⟩) := by kernel_rfl
+example : Pattern.Probe.find .three (.ptr ⟨.body,11⟩) .lbu =
+    some (.literal 0) := by kernel_rfl
+
+-- Detect any additional trust requirement introduced by the fast checks.
+run_cmd do
+  let original ← Lean.collectAxioms ``Family.Agreement.child_ok
+  for name in [``Pattern.checked, ``Pattern.run_ok, ``Pattern.child_ok,
+      ``Pattern.covered_ok, ``Pattern.guarded_eq, ``Pattern.valid_eq] do
+    let deps ← Lean.collectAxioms name
+    let extra := deps.filter fun n => !original.contains n
+    unless extra.isEmpty do throwError "{name} adds dependencies {extra}"
 
 -- The complete load must be disjoint, including a partial overlap at either end.
 private def allowed (offset : Nat) (op : Load) : Bool :=

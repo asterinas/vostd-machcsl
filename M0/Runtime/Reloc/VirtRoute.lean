@@ -1,8 +1,9 @@
 import M0.Runtime.Reloc.Boot
+import M0.Runtime.Reloc.Pattern.Instance
 
-/-! Propose a CPU schedule by following the linked iterator. The input
-tree provides only the sequence of names and enabled flags. Return PCs,
-cursor offsets, name lengths and step counts are checked again by Route.valid. -/
+/-! Propose a CPU schedule from the verified iterator pattern or by
+following the linked iterator. Return PCs, cursor offsets, name lengths
+and step counts are checked again by Route.valid. -/
 
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -45,9 +46,14 @@ def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
       else if node.name == Fdt.ascii "cpu-map" then some Kind.topology else none
     let f := counting children.isEmpty
     let step : Step := ⟨parent,pos,0,node.name.length,0⟩
-    let (n,u) ← untilReturn (raw dt ro (writable f)) KA.fdtChild f.ret
-      (Child.start f step dt) budget
-    let stop ← cursor dt u f.cursor
+    let n := ((Pattern.Form.ofLength step.length).map Pattern.Form.blocks).getD 0
+    let candidate := {step with stop := pos+400, blocks := n}
+    let (n,stop) ← if candidate.blocks ≤ budget && Pattern.fits img dt children.isEmpty candidate then
+        some (candidate.blocks,candidate.stop)
+      else do
+        let (n,u) ← untilReturn (raw dt ro (writable f)) KA.fdtChild f.ret
+          (Child.start f step dt) budget
+        pure (n,← cursor dt u f.cursor)
     guard (pos < stop)
     children := children.push (Item.mk {step with stop,blocks := n} kind)
     pos := stop

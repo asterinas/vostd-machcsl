@@ -564,6 +564,32 @@ def plan3 : Route := cpu_plan3%
 def plan4 : Route := cpu_plan4%
 def plan8 : Route := cpu_plan8%
 
+/-- Require the symbolic proof for all CPU calls, including the disabled
+slot. The mixed-route checks below also validate the topology child. -/
+def sharedCalls (dt : File) (plan : Route) :=
+  let cpus := plan.children.items.filter fun x =>
+    match x.kind with | .cpu _ => true | .topology => false
+  !cpus.isEmpty && Runtime.Reloc.Pattern.covered image dt cpus true
+
+theorem sharedIterator :
+    sharedCalls dt1 plan1 && sharedCalls dt2 plan2 && sharedCalls sparse plan3 &&
+    sharedCalls dt4 plan4 && sharedCalls dt8 plan8 := by
+  decide +kernel
+
+/-- A changed token, an incorrect return cursor and a wrong block count
+must all fail the fast check. -/
+def rejectsChanges : Bool :=
+  match plan2.children.items.head? with
+  | none => false
+  | some x =>
+    let s := x.step
+    let broken := Runtime.Reloc.Family.Edit.put dt2 (s.name dt2 - 1) 0
+    !Runtime.Reloc.Pattern.fits image broken true s &&
+    !Runtime.Reloc.Pattern.fits image dt2 true {s with stop := s.stop + 4} &&
+    !Runtime.Reloc.Pattern.fits image dt2 true {s with blocks := s.blocks + 1}
+
+example : rejectsChanges = true := by kernel_rfl
+
 def checkCpu (dt : File) (x : Item) :=
   match x.kind with
   | .topology => true
@@ -582,10 +608,11 @@ theorem allNodes :
 
 private theorem cons_ok {dt : File} {parent expected n pos : Nat} {first : Bool}
     {x : Item} {xs : List Item}
-    (head : x.valid image dt first parent pos = true)
+    (head : Runtime.Reloc.Pattern.valid image dt first parent pos x = true)
     (tail : Runtime.Reloc.Child.verify image dt parent expected xs false x.step.stop (n+x.kind.delta) = true) :
-    Runtime.Reloc.Child.verify image dt parent expected (x::xs) first pos n = true :=
-  Bool.and_eq_true_iff.mpr ⟨head,tail⟩
+    Runtime.Reloc.Child.verify image dt parent expected (x::xs) first pos n = true := by
+  rw [Runtime.Reloc.Pattern.valid_eq] at head
+  exact Bool.and_eq_true_iff.mpr ⟨head,tail⟩
 
 local macro "check_children" : tactic => `(tactic|
   (refine Bool.and_eq_true_iff.mpr ⟨by as_aux_lemma => kernel_rfl, ?_⟩
