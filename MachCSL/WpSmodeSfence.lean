@@ -15,6 +15,8 @@ import MachCSL.WpSmodeRules
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -135,7 +137,7 @@ theorem tlbClear_full' (tlb0 : Tlb) : tlbClear tlb0 64 = vectorInit none := tlbC
 theorem tlbClear_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
     (tlbClear tlb0 n)[i]! = if i.toNat < n then none else tlb0[i.toNat]'h := by
   show ((tlbClear tlb0 n)[i.toNat]! : Option TLB_Entry) = _
-  rw [tlb_get! _ _ h, tlbClear_get tlb0 n i.toNat h]
+  rw [getElem!_pos (tlbClear tlb0 n) i.toNat h, tlbClear_get tlb0 n i.toNat h]
 
 /-! ### The flush -/
 
@@ -144,7 +146,7 @@ only such entries by the page table invariant. -/
 def tlbSOnly (tlb : Tlb) : Prop :=
   ∀ (i : Nat) (hi : i < 2 ^ 6) (ent : TLB_Entry), tlb[i]'hi = some ent → ent.stage = .S_Stage
 
-theorem PagingMode.tlbOk.sOnly {m : PagingMode} {t : PTree} {tlb : Tlb} (h : m.tlbOk t tlb) : tlbSOnly tlb := by
+theorem PagingMode.kptTlbOk.sOnly {m : PagingMode} {t : PTree} {tlb : Tlb} (h : m.kptTlbOk t tlb) : tlbSOnly tlb := by
   intro i hi ent he
   obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h i hi ent he
   rfl
@@ -169,7 +171,7 @@ theorem tlbSFlush_get (tlb0 : Tlb) (n j : Nat) (hj : j < 2 ^ 6) :
 theorem tlbSFlush_getInt (tlb0 : Tlb) (n : Nat) (i : Int) (h : i.toNat < 2 ^ 6) :
     (tlbSFlush tlb0 n)[i]! = if i.toNat < n then retainOtherStage (tlb0[i.toNat]'h) else tlb0[i.toNat]'h := by
   show ((tlbSFlush tlb0 n)[i.toNat]! : Option TLB_Entry) = _
-  rw [tlb_get! _ _ h, tlbSFlush_get tlb0 n i.toNat h]
+  rw [getElem!_pos (tlbSFlush tlb0 n) i.toNat h, tlbSFlush_get tlb0 n i.toNat h]
 
 theorem tlbSFlush_zero (tlb0 : Tlb) : tlbSFlush tlb0 0 = tlb0 := by
   apply Vector.ext
@@ -290,10 +292,12 @@ theorem execSpecF_sfence_vma (cpu : CPU) (c : MConf) (sie : Bool) (hok : SConfPh
   iapply HΦ $$ HmConf HPC HnextPC [HF Htlb]
   iframe HF Htlb
 
+variable [LowRam]
+
 set_option maxHeartbeats 4000000 in
 /-- The execute stage of `sfence.vma zero, zero` at the kernel-page-table
 tier: the TLB is the one inside the translation slot, and it comes back
-empty (still sound for the table, `tlbOk_reset`). -/
+empty (still sound for the table, `kptTlbOk_reset`). -/
 theorem PagingMode.execSpecF_sfence_vma_kpt (m : PagingMode) [CurCtx] (cpu : CPU) (c : MConf) (sie : Bool)
     (hok : SConfPhys (GF := GF) c sie) (root : BitVec 44) (pc npc₀ : BitVec 64) (R : RegMap)
     (E : IProp GF) :
@@ -320,7 +324,7 @@ theorem PagingMode.execSpecF_sfence_vma_kpt (m : PagingMode) [CurCtx] (cpu : CPU
       · ipureintro; exact hbase
       iexists (vectorInit none)
       iframe Htlb
-      ipureintro; exact m.tlbOk_reset t
+      ipureintro; exact m.kptTlbOk_reset t
     · iexact Htok
   · iframe HF HE
 

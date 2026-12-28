@@ -24,6 +24,8 @@ import MachCSL.ByteWord
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -74,7 +76,7 @@ theorem tierPin_addN4 (t : KTier) (ppn : BitVec 44) (a : BitVec 64) (hal : a.toN
 theorem inRam4_of_ends (p : BitVec 64) (hlo : inRam p 1) (hhi : inRam (p + BitVec.ofNat 64 3) 1)
     (hp : p.toNat < 2 ^ 56) : inRam p 4 := by
   have hp' := hp
-  unfold inRam ramBase ramEnd at hlo hhi ⊢
+  unfold inRam at hlo hhi ⊢
   rw [BitVec.toNat_add] at hhi
   simp only [BitVec.toNat_ofNat] at hhi
   omega

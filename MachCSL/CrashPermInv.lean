@@ -51,6 +51,8 @@ import Iris.Instances.Lib.SavedProp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 /-- A channel cell: pending/done, the receipt's saved-prop name, the write

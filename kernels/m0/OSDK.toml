@@ -1,0 +1,11 @@
+project_type = "kernel"
+supported_archs = ["riscv64"]
+
+[boot]
+method = "vmm-direct"
+
+[build]
+strip_elf = false
+
+[qemu]
+args = "-machine virt -m 128M -smp 1 -nographic"

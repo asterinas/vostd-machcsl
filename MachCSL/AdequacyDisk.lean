@@ -22,6 +22,8 @@ import MachCSL.Resources
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors}

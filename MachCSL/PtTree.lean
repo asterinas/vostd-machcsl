@@ -1,13 +1,12 @@
 /-
 MachCSL: the kernel's RV64 page table, as a pure tree.
 
-The model's walk (`pt_walk`) descends three to five levels of 512-entry pages,
-indexing level `l` by `vpn[9l+8:9l]` and reading the 8-byte entry at
-`pt_base @ vpn_i @ 0b000`.  This tree models 4 KiB pages only, so leaves sit at
-level 0 and higher levels hold pointer entries or zero.  `PTree` mirrors
-that shape: `walk` is the entry a hardware walk ends at, `setLeaf` the
-A/D write-back, `entries` the memory footprint the page-walk leaves own,
-and `tlbOk` what the model's TLB may hold about such a tree.
+The RV64 walk starts at the root of a three-, four- or five-level tree
+and can stop at any level. Each step indexes a 512-entry page by nine
+VPN bits. The path length determines the leaf size. The original wf,
+wfU and tlbOk predicates below specialize to 4 KiB mappings. KptPages
+and UPageWalk use the same tree, walk, setLeaf and entries for mixed
+page sizes.
 -/
 import MachCSL.Pte
 import MachCSL.Paging
@@ -94,8 +93,7 @@ def PTree.kids : PTree → BitVec 9 → Option PTree | .node _ _ k => k
 
 /-- Well formed at level `lvl`: a child only above level 0 and only behind
 the pointer entry that names its page; a childless slot is invalid, or (only
-at level 0) a kernel leaf.  This tree models 4 KiB pages only, so leaves sit at
-level 0. -/
+at level 0) a kernel leaf. This predicate describes the 4 KiB case. -/
 def PTree.wf : Nat → PTree → Prop
   | 0, t => ∀ i, t.kids i = none ∧
       (t.ents i = 0#64 ∨ ∃ ppn perm a d, t.ents i = kLeaf ppn perm a d)
@@ -156,6 +154,11 @@ def PTree.path : Nat → PTree → BitVec vpnWidth → List (BitVec 9)
       match t.kids (vpnIdx vpn (lvl+1)) with
       | some c => vpnIdx vpn (lvl+1) :: c.path lvl vpn
       | none => [vpnIdx vpn (lvl+1)]
+
+/-- The level where the walk stops. A root leaf consumes one index.
+Every skipped level supplies nine bits of offset within a superpage. -/
+def PTree.leafLevel (lvl : Nat) (t : PTree) (vpn : BitVec vpnWidth) : Nat :=
+  lvl + 1 - (t.path lvl vpn).length
 
 /-- The (page, index) the walk of `vpn` from level `lvl` stops at. -/
 def PTree.slot : Nat → PTree → BitVec vpnWidth → BitVec 44 × BitVec 9
@@ -244,7 +247,8 @@ theorem PTree.of_path_eq (lvl : Nat) (t : PTree) (vpn vpn' : BitVec vpnWidth)
 
 /-! ## Mappings -/
 
-/-- `vpn` maps to page `ppn` with permission `perm`, through the entry at `addr`. -/
+/-- The raw leaf behind `vpn` has base PPN `ppn` and permission `perm`.
+For superpages, `PagingMode.kptPpn` also incorporates the skipped indices. -/
 def PagingMode.maps (m : PagingMode) (t : PTree) (vpn : BitVec m.vpnBits) (addr : BitVec 64) (ppn : BitVec 44)
     (perm : KPerm) : Prop :=
   ∃ a d, t.walk m.rootLevel vpn = some (addr, kLeaf ppn perm a d)

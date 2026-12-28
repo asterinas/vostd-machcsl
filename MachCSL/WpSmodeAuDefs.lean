@@ -9,6 +9,8 @@ import MachCSL.Tactics
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)

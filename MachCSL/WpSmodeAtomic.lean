@@ -34,6 +34,8 @@ import MachCSL.Translate
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -413,6 +415,7 @@ theorem execSpecF_amoswap_w_aq [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (si
   iframe
 
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `fence rw,w` (the `__sync_lock_release` fence): a barrier event; no
 resources move -- the receipts the memory model hands out at the
@@ -434,6 +437,7 @@ theorem execSpecF_fence_rw_w (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (
   conf_intro HmConf
   iapply HΦ $$ HmConf HPC HnextPC HF
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `sltiu rd, rs1, imm` (covers `seqz`). -/
 theorem execSpecF_sltiu (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (imm : BitVec 12)

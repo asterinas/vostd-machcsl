@@ -3,6 +3,8 @@ import MachCSL.ArchSem.Events
 
 /-! Atomic S-stage PTE updates at the V2 machine boundary. -/
 namespace MachCSL
+
+variable [platform : Board]
 open LeanRV64D
 
 /-- An entry address the hardware can read: an aligned RAM word. -/

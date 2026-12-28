@@ -5,6 +5,8 @@ import MachCSL.SimpAttr
 /-! Relate Sail's byte-vector interface to the bit-vector events in ArchSem V2. -/
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail LeanRV64D LeanRV64D.Functions
 
 @[sail_facts] theorem sail_read_event (kind : AK) (pa : PAddr) (n : Nat) :

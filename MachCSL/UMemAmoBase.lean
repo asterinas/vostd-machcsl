@@ -35,6 +35,8 @@ import MachCSL.BvEnumSatp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 variable {mode : PagingMode}
 
 open Sail

@@ -7,6 +7,8 @@ import MachCSL.UTlb
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Sail LeanRV64D LeanRV64D.Functions
 
 /-- An empty slot or a collision with an unrelated page. -/

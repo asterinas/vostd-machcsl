@@ -37,8 +37,11 @@ A port of the Rocq prototype's TSO machine (`RiscvLang.mnode_step`,
   the hart's own last store); `itv ≤ tv` is not an invariant.
 -/
 import LeanRV64D.Defs
+import MachCSL.MachineConfig
 
 namespace MachCSL
+
+variable [platform : Board]
 
 open Sail
 open LeanRV64D
@@ -50,14 +53,17 @@ agent per hart (which never authors a store). -/
 abbrev Agent := Nat
 
 /-- Number of harts in the machine. -/
-def NCPU : Nat := 8
+abbrev NCPU : Nat := machine.harts
 
 /-- Hart identifiers. -/
+abbrev MachineConfig.Hart (hw : MachineConfig) := Fin hw.harts
+
+/-- Hart type of the selected board. -/
 abbrev CPU := Fin NCPU
 
-def hartAgent (c : CPU) : Agent := c.val
+def hartAgent {n : Nat} (c : Fin n) : Agent := c.val
 def diskAgent : Agent := NCPU
-def ifetchAgent (c : CPU) : Agent := NCPU + 1 + c.val
+def ifetchAgent {n : Nat} (c : Fin n) : Agent := n + 1 + c.val
 
 theorem hartAgent_lt (c : CPU) : hartAgent c < NCPU := c.isLt
 
@@ -90,9 +96,9 @@ The bus decode: the device fabric owns every physical address below
 exist exactly at DRAM addresses (`MachCSL.memRam`), so "this byte has a
 history" is what a memory rule turns into "this access is not MMIO". -/
 
-/-- The platform's DRAM: `[0x80000000, 0x88000000)` (128 MiB, xv6's `PHYSTOP`). -/
-def ramBase : Nat := 0x80000000
-def ramEnd : Nat := 0x88000000
+/-- Bounds of the DRAM bank selected for the machine. -/
+def ramBase : Nat := machine.ram.base
+def ramEnd : Nat := machine.ram.limit
 
 /-- An access of `n` bytes at `pa` lies inside RAM. -/
 def inRam (pa : PAddr) (n : Nat) : Prop := ramBase ≤ pa.toNat ∧ pa.toNat + n ≤ ramEnd
@@ -103,11 +109,13 @@ instance (pa : PAddr) (n : Nat) : Decidable (inRam pa n) := by unfold inRam; inf
 footprint form of `inRam`: it is stable under the `pa + j` addressing the
 memory events use (no wrap-around side condition), and it is vacuous for a
 zero-width access, which reaches no device. -/
-def ramBytes (pa : PAddr) (n : Nat) : Prop := ∀ j, j < n → inRam (pa + BitVec.ofNat 64 j) 1
+def ramBytes (pa : PAddr) (n : Nat) : Prop :=
+  ∀ j, j < n → machine.ram.contains (pa + BitVec.ofNat 64 j) 1
 
 theorem ramBytes_head {pa : PAddr} {n : Nat} (h : ramBytes pa n) (hn : 0 < n) : inRam pa 1 := by
   have := h 0 hn
-  simpa using this
+  simp at this
+  exact this
 
 /-- An entry is visible to agent `h` at view `tv`: at or below the view, or
 the agent's own. -/
@@ -162,15 +170,22 @@ def FlatMem.writeBytes (m : FlatMem) (pa : PAddr) (n : Nat) (w : BitVec (8 * n))
 timestamp 0.  The bus decode again: an image byte outside `[ramBase, ramEnd)`
 is not backed by memory (there is nothing to load it into), so a fresh era's
 histories sit at RAM addresses only. -/
-def imgFlat (image : Mem) : FlatMem :=
-  (image.filter (fun a _ => decide (inRam a 1))).map (fun _ v => [⟨0, 0, v⟩])
+def RamBank.imgFlat (bank : RamBank) (image : Mem) : FlatMem :=
+  (image.filter (fun a _ => decide (bank.contains a 1))).map (fun _ v => [⟨0, 0, v⟩])
+
+theorem RamBank.imgFlat_get? (bank : RamBank) (image : Mem) (a : PAddr) :
+    (bank.imgFlat image)[a]? =
+      if bank.contains a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none := by
+  unfold RamBank.imgFlat
+  rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_filter']
+  by_cases h : bank.contains a 1 <;> simp [h, Option.filter] <;> cases image[a]? <;> simp
+
+def imgFlat := machine.ram.imgFlat
 
 theorem imgFlat_get? (image : Mem) (a : PAddr) :
     (imgFlat image)[a]? =
-      if inRam a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none := by
-  unfold imgFlat
-  rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_filter']
-  by_cases h : inRam a 1 <;> simp [h, Option.filter] <;> cases image[a]? <;> simp
+      if inRam a 1 then (image[a]?).map (fun v => [⟨0, 0, v⟩]) else none :=
+  machine.ram.imgFlat_get? image a
 
 /-! ### Plain-memory writes (reservation snapshots) -/
 
@@ -243,7 +258,7 @@ def Resv.overlaps (r : Resv) (pa : PAddr) (n : Nat) : Prop :=
   ∃ j, j < n ∧ (r[pa + BitVec.ofNat 64 j]?).isSome
 
 /-- Some *other* hart reserves a byte of the footprint. -/
-def othersReserve (resv : CPU → Option Resv) (cpu : CPU) (pa : PAddr) (n : Nat) : Prop :=
+def othersReserve {k : Nat} (resv : Fin k → Option Resv) (cpu : Fin k) (pa : PAddr) (n : Nat) : Prop :=
   ∃ c, c ≠ cpu ∧ ∃ r, resv c = some r ∧ r.overlaps pa n
 
 /-! ## The per-hart read side -/
@@ -379,7 +394,7 @@ def lrBase (pa : PAddr) : PAddr := pa &&& 0xfffffffffffffff8#64
 def lrMatches (r : Option PAddr) (pa : PAddr) (n : Nat) : Bool :=
   r == some (lrBase pa) && (n == 4 || n == 8) && pa.toNat % n == 0
 
-def invalidateLR (rs : CPU → Option PAddr) (pa : PAddr) (n : Nat) (cpu : CPU) : Option PAddr :=
+def invalidateLR {k : Nat} (rs : Fin k → Option PAddr) (pa : PAddr) (n : Nat) (cpu : Fin k) : Option PAddr :=
   match rs cpu with
   | none => none
   | some base =>
@@ -401,6 +416,7 @@ def akSC (k : AK) : Bool :=
   | .StoreConditional _ => true
   | _ => false
 
+omit platform in
 theorem not_sc_of_plain {k : AK} (h : akExcl k = false) : akSC k = false := by
   unfold akExcl ak_is_exclusive at h
   unfold akSC

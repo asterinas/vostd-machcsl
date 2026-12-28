@@ -94,6 +94,8 @@ import MachCSL.SConfDefs
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open LeanRV64D
@@ -1104,9 +1106,8 @@ theorem kctx_trap_resume [X : CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) 
   iapply IH $$ %cpu' %(fun h0 => hpin (Or.inr h0)) HI Hk Hpc
 
 /-- The hart id, sign-extended from 32 bits and scaled by `sizeof (struct cpu)`. -/
-theorem hart_shift (cpu : CPU) :
+theorem hart_shift (cpu : CPU) (hv : cpu.val < 2^31) :
     BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (hartId cpu)) <<< 7 = BitVec.ofNat 64 (128 * cpu.val) := by
-  have hv : cpu.val < 8 := cpu.isLt
   have h32 : BitVec.extractLsb' 0 32 (hartId cpu) = BitVec.ofNat 32 cpu.val := by
     apply BitVec.eq_of_toNat_eq
     simp only [hartId, BitVec.extractLsb'_toNat, BitVec.toNat_ofNat, Nat.shiftRight_zero, Nat.reducePow]

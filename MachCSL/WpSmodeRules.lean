@@ -23,6 +23,8 @@ import MachCSL.WpSmodeMemSw
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -31,6 +33,7 @@ open LeanRV64D LeanRV64D.Functions
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 variable {lent : Bool}
 
+omit [LowRam] in
 /-- Framing an execute stage. -/
 theorem execSpecPP.frame {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege} {c' : MConf}
     {ast : instruction} {pc npc₀ npc : BitVec 64} {P Q : IProp GF}

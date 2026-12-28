@@ -6,6 +6,8 @@ store. Open the invariant only for the actual compare-and-update step. -/
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)

@@ -3,6 +3,8 @@ import MachCSL.ArchSem.Events
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-! ## Reservation sets at the ArchSem memory boundary -/
 
 theorem lrMatches_iff {r : Option PAddr} {pa : PAddr} {n : Nat} :

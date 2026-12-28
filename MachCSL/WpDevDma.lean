@@ -31,6 +31,8 @@ import MachCSL.WpDma
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 
 /-! ## What a primitive of a bus-mastering device does -/

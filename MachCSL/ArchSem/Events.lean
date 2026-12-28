@@ -2,6 +2,8 @@ import LeanRV64D.SpecializationArchSem
 import MachCSL.TsoMem
 
 namespace MachCSL.ArchSem
+
+variable [platform : Board]
 open Sail.ArchSem
 
 abbrev Event := (Except (Sail.Error LeanRV64D.exception) InstructionEffect) ⊕ FinChoice

@@ -19,6 +19,8 @@ import MachCSL.WpAtomic
 
 namespace MachCSL
 
+variable [platform : Board]
+
 variable {n : Nat}
 
 open Iris Iris.BI Iris.ProofMode Std

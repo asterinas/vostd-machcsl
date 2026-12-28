@@ -14,6 +14,8 @@ import MachCSL.WpSmodeCtl
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -22,6 +24,7 @@ open LeanRV64D LeanRV64D.Functions
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 variable {lent : Bool}
 
+omit [LowRam] in
 set_option maxHeartbeats 4000000 in
 /-- `sltu rd, rs1, rs2` (covers `snez`). -/
 theorem execSpecF_sltu (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64)

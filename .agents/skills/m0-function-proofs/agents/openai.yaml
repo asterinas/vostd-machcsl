@@ -1,0 +1,4 @@
+interface:
+  display_name: "M0 Function Proofs"
+  short_description: "Split M0 proofs into Spec, Proof, and Link"
+  default_prompt: "Use $m0-function-proofs to extract a reusable Lean contract from the next M0 function and link it to the ELF."

@@ -29,6 +29,8 @@ import MachCSL.SmodeDevDefs
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -193,8 +195,12 @@ theorem swp_sail_mem_write_dev (cpu : CPU) (kind : AK) (pa : PAddr) (n : Nat)
     exact absurd Hbk.1 hnb
 
 /-- The board's second PMA region accepts both MMIO loads and stores. -/
-@[sail_facts] theorem ioRegion_readable : bootPMA[1]!.attributes.readable = true := by decide +kernel
-@[sail_facts] theorem ioRegion_writable : bootPMA[1]!.attributes.writable = true := by decide +kernel
+@[sail_facts] theorem ioRegion_readable : bootPMA[1]!.attributes.readable = true := by
+  change ioRegion.attributes.readable = true
+  decide +kernel
+@[sail_facts] theorem ioRegion_writable : bootPMA[1]!.attributes.writable = true := by
+  change ioRegion.attributes.writable = true
+  decide +kernel
 
 /-! ## The physical stage: a byte through the PMA, PMP and MMIO checks -/
 

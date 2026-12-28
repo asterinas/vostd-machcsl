@@ -78,6 +78,8 @@ import Iris.ProgramLogic.Adequacy
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 open Language.Notation PrimStep
 
@@ -112,7 +114,7 @@ if the client can build it with its birth obligations, the run is safe and
 beyond `obsTotal` (see the header, CRASH). -/
 theorem powerAdequacyCore [MachGpreS hlc GF] (image : BootImage) (g : GState) (phi : GState → List Obs → Prop)
     (Hwp : ∀ [Hinv : InvGS_gen hlc GF] (κs : List Obs),
-      ⊢@{IProp GF} |={⊤}=> ∃ F : MachFixedGS hlc GF, @adeqBirth hlc GF (F.withInv Hinv) image g κs phi)
+      ⊢@{IProp GF} |={⊤}=> ∃ F : MachFixedGS hlc GF, @adeqBirth platform hlc GF (F.withInv Hinv) image g κs phi)
     (n : Nat) (κs : List Obs) (t2 : List Expr) (g2 : GState)
     (hsteps : ([Expr.power image], g) -<κs>->ₜₚ^[n] (t2, g2)) :
     (∀ e2, e2 ∈ t2 → Reducible (e2, g2)) ∧ phi g2 κs := by
@@ -128,11 +130,11 @@ theorem powerAdequacyCore [MachGpreS hlc GF] (image : BootImage) (g : GState) (p
   unfold adeqBirth at H
   imod H with ⟨%F, %htot, HSI, Hwp, Hfin⟩
   imodintro
-  iexists (fun σ ns κs' nt => @stateInterp GState Obs GF (@instIrisGS hlc GF (F.withInv Hinv)).toStateInterp σ ns κs' nt),
+  iexists (fun σ ns κs' nt => @stateInterp GState Obs GF (@instIrisGS platform hlc GF (F.withInv Hinv)).toStateInterp σ ns κs' nt),
     [fun _ => iprop(True)], (fun _ => iprop(True)),
-    (@instIrisGS hlc GF (F.withInv Hinv)).stateInterp_mono
+    (@instIrisGS platform hlc GF (F.withInv Hinv)).stateInterp_mono
   dsimp only
-  simp only [@stateInterp_eq hlc GF (F.withInv Hinv)]
+  simp only [@stateInterp_eq platform hlc GF (F.withInv Hinv)]
   isplitl [HSI]
   · iexact HSI
   isplitl [Hwp]
@@ -357,7 +359,7 @@ theorem riscvPowerAdequacy [MachGpreS hlc GF] [KernelMap] (image : BootImage) (n
     (phi : GState → List Obs → Prop)
     (Hphi : ∀ (Hinv : InvGS_gen hlc GF) (γgen γstart γreg γdisk γswap γobs γhist : GName) (c : CT)
         (T : List Obs) (g' : GState) (h : List Obs),
-      @powerInterp hlc GF (bootFixedGS Hinv γgen γstart γreg γdisk ndisk γswap
+      @powerInterp platform hlc GF (bootFixedGS Hinv γgen γstart γreg γdisk ndisk γswap
           (Pc γdisk γswap γreg γstart c)
           (Tk c) (Hk c) γobs T (Pt γobs c) γhist
           (Tg c) (HTg c) (HTgt c) (Kc c) (HKc c) (HKct c) (Cres c) (HCrest c)
@@ -437,7 +439,7 @@ theorem riscvPowerAdequacy [MachGpreS hlc GF] [KernelMap] (image : BootImage) (n
       · ipureintro; exact obsWf_init g Hpow Hgen0
       iframe HobA HobH
   isplitl []
-  · iapply (@wp_power hlc GF ((bootFixedGS Hinv γgen γstart γreg γdisk ndisk γswap
+  · iapply (@wp_power platform hlc GF ((bootFixedGS Hinv γgen γstart γreg γdisk ndisk γswap
       (Pc γdisk γswap γreg γstart c)
           (Tk c) (Hk c) γobs T (Pt γobs c) γhist
       (Tg c) (HTg c) (HTgt c) (Kc c) (HKc c) (HKct c) (Cres c) (HCrest c)

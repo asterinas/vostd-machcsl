@@ -17,6 +17,8 @@ import MachCSL.KApply
 
 namespace MachCSL
 
+variable [platform : Board] [LowRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open LeanRV64D
 
@@ -61,10 +63,10 @@ simproc_decl RegMap.reduceApply (RegMap.set _ _ _ _) := fun e => do
     if let some ⟨_, iv⟩ ← getBitVecValue? i then
       if iv.toNat == jv.toNat then
         let h ← mkDecideProof (← mkEq j i)
-        return .visit { expr := v, proof? := mkApp5 (mkConst ``RegMap.set_apply_of_eq) m i j v h }
+        return .visit { expr := v, proof? := ← mkAppM ``RegMap.set_apply_of_eq #[m,i,j,v,h] }
       let h ← mkDecideProof (mkNot (← mkEq j i))
-      return .visit { expr := mkApp m j, proof? := mkApp5 (mkConst ``RegMap.set_other) m i j v h }
-  let pf := mkApp4 (mkConst ``RegMap.set_apply) m i j v
+      return .visit { expr := mkApp m j, proof? := ← mkAppM ``RegMap.set_other #[m,i,j,v,h] }
+  let pf ← mkAppM ``RegMap.set_apply #[m,i,j,v]
   let some (_, _, rhs) := (← inferType pf).eq? | return .continue
   return .visit { expr := rhs, proof? := pf }
 
@@ -770,6 +772,8 @@ theorem wp_epilogue4s1_gen [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k
 end MachCSL
 
 namespace MachCSL
+
+variable [platform : Board] [LowRam]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open LeanRV64D

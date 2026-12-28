@@ -19,6 +19,8 @@ import MachCSL.KCtx
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode
 
 section

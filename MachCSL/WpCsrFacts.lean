@@ -9,6 +9,8 @@ import MachCSL.WpPmp
 
 namespace MachCSL
 
+variable [platform : Board]
+
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2000000
 

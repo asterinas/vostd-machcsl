@@ -12,6 +12,8 @@ import MachCSL.TsoMem
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- The eight bytes of a doubleword, little-endian. -/
 def wordToBytes (w : BitVec 64) : List (BitVec 8) :=
   [nthByte (n := 8) w 0, nthByte (n := 8) w 1, nthByte (n := 8) w 2, nthByte (n := 8) w 3,

@@ -41,6 +41,8 @@ import MachCSL.Resources
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.BI Iris.ProofMode Std
 
 /-! ## The write identity of one request (Rocq `VirtioModel.v` :821–1030) -/

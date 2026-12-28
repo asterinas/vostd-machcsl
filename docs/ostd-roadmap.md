@@ -1,71 +1,23 @@
 # OSTD verification roadmap
 
-Start with a minimal RV64 kernel linked against OSTD. Prove memory safety
-for its machine code in MachCSL, then turn the proofs of individual OSTD
-operations into contracts that other kernels can reuse.
+The goal is to prove memory safety for linked OSTD kernels and turn
+individual machine-code proofs into reusable contracts. A linked ELF
+fixes Rust monomorphizations, relocations and link-time optimizations
+that a standalone `.rlib` may leave to the downstream build.
 
-**Status** — M0 is the next milestone. The repository already contains the
-Sail model, MachCSL and [instruction-level examples](../Tests/ArchSem.lean).
-ELF import and the OSTD proofs below are planned work.
+## From M0 to M1
 
-## Why start with a linked kernel?
+[M0](m0.md#proof-boundaries) follows one boot hart. On the fully mapped
+path, the next instruction loads root PTE 257 in `boot_pt::with_borrow`.
+The next priorities for reaching `kernel_main` are listed below.
 
-A small kernel selects concrete Rust types and exercises the real OSTD
-startup path. Its linked ELF contains the instructions after monomorphization,
-relocation and link-time optimization. A standalone `.rlib` can still leave
-generic instantiations and addresses to the downstream build.
-
-The first proofs apply to a particular ELF and its stated machine assumptions.
-Applying them to a production Asterinas image requires checking the relevant
-code, data layout and calling assumptions against that image. A claim about
-all safe Rust clients also requires a connection between Rust's safety rules
-and the machine-level contracts.
-
-## M0 — Load a minimal kernel and verify its first instruction
-
-Build a kernel with [OSDK](https://asterinas.github.io/book/osdk/guide/create-project.html)
-for RV64 with one active boot hart. Use OSTD's default Sv48 configuration
-and record the active `satp` mode separately at each stage of boot.
-Keep the kernel body small enough to separate startup from the behavior of
-individual OSTD APIs.
-
-```rust
-#![no_std]
-
-#[ostd::main]
-fn kernel_main() -> ! {
-    loop {
-        core::hint::spin_loop();
-    }
-}
-```
-
-1. **Capture the build.** Record the OSTD revision, Rust toolchain, target,
-   features, linker settings and ELF digest. Keep symbols for locating
-   `_start`, OSTD initialization and the kernel entry point.
-2. **Construct the memory image.** Parse the ELF64 program headers in Lean.
-   Check segment bounds and the load-address convention. Map each `PT_LOAD`
-   segment into [BootImage](../MachCSL/BootImage.lean), including zero-filled
-   bytes between the file size and the memory size. Resolve the entry PC to
-   its loaded bytes using the boot mapping.
-3. **Specify the handoff.** State the initial privilege mode, registers,
-   memory layout, device tree and hart state. Record any firmware behavior
-   assumed at the entry point.
-4. **Prove the first step.** Adapt the fetch and execution proofs in
-   [Tests/ArchSem.lean](../Tests/ArchSem.lean) to the actual instruction at
-   `_start`. Derive its bytes from the ELF and prove its effect on the
-   machine state under the handoff assumptions.
-
-M0 is complete when a Lean test checks the link from the ELF bytes through
-the first instruction's postcondition. Reaching `kernel_main` belongs to M1.
-
-### Boot assumptions to resolve
-
-| Area | Current model | Work for the OSTD kernel |
-| --- | --- | --- |
-| Entry | [Reset](../MachCSL/ArchReset.lean) starts in M-mode at `0x80000000`. | OSTD's [RISC-V entry](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/boot/bsp_boot.S#L34-L51) expects the hart ID in `a0` and a device-tree physical address in `a1`. Start with an explicit SBI handoff assumption and track the proof from reset separately. |
-| RAM and harts | [TsoMem](../MachCSL/TsoMem.lean) defines 128 MiB at `[0x80000000, 0x88000000)` and eight harts. [Power-on](../MachCSL/Lang.lean) starts all eight. | Check that the image, firmware and device tree fit without overlap. State how the other harts stay parked during single-hart proofs. |
-| Address translation | The [paging proofs](../MachCSL/Paging.lean) cover Sv39, Sv48 and Sv57 with 4 KiB leaves. [KernelMap.static_id](../MachCSL/KMap.lean) requires static entries to be identity mappings. | Check the [OSTD paging configuration](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/arch/riscv/mm/mod.rs#L29-L48), inspect the linked virtual and physical addresses and supply mapping claims for high virtual addresses. Check for superpages before applying the leaf rules. |
+1. Finish the root scan and recursive descent, prove the PTE writes,
+   establish the final descriptor mappings and release the borrow.
+2. Extend the logging and descriptor proofs to AP allocations across
+   4 GiB. Account for descriptor stores beyond the bootstrap mapping.
+3. Transfer ownership from the [temporary mappings](../MachCSL/WpBootPage.lean)
+   to [shared kernel mappings](../MachCSL/WpPtWalk.lean) and follow the
+   remaining initialization calls.
 
 ## M1–M7 — Extend the proof one operation at a time
 
@@ -87,14 +39,15 @@ M1, then introduce small clients that exercise each additional API.
 
 ## Proof organization
 
-Keep reusable machine semantics in [MachCSL/](../MachCSL/). Use `Elf/` for
-generic parsing and image proofs, `Ostd/` for platform assumptions and API
-contracts, and `kernels/` for the small Rust clients. These three directories
-are proposed additions.
+Keep reusable machine and [ELF rules](../MachCSL/Binary/) in MachCSL.
+Separate [function contracts, execution proofs and linking](binary.md#reusing-a-function-proof)
+in [M0](../M0/). Instantiate them on the linked [client](../kernels/m0/)
+in [Verification/M0](../Verification/M0/). For each milestone, record
+the artifact, theorem, assumptions and a regression test. When generalizing
+a contract, derive existing special cases from it and remove duplicate proofs.
 
-For each milestone, record the exact artifact, the theorem, its assumptions
-and a regression test. Track assumptions about firmware, interrupts, devices
-and other harts until they are discharged or explicitly included in the final
-statement. A whole-machine result requires the boot, resource, crash and trace
-obligations of [`riscvPowerAdequacy`](../MachCSL/Adequacy.lean). Its scope is
-the current MachCSL memory model. Refinement to RVWMO remains separate work.
+A [whole-machine result](../README.md#scope-of-the-guarantees) must account
+for firmware, interrupts, devices and other harts. Applying contracts to a
+production image requires checking its code, layout and calling assumptions.
+Extending the result to safe Rust clients also requires connecting Rust's
+safety rules to the machine-level contracts.

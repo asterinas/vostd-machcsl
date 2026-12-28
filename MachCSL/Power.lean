@@ -31,6 +31,8 @@ import MachCSL.CtxBoot
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 open Sail
 open LeanRV64D
@@ -756,6 +758,8 @@ end MachCSL
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachFixedGS hlc GF]
@@ -780,12 +784,12 @@ handler ∃-packs it (`MachCSL.KCtx.intrResP`, Rocq `IntrDefs.intr_res`). -/
 
 theorem wpLoop_ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp GF)
     (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) (cpu : CPU) :
-    genCertAt gen E ∗ @wpLoop hlc GF (MachGS.ofEra E gen cP cI) cpu ⊢@{IProp GF}
+    genCertAt gen E ∗ @wpLoop platform hlc GF (MachGS.ofEra E gen cP cI) cpu ⊢@{IProp GF}
       hartWP gen cpu (pure ()) := by
   iintro ⟨Hcert, Hwp⟩
   unfold wpLoop wpHart wpHartAt
-  rw [show @genId hlc GF (MachGS.ofEra E gen cP cI) = gen from rfl,
-    show @genCert hlc GF (MachGS.ofEra E gen cP cI) = genCertAt gen E from rfl]
+  rw [show @genId platform hlc GF (MachGS.ofEra E gen cP cI) = gen from rfl,
+    show @genCert platform hlc GF (MachGS.ofEra E gen cP cI) = genCertAt gen E from rfl]
   iapply Hwp
   iexact Hcert
 

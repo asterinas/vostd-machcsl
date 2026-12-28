@@ -10,6 +10,8 @@ import MachCSL.WpGpr
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Std
 open LeanRV64D
 

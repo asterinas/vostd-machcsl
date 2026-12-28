@@ -18,6 +18,8 @@ import MachCSL.Lang
 
 namespace MachCSL
 
+variable [platform : Board]
+
 /-- One accepted console input: the history it arrived at, the byte, and
 what the kernel put on the wire for it (its echo). -/
 abbrev LogEntry : Type := List Obs × BitVec 8 × List (BitVec 8)

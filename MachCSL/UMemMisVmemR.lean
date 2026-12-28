@@ -32,6 +32,8 @@ import MachCSL.UTrigger
 
 namespace MachCSL
 
+variable [platform : Board]
+
 variable {mode : PagingMode}
 
 open Sail

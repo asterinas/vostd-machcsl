@@ -15,6 +15,8 @@ import LeanRV64D.BaseInsts
 
 namespace MachCSL
 
+variable [platform : Board]
+
 set_option maxRecDepth 65536
 
 open Sail
@@ -22,27 +24,31 @@ open Sail.ArchSem (InstructionEffect)
 open LeanRV64D LeanRV64D.Functions
 
 /-- The RAM region of the platform's PMA table. -/
-def ramRegion : PMA_Region := bootPMA[2]!
+def ramRegion : PMA_Region := ramRegionFor machine.ram
 
 /-- The two regions preceding RAM in the generated PMA table. -/
-def ioRegion : PMA_Region := bootPMA[1]!
-private def romRegion : PMA_Region := bootPMA[0]!
+def ioRegion : PMA_Region := generatedPMA[1]!
+private def romRegion : PMA_Region := generatedPMA[0]!
 
 set_option maxHeartbeats 8000000
 
-private theorem bootPMA_eq : bootPMA = [romRegion, ioRegion, ramRegion] := by
-  have h : bootPMA.length = 3 := by decide +kernel
-  unfold romRegion ioRegion ramRegion
-  generalize bootPMA = rs at *
-  match rs with
-  | [_,_,_] => rfl
-  | [] | [_] | [_, _] | _ :: _ :: _ :: _ :: _ => simp at h
+theorem bootPMA_eq : bootPMA = [romRegion, ioRegion, ramRegion] := rfl
 private theorem rom_base : romRegion.base = 0x1000#64 := by decide +kernel
 private theorem rom_size : romRegion.size = 0x1000#64 := by decide +kernel
 private theorem io_base : ioRegion.base = 0x2000000#64 := by decide +kernel
 private theorem io_size : ioRegion.size = 0x10000000#64 := by decide +kernel
-private theorem ram_base : ramRegion.base = 0x80000000#64 := by decide +kernel
-private theorem ram_size : ramRegion.size = 0x8000000#64 := by decide +kernel
+/-- Changing the MachCSL RAM bank requires a matching reset PMA.
+Keep both equalities checked against the actual Sail initializer. -/
+def bankOfPMA (r : PMA_Region) : RamBank := ⟨r.base.toNat, r.size.toNat⟩
+
+theorem bootPMA_ram : bankOfPMA ramRegion = machine.ram := by
+  have ht : machine.ram.base + machine.ram.size < 2^64 := ramLimit_lt
+  simp only [bankOfPMA, ramRegion, ramRegionFor, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (show machine.ram.base < 2^64 by omega),
+    Nat.mod_eq_of_lt (show machine.ram.size < 2^64 by omega)]
+
+theorem ram_above_io : 0x12000000 ≤ ramBase :=
+  Nat.le_trans (by decide : 0x12000000 ≤ devBound) platform.compatible.aboveDevices
 
 /-- The attributes programmed by the generated board initializer. -/
 @[sail_facts] theorem ramRegion_attributes : ramRegion.attributes = {
@@ -54,13 +60,17 @@ private theorem ram_size : ramRegion.size = 0x8000000#64 := by decide +kernel
     misaligned_atomicity_granule_size_exp := 4
     vector_misaligned_atomicity_granule_size_exp := 4 } := by with_unfolding_all rfl
 
-/-- A RAM access matches the RAM PMA region (and no earlier one). -/
-theorem matching_pma_ram (pa : BitVec 64) (n : Nat) (h : inRam pa n) (hn : 0 < n) (hn' : n ≤ 16) :
-    matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ramRegion := by
+/-- Any bank at or above the end of the two low PMA windows can
+use the same checked Sail lookup, including a page-sized prefetch. -/
+theorem matching_pma_bank (region : PMA_Region) (pa : BitVec 64) (n : Nat)
+    (hb : (bankOfPMA region).Valid) (lo : 0x12000000 ≤ region.base.toNat)
+    (h : (bankOfPMA region).contains pa n) (hn : 0 < n) (hn' : n ≤ 4096) :
+    matching_pma_region [romRegion, ioRegion, region] (physaddr.Physaddr pa) n = some region := by
+  have top := hb.fits
   obtain ⟨h1, h2⟩ := h
-  simp only [ramBase, ramEnd] at h1 h2
-  simp only [matching_pma_region, matching_pma_region_bits_range, bootPMA_eq,
-    rom_base, rom_size, io_base, io_size, ram_base, ram_size,
+  simp only [bankOfPMA, RamBank.limit] at top h1 h2
+  simp only [matching_pma_region, matching_pma_region_bits_range,
+    rom_base, rom_size, io_base, io_size,
     range_subset, zopz0zIzJ_u, zero_extend, bits_of_physaddr, to_bits, get_slice_int,
     Sail.BitVec.zeroExtend, Sail.BitVec.toNatInt, Bool.and_eq_true,
     decide_eq_true_eq]
@@ -74,12 +84,27 @@ theorem matching_pma_ram (pa : BitVec 64) (n : Nat) (h : inRam pa n) (hn : 0 < n
     ite_eq_right (by intro hc; obtain ⟨c1, c2, c3⟩ := hc; bv_omega),
     ite_eq_left (by refine ⟨?_, ?_, ?_⟩ <;> bv_omega)]
 
+theorem matching_pma_ram_page (pa : BitVec 64) (n : Nat) (h : inRam pa n)
+    (hn : 0 < n) (hn' : n ≤ 4096) :
+    matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ramRegion := by
+  rw [bootPMA_eq]
+  refine matching_pma_bank ramRegion pa n ?_ ?_ ?_ hn hn'
+  · rw [bootPMA_ram]; exact bootRam_valid
+  · change 0x12000000 ≤ (bankOfPMA ramRegion).base
+    rw [bootPMA_ram]
+    exact ram_above_io
+  · rw [bootPMA_ram]; exact h
+
+theorem matching_pma_ram (pa : BitVec 64) (n : Nat) (h : inRam pa n) (hn : 0 < n) (hn' : n ≤ 16) :
+    matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ramRegion :=
+  matching_pma_ram_page pa n h hn (by omega)
+
 /-- An access inside the I/O region matches it (and not the region before it). -/
 theorem matching_pma_io (pa : BitVec 64) (n : Nat) (h1 : 0x2000000 ≤ pa.toNat) (h2 : pa.toNat + n ≤ 0x12000000)
     (hn : 0 < n) (hn' : n ≤ 16) :
     matching_pma_region bootPMA (physaddr.Physaddr pa) n = some ioRegion := by
   simp only [matching_pma_region, matching_pma_region_bits_range, bootPMA_eq,
-    rom_base, rom_size, io_base, io_size, ram_base, ram_size,
+    rom_base, rom_size, io_base, io_size,
     range_subset, zopz0zIzJ_u, zero_extend, bits_of_physaddr, to_bits, get_slice_int,
     Sail.BitVec.zeroExtend, Sail.BitVec.toNatInt, Bool.and_eq_true,
     decide_eq_true_eq]
@@ -101,7 +126,7 @@ theorem matching_pma_io (pa : BitVec 64) (n : Nat) (h1 : 0x2000000 ≤ pa.toNat)
 theorem within_clint_ram (pa : BitVec 64) (n : Nat) (h : inRam pa n) :
     within_clint (physaddr.Physaddr pa) n = (do let _ ← readReg Register.mhartid; pure false) := by
   obtain ⟨h1, h2⟩ := h
-  simp only [ramBase, ramEnd] at h1 h2
+  have hlo := ram_above_io
   simp only [within_clint, plat_have_clint, plat_clint_base_eq, plat_clint_size_eq, Sail.BitVec.toNatInt,
     LeanRV64D.not, Bool.not_true, Bool.false_eq_true, ite_false]
   congr 1
@@ -139,6 +164,8 @@ theorem is_aligned_paddr_of (pa : BitVec 64) (n : Nat) (hn : 0 < n) (h : pa.toNa
 end MachCSL
 
 namespace MachCSL
+
+variable [platform : Board]
 
 set_option maxRecDepth 65536
 
@@ -300,6 +327,8 @@ write callbacks (no-ops) at those names; the tactic never unfolds the maps. -/
 end MachCSL
 
 namespace MachCSL
+
+variable [platform : Board]
 
 set_option maxRecDepth 65536
 

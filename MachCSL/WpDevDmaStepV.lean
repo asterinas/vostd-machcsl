@@ -30,6 +30,8 @@ import MachCSL.WpDevDmaStep
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

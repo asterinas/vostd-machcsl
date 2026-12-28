@@ -60,6 +60,8 @@ import LeanRV64D.Step
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Sail
 open Sail.ArchSem (FreeM InstructionEffect)
 open LeanRV64D
@@ -112,6 +114,7 @@ structure MState where
   /-- Base of the last live LR granule, independent of AMO exclusion. -/
   lr : CPU → Option PAddr
 
+
 /-- The top of the store order: the timestamp of the latest store. -/
 abbrev MState.top (σ : MState) : Nat := σ.log.length
 
@@ -120,7 +123,7 @@ abbrev MState.setReg (σ : MState) (cpu : CPU) (r : Register) (v : RegisterType 
   { σ with regs := fun c => if c = cpu then (σ.regs cpu).set r v else σ.regs c }
 
 /-- Update one hart's entry of a per-hart map. -/
-abbrev updCpu {α : Type} (f : CPU → α) (cpu : CPU) (x : α) : CPU → α :=
+abbrev updCpu {α : Type} {k : Nat} (f : Fin k → α) (cpu : Fin k) (x : α) : Fin k → α :=
   fun c => if c = cpu then x else f c
 
 /-- Update one device's entry of a per-device map. -/
@@ -156,8 +159,8 @@ abbrev MState.dropResv (σ : MState) (cpu : CPU) : MState :=
 
 /-- Honor the board's policy on same-hart stores, including implicit PTE
 updates. SC separately consumes the issuing hart's LR on both outcomes. -/
-def invalidateStoreLR (rs : CPU → Option PAddr) (writer : CPU) (pa : PAddr) (n : Nat)
-    (cpu : CPU) : Option PAddr :=
+def invalidateStoreLR {cores : Nat} (rs : Fin cores → Option PAddr) (writer : Fin cores) (pa : PAddr) (n : Nat)
+    (cpu : Fin cores) : Option PAddr :=
   if cpu = writer ∧ LeanRV64D.Functions.plat_reservation_invalidate_on_same_hart_store = false
   then rs cpu else invalidateLR rs pa n cpu
 
@@ -187,8 +190,8 @@ abbrev MState.fence (σ : MState) (cpu : CPU) (b : barrier_kind) : MState :=
 the author log grows; no hart's views move (the device is pinned to the top
 of the order). -/
 abbrev MState.storeDma (σ : MState) (pa : PAddr) (n : Nat) (w : BitVec (8 * n)) : MState :=
-  { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) diskAgent,
-           log := σ.log ++ [diskAgent],
+  { σ with mem := σ.mem.writeBytes pa n w (σ.top + 1) NCPU,
+           log := σ.log ++ [NCPU],
            lr := invalidateLR σ.lr pa n }
 
 /-- Every byte of the `n`-byte footprint at `pa` is a device address: the
@@ -198,7 +201,7 @@ hart reserves, or a byte the memory has a history for, is a DRAM byte. -/
 def devBytes (pa : PAddr) (n : Nat) : Prop := ∀ j, j < n → devAddr (pa + BitVec.ofNat 64 j) = true
 
 /-- An AMO snapshot covers a byte of the footprint. -/
-def anyReserve (resv : CPU → Option Resv) (pa : PAddr) (n : Nat) : Prop :=
+def anyReserve {cores : Nat} (resv : Fin cores → Option Resv) (pa : PAddr) (n : Nat) : Prop :=
   ∃ c r, resv c = some r ∧ r.overlaps pa n
 
 /-- What a DMA read of `n` bytes at `pa` may answer: every byte the memory
@@ -287,20 +290,18 @@ instance (g : GState) (gen : Nat) : Decidable (threadLive g gen) := by
 
 /-- The hart id the platform wires to hart `cpu` (Rocq
 `boot_w64 (Z.of_nat (fin_to_nat c))`). -/
-abbrev bootHid (cpu : CPU) : BitVec 64 := BitVec.ofNat 64 cpu.val
+abbrev bootHid {cores : Nat} (cpu : Fin cores) : BitVec 64 := BitVec.ofNat 64 cpu.val
 
-/-- A concrete initial file used solely to witness boot progress. The
-transition relation below still permits *any* successful starting file. -/
-def bootSeed : RegFile := fun r => by cases r <;> exact default
-
-def bootLand (cpu : CPU) : RegFile :=
+/-- The register file reached from `bootSeed`. The transition relation
+below still permits *any* successful starting file. -/
+def bootLand {cores : Nat} (cpu : Fin cores) : RegFile :=
   ((bootRun (bootProg (bootHid cpu)) bootSeed).map (·.2)).getD bootSeed
 
 /-- The power thread gives the boot client a fresh image, empty histories
 and an actual successful reset run for each hart. A client must handle
 every such run, regardless of the initial register file. -/
 def bootFacts (image : BootImage) (σ : MState) : Prop :=
-  σ.mem = imgFlat (bootImage image) ∧ σ.log = [] ∧
+  σ.mem = machine.ram.imgFlat (machine.ram.bootImage image) ∧ σ.log = [] ∧
   (∀ cpu, σ.tv cpu = 0 ∧ σ.itv cpu = 0 ∧ σ.hr cpu = HRead.zero ∧ σ.resv cpu = none) ∧
   (∀ cpu, ∃ f₀ : RegFile, bootRun (bootProg (bootHid cpu)) f₀ = some ((), σ.regs cpu)) ∧
   (∀ d, σ.devrt d = DevRt.init) ∧ ∀ cpu, σ.lr cpu = none
@@ -315,7 +316,7 @@ def bootShape (image : BootImage) (g g' : GState) : Prop :=
 `MachCSL.bootShape_bootWitness`): run the boot program on every hart's
 witness file, reload the image, reset the devices. -/
 def bootWitness (image : BootImage) (g : GState) : GState :=
-  { m := ⟨fun cpu => bootLand cpu, imgFlat (bootImage image), [], fun _ => 0, fun _ => 0,
+  { m := ⟨fun cpu => bootLand cpu, machine.ram.imgFlat (machine.ram.bootImage image), [], fun _ => 0, fun _ => 0,
           fun _ => HRead.zero, fun _ => none, g.m.devs.reset, fun _ => DevRt.init, fun _ => none, fun _ => none⟩,
     gen := g.gen, pow := true }
 
@@ -352,7 +353,7 @@ reaches a device window (`devAddr`) is an MMIO transaction, serviced by that
 device alone (`devRead`/`devWrite`); an access whose whole footprint is DRAM
 (`ramBytes`) is a memory transaction, and follows `MachCSL.TsoMem` (the Rocq
 prototype's `mnode_step`).  The two are exclusive: a DRAM byte is at or above
-`ramBase = devBound`.  An access that is neither -- a store to an address no
+`devBound ≤ ramBase`.  An access that is neither -- a store to an address no
 device and no DRAM byte answers -- has no answer at all.
 
 The memory transactions:
@@ -580,8 +581,8 @@ theorem hartObs_regWrite_quiet (cpu : CPU) (σ : MState) (r : Register) (w : Reg
 /-- The latest implicit PTE read of this hart is the retry point. In S-stage
 there are no nested translations between the leaf read and its A/D update.
 Keeping the continuation here avoids recursion or fuel in the ISA model. -/
-def walkAfter (cpu : CPU) (o : InstructionEffect) (m : SailM Unit)
-    (prev : CPU → Option WalkRead) : CPU → Option WalkRead :=
+def walkAfter {cores : Nat} (cpu : Fin cores) (o : InstructionEffect) (m : SailM Unit)
+    (prev : Fin cores → Option WalkRead) : Fin cores → Option WalkRead :=
   match o with
   | .memRead req =>
     if ak_is_ttw req.accessKind then updCpu prev cpu (some ⟨req.address, req.size, m⟩) else prev

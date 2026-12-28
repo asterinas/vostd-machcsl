@@ -14,6 +14,8 @@ import MachCSL.CtxLaws
 
 namespace MachCSL
 
+variable [platform : Board]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -45,6 +47,8 @@ theorem ctxStamped_boot : ⊢@{IProp GF} |==> ∃ ξ : CtxId, ctxStamped ξ 0 :=
 end MachCSL
 
 namespace MachCSL
+
+variable [platform : Board]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std
 

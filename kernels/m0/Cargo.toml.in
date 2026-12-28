@@ -1,0 +1,11 @@
+[package]
+name = "m0"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ostd = { path = @OSTD@ }
+
+[profile.release]
+strip = false

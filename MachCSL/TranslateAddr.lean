@@ -19,6 +19,8 @@ import MachCSL.WpSmodePmp
 
 namespace MachCSL
 
+variable [platform : Board] [TorRam]
+
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
 open Sail.ArchSem (InstructionEffect)
@@ -152,7 +154,7 @@ theorem swp_translateAddr_canonical [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf
     obtain ⟨rfl, rfl⟩ := kLeaf_inj heq
     unfold paOf
     iapply (m.swp_translateAddr_kpt cpu dq c sie root hok t M hbase tlb htlb va hva
-      acc hacc addr ppn perm hmaps hperm r0)
+      acc hacc addr ppn' perm hmaps hperm r0)
     iframe HmConf Hkpt Hctx Hfrag Htlb
     iintro HmConf Hctx %r Hfrag %tlb' Htlb %htlb'
     ihave Htok := ctxTok_intro cpu curCtx r $$ [Hctx Hfrag]
