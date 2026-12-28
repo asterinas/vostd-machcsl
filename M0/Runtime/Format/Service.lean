@@ -1,4 +1,4 @@
-import M0.Runtime.Format.Loop
+import M0.Runtime.WriteStr.Spec
 
 /-! The debug console calling convention is independent of the first
 Rust entry frame. The firmware may return any error and value. -/

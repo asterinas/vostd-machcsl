@@ -54,9 +54,18 @@ private theorem one (xs : Bytes) (off : Nat) : read xs off 1 = xs off := by
   rw [Nat.add_zero,nthByte_one] at h
   exact h
 
+/-- EarlyBootInfo reserves 0x3000 bytes before the length field. Each
+record has two doublewords, a tag and seven unconstrained padding bytes. -/
+def capacity : Nat := 0x3000 / 24
+
+def PublishedTable (m : Memory) (rs : List Region) : Prop :=
+  Word m (Report.info + 0x3038) 8 (BitVec.ofNat 64 rs.length) ∧
+    ∀ i : Fin rs.length, Entry m i rs[i]
+
 theorem entry_iff (hm : View.separated m) (has : View.hasSpan m (table vs))
-    (i : Nat) (hi : i < 6) (r : Region) :
+    (i : Nat) (hi : i < capacity) (r : Region) :
     Entry m i r ↔ r.atOffset (Early.slice vs 0x38) (i*24) := by
+  change i < 512 at hi
   have hi' : Report.info.toNat = 0x8028c540 := by decide +kernel
   let a := Report.info + 0x38 + BitVec.ofNat 64 (24 * i)
   have h0 : a.toNat = Report.info.toNat + (0x38 + i*24) := by
@@ -76,19 +85,24 @@ theorem entry_iff (hm : View.separated m) (has : View.hasSpan m (table vs))
       fieldAt hm has _ h1 (by omega), fieldAt hm has _ h2 (by omega), one]
   rfl
 
-theorem regions_iff (hm : View.separated m) (has : View.hasSpan m (table vs)) :
-    Report.Regions b m ↔ encodes (Early.slice vs 0x38) (layoutFor b).regions := by
-  unfold Report.Regions encodes
-  dsimp only
+theorem publishedTable_iff (hm : View.separated m) (has : View.hasSpan m (table vs))
+    {rs : List Region} (fits : rs.length ≤ capacity) :
+    PublishedTable m rs ↔ encodes (Early.slice vs 0x38) rs := by
+  unfold PublishedTable encodes
   have ha : (Report.info + 0x3038).toNat = Report.info.toNat + (0x38+0x3000) := by decide +kernel
   rw [fieldAt hm has _ ha (by decide), Allocator.read_slice]
   apply and_congr_right
   intro _
   constructor
   · intro h i hi
-    exact (entry_iff hm has i hi _).mp (h ⟨i,hi⟩)
+    exact (entry_iff hm has i (Nat.lt_of_lt_of_le hi fits) _).mp (h ⟨i,hi⟩)
   intro h i
-  exact (entry_iff hm has i i.isLt _).mpr (h _ _)
+  exact (entry_iff hm has i (Nat.lt_of_lt_of_le i.isLt fits) _).mpr (h _ _)
+
+theorem regions_iff (hm : View.separated m) (has : View.hasSpan m (table vs)) :
+    Report.Regions b m ↔ encodes (Early.slice vs 0x38) (layoutFor b).regions :=
+  publishedTable_iff hm has (show (layoutFor b).regions.length ≤ capacity from
+    show 6 ≤ 512 by decide)
 
 end Metadata
 end M0.Runtime

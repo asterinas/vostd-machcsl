@@ -1,0 +1,42 @@
+---
+name: m0-function-proofs
+description: Extract reusable Lean Spec, Proof and Link modules for M0 OSTD RISC-V functions or loops, connect them to the real ELF and MachCSL continuation, and maintain the function migration list. Use when extending M0 machine-code verification or generalizing call-site-specific proofs.
+---
+
+# M0 function proofs
+
+Use the repository root for the paths below. Locate the live checkpoint in `Verification/M0.lean` and its continuation in `M0/Runtime`. Check the disassembly against the selected ELF. A symbol may include multiple branches, so identify the exact entry, exit and branch coverage of the proposed contract.
+
+## How to split the proof
+
+- **Spec.lean** defines inputs, preservation of owned memory and registers, and the postcondition. Parameterize buffer contents, code and data locations, valid bank, return PC and caller frame where applicable. Express the contract with `MachCSL.Binary.Contract` for a mapped path. Use an explicit WP with the post-service configuration when a firmware call can change machine state. State the actual exit for a partial function.
+- **Proof.lean** proves the contract by symbolic steps or induction over remaining data. Reuse `Early.Act.run`, `Early.run_pathIn`, `Replay.Program.embed` and existing framed rules. Prove the loop bound and all loads and stores. Derive caller-specific invariants at the call site. Keep ELF constants and the selected board out of reusable proofs.
+- **Link.lean** binds the layout and checks decoded sites, including compressed instruction lengths, branches and AUIPC pairs. Use the image checks under `Verification/M0` for original ELF bytes, data literals and code windows. Supply live memory facts, invoke the proved contract, and carry its postcondition to the next checkpoint. A snapshot alone cannot establish any of these facts.
+
+Run `lake build` and `lake test` for the generic modules, and `lake build Verification.M0` with the matching local ELF and DTB. Check for new axioms and stale coverage numbers. Update the queue with the actual proved scope and next uncovered branch. Keep changes to the kernel, Sail semantics or trust assumptions separate from proof refactoring.
+
+## Existing contracts
+
+| Scope | Reusable theorem and files | Limit |
+| --- | --- | --- |
+| `SbiSerial::write_str` | `M0/Runtime/WriteStr/{Spec,Proof,Link}.lean`, `WriteStr.writeStr` | Whole function including empty slices, arbitrary return address and SBI results. `nonempty` specializes the ABI. Use `writeSlice` only when entering at the first ECALL. No physical output guarantee. |
+| `LowerHex::fmt` digit conversion | `M0/Runtime/LowerHex/{Spec,Proof,Link,Slice}.lean`, `LowerHex.valid`, `Output.writer` | Any RV64 value after the input load through the call to `pad_integral`. Stores retire in reverse order. Preserve the stack suffix before forwarding it. |
+| Frame metadata extrema | `M0/Memory/FrameMeta/Extrema/{Spec,Proof,Link,Table,Boot}.lean`, `Extrema.valid`, `Extrema.published` | Both loops after the seed, nonempty suffix of an ordered table. The physical array holds 512 records. The current boot producer emits six. |
+| `memcpy` | `M0/Memory/Copy/{Spec,Proof,Link}.lean`, `memcpy_at` | Aligned whole-doubleword copies. |
+
+## Function migration queue
+
+Work from the first reachable call or uncovered branch. Move a row to the existing contracts table once the ELF checks and at least one call-site composition pass. Record the exact entry and exit for any partial proof.
+
+| Function or loop | Existing source or starting point | Scope to verify |
+| --- | --- | --- |
+| `Formatter::pad_integral` | Call from `LowerHex::fmt` | Prefix, padding, precision and writer result. Derive which cases this ELF reaches. |
+| `LowerHex::fmt` and range formatting | `M0/Runtime/Format/Hex.lean`, `M0/Runtime/LowerHex` | Generalize the caller prologue. Complete the return and register restores after `pad_integral`. |
+| `Formatter::pad`, `core::fmt::write` | `M0/Runtime/Format/{Pad,Fields,Inner}.lean` | Abstract the writer callback, slice and saved registers. Reuse at nested calls. |
+| Frame metadata scan setup | `M0/Memory/FrameMeta/Sites.lean`, `M0/Runtime/Geometry/Scan.lean` | Verify seed search and exits for empty or exhausted tables. Compose both loops. |
+| Memory region normalization and selection | `M0/Memory/Regions/Normalize`, `M0/Memory/Allocator/Select.lean` | Generalize the producer and allocator to variable-length tables with gaps and reservations. |
+| Early allocation and page clearing | `M0/Runtime/Allocation`, `M0/Runtime/Geometry` | Generalize pool state, allocation requests, failure, zeroing and preservation of unrelated regions. |
+| `memcpy` remaining paths | `M0/Memory/Copy` | Extend short, unaligned and trailing-byte paths when encountered. |
+| `memset` and lock operations | Identify actual ELF symbols or inlined loops at their callers | Prove arbitrary byte fills and lock invariants with the appropriate concurrency model. |
+
+Check the current proof before acting on any queue entry. A routine may have been inlined, replaced or removed after relinking.

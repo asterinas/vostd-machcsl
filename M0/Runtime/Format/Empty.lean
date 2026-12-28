@@ -60,7 +60,12 @@ theorem strRun (r : RegMap) (v : PAddr)
 
 theorem emptyRun (r : RegMap) (v : PAddr) (st : Bytes) (rest : Memory) :
     Early.run writerPC (frame (writerRegs (strArg r v)) st rest) empty Allocation.imageBank =
-      some (returnPC,frame (afterEmpty r v) st rest) := by kernel_rfl
+      some (returnPC,frame (afterEmpty r v) st rest) := by
+  refine (WriteStr.zero (r := writerRegs (strArg r v)) (Node.Cpus.memory st rest)
+    Allocation.imageBank (by kernel_rfl)).trans ?_
+  unfold WriteStr.target
+  rw [show (writerRegs (strArg r v)).get 1 = returnPC by kernel_rfl]
+  kernel_rfl
 
 theorem emptyDisplay (r : RegMap) (v : PAddr) (data : Tables img)
     (h : Report.Stack b (Node.Cpus.memory st rest))

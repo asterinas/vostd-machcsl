@@ -31,16 +31,24 @@ def infoPoint (img : Image) (n : Nat) : Checkpoint GF where
 variable {img : Image} {n : Nat}
 
 omit [Reset.StubWindow] [CurCtx] in
-theorem loopWindows (img : Image) :
-    windows (GF := GF) img Console.program.rows ⊢ windows img Console.code := by
+theorem writerWindows (img : Image) :
+    windows (GF := GF) img Console.program.rows ⊢ windows img Console.writerCode := by
   unfold Console.program
   rw [Replay.Program.rows_reserve]
   exact Replay.Program.subsetWindows img (fun _ h =>
     List.mem_append_right _ (List.mem_append_left _ h))
 
 omit [Reset.StubWindow] [CurCtx] in
+theorem loopWindows (img : Image) :
+    windows (GF := GF) img Console.program.rows ⊢ windows img Console.code := by
+  unfold Console.program
+  rw [Replay.Program.rows_reserve]
+  exact Replay.Program.subsetWindows img (fun _ h =>
+    List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ h)))
+
+omit [Reset.StubWindow] [CurCtx] in
 theorem literalWindows (img : Image) :
-    windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.literalPath) := by
+    windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.literalSites) := by
   unfold Console.program
   rw [Replay.Program.rows_reserve]
   exact Replay.Program.subsetWindows img (fun _ h =>
@@ -69,9 +77,18 @@ theorem rangeWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.rangePath) := by
   unfold Console.program
   rw [Replay.Program.rows_reserve]
-  exact Replay.Program.subsetWindows img (fun _ h =>
-    List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
-      (List.mem_append_right _ (List.mem_append_right _ h)))))
+  apply Replay.Program.subsetWindows
+  intro s hs
+  simp only [Console.reservedCode,List.mem_append,hs,true_or,or_true]
+
+omit [Reset.StubWindow] [CurCtx] in
+theorem hexWindows (img : Image) :
+    windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.hexCode.sites) := by
+  unfold Console.program
+  rw [Replay.Program.rows_reserve]
+  apply Replay.Program.subsetWindows
+  intro s hs
+  simp only [Console.reservedCode,List.mem_append,hs,or_true]
 
 theorem toInfo (code : Console.Linked img)
     (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n)
@@ -94,7 +111,7 @@ theorem toInfo (code : Console.Linked img)
   obtain ⟨r,xs,m,initial,report,ro,run⟩ := hit
   have loop := Console.writeSlice svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
     change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel) Console.imageWithin code.checked.1 cfg ready
+    decide +kernel) Console.imageWithin code.loopOK cfg ready
     (Console.requestLive r) (Console.message code.info ro)
   dsimp only [infoPoint,tailPoint]
   unfold resumeAt tailFrame

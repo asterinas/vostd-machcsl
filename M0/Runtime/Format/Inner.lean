@@ -28,9 +28,7 @@ def innerCall (r : RegMap) :=
   let s := (((innerTag r).set 10 0x3000000000000000).set 19 (message+1)).set 10 (KA.serialPort+2)
   ((s.set 11 (message+1)).set 12 48).set 1 literalPC
 
-def innerRequest (r : RegMap) :=
-  let t := (((innerCall r).set 13 (message+1)).set 10 0x44424000).set 12 (message+49)
-  ((t.set 17 0x4442434e).set 16 2).set 10 0x49
+def innerRequest (r : RegMap) := WriteStr.requestAt (innerCall r) (message+1) 48 0x49
 
 variable {img : Image} {st : Bytes} {rest : Memory} {r : RegMap}
 
@@ -79,14 +77,9 @@ theorem innerWriter (r : RegMap) (first : Literal img (message+1) 1 0x49)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
     Early.run writerPC (frame (innerCall r) st rest) writer Allocation.imageBank =
       some (requestPC,frame (innerRequest r) st rest) := by
-  have setup : Early.run writerPC (frame (innerCall r) st rest) writer Allocation.imageBank =
-      Early.run (writerPC+0x10) (frame ((((((innerCall r).set 13 (message+1)).set 10 0x44424000).set 12
-        (message+49)).set 17 0x4442434e).set 16 2) st rest) (writer.drop 6) Allocation.imageBank :=
-    by kernel_rfl
-  rw [setup]
-  dsimp only [writer,List.drop]
-  rw [load .lbu 10 13 0 (message+1) requestPC (first.word ro)]
-  rfl
+  exact WriteStr.startAt (p := (message+1)) (n := 48) (r := innerCall r) (bank := Allocation.imageBank)
+    (m := Node.Cpus.memory st rest) (x := 0x49)
+    (by kernel_rfl) (by kernel_rfl) (by decide) (by decide +kernel) (first.word ro)
 
 theorem innerLive (r : RegMap) :
     Live literalPC (innerRequest r) (message+1) (message+49) 0x49 := by

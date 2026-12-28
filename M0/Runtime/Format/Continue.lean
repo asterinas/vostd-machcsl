@@ -52,13 +52,23 @@ theorem toNested (code : Console.Linked img) (n : Nat)
     Hcells, Hroot, Htrap, HF, Hextra⟩
   obtain ⟨initial,run,report,ro⟩ := facts
   have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.colonRun r v code.separator ro) img code.checked.2.1
-  have loop := Console.writeSlice svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
-    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel) Console.imageWithin code.checked.1 cfg ready
-    (Console.colonLive r v) (Console.space code.separator ro)
+    (Console.shortRun r v code.separator ro) img code.checked.2.1
+  have loop := WriteStr.nonempty (r := Console.short r v) (img := img)
+    (m := Node.Cpus.memory (buffer r xs) m) (bank := Allocation.imageBank)
+    (p := formatString+2) (n := 2) (dest := Console.literalPC) (stop := formatString+4)
+    svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
+      change BitVec.extractLsb' 0 2 Reset.vector = 0#2
+      decide +kernel) Console.imageWithin code.checked.1 cfg ready
+    (Console.separatorArgs r v code.separator ro) (by kernel_rfl) (by kernel_rfl)
+    (by kernel_rfl) (by
+      unfold WriteStr.target
+      rw [show (Console.short r v).get 1 = Console.literalPC by kernel_rfl]
+      kernel_rfl)
+  have stack (s : RegMap) :
+      Early.State.mk s (Node.Cpus.memory (buffer r xs) m) = frame s (buffer r xs) m := rfl
+  simp only [stack,← Console.writerCode.eq_def,← Console.colonRequest.eq_def] at loop
   icases literalWindows (GF := GF) img $$ Hw with Hliteral
-  icases loopWindows (GF := GF) img $$ Hw with Hloop
+  icases writerWindows (GF := GF) img $$ Hw with Hloop
   icases nextWindows (GF := GF) img $$ Hw with Hnext
   unfold resumeAt at enter loop
   unfold Console.afterLevel at enter

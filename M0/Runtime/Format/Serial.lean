@@ -1,4 +1,5 @@
 import M0.Runtime.Format.Pad
+import M0.Runtime.WriteStr.Link
 
 /-! Enter the SBI debug console implementation selected by the OSTD
 writer. The first request is for the ASCII byte I. -/
@@ -9,9 +10,7 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def request (r : RegMap) :=
-  let t := (((writerRegs (padInput r)).set 13 infoText).set 10 0x44424000).set 12 (infoText+4)
-  ((t.set 17 0x4442434e).set 16 2).set 10 0x49
+def request (r : RegMap) := WriteStr.requestAt (writerRegs (padInput r)) infoText 4 0x49
 
 def buffer (r : RegMap) (st : Bytes) := pushed (padInput r) (spill r st)
 
@@ -31,14 +30,9 @@ theorem request_observed (n : Nat) (r : RegMap) (xs : Bytes) (m : Memory) :
 theorem writerRun (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
     Early.run writerPC (frame (writerRegs (padInput r)) st rest) writer Allocation.imageBank =
       some (requestPC,frame (request r) st rest) := by
-  have setup : Early.run writerPC (frame (writerRegs (padInput r)) st rest) writer Allocation.imageBank =
-      Early.run (writerPC+0x10) (frame ((((((writerRegs (padInput r)).set 13 infoText).set 10 0x44424000).set 12
-        (infoText+4)).set 17 0x4442434e).set 16 2) st rest) (writer.drop 6) Allocation.imageBank :=
-    by kernel_rfl
-  rw [setup]
-  dsimp only [writer,List.drop]
-  rw [load .lbu 10 13 0 infoText requestPC (data.first.word ro)]
-  rfl
+  exact WriteStr.startAt (p := infoText) (n := 4) (r := writerRegs (padInput r)) (bank := Allocation.imageBank)
+    (m := Node.Cpus.memory st rest) (x := 0x49)
+    (by kernel_rfl) (by kernel_rfl) (by decide) (by decide +kernel) (data.first.word ro)
 
 theorem requestStep (sub : Allocation.imageBank.Within b.ram) (data : Tables img)
     (h : Report b (frame r st rest)) (ro : ReadOnly img (Node.Cpus.memory (spill r st) rest)) :

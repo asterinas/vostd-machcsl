@@ -27,8 +27,7 @@ def short (r : RegMap) (v : PAddr) :=
   ((s.set 11 (formatString+2)).set 12 2).set 1 literalPC
 
 def colonRequest (r : RegMap) (v : PAddr) :=
-  let s := (((short r v).set 13 (formatString+2)).set 10 0x44424000).set 12 (formatString+4)
-  ((s.set 17 0x4442434e).set 16 2).set 10 0x3a
+  WriteStr.requestAt (short r v) (formatString+2) 2 0x3a
 
 variable {img : Image} {st : Bytes} {rest : Memory}
 
@@ -45,26 +44,15 @@ theorem shortRun (r : RegMap) (v : PAddr) (data : Separator img)
   show Early.run _ _ _ _ = some _
   kernel_rfl
 
-theorem colonRun (r : RegMap) (v : PAddr) (data : Separator img)
-    (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run returnPC (frame (afterLevel r v) st rest) literalPath Allocation.imageBank =
-      some (requestPC,frame (colonRequest r v) st rest) := by
-  apply chain (shortRun r v data ro)
-  have enter : Early.run writerPC (frame (short r v) st rest) writer Allocation.imageBank =
-      Early.run (writerPC+0x10) (frame ((((((short r v).set 13 (formatString+2)).set 10 0x44424000).set 12
-          (formatString+4)).set 17 0x4442434e).set 16 2) st rest)
-        (writer.drop 6) Allocation.imageBank := by kernel_rfl
-  rw [enter]
-  dsimp only [writer,List.drop]
-  rw [load .lbu 10 13 0 (formatString+2) requestPC (data.colon.word ro)]
-  rfl
-
-theorem colonLive (r : RegMap) (v : PAddr) :
-    Live literalPC (colonRequest r v) (formatString+2) (formatString+4) 0x3a := by
-  constructor <;> kernel_rfl
-
-theorem space {m : Memory} (h : Separator img) (ro : ReadOnly img m) :
-    readable Allocation.imageBank m (formatString+4) (formatString+2+1) [0x20] :=
-  ⟨by decide +kernel,by decide +kernel,h.space.word ro,by rfl⟩
+theorem separatorArgs {m : Memory} (r : RegMap) (v : PAddr) (h : Separator img)
+    (ro : ReadOnly img m) :
+    WriteStr.Args Allocation.imageBank m (short r v) [0x3a,0x20] := by
+  refine ⟨by kernel_rfl,?_⟩
+  unfold WriteStr.limit
+  rw [show (short r v).get 11 = formatString+2 by kernel_rfl,
+    show (short r v).get 12 = 2 by kernel_rfl, BitVec.add_comm (2 : PAddr)]
+  change readable Allocation.imageBank m (formatString+4) (formatString+2) [0x3a,0x20]
+  exact ⟨by decide +kernel,by decide +kernel,h.colon.word ro,
+    by decide +kernel,by decide +kernel,h.space.word ro,by rfl⟩
 
 end M0.Runtime.Format.Console

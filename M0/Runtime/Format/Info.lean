@@ -1,4 +1,4 @@
-import M0.Runtime.Format.Hex
+import M0.Runtime.LowerHex.Link
 import M0.Runtime.Format.Request
 
 /-! Specialize the general output loop to the INFO slice at the
@@ -15,8 +15,9 @@ structure Message (img : Image) : Prop where
   third : Literal img (infoText+2) 1 0x46
   fourth : Literal img (infoText+3) 1 0x4f
 
-def reservedCode := code ++ (Early.code literalPath ++
-  (Early.code nextSites ++ (Early.code innerPath ++ Early.code rangePath)))
+def writerCode := Early.code writer ++ code
+def reservedCode := writerCode ++ (Early.code literalSites ++
+  (Early.code nextSites ++ (Early.code innerPath ++ (Early.code rangePath ++ Early.code hexCode.sites))))
 def program := toWriter.reserve reservedCode
 
 structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
@@ -26,13 +27,20 @@ structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
   tags : Tags img
   body : Body img
   flags : FlagBytes img
+  digits : HexBytes img
 
 theorem Linked.checked [Board] {img : Image} (h : Linked img) :
-    codeOK img code = true ∧ codeOK img (Early.code literalPath) = true ∧
+    codeOK img writerCode = true ∧ codeOK img (Early.code literalSites) = true ∧
     codeOK img (Early.code nextSites) = true ∧ codeOK img (Early.code innerPath) = true ∧
-    codeOK img (Early.code rangePath) = true := by
+    codeOK img (Early.code rangePath) = true ∧ codeOK img (Early.code hexCode.sites) = true := by
   have ok := h.loop.instructions
   simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
+
+theorem Linked.loopOK [Board] {img : Image} (h : Linked img) :
+    codeOK img code = true := by
+  have ok := h.checked.1
+  rw [writerCode,codeOK_append,Bool.and_eq_true] at ok
+  exact ok.2
 
 theorem Linked.programCode [Board] {img : Image} (h : Linked img) :
     ProgramCode img program := h.toOutputCode.program.reserve h.loop
@@ -50,6 +58,16 @@ theorem requestLive (r : RegMap) : Live returnPC (request r) infoText (infoText+
 theorem imageWithin [platform : Board] [BootWindow] : Allocation.imageBank.Within machine.ram :=
   ⟨BootWindow.covered.1,Nat.le_trans (show Allocation.imageBank.limit ≤ kernelWindow.limit by
     decide +kernel) BootWindow.covered.2⟩
+
+theorem toPad [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    {img : Image} {m : Memory} {xs : Bytes} (cpu : CPU) {c : MConf} (cfg : Config (GF := GF) c)
+    (b : BootConfig) (r : RegMap) (v : PAddr) (st : Bytes)
+    (data : HexBytes img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
+    path cpu c digitsPC ((frame (digitsRegs b r v) st m).own cpu) (Early.code hexCode.sites)
+      hexLayout.pad (iprop(∃ q ds, ⌜LowerHex.Output hexLayout hexBuffer (digitsRegs b r v)
+        (FrameMeta.trackedStart b) q ds⌝ ∗
+        (frame q (LowerHex.deposit st hexBuffer.top ds) m).own cpu) : IProp GF) :=
+  LowerHex.valid cpu cfg imageWithin hexLinked (hexValid data ro) (hexInput b r v) st
 
 theorem sentRegs (r : RegMap) (v : PAddr) :
     let t := sent (request r) (infoText+4) v

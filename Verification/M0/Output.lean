@@ -1,9 +1,9 @@
 import Verification.M0.Format.Info
 import M0.Runtime.Format.Coverage
 
-/-! Both launch modes through the 54 byte requests and the load of the
-tracked base. The concrete fallback may reject every request. No physical
-console output is assumed or claimed. -/
+/-! Both launch modes through the 54 byte requests and the conversion of
+the tracked base, stopping at the call to pad_integral. The concrete
+fallback may reject every request. No physical output is assumed or claimed. -/
 namespace M0.FileChecks
 open MachCSL M0.Runtime M0.Artifact
 
@@ -40,18 +40,27 @@ theorem logsFor {src : File} (layout : Reloc.Family.Uniform image src)
     (ok : Reloc.Family.Raw.compatible src dt = true) : LogSafety (GF := GF) dt :=
   (BootFile.of_profile layout ok).log
 
+omit [Board] [Reset.StubWindow] [CurCtx] in
+theorem extremaCode (a : FrameMeta.Extrema.Pass) :
+    Mapped.codeOK image (Early.code a.code.sites) = true := by
+  cases a <;> decide +kernel
+
 run_cmd do
   let standard := [``propext,``Classical.choice,``Quot.sound]
-  for name in [``messageBody,``flagBytes,``Runtime.Format.Console.digitsEntry] do
+  for name in [``messageBody,``flagBytes,``hexBytes,``LowerHex.digit,``LowerHex.outside,
+      ``LowerHex.Output.writer,``FrameMeta.Extrema.Table.reserved,``Runtime.Format.Console.digitsEntry] do
     let extra := (← Lean.collectAxioms name).filter fun n => !standard.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   -- A decoded row refers to the Sail instruction semantics.
   let decoded := allowed.filter fun n => standard.contains n || n.toString.startsWith "LeanRV64D.riscv_"
-  for name in [``service_instructions,``Runtime.Format.Console.digitsLength] do
+  for name in [``service_instructions,``writer_instructions,``extremaCode,
+      ``FrameMeta.Extrema.linked,``FrameMeta.Extrema.published,``WriteStr.linked,
+      ``LowerHex.run,``Runtime.Format.Console.digitsLength,``Runtime.Format.Console.integralLength] do
     let extra := (← Lean.collectAxioms name).filter fun n => !decoded.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
-  for name in [``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice] do
+  for name in [``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,
+      ``WriteStr.writeStr,``WriteStr.nonempty,``FrameMeta.Extrema.Published.contractValid] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

@@ -25,8 +25,6 @@ def atTag : List Site := rv_sites% snapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c] 
 def afterArg : List Site := rv_sites% snapshot [returnPC,KA.fmtWrite+0x62]
 def str : List Site := rv_sites% callbacks [strPC,strPC+20] ++
   rv_sites% callbacks [strDisplay,strDisplay+16]
-def empty : List Site := rv_sites% calls [writerPC,writerPC+2] ++
-  rv_sites% loopSnapshot [writerPC+0x22,writerPC+0x26]
 def nested : List Site := rv_sites% callbacks [nestedPC,strPC] ++
   rv_sites% callbacks [argsDisplay,argsDisplay+18]
 
@@ -47,7 +45,7 @@ theorem dropValue (r : RegMap) (v w : PAddr) :
     kernel_rfl
   have eq : afterLevel r v i = afterLevel r 0 i := by
     simp only [afterLevel,sent,RegMap.set,ite_eq_right hi]
-  simp only [afterLiteral,colonRequest,short,sent,RegMap.set,eq]
+  simp only [afterLiteral,colonRequest,WriteStr.requestAt,short,sent,RegMap.set,eq]
 
 theorem pushed_above (r : RegMap) (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) :
     pushed r st j = st j := by

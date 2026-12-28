@@ -1,4 +1,5 @@
 import M0.Runtime.Format.Path
+import M0.Code.Block
 
 /-! Basic steps used by the formatting path and data obligations for
 the linked log record. Loads still require ownership in the live state. -/
@@ -29,23 +30,7 @@ theorem Literal.word {img : Image} {m : Memory} {va : PAddr} {n : Nat} {x : BitV
     (h : Literal img va n x) (ro : ReadOnly img m) :
     Report.Word m (physical va) n x := h.2 ▸ ro h.1
 
-theorem chain {pc mid dest : PAddr} {s t u : State} {xs ys : List Site}
-    {bank : RamBank} (left : Early.run pc s xs bank = some (mid,t))
-    (right : Early.run mid t ys bank = some (dest,u)) :
-    Early.run pc s (xs ++ ys) bank = some (dest,u) := by
-  induction xs generalizing pc s with
-  | nil =>
-    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj left)
-    exact right
-  | cons x xs ih =>
-    rw [List.cons_append,Early.run]
-    rw [Early.run] at left
-    split at left
-    · rename_i eq
-      rw [ite_eq_left eq]
-      obtain ⟨⟨q,v⟩,one,more⟩ := Option.bind_eq_some_iff.mp left
-      exact Option.bind_eq_some_iff.mpr ⟨(q,v),one,ih more⟩
-    contradiction
+alias chain := M0.Early.run_chain
 
 variable {r : RegMap} {st : Bytes} {rest : Memory}
 

@@ -31,6 +31,24 @@ def digitsPCs := messagePCs ++ rangePath.map Site.pc
 theorem digitsLength : (digitsPCs.length,digitsPCs.eraseDups.length) = (592,191) ∧
     digitsPCs.count requestPC = 54 := by decide +kernel
 
+/-- Each execution includes all three blocks and visits the same eight
+loop sites once per byte. Count static PCs separately from iterations. -/
+def integralPCs := digitsPCs ++ hexCode.sites.map Site.pc
+
+theorem integralLength : (integralPCs.length,integralPCs.eraseDups.length) = (613,212) ∧
+    integralPCs.count requestPC = 54 := by decide +kernel
+
+theorem digitSteps {ds : List LowerHex.Byte} {b : BootConfig} {r q : RegMap} {v : PAddr}
+    (out : LowerHex.Output hexLayout hexBuffer (digitsRegs b r v) (FrameMeta.trackedStart b) q ds) :
+    let n := hexCode.setup.length + (ds.length * hexCode.loop.length + hexCode.call.length)
+    n = 13 + 8 * ds.length ∧ 21 ≤ n ∧ n ≤ 141 := by
+  obtain ⟨a,w,z⟩ := hexLengths
+  have := out.nonempty
+  have := out.bounds
+  dsimp only
+  rw [a,w,z]
+  omega
+
 theorem digitsEntry (b : BootConfig) (r : RegMap) (v : PAddr) :
     let out := digitsRegs b r v
     out.get 10 = FrameMeta.trackedStart b ∧ out.get 2 = hexSP ∧

@@ -14,7 +14,7 @@ set_option maxHeartbeats 16000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Both launch modes reach the recursive format call for every table
+/-- Both launch modes reach the integral padding call for every table
 update that satisfies the launch conditions on the resulting bytes. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
     LogSafety (GF := GF) (hardwareFile hw xs) :=

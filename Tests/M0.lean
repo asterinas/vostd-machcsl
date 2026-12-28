@@ -1,3 +1,4 @@
+import Tests.M0.Contracts
 import Tests.M0.Reloc
 import Tests.M0.CpuMap
 import Tests.M0.Iterator

@@ -11,15 +11,17 @@ follows one selected hart from reset through Sv48 setup, BSS clearing,
 device tree parsing, allocator initialization and CPU-local storage setup.
 The [logging proof](Verification/M0/Output.lean) continues inside
 `core::fmt::write` during [frame metadata initialization](docs/m0.md#frame-metadata).
-It reaches the load of the tracked physical base in the hexadecimal
-formatter after 54 SBI byte requests. The firmware may reject the requests.
+After 54 SBI byte requests it converts the tracked physical base to
+lowercase hexadecimal and reaches `Formatter::pad_integral`. The firmware
+may reject the requests.
 
 The [four QEMU inputs](docs/m0.md#multi-hart-and-ram-checks) use the same
 ELF. Up to the first formatting call, the single-hart run covers
 **4,391 distinct kernel PCs**. The 2, 4
 and 8-hart runs each cover **4,557** and include allocation and copying
 for secondary harts. [The continuation](docs/m0.md#the-metadata-log)
-spans 592 kernel instructions at 191 distinct PCs, counted separately.
+visits **212 distinct PCs** in `605 + 8d` kernel instructions, counted
+separately. Here `d` is the number of hex digits in the tracked base.
 A synthetic 96 MiB input with enabled IDs 0, 2 and 3
 also exercises the CPU status rejection branch. Only the boot hart
 executes. The independent
