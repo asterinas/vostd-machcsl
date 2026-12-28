@@ -1,6 +1,5 @@
-import M0.Runtime.Pools
+import M0.Runtime.Pools.Arena
 import M0.Memory.Allocator.Cursor
-import M0.Memory.Regions.Normalize.Merge
 
 /-! Cursor transitions for page-aligned requests measured in bytes.
 Keep the size as a natural number so comparisons never wrap at 64 bits. -/
@@ -14,8 +13,8 @@ structure Cursors where
 
 namespace Cursors
 
-def ofTails (b : BootConfig) (lo hi : PAddr) : Cursors :=
-  ⟨⟨lo,lowEnd (layoutFor b)⟩,⟨hi,highEnd (layoutFor b)⟩⟩
+def ofTails (b : Arena) (lo hi : PAddr) : Cursors :=
+  ⟨⟨lo,b.lowLimit⟩,⟨hi,b.highLimit⟩⟩
 
 /-- A request occupies one contiguous range. Try the low pool first.
 Failure leaves both cursors unchanged. -/

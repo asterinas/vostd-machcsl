@@ -1,5 +1,5 @@
 import M0.Memory.Regions.Normalize.Stack
-import M0.Memory.Regions.Normalize.Result
+import M0.Runtime.Geometry.Merge
 
 /-! Connect the alignment pass, the second initialization loop, memcpy
 and the checked region merge. Keep the return address and scratch space. -/

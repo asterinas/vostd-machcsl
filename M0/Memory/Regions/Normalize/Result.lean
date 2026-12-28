@@ -43,12 +43,6 @@ def MergeOK (b : BootConfig) : Prop :=
   ∀ (r : RegMap) (xs dst : Bytes),
     observe afterCopy (startFor b r xs dst) program Copy.entry (inspectFor b) = some ()
 
-set_option maxRecDepth 65536 in
-theorem certificate : MergeOK bootConfig := by
-  intro r xs dst
-  rw [observe, through]
-  kernel_rfl
-
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def result (cpu : CPU) (b : BootConfig := bootConfig) : IProp GF := iprop%
@@ -88,12 +82,5 @@ theorem MergeOK.execute {b : BootConfig} (ok : MergeOK b)
   rw [startFor, Reserved.update_eq _ _ hr, seedFor_eq _ _ _ _ hd] at ht
   exact replay_path all indices (observe_boot cpu hc ht hg
     (keeps_replay (table := all) (by decide +kernel) indices) (sound cpu))
-
-theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
-    (hd : records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)) (hg : bootGP r) :
-    path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
-      rows Copy.entry (result cpu) :=
-  certificate.execute cpu hc r xs dst hr hd hg
 
 end M0.Regions.Normalize.Merge

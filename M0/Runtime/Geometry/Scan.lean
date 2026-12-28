@@ -1,6 +1,6 @@
 import M0.Runtime.Geometry.Conditions
+import M0.Runtime.Geometry.Rows
 import M0.Runtime.Geometry.Bounds
-import M0.Memory.FrameMeta.Extrema.Layout
 
 /-! Symbolic execution of the two passes over the normalized region table.
 Every occupied interval belonging to RAM contributes to the upper bound,
@@ -19,66 +19,6 @@ open FrameMeta.Extrema
 
 def prologue := FrameMeta.Sites.enter.take 23
 def entered (s : State) := ((Early.run KA.frameMeta s prologue).getD (0,s)).2
-
-/-- A stack prefix can be split differently by each caller. It suffices
-to have access to the same table bytes after the prologue. -/
-def TableAt (vs : Bytes) (m : Memory) : Prop :=
-  ∀ (a : PAddr) (n off : Nat), a.toNat = (KA.highPA KA.earlyInfo).toNat + off → off+n ≤ 0x3040 →
-    Report.Word m a n (read vs off n)
-
-theorem TableAt.head {vs : Bytes} {rest : Memory} {len : Nat} (enough : 0x3040 ≤ len) :
-    TableAt vs (⟨KA.highPA KA.earlyInfo,len,vs⟩ :: rest) := by
-  intro a n off addr bound
-  have hit : (Span.mk (KA.highPA KA.earlyInfo) len vs).covers a n = true := by
-    simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq]; omega
-  rw [Report.Word,Early.access,ite_eq_left hit]
-  simp only [Span.read,Span.set,Span.offset,addr,Nat.add_sub_cancel_left]
-
-theorem TableAt.push {vs : Bytes} {rest : Memory} {base : PAddr} {len : Nat} {xs : Bytes}
-    (below : base.toNat + len < (KA.highPA KA.earlyInfo).toNat) (table : TableAt vs rest) :
-    TableAt vs (⟨base,len,xs⟩ :: rest) := by
-  intro a n off addr bound
-  have miss : ¬ (Span.mk base len xs).covers a n = true := by
-    simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq]; omega
-  have h := table a n off addr bound
-  rw [Report.Word] at h ⊢
-  rw [Early.access,ite_eq_right miss,h]; rfl
-
-private def atOffset (vs : Bytes) (i : Nat) : Region :=
-  ⟨read vs (0x38 + 24 * i) 8,read vs (0x40 + 24 * i) 8,read vs (0x48 + 24 * i) 1⟩
-
-private theorem projection (l : RegionLayout) (vs : Bytes) :
-    (List.range' 0 6).map (atOffset (Allocator.seedFor l.regions vs)) = l.regions := by
-  have raw : (List.range' 0 6).map (atOffset (Allocator.seedFor l.regions vs)) =
-      l.regions.map (fun x => Region.mk (pack x.start) (pack x.size) x.tag) := by kernel_rfl
-  have eq : (fun x : Region => Region.mk (pack x.start) (pack x.size) x.tag) = id := by
-    funext x; simp [pack_eq]
-  rw [raw,eq,List.map_id]
-
-private def covers (p : PAddr) (n off : Nat) :=
-  Early.legal p n = true ∧ (physical p).toNat = (KA.highPA KA.earlyInfo).toNat + off ∧
-    off+n ≤ 0x3040
-
-private theorem slots : ∀ i : Fin 512,
-    covers (cursor i.val) 1 (0x48 + 24 * i.val) ∧
-    covers (cursor i.val - 16) 8 (0x38 + 24 * i.val) ∧
-    covers (cursor i.val - 8) 8 (0x40 + 24 * i.val) := by
-  unfold covers
-  decide +kernel
-
-private theorem readRows {m : Memory} {vs : Bytes} (h : TableAt vs m)
-    (i n : Nat) (fits : i+n ≤ 512) :
-    Rows bootMachine.ram m (cursor i) ((List.range' i n).map (atOffset vs)) := by
-  have get {p : PAddr} {k off : Nat} (ok : covers p k off) :
-      Field bootMachine.ram m p k (read vs off k) := ⟨ok.1,h _ _ _ ok.2.1 ok.2.2⟩
-  induction n generalizing i with
-  | zero => exact True.intro
-  | succ n ih =>
-    have ok := slots ⟨i,by omega⟩
-    rw [List.range'_succ,List.map_cons]
-    refine ⟨⟨get ok.1,get ok.2.1,get ok.2.2⟩,?_⟩
-    rw [← cursor_succ]
-    exact ih _ (by omega)
 
 /-- Concrete memory layouts only have to supply the prologue, count
 and row loads. The comparisons and cursor arithmetic are shared. -/
@@ -170,9 +110,7 @@ theorem justified {l : RegionLayout} (v : l.Valid) (m : Memory) : choices l m :=
 theorem execute {l : RegionLayout} {s : State} {post : State → Prop}
     {vs : Bytes} {mem : Memory} (v : l.Valid) (data : Input l vs s) (done : ∀ q, check l s post q = choices l mem) :
     ∃ t, Early.run KA.frameMeta s FrameMeta.program = some (FrameMeta.csrPC,t) ∧ post t := by
-  have rows : Rows bootMachine.ram (entered s).mem (cursor 0)
-      ((List.range' 0 6).map (atOffset (Allocator.seedFor l.regions vs))) := readRows data.table 0 6 (by decide)
-  rw [projection] at rows
+  have rows := data.table.rows (by change 6 ≤ 512; decide)
   obtain ⟨q,lo,hi,body⟩ := bootScan v data.base data.size rows
   have sp : q.get 2 = FrameMeta.metaSP :=
     (run_preserves (k := 2) (by change keeps 2 (guardSites ++ bootPath l) = true; kernel_rfl)

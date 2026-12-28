@@ -1,3 +1,4 @@
+import M0.Runtime.Pools.Arena
 import M0.Runtime.Allocation.Plan
 
 /-! No wrapping or secondary-pool fallback occurs on a fitting,
@@ -13,32 +14,32 @@ set_option maxHeartbeats 2000000
 
 def mask : PAddr := 0xfffffffffffff000
 
-structure Request (b : BootConfig) (tail size : PAddr) : Prop where
+structure Request (b : Pools.Arena) (tail size : PAddr) : Prop where
   low : 4096 ≤ tail.toNat
   aligned : tail.toNat % 4096 = 0
   positive : 0 < size.toNat
   pages : size.toNat % 4096 = 0
-  fits : tail.toNat + size.toNat ≤ (Pools.lowEnd (layoutFor b)).toNat
+  fits : tail.toNat + size.toNat ≤ b.lowLimit.toNat
 
 namespace Request
 
-variable {b : BootConfig} {tail size : PAddr} {j : Nat}
+variable {b : Pools.Arena} {tail size : PAddr} {j : Nat}
 
-theorem ofFits {n : Nat} (h : Cursor.Fits ⟨tail,(Pools.lowEnd (layoutFor b))⟩ tail n)
+theorem ofFits {n : Nat} (h : Cursor.Fits ⟨tail,b.lowLimit⟩ tail n)
     (lo : 4096 ≤ tail.toNat) : Request b tail (BitVec.ofNat 64 n) := by
   obtain ⟨_,aligned,positive,pages,limit⟩ := h
-  have top := (Pools.lowEnd (layoutFor b)).isLt
+  have top := b.lowLimit.isLt
   have eq : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
   exact ⟨lo,aligned,by rw [eq]; exact positive,by rw [eq]; exact pages,
     by rw [eq]; exact limit⟩
 
-theorem tableRequest (p : Plan b) (lo : 1 < b.harts) :
+theorem tableRequest {b : BootConfig} (p : Plan b) (lo : 1 < b.harts) :
     Request b (table b) (BitVec.ofNat 64 (Processors.Request.bytesFor b.harts)) :=
-  ofFits (p.tableFits lo) (by rw [p.table_eq]; decide +kernel)
+  ofFits (b := b) (p.tableFits lo) (by rw [p.table_eq]; decide +kernel)
 
-theorem pageRequest (p : Plan b) (more : j < b.harts - 1) :
+theorem pageRequest {b : BootConfig} (p : Plan b) (more : j < b.harts - 1) :
     Request b (dst b j) 4096 := by
-  apply ofFits (n := 4096) (p.nextFits more)
+  apply ofFits (b := b) (n := 4096) (p.nextFits more)
   rw [p.dst_eq (Nat.le_of_lt more)]
   have h : 4096 ≤ (table b).toNat := by rw [p.table_eq]; decide +kernel
   rw [p.base] at h
@@ -96,17 +97,17 @@ theorem monotone : (tail + size).ult tail = false := by
 end PageArgs
 
 namespace Request
-variable {b : BootConfig} {tail size : PAddr} (h : Request b tail size)
+variable {b : Pools.Arena} {tail size : PAddr} (h : Request b tail size)
 include h
 
 theorem args : PageArgs tail size :=
-  ⟨h.aligned,h.positive,h.pages,Nat.lt_of_le_of_lt h.fits (Pools.lowEnd (layoutFor b)).isLt⟩
+  ⟨h.aligned,h.positive,h.pages,Nat.lt_of_le_of_lt h.fits b.lowLimit.isLt⟩
 
 theorem noWrap : (tail + size).toNat = tail.toNat + size.toNat := h.args.noWrap
 
-theorem branches : (tail + size).ult tail = false ∧ (Pools.lowEnd (layoutFor b)).ult (tail + size) = false := by
+theorem branches : (tail + size).ult tail = false ∧ b.lowLimit.ult (tail + size) = false := by
   change decide ((tail + size).toNat < tail.toNat) = false ∧
-    decide ((Pools.lowEnd (layoutFor b)).toNat < (tail + size).toNat) = false
+    decide (b.lowLimit.toNat < (tail + size).toNat) = false
   have := h.fits
   rw [h.noWrap]
   exact ⟨decide_eq_false (by omega), decide_eq_false (by omega)⟩

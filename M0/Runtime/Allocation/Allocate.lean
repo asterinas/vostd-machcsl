@@ -10,7 +10,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
 /-- Only the ordinary caller-saved registers can change. -/
 structure Returns (r t : RegMap) (a : PAddr) : Prop where
@@ -21,7 +21,7 @@ structure Returns (r t : RegMap) (a : PAddr) : Prop where
   some : t.get 10 = 1
   data : t.get 11 = a
 
-theorem preserved (r : RegMap) (size tail : PAddr) (b : BootConfig) :
+theorem preserved (r : RegMap) (size tail : PAddr) (b : Pools.Arena) :
     Returns r (resultRegs r size tail b) tail := by
   refine ⟨rfl, rfl, rfl, ?_, rfl, rfl⟩
   intro i hi
@@ -69,7 +69,7 @@ theorem allocateLow (p : imageBank.Within b.ram) (req : Request b tail size) (h 
   exact ⟨run, preserved _ _ _ _, h.returned _ _⟩
 
 /-- The AP path uses the low pool with a fresh high cursor. -/
-theorem allocate (p : Plan b) (req : Request b tail size) (h : Fields b m tail)
+theorem allocate {b : BootConfig} (p : Plan b) (req : Request b tail size) (h : Fields b m tail)
     (sp : r.get 2 = callerSP) (alignment : r.get 10 = 4096) (amount : r.get 11 = size) :
     let t := resultRegs r size tail b
     let out := returned m (r.get 1) (tail + size)

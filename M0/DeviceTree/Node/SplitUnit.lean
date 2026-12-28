@@ -10,10 +10,8 @@ set_option maxRecDepth 65536
 
 theorem read_away (st : Bytes) (i w k : Nat) (v : BitVec (8 * w))
     (h : i + w ≤ k ∨ k + 8 ≤ i) :
-    read (write st i w v) k 8 = read st k 8 := by
-  apply bv_eq_of_bytes (n := 8)
-  intro j hj
-  rw [nth_read _ _ _ _ hj, write, ite_eq_right (by omega), nth_read _ _ _ _ hj]
+    read (write st i w v) k 8 = read st k 8 :=
+  readDisjoint st i w k 8 v h
 
 namespace Unit
 

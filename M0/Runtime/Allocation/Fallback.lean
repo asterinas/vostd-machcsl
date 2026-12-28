@@ -11,25 +11,25 @@ open M0.Regions.Normalize
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
 
-def baseRegs (r : RegMap) (n lo hi : PAddr) (b : BootConfig) :=
+def baseRegs (r : RegMap) (n lo hi : PAddr) (b : Pools.Arena) :=
   ((limitRegs r n lo b).set 11 hi).set 14 (hi + 4095)
 
-def endRegs (r : RegMap) (n lo hi : PAddr) (b : BootConfig) :=
+def endRegs (r : RegMap) (n lo hi : PAddr) (b : Pools.Arena) :=
   (((baseRegs r n lo hi b).set 11 hi).set 13 (hi+n)).set 10 0
 
-def chooseRegs (r : RegMap) (n lo hi : PAddr) (b : BootConfig) :=
+def chooseRegs (r : RegMap) (n lo hi : PAddr) (b : Pools.Arena) :=
   (endRegs r n lo hi b).set 10 (KA.allocator + 0x38)
 
 theorem enter (p : imageBank.Within b.ram) (req : PageArgs lo n)
-    (short : (Pools.lowEnd (layoutFor b)).toNat < lo.toNat + n.toNat)
+    (short : b.lowLimit.toNat < lo.toNat + n.toNat)
     (h : Fields b m lo 0 hi f) (sp : r.get 2 = f.sp)
     (align : r.get 10 = 4096) (amount : r.get 11 = n) :
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ 11 =
       some (KA.earlyAlloc + 0x7c, ⟨limitRegs r n lo b,locked m (r.get 1) f⟩) := by
   have acq := (h.save (r.get 1)).acquire
-  have taken : (Pools.lowEnd (layoutFor b)).ult (lo + n) = true := by
+  have taken : b.lowLimit.ult (lo + n) = true := by
     rw [BitVec.ult,req.noWrap]
     exact decide_eq_true short
   have step := limitCheck (r := r) (size := n) p acq
@@ -110,14 +110,14 @@ theorem addHigh (page : hi.toNat % 4096 = 0) :
 
 theorem compareHigh :
     program.step b.ram (KA.earlyAlloc+0x92) ⟨endRegs r n lo hi b,m⟩ =
-      some ((if (Pools.highEnd (layoutFor b)).ult (hi+n) then KA.earlyAlloc+0x9e
+      some ((if b.highLimit.ult (hi+n) then KA.earlyAlloc+0x9e
              else KA.earlyAlloc+0x96), ⟨endRegs r n lo hi b,m⟩) := by
   let t := endRegs r n lo hi b
   have eq : program.step b.ram (KA.earlyAlloc+0x92) ⟨t,m⟩ =
       (Act.run (KA.earlyAlloc+0x92) (KA.earlyAlloc+0x96) ⟨t,m⟩
         (.core (.simple (.branch .BLTU 15 13 0xc))) b.ram).bind (suffixRun b691 1 b.ram) := by kernel_rfl
   rw [eq]
-  cases e : (Pools.highEnd (layoutFor b)).ult (hi+n)
+  cases e : b.highLimit.ult (hi+n)
   · have ok : MachCSL.bcond .BLTU (t.get 15) (t.get 13) = false := e
     rw [branch (pc := KA.earlyAlloc+0x92) (k := 0xc) ok]
     rfl

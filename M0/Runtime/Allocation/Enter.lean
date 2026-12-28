@@ -13,7 +13,7 @@ set_option maxRecDepth 65536
 def entered (r : RegMap) := (((r.set 2 (r.get 2 - 16)).set 12
   (KA.earlyAlloc + 4 + 0x23000)).set 12 KA.allocator).set 13 1
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail upper : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail upper : PAddr} {f : CallFrame}
 
 theorem spillOffset (v : PAddr) : v - 16 + BitVec.signExtend 64 (8#12) = v - 8 := by
   rw [BitVec.sub_eq_add_neg,BitVec.add_assoc,BitVec.sub_eq_add_neg]

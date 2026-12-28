@@ -11,7 +11,7 @@ open M0.Regions.Normalize
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
 
 def restoreRegs (f : CallFrame) (t : RegMap) (ra : PAddr) := (t.set 1 ra).set 2 f.sp
 
@@ -45,7 +45,7 @@ theorem finish (p : imageBank.Within b.ram) {t : RegMap} {ra : PAddr}
     (imageLegal p _ _ f.legal) saved (by decide),Option.bind_some]
   exact last
 
-def success (r : RegMap) (n lo hi : PAddr) (b : BootConfig) :=
+def success (r : RegMap) (n lo hi : PAddr) (b : Pools.Arena) :=
   (chooseRegs r n lo hi b).set 10 1
 
 def failedMem (f : CallFrame) (m : Memory) (ra : PAddr) := put alloc 1 0 (locked m ra f)

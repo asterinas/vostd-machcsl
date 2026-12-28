@@ -8,7 +8,9 @@ import M0.Certificates.Family.Traversal
 import M0.DeviceTree.CPU.Processor
 import M0.DeviceTree.Node.ChildUtf8
 import M0.DeviceTree.Node.Validated
+import M0.Runtime.Geometry.Emit.Move
 import M0.Runtime.Geometry.PoolBoot
+import M0.Runtime.Geometry.Selection.Calls
 import M0.Runtime.Metadata.DescriptorAccess
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.Survey

@@ -1,4 +1,5 @@
 import M0.Runtime.Geometry.Source
+import M0.Runtime.Geometry.Selection.Fields
 import Batteries.Tactic.OpenPrivate
 
 /-! Lift the allocator call to the actual split boot memory, expose
@@ -6,7 +7,7 @@ the published allocator fields and preserve all unrelated words. -/
 
 namespace M0.Runtime.Geometry.Selection
 open MachCSL LeanRV64D M0.Bare M0.Mapped M0.Early M0.Regions.Normalize
-open private callRaw executeHeld backing claim atomic from M0.Runtime.Geometry.Publish
+open private callRaw executeHeld claim atomic from M0.Runtime.Geometry.Publish
 
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 65536
@@ -26,10 +27,12 @@ theorem dispatch {b : BootConfig} (v : (layoutFor b).Valid) (prefer : Prefer (la
   have gp1 := Early.run_preserves (k := 3) (by decide +kernel) enter
   have gp2 := Early.run_preserves (k := 3) (keepsGP _) raw
   have gp3 : bootGP u.regs := gp2.trans ((show q.get 3 = r.get 3 from gp1).trans gp)
-  have a := View.sites_bank (backing (m := work xs d vs) v rfl rfl (sameArea xs d vs)) enter
+  have image : Allocation.imageBank.Within b.ram :=
+    ⟨Nat.le_of_lt v.before,Nat.le_of_lt (Nat.lt_trans v.gap (Nat.lt_trans v.blob v.after))⟩
+  have a := View.sites_bank (backing (m := work xs d vs) image (sameArea xs d vs)) enter
   have w := claim ys d vs
   have sh : (held ys d vs).map View.area = footprint := (View.shape w).trans (sameArea ys d vs)
-  have c := View.sites_bank (backing v rfl rfl sh) raw
+  have c := View.sites_bank (backing image sh) raw
   obtain ⟨m1,out1,h1,fr1,_,dom1⟩ := Aligned.run (s := ⟨r,work xs d vs⟩) rel a
   obtain ⟨m2,out2,h2⟩ := Aligned.access (a := Allocator.lockPA) (n := 4) h1 (by decide +kernel) w
   obtain ⟨m3,out3,h3,fr3,_,dom3⟩ := Aligned.run (s := ⟨q.set 11 0,held ys d vs⟩) h2 c
@@ -85,29 +88,6 @@ private theorem extract {s : Span} {m t : Memory} (rel : Aligned.Rel m t)
   rw [hf s mem _ hj, ht u hu _ (by omega)]
   exact congrArg f (by omega)
 
-private theorem payload {m : Memory} {d : Bytes} {b : BootConfig}
-    (hsep : View.separated m) (space : Allocation.Space b m)
-    (hf : Word m alloc 4 0) (has : hasSpan m ⟨alloc + 8,56,d⟩)
-    (ok : descriptor (layoutFor b) d = true) :
-    Allocation.Fields b m (Allocation.table b) := by
-  have readField {a : Addr} {v : Addr} (off : Nat)
-      (hit : (Span.mk (alloc+8) 56 (fun _ => 0)).covers a 8 = true)
-      (pos : (Span.mk (alloc+8) 56 (fun _ => 0)).offset a = off)
-      (value : Early.read d off 8 = v) : Word m a 8 v := by
-    rw [View.field hsep has hit]
-    change Early.read d _ 8 = v
-    exact (congrArg (fun j => Early.read d j 8) pos).trans value
-  obtain ⟨h0,h8,h16,h24,h32,h40,h48⟩ := fields d ok
-  exact ⟨Allocation.hasInside space.low (by unfold Interval.inside; decide +kernel),
-    Allocation.wholeWord hsep ⟨_,hf⟩,hf,
-    readField 0 (by decide +kernel) (by decide +kernel) h0,
-    readField 8 (by decide +kernel) (by decide +kernel) h8,
-    readField 16 (by decide +kernel) (by decide +kernel) h16,
-    readField 24 (by decide +kernel) (by decide +kernel) h24,
-    readField 32 (by decide +kernel) (by decide +kernel) h32,
-    readField 40 (by decide +kernel) (by decide +kernel) h40,
-    readField 48 (by decide +kernel) (by decide +kernel) h48⟩
-
 open private smaller part from M0.Runtime.Geometry.Source
 
 private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
@@ -122,7 +102,7 @@ private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
   have sep := space.sep
   match small with
   | ⟨a,n,ys⟩ :: ⟨f,k,lock⟩ :: ⟨q,j,data⟩ :: rest =>
-    simp only [inspect] at insp
+    simp only [inspect,inspectFor] at insp
     split at insp
     case isFalse => contradiction
     rename_i ok
@@ -148,7 +128,8 @@ private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
       unfold Span.read Span.offset
       rw [show Allocator.lockPA = alloc by rfl,Nat.sub_self]
       exact Allocation.read_word _ _ _ _ (fun i hi => by rw [Nat.zero_add]; exact zero _ hi)
-    refine ⟨sp,gp,payload sep space flag hasData selected,
+    refine ⟨sp,gp,payload b sep
+      (Allocation.hasInside space.low (by unfold Interval.inside; decide +kernel)) flag hasData selected,
       (Metadata.regions_iff sep (smaller info')).mpr enc,?_,?_,shape,?_,?_⟩
     · exact Aligned.word rel (by decide +kernel) (Metadata.containsWord rel.1
         (by simp [Allocator.tableMem,Metadata.slot,Publish.bytes]))

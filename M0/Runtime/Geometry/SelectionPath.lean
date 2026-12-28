@@ -1,10 +1,22 @@
-import M0.Runtime.Geometry.Bounds
+import M0.Memory.Allocator.Select
 import M0.Runtime.Geometry.Conditions
 import M0.Runtime.Pools
 
 /-! The allocator visits three usable records in the normalized table.
 The image is low. The middle and final records may meet or cross the
 4 GiB boundary, and either may win the high-range comparison. -/
+
+namespace M0.Runtime.Geometry
+open M0.Regions.Normalize
+
+def Prefer (l : RegionLayout) : Prop :=
+  l.kernelEnd < 2^32 ∧
+  l.kernelStart - l.ram.base < min l.dtbStart (2^32) - l.kernelEnd ∧
+  min l.ram.limit (2^32) - l.dtbEnd ≤ min l.dtbStart (2^32) - l.kernelEnd
+
+def lowBytes (x : Region) := min x.stop (2^32) - x.start.toNat
+
+end M0.Runtime.Geometry
 
 namespace M0.Runtime.Geometry.Selection
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Regions.Normalize
@@ -65,14 +77,21 @@ private def takeHigh : List Site :=
 def highLog : List Site :=
   rv_sites% KA.initSnapshot [KA.allocatorInit + 0x19e, KA.allocatorInit + 0x1a8]
 
-private def visit (whereAt : Side) (low high : Bool) : Blocks :=
-  let lower := [b10,b11] ++ (if low then [b12] else [])
-  let upper := [compareHigh] ++ (if high then [takeHigh] else [])
+/-- Every possible visit is assembled from these blocks of the selected ELF. -/
+def loopBlocks : Blocks :=
+  [b7,b6,b8,b9,clip,b10,b11,b12,b13,compareBase,raiseBase,compareHigh,takeHigh]
+
+def visitIndices (whereAt : Side) (low high : Bool) : List Nat :=
+  let lower := [5,6] ++ (if low then [7] else [])
+  let upper := [11] ++ (if high then [12] else [])
   match whereAt with
-  | .below => [b8,b9] ++ lower ++ [b13]
-  | .crossing => [b8,b9,clip] ++ lower ++ [b13,compareBase,raiseBase] ++ upper
-  | .atCut => [b8,b13,compareBase,raiseBase] ++ upper
-  | .above => [b8,b13,compareBase] ++ upper
+  | .below => [2,3] ++ lower ++ [8]
+  | .crossing => [2,3,4] ++ lower ++ [8,9,10] ++ upper
+  | .atCut => [2,8,9,10] ++ upper
+  | .above => [2,8,9] ++ upper
+
+def visit (whereAt : Side) (low high : Bool) : Blocks :=
+  (visitIndices whereAt low high).map fun i => (loopBlocks[i]?).getD []
 
 def scan (p : Route) : Blocks :=
   [b0,b1,b2,b3,b4,b5,b6,b7,b6] ++ visit .below true false ++ [b7,b6,b7,b6] ++

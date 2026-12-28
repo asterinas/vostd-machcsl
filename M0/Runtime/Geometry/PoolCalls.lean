@@ -21,17 +21,17 @@ def Bounded (n : Nat) := Cursors.Pages n ∧ n < 2^63
 def prepare (s : State) (n : Nat) : State :=
   ⟨args s.regs (BitVec.ofNat 64 n),s.mem⟩
 
-structure Ready (b : BootConfig) (pre : State) (s : Cursors) (f : CallFrame := apFrame) : Prop where
+structure Ready (b : Pools.Arena) (pre : State) (s : Cursors) (f : CallFrame := apFrame) : Prop where
   fields : Fields b pre.mem s.low.tail 0 s.high.tail f
   stack : pre.regs.get 2 = f.sp
   low : 4096 ≤ s.low.tail.toNat
-  loEnd : s.low.limit = lowEnd (layoutFor b)
-  hiEnd : s.high.limit = highEnd (layoutFor b)
+  loEnd : s.low.limit = b.lowLimit
+  hiEnd : s.high.limit = b.highLimit
 
 /-- The intermediate memory and registers are the actual returned
 state. The same list of events indexes both the executable cursor
 model and the RISC-V return values. -/
-inductive Calls (b : BootConfig) :
+inductive Calls (b : Pools.Arena) :
     State → Cursors → List Cursors.Event → State → Cursors → Nat → (f : CallFrame := apFrame) → Prop
   | nil {pre s f} : Calls b pre s [] pre s 0 f
   | cons {pre mid out : State} {s u : Cursors} {n k total : Nat} {es} {f : CallFrame}
@@ -45,7 +45,7 @@ inductive Calls (b : BootConfig) :
       (rest : Calls b mid (s.step n).2 es out u total f) :
       Calls b pre s (⟨(s.step n).1,n⟩ :: es) out u (k + total) f
 
-variable {b : BootConfig} {f : CallFrame} {s u : Cursors} {pool : FreeRAM} {bank : RamBank}
+variable {b : Pools.Arena} {f : CallFrame} {s u : Cursors} {pool : FreeRAM} {bank : RamBank}
     {pre mid out : State} {n k : Nat} {es : List Cursors.Event}
 
 def Saved (r t : RegMap) :=
@@ -144,8 +144,8 @@ theorem Ready.invoke (h : Ready b pre s f) (image : imageBank.Within b.ram)
     Call b (prepare pre n).regs pre.mem s.low.tail s.high.tail (BitVec.ofNat 64 n) (s.step n) f := by
   have bound : s.low.tail.toNat ≤ 2^32 := by
     have le := v.low.ordered
-    rw [h.loEnd,lowEnd_eq] at le
-    exact Nat.le_trans le (Nat.min_le_right ..)
+    rw [h.loEnd] at le
+    exact Nat.le_trans le b.below
   have small := req.2
   have size : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
   have page : s.high.tail.toNat % 4096 = 0 := by
@@ -182,7 +182,7 @@ theorem execute (image : imageBank.Within b.ram)
 
 /-- One execution and one physical ownership proof, indexed by exactly
 the same event addresses, byte lengths and final cursor pair. -/
-structure Result (b : BootConfig) (pre : State) (s : Cursors) (ns : List Nat)
+structure Result (b : Pools.Arena) (pre : State) (s : Cursors) (ns : List Nat)
     (pool : FreeRAM) (bank : RamBank) (f : CallFrame := apFrame) : Prop where
   returned : ∃ out k, Calls b pre s (s.run ns).1 out (s.run ns).2 k f ∧
     Ready b out (s.run ns).2 f ∧ 13 * ns.length ≤ k ∧ k ≤ 16 * ns.length ∧ Saved pre.regs out.regs

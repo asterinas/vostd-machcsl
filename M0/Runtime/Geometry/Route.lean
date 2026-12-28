@@ -1,6 +1,5 @@
 import M0.Runtime.Transport.Route
-import M0.Runtime.Geometry.Merge
-import M0.Runtime.Geometry.Selection
+import M0.Runtime.Geometry.Bounds
 
 /-! Match both normalization and allocator selection to the blocks in
 the boot dispatcher. The source schedules include all repeated visits.

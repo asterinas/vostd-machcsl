@@ -54,10 +54,6 @@ def SelectOK (l : RegionLayout) : Prop :=
     observe checkPC ⟨acquired r, work (stored r xs) (seedFor l.regions vs)⟩
       program retPC (inspect l) = some (tableMem (seedFor l.regions vs))
 
-theorem certificate : SelectOK linkedRegions := by
-  intro r xs vs
-  kernel_rfl
-
 theorem fields (ys : Bytes) {l : RegionLayout} (h : selected ys l = true) :
     read ys 0 8 = 1 ∧ read ys 8 8 = l.main.start ∧ read ys 16 8 = BitVec.ofNat 64 l.dtbStart ∧
     read ys 24 8 = 0 ∧ read ys 32 8 = 0 ∧ read ys 40 8 = l.main.start ∧ read ys 48 8 = 0 := by
@@ -117,14 +113,5 @@ theorem SelectOK.allocate {l : RegionLayout} (ok : SelectOK l) (cpu : CPU) {c : 
   iintro ⟨⟨⟨Hr,Hlock⟩,Hs⟩,Hd,Hm⟩
   iframe Hr Hs Hd Hm
   iexact Hlock
-
-theorem allocate (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (hs : r.get 2 = KernelInit.linked.second)
-    (xs vs : Bytes) (h : describes vs) :
-    path (GF := GF) cpu c callPC
-      iprop(((gprFile cpu r ∗ block (phys sp) 0xa0 xs) ∗ status lockPA 0) ∗
-        block (lockPA+8) 56 (fun _ => 0) ∗ owns (tableMem vs))
-      extraRows retPC (result (r.get 3) cpu vs) :=
-  certificate.allocate cpu hc r hs xs vs h
 
 end M0.Allocator

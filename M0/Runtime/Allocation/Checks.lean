@@ -38,7 +38,7 @@ def maskRegs (r : RegMap) (size : PAddr) := (((alignRegs r size).set 10 4096).se
 def tailRegs (r : RegMap) (size tail : PAddr) :=
   ((maskRegs r size).set 16 tail).set 17 (tail + 4095)
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
 theorem sizeCheck (h : PageArgs tail size) :
     program.step b.ram (KA.earlyAlloc + 0x2a) ⟨activeRegs r size, m⟩ =

@@ -1,3 +1,6 @@
+import M0.Runtime.Geometry.Merge
+import M0.Runtime.Geometry.Selection
+import M0.Runtime.Geometry.Selection.Safety
 import M0.Runtime.TailMemoryBudget
 import M0.Runtime.TailResult
 
@@ -162,11 +165,6 @@ theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.ba
     unfold RamBank.limit
     omega
 
-def Prefer (l : RegionLayout) : Prop :=
-  l.kernelEnd < 2^32 ∧
-  l.kernelStart - l.ram.base < min l.dtbStart (2^32) - l.kernelEnd ∧
-  min l.ram.limit (2^32) - l.dtbEnd ≤ min l.dtbStart (2^32) - l.kernelEnd
-
 theorem Suitable.prefer (h : Suitable b) : Prefer (layoutFor b) := by
   have hc := (minimum_iff.mp h.capacity).2.1
   unfold forSelection reserved at hc
@@ -177,26 +175,25 @@ theorem Suitable.prefer (h : Suitable b) : Prefer (layoutFor b) := by
   unfold RamBank.limit at hc ⊢
   omega
 
-def lowBytes (x : Region) := min x.stop (2^32) - x.start.toNat
-
+/-- Both bounds follow from the generic scan and the producer's selected endpoints. -/
 theorem Prefer.largest {l : RegionLayout} (h : Prefer l) (v : l.Valid) :
-    ∀ x ∈ l.regions, x.tag = 8 → lowBytes x ≤ lowBytes l.main := by
-  have hm : lowBytes l.main = min l.dtbStart (2^32) - l.kernelEnd := by
-    rw [lowBytes,v.mainSize.1,v.mainSize.2.2]
-  intro x hx ht
-  simp only [RegionLayout.regions,List.mem_cons,List.not_mem_nil,or_false] at hx
-  rcases hx with rfl|rfl|rfl|rfl|rfl|rfl
-  · exact absurd ht (by simp [span])
-  · have eq := span_eq v.before (Nat.lt_trans v.kernel (Nat.lt_trans v.gap
-      (Nat.lt_trans v.blob (Nat.lt_trans v.after v.top)))) 8
-    rw [hm,lowBytes,eq.1,eq.2.2]
-    exact Nat.le_trans (Nat.sub_le_sub_right (Nat.min_le_left ..) _) (Nat.le_of_lt h.2.1)
-  · exact absurd ht (by simp [span])
-  · exact Nat.le_refl _
-  · exact absurd ht (by simp [span])
-  have eq := span_eq v.after v.top 8
-  rw [hm,lowBytes,eq.1,eq.2.2]
-  exact h.2.2
+    ∀ x ∈ l.regions, x.tag = 8 →
+      lowBytes x ≤ (Pools.lowEnd l).toNat - l.main.start.toNat ∧
+      Selection.highBytes x ≤ (Pools.highEnd l).toNat - (Pools.highStart l).toNat := by
+  have rows := Selection.soundRows (FrameMeta.Extrema.ofPartition v.partition v.top)
+  have e := (Selection.specialize v h).2
+  have b := Selection.Winners.maxima (s := Selection.vacant)
+    ⟨Nat.le_refl _,Nat.le_refl _⟩ rows (Selection.answer l).low (Selection.answer l).high
+  rw [e] at b
+  exact (b.mp ⟨Nat.le_refl _,Nat.le_refl _⟩).2
+
+theorem Suitable.mergeOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
+    (positive : 0 < b.ram.base) : Merge.MergeOK b :=
+  Normalize.mergeOK (h.layout hb positive)
+
+theorem Suitable.selectOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
+    (positive : 0 < b.ram.base) : Selection.SelectOK (layoutFor b) :=
+  Selection.selectOK (h.layout hb positive) h.prefer
 
 end M0.Runtime.Geometry
 

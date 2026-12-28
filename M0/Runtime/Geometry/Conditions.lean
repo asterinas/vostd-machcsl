@@ -25,9 +25,9 @@ private def branch (i : Site) (dest : Addr) (s : Early.State) : Option Prop :=
     else none
   | _ => none
 
-private theorem branch_sound {i : Site} {dest : Addr} {s : Early.State} {P : Prop}
+private theorem branch_sound {bank : RamBank} {i : Site} {dest : Addr} {s : Early.State} {P : Prop}
     (h : branch i dest s = some P) (hp : P) :
-    i.act.run i.pc (i.row.npc i.pc) s = some (dest,s) := by
+    i.act.run i.pc (i.row.npc i.pc) s bank = some (dest,s) := by
   unfold branch at h
   split at h
   case h_2 => contradiction
@@ -53,30 +53,30 @@ private def expectedPC (final : Addr) : List Site → Addr
   | [] => final
   | j :: _ => j.pc
 
-def obligations (pick : Addr → Bool) (endPC : Addr) (post : Early.State → Prop)
+def obligationsIn (bank : RamBank) (pick : Addr → Bool) (endPC : Addr) (post : Early.State → Prop)
     (pc : Addr) (s : Early.State) : List Site → Prop
   | [] => if pc = endPC then post s else False
   | i :: rest =>
     if pc = i.pc then
       match if pick i.pc then branch i (expectedPC endPC rest) s else none with
-      | some P => P ∧ obligations pick endPC post (expectedPC endPC rest) s rest
+      | some P => P ∧ obligationsIn bank pick endPC post (expectedPC endPC rest) s rest
       | none =>
-        match i.act.run i.pc (i.row.npc i.pc) s with
-        | some (pf,t) => obligations pick endPC post pf t rest
+        match i.act.run i.pc (i.row.npc i.pc) s bank with
+        | some (pf,t) => obligationsIn bank pick endPC post pf t rest
         | none => False
     else False
 
-theorem sound {pick : Addr → Bool} {endPC pc : Addr} {post : Early.State → Prop}
-    {s : Early.State} {xs : List Site} (h : obligations pick endPC post pc s xs) :
-    ∃ t, Early.run pc s xs = some (endPC,t) ∧ post t := by
+theorem soundIn {bank : RamBank} {pick : Addr → Bool} {endPC pc : Addr} {post : Early.State → Prop}
+    {s : Early.State} {xs : List Site} (h : obligationsIn bank pick endPC post pc s xs) :
+    ∃ t, Early.run pc s xs bank = some (endPC,t) ∧ post t := by
   induction xs generalizing pc s with
   | nil =>
-    rw [obligations] at h
+    rw [obligationsIn] at h
     split at h
     · next he => exact ⟨s,by rw [he];rfl,h⟩
     contradiction
   | cons i rest ih =>
-    rw [obligations] at h
+    rw [obligationsIn] at h
     split at h
     case isFalse => contradiction
     next he =>
@@ -85,13 +85,20 @@ theorem sound {pick : Addr → Bool} {endPC pc : Addr} {post : Early.State → P
       · rename_i P choice
         split at choice
         case isFalse => contradiction
-        rw [branch_sound choice h.1]
+        rw [branch_sound (bank := bank) choice h.1]
         exact ih h.2
       · split at h
         · rename_i pf t hop
           rw [hop]
           exact ih h
         contradiction
+
+abbrev obligations := obligationsIn bootMachine.ram
+
+theorem sound {pick : Addr → Bool} {endPC pc : Addr} {post : Early.State → Prop}
+    {s : Early.State} {xs : List Site} (h : obligations pick endPC post pc s xs) :
+    ∃ t, Early.run pc s xs = some (endPC,t) ∧ post t :=
+  soundIn h
 
 theorem observe {α : Type} {pick : Addr → Bool} {endPC pc : Addr}
     {s : Early.State} {xs : List Site} {check : Early.State → Option α} {value : α}

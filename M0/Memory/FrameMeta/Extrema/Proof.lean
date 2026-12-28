@@ -76,13 +76,13 @@ theorem Bounds.upper_iff (h : Bounds lo hi xs) (z : Nat) :
       exact ⟨fun e => ⟨Nat.le_trans stop e.1,e⟩,fun e => e.2⟩
     simp [yes]
 
-private theorem advance (p : PAddr) :
+theorem limit_cons (p : PAddr) :
     limit p (x::xs) = limit (p+24) xs := by
   simp only [limit,List.length_cons,Nat.mul_succ,BitVec.ofNat_add,BitVec.add_assoc]
   rw [BitVec.add_comm (BitVec.ofNat 64 (24*xs.length))]
   rfl
 
-private theorem limit_ne (p : PAddr) (pos : 0 < xs.length)
+theorem limit_ne (p : PAddr) (pos : 0 < xs.length)
     (room : p.toNat + 24*xs.length < 2^64) : p ≠ limit p xs := by
   intro he
   have eq := congrArg (fun z : PAddr => z - p) he
@@ -105,7 +105,7 @@ theorem run {a : Pass} {c : Loop} (step : Step a c)
   | cons x xs ih =>
     obtain ⟨q,sub,save,current,one⟩ := step rows.1 bounds.nonempty
       (bounds.before x List.mem_cons_self) (bounds.table.entries x List.mem_cons_self) live
-    rw [advance] at current one ⊢
+    rw [limit_cons] at current one ⊢
     by_cases last : xs = []
     · subst xs
       have eq : limit (p+24) [] = p+24 := by simp [limit]

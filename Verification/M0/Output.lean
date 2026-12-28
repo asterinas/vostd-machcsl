@@ -1,5 +1,7 @@
 import Verification.M0.Format.Info
 import M0.Runtime.Format.Coverage
+import M0.Runtime.Geometry.Selection.Calls
+import M0.Runtime.Geometry.Emit.Move
 
 /-! Both launch modes through the 54 byte requests and the conversion of
 the tracked base, stopping at the call to pad_integral. The concrete
@@ -45,22 +47,50 @@ theorem extremaCode (a : FrameMeta.Extrema.Pass) :
     Mapped.codeOK image (Early.code a.code.sites) = true := by
   cases a <;> decide +kernel
 
+omit [Board] [Reset.StubWindow] [CurCtx] in
+theorem selectionCode :
+    Mapped.codeOK image (Early.code Geometry.Selection.tableSites) = true := by decide +kernel
+
+omit [Board] [Reset.StubWindow] [CurCtx] in
+theorem emitCode :
+    Mapped.codeOK image (Early.code Geometry.Normalize.push) = true := by decide +kernel
+
+omit [Board] [Reset.StubWindow] [CurCtx] in
+theorem compactCode :
+    Mapped.codeOK image (Early.code (Geometry.Normalize.Compact.short true ++
+      Geometry.Normalize.Compact.compareSites ++ Geometry.Normalize.Compact.equalSites ++
+      Geometry.Normalize.Compact.moveSites)) = true := by
+  decide +kernel
+
 run_cmd do
   let standard := [``propext,``Classical.choice,``Quot.sound]
   for name in [``messageBody,``flagBytes,``hexBytes,``LowerHex.digit,``LowerHex.outside,
-      ``LowerHex.Output.writer,``FrameMeta.Extrema.Table.reserved,``Runtime.Format.Console.digitsEntry] do
+      ``LowerHex.Output.writer,``FrameMeta.Extrema.Table.reserved,
+      ``Geometry.Selection.Winners.maxima,``Geometry.Selection.excludesReserved,
+      ``Geometry.Selection.payloadAtReturn,``Geometry.Selection.Backed.requests,
+      ``Geometry.Normalize.emitAll_encodes,``Runtime.Format.Console.digitsEntry] do
     let extra := (← Lean.collectAxioms name).filter fun n => !standard.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   -- A decoded row refers to the Sail instruction semantics.
   let decoded := allowed.filter fun n => standard.contains n || n.toString.startsWith "LeanRV64D.riscv_"
-  for name in [``service_instructions,``writer_instructions,``extremaCode,
+  for name in [``service_instructions,``writer_instructions,``extremaCode,``selectionCode,``emitCode,``compactCode,
+      ``Geometry.Normalize.Compact.oversize,``Geometry.Normalize.Compact.finishShort,
+      ``Geometry.Normalize.Compact.coalesceAdjacent,``Geometry.Normalize.Compact.distinct,
+      ``Geometry.Normalize.full,``Geometry.Normalize.emitSlot,``Geometry.Selection.execute,``Geometry.Selection.selectTable,
+      ``Geometry.Selection.runTable,
       ``FrameMeta.Extrema.linked,``FrameMeta.Extrema.published,``WriteStr.linked,
       ``LowerHex.run,``Runtime.Format.Console.digitsLength,``Runtime.Format.Console.integralLength] do
     let extra := (← Lean.collectAxioms name).filter fun n => !decoded.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
+  -- The sequence reuses the machine instruction proofs for early_alloc.
+  let calls ← Lean.collectAxioms ``Runtime.Allocation.Batch.verify
+  for name in [``Geometry.Selection.Backed.calls,``Geometry.Selection.Backed.initialize] do
+    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !calls.contains n
+    unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   for name in [``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,
-      ``WriteStr.writeStr,``WriteStr.nonempty,``FrameMeta.Extrema.Published.contractValid] do
+      ``WriteStr.writeStr,``WriteStr.nonempty,``Geometry.Selection.valid,
+      ``Geometry.Selection.tableValid,``Geometry.Normalize.emitValid,``FrameMeta.Extrema.Published.contractValid] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

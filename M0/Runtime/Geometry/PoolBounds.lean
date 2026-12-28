@@ -12,7 +12,7 @@ set_option maxRecDepth 32768
 
 namespace Pools
 
-def highBytes (x : Region) := x.stop - max x.start.toNat (2^32)
+abbrev highBytes := Geometry.Selection.highBytes
 
 /-- An empty high range uses the Rust sentinel 0..0. A nonempty one
 is disjoint from the low pool, kernel image and rounded DTB. -/
@@ -55,27 +55,6 @@ theorem range (v : l.Valid) (p : Prefer l) :
   unfold middleBytes lastBytes lastBase at take
   exact ⟨.inl ⟨rfl,rfl,by omega⟩,(Nat.sub_eq_zero_of_le (Nat.le_of_not_lt used)).symm⟩
 
-theorem largest (v : l.Valid) (p : Prefer l) (x : Region) (mem : x ∈ l.regions)
-    (usable : x.tag = 8) :
-    lowBytes x ≤ (lowEnd l).toNat - l.main.start.toNat ∧
-    highBytes x ≤ (highEnd l).toNat - (highStart l).toNat := by
-  rw [lowEnd_eq, ← v.mainSize.2.2, (range v p).2]
-  refine ⟨p.largest v x mem usable,?_⟩
-  simp only [RegionLayout.regions,List.mem_cons,List.not_mem_nil,or_false] at mem
-  rcases mem with rfl|rfl|rfl|rfl|rfl|rfl
-  · exact absurd usable (by simp [span])
-  · have := v.kernel
-    have := p.1
-    rw [highBytes,(span_eq v.before (by omega) 8).2.2]
-    omega
-  · exact absurd usable (by simp [span])
-  · rw [highBytes,v.mainSize.1,v.mainSize.2.2,Nat.max_eq_right (Nat.le_of_lt p.1)]
-    exact Nat.le_max_left ..
-  · exact absurd usable (by simp [span])
-  · have h := span_eq v.after v.top 8
-    rw [highBytes,h.1,h.2.2]
-    exact Nat.le_max_right ..
-
 end Pools
 
 /-- Read the two physical ranges and the still unused high cursor
@@ -92,6 +71,6 @@ theorem Report.pools {b : BootConfig} {s : Early.State} (h : Report b s) (ok : S
         lowBytes x ≤ lowLimit.toNat - l.main.start.toNat ∧ Pools.highBytes x ≤ z.toNat - a.toNat := by
   obtain ⟨_,_,_,lo,a,z,_,cursor⟩ := h.allocator
   exact ⟨_,_,_,lo,a,z,cursor,Pools.lowEnd_eq _,(Pools.range h.layout ok.prefer).1,
-    Pools.largest h.layout ok.prefer⟩
+    ok.prefer.largest h.layout⟩
 
 end M0.Runtime

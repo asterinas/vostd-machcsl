@@ -12,7 +12,7 @@ open Pools Fallback
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {lo hi n : PAddr} {f : CallFrame}
 
 def Reply (r t : RegMap) : Option PAddr → Prop
   | some a => Returns r t a
@@ -28,14 +28,14 @@ def WritesFor (m out : Memory) (ra lo hi n : PAddr) (answer : Option PAddr)
   | some a => (a = lo ∧ out = returned m ra (lo+n) f) ∨
               (a = hi ∧ out = highMem f m ra (hi+n))
 
-def Call (b : BootConfig) (r : RegMap) (m : Memory) (lo hi n : PAddr)
+def Call (b : Pools.Arena) (r : RegMap) (m : Memory) (lo hi n : PAddr)
     (result : Option PAddr × Cursors) (f : CallFrame := apFrame) : Prop :=
   ∃ (k : Nat) (t : State), 13 ≤ k ∧ k ≤ 16 ∧
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ k = some (jumpPc (r.get 1),t) ∧
     Reply r t.regs result.1 ∧ WritesFor m t.mem (r.get 1) lo hi n result.1 f ∧
     Fields b t.mem result.2.low.tail 0 result.2.high.tail f
 
-private theorem highSaved (r : RegMap) (b : BootConfig) (n lo hi : PAddr)
+private theorem highSaved (r : RegMap) (b : Pools.Arena) (n lo hi : PAddr)
     (i : Reg) (hx : i.toNat = 8 ∨ i.toNat = 9 ∨ 18 ≤ i.toNat) :
     (restoreRegs f (success r n lo hi b) (r.get 1)).get i = r.get i ∧
     (restoreRegs f (endRegs r n lo hi b) (r.get 1)).get i = r.get i := by
@@ -71,7 +71,7 @@ theorem allocateAtFrame (p : imageBank.Within b.ram) (low : 4096 ≤ lo.toNat)
     (align : r.get 10 = 4096) (amount : r.get 11 = n) :
     Call b r m lo hi n ((Cursors.ofTails b lo hi).step n.toNat) f := by
   let s := Cursors.ofTails b lo hi
-  by_cases fit : lo.toNat + n.toNat ≤ (lowEnd (layoutFor b)).toNat
+  by_cases fit : lo.toNat + n.toNat ≤ b.lowLimit.toNat
   · have old : Request b lo n := ⟨low,req.aligned,req.positive,req.pages,fit⟩
     obtain ⟨run,ret,fields⟩ := allocateLow p old h sp align amount
     rw [Cursors.stepLow (s := s) (n := n.toNat) fit]
@@ -86,7 +86,7 @@ theorem allocateAtFrame (p : imageBank.Within b.ram) (low : 4096 ≤ lo.toNat)
   have unchanged : Fields b (failedMem f m (r.get 1)) lo 0 hi f := acq.unlock
   rw [checkedAdd] at add
   by_cases carry : 2^64 ≤ hi.toNat + n.toNat
-  · have no := Nat.lt_of_lt_of_le (highEnd (layoutFor b)).isLt carry
+  · have no := Nat.lt_of_lt_of_le b.highLimit.isLt carry
     rw [Cursors.stepFail (s := s) (n := n.toNat) short no]
     rw [ite_eq_left (decide_eq_true carry)] at add
     have run := transfer start (first read (first add (first (k := 0) (failed (n := n) (r := r) p h sp) rfl)))
@@ -95,7 +95,7 @@ theorem allocateAtFrame (p : imageBank.Within b.ram) (low : 4096 ≤ lo.toNat)
   have cmp := compareHigh (b := b) (r := r) (n := n) (lo := lo)
     (hi := hi) (m := locked m (r.get 1) f)
   rw [BitVec.ult,BitVec.toNat_add,Nat.mod_eq_of_lt (Nat.lt_of_not_le carry)] at cmp
-  by_cases overflow : (highEnd (layoutFor b)).toNat < hi.toNat + n.toNat
+  by_cases overflow : b.highLimit.toNat < hi.toNat + n.toNat
   · rw [Cursors.stepFail (s := s) (n := n.toNat) short overflow]
     rw [ite_eq_left (decide_eq_true overflow)] at cmp
     have run := transfer start (first read (first add (first cmp

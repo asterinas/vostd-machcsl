@@ -48,8 +48,7 @@ private theorem splitProgram :
       (step .middle ++ (step .blob ++ (step .last ++ flatten finishOps)))))) := by kernel_rfl
 
 private def table (l : RegionLayout) (xs : Bytes) :=
-  update .last l <| update .blob l <| update .middle l <| update .image l <|
-  update .first l <| update .low l <| count xs 0
+  emitAll 0 (count xs 0) l.regions
 
 private def completed (m : Memory) (p : Option (Addr × Early.State)) : Prop :=
   match p with
@@ -64,14 +63,11 @@ private theorem endScan (r : RegMap) (xs dst : Bytes) (l : RegionLayout) :
   kernel_rfl
 
 private theorem encoded (l : RegionLayout) (xs : Bytes) : encodes (count (table l xs) 6) l.regions := by
-  constructor
-  · kernel_rfl
-  intro i hi
-  change i < 6 at hi
-  have hh : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 := by omega
-  rcases hh with hh | hh | hh | hh | hh | hh <;> subst i
-  all_goals refine ⟨?_,?_,by kernel_rfl⟩
-  all_goals apply Eq.trans _ (pack_eq _); kernel_rfl
+  have init : encodes (count xs 0) [] := ⟨by kernel_rfl,by simp⟩
+  have out : encodes (table l xs) l.regions := emitAll_encodes init l.regions (by change 0 + 6 ≤ 512; decide)
+  have h : read (table l xs) 0x3000 8 = word 6 := out.1
+  rw [count,Dram.unchanged _ h]
+  exact out
 
 private theorem finish {l : RegionLayout} (xs dst : Bytes) {s : Early.State}
     (hs : stage (work (table l xs) dst) 6 (word l.ram.limit) (word l.ram.limit) s)
@@ -157,7 +153,7 @@ private theorem seed {b : BootConfig} (v : (layoutFor b).Valid) (dst : Bytes) :
   have hc := v.dtbPage
   change b.ram.limit < 2^64 at ht
   change b.dtbStart + RegionLayout.pageBytes b.dtbBytes < b.ram.limit at ha
-  change imageEnd < b.dtbStart at hb
+  change KA.linked.physBase.toNat + RegionLayout.pageBytes kernelBytes.toNat < b.dtbStart at hb
   change b.dtbStart % 4096 = 0 at hc
   have bound : b.dtbBytes + 4095 < 2^64 := by unfold RegionLayout.pageBytes at ha; omega
   have hk : pageUp kernelBytes = word (RegionLayout.pageBytes kernelBytes.toNat) := by decide +kernel
@@ -181,8 +177,21 @@ theorem mergeOK {b : BootConfig} (v : (layoutFor b).Valid) : Merge.MergeOK b := 
 
 end Normalize
 
-theorem Suitable.mergeOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
-    (positive : 0 < b.ram.base) : Merge.MergeOK b :=
-  Normalize.mergeOK (h.layout hb positive)
-
 end M0.Runtime.Geometry
+
+namespace M0.Regions.Normalize.Merge
+open MachCSL LeanRV64D Iris Iris.BI M0.Bare M0.Mapped M0.Early
+
+theorem certificate : MergeOK bootConfig :=
+  Runtime.Geometry.Normalize.mergeOK linked_valid
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+
+theorem merge (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (r : RegMap) (xs dst : Bytes) (hr : Reserved.known r live = true)
+    (hd : records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)) (hg : bootGP r) :
+    path (GF := GF) cpu c afterCopy (State.own cpu ⟨r, work xs dst⟩)
+      rows Copy.entry (result cpu) :=
+  certificate.execute cpu hc r xs dst hr hd hg
+
+end M0.Regions.Normalize.Merge

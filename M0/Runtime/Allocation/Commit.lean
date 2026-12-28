@@ -10,13 +10,13 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.B
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 65536
 
-def successRegs (r : RegMap) (size tail : PAddr) (b : BootConfig) :=
+def successRegs (r : RegMap) (size tail : PAddr) (b : Pools.Arena) :=
   (updateRegs r size tail b).set 10 1
 
-def resultRegs (r : RegMap) (size tail : PAddr) (b : BootConfig) :=
+def resultRegs (r : RegMap) (size tail : PAddr) (b : Pools.Arena) :=
   ((successRegs r size tail b).set 1 (r.get 1)).set 2 (r.get 2)
 
-variable {b : BootConfig} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
+variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
 private theorem update (p : imageBank.Within b.ram) (h : Fields b m tail 1 upper f) :
     program.step b.ram (KA.earlyAlloc + 0x9a) ⟨updateRegs r size tail b,m⟩ =

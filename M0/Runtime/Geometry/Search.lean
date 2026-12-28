@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.Conditions
-import M0.Runtime.Geometry.Bounds
+import M0.Memory.Regions.Normalize.Table
 
 /-! The merger walks the three input spans six times. For each pass
 we prove the tag and next endpoint, starting only with the current

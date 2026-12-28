@@ -1,4 +1,5 @@
 import M0.DeviceTree.Node.Trim
+import M0.Runtime.Early.ByteRanges
 
 /-! The empty-name UTF-8 fast path preserves all live slice registers. -/
 
@@ -23,17 +24,13 @@ structure Utf8 (r : RegMap) (st : Bytes) (p n : PAddr) : Prop where
   len : read st 0xd70 8 = 0
 
 theorem read_write (st : Bytes) (i : Nat) (v : PAddr) :
-    read (write st i 8 v) i 8 = v := by
-  apply bv_eq_of_bytes (n := 8)
-  intro j hj
-  rw [nth_read _ _ _ _ hj, write, ite_eq_left (by omega), Nat.add_sub_cancel_left]
+    read (write st i 8 v) i 8 = v :=
+  readBack st i 8 v
 
 theorem read_other (st : Bytes) (i k : Nat) (v : PAddr)
     (h : i + 8 ≤ k ∨ k + 8 ≤ i) :
-    read (write st i 8 v) k 8 = read st k 8 := by
-  apply bv_eq_of_bytes (n := 8)
-  intro j hj
-  rw [nth_read _ _ _ _ hj, write, ite_eq_right (by omega), nth_read _ _ _ _ hj]
+    read (write st i 8 v) k 8 = read st k 8 :=
+  readDisjoint st i 8 k 8 v h
 
 def callUtf (r : RegMap) (p : PAddr) :=
   let r := ((r.set 12 0).set 10 (KA.sp - 0x32a0)).set 11 (p+4)

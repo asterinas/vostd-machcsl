@@ -1,4 +1,4 @@
-import M0.Memory.Allocator.Select
+import M0.Runtime.Geometry.Selection
 import M0.Runtime.Init.KernelInit
 
 /-! Supply the allocator lock from BSS and the record array from the

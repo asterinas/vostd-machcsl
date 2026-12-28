@@ -8,6 +8,7 @@ import Tests.M0.Spill
 import Tests.M0.Descriptors
 import Tests.M0.PoolCalls
 import Tests.M0.Geometry
+import Tests.M0.Selection
 import Tests.M0.Atomic
 import Tests.M0.Cache
 import Tests.M0.DeviceTree

@@ -1,4 +1,5 @@
 import M0.Runtime.Allocation.Memory
+import M0.Runtime.Pools.Arena
 import M0.Runtime.Allocation.Progress
 
 /-! The allocator lock is acquired with a word-sized AMO and released
@@ -77,21 +78,21 @@ def metaFrame : CallFrame :=
   ⟨KernelInit.linked.second - 0x160,by decide +kernel,by decide +kernel,by decide +kernel⟩
 def bump := alloc + 0x30
 
-structure Fields (b : BootConfig) (m : Memory) (tail : PAddr) (lock : BitVec 32 := 0)
-    (upper : PAddr := Pools.highStart (layoutFor b)) (f : CallFrame := apFrame) : Prop where
+structure Fields (b : Pools.Arena) (m : Memory) (tail : PAddr) (lock : BitVec 32 := 0)
+    (upper : PAddr := b.highBase) (f : CallFrame := apFrame) : Prop where
   stack : Has m f.slot 8
   whole : Whole alloc 4 m
   flag : Word m alloc 4 lock
   active : Word m (alloc + 8) 8 1
-  base : Word m (alloc + 0x10) 8 (table b)
-  limit : Word m (alloc + 0x18) 8 (Pools.lowEnd (layoutFor b))
-  second : Word m (alloc + 0x20) 8 (Pools.highStart (layoutFor b))
-  high : Word m (alloc + 0x28) 8 (Pools.highEnd (layoutFor b))
+  base : Word m (alloc + 0x10) 8 b.lowBase
+  limit : Word m (alloc + 0x18) 8 b.lowLimit
+  second : Word m (alloc + 0x20) 8 b.highBase
+  high : Word m (alloc + 0x28) 8 b.highLimit
   cursor : Word m bump 8 tail
   last : Word m (alloc + 0x38) 8 upper
 
 namespace Fields
-variable {b : BootConfig} {m : Memory} {tail upper : PAddr} {f : CallFrame} {lock : BitVec 32}
+variable {b : Pools.Arena} {m : Memory} {tail upper : PAddr} {f : CallFrame} {lock : BitVec 32}
 
 theorem save (h : Fields b m tail lock upper f) (pc : PAddr) :
     Fields b (put f.slot 8 pc m) tail lock upper f :=
@@ -131,7 +132,7 @@ theorem unlock (h : Fields b m tail 1 upper f) : Fields b (put alloc 1 0 m) tail
    other h.high (by decide +kernel) _, other h.cursor (by decide +kernel) _,
    other h.last (by decide +kernel) _⟩
 
-theorem report (h : Fields b m (dst b (b.harts - 1))) : Report.Allocator b m :=
+theorem report {b : BootConfig} (h : Fields b m (dst b (b.harts - 1))) : Report.Allocator b m :=
   ⟨h.flag, h.active, h.base, h.limit, h.second, h.high, h.cursor, h.last⟩
 
 end Fields
@@ -141,11 +142,11 @@ def locked (m : Memory) (pc : PAddr) (f : CallFrame := apFrame) := put alloc 4 1
 def returned (m : Memory) (pc newTail : PAddr) (f : CallFrame := apFrame) :=
   put alloc 1 0 (put bump 8 newTail (locked m pc f))
 
-theorem Fields.returned {b : BootConfig} {m : Memory} {tail upper : PAddr} {f : CallFrame}
+theorem Fields.returned {b : Pools.Arena} {m : Memory} {tail upper : PAddr} {f : CallFrame}
     (h : Fields b m tail 0 upper f) (pc newTail : PAddr) : Fields b (returned m pc newTail f) newTail 0 upper f :=
   (((h.save pc).acquire).commit newTail).unlock
 
-theorem saved {b : BootConfig} {m : Memory} {tail upper : PAddr} {f : CallFrame}
+theorem saved {b : Pools.Arena} {m : Memory} {tail upper : PAddr} {f : CallFrame}
     (h : Fields b m tail 0 upper f) (pc newTail : PAddr) : Word (returned m pc newTail f) f.slot 8 pc :=
   other (other (other (same h.stack pc) (f.after _ _) _)
     (f.after _ _) _) (f.after _ _) _

@@ -79,7 +79,7 @@ run_cmd do
                ``Runtime.Input.descriptorInitRun, ``Runtime.Input.descriptorInitPath,
                ``Runtime.Input.descriptorAccess, ``Runtime.Input.descriptorWord, ``Runtime.Input.descriptorNext,
                ``Runtime.Geometry.Suitable.mergeOK, ``Runtime.Geometry.Suitable.selectOK,
-               ``Runtime.Geometry.Selection.highBranch, ``Runtime.Geometry.Selection.scanRun,
+               ``Runtime.Geometry.Selection.highBranch, ``Runtime.Geometry.Selection.selectTable,
                ``Runtime.Geometry.selectSites, ``Runtime.Geometry.Prefer.largest,
                ``Runtime.Geometry.Suitable.scanOK, ``Runtime.Geometry.Normalize.execute,
                ``Runtime.Geometry.Selection.logger, ``Runtime.Allocation.Processors.fromSelection,

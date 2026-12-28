@@ -63,22 +63,18 @@ private theorem executeHeld {l : RegionLayout} (v : l.Valid) (prefer : Prefer l)
 
 def footprint := (work (fun _ => 0) (fun _ => 0) (fun _ => 0)).map View.area
 
-private theorem inside : ∀ p ∈ footprint, imageStart ≤ p.start ∧ p.start + p.len ≤ imageEnd := by
+private theorem insideImage : ∀ p ∈ footprint, imageStart ≤ p.start ∧ p.start + p.len ≤ imageEnd := by
   have h : footprint.all (fun p => decide (imageStart ≤ p.start ∧ p.start + p.len ≤ imageEnd)) = true := by
     decide +kernel
   intro p hp
   exact of_decide_eq_true (List.all_eq_true.mp h p hp)
 
-private theorem backing {l : RegionLayout} {m : Memory} (v : l.Valid)
-    (lo : l.kernelStart = imageStart) (hi : l.kernelEnd = imageEnd)
-    (shape : m.map View.area = footprint) : View.backed l.ram m := by
+theorem backing {bank : RamBank} {m : Memory} (image : Allocation.imageBank.Within bank)
+    (shape : m.map View.area = footprint) : View.backed bank m := by
   intro p hp
   rw [shape] at hp
-  obtain ⟨a,b⟩ := inside p hp
-  rw [← lo] at a
-  rw [← hi] at b
-  exact ⟨Nat.le_trans (Nat.le_of_lt v.before) a,
-    Nat.le_trans b (Nat.le_of_lt (Nat.lt_trans v.gap (Nat.lt_trans v.blob v.after)))⟩
+  obtain ⟨a,b⟩ := insideImage p hp
+  exact ⟨Nat.le_trans image.1 a,Nat.le_trans b image.2⟩
 
 private theorem claim (xs d vs : Bytes) :
     Early.access Allocator.lockPA 4 (some 1) (work xs d vs) = some (0,held xs d vs) :=
