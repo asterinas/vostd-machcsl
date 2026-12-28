@@ -1,5 +1,6 @@
 import Verification.M0.TablePlan
 import Verification.M0.Derive
+import Verification.M0.Restricted
 
 /-! Dispatch to a cached layout when possible. A cache miss is checked
 with the symbolic parser. If the fast ISA pattern misses, check a
@@ -38,6 +39,17 @@ private def selectLayout (inputs : Array Ident) (target : File) : Term.TermElabM
     if Raw.compatible base target then return .raw
   return .miss
 
+private def emitPlan (src plan eq : Ident) : CommandElabM Unit := do
+  elabCommand (← `(def $plan : Option Proposal := launch_plan% $src))
+  elabCommand (← `(theorem $eq : propose $src = $plan := by kernel_rfl))
+
+private def emitResult (src name file plan eq : Ident) : CommandElabM Unit := do
+  elabCommand (← `(theorem $name [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
+      {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
+      Result (GF := GF) $src none none $plan := by
+    rw [← $eq]
+    exact BootFile.result $file))
+
 /-- Both the template list and its proof may live in another module.
 The fast path only reads target bytes at the checked source positions
 and compares the immutable bytes, without parsing the target tree. -/
@@ -71,13 +83,21 @@ elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
     else
       logInfo m!"Checking the parser for a new DTB layout at {src.getId.eraseMacroScopes}"
       deriveFile src file
-    elabCommand (← `(def $plan : Option Proposal := launch_plan% $src))
-    elabCommand (← `(theorem $eq : propose $src = $plan := by kernel_rfl))
-  elabCommand (← `(theorem $name [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
-      {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
-      Result (GF := GF) $src none none $plan := by
-    rw [← $eq]
-    exact BootFile.result $file))
+    emitPlan src plan eq
+  emitResult src name file plan eq
+
+/-- Reuse a source whose disabled CPUs must remain off. Reject unsupported
+changes without generating another parser certificate. -/
+elab "verify_input " target:ident " using_restricted " src:ident ", " profile:ident
+    " as " name:ident : command => do
+  let decl := fun (suffix : String) => mkIdent (name.getId.appendAfter suffix)
+  let file := decl "File"
+  let plan := decl "Plan"
+  let eq := decl "Plan_eq"
+  elabCommand (← `(theorem $file : BootFile $target :=
+    BootFile.of_restricted (src := $src) $profile (by kernel_rfl)))
+  emitPlan target plan eq
+  emitResult target name file plan eq
 
 /-- A different boot hart or firmware reservation does not change
 the resource decode. Reuse the certified resources of the first plan. -/

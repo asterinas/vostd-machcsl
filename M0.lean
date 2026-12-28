@@ -3,6 +3,7 @@ import M0.Boot.Firmware.Encode
 import M0.Certificates.Checks.ISA.Advance
 import M0.Certificates.Family.Choices.Launch
 import M0.Certificates.Family.Queries.Property.Sweep
+import M0.Certificates.Family.Restricted.Link
 import M0.Certificates.Family.Reuse
 import M0.Certificates.Family.Traversal
 import M0.DeviceTree.CPU.Processor

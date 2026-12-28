@@ -26,7 +26,7 @@ theorem endBytes : Runtime.Format.Console.EndBytes image := by
   constructor <;> unfold Runtime.Format.Literal <;> constructor <;> kernel_rfl
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
-theorem emptyRoots : Metadata.Borrow.Skip.rootClear image = true := by decide +kernel
+theorem emptyEntries : Input.tablesClear image = true := by decide +kernel
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
 theorem rootGap : image.dataLayout Input.nextRoot 8 false = true ∧
@@ -52,20 +52,19 @@ theorem blockedRoot {pa fw} (i : Input machine dt pa fw) {s out : Early.State}
   exact i.rootWord geo M0.Artifact.code.onBoard.toParser fits rootGap.1 rootGap.2.1 firmware
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
-/-- The successful descriptor path stops at the root slot selected by
-the first out-of-map store on the short path. The walker has not yet
-executed the load of this slot. -/
-theorem walkerAtGap {b : BootConfig} {s t : Early.State}
+/-- At the next PTE load, the walker has already entered the high
+child with a fresh frame and skipped all entries before its L2 pointer. -/
+theorem walkerAtChildPointer {b : BootConfig} {s t : Early.State}
     (covered : Metadata.Descriptor.covered b) (post : Input.metadataPost b s t) :
-    Metadata.Borrow.Skip.address t = Input.nextRoot ∧
-      t.regs.get 10 = bootLeaf 0 ∧ t.regs.get 11 = 15 := by
+    Metadata.Borrow.Skip.address t = pteAddr KA.l3PPN 510 ∧
+      t.regs.get 19 = 0xffff800080202ff0 ∧ t.regs.get 20 = 0xffff800080203000 ∧
+      t.regs.get 9 = 2 := by
   rw [Input.metadataPost,ite_eq_left covered] at post
-  obtain ⟨z,_,eq,cursor,_⟩ := post
-  constructor
-  · rw [Metadata.Borrow.Skip.address,cursor]
-    decide +kernel
-  rw [eq]
-  exact ⟨rfl,by change (bootLeaf 0 &&& 15) = 15; decide +kernel⟩
+  obtain ⟨_,_,_,_,call,walk,rfl⟩ := post
+  obtain ⟨cursor,last,level,_⟩ := Metadata.Borrow.Walk.childCursor call walk
+  refine ⟨?_,cursor,last,level⟩
+  rw [Metadata.Borrow.Skip.address,cursor]
+  decide +kernel
 
 structure LogSafety (dt : File) : Prop where
   supervisor : ∀ {pa fw hid}, LaunchConditions machine image dt pa fw hid →
@@ -86,10 +85,10 @@ theorem BootFile.log (file : BootFile dt) : LogSafety (GF := GF) dt := by
     obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
     have info := s.input.supervisorInfo (GF := GF) s.index c consoleCode elf geo stub
     have nested := s.input.supervisorNested s.index consoleCode info
-    have text := s.input.supervisorMessage s.index consoleCode geo nested
+    have text := s.input.supervisorMessage s.index consoleCode nested
     have range := s.input.supervisorRange s.index consoleCode dots text
     have finish := s.input.supervisorLogged s.index consoleCode endBytes range
-    exact ⟨s,s.input.supervisorDescriptors s.index c consoleCode elf geo emptyRoots finish⟩
+    exact ⟨s,s.input.supervisorDescriptors s.index consoleCode elf geo emptyEntries finish⟩
   · intro pa fw hid s elf stub geo
     obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
     exact s.input.supervisorSpill s.index c M0.Artifact.code.onBoard elf stub geo
@@ -97,10 +96,10 @@ theorem BootFile.log (file : BootFile dt) : LogSafety (GF := GF) dt := by
   obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
   have info := s.input.bootInfo (GF := GF) s.index c consoleCode elf geo a args
   have nested := s.input.bootNested s.index consoleCode a info
-  have text := s.input.bootMessage s.index consoleCode a geo nested
+  have text := s.input.bootMessage s.index consoleCode a nested
   have range := s.input.bootRange s.index consoleCode dots a text
   have finish := s.input.bootLogged s.index consoleCode endBytes a range
-  exact ⟨s,s.input.bootDescriptors s.index c consoleCode elf geo a emptyRoots finish⟩
+  exact ⟨s,s.input.bootDescriptors s.index consoleCode elf geo a emptyEntries finish⟩
 
 omit [Reset.StubWindow] in
 /-- Dispatch on the geometry of the selected device. A crossing is
@@ -185,6 +184,15 @@ theorem spillCode :
     Mapped.codeOK image (Early.code Allocation.Spill.failureSites) = true := by decide +kernel
 
 run_cmd do
+  -- The public entry contract and its consumers must not reacquire a
+  -- parser certificate after reaching the log. Check their signatures.
+  for name in [``EarlyBootPost.mk,``Runtime.Input.toNested,``Runtime.Input.toMessage,
+      ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.toDescriptors,
+      ``Runtime.Input.resumeDescriptors,``Runtime.Input.bootDescriptors,
+      ``Runtime.Input.supervisorDescriptors,``Runtime.Input.enterBorrow] do
+    let deps := (← Lean.getConstInfo name).type.getUsedConstants
+    if deps.contains ``Runtime.Reloc.Certificate then
+      throwError "{name} requires the DTB certificate after the early boot boundary"
   let standard := [``propext,``Classical.choice,``Quot.sound]
   for name in [``messageBody,``flagBytes,``hexBytes,``dots,``endBytes,``LowerHex.digit,``LowerHex.outside,
       ``LowerHex.Output.writer,``FrameMeta.Extrema.Table.reserved,
@@ -192,7 +200,7 @@ run_cmd do
       ``Geometry.Selection.payloadAtReturn,``Geometry.Selection.Backed.requests,
       ``Geometry.Normalize.Compact.preserves,``Geometry.Normalize.Compact.idempotent,
       ``Allocation.Spill.selectedValid,``Allocation.Spill.selectedOwnership,``Allocation.Spill.Layout.Valid.linked,
-      ``Geometry.Normalize.emitAll_encodes,``Runtime.Format.Console.digitsEntry,``emptyRoots] do
+      ``Geometry.Normalize.emitAll_encodes,``Runtime.Format.Console.digitsEntry,``emptyEntries] do
     let extra := (← Lean.collectAxioms name).filter fun n => !standard.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
@@ -222,14 +230,16 @@ run_cmd do
       ``Runtime.Format.Console.Unlock.run,``Runtime.Format.Console.Unlock.valid] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !alloc.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
-  for name in [``BootFile.allocator,``blockedRoot,``walkerAtGap,``Geometry.Pipeline.Input.linkValid,``Geometry.Pipeline.Input.fullValid,
+  for name in [``BootFile.allocator,``blockedRoot,``walkerAtChildPointer,``Geometry.Pipeline.Input.linkValid,``Geometry.Pipeline.Input.fullValid,
       ``Geometry.Pipeline.FullTrace.requests,``LogSafety.adaptive,``LogSafety.apReady,``LogSafety.atSpillChoice,
       ``Runtime.Input.supervisorSpill,``Runtime.Input.enterBorrow,
       ``Metadata.Borrow.valid,``Metadata.Borrow.Guard.valid,``Metadata.Borrow.Acquire.valid,
       ``Metadata.Borrow.Root.valid,``Metadata.Borrow.Walk.valid,``Metadata.Borrow.Skip.valid,
       ``Metadata.Borrow.Skip.consecutive,``Mapped.readLinearEntry,``Metadata.Borrow.Skip.throughLinear,
-      ``Runtime.Input.rootEntries,
-      ``Runtime.Input.firstAtFormat,``Runtime.Input.descriptorInitPathFor,``Runtime.Input.toDescriptors,
+      ``Metadata.Borrow.Skip.toHigh,``Mapped.readTranslationWord,``Metadata.Borrow.Dive.readPointer,``Metadata.Borrow.Dive.valid,
+      ``Metadata.Borrow.Dive.fromWalk,``Metadata.Borrow.Walk.childReady,``Metadata.Borrow.Walk.scanChild,
+      ``Runtime.Input.rootEntries,``Runtime.Input.retained,``Runtime.Input.certifiedConstants,
+      ``Runtime.Input.earlyBootPost,``Runtime.Input.descriptorInitPathFor,``Runtime.Input.toDescriptors,
       ``Runtime.Input.toLogged,``Runtime.Input.toRange,``Geometry.Normalize.Search.valid,``Geometry.Normalize.Search.overflowValid,
       ``Geometry.Normalize.Compact.valid,``PadIntegral.valid,``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,
       ``WriteStr.writeStr,``WriteStr.nonempty,``Geometry.Selection.valid,

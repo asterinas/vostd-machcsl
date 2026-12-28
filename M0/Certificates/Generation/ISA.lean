@@ -55,7 +55,7 @@ private def strip (c : Cut) : Cut :=
 private def common (x y : Cut) : Cut :=
   { x with cells := x.cells.filter (fun c => decide (lookup c.pos c.width y.cells = some c.value)) }
 
-def proposePlan (img : Image) (src : File) : Except String Plan := do
+private def proposeFor (img : Image) (src : File) (canEnable : Nat → Bool) : Except String Plan := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
   let guard := scanMask src
   let (before,first) ← match Pattern.ISA.Lead.applyAt img src guard start with
@@ -72,6 +72,12 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
     let pos := field.off
     let mask := branchMask src pos
     let (skip,left) ← branch .disabled img (paint src pos false) mask c stop true
+    if !canEnable pos then
+      let out := strip left
+      unless covers left out do throw s!"cannot frame disabled CPU at {pos}"
+      rounds := rounds.push ⟨pos,skip,[],out,[],out⟩
+      c := out
+      continue
     let (probe,tail) ← branch .inspect img (paint src pos true) mask c
       (KA.extensionInit + 0x6c2) false
     let some updated := Family.advance guard (data img src) (invariant tail false) 1
@@ -93,6 +99,14 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
     c := out
   unless decide (Final (invariant c true)) do throw s!"incomplete ISA return at {c.pc}"
   return ⟨before,entry,rounds.toList⟩
+
+def proposePlan (img : Image) (src : File) : Except String Plan :=
+  proposeFor img src fun _ => true
+
+/-- Do not propose an enabled path for slots already disabled in the
+source. The restricted verifier checks this choice against both files. -/
+def proposeRestricted (img : Image) (src : File) : Except String Plan :=
+  proposeFor img src fun pos => hit src src pos true
 
 def proposeLoop (img : Image) (src : File) : Lean.Elab.Term.TermElabM Lean.Expr := do
   let plan ← match proposePlan img src with

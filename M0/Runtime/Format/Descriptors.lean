@@ -18,8 +18,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := metadataPC i.config
   state f real rest := iprop%
-    ∃ r xs m w u ys q out t, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧ Report i.config (frame r xs m) ∧
+    ∃ r xs m w u ys q out t, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       Console.Unlock.Post i.config ys m q (release m) ∧
       Metadata.Descriptor.Resume i.config (frame q ys (release m)) ∧
@@ -56,9 +55,9 @@ private theorem unlock (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg)
     ((ret.savedRegs 8 (by decide)).trans port) ((ret.savedRegs 9 (by decide)).trans disabled)
     ((ret.savedRegs 18 (by decide)).trans limit) ret.status sep serial ra
 
-theorem toDescriptors (cert : Reloc.Certificate img dt i.config.harts)
+theorem toDescriptors
     (code : Console.Linked img) (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
-    (clear : Metadata.Borrow.Skip.rootClear img = true)
+    (clear : tablesClear img = true)
     {real : BootImage} (loaded : img.Loaded real) (extra : IProp GF) :
     let cpu := i.hart k
     let f := i.handoffFile k
@@ -77,8 +76,9 @@ theorem toDescriptors (cert : Reloc.Certificate img dt i.config.harts)
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %u, %ys, %v, %facts, Hs, Hpool, #Hw,
     Hbase,Hchosen,Hfind,Hcells,Hroot,Htrap,Hrest⟩
-  obtain ⟨initial,rep,range,_,ret,gp,keep⟩ := facts
-  have sep := i.separatedOutput k initial rep.capacity ys
+  obtain ⟨initial,range,_,ret,gp,keep⟩ := facts
+  have rep := initial.post.report
+  have sep := initial.post.separated ys
   have run := unlock cpu cfg rep sep ret gp keep img code.unlockOK
   icases postWindows (GF := GF) img (rows := Early.code Console.Unlock.sites)
     (fun _ h => List.mem_append_left _ h) $$ Hw with Hcode
@@ -94,8 +94,8 @@ theorem toDescriptors (cert : Reloc.Certificate img dt i.config.harts)
   iframe Hw Hc Hclk Hp HT Hs Hpool
   iintro Hc Hclk Hp HT ⟨Hout,Hremaining⟩
   icases i.rootEntries (GF := GF) geo code.linked.toParser fits loaded clear $$ Hremaining with Hscan
-  have read := i.preemptAtResume k geo initial released
-  have cells := i.firstAtFormat k cert geo (i.geometryFits geo code.linked.tailLayout fits) initial
+  have read := initial.post.preemptAtResume released
+  have cells := initial.post.cells
   have start := i.enterBorrow cpu cfg geo pre cells released read done img code.borrowOK
   icases postWindows (GF := GF) img (rows := Console.borrowCode)
     (fun _ h => List.mem_append_right _ h) $$ Hw with Hborrow
@@ -107,16 +107,16 @@ theorem toDescriptors (cert : Reloc.Certificate img dt i.config.harts)
   iexists r, xs, m, w, u, ys, Console.Unlock.regs (Console.finalRegs r w xs u v) ys, out, t
   isplit
   · ipureintro
-    exact ⟨initial,rep,range,released,pre,done,reached⟩
+    exact ⟨initial,range,released,pre,done,reached⟩
   iframe Ht Hscan Hw Hbase Hchosen Hfind Hcells Hroot Htrap Hrest
 
-theorem resumeDescriptors (cert : Reloc.Certificate img dt i.config.harts)
+theorem resumeDescriptors
     (code : Console.Linked img) (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
-    (clear : Metadata.Borrow.Skip.rootClear img = true)
+    (clear : tablesClear img = true)
     {real : BootImage} (loaded : img.Loaded real) {σ : MState} {start : RegFile}
     (prev : i.logPrefix k (i.loggedPoint (GF := GF) k img n) real σ start) :
     i.logPrefix k (i.descriptorPoint (GF := GF) k img n) real σ start := by
-  have cont := i.toDescriptors k (n := n) cert code fits geo clear loaded (unusedRegs (GF := GF) (i.hart k) start)
+  have cont := i.toDescriptors k (n := n) code fits geo clear loaded (unusedRegs (GF := GF) (i.hart k) start)
   unfold logPrefix at prev ⊢
   dsimp only [loggedPoint,descriptorPoint] at prev cont ⊢
   iintro ⟨Hm,Hr,HT,HΦ⟩
@@ -136,22 +136,22 @@ def descriptorReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
     bootShape real g state ∧
       i.logPrefix k (i.descriptorPoint (GF := GF) k img n) real state.m (state.m.regs (i.hart k))
 
-theorem supervisorDescriptors (cert : Reloc.Certificate img dt i.config.harts)
+theorem supervisorDescriptors
     (code : Console.Linked img) (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
-    (clear : Metadata.Borrow.Skip.rootClear img = true)
+    (clear : tablesClear img = true)
     (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.loggedSupervisor (GF := GF) k img)) :
     i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.descriptorSupervisor (GF := GF) k img) := by
   obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f σ facts => i.resumeDescriptors k cert code fits geo clear
+  exact ⟨ap,before,hit,fun f σ facts => i.resumeDescriptors k code fits geo clear
     (i.loaded img (Reset.reference.overlay f) fits) (finish f σ facts)⟩
 
-theorem bootDescriptors (cert : Reloc.Certificate img dt i.config.harts)
+theorem bootDescriptors
     (code : Console.Linked img) (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config) (a : Reset.Args)
-    (clear : Metadata.Borrow.Skip.rootClear img = true)
+    (clear : tablesClear img = true)
     (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.loggedReset (GF := GF) k img a)) :
     i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.descriptorReset (GF := GF) k img a) := by
   obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeDescriptors k cert code fits geo clear
+  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeDescriptors k code fits geo clear
     (i.loaded img (a.overlay f) fits) (finish f g).2⟩⟩
 
 end M0.Runtime.Input

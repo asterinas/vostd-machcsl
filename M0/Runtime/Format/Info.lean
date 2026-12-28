@@ -2,7 +2,7 @@ import M0.Runtime.PadIntegral.Sites
 import M0.Runtime.Format.Request
 import M0.Runtime.Format.Epilogue.Spec
 import M0.Runtime.Format.Unlock.Spec
-import M0.Runtime.Metadata.Borrow.Skip.Code
+import M0.Runtime.Metadata.Borrow.Dive.Code
 
 /-! Specialize the general output loop to the INFO slice at the
 selected formatter request, using the exact post-replay memory. -/
@@ -21,7 +21,7 @@ structure Message (img : Image) : Prop where
 def writerCode := Early.code writer ++ code
 def borrowEntry := Early.code Metadata.Borrow.sites ++ (Metadata.Borrow.Guard.rows ++
   (Metadata.Borrow.Acquire.rows ++ (Metadata.Borrow.Root.rows ++ Metadata.Borrow.Walk.rows)))
-def borrowCode := borrowEntry ++ Metadata.Borrow.Skip.rows
+def borrowCode := borrowEntry ++ (Metadata.Borrow.Skip.rows ++ Metadata.Borrow.Dive.rows)
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
     (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ borrowCode))))))))
@@ -113,7 +113,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 theorem acceptedRequest {n : Nat}
     (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n) :
     i.accepts k img Console.program (requestGoal n) = true := by
-  obtain ⟨r,xs,m,_,_,_,run⟩ := hit
+  obtain ⟨r,xs,m,_,_,run⟩ := hit
   unfold accepts Console.program
   rw [Replay.Program.executeCached_eq,Replay.Program.run_reserve,
     show (requestGoal n).blocks = n+2 by rfl,run]

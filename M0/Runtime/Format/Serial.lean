@@ -48,20 +48,19 @@ theorem requestStep (sub : Allocation.imageBank.Within b.ram) (data : Tables img
   simpa only [sites,List.append_assoc,buffer] using joined
 
 def AtRequest (img : Image) (b : BootConfig) (s : State) (n : Nat) : Prop :=
-  ∃ r xs m, program.run b.ram KA.nodeFind s n = some (KA.fmtWrite,frame r xs m) ∧
-    Report b (frame r xs m) ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m) ∧
+  ∃ r xs m, Origin b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m) ∧
     toWriter.run b.ram KA.nodeFind s (n+2) =
       some (requestPC,frame (request r) (buffer r xs) m)
 
 theorem Reached.next {s : State} {n : Nat} (previous : Reached img b s n)
     (sub : Allocation.imageBank.Within b.ram) (data : Tables img) :
     AtRequest img b s n := by
-  obtain ⟨r,xs,m,old,report,ro,hit⟩ := previous
+  obtain ⟨r,xs,m,old,ro,hit⟩ := previous
   have one : toWriter.run b.ram tagPC (frame (regs r) (spill r xs) m) 1 =
       some (requestPC,frame (request r) (buffer r xs) m) := by
-    rw [Replay.Program.run,requestStep sub data report ro]
+    rw [Replay.Program.run,requestStep sub data old.post.report ro]
     rfl
-  exact ⟨r,xs,m,old,report,ReadOnly.newStack ro _,
+  exact ⟨r,xs,m,old,ReadOnly.newStack ro _,
     Replay.Program.chain (m := n+1) (n := 1) (Replay.Program.run_insert blank hit) one⟩
 
 end M0.Runtime.Format

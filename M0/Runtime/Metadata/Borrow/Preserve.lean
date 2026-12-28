@@ -1,10 +1,10 @@
 import M0.Runtime.Metadata.Borrow.Entry
 import M0.Runtime.Format.Unlock.Spec
-import M0.Runtime.Transport.Layout
+import M0.Runtime.EarlyBootPost
 import Batteries.Tactic.OpenPrivate
 
 /-! The preemption counter is part of the CPU-local data segment.
-Recover its readability from the actual pre-formatting run, then track
+Recover its readability from the early boot postcondition, then track
 its value through descriptor allocation, initialization and the borrow
 prologue. The value need not be zero on entry. -/
 namespace M0.Runtime
@@ -67,27 +67,22 @@ theorem atGuard (p : Plan b) (gp : bootGP s.regs) (read : Has s.mem preemptPA 4)
 
 end Metadata.Borrow
 
-namespace Input
+namespace EarlyBootPost
 open Metadata.Borrow (preemptPA)
 open Format.Console
 
-variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input machine dt pa fw) (k : Fin i.config.harts)
+variable {b : BootConfig} {r q : RegMap} {xs ys : Bytes} {m rest : Memory}
 
-theorem preemptAtResume {img : Image} {n : Nat} {r q : RegMap} {xs ys : Bytes} {m rest : Memory}
-    (geo : Geometry.Suitable i.config)
-    (initial : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-      some (KA.fmtWrite,frame r xs m))
-    (released : Unlock.Post i.config ys m q rest) :
+/-- Changing the contents of the stack does not change its separation. -/
+theorem separated (post : EarlyBootPost b r xs m) (ys : Bytes) :
+    View.separated (Node.Cpus.memory ys m) := post.space.sep
+
+/-- The release preserves the region containing the preemption counter. -/
+theorem preemptAtResume (post : EarlyBootPost b r xs m) (released : Unlock.Post b ys m q rest) :
     Has (frame q ys rest).mem preemptPA 4 := by
-  have space : Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
-    spaceTail i img k _ _ _ (i.separatedStart k img (geo.room i.supported.valid).dtb)
-  have shape : (frame q ys rest).mem.map View.area =
-      (i.tailStart k img (i.handoffFile k)).mem.map View.area :=
-    released.shape.trans (runShape initial)
-  apply hasInside (space.transport shape).data
+  apply hasInside (post.space.transport (t := (frame q ys rest).mem) released.shape).data
   unfold View.Interval.inside
   decide +kernel
 
-end Input
+end EarlyBootPost
 end M0.Runtime

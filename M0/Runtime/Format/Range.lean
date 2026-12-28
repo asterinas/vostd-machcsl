@@ -42,7 +42,7 @@ theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r,%xs,%m,%w,%v,%q,%ds,%facts,Hs,Hpool,#Hw,Hbase,Hchosen,Hfind,
     Hcells,Hroot,Htrap,HF,Hextra⟩
-  obtain ⟨initial,report,_,_,out,ro⟩ := facts
+  obtain ⟨initial,out,ro⟩ := facts
   let st := Console.childBytes r w xs
   let written := Console.startFrame.output q (Console.rangeStack st) ds
   have first := Console.Endpoint.emit svc direct cfg ready code ro Console.startValid
@@ -84,7 +84,7 @@ theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
   iframe Hwriter Hc Hclk Hp HT Hv Htrap HF
   iintro %z Hc Hclk Hp HT ⟨Hz,Htrap,HF⟩
   have finish := Console.writeLimit svc direct cfg ready code live
-    (Console.afterDots_caller caller z) saved report.stack (Console.startAbove out)
+    (Console.afterDots_caller caller z) saved initial.post.report.stack (Console.startAbove out)
   rw [same,show Console.endFrame.ret = KA.fmtWrite+0x15a by rfl] at finish
   unfold resumeAt at finish
   iapply finish
@@ -94,7 +94,7 @@ theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
   iexists r, xs, m, w, Console.endFrame.returned t hi y, Console.endFrame.output t written hi
   isplit
   · ipureintro
-    exact ⟨initial,report,Console.completed out a z y last,ReadOnly.newStack live _⟩
+    exact ⟨initial,Console.completed out a z y last,ReadOnly.newStack live _⟩
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeRange (code : Console.Linked img) (dots : Console.Dots img)

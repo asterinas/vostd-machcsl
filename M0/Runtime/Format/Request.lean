@@ -27,7 +27,7 @@ theorem request_of_tag {start : Checkpoint GF → Prop} (h : Geometry.Suitable i
   have later := hit.next (i.plan h).image data
   refine ⟨ap,before,resume _ ?_,later⟩
   let n := ap + Metadata.suffixBlocks i.config
-  obtain ⟨r,xs,m,_,_,_,run⟩ := later
+  obtain ⟨r,xs,m,_,_,run⟩ := later
   unfold accepts
   rw [Replay.Program.executeCached_eq,show (requestGoal n).blocks = n+2 by rfl,run]
   exact Bool.and_eq_true_iff.mpr ⟨beq_self_eq_true _,request_observed n r _ _⟩

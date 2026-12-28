@@ -1,0 +1,41 @@
+import M0.Runtime.Metadata.Borrow.Dive.Code
+import M0.Runtime.Metadata.Borrow.Dive.Read
+import M0.Runtime.Metadata.Borrow.Skip.Linear
+
+/-! Contract for the non-leaf edge of the recursive walker. The
+callee's page address, next level, and saved flags come from the
+input registers and loaded PTE. No page contents are overwritten. -/
+namespace M0.Runtime.Metadata.Borrow.Dive
+open MachCSL LeanRV64D M0.Early M0.Mapped
+open Iris Iris.BI
+
+def tested (s : State) (pte : PAddr) := (s.set 10 pte).set 11 (pte &&& 15)
+
+def childPA (s : State) := (s.regs.get 10 <<< 2) &&& s.regs.get 22
+
+def enter (s : State) : State :=
+  let pte := s.regs.get 10
+  let shifts := (s.set 11 (pte <<< 2)).set 10 (pte >>> 2)
+  let saved := (shifts.set 18 (childPA s)).set 23 ((pte >>> 2) &&& 0x80)
+  let args := (saved.set 10 (childPA s)).set 11 (s.regs.get 9)
+  (args.set 1 (startPC+18)).set 1 returnPC
+
+def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) : Binary.Contract GF where
+  entry := startPC
+  exitPC := Root.dfsPC
+  code := rows
+  pre := s.own cpu
+  post := (enter s).own cpu
+
+/-- The last root slot is a pointer to the high mapping's level-three page. -/
+structure Post (z t : State) : Prop where
+  state : t = enter (tested (Skip.atHigh z) pointer)
+  root : t.regs.get 10 = KA.bootL3
+  level : t.regs.get 11 = 3
+  ret : t.regs.get 1 = returnPC
+  cursor : t.regs.get 19 = 0xffff800080201ff8
+  stack : t.regs.get 2 = z.regs.get 2
+  mem : t.mem = z.mem
+
+end M0.Runtime.Metadata.Borrow.Dive

@@ -34,8 +34,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def rangePoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := KA.fmtWrite+0x15a
   state f real rest := iprop%
-    ∃ r xs m w u ys, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧ Report i.config (frame r xs m) ∧
+    ∃ r xs m w u ys, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       ReadOnly img (Node.Cpus.memory ys m)⌝ ∗
       (frame u ys m).own (i.hart k) ∗

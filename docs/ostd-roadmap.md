@@ -8,10 +8,10 @@ that a standalone `.rlib` may leave to the downstream build.
 ## From M0 to M1
 
 [M0](m0.md#proof-boundaries) follows one boot hart. On the fully mapped
-path, the next instruction loads root PTE 257 in `boot_pt::with_borrow`.
+path, the next instruction loads level-3 PTE 510 in `boot_pt::with_borrow`.
 The next priorities for reaching `kernel_main` are listed below.
 
-1. Finish the root scan and recursive descent, prove the PTE writes,
+1. Follow the pointer to level 2, prove the recursive returns and PTE writes,
    establish the final descriptor mappings and release the borrow.
 2. Extend the logging and descriptor proofs to AP allocations across
    4 GiB. Account for descriptor stores beyond the bootstrap mapping.

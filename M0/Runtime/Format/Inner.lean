@@ -1,4 +1,4 @@
-import M0.Runtime.Format.RecordAt
+import M0.Runtime.Format.Nested
 import Batteries.Tactic.OpenPrivate
 
 /-! One level deeper in the formatter. This time the leading tag

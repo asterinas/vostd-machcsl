@@ -14,16 +14,20 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
+/-- Keep the exact prefix and request for both formatter checkpoints.
+All access to the parser-independent state goes through `Origin.post`. -/
+def writerOrigin (img : Image) (f : RegFile) (n : Nat) (r : RegMap) (xs : Bytes) (m : Memory) : Prop :=
+  Origin i.config (i.tailStart k img f) n r xs m ∧
+    toWriter.run i.config.ram KA.nodeFind (i.tailStart k img f) (n+2) =
+      some (requestPC,frame (request r) (buffer r xs) m)
+
 /-- The exact pre-call state is determined by replay. The four SBI calls
 leave the output slice in memory and return zero to the formatter. -/
 def infoPoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := Console.returnPC
   state f real rest := iprop%
-    ∃ r xs m v, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧
-      toWriter.run i.config.ram KA.nodeFind (i.tailStart k img f) (n+2) =
-      some (requestPC,frame (request r) (buffer r xs) m) ∧
-      Report i.config (frame r xs m) ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m)⌝ ∗
+    ∃ r xs m v, ⌜i.writerOrigin k img f n r xs m ∧
+      ReadOnly img (Node.Cpus.memory (buffer r xs) m)⌝ ∗
       (frame (Console.sent (request r) (infoText+4) v) (buffer r xs) m).own (i.hart k) ∗
       real.pool (i.tailPool.takeRows Console.program.rows).free ∗
       windows img Console.program.rows ∗ i.tailFrame k img f rest
@@ -108,7 +112,7 @@ theorem toInfo (code : Console.Linked img)
     Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
   have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
     Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
-  obtain ⟨r,xs,m,initial,report,ro,run⟩ := hit
+  obtain ⟨r,xs,m,initial,ro,run⟩ := hit
   have loop := Console.writeSlice svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
     change BitVec.extractLsb' 0 2 Reset.vector = 0#2
     decide +kernel) Console.imageWithin code.loopOK cfg ready
@@ -129,7 +133,7 @@ theorem toInfo (code : Console.Linked img)
   iexists r, xs, m, v
   isplit
   · ipureintro
-    exact ⟨initial,run,report,ro⟩
+    exact ⟨⟨initial,run⟩,ro⟩
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 /-- A prefix followed by the console service has a new MEPC. -/

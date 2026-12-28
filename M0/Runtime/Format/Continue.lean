@@ -17,10 +17,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def nestedPoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := KA.fmtWrite
   state f real rest := iprop%
-    ∃ r xs m w, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧
-      toWriter.run i.config.ram KA.nodeFind (i.tailStart k img f) (n+2) =
-      some (requestPC,frame (request r) (buffer r xs) m) ∧ Report i.config (frame r xs m) ∧
+    ∃ r xs m w, ⌜i.writerOrigin k img f n r xs m ∧
       ReadOnly img (Node.Cpus.memory (Console.childStack r w xs) m)⌝ ∗
       (frame (Console.childRegs r w xs) (Console.childStack r w xs) m).own (i.hart k) ∗
       real.pool (i.tailPool.takeRows Console.program.rows).free ∗
@@ -50,7 +47,7 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %v, %facts, Hs, Hpool, #Hw, Hbase, Hchosen, Hfind,
     Hcells, Hroot, Htrap, HF, Hextra⟩
-  obtain ⟨initial,run,report,ro⟩ := facts
+  obtain ⟨initial,ro⟩ := facts
   have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
     (Console.shortRun r v code.separator ro) img code.checked.2.1
   have loop := WriteStr.nonempty (r := Console.short r v) (img := img)
@@ -81,7 +78,7 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   iframe Hloop Hc Hclk Hp HT Hregs Htrap HF
   iintro %w Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
   have finish := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.nextRun r w code.data code.tags report.stack ro) img code.checked.2.2.1
+    (Console.nextRun r w code.data code.tags initial.1.post.report.stack ro) img code.checked.2.2.1
   unfold resumeAt at finish
   rw [← Console.dropValue r v w] at finish
   iapply finish
@@ -91,7 +88,7 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   iexists r, xs, m, w
   isplit
   · ipureintro
-    exact ⟨initial,run,report,ReadOnly.newStack ro _⟩
+    exact ⟨initial,ReadOnly.newStack ro _⟩
   iframe Hchild Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeNested (code : Console.Linked img)

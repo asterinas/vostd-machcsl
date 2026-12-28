@@ -65,13 +65,18 @@ private def referencePCs : Option (List PAddr × Nat) := do
   let body := Blocks.b700.rows.map Prod.fst
   let borrow := Format.Console.borrowCode.map Prod.fst
   let pcs := formatPCs ++ log.eraseDups ++ setup ++ body ++ borrow
-  -- The first iteration is already included in borrowCode.
-  let repeated := (Metadata.Borrow.Skip.count + 1) * Metadata.Borrow.Skip.rows.length
+  -- The unique list already counts the first skip, the root prologue
+  -- and the eight instructions after the pointer test. The last root
+  -- entry branches into the child after just LD, ANDI and BNE.
+  let skips := Metadata.Borrow.Skip.count + 1 + Metadata.Borrow.Skip.secondCount +
+    Metadata.Borrow.Walk.childCount
+  let repeated := skips * Metadata.Borrow.Skip.rows.length +
+    (Metadata.Borrow.Skip.rows.take 3).length + Metadata.Borrow.Walk.rows.length
   return (pcs, log.length + setup.length + body.length * FrameMeta.frameCount bootConfig.ram +
     borrow.length + repeated)
 
 example : (referencePCs.map fun (pcs,steps) =>
-    (pcs.length, Early.fresh 0 pcs, steps)) = some (4904,true,297483) := by decide +kernel
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (4912,true,301339) := by decide +kernel
 
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do

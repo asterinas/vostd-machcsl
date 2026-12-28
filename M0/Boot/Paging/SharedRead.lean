@@ -100,6 +100,32 @@ private theorem translateShared (cpu : CPU) (hc : Config (GF := GF) c) :
     (highMapping (.own 1)) shared hc.hok _ hcanon _ (Or.inr (Or.inl rfl)) (by decide)
     (by decide) ha hi (disjointMappings _)
 
+/-- A load can borrow its data from the translation resources. The caller
+identifies the entry and proves translation with the remaining share. -/
+theorem readTranslationWord (cpu : CPU) (hc : Config (GF := GF) c)
+    (pc npc : PAddr) (d rs : BitVec 5) (nz : d ≠ 0) (r : RegMap)
+    (P token : IProp GF) (pa value : PAddr) (dq : DFrac)
+    (split : T cpu ⊣⊢ token ∗ bytesPointsTo pa 8 dq value)
+    (tok : token ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ token))
+    (aligned : (r.get rs).toNat % 8 = 0) (ram : inRam pa 8) (phys : pa.toNat % 8 = 0)
+    (load : transSpecA cpu c token (r.get rs) (.Load .Data) pa) :
+    execSpecPP cpu (.own 1) .Supervisor c .Supervisor c
+      (.LOAD (0,.Regidx rs,.Regidx d,false,8)) pc npc npc
+      iprop(T cpu ∗ gprFile cpu r ∗ P) iprop(T cpu ∗ gprFile cpu (r.set d value) ∗ P) := by
+  have run := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok token tok
+    pc npc 0 d rs nz r pa dq value (by simpa using aligned) ram phys (by simpa using load)
+  intro Φ
+  iintro ⟨Hc,Hp,Hn,⟨HT,Hr,HP⟩,HΦ⟩
+  icases split.1 $$ HT with ⟨Ht,He⟩
+  iapply run Φ
+  iframe Hc Hp Hn Ht Hr He
+  inext
+  iintro Hc Hp Hn ⟨Ht,Hr,He⟩
+  iapply HΦ $$ Hc Hp Hn [Ht Hr He HP]
+  iframe Hr HP
+  iapply split.2
+  iframe Ht He
+
 /-- Read the mapping's own leaf by its direct-map address. No separate
 memory precondition or TLB hit assumption is needed. -/
 theorem readLinearEntry (cpu : CPU) (hc : Config (GF := GF) c)
@@ -108,20 +134,8 @@ theorem readLinearEntry (cpu : CPU) (hc : Config (GF := GF) c)
     execSpecPP cpu (.own 1) .Supervisor c .Supervisor c
       (.LOAD (0,.Regidx rs,.Regidx d,false,8)) pc npc npc
       iprop(T cpu ∗ gprFile cpu r ∗ P) iprop(T cpu ∗ gprFile cpu (r.set d (bootLeaf 0)) ∗ P) := by
-  have run := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (tokenHalf cpu)
-    (PagingMode.sv48.bootDual_token cpu _ _) pc npc 0 d rs nz r linearEntry half (bootLeaf 0)
-    (by rw [atEntry]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
-    (by rw [atEntry]; exact translateShared cpu hc)
-  intro Φ
-  iintro ⟨Hc,Hp,Hn,⟨HT,Hr,HP⟩,HΦ⟩
-  icases (share cpu).1 $$ HT with ⟨Ht,He⟩
-  iapply run Φ
-  iframe Hc Hp Hn Ht Hr He
-  inext
-  iintro Hc Hp Hn ⟨Ht,Hr,He⟩
-  iapply HΦ $$ Hc Hp Hn [Ht Hr He HP]
-  iframe Hr HP
-  iapply (share cpu).2
-  iframe Ht He
+  exact readTranslationWord cpu hc pc npc d rs nz r P (tokenHalf cpu) linearEntry (bootLeaf 0)
+    half (share cpu) (PagingMode.sv48.bootDual_token cpu _ _) (by rw [atEntry]; decide +kernel)
+    (BootWindow.ram (by decide +kernel)) (by decide +kernel) (by rw [atEntry]; exact translateShared cpu hc)
 
 end M0.Mapped

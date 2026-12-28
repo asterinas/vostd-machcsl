@@ -55,21 +55,3 @@ theorem afterRelease (rep : Report b (frame r xs m))
     exact sep
 
 end M0.Runtime.Format.Console
-
-namespace M0.Runtime.Input
-open MachCSL M0.Early
-open Node (frame)
-
-variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input machine dt pa fw) (k : Fin i.config.harts)
-
-theorem separatedOutput {img : Image} {n : Nat} {r : RegMap} {xs : Bytes} {m : Memory}
-    (run : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-      some (KA.fmtWrite,frame r xs m)) (capacity : room i.config) (ys : Bytes) :
-    View.separated (Node.Cpus.memory ys m) := by
-  have sep := i.separatedStart k img capacity.dtb
-  unfold View.separated at sep
-  rw [← Allocation.runShape run] at sep
-  exact sep
-
-end M0.Runtime.Input

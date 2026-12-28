@@ -20,9 +20,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def messagePoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := Console.hexLayout.pad
   state f real rest := iprop%
-    ∃ r xs m w v q ds, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧ Report i.config (frame r xs m) ∧
-      read xs 0x3e58 8 = Metadata.message ∧ read xs 0x3e60 8 = Metadata.argArray ∧
+    ∃ r xs m w v q ds, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
       LowerHex.Output Console.hexLayout Console.hexBuffer
         (Console.digitsRegs i.config (Console.childRegs r w xs) v)
         (FrameMeta.trackedStart i.config) q ds ∧
@@ -35,7 +33,7 @@ def messagePoint (img : Image) (n : Nat) : Checkpoint GF where
 
 variable {img : Image} {n : Nat}
 
-theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
+theorem toMessage (code : Console.Linked img)
     (real : BootImage) (extra : IProp GF) :
     let cpu := i.hart k
     let f := i.handoffFile k
@@ -57,8 +55,8 @@ theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %facts, Hs, Hpool, #Hw, Hbase, Hchosen, Hfind,
     Hcells, Hroot, Htrap, HF, Hextra⟩
-  obtain ⟨initial,_,report,ro⟩ := facts
-  have pair := record initial
+  obtain ⟨⟨initial,_⟩,ro⟩ := facts
+  have pair := initial.post.pair
   have live : ReadOnly img (Node.Cpus.memory (Console.childBytes r w xs) m) :=
     ReadOnly.newStack ro _
   have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
@@ -81,7 +79,7 @@ theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
   iframe Hloop Hc Hclk Hp HT Hregs Htrap HF
   iintro %v Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
   have digits := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.toDigits r w v code.flags report.stack live) img code.checked.2.2.2.2.1
+    (Console.toDigits r w v code.flags initial.post.report.stack live) img code.checked.2.2.2.2.1
   unfold resumeAt Console.returned at digits
   iapply digits
   iframe Hrange Hc Hclk Hp HT Hout
@@ -96,14 +94,14 @@ theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
   iexists r, xs, m, w, v, q, ds
   isplit
   · ipureintro
-    exact ⟨initial,report,pair.1,pair.2,out,ReadOnly.newStack live _⟩
+    exact ⟨initial,out,ReadOnly.newStack live _⟩
   iframe Hpad Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
-theorem resumeMessage (code : Console.Linked img) (record : i.recordAt k img n)
+theorem resumeMessage (code : Console.Linked img)
     {real : BootImage} {σ : MState} {start : RegFile}
     (prev : i.logPrefix k (i.nestedPoint (GF := GF) k img n) real σ start) :
     i.logPrefix k (i.messagePoint (GF := GF) k img n) real σ start := by
-  have cont := i.toMessage k code record real (unusedRegs (GF := GF) (i.hart k) start)
+  have cont := i.toMessage k (n := n) code real (unusedRegs (GF := GF) (i.hart k) start)
   unfold logPrefix at prev ⊢
   dsimp only [messagePoint,nestedPoint] at prev cont ⊢
   iintro ⟨Hm,Hr,HT,HΦ⟩
@@ -124,21 +122,15 @@ def messageReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
       i.logPrefix k (i.messagePoint (GF := GF) k img n) real state.m (state.m.regs (i.hart k))
 
 theorem supervisorMessage (code : Console.Linked img)
-    (geo : Geometry.Suitable i.config)
     (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.nestedSupervisor (GF := GF) k img)) :
     i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.messageSupervisor (GF := GF) k img) := by
   obtain ⟨ap,before,hit,finish⟩ := prev
-  have record : i.recordAt k img (ap + Metadata.suffixBlocks i.config) :=
-    i.recordOfCopies k geo before.2.2
-  exact ⟨ap,before,hit,fun f σ facts => i.resumeMessage k code record (finish f σ facts)⟩
+  exact ⟨ap,before,hit,fun f σ facts => i.resumeMessage k code (finish f σ facts)⟩
 
 theorem bootMessage (code : Console.Linked img) (a : Reset.Args)
-    (geo : Geometry.Suitable i.config)
     (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.nestedReset (GF := GF) k img a)) :
     i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.messageReset (GF := GF) k img a) := by
   obtain ⟨ap,before,hit,finish⟩ := prev
-  have record : i.recordAt k img (ap + Metadata.suffixBlocks i.config) :=
-    i.recordOfCopies k geo before.2.2
-  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeMessage k code record (finish f g).2⟩⟩
+  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeMessage k code (finish f g).2⟩⟩
 
 end M0.Runtime.Input

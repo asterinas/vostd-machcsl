@@ -1,5 +1,6 @@
 import M0.Runtime.Metadata.Borrow.Walk.Link
 import M0.Runtime.Metadata.Borrow.Skip.Link
+import M0.Runtime.Metadata.Borrow.Dive.Code
 
 /-! A relocated stack and a page above 4 GiB. Check the two page ends,
 the recursive level, and both extremal save slots without supplying any
@@ -47,5 +48,16 @@ example : last (kPtr KA.l3PPN) 3 =
     some (0xffffffff8025637c,0xffff800080201ff8) := by kernel_rfl
 
 example : last 0 5 = some (0xffffffff802563b6,0xffff800080202000) := by kernel_rfl
+
+-- A non-root caller supplies its own child level and a page above 4 GiB.
+-- The PTE carries a software flag outside the low nibble.
+example : (do
+    let (_,s) ← replay 72 3
+    let a := s.regs.get 19
+    let entry := Skip.withEntry 0x1031245000 (kPtr 0x2156789 ||| 0x200) s
+    let (pc,t) ← Early.run Walk.loadPC entry (Skip.sites.take 3 ++ Dive.sites)
+      ⟨0x1031245000,4096⟩
+    return (pc,t.regs.get 1,t.regs.get 10,t.regs.get 11,t.regs.get 23,t.regs.get 19 == a)) =
+      some (0xffffffff80256328,0xffffffff80256396,0x2156789000,2,0x80,true) := by kernel_rfl
 
 end Tests.M0.Walk

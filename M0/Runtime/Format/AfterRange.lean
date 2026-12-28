@@ -16,8 +16,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def loggedPoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := Console.loggedPC
   state f real rest := iprop%
-    ∃ r xs m w u ys v, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
-      some (KA.fmtWrite,frame r xs m) ∧ Report i.config (frame r xs m) ∧
+    ∃ r xs m w u ys v, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       ReadOnly img (Node.Cpus.memory ys m) ∧
       Console.Returned r (Console.finalRegs r w xs u v) FrameMeta.logSP ∧
@@ -62,7 +61,7 @@ theorem toLogged (code : Console.Linked img) (data : Console.EndBytes img)
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %u, %ys, %facts, Hs, Hpool, #Hw, Hbase, Hchosen,
     Hfind, Hcells, Hroot, Htrap, HF, Hextra⟩
-  obtain ⟨initial,report,h,ro⟩ := facts
+  obtain ⟨initial,h,ro⟩ := facts
   have ok := code.finalOK
   rw [Console.finalPath,Early.code,List.map_append,codeOK_append,Bool.and_eq_true] at ok
   have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
@@ -95,7 +94,7 @@ theorem toLogged (code : Console.Linked img) (data : Console.EndBytes img)
   iapply loop
   iframe Hloop Hc Hclk Hp HT Hregs Htrap HF
   iintro %v Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
-  obtain ⟨run,info⟩ := Console.finishLog h report.arguments v data ro
+  obtain ⟨run,info⟩ := Console.finishLog h initial.post.report.arguments v data ro
   have finish := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _ run img ok.2
   unfold resumeAt at finish
   iapply finish
@@ -105,7 +104,7 @@ theorem toLogged (code : Console.Linked img) (data : Console.EndBytes img)
   iexists r, xs, m, w, u, ys, v
   isplit
   · ipureintro
-    exact ⟨initial,report,h,ro,info⟩
+    exact ⟨initial,h,ro,info⟩
   iframe Hlogged Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeLogged (code : Console.Linked img) (data : Console.EndBytes img)

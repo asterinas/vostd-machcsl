@@ -1,8 +1,8 @@
 import M0.Runtime.Format.Records
-import M0.Runtime.Format.Nested
+import M0.Runtime.EarlyBootPost
 
-/-! At the recursive call the two words extracted from stack memory
-are determined by the actual AP and metadata executions. -/
+/-! Package the call arguments and preserved memory at the end of early
+boot. All observations concern the same frame reached by the AP copies. -/
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Metadata
 open Node (frame)
@@ -13,15 +13,14 @@ set_option maxRecDepth 65536
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-def recordAt (img : Image) (n : Nat) : Prop :=
-  ∀ {r st m}, program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-    some (KA.fmtWrite,frame r st m) →
-    read st 0x3e58 8 = message ∧ read st 0x3e60 8 = argArray
-
-theorem recordOfCopies {ap : Nat} (geo : Geometry.Suitable i.config)
-    (copies : i.CopiesFrom k img ap) :
-    i.recordAt k img (ap + suffixBlocks i.config) := by
-  obtain ⟨s,t,first,args,last,_,_⟩ := copies
+theorem earlyBootPost {ap : Nat} {r : RegMap} {st : Bytes} {m : Memory}
+    (geo : Geometry.Suitable i.config) (call : i.callWithConstants img ap)
+    (copies : i.CopiesFrom k img ap)
+    (run : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k))
+      (ap + suffixBlocks i.config) = some (KA.fmtWrite,frame r st m)) :
+    EarlyBootPost i.config r st m ∧ ReadOnly img (frame r st m).mem := by
+  obtain ⟨ro,cells⟩ := i.retained k geo call run
+  obtain ⟨s,t,first,args,last,report,_⟩ := copies
   let p := i.plan geo
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
     Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
@@ -29,8 +28,8 @@ theorem recordOfCopies {ap : Nat} (geo : Geometry.Suitable i.config)
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) (i.mappedOfSuitable geo)
   have pair := pairAtFormat p (i.linearBound p bound) (space.transport (Allocation.runShape first))
     args last
-  intro r st m run
   obtain rfl := (Prod.mk.inj (Option.some.inj ((Replay.Program.chain first last).symm.trans run))).2
+  refine ⟨⟨report,space.transport (Allocation.runShape run),cells,?_⟩,ro⟩
   have hit (a : PAddr) (h : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a 8 = true) :
       (Span.mk initStackPA initStackSize st).covers a 8 = true := h
   have left := (Allocation.head_word (hit (Report.metaPA+0x68) (by decide +kernel))

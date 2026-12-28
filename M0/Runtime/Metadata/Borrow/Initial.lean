@@ -1,4 +1,4 @@
-import M0.Runtime.Metadata.Borrow.First
+import M0.Runtime.Metadata.Borrow.Cells
 import M0.Safety.Certified
 
 /-! The first borrower receives an unlocked, empty page-table cell.
@@ -47,31 +47,12 @@ theorem selection (h : FirstCells m) (keep : Processors.Preserved m t) : FirstCe
     rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
   exact keep.keep old safe.1 safe.2.1 safe.2.2
 
-private theorem terminalAfter {bank : RamBank} {start s t : State} {n m : Nat}
-    (left : program.run bank KA.nodeFind start n = some (KA.fmtWrite,s))
-    (right : program.run bank KA.nodeFind start m = some (KA.fmtWrite,t)) (le : n ≤ m) :
-    s = t := by
-  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le le
-  rw [Replay.Program.run_add,left,Option.bind_some] at right
-  cases d with
-  | zero => exact (Prod.mk.inj (Option.some.inj right)).2
-  | succ d =>
-    simp only [Replay.Program.run,Replay.Program.step,terminal,Option.bind_none] at right
-    contradiction
-
-theorem terminalEq {bank : RamBank} {start s t : State} {n m : Nat}
-    (left : program.run bank KA.nodeFind start n = some (KA.fmtWrite,s))
-    (right : program.run bank KA.nodeFind start m = some (KA.fmtWrite,t)) : s = t := by
-  rcases Nat.le_total n m with le|le
-  · exact terminalAfter left right le
-  exact (terminalAfter right left le).symm
-
 end Metadata.Borrow.FirstCells
 
 namespace Input
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
-    (i : Input machine dt pa fw) (k : Fin i.config.harts)
+    (i : Input machine dt pa fw)
 
 private theorem firstSeed (h : Suitable i.config) (image : Globals.imageOK img = true) (st : Bytes) :
     FirstCells (Args.memory i img st) := by
@@ -99,7 +80,7 @@ private theorem firstSeed (h : Suitable i.config) (image : Globals.imageOK img =
   rw [View.field sep bss (by decide +kernel)]
   decide +kernel
 
-private theorem firstAtExtension (c : Certificate img dt i.config.harts)
+theorem firstAtExtension (c : Certificate img dt i.config.harts)
     (h : Suitable i.config) (ok : i.tailOK img = true)
     {s : State} (old : i.AtExtension img c.regionCount s) : FirstCells s.mem := by
   obtain ⟨t,st,d,_,keep⟩ := i.extensionFrame h ok (i.mappedOfSuitable h)
@@ -110,66 +91,6 @@ private theorem firstAtExtension (c : Certificate img dt i.config.harts)
   intro a n cell word
   apply keep word
   rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
-
-/-- The selector publishes its fields and the CPU walk changes only
-the stack in its canonical memory view. -/
-private theorem firstAtCall (c : Certificate img dt i.config.harts)
-    (h : Suitable i.config) (ok : i.tailOK img = true) :
-    ∃ n t, program.run i.config.ram KA.nodeFind (i.commonStart img) n =
-      some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t ∧ FirstCells t.mem := by
-  have mapped := i.mappedOfSuitable h
-  obtain ⟨s,_,_,old,pub,init,run,beginning,loop,src⟩ := Feature.ready i c h ok mapped
-  obtain ⟨v,last,done⟩ := IsaExit.run (i.plan h) src
-  have path := Replay.Program.chain run last
-  have keep : Feature.Preserved s.mem v.mem := Feature.preserved beginning loop done
-  have cells := (i.firstAtExtension c h ok old).probe keep
-  obtain ⟨v',r,st,rest,run',ready,rel⟩ :=
-    Feature.reached old init pub (Reserve.top ok) path keep done
-  have eq : v' = v := (Prod.mk.inj (Option.some.inj (run'.symm.trans path))).2
-  subst v'
-  have before := cells.project ready.source.space rel.2
-  obtain ⟨u,head,live,kept⟩ := Processors.fromSelectionKeep (i.plan h) h.prefer ready
-  obtain ⟨xs,tail,entry,view⟩ := Select.rebuild live kept ready.source.space.sep (Reserve.top ok)
-  have atCpus := (before.selection kept).project entry.data.space view
-  have published : Node.PublishedFrom pa dt (Snapshot.data pa dt img tail) img := ⟨tail,rfl⟩
-  obtain ⟨_,t,exec,args,ys,mem⟩ := c.route.run (i.plan h) ok mapped published entry c.cpus
-  have after : FirstCells t.mem := by
-    rw [mem]
-    exact atCpus.newStack ys
-  have localView : View.simulation.holds
-      ⟨u.regs,Select.mem xs pa dt img tail⟩ u := ⟨rfl,view⟩
-  obtain ⟨_,body,rel₁⟩ := View.simulation.run localView exec
-  obtain ⟨_,suffix,rel₂⟩ := View.simulation.run rel (Replay.Program.chain head body)
-  exact ⟨_,_,Replay.Program.chain old.reached (Replay.Program.chain path suffix),
-    (args.simulate View.simulation rel₁).simulate View.simulation rel₂,
-    (after.simulate View.simulation rel₁.2).simulate View.simulation rel₂.2⟩
-
-/-- The terminal PC in the boot program determines the same memory
-even when the caller does not retain the block count of each phase. -/
-theorem firstAtFormat (c : Certificate img dt i.config.harts) (h : Suitable i.config)
-    (ok : i.tailOK img = true) {n : Nat} {t : State}
-    (initial : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-      some (KA.fmtWrite,t)) : FirstCells t.mem := by
-  have p := i.plan h
-  let R := Simulation.suffix Rust.hartPA 4 [hartSpan (i.hart k).val]
-  have start : R.holds (i.commonStart img) (i.tailStart k img (i.handoffFile k)) := by
-    rw [← replayStart_eq,replay_extends]
-    refine ⟨rfl,?_,rfl⟩
-    rw [i.commonStart_eq img 0]
-    exact i.body_clear img _ _ _ p.layout
-  obtain ⟨_,_,exec,args,cells⟩ := i.firstAtCall c h ok
-  obtain ⟨_,first,rel⟩ := R.run start exec
-  have space : Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
-    spaceTail i img k _ _ _ (i.separatedStart k img p.end_le)
-  have mapped : pa.toNat + 40 ≤ 2^39 :=
-    Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) (i.mappedOfSuitable h)
-  obtain ⟨_,last,_,_,keep⟩ := Metadata.completeRetaining p (i.linearBound p mapped)
-    (space.transport (runShape first)) (args.simulate R rel)
-  rw [FirstCells.terminalEq initial (Replay.Program.chain first last)]
-  apply (cells.simulate R rel.2).move
-  intro a j cell word
-  apply keep word
-  all_goals rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
 
 end Input
 end M0.Runtime

@@ -1,4 +1,4 @@
-import M0.Runtime.Format.Progress
+import M0.Runtime.Format.RootEntries
 import MachCSL.PteClass
 
 /-! The next record of a short descriptor initialization addresses
@@ -13,7 +13,7 @@ open Metadata.Descriptor
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6400000
 
-def nextRoot := KA.rootPageTable + 0x808
+def nextRoot := Metadata.Borrow.Skip.secondBase
 
 def storeVA (s : State) := s.regs.get 12 + (0xfc8#12).signExtend 64
 
@@ -39,17 +39,12 @@ theorem blockedAddress {s out : State} {real : BootImage}
   unfold PagingMode.canonical
   decide +kernel
 
-omit platform in
-private theorem unused : avoids (pcs Format.Console.program.rows) 4 nextRoot 8 = true := by
-  decide +kernel
-
 theorem rootAvailable (geo : Geometry.Suitable i.config)
     (code : Parser img) (fits : img.fits i.config = true) :
     available i.descriptorPool.free nextRoot 8 := by
-  have free := i.tailPool.sound (i.tailKeeps code fits nextRoot 8 (by decide +kernel)
-    (by decide +kernel))
-  exact (free.after_rows unused).after_range
-    (.inr (Nat.le_trans (by decide +kernel) (Metadata.Descriptor.above (i.plan geo))))
+  intro p lo hi
+  exact i.suffixFree geo code fits p lo (Nat.lt_of_lt_of_le hi (Nat.add_le_add_left
+    (by decide : 8 ≤ 8 * Metadata.Borrow.Skip.secondCount) _))
 
 /-- Extract the live root word from the same residual pool carried
 by descriptorPoint for either firmware handoff. -/

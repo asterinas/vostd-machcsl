@@ -1,5 +1,5 @@
 import M0.Runtime.Format.Spill
-import M0.Runtime.Format.Preserve
+import M0.Runtime.Format.RecordAt
 
 /-! Extend the certified metadata call with the formatter's first block.
 The stack and registers come from the same boot execution. -/
@@ -34,8 +34,7 @@ private theorem head {m : Memory} {xs : Bytes} {tail : Memory}
   exact ⟨st,rest,by rw [e,b]⟩
 
 def Reached (img : Image) (b : BootConfig) (s : State) (n : Nat) : Prop :=
-  ∃ r xs m, program.run b.ram KA.nodeFind s n = some (KA.fmtWrite,Node.frame r xs m) ∧
-    Report b (Node.frame r xs m) ∧ ReadOnly img (Node.Cpus.memory (spill r xs) m) ∧
+  ∃ r xs m, Origin b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (spill r xs) m) ∧
     extended.run b.ram KA.nodeFind s (n+1) =
       some (tagPC,Node.frame (regs r) (spill r xs) m)
 
@@ -47,11 +46,13 @@ open Format
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-theorem runToTag {n count : Nat} (h : Geometry.Suitable i.config) (old : i.Result k img n count)
-    (ro : ∀ t, program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-      some (KA.fmtWrite,t) → ReadOnly img t.mem) :
+theorem runToTag {ap count : Nat} (h : Geometry.Suitable i.config)
+    (call : i.callWithConstants img ap) (copies : i.CopiesFrom k img ap)
+    (old : i.Result k img (ap + Metadata.suffixBlocks i.config) count) :
+    let n := ap + Metadata.suffixBlocks i.config
     i.accepts k img extended (goal n) = true ∧
       Reached img i.config (i.tailStart k img (i.handoffFile k)) n := by
+  let n := ap + Metadata.suffixBlocks i.config
   obtain ⟨⟨r,m⟩,_,run,report,_⟩ := old
   have areas := Allocation.runShape run
   obtain ⟨xs,rest,rfl⟩ := Format.head (m := m) areas
@@ -62,8 +63,8 @@ theorem runToTag {n count : Nat} (h : Geometry.Suitable i.config) (old : i.Resul
   have hit : extended.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) (n+1) =
       some (tagPC,Node.frame (regs r) (spill r xs) rest) :=
     Replay.Program.chain (Replay.Program.run_insert Format.fresh run) last
-  have data : ReadOnly img (Node.Cpus.memory xs rest) := ro _ run
-  refine ⟨?_,r,xs,rest,run,report,ReadOnly.newStack data _,hit⟩
+  obtain ⟨post,data⟩ := i.earlyBootPost k h call copies (r := r) (st := xs) (m := rest) run
+  refine ⟨?_,r,xs,rest,⟨run,post⟩,ReadOnly.newStack data _,hit⟩
   unfold accepts
   rw [Replay.Program.executeCached_eq,show (goal n).blocks = n+1 by rfl,hit]
   exact Bool.and_eq_true_iff.mpr ⟨beq_self_eq_true _,observed n r _ _⟩
@@ -84,7 +85,7 @@ theorem reachesTag_of_format {start : Checkpoint GF → Prop} (h : Geometry.Suit
       start (i.tailPoint k img extended (goal n))) :
     i.reachesTag k img start := by
   obtain ⟨_,run⟩ := before.2.1
-  obtain ⟨accept,post⟩ := i.runToTag k h run (fun _ => i.retained k h call)
+  obtain ⟨accept,post⟩ := i.runToTag k h call before.2.2 run
   exact ⟨ap,before,resume _ accept,post⟩
 
 variable [Reset.StubWindow] (c : Reloc.Certificate img dt i.config.harts)

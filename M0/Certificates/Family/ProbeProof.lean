@@ -54,7 +54,13 @@ private theorem stableHit (a : Agreement (probeMask src) src dt) {r : Round}
   exact ⟨fun f j lt => by rw [← eq j lt]; exact f j lt,
     fun f j lt => by rw [eq j lt]; exact f j lt⟩
 
-theorem Plan.evidence (valid : p.valid img src) (stable : p.stable src = true) :
+/-- Agreement on the visible status fields determines each branch,
+including the exact block count. The callback may require that every
+target-enabled slot was also enabled in the source. -/
+theorem Plan.transfer (stable : p.stable src = true)
+    (run : ∀ {dt : File}, Agreement (scanMask src) src dt →
+      (∀ r ∈ p.rounds, r.enabled src dt = true → r.enabled src src = true) →
+      p.supports src dt = true → Verified img dt (p.blocks src dt)) :
     Family.FeatureProof img src (p.blocks src src) := by
   intro dt a
   simp only [Plan.stable,Plan.supports,Bool.and_eq_true,List.all_eq_true,
@@ -77,7 +83,11 @@ theorem Plan.evidence (valid : p.valid img src) (stable : p.stable src = true) :
     unfold Round.blocks Round.enabled
     rw [same r hr true]
   rw [← eq]
-  exact Plan.verify valid a.toScan supports
+  exact run a.toScan (fun r hr h => (same r hr true).symm.trans h) supports
+
+theorem Plan.evidence (valid : p.valid img src) (stable : p.stable src = true) :
+    Family.FeatureProof img src (p.blocks src src) :=
+  Plan.transfer stable fun a _ => Plan.verify valid a
 
 end Feature
 end M0.Runtime.Reloc
