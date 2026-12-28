@@ -47,10 +47,12 @@ theorem linear {a : PAddr} {bank : RamBank} (hi : a.toNat < linearLimit)
     Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
   exact ⟨⟨⟨⟨by omega, by omega⟩, by omega⟩, align⟩, inside⟩
 
+/-- A copy destination must be mapped and backed by this bank. It need not
+lie in the low pool, or in the contiguous AP region of the boot layout. -/
 structure Page (b : BootConfig) (d : PAddr) : Prop where
   low : (table b).toNat ≤ d.toNat
-  high : d.toNat + 4096 ≤ metaStart b
-  bound : metaStart b ≤ linearLimit
+  high : d.toNat + 4096 ≤ b.ram.limit
+  bound : d.toNat + 4096 ≤ linearLimit
   aligned : d.toNat % 4096 = 0
 
 variable {b : BootConfig} {d : PAddr} {i j : Nat}
@@ -58,11 +60,13 @@ variable {b : BootConfig} {d : PAddr} {i j : Nat}
 theorem Plan.page (p : Plan b) (limit : metaStart b ≤ linearLimit)
     (more : j < b.harts - 1) : Page b (dst b j) := by
   have hj := Nat.le_of_lt more
-  refine ⟨?_,?_,limit,?_⟩
+  have high : (dst b j).toNat + 4096 ≤ metaStart b := by
+    rw [p.dst_eq hj, ← step]
+    exact pages more
+  refine ⟨?_, Nat.le_trans high (Nat.le_trans p.end_le (Nat.le_of_lt p.top.1)),
+    Nat.le_trans high limit, ?_⟩
   · rw [p.base, p.dst_eq hj]
     exact Nat.le_trans (Nat.le_add_right _ _) (p.copyBound hj).1
-  · rw [p.dst_eq hj, ← step]
-    exact pages more
   rw [p.dst_eq hj, p.dst_aligned]
 
 theorem Plan.slotLegal (p : Plan b) (limit : metaStart b ≤ linearLimit)
@@ -84,7 +88,7 @@ namespace Page
 variable (q : Page b d)
 include q
 
-theorem top : d.toNat + 4096 ≤ 2^39 := Nat.le_trans q.high q.bound
+theorem top : d.toNat + 4096 ≤ 2^39 := q.bound
 
 theorem dstWord (hi : i ≤ 512) : (wordAt d i).toNat = d.toNat + 8 * i := by
   have := q.top
@@ -109,8 +113,6 @@ theorem dstLegal (p : Plan b) (hi : i < 512) :
   have lim := q.top
   have a := q.aligned
   have bot := p.bottom
-  have top := p.top.1
-  have endlt := p.end_le
   have atI := q.dstWord (Nat.le_of_lt hi)
   rw [show wordAt (direct d) i = direct (wordAt d i) from (direct_add _ _).symm]
   exact linear (by unfold linearLimit; omega) (by omega) ⟨by omega, by omega⟩

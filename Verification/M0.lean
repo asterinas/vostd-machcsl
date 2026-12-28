@@ -14,8 +14,8 @@ set_option maxHeartbeats 16000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Both launch modes reach the integral padding call for every table
-update that satisfies the launch conditions on the resulting bytes. -/
+/-- Both launch modes return from the metadata log and allocate descriptors.
+The covered case also completes every descriptor store. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
     LogSafety (GF := GF) (hardwareFile hw xs) :=
   logsFor uniform (uniform.patched (cpuTable.compatible hw uniform cpuTable_valid) xs)
@@ -38,11 +38,11 @@ theorem LogSafety.atChoice {tree : File} (log : LogSafety (GF := GF) tree)
     DtbPlacement.acceptsId wanted s.hid ∧
     (∃ t : Selection machine tree s.pa fw s.hid,
       t.input.reachesInfo (GF := GF) t.index image (t.input.supervisorTo t.index image)
-        (t.input.messageSupervisor (GF := GF) t.index image)) ∧
+        (t.input.descriptorSupervisor (GF := GF) t.index image)) ∧
     (resetMode = true → s.firmware.hid.toNat = s.hid ∧ s.firmware.blob = s.pa ∧
       ∃ t : Selection machine tree s.firmware.blob fw s.firmware.hid.toNat,
         t.input.reachesInfo (GF := GF) t.index image (t.input.bootTo t.index s.firmware image)
-          (t.input.messageReset (GF := GF) t.index image s.firmware)) := by
+          (t.input.descriptorReset (GF := GF) t.index image s.firmware)) := by
   obtain ⟨ok,accepted,small,low,_⟩ := DtbPlacement.choose_ok read chosen
   have launch := (Resources.launch_on read).mpr ⟨host,ok⟩
   refine ⟨accepted,log.supervisor launch,?_⟩

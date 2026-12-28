@@ -29,24 +29,24 @@ def EmitSlot.row (p : EmitSlot) (x z : Addr) : Region := ⟨x,z-x,Store.value .s
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def emitContract (cpu : CPU) (p : EmitSlot) (s : Early.State) (xs dst : Bytes)
+def emitContract (cpu : CPU) (k : Nat) (p : EmitSlot) (s : Early.State) (xs dst : Bytes)
     (prior : List Region) (x z h : Addr) : Binary.Contract GF where
   entry := emit
   exitPC := after p
   code := Early.code push
   pre := s.own cpu
   post := iprop% ∃ t : Early.State,
-    ⌜stage (Merge.work (deposit p xs x (z-x)) dst) (word (p.index+1)) z h t ∧
+    ⌜stageFor k (Merge.work (deposit p xs x (z-x)) dst) (word (p.index+1)) z h t ∧
       t.regs.get 28 = word p.index ∧ t.regs.get 3 = s.regs.get 3 ∧
       encodes (deposit p xs x (z-x)) (prior ++ [p.row x z])⌝ ∗ t.own cpu
 
 theorem emitValid [BootWindow] (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg)
-    {p : EmitSlot} {s : Early.State} {xs dst : Bytes} {prior : List Region} {x z h : Addr}
+    {k : Nat} {p : EmitSlot} {s : Early.State} {xs dst : Bytes} {prior : List Region} {x z h : Addr}
     (mem : View.backed machine.ram s.mem)
-    (hs : prepared (Merge.work xs dst) (word p.index) x h z p.tag s)
+    (hs : preparedFor k (Merge.work xs dst) (word p.index) x h z p.tag s)
     (enc : encodes xs prior) (len : prior.length = p.index)
     (branch : bcond .BLTU z h = p.more) :
-    (emitContract (GF := GF) cpu p s xs dst prior x z h).Valid phys (T cpu) cpu cfg := by
+    (emitContract (GF := GF) cpu k p s xs dst prior x z h).Valid phys (T cpu) cpu cfg := by
   have count := enc.1
   rw [len] at count
   obtain ⟨t,run,stage,prev⟩ := emitSlot p xs dst hs count branch

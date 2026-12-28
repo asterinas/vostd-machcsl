@@ -88,7 +88,7 @@ theorem hexWindows (img : Image) :
   rw [Replay.Program.rows_reserve]
   apply Replay.Program.subsetWindows
   intro s hs
-  simp only [Console.reservedCode,List.mem_append,hs,or_true]
+  simp only [Console.reservedCode,List.mem_append,hs,true_or,or_true]
 
 theorem toInfo (code : Console.Linked img)
     (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n)

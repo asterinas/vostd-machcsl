@@ -120,16 +120,20 @@ theorem Live.keep {r t : RegMap} (h : Live b r) (k : Keeps r t) (sp : t.get 2 = 
   ⟨sp.trans h.sp, (k 8 (by decide)).trans h.count, (k 19 (by decide)).trans h.page,
     (k 21 (by decide)).trans h.todo⟩
 
-theorem allocateTable {m : Memory} {r : RegMap} (p : Plan b) (multi : 1 < b.harts)
-    (a : TableArgs b r) (f : Fields b m (table b)) :
-    let t := resultRegs r (tableSize b) (table b) b
+theorem allocateTable {m : Memory} {r : RegMap} {arena : Pools.Arena} {upper : PAddr}
+    (p : Plan b) (multi : 1 < b.harts) (bank : arena.ram = b.ram)
+    (req : Request arena (table b) (tableSize b))
+    (a : TableArgs b r) (f : Fields arena m (table b) 0 upper) :
+    let t := resultRegs r (tableSize b) (table b) arena
     let out := returned m tableLink (dst b 0)
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (tableLink, ⟨t,out⟩) ∧
       Live b t ∧ t.get 3 = r.get 3 ∧ t.get 10 = 1 ∧ t.get 11 = table b ∧
-      t.get 18 = tableSize b ∧ Fields b out (dst b 0) := by
-  obtain ⟨run,k,fields⟩ := allocate p (Request.tableRequest p multi) f a.sp a.align a.amount
-  rw [a.link, p.advanceTable multi, show jumpPc tableLink = tableLink by decide +kernel] at run
-  rw [a.link, p.advanceTable multi] at fields
+      t.get 18 = tableSize b ∧ Fields arena out (dst b 0) 0 upper := by
+  have img : imageBank.Within arena.ram := bank.symm ▸ p.image
+  obtain ⟨run,k,fields⟩ := allocateLow img req f a.sp a.align a.amount
+  have advance : table b + tableSize b = dst b 0 := p.advanceTable multi
+  rw [bank, a.link, advance, show jumpPc tableLink = tableLink by decide +kernel] at run
+  rw [a.link, advance] at fields
   have init : Live b r := ⟨a.sp,a.count,a.page,a.todo⟩
   exact ⟨run, init.keep k.keeps k.stack, k.gp, k.some, k.data, (k.saved 18 (by decide)).trans a.bytes,
     fields⟩

@@ -18,9 +18,9 @@ def increment (b : BootConfig) (j : Nat) (r : RegMap) :=
 private def dec (r : RegMap) :=
   r.set 21 (applyWord (· + ·) (r.get 21) 0xfffffffffffffff8)
 
-variable {b : BootConfig} {j : Nat} {r : RegMap} {m : Memory}
+variable {d : PAddr} {b : BootConfig} {j : Nat} {r : RegMap} {m : Memory}
 
-theorem StoreArgs.incremented (h : StoreArgs b j r) :
+theorem StoreArgs.incremented (h : StoreArgs b j r d) :
     LoopRegs b (j+1) (increment b j r) :=
   ⟨h.sp,h.count,h.tablePtr,h.size,h.source,rfl,h.linear,rfl⟩
 
@@ -33,9 +33,9 @@ private theorem loopBack (r : RegMap) (m : Memory) (bank : RamBank) :
   rfl
 
 theorem pointer (p : Plan b) (limit : metaStart b ≤ linearLimit)
-    (more : j < b.harts - 1) (h : StoreArgs b j r) (cell : Has m (slot b j) 8) :
+    (more : j < b.harts - 1) (h : StoreArgs b j r d) (cell : Has m (slot b j) 8) :
     program.step b.ram copyLink ⟨r,m⟩ =
-      some (loopNext b (j+1), ⟨increment b j r,put (slot b j) 8 (dst b j) m⟩) := by
+      some (loopNext b (j+1), ⟨increment b j r,put (slot b j) 8 d m⟩) := by
   have eq : program.step b.ram copyLink ⟨r,m⟩ =
       (Act.run (KA.copyBsp+0xd0) (KA.copyBsp+0xd4) ⟨dec r,m⟩
         (.store .sd 23 20 0) b.ram).bind (suffixRun b351 2 b.ram) := by kernel_rfl

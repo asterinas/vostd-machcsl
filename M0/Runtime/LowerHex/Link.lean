@@ -36,13 +36,19 @@ def HexBytes (img : Image) : Prop :=
 theorem hexBufferValid : BufferValid hexBuffer Allocation.imageBank :=
   ⟨by decide +kernel,by decide +kernel,by decide +kernel⟩
 
-theorem hexValid {m : Memory} {xs : Bytes} {img : Image}
+theorem hexValidAt {sp : PAddr} {top : Nat} {m : Memory} {xs : Bytes} {img : Image}
+    (buf : BufferValid ⟨sp,initStackPA,initStackSize,top⟩ Allocation.imageBank)
     (data : HexBytes img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
-    Valid hexLayout hexBuffer Allocation.imageBank m := by
-  refine ⟨hexBufferValid,?_⟩
+    Valid hexLayout ⟨sp,initStackPA,initStackSize,top⟩ Allocation.imageBank m := by
+  refine ⟨buf,?_⟩
   have ok : ∀ i : Fin 16, legal (hexLayout.table + BitVec.ofNat 64 i.val) 1
       Allocation.imageBank = true := by decide +kernel
   exact fun i => ⟨ok i,fun ys => (data.1 i).word (ReadOnly.newStack ro ys)⟩
+
+theorem hexValid {m : Memory} {xs : Bytes} {img : Image}
+    (data : HexBytes img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
+    Valid hexLayout hexBuffer Allocation.imageBank m :=
+  hexValidAt hexBufferValid data ro
 
 theorem hexInput (b : BootConfig) (r : RegMap) (v : PAddr) :
     LowerHex.Input hexBuffer (digitsRegs b r v) (FrameMeta.trackedStart b) := by

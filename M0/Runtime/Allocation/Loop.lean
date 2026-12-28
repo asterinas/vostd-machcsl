@@ -17,18 +17,29 @@ structure Loop (b : BootConfig) (j : Nat) (s : State) : Prop where
 
 variable {b : BootConfig} {j : Nat} {s : State} {m : Memory}
 
+/-- Consume the actual allocation result. The caller supplies no relation
+between the table slot and d except that the page is accessible. -/
+theorem copyStore {r : RegMap} {d : PAddr} (p : Plan b) (bound : metaStart b ≤ linearLimit)
+    (more : j < b.harts - 1) (page : Page b d) (regs : LoopRegs b j r)
+    (ok : r.get 10 = 1) (pa : r.get 11 = d)
+    (src : Readable m sourcePA) (dest : Readable m d) (cell : Has m (slot b j) 8) :
+    ∃ (t : RegMap) (u : Memory), program.run b.ram pageLink ⟨r,m⟩ 524 =
+      some (loopNext b (j+1), ⟨t,put (slot b j) 8 d u⟩) ∧
+      LoopRegs b (j+1) t ∧ t.get 3 = r.get 3 ∧ Copied m u d 512 := by
+  obtain ⟨⟨s,u⟩, copied, args, gp, data⟩ := copyAndReturn p page regs ok pa src dest
+  have store := pointer p bound more args (data.has cell)
+  exact ⟨increment b j s,u,transfer copied (first (k := 0) store rfl),args.incremented,gp,data⟩
+
 theorem Loop.body (h : Loop b j s) (p : Plan b)
     (bound : metaStart b ≤ linearLimit) (more : j < b.harts - 1) (hist : History b m s.mem j) :
     ∃ t : State, program.run b.ram loopPC s 538 = some (loopNext b (j+1), t) ∧
       Loop b (j+1) t ∧ t.regs.get 3 = s.regs.get 3 ∧ History b m t.mem (j+1) := by
   obtain ⟨issued, regs, gp, ok, pa, _⟩ := issuePage p more h.regs h.mem.fields
   have backing := h.mem.backing.keep (Shape.returned s.mem pageLink (dst b (j+1)))
-  obtain ⟨⟨r,m⟩, copied, args, preserved, data⟩ :=
-    copyAndReturn p (p.page bound more) regs ok pa backing.src (backing.dest j more)
-  have slot := pointer p bound more args (data.has (backing.cells j more))
-  refine ⟨⟨increment b j r, put (Allocation.slot b j) 8 (dst b j) m⟩,
-    transfer issued (transfer copied (first (k := 0) slot rfl)),
-    ⟨args.incremented, h.mem.step p bound more data⟩, preserved.trans gp,
+  obtain ⟨r,m,copied,updated,preserved,data⟩ :=
+    copyStore p bound more (p.page bound more) regs ok pa backing.src
+      (backing.dest j more) (backing.cells j more)
+  refine ⟨_, transfer issued copied, ⟨updated, h.mem.step p bound more data⟩, preserved.trans gp,
     hist.step p bound more h.mem data⟩
 
 theorem Loop.run (h : Loop b 0 s) (p : Plan b) (bound : metaStart b ≤ linearLimit)

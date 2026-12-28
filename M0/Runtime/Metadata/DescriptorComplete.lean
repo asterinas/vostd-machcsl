@@ -98,30 +98,39 @@ theorem Region.storage (g : Region b (selectedCursor b).tail) (xs : Bytes) (m : 
   have := used b
   omega
 
-structure Done (b : BootConfig) (s : State) (xs : Bytes) (out : State) : Prop where
+/-- Snapshot after exactly n completed iterations, including the unchanged
+suffix of a partially initialized allocation. -/
+structure Through (b : BootConfig) (s : State) (xs : Bytes) (out : State) (n : Nat) : Prop where
+  bound : n ≤ frameCount b.ram
   execution : ∃ t, AtLoop b (extend b s xs) t ∧
-    Initialized b (selectedCursor b).tail t.mem out.mem (frameCount b.ram)
+    Initialized b (selectedCursor b).tail t.mem out.mem n
   stack : out.regs.get 2 = metaSP
   limit : out.regs.get 18 = b.limit
   pages : out.regs.get 9 = Descriptor.pages b
   physical : out.regs.get 11 = (selectedCursor b).tail
-  stop : out.regs.get 12 = stopPtr (selectedCursor b).tail b
+  current : out.regs.get 12 = ptr (selectedCursor b).tail n
+  stop : out.regs.get 13 = stopPtr (selectedCursor b).tail b
   fields : Fields b out.mem (remainingLow b).tail 0 (remainingHigh b).tail metaFrame
 
-theorem complete {xs : Bytes} (p : Plan b) (entry : AtLoop b (extend b s xs) t₀)
-    (g : Region b (selectedCursor b).tail) :
-    ∃ out, program.run b.ram loopPC t₀ (frameCount b.ram) = some (exitPC,out) ∧ Done b s xs out := by
+abbrev Done (b : BootConfig) (s : State) (xs : Bytes) (out : State) :=
+  Through b s xs out (frameCount b.ram)
+
+def nextPC (b : BootConfig) (n : Nat) := if n < frameCount b.ram then loopPC else exitPC
+
+theorem runThrough {xs : Bytes} {n : Nat} (p : Plan b) (entry : AtLoop b (extend b s xs) t₀)
+    (g : Region b (selectedCursor b).tail)
+    (bound : n ≤ frameCount b.ram) (ok : (selectedCursor b).tail.toNat + 64 * n ≤ linearLimit) :
+    ∃ out, program.run b.ram loopPC t₀ n = some (nextPC b n,out) ∧ Through b s xs out n := by
   have regs : Live b (selectedCursor b).tail 0 t₀.regs :=
     ⟨entry.sentinel,by rw [ptr]; simpa using entry.current,entry.stop⟩
   have space : Storage b (selectedCursor b).tail t₀.mem := by
     obtain ⟨rest,eq⟩ := entry.span p
     rw [eq]
     exact g.storage xs rest
-  obtain ⟨out,steps,live,keep,init⟩ := run g space regs (Nat.le_refl _)
-  rw [ite_eq_right (Nat.lt_irrefl _)] at steps
-  refine ⟨out,steps,⟨_,entry,init⟩,(keep 2 (by decide)).trans entry.stack,
+  obtain ⟨out,steps,live,keep,init⟩ := run g space regs bound ok
+  refine ⟨out,steps,bound,⟨_,entry,init⟩,(keep 2 (by decide)).trans entry.stack,
     (keep 18 (by decide)).trans entry.limit,(keep 9 (by decide)).trans entry.pages,
-    (keep 11 (by decide)).trans entry.physical,live.current.trans ((g.stop (Nat.le_refl _)).mpr rfl),?_⟩
+    (keep 11 (by decide)).trans entry.physical,live.current,live.stop,?_⟩
   have f := entry.fields
   refine ⟨init.has f.stack,init.whole f.whole,init.keep f.flag ?_,init.keep f.active ?_,
     init.keep f.base ?_,init.keep f.limit ?_,init.keep f.second ?_,init.keep f.high ?_,

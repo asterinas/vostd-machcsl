@@ -36,12 +36,13 @@ theorem LoopRegs.keep (h : LoopRegs b j r) (sp : t.get 2 = callerSP) (k : Keeps 
     (k 21 (by decide)).trans h.todo, (k 22 (by decide)).trans h.linear,
     (k 23 (by decide)).trans h.slotPtr⟩
 
-structure StoreArgs (b : BootConfig) (j : Nat) (r : RegMap) : Prop extends LoopRegs b j r where
-  allocated : r.get 20 = dst b j
+structure StoreArgs (b : BootConfig) (j : Nat) (r : RegMap) (d : PAddr) : Prop
+    extends LoopRegs b j r where
+  allocated : r.get 20 = d
   advanced : r.get 24 = ptr b (j+1)
 
-theorem StoreArgs.keep (h : StoreArgs b j r) (sp : t.get 2 = callerSP) (k : Keeps r t) :
-    StoreArgs b j t :=
+theorem StoreArgs.keep {d : PAddr} (h : StoreArgs b j r d) (sp : t.get 2 = callerSP) (k : Keeps r t) :
+    StoreArgs b j t d :=
   ⟨h.toLoopRegs.keep sp k, (k 20 (by decide)).trans h.allocated, (k 24 (by decide)).trans h.advanced⟩
 
 theorem ptr_succ (b : BootConfig) (j : Nat) : ptr b (j+1) = ptr b j + 8 := by

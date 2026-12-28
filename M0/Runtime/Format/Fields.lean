@@ -63,7 +63,7 @@ theorem fieldRun (r : RegMap) (w v : PAddr)
   show Early.run _ _ _ _ = some _
   kernel_rfl
 
-theorem field_above (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) : fieldStack st j = st j := by
+theorem field_above (st : Bytes) (j : Nat) (hi : 0x3cb8 ≤ j) : fieldStack st j = st j := by
   unfold fieldStack
   repeat' rw [write,ite_eq_right (by omega)]
 

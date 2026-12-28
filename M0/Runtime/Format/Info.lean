@@ -1,5 +1,7 @@
-import M0.Runtime.LowerHex.Link
+import M0.Runtime.PadIntegral.Sites
 import M0.Runtime.Format.Request
+import M0.Runtime.Format.Epilogue.Spec
+import M0.Runtime.Format.Unlock.Spec
 
 /-! Specialize the general output loop to the INFO slice at the
 selected formatter request, using the exact post-replay memory. -/
@@ -16,8 +18,9 @@ structure Message (img : Image) : Prop where
   fourth : Literal img (infoText+3) 1 0x4f
 
 def writerCode := Early.code writer ++ code
-def reservedCode := writerCode ++ (Early.code literalSites ++
-  (Early.code nextSites ++ (Early.code innerPath ++ (Early.code rangePath ++ Early.code hexCode.sites))))
+def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
+  (Early.code innerPath ++ (Early.code rangePath ++
+    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ Early.code Unlock.sites)))))))
 def program := toWriter.reserve reservedCode
 
 structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
@@ -32,9 +35,20 @@ structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
 theorem Linked.checked [Board] {img : Image} (h : Linked img) :
     codeOK img writerCode = true ∧ codeOK img (Early.code literalSites) = true ∧
     codeOK img (Early.code nextSites) = true ∧ codeOK img (Early.code innerPath) = true ∧
-    codeOK img (Early.code rangePath) = true ∧ codeOK img (Early.code hexCode.sites) = true := by
+    codeOK img (Early.code rangePath) = true ∧ codeOK img (Early.code hexCode.sites) = true ∧
+    codeOK img (Early.code integralPath) = true ∧ codeOK img (Early.code finalPath) = true ∧
+    codeOK img (Early.code Unlock.sites) = true := by
   have ok := h.loop.instructions
   simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
+
+theorem Linked.integralOK [Board] {img : Image} (h : Linked img) :
+    codeOK img (Early.code integralPath) = true := h.checked.2.2.2.2.2.2.1
+
+theorem Linked.finalOK [Board] {img : Image} (h : Linked img) :
+    codeOK img (Early.code finalPath) = true := h.checked.2.2.2.2.2.2.2.1
+
+theorem Linked.unlockOK [Board] {img : Image} (h : Linked img) :
+    codeOK img (Early.code Unlock.sites) = true := h.checked.2.2.2.2.2.2.2.2
 
 theorem Linked.loopOK [Board] {img : Image} (h : Linked img) :
     codeOK img code = true := by

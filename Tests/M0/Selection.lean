@@ -1,5 +1,5 @@
 import M0.Runtime.Geometry.Selection.Calls
-import M0.Runtime.Geometry.Emit.Move
+import M0.Runtime.Geometry.Compact.Link
 
 /-! Execute independent examples outside the boot producer's six-row shape. -/
 namespace Tests.M0.Selection
@@ -79,7 +79,7 @@ section Emit
 open _root_.M0.Runtime.Geometry.Normalize
 
 private def attempt (n : Nat) (ops : List Site) :=
-  let r := regs (fun _ => 0) (word n) 0x2000 0x7000
+  let r := regsFor 3 (fun _ => 0) (word n) 0x2000 0x7000
   Early.run emit ⟨(r.set 7 0x108).set 29 0x7000,Merge.work (count dirty n) dirty⟩ ops
 
 -- Last legal slot, byte-sized tag store, untouched padding and predecessor.
@@ -112,6 +112,28 @@ example : combine 8 510 = some (base + 0x384,0x8000) := by kernel_rfl
 example : combine 8 511 = some (base + 0x33c,0x8000) := by kernel_rfl
 example : combine 4 510 = some (base + 0x384,0x6000) := by kernel_rfl
 example : combine 4 511 = some (base + 0x33c,0x6000) := by kernel_rfl
+
+-- Directly execute the whole pass, comparing with independent expected
+-- rows. Include both self-copy and downward moves before the last merge.
+private def checkPass (input expected : List Region) : Bool :=
+  let xs := emitAll 0 (count dirty 0) input
+  let r := (Compact.startRegs (fun _ => 0) input.length).set 28 (word (input.length-1))
+  match Early.run exit ⟨r,Merge.work xs dirty⟩ (Compact.sites input) with
+  | some (pc,⟨q,[a,d]⟩) =>
+    pc == Copy.entry && Merge.check q && Merge.contents a.bytes expected &&
+      d.bytes 0 == 0xa5 && a.bytes 0x2fff == 0xa5
+  | _ => false
+
+example : checkPass [] [] = true := by kernel_rfl
+example : checkPass [span 0 4096 8] [span 0 4096 8] = true := by kernel_rfl
+example : checkPass
+    [span 0 0x1000 1,span 0x1000 0x2000 8,span 0x2000 0x3000 8,span 0x3000 0x5000 8,
+     span 0x5000 0x7000 4,span 0x7000 0x9000 8,span 0x9000 0xa000 8]
+    [span 0 0x1000 1,span 0x1000 0x5000 8,span 0x5000 0x7000 4,span 0x7000 0xa000 8] = true := by
+  kernel_rfl
+
+example : (Early.run exit ⟨Compact.startRegs (fun _ => 0) 513,[]⟩ Merge.b27).map Prod.fst =
+    some Compact.invalid := by kernel_rfl
 
 end Emit
 end Tests.M0.Selection

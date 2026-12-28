@@ -27,7 +27,7 @@ def Storage (b : BootConfig) (a : PAddr) (m : Memory) : Prop :=
   ∀ i, i < frameCount b.ram → ∀ j, j < 8 → j ≠ 6 → Has m (cell a i j) 8
 
 structure Initialized (b : BootConfig) (a : PAddr) (m t : Memory) (count : Nat) : Prop
-    extends Writes m t a (64 * frameCount b.ram) where
+    extends Writes m t a (64 * count) where
   written : ∀ i, i < count → ∀ j, j < 8 → j ≠ 6 → Report.Word t (cell a i j) 8 (value j)
   untouched : ∀ i, i < frameCount b.ram → ∀ x, Report.Word m (cell a i 6) 8 x →
     Report.Word t (cell a i 6) 8 x
@@ -72,7 +72,7 @@ private theorem result (g : Region b a) (hi : i < frameCount b.ram)
       (g.different hi (by omega) hi (by omega) (by omega)) _
 
 private theorem stores (g : Region b a) (hi : i < frameCount b.ram) (t : Memory)
-    (len : j ≤ 8) : Writes t (setWords a i t j) a (64 * frameCount b.ram) := by
+    (len : j ≤ 8) : Writes t (setWords a i t j) a (64 * (i+1)) := by
   induction j with
   | zero => exact .refl ..
   | succ j ih =>
@@ -86,7 +86,7 @@ private theorem stores (g : Region b a) (hi : i < frameCount b.ram) (t : Memory)
 theorem Initialized.succ (h : Initialized b a m t i) (g : Region b a) (hi : i < frameCount b.ram)
     (cells : Storage b a m) : Initialized b a m (setWords a i t 8) (i+1) := by
   have live : Storage b a t := fun k hk l hl d => h.has (cells k hk l hl d)
-  refine ⟨h.toWrites.trans (stores g hi t (by decide)),?_,?_⟩
+  refine ⟨(h.toWrites.widen (Nat.le_refl _) (by omega)).trans (stores g hi t (by decide)),?_,?_⟩
   · intro k hk l hl d
     by_cases eq : k = i
     · subst k

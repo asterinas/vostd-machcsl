@@ -1,4 +1,4 @@
-import M0.Runtime.Geometry.Search
+import M0.Runtime.Geometry.Search.Spec
 import M0.Runtime.Early.ByteRanges
 
 /-! Encoding the scratch table for the region normalizer. A row occupies

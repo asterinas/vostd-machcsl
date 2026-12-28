@@ -87,7 +87,7 @@ theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
   iframe Hrange Hc Hclk Hp HT Hout
   iintro Hc Hclk Hp HT Hdigits
   have pad := Console.toPad cpu cfg i.config (Console.childRegs r w xs) v
-    (Console.digitsStack (Console.childBytes r w xs)) code.digits live img code.checked.2.2.2.2.2
+    (Console.digitsStack (Console.childBytes r w xs)) code.digits live img code.checked.2.2.2.2.2.1
   unfold resumeAt at pad
   iapply pad
   iframe Hhex Hc Hclk Hp HT Hdigits

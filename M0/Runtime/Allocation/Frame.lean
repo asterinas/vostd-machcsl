@@ -47,8 +47,9 @@ theorem Writes.widen {x : PAddr} {k : Nat} (h : Writes m t a n)
   unfold apart at *
   omega
 
-theorem Writes.fields {tail : PAddr} (w : Writes m t a n) (p : Plan b)
-    (low : (table b).toNat ≤ a.toNat) (h : Fields b m tail) : Fields b t tail := by
+theorem Writes.fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t a n) (p : Plan b)
+    (low : (table b).toNat ≤ a.toNat) (h : Fields arena m tail 0 upper) :
+    Fields arena t tail 0 upper := by
   rw [p.table_eq] at low
   refine ⟨w.has h.stack, w.whole h.whole, w.keep h.flag ?_, w.keep h.active ?_,
     w.keep h.base ?_, w.keep h.limit ?_, w.keep h.second ?_, w.keep h.high ?_,

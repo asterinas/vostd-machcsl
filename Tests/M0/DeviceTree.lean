@@ -4,7 +4,6 @@ import M0.Certificates.Family.Settings
 import M0.Certificates.Family.Census
 import M0.Safety.Placement
 import M0.Runtime.Metadata.DescriptorPath
-import M0.Runtime.Metadata.DescriptorAccess
 
 /-! Small synthetic device trees for testing without QEMU or the OSTD ELF. -/
 namespace Tests.DeviceTree
@@ -390,7 +389,7 @@ example {s out : Early.State} {xs : Early.Bytes}
     (post : Metadata.Descriptor.Done giant.config s xs out) :
     Report.Word out.mem (Metadata.Descriptor.cell (selectedCursor giant.config).tail 134217727 6) 8
       (Early.read xs (64 * 134217727 + 48) 8) :=
-  giant.descriptorWord (by decide +kernel) (by decide +kernel) post
+  giant.descriptorWord (by decide +kernel) post
     (k := 134217727) (j := 6) (by decide +kernel) (by decide)
 
 -- The failed 1 TiB request consumes nothing. A 4 GiB request then
@@ -439,4 +438,37 @@ example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     large.supervisorFindWitness _ img hc.onBoard fits (by decide +kernel) (by decide +kernel)⟩
 
 end Expanded
+
+section Partial
+-- A DTB ending one page below the direct-map boundary leaves room
+-- for 64 records in the selected high pool before the first blocked store.
+private def wide : MachineConfig := ⟨32,⟨0x80000000,2^41⟩⟩
+local instance : Board where
+  hw := wide
+  compatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
+    by decide, by decide, by decide⟩
+
+private def partialArray : Input wide (fixture 15 (2^41)) 0x7fffffe000 0x200000 where
+  resources := ⟨wide.ram,[2,15]⟩
+  decoded := by decide +kernel
+  placement := by decide
+  distinct := large.distinct
+  present := large.present
+  supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide, by decide⟩⟩
+
+example {s : Early.State} (pre : Metadata.Descriptor.Resume partialArray.config s) (xs : Early.Bytes) :
+    ∃ k out, 19 ≤ k ∧ k ≤ 22 ∧
+      program.run partialArray.config.ram FrameMeta.resumePC
+        (Metadata.Descriptor.extend partialArray.config s xs) (k + 64) =
+          some (Metadata.Descriptor.loopPC,out) ∧
+      Report.Word out.mem 0x7ffffffff0 8 (Early.read xs 4080 8) ∧
+      program.step partialArray.config.ram Metadata.Descriptor.loopPC out = none := by
+  have valid : Geometry.Suitable partialArray.config := by decide +kernel
+  obtain ⟨k,out,lo,hi,steps,post⟩ := partialArray.descriptorRunToBoundary valid pre xs
+  have last := partialArray.descriptorWord valid post (k := 63) (j := 6) (by decide +kernel) (by decide)
+  obtain ⟨loc,blocked⟩ := partialArray.descriptorBlocked valid (by decide +kernel) post
+  rw [loc,show Input.descriptorCount partialArray.config = 64 by decide +kernel] at steps
+  exact ⟨k,out,lo,hi,steps,last,blocked⟩
+
+end Partial
 end Tests.DeviceTree

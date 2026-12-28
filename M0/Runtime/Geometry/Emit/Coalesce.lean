@@ -125,6 +125,39 @@ theorem tag {x : Region} {xs : Bytes} {off : Nat} (h : x.atOffset xs off) :
   rw [nth_read _ _ _ _ (by decide),Nat.add_zero,h.2.2]
   simp [nthByte]
 
+def unionRow (x y : Region) : Region := ⟨x.start,x.size + y.size,x.tag⟩
+
+theorem union_size {x y : Region} (adjacent : x.stop = y.start.toNat) (top : y.stop < 2^64) :
+    (unionRow x y).size.toNat = x.size.toNat + y.size.toNat := by
+  unfold Region.stop at adjacent top
+  rw [unionRow,BitVec.toNat_add,Nat.mod_eq_of_lt (by omega)]
+
+theorem union_stop {x y : Region} (adjacent : x.stop = y.start.toNat) (top : y.stop < 2^64) :
+    (unionRow x y).stop = y.stop := by
+  rw [Region.stop,union_size adjacent top]
+  change x.start.toNat + _ = _
+  unfold Region.stop at adjacent ⊢
+  omega
+
+theorem combine {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : Bytes)
+    {x y : Region} (left : x.atOffset xs (i.val*24)) (right : y.atOffset xs (j.val*24))
+    (same : x.tag = y.tag) :
+    let out := joined xs i j
+    let merged : Region := ⟨x.start,x.size + y.size,x.tag⟩
+    (∃ q, Early.run comparePC ⟨r,work xs dst⟩ (compareSites ++ equalSites) =
+      some (resume r,⟨q,work out dst⟩) ∧
+      ∀ k : Reg, k ≠ 5#5 → k ≠ 6#5 → q.get k = r.get k) ∧
+    merged.atOffset out (i.val*24) ∧
+    ∀ k, k < i.val*24+8 ∨ i.val*24+16 ≤ k → out k = xs k := by
+  dsimp only
+  refine ⟨coalesce p xs dst ((tag right).trans (same.symm.trans (tag left).symm)),?_,?_⟩
+  · simp (disch := omega) only [Region.atOffset,joined,sizeAt,readDisjoint,readBack,
+      left.1,left.2.1,right.2.1,true_and]
+    rw [write,ite_eq_right (by omega)]
+    exact left.2.2
+  · intro k hk
+    rw [joined,write,ite_eq_right (by omega)]
+
 /-- Adjacency is required to interpret the machine's size addition as
 the union of the two regions. The code only compares tags. -/
 theorem coalesceAdjacent {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : Bytes)
@@ -137,16 +170,7 @@ theorem coalesceAdjacent {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs d
       ∀ k : Reg, k ≠ 5#5 → k ≠ 6#5 → q.get k = r.get k) ∧
     merged.atOffset out (i.val*24) ∧ merged.stop = y.stop ∧
     ∀ k, k < i.val*24+8 ∨ i.val*24+16 ≤ k → out k = xs k := by
-  dsimp only
-  refine ⟨coalesce p xs dst ((tag right).trans (same.symm.trans (tag left).symm)),?_,?_,?_⟩
-  · simp (disch := omega) only [Region.atOffset,joined,sizeAt,readDisjoint,readBack,
-      left.1,left.2.1,right.2.1,true_and]
-    rw [write,ite_eq_right (by omega)]
-    exact left.2.2
-  · unfold Region.stop at adjacent top ⊢
-    simp only [BitVec.toNat_add,Nat.mod_eq_of_lt (show x.size.toNat+y.size.toNat < 2^64 by omega)]
-    omega
-  · intro k hk
-    rw [joined,write,ite_eq_right (by omega)]
+  obtain ⟨run,row,keep⟩ := combine p xs dst left right same
+  exact ⟨run,row,union_stop adjacent top,keep⟩
 
 end M0.Runtime.Geometry.Normalize.Compact

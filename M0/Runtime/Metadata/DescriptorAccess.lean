@@ -13,6 +13,10 @@ set_option maxRecDepth 16384
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
+/-- Largest number of entire records that fit in the early direct map. -/
+def descriptorCount (b : BootConfig) :=
+  min (FrameMeta.frameCount b.ram) ((Allocation.linearLimit - (selectedCursor b).tail.toNat) / 64)
+
 /-- The allocator can start at the exclusive end of the linear map
 when the rounded DTB ends exactly there. -/
 theorem descriptorStart (h : Suitable i.config) :
@@ -43,6 +47,42 @@ theorem descriptorCovered (h : Suitable i.config)
   have fits := (i.descriptorFits h).2.2.2.2
   exact Nat.le_trans (Nat.add_le_add_left len _) (Nat.le_trans fits bound)
 
+theorem descriptorRoom (h : Suitable i.config) :
+    (selectedCursor i.config).tail.toNat + 64 * descriptorCount i.config ≤ Allocation.linearLimit := by
+  have lo := i.descriptorStart h
+  unfold descriptorCount
+  omega
+
+theorem descriptorAll (h : Suitable i.config) :
+    descriptorCount i.config = FrameMeta.frameCount i.config.ram ↔ covered i.config := by
+  have lo := i.descriptorStart h
+  unfold descriptorCount Metadata.Descriptor.covered
+  omega
+
+/-- The first uninitialized record starts exactly at the physical
+boundary. This is an access check, with no claim about a trap handler. -/
+theorem descriptorBoundary (h : Suitable i.config) (short : ¬covered i.config) :
+    let k := descriptorCount i.config
+    let q := cell (selectedCursor i.config).tail k 0
+    k < FrameMeta.frameCount i.config.ram ∧ q = 0x8000000000 ∧
+      Early.legal (Allocation.direct q) 8 i.config.ram = false := by
+  let a := (selectedCursor i.config).tail
+  have lo : a.toNat ≤ 2^39 := i.descriptorStart h
+  have page : a.toNat % 4096 = 0 := (i.descriptorValid h).aligned
+  change ¬ a.toNat + 64 * FrameMeta.frameCount i.config.ram ≤ 2^39 at short
+  let k := descriptorCount i.config
+  have count : k = min (FrameMeta.frameCount i.config.ram) ((2^39 - a.toNat)/64) := rfl
+  have endCell : cell a k 0 = 0x8000000000 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [cell,BitVec.toNat_add,BitVec.toNat_ofNat]
+    change (a.toNat + (64 * k + 8 * 0) % 2^64) % 2^64 = 2^39
+    omega
+  refine ⟨show k < FrameMeta.frameCount i.config.ram by omega,endCell,?_⟩
+  change Early.legal (Allocation.direct (cell a k 0)) 8 _ = false
+  rw [endCell]
+  have no : mapped (Allocation.direct 0x8000000000) = false := by decide +kernel
+  simp only [Early.legal,no,Bool.false_and]
+
 /-- Exact criterion for the physical translations and all seven stores
 per record. The reverse implication only needs the first word of each
 record, since the linear window and cursor are page aligned. -/
@@ -52,27 +92,14 @@ theorem descriptorAccess (h : Suitable i.config) :
       let q := cell (selectedCursor i.config).tail k j
       physical (Allocation.direct q) = q ∧ Early.legal (Allocation.direct q) 8 i.config.ram = true := by
   constructor
-  · exact fun ok _ hk _ hj _ => (selected i h ok).legal hk hj
+  · intro ok k hk j hj _
+    unfold Metadata.Descriptor.covered at ok
+    exact (selected i h).legal hk hj (by omega)
   intro stores
-  let a := (selectedCursor i.config).tail
-  have lo : a.toNat ≤ 2^39 := i.descriptorStart h
-  have page : a.toNat % 4096 = 0 := (i.descriptorValid h).aligned
-  let k := (2^39 - a.toNat)/64
-  change a.toNat + 64 * FrameMeta.frameCount i.config.ram ≤ 2^39
-  by_cases fits : FrameMeta.frameCount i.config.ram ≤ k
-  · unfold k at fits
-    omega
-  have access : Early.legal (Allocation.direct (cell a k 0)) 8 i.config.ram = true :=
-    (stores k (Nat.lt_of_not_le fits) 0 (by decide) (by decide)).2
-  have endCell : cell a k 0 = 0x8000000000 := by
-    apply BitVec.eq_of_toNat_eq
-    rw [cell,BitVec.toNat_add,BitVec.toNat_ofNat]
-    change (a.toNat + (64 * k + 8 * 0) % 2^64) % 2^64 = 2^39
-    unfold k
-    omega
-  rw [endCell] at access
-  have no : mapped (Allocation.direct 0x8000000000) = false := by decide +kernel
-  simp only [Early.legal,no,Bool.false_and] at access
-  contradiction
+  apply Classical.byContradiction
+  intro short
+  obtain ⟨hk,_,illegal⟩ := i.descriptorBoundary h short
+  have ok := (stores _ hk 0 (by decide) (by decide)).2
+  exact Bool.false_ne_true (illegal.symm.trans ok)
 
 end M0.Runtime.Input

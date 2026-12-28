@@ -20,10 +20,14 @@ structure Empty (m : Memory) : Prop where
 
 variable {m t : Memory} {a : PAddr}
 
-theorem Empty.keep (h : Empty m) (w : Changes m t) : Empty t := by
+theorem Empty.keep {bytes : Nat} (h : Empty m) (w : Changes m t bytes)
+    (bound : bytes ≤ 16 := by decide +kernel) : Empty t := by
+  have sep : bump.toNat + 16 ≤ storages.toNat ∨ flag.toNat + 4 ≤ bump.toNat := by decide +kernel
+  have endEq : flag.toNat = storages.toNat + 16 ∧ (storages+8).toNat = storages.toNat + 8 := by
+    decide +kernel
   refine ⟨w.keep h.base ?_ ?_ ?_ ?_, w.keep h.count ?_ ?_ ?_ ?_,
     w.keep h.zero ?_ ?_ ?_ ?_, w.whole h.whole⟩
-  all_goals decide +kernel
+  all_goals first | (unfold apart; omega) | decide +kernel
 
 theorem Empty.push (h : Empty m) (w : Writes m t framePA 80) : Empty t :=
   ⟨w.keep h.base (by decide +kernel),w.keep h.count (by decide +kernel),

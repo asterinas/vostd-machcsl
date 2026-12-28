@@ -9,6 +9,9 @@ import Tests.M0.Descriptors
 import Tests.M0.PoolCalls
 import Tests.M0.Geometry
 import Tests.M0.Selection
+import Tests.M0.APFallback
+import Tests.M0.PadIntegral
+import Tests.M0.Normalize
 import Tests.M0.Atomic
 import Tests.M0.Cache
 import Tests.M0.DeviceTree
@@ -150,7 +153,8 @@ private def offsetBank : BootConfig :=
   {smallBank with ram := ⟨0x80001000,smallBank.ram.size-4096⟩,firmwareBytes := 0x1ff000}
 
 example : offsetBank.Valid := by constructor <;> decide
-example : (layoutFor offsetBank).Valid := by constructor <;> decide +kernel
+example : Merge.MergeOK offsetBank :=
+  Runtime.Geometry.Normalize.mergeOK (by constructor <;> decide +kernel)
 example : FrameMeta.trackedStart offsetBank = 0x80000000 ∧ offsetBank.limit = 0x84000000 ∧
     FrameMeta.pageCount offsetBank.ram = 256 := by decide
 
@@ -169,13 +173,6 @@ private def narrowGap : BootConfig :=
 example : narrowGap.Valid := by constructor <;> decide +kernel
 example : (layoutFor narrowGap).Valid := by constructor <;> decide +kernel
 example : ¬FrameMeta.fitsGap (layoutFor narrowGap) := by decide +kernel
-
--- One direct interpreter cross-check keeps the misaligned RAM base.
--- The other bank sizes are checked against their expected values above.
-example : Merge.MergeOK offsetBank := by
-  intro r xs dst
-  rw [Early.observe, Merge.through]
-  kernel_rfl
 
 example : Allocator.SelectOK (layoutFor offsetBank) := by intro r xs vs; kernel_rfl
 

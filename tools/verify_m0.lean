@@ -45,11 +45,19 @@ private def checkInput (path : System.FilePath) (embedded : M0.File) : Elab.Comm
 
 private def hex (n : Nat) : String := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
-private def choice (mode : String) : Option Runtime.DtbPlacement.Handoff → String
+private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
+    Option Runtime.DtbPlacement.Handoff → String
   | none => s!"{mode} has no solution for this hart request and reservation."
-  | some s => s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}."
+  | some s =>
+    let b := p.resources.config tree s.pa p.fw
+    let n := Input.descriptorCount b
+    let total := FrameMeta.frameCount b.ram
+    let stop := if n < total then "before the first inaccessible store" else "at loop exit"
+    s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
+      s!"The proof covers initialization of {n} of {total} frame descriptors " ++
+      s!"and stops {stop} (PC {hex (Input.descriptorPC b).toNat})."
 
-private def report (path : System.FilePath) (plan : Option FileChecks.Proposal) :
+private def report (path : System.FilePath) (tree : M0.File) (plan : Option FileChecks.Proposal) :
     Elab.Command.CommandElabM Unit := do
   match plan with
   | none => logInfo m!"Could not decode resources from {path}."
@@ -63,10 +71,10 @@ private def report (path : System.FilePath) (plan : Option FileChecks.Proposal) 
       logInfo m!"The RAM size bound for this base, enabled count and DTB length is {hex n} bytes. ID and firmware checks apply separately."
     if let some id := hart then logInfo m!"Requested boot hart {id}."
     logInfo m!"Using a firmware reservation of {hex p.fw} bytes on a compatible board."
-    logInfo (choice "Supervisor handoff" p.supervisor)
-    logInfo (choice "Reset" p.reset)
+    logInfo (choice "Supervisor handoff" tree p p.supervisor)
+    logInfo (choice "Reset" tree p p.reset)
     if p.supervisor.isSome || p.reset.isSome then
-      logInfo "For each valid launch above, the proof reaches the tracked base load after 54 SBI byte requests. Physical console output is not assumed."
+      logInfo "The metadata logger returns and releases the serial lock. Firmware may reject the SBI byte requests."
 
 run_cmd do
   let path ← Inputs.treePath
@@ -75,7 +83,7 @@ run_cmd do
   let slots := FileChecks.cpuTable.rows.length
   logInfo m!"M0 checked against {path} (CPU slots = {slots}). The source proof covers all valid selections."
   if (← IO.getEnv "M0_TARGET_DTB").isNone then
-    report path (replan FileChecks.dt FileChecks.plan hart reserved)
+    report path FileChecks.dt (replan FileChecks.dt FileChecks.plan hart reserved)
 
 /-- An external target is embedded by this command, outside the cached
 proof modules. Changing just the target leaves the source proof intact. -/
@@ -100,7 +108,7 @@ elab "check_m0_target" : command => do
       FileChecks.LogSafety (GF := GF) $tree := BootFile.log $file))
   Elab.Command.elabCommand (← `(run_cmd do
     checkInput $literal $tree
-    report $literal (replan $tree $plan hart reserved)))
+    report $literal $tree (replan $tree $plan hart reserved)))
   let deps := (← Lean.collectAxioms selected.getId) ++ (← Lean.collectAxioms logged.getId)
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n

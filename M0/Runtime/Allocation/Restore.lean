@@ -52,7 +52,8 @@ private theorem ok : ∀ c ∈ stackRegs, valid c.2 ∧ c.1 ≠ 0 ∧ c.1 ≠ 2 
   simp only [stackRegs,List.forall_mem_cons,List.not_mem_nil,false_implies,implies_true,and_true]
   decide +kernel
 
-theorem Restores.keep (h : Restores old m) (w : Changes m t) : Restores old t := by
+theorem Restores.keep {bytes : Nat} (h : Restores old m) (w : Changes m t bytes) :
+    Restores old t := by
   intro c hc
   obtain ⟨_,⟨i,hi⟩,eq⟩ := valid_regs c hc
   have loc : address c = wordAt framePA i := eq

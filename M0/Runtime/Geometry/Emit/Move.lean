@@ -33,6 +33,14 @@ theorem untouched (xs : Bytes) (i j : Fin 512) {k : Nat} (h : k < i.val*24 ∨ i
   unfold shifted
   repeat rw [write,ite_eq_right (by omega)]
 
+theorem shifted_self (xs : Bytes) (i : Fin 512) : shifted xs i i = xs := by
+  simp only [shifted,write_same]
+
+def regsAfter (r : RegMap) (xs : Bytes) (off : Nat) :=
+  ((r.set 5 (Early.read xs off 8)).set 6 (Early.read xs (off+8) 8)).set 7 (Early.read xs (off+16) 8)
+
+def moves := b34.take 6
+
 private theorem slots (i : Fin 512) :
     fits (i.val*24+0) 8 ∧ fits (i.val*24+8) 8 ∧ fits (i.val*24+16) 8 := by
   have all : ∀ j : Fin 512, fits (j.val*24+0) 8 ∧ fits (j.val*24+8) 8 ∧ fits (j.val*24+16) 8 := by
@@ -99,7 +107,7 @@ private theorem bump {r : RegMap} (m : Memory) (i : Fin 512) (idx : r.get 13 = w
       cases r.get 28 == r.get 10 <;> rfl]
   exact branch .BNE 28 10 0x1fbc (base+0x33c) (base+0x384) _ (by rfl)
 
-theorem moveDown {r : RegMap} (xs dst : Bytes) {i j : Fin 512} (earlier : i.val < j.val)
+theorem moveDown {r : RegMap} (xs dst : Bytes) {i j : Fin 512} (earlier : i.val ≤ j.val)
     (limit : r.get 17 = 511) (idx : r.get 13 = word i.val)
     (dest : r.get 11 = tmp + word (i.val*24)) (src : r.get 14 = tmp + word (j.val*24+16))
     {x : Region} (row : x.atOffset xs (j.val*24)) :
@@ -108,7 +116,12 @@ theorem moveDown {r : RegMap} (xs dst : Bytes) {i j : Fin 512} (earlier : i.val 
     Early.run movePC ⟨r,work xs dst⟩ moveSites = some (resume r,⟨q,work after dst⟩) ∧
     x.atOffset after (i.val*24) ∧
     ∀ k, k < i.val*24 ∨ j.val*24 ≤ k → after k = xs k := by
-  refine ⟨?_,copied xs i j row,fun k hk => untouched xs i j (by omega)⟩
+  have keep : ∀ k, k < i.val*24 ∨ j.val*24 ≤ k → shifted xs i j k = xs k := by
+    intro k hk
+    by_cases eq : i.val = j.val
+    · rw [Fin.ext eq,shifted_self]
+    exact untouched xs i j (by omega)
+  refine ⟨?_,copied xs i j row,keep⟩
   rw [show moveSites = b33 ++ ((moves.take 3 ++ moves.drop 3) ++ b34.drop 6) by rfl]
   exact run_chain (room _ i limit idx)
     (run_chain (run_chain (loads xs dst j src) (stores xs dst i j dest)) (bump _ i idx))
@@ -116,7 +129,7 @@ theorem moveDown {r : RegMap} (xs dst : Bytes) {i j : Fin 512} (earlier : i.val 
 /-- From the two tag loads through the next loop decision. The buffer
 before the output slot and the entire unread input suffix are unchanged. -/
 theorem distinct {r : RegMap} (xs dst : Bytes) {i j k : Fin 512} (p : pointers r i j)
-    (space : k.val = i.val + 1) (earlier : k.val < j.val)
+    (space : k.val = i.val + 1) (earlier : k.val ≤ j.val)
     (limit : r.get 17 = 511) (idx : r.get 13 = word k.val)
     {x y : Region} (left : x.atOffset xs (i.val*24)) (right : y.atOffset xs (j.val*24))
     (diff : y.tag ≠ x.tag) :

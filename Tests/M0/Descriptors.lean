@@ -1,3 +1,5 @@
+import M0.Memory.FrameMeta
+import M0.Runtime.Format.Coverage
 import M0.Runtime.Metadata.DescriptorPath
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
@@ -48,6 +50,25 @@ example : check small 19 0x80292000 0x88292000 0x100000000 = true := by kernel_r
 example : check big 22 0x100000000 0x80292000 0x180000000 = true := by kernel_rfl
 example : check giant 22 0x100002000 0x80292000 0x300002000 = true := by kernel_rfl
 
+-- Check overlap across the reference prefix, both endpoints of the log,
+-- the low descriptor allocation and the repeated initialization block.
+private def caller (pc : PAddr) (s : State) : Nat → Option (List PAddr)
+  | 0 => if pc == loopPC then some [] else none
+  | n+1 => do
+    let p ← M0.Runtime.program.lookup pc
+    let (dest,t) ← p.run bootConfig.ram s
+    return p.rows.map Prod.fst ++ (← caller dest t n)
+
+private def referencePCs : Option (List PAddr × Nat) := do
+  let setup ← caller FrameMeta.resumePC (resume bootConfig) 19
+  let log := Format.Console.logTrace 8 8
+  let body := Blocks.b700.rows.map Prod.fst
+  let pcs := formatPCs ++ log.eraseDups ++ setup ++ body
+  return (pcs, log.length + setup.length + body.length * FrameMeta.frameCount bootConfig.ram)
+
+example : (referencePCs.map fun (pcs,steps) =>
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (4804,true,296103) := by decide +kernel
+
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do
   let r : RegMap := fun _ => 0
@@ -66,7 +87,8 @@ example : sample 0x100002000 = true := by kernel_rfl
 -- The selected region is real RAM but the direct map ends at 512 GiB.
 private def outside := config 2048 (2^39 - 8192)
 example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
-    (selectedCursor outside).tail = 2^39 := by decide +kernel
+    (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
+    Input.descriptorPC outside = loopPC := by decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

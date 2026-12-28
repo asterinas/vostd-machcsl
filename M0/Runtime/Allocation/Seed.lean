@@ -40,21 +40,15 @@ variable {b : BootConfig} {m : Memory} {r : RegMap}
 
 /-- The memset caller uses only these registers from the allocator.
 Hide the remaining scratch registers, including the two pool bounds. -/
-private theorem tableReturn (p : Plan b) (multi : 1 < b.harts)
-    (a : TableArgs b r) (f : Fields b m (table b)) :
-    ∃ t : RegMap, let out := returned m tableLink (dst b 0)
-    program.run b.ram KA.earlyAlloc ⟨r,m⟩ 13 = some (tableLink, ⟨t,out⟩) ∧
-      Live b t ∧ t.get 3 = r.get 3 ∧ t.get 10 = 1 ∧ t.get 11 = table b ∧
-      t.get 18 = tableSize b ∧ Fields b out (dst b 0) :=
-  ⟨_, allocateTable p multi a f⟩
-
-theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
-    (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
-    (backing : Backing b m) (padding : TableSpace b m) :
+theorem seedAt {arena : Pools.Arena} {upper : PAddr} (p : Plan b) (multi : 1 < b.harts)
+    (limit : metaStart b ≤ linearLimit) (bank : arena.ram = b.ram)
+    (req : Request arena (table b) (tableSize b)) (args : TableArgs b r)
+    (fields : Fields arena m (table b) 0 upper) (src : Template m) (padding : TableSpace b m) :
     ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
-      Loop b 0 t ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
+      LoopRegs b 0 t.regs ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
+      Fields arena t.mem (dst b 0) 0 upper ∧ Template t.mem ∧
       ∀ i < wordCount b, Report.Word t.mem (slot b i) 8 0 := by
-  obtain ⟨u, alloc, live, gp, ok, addr, len, f⟩ := tableReturn p multi args fields
+  obtain ⟨alloc,live,gp,ok,addr,len,f⟩ := allocateTable p multi bank req args fields
   let out := returned m tableLink (dst b 0)
   have call := fillCall b out ok addr len
   have frame := Shape.returned m tableLink (dst b 0)
@@ -62,12 +56,21 @@ theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearL
   obtain ⟨⟨s,u⟩, run, regs, gp', cleared⟩ := fill p multi limit live.args cells
   obtain ⟨enter, step, last⟩ := Seed.enter p regs u
   have trace := transfer (transfer (transfer alloc call) run) enter
-  have residual := backing.keep (frame.trans cleared.toShape)
   have f' := cleared.fields p (Nat.le_refl _) f
   have src' := (src.returned tableLink (dst b 0)).keep p cleared.toWrites (Nat.le_refl _)
-  have inv : Invariant b 0 u := ⟨Nat.zero_le _,residual,f',src',fun _ h => False.elim (by omega)⟩
-  exact ⟨⟨Seed.prepare (table b) s,u⟩,trace,⟨step,inv⟩,last.trans (gp'.trans gp),
-    (Changes.returned _ _ _).trans (.arena p (Nat.le_refl _) cleared.toWrites),cleared.zero⟩
+  exact ⟨⟨Seed.prepare (table b) s,u⟩,trace,step,last.trans (gp'.trans gp),
+    (Changes.returned _ _ _).trans (.arena p (Nat.le_refl _) cleared.toWrites),f',src',cleared.zero⟩
+
+theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+    (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
+    (backing : Backing b m) (padding : TableSpace b m) :
+    ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
+      Loop b 0 t ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
+      ∀ i < wordCount b, Report.Word t.mem (slot b i) 8 0 := by
+  obtain ⟨t,run,regs,gp,change,f,template,zero⟩ :=
+    seedAt p multi limit rfl (Request.tableRequest p multi) args fields src padding
+  exact ⟨t,run,⟨regs,Nat.zero_le _,backing.keep change.toShape,f,template,
+    fun _ h => False.elim (by omega)⟩,gp,change,zero⟩
 
 theorem throughCopies (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
     (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)

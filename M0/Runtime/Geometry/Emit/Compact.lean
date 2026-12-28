@@ -1,4 +1,4 @@
-import M0.Runtime.Geometry.Emit.Link
+import M0.Runtime.Geometry.Emit.Proof
 
 /-! Branches at the entry of the in-place compaction pass. Empty and
 singleton tables bypass its loop. The singleton path rewrites the count
@@ -34,27 +34,33 @@ private def stored (xs dst : Bytes) (single : Bool) : Memory :=
     [a.set (physical (tmp + 0x3000)) 8 (some 1),⟨phys destination,0x3000,dst⟩]
   else work xs dst
 
-private theorem bypass (r : RegMap) (xs dst : Bytes) (x h : Addr) (single : Bool) :
+structure Start (r : RegMap) (n : Nat) : Prop where
+  stack : r.get 2 = sp
+  output : r.get 8 = Collect.output
+  length : r.get 11 = word n
+  addr : r.get 12 = tmp + 0x3000
+  capacity : r.get 19 = 0x3000
+
+def startRegs (r : RegMap) (n : Nat) :=
+  ((((r.set 2 sp).set 8 Collect.output).set 11 (word n)).set 12 (tmp+0x3000)).set 19 0x3000
+
+theorem Start.eq {r : RegMap} {n : Nat} (h : Start r n) : startRegs r n = r := by
+  rw [startRegs,set_known r _ _ h.stack,set_known r _ _ h.output,set_known r _ _ h.length,
+    set_known r _ _ h.addr,set_known r _ _ h.capacity]
+
+private theorem bypass (r : RegMap) (xs dst : Bytes) (single : Bool) :
     let out := stored xs dst single
     obligations (fun _ => false) Copy.entry (fun t => Merge.check t.regs = true ∧ t.mem = out)
-      exit ⟨regs r (word single.toNat) x h,work xs dst⟩ (short single) =
+      exit ⟨startRegs r single.toNat,work xs dst⟩ (short single) =
         (true = true ∧ out = out) := by
   dsimp only
   cases single <;> kernel_rfl
 
-theorem finishShort (single : Bool) {s : Early.State} {xs dst : Bytes} {x h : Addr}
-    (hs : stage (work xs dst) (word single.toNat) x h s)
-    (len : read xs 0x3000 8 = word single.toNat) :
-    ∃ t, Early.run exit s (short single) = some (Copy.entry,t) ∧
+theorem finishShort (single : Bool) {r : RegMap} {xs dst : Bytes}
+    (hs : Start r single.toNat) (len : read xs 0x3000 8 = word single.toNat) :
+    ∃ t, Early.run exit ⟨r,work xs dst⟩ (short single) = some (Copy.entry,t) ∧
       Merge.check t.regs = true ∧ t.mem = work xs dst := by
-  obtain ⟨r,m⟩ := s
-  unfold stage at hs
-  split at hs
-  case isFalse => contradiction
-  rename_i ok
-  obtain ⟨n,hx,hh,hm⟩ := hs
-  dsimp only at ok n hx hh hm
-  have eq := bypass r xs dst x h single
+  have eq := bypass r xs dst single
   dsimp only at eq
   have keep : stored xs dst single = work xs dst := by
     cases single
@@ -65,8 +71,7 @@ theorem finishShort (single : Bool) {s : Early.State} {xs dst : Bytes} {x h : Ad
     change read xs 0x3000 8 = 1 at len
     simp only [stored,ite_true,Span.set,off,Dram.unchanged xs len]
     rfl
-  rw [regs_eq ok n hx hh,keep] at eq
-  rw [hm]
+  rw [hs.eq,keep] at eq
   exact Conditions.sound (Eq.mpr eq ⟨rfl,rfl⟩)
 
 end M0.Runtime.Geometry.Normalize.Compact

@@ -11,10 +11,11 @@ set_option maxHeartbeats 2200000
 set_option maxRecDepth 16384
 
 /-- Outside the AP arena only the allocator's return slot, lock and bump
-pointer can be modified by a table or page allocation. -/
-structure Changes (m t : Memory) : Prop extends Shape m t where
+pointer(s) can be modified by a table or page allocation. A high-pool
+fallback uses the adjacent doubleword too, widening cursorBytes to 16. -/
+structure Changes (m t : Memory) (cursorBytes : Nat := 8) : Prop extends Shape m t where
   keep : ∀ {a n v}, Word m a n v → a.toNat + n ≤ Input.Tail.apPA.toNat →
-    apart savedPC 8 a n → apart alloc 4 a n → apart bump 8 a n → Word t a n v
+    apart savedPC 8 a n → apart alloc 4 a n → apart bump cursorBytes a n → Word t a n v
 
 /-- All 512 doublewords of page i agree with an intermediate source
 whose allocator cursor has just advanced past this page. -/
@@ -28,10 +29,11 @@ structure History (b : BootConfig) (m t : Memory) (j : Nat) : Prop extends Chang
 
 variable {b : BootConfig} {m t u : Memory} {i j : Nat} {a : PAddr} {n : Nat}
 
-theorem Changes.refl (m : Memory) : Changes m m :=
+theorem Changes.refl (m : Memory) (bytes : Nat := 8) : Changes m m bytes :=
   ⟨.refl _,fun hv _ _ _ _ => hv⟩
 
-theorem Changes.trans (h : Changes m t) (g : Changes t u) : Changes m u :=
+theorem Changes.trans {bytes : Nat} (h : Changes m t bytes) (g : Changes t u bytes) :
+    Changes m u bytes :=
   ⟨h.toShape.trans g.toShape,fun hv hi a c d => g.keep (h.keep hv hi a c d) hi a c d⟩
 
 theorem Changes.returned (m : Memory) (pc tail : PAddr) :
@@ -41,8 +43,8 @@ theorem Changes.returned (m : Memory) (pc tail : PAddr) :
   unfold apart at flag ⊢
   omega
 
-theorem Changes.arena (p : Plan b) (low : (table b).toNat ≤ a.toNat)
-    (w : Writes m t a n) : Changes m t := by
+theorem Changes.arena {bytes : Nat} (p : Plan b) (low : (table b).toNat ≤ a.toNat)
+    (w : Writes m t a n) : Changes m t bytes := by
   rw [p.table_eq] at low
   exact ⟨w.toShape,fun hv hi _ _ _ => w.keep hv (Or.inr (Nat.le_trans hi low))⟩
 

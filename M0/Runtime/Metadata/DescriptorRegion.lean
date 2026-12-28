@@ -28,17 +28,16 @@ structure Region (b : BootConfig) (a : PAddr) : Prop where
   valid : b.Valid
   aligned : a.toNat % 4096 = 0
   inside : b.ram.contains a (bytesFor b.ram)
-  mapped : a.toNat + 64 * frameCount b.ram ≤ linearLimit
 
 theorem used (b : BootConfig) : 64 * frameCount b.ram ≤ bytesFor b.ram := by
   rw [Nat.mul_comm]
   exact (pageCount_spec b.ram).1
 
 theorem selected [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
-    (x : Input machine dt pa fw) (h : Geometry.Suitable x.config) (map : covered x.config) :
+    (x : Input machine dt pa fw) (h : Geometry.Suitable x.config) :
     Region x.config (selectedCursor x.config).tail := by
   have p := fromInput x (x.validLayout h) (h.room x.supported.valid)
-  refine ⟨p.valid,(x.descriptorValid h).aligned,?_,map⟩
+  refine ⟨p.valid,(x.descriptorValid h).aligned,?_⟩
   by_cases low : lowRoom x.config
   · rw [selectedCursor,ite_eq_left low]
     have addr : (descriptorCursor x.config).tail.toNat = metaStart x.config :=
@@ -74,16 +73,18 @@ namespace Region
 variable (g : Region b a)
 include g
 
+theorem endFits : a.toNat + 64 * frameCount b.ram < 2^64 :=
+  Nat.lt_of_le_of_lt (Nat.le_trans (Nat.add_le_add_left (used b) _) g.inside.2) g.valid.top
+
 theorem offset (hi : i < frameCount b.ram) (hj : j < 8) :
     (cell a i j).toNat = a.toNat + 64 * i + 8 * j := by
-  have top := g.mapped
-  unfold linearLimit at top
+  have top := g.endFits
   rw [cell,BitVec.toNat_add,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega),
     Nat.mod_eq_of_lt (by omega),Nat.add_assoc]
 
-theorem legal (hi : i < frameCount b.ram) (hj : j < 8) :
+theorem legal (hi : i < frameCount b.ram) (hj : j < 8)
+    (top : a.toNat + 64 * (i+1) ≤ linearLimit) :
     physical (direct (cell a i j)) = cell a i j ∧ Early.legal (direct (cell a i j)) 8 b.ram = true := by
-  have top := g.mapped
   have align := g.aligned
   obtain ⟨lo,up⟩ := g.inside
   have len := used b
@@ -106,8 +107,7 @@ theorem stop (le : i ≤ frameCount b.ram) : ptr a i = stopPtr a b ↔ i = frame
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_shiftLeft,Nat.shiftLeft_eq,(sizes g.valid).2.1,BitVec.toNat_ofNat,Nat.mul_comm]
   rw [stopPtr,eq,BitVec.add_comm,ptr,BitVec.add_right_inj]
-  have top := g.mapped
-  unfold linearLimit at top
+  have top := g.endFits
   constructor
   · intro h
     have e := congrArg BitVec.toNat h

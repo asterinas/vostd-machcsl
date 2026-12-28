@@ -9,19 +9,24 @@ in Lean 4.
 local OSTD checkout. The [parameterized Iris proof](M0/Safety/Certified.lean)
 follows one selected hart from reset through Sv48 setup, BSS clearing,
 device tree parsing, allocator initialization and CPU-local storage setup.
-The [logging proof](Verification/M0/Output.lean) continues inside
-`core::fmt::write` during [frame metadata initialization](docs/m0.md#frame-metadata).
-After 54 SBI byte requests it converts the tracked physical base to
-lowercase hexadecimal and reaches `Formatter::pad_integral`. The firmware
-may reject the requests.
+The [logging proof](Verification/M0/Output.lean) follows both hexadecimal
+range endpoints through the serial writer, releases the lock and returns
+to [frame metadata initialization](docs/m0.md#frame-metadata). The kernel
+allocates the descriptor array and initializes every record covered
+by the bootstrap direct map. If the array crosses the map boundary,
+the proof stops before the first inaccessible store.
 
 The [four QEMU inputs](docs/m0.md#multi-hart-and-ram-checks) use the same
 ELF. Up to the first formatting call, the single-hart run covers
 **4,391 distinct kernel PCs**. The 2, 4
 and 8-hart runs each cover **4,557** and include allocation and copying
 for secondary harts. [The continuation](docs/m0.md#the-metadata-log)
-visits **212 distinct PCs** in `605 + 8d` kernel instructions, counted
-separately. Here `d` is the number of hex digits in the tracked base.
+through the logger return visits **341 distinct PCs** in
+`920 + 13(lo + hi)` kernel instructions, counted separately. The two
+variables count hexadecimal digits in the start and end addresses.
+The firmware may reject any of the `57 + lo + hi` SBI byte requests.
+For the 128 MiB single-hart input, the [combined count](Tests/M0/Descriptors.lean)
+reaches **4,804 distinct kernel PCs** at the end of descriptor initialization.
 A synthetic 96 MiB input with enabled IDs 0, 2 and 3
 also exercises the CPU status rejection branch. Only the boot hart
 executes. The independent
@@ -38,13 +43,11 @@ enabled boot hart and [admissible DTB placement](docs/m0.md#dtb-placement).
 The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM
 ending below, at or above 4 GiB. [Two-hart regressions](Verification/M0/Regression/Pools.lean)
 with 4, 8, 128 and 512 GiB of visible RAM reach **4,577 distinct kernel PCs**
-for the high DTB placements in the example table. The AP copy loop still
-requires low memory. Frame descriptors can use either pool.
-
-A [separate MachCSL proof](M0/Runtime/Metadata/DescriptorPath.lean)
-starts after the logging call returns. It covers allocation and initialization
-of every tracked frame descriptor within the bootstrap linear map.
-The logging call itself remains open.
+for the high DTB placements in the example table. These launches
+reserve enough low memory for AP copies. A
+[separate caller proof](M0/Runtime/Allocation/Spill/Link.lean) handles
+the switch to high memory during the copy loop and checks failure
+paths up to the error entry. Frame descriptors can use either pool.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,

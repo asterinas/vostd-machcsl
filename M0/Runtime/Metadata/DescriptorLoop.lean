@@ -19,13 +19,14 @@ structure Live (b : BootConfig) (a : PAddr) (i : Nat) (r : RegMap) : Prop where
   stop : r.get 13 = stopPtr a b
 
 private theorem save {off : BitVec 12} {rt : Reg} {pc npc : PAddr}
-    (g : Region b a) (hi : i < frameCount b.ram) (cells : Storage b a m)
+    (g : Region b a) (hi : i < frameCount b.ram) (ok : a.toNat + 64 * (i+1) ≤ linearLimit)
+    (cells : Storage b a m)
     (cur : r.get 12 = ptr a i) (bound : j < 8) (write : j ≠ 6)
     (offset : (56 : PAddr) + off.signExtend 64 = BitVec.ofNat 64 (8 * j))
     (data : r.get rt = value j) :
     Act.run pc npc ⟨r,setWords a i m j⟩ (.store .sd 12 rt off) b.ram =
       some (npc,⟨r,setWords a i m (j+1)⟩) := by
-  obtain ⟨phys,ok⟩ := g.legal hi bound
+  obtain ⟨phys,ok⟩ := g.legal hi bound ok
   have addr : r.get 12 + off.signExtend 64 = direct (cell a i j) := cur ▸ cellAddr a i j off offset
   have has := (setShape a i m j).has (cells i hi j bound write)
   rw [store (op := .sd) (rs := 12) addr phys ok has,data]
@@ -59,7 +60,8 @@ private theorem test (g : Region b a) (hi : i < frameCount b.ram) (regs : Live b
     (s := 12) (t := 13) (r := s) (cond.trans (decide_eq_false more))]
   rfl
 
-theorem step (g : Region b a) (hi : i < frameCount b.ram) (cells : Storage b a m)
+theorem step (g : Region b a) (hi : i < frameCount b.ram) (ok : a.toNat + 64 * (i+1) ≤ linearLimit)
+    (cells : Storage b a m)
     (regs : Live b a i r) :
     program.step b.ram loopPC ⟨r,m⟩ =
       some ((if i+1 < frameCount b.ram then loopPC else exitPC),
@@ -85,25 +87,25 @@ theorem step (g : Region b a) (hi : i < frameCount b.ram) (cells : Storage b a m
   have e6 (t : Memory) : suffixRun b700 6 b.ram (loopPC+24,⟨r,t⟩) =
       (Act.run (loopPC+24) (loopPC+28) ⟨r,t⟩ (.store .sd 12 0 0x0) b.ram).bind
         (suffixRun b700 7 b.ram) := by kernel_rfl
-  rw [e0,save (j := 0) (rt := 0) (off := 0xfc8) g hi cells regs.current
+  rw [e0,save (j := 0) (rt := 0) (off := 0xfc8) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
-  rw [e1,save (j := 1) (rt := 0) (off := 0xfd0) g hi cells regs.current
+  rw [e1,save (j := 1) (rt := 0) (off := 0xfd0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
-  rw [e2,save (j := 2) (rt := 0) (off := 0xfd8) g hi cells regs.current
+  rw [e2,save (j := 2) (rt := 0) (off := 0xfd8) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
-  rw [e3,save (j := 3) (rt := 0) (off := 0xfe0) g hi cells regs.current
+  rw [e3,save (j := 3) (rt := 0) (off := 0xfe0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
-  rw [e4,save (j := 4) (rt := 0) (off := 0xfe8) g hi cells regs.current
+  rw [e4,save (j := 4) (rt := 0) (off := 0xfe8) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
-  rw [e5,save (j := 5) (rt := 10) (off := 0xff0) g hi cells regs.current
+  rw [e5,save (j := 5) (rt := 10) (off := 0xff0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) regs.sentinel, Option.bind_some]
   change suffixRun b700 6 b.ram (loopPC+24,⟨r,setWords a i m 7⟩) = _
-  rw [e6,save (j := 7) (rt := 0) (off := 0x0) g hi cells regs.current
+  rw [e6,save (j := 7) (rt := 0) (off := 0x0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
   exact test g hi regs _
 
 theorem run (g : Region b a) (cells : Storage b a m) (regs : Live b a 0 r)
-    (bound : i ≤ frameCount b.ram) :
+    (bound : i ≤ frameCount b.ram) (mapped : a.toNat + 64 * i ≤ linearLimit) :
     ∃ t : State, program.run b.ram loopPC ⟨r,m⟩ i =
         some ((if i < frameCount b.ram then loopPC else exitPC),t) ∧
       Live b a i t.regs ∧ (∀ k, k ≠ 12 → t.regs.get k = r.get k) ∧ Initialized b a m t.mem i := by
@@ -115,10 +117,10 @@ theorem run (g : Region b a) (cells : Storage b a m) (regs : Live b a 0 r)
     exact ⟨⟨r,m⟩,rfl,regs,fun _ _ => rfl,.refl ..,fun _ h => False.elim (by omega),fun _ _ _ w => w⟩
   | succ i ih =>
     have hi : i < frameCount b.ram := bound
-    obtain ⟨⟨s,t⟩,prefixRun,live,keep,init⟩ := ih (Nat.le_of_lt hi)
+    obtain ⟨⟨s,t⟩,prefixRun,live,keep,init⟩ := ih (Nat.le_of_lt hi) (by omega)
     rw [ite_eq_left hi] at prefixRun
     have now : Storage b a t := fun k h l hl d => init.has (cells k h l hl d)
-    have body := step g hi now live
+    have body := step g hi mapped now live
     refine ⟨_,Allocation.transfer prefixRun (first (k := 0) body rfl),
       ⟨live.sentinel,rfl,live.stop⟩,?_,init.succ g hi cells⟩
     intro k hk

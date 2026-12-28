@@ -95,8 +95,8 @@ theorem push (p : Plan b) (sp : r.get 2 = KernelInit.linked.second) (h : Stack m
     (KA.copyBsp+2) h stackRegs valid_regs (by decide +kernel)
   exact ⟨t,eq.trans run,w,slots⟩
 
-theorem fields {tail : PAddr} (w : Writes m t framePA 80) (h : Fields b m tail) :
-    Fields b t tail := by
+theorem fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t framePA 80)
+    (h : Fields arena m tail 0 upper) : Fields arena t tail 0 upper := by
   refine ⟨w.has h.stack, w.whole h.whole, w.keep h.flag ?_, w.keep h.active ?_,
     w.keep h.base ?_, w.keep h.limit ?_, w.keep h.second ?_, w.keep h.high ?_,
     w.keep h.cursor ?_, w.keep h.last ?_⟩

@@ -119,7 +119,9 @@ theorem Space.backing (h : Space b m) (p : Plan b) (bound : metaStart b ≤ line
   have dest (i : Nat) (hi : i < b.harts-1) : Readable m (dst b i) := by
     intro j hj
     have page := p.page bound hi
-    have upper := page.high
+    have upper : (dst b i).toNat + 4096 ≤ metaStart b := by
+      rw [p.dst_eq (Nat.le_of_lt hi), ← step]
+      exact pages hi
     have low := page.low
     rw [p.table_eq] at low
     have addr := page.dstWord (Nat.le_of_lt hj)
