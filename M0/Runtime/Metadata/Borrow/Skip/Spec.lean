@@ -12,16 +12,19 @@ def address (s : State) := physical (s.regs.get 19)
 def advance (s : State) (pte : PAddr) : State :=
   ⟨((s.regs.set 10 pte).set 11 (pte &&& 15)).set 19 (s.regs.get 19 + 8),s.mem⟩
 
-structure Ready (bank : RamBank) (s : State) (pte : PAddr) : Prop where
+structure ReadyAt (last : Bool) (bank : RamBank) (s : State) (pte : PAddr) : Prop where
   access : legal (s.regs.get 19) 8 bank = true
   mask : s.regs.get 21 = 1
   skip : pte &&& 15 ≠ 1
-  more : s.regs.get 19 + 8 ≠ s.regs.get 20
+  edge : if last then s.regs.get 19 + 8 = s.regs.get 20
+         else s.regs.get 19 + 8 ≠ s.regs.get 20
+
+abbrev Ready := ReadyAt false
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (s : State) (pte : PAddr) : Binary.Contract GF where
+    (cpu : CPU) (s : State) (pte : PAddr) (last : Bool := false) : Binary.Contract GF where
   entry := loadPC
-  exitPC := loadPC
+  exitPC := if last then exitPC else loadPC
   code := rows
   pre := iprop(s.own cpu ∗ bytesPointsTo (address s) 8 (DFrac.own 1) pte)
   post := iprop((advance s pte).own cpu ∗ bytesPointsTo (address s) 8 (DFrac.own 1) pte)

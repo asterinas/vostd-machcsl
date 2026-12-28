@@ -86,7 +86,7 @@ elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
     emitPlan src plan eq
   emitResult src name file plan eq
 
-/-- Reuse a source whose disabled CPUs must remain off. Reject unsupported
+/-- Reuse all checked CPU branches, even for initially disabled slots. Reject unsupported
 changes without generating another parser certificate. -/
 elab "verify_input " target:ident " using_restricted " src:ident ", " profile:ident
     " as " name:ident : command => do

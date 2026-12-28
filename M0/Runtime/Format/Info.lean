@@ -2,7 +2,8 @@ import M0.Runtime.PadIntegral.Sites
 import M0.Runtime.Format.Request
 import M0.Runtime.Format.Epilogue.Spec
 import M0.Runtime.Format.Unlock.Spec
-import M0.Runtime.Metadata.Borrow.Dive.Code
+import M0.Runtime.Metadata.Borrow.Writeback.Code
+import M0.Runtime.Metadata.Borrow.Publish.Code
 
 /-! Specialize the general output loop to the INFO slice at the
 selected formatter request, using the exact post-replay memory. -/
@@ -20,8 +21,8 @@ structure Message (img : Image) : Prop where
 
 def writerCode := Early.code writer ++ code
 def borrowEntry := Early.code Metadata.Borrow.sites ++ (Metadata.Borrow.Guard.rows ++
-  (Metadata.Borrow.Acquire.rows ++ (Metadata.Borrow.Root.rows ++ Metadata.Borrow.Walk.rows)))
-def borrowCode := borrowEntry ++ (Metadata.Borrow.Skip.rows ++ Metadata.Borrow.Dive.rows)
+  (Metadata.Borrow.Acquire.rows ++ Metadata.Borrow.Root.rows))
+def borrowCode := borrowEntry ++ (Metadata.Borrow.Writeback.allRows ++ Metadata.Borrow.Publish.rows)
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
     (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ borrowCode))))))))

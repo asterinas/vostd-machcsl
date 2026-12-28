@@ -14,7 +14,7 @@ set_option maxHeartbeats 16000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Both launch modes reach the descriptor loop under its capacity bound.
+/-- Both launch modes reach root publication when the descriptor array fits.
 The supervisor entry also supports AP copies across the split through
 the first formatting call. Use `LogSafety.apReady` for a common report. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :

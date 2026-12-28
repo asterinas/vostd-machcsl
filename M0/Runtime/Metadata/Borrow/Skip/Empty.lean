@@ -33,15 +33,17 @@ def Positions (first a stop : PAddr) (n : Nat) :=
 
 variable {s t u : State}
 
+theorem advanceKeeps (s : State) (pte : PAddr) {k : BitVec 5}
+    (hx : k ≠ 10 := by decide) (hy : k ≠ 11 := by decide) (hz : k ≠ 19 := by decide) :
+    (advance s pte).regs.get k = s.regs.get k := by
+  simp only [advance,RegMap.get,RegMap.set,ite_eq_right hx,ite_eq_right hy,ite_eq_right hz]
+
 theorem keeps (s : State) (w : Nat → PAddr) (n : Nat) {k : BitVec 5}
     (hx : k ≠ 10 := by decide) (hy : k ≠ 11 := by decide) (hz : k ≠ 19 := by decide) :
     (after s w n).regs.get k = s.regs.get k := by
   induction n with
   | zero => rfl
-  | succ n ih =>
-    unfold after advance
-    simp only [RegMap.get,RegMap.set,ite_eq_right hx,ite_eq_right hy,ite_eq_right hz]
-    exact ih
+  | succ n ih => exact (advanceKeeps _ _ hx hy hz).trans ih
 
 def scanned (s : State) := after (advance s (bootLeaf 0)) empty count
 

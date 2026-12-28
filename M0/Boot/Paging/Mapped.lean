@@ -1,5 +1,4 @@
-import MachCSL.Binary.Function
-import M0.Boot.Paging.MappedAddr
+import M0.Boot.Paging.Token
 
 /-! Composable supervisor paths on the high bootstrap mapping. The
 physical code check is deliberately separate from execution. In particular,
@@ -16,12 +15,6 @@ theorem codeOK_append (img : Image) (xs ys : Switch.Code) :
   MachCSL.Binary.codeOK_append phys img xs ys
 
 variable [platform : Board]
-
-def fetchOK (pc : Addr) : Prop :=
-  inRam (phys pc) 4 ∧ pc.toNat % 2 = 0 ∧ (phys pc).toNat % 4 = pc.toNat % 4 ∧
-  0xffffffff80200000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0xffffffff80400000
-
-instance (pc : Addr) : Decidable (fetchOK pc) := by unfold fetchOK; infer_instance
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
@@ -51,18 +44,8 @@ theorem step [BootWindow] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : I
     (hexec : execSpecPP cpu (DFrac.own 1) .Supervisor c .Supervisor c
       i.op.ast pc (i.npc pc) pc' iprop(T cpu ∗ P) iprop(T cpu ∗ P'))
     (htail : path cpu c pc' P' tail pf Q) (hfetch : fetchOK pc := by exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩) :
-    path cpu c pc P ((pc, i) :: tail) pf Q := by
-  obtain ⟨hr, ha, hal, hl, hu⟩ := hfetch
-  have h1 := translate cpu hc pc (phys pc) (.InstructionFetch ()) (Or.inl rfl)
-    ⟨hl, by omega, rfl⟩
-  have h2 := translate cpu hc (pc + 2) (phys pc + 2) (.InstructionFetch ()) (Or.inl rfl)
-    (by
-      have he : phys (pc + 2) = phys pc + 2 := by
-        simp only [phys, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-        rw [BitVec.add_comm (2 : Addr)]
-      refine ⟨?_, ?_, he⟩ <;> simp <;> omega)
-  exact Binary.step (phys := phys) (T := T cpu) (i := i)
-    hc.hok.1 hc.hmie hc.he hr ha hal h1 h2 hexec htail
+    path cpu c pc P ((pc, i) :: tail) pf Q :=
+  (Access.boot cpu hc).step hc hexec htail hfetch
 
 variable {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
   {xs ys : Switch.Code}

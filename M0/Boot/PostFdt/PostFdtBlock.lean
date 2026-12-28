@@ -1,4 +1,5 @@
 import M0.Boot.PostFdt.PostFdtActions
+import M0.Boot.Paging.Token
 import MachCSL.WpSmodeTail
 
 /-! Soundness of mapped block certificates. The final result is an
@@ -14,21 +15,22 @@ set_option maxHeartbeats 3000000
 
 variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-private theorem dataTranslation (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+omit [BootWindow] in
+theorem Access.dataTranslation {cpu : CPU} {c : MConf} {K : IProp GF} (access : Access cpu c K)
     (va : Addr) (h : covered va)
     (a : MemoryAccessType mem_payload) (ha : kernelAccess a) :
-    transSpecA cpu c (T (GF := GF) cpu) va a (dataPA va) := by
+    transSpecA cpu c K va a (dataPA va) := by
   rcases h with ⟨hl, hu⟩ | ⟨hl, hu⟩
-  · exact translate cpu hc _ _ a ha ⟨hl, hu, by simp only [dataPA, hl, ↓reduceIte]⟩
-  · exact translateLinear cpu hc _ _ a ha
+  · exact access.high _ _ a ha ⟨hl, hu, by simp only [dataPA, hl, ↓reduceIte]⟩
+  · exact access.linear _ _ a ha
       ⟨hl, hu, by unfold dataPA; rw [ite_eq_right (by omega)]⟩
 
 omit [BootWindow] in
-private theorem simpleStep (cpu : CPU) (c : MConf) (pc npc : Addr)
+private theorem simpleStep (cpu : CPU) (c : MConf) (K : IProp GF) (pc npc : Addr)
     (r : RegMap) (xs : Slots) (op : Bare.Op) (pf : Addr) (t : State)
     (h : computeSimple pc npc r xs op = some (pf, t)) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c op.ast pc npc pf
-      iprop(T cpu ∗ State.own cpu ⟨r, xs⟩) iprop(T cpu ∗ t.own cpu) := by
+      iprop(K ∗ State.own cpu ⟨r, xs⟩) iprop(K ∗ t.own cpu) := by
   cases op with
   | explicit _ | sd _ _ => contradiction
   | branch b s u i =>
@@ -92,14 +94,15 @@ private theorem simpleStep (cpu : CPU) (c : MConf) (pc npc : Addr)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
     exact keep _ _ (execSpecF_and cpu _ c pc npc d s u hd r)
 
-theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
+theorem Action.soundWith {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc npc : Addr) (r : RegMap) (xs : Slots) (a : Action) (pf : Addr) (t : State)
     (h : a.compute pc npc r xs bank = some (pf, t)) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c a.ast pc npc pf
-      iprop(T cpu ∗ State.own cpu ⟨r, xs⟩) iprop(T cpu ∗ t.own cpu) := by
+      iprop(K ∗ State.own cpu ⟨r, xs⟩) iprop(K ∗ t.own cpu) := by
   cases a with
-  | simple op => exact simpleStep cpu c pc npc r xs op pf t h
+  | simple op => exact simpleStep cpu c K pc npc r xs op pf t h
   | andi d s i =>
     rw [compute, applyWord_eq, checkedWrite] at h
     split at h <;> try contradiction
@@ -143,9 +146,9 @@ theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
     obtain ⟨hd, ha, hv, hr, hp⟩ := hok
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    have hload := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    have hload := execSpecF_ldMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc i d s hd r _ (.own 1) v hv (within.contains hr) hp
-      (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inl rfl)))
+      (access.dataTranslation _ ha _ (Or.inr (Or.inl rfl)))
     have h' := Block.update hl hload
     rw [Block.replace_same hl] at h'
     exact h'
@@ -156,9 +159,17 @@ theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
     obtain ⟨ha, hv, hr, hp⟩ := hok
     obtain ⟨v, hl, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact Block.update hl (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact Block.update hl (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc i s u r _ v hv (within.contains hr) hp
-      (dataTranslation cpu c hc _ ha _ (Or.inr (Or.inr (Or.inl rfl)))))
+      (access.dataTranslation _ ha _ (Or.inr (Or.inr (Or.inl rfl)))))
+
+theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc npc : Addr) (r : RegMap) (xs : Slots) (a : Action) (pf : Addr) (t : State)
+    (h : a.compute pc npc r xs bank = some (pf, t)) :
+    execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c a.ast pc npc pf
+      iprop(T cpu ∗ State.own cpu ⟨r, xs⟩) iprop(T cpu ∗ t.own cpu) :=
+  a.soundWith within cpu c hc (Access.boot cpu hc) pc npc r xs pf t h
 
 theorem certifyIn {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)

@@ -35,10 +35,11 @@ theorem identity (root : Root.Post u s) (walk : Walk.Post s t) :
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {cfg : MConf}
 
-theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
-    (covered : bank.Within machine.ram) (h : Ready bank s pte) :
-    (contract (GF := GF) cpu s pte).Valid phys (T cpu) cpu cfg := by
-  have path := Early.run_pathIn covered cpu cfg hc _ _ _ _ _ (run h)
+theorem validWith {last : Bool} (cpu : CPU) (hc : Config (GF := GF) cfg)
+    {K : IProp GF} (access : Mapped.Access cpu cfg K)
+    (covered : bank.Within machine.ram) (h : ReadyAt last bank s pte) :
+    (contract (GF := GF) cpu s pte last).Valid phys K cpu cfg := by
+  have path := Early.run_pathWith covered cpu cfg hc access _ _ _ _ _ (run h)
   unfold Binary.Contract.Valid
   dsimp only [contract]
   have eq : bytesPointsTo (GF := GF) (address s) 8 (DFrac.own 1) pte =
@@ -53,6 +54,20 @@ theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
   simp only [owns]
   iintro ⟨Hr,Hpte,Hm⟩
   iframe Hr Hm Hpte
+
+theorem validAt {last : Bool} (cpu : CPU) (hc : Config (GF := GF) cfg)
+    (covered : bank.Within machine.ram) (h : ReadyAt last bank s pte) :
+    (contract (GF := GF) cpu s pte last).Valid phys (T cpu) cpu cfg :=
+  validWith cpu hc (Mapped.Access.boot cpu hc) covered h
+
+theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
+    (covered : bank.Within machine.ram) (h : Ready bank s pte) :
+    path (GF := GF) cpu cfg loadPC
+      iprop(s.own cpu ∗ bytesPointsTo (address s) 8 (DFrac.own 1) pte) rows loadPC
+      iprop((advance s pte).own cpu ∗ bytesPointsTo (address s) 8 (DFrac.own 1) pte) := by
+  have step := validAt cpu hc covered h
+  simp only [Binary.Contract.Valid,contract,Bool.false_eq_true,ite_false] at step
+  exact step
 
 theorem fromWalk (cpu : CPU) (hc : Config (GF := GF) cfg)
     (covered : imageBank.Within machine.ram) (root : Root.Post u s) (walk : Walk.Post s t) :

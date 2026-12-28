@@ -10,7 +10,7 @@ import M0.Runtime.Format.Range
 import M0.Safety.HighHandoff
 
 /-! On the descriptor path both launch modes reach the first inaccessible
-store or enter the page table borrower. The supervisor entry also
+store or publish the boot page table root. The supervisor entry also
 handles AP pages straddling 4 GiB up to the frame metadata log call. -/
 namespace M0.FileChecks
 open MachCSL M0.Runtime M0.Artifact Iris Iris.BI
@@ -52,19 +52,19 @@ theorem blockedRoot {pa fw} (i : Input machine dt pa fw) {s out : Early.State}
   exact i.rootWord geo M0.Artifact.code.onBoard.toParser fits rootGap.1 rootGap.2.1 firmware
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
-/-- At the next PTE load, the walker has already entered the high
-child with a fresh frame and skipped all entries before its L2 pointer. -/
-theorem walkerAtChildPointer {b : BootConfig} {s t : Early.State}
+/-- On the fully mapped branch the walker has returned to its caller
+and the two publication stores have executed with the lock still held. -/
+theorem walkerReturned {b : BootConfig} {s t : Early.State}
     (covered : Metadata.Descriptor.covered b) (post : Input.metadataPost b s t) :
-    Metadata.Borrow.Skip.address t = pteAddr KA.l3PPN 510 ∧
-      t.regs.get 19 = 0xffff800080202ff0 ∧ t.regs.get 20 = 0xffff800080203000 ∧
-      t.regs.get 9 = 2 := by
+    Input.metadataPC b = Metadata.Borrow.Publish.exitPC ∧
+    Report.Word t.mem Metadata.Borrow.Acquire.lockPA 4 1 ∧
+    Report.Word t.mem Metadata.Borrow.Acquire.tagPA 8 1 ∧
+    Report.Word t.mem (Metadata.Borrow.Acquire.tagPA + 8) 8 KA.rootPageTable ∧
+    ∃ y x, Input.walkEntry b s y ∧ Metadata.Borrow.Writeback.Post y x ∧
+      t.regs = x.regs.set 10 1 := by
   rw [Input.metadataPost,ite_eq_left covered] at post
-  obtain ⟨_,_,_,_,call,walk,rfl⟩ := post
-  obtain ⟨cursor,last,level,_⟩ := Metadata.Borrow.Walk.childCursor call walk
-  refine ⟨?_,cursor,last,level⟩
-  rw [Metadata.Borrow.Skip.address,cursor]
-  decide +kernel
+  obtain ⟨y,x,entry,walk,pub⟩ := post
+  exact ⟨ite_eq_left covered,pub.held,pub.tag,pub.root,y,x,entry,walk,pub.regs⟩
 
 structure LogSafety (dt : File) : Prop where
   supervisor : ∀ {pa fw hid}, LaunchConditions machine image dt pa fw hid →
@@ -200,7 +200,8 @@ run_cmd do
       ``Geometry.Selection.payloadAtReturn,``Geometry.Selection.Backed.requests,
       ``Geometry.Normalize.Compact.preserves,``Geometry.Normalize.Compact.idempotent,
       ``Allocation.Spill.selectedValid,``Allocation.Spill.selectedOwnership,``Allocation.Spill.Layout.Valid.linked,
-      ``Geometry.Normalize.emitAll_encodes,``Runtime.Format.Console.digitsEntry,``emptyEntries] do
+      ``Geometry.Normalize.emitAll_encodes,``Runtime.Format.Console.digitsEntry,``emptyEntries,
+      ``MachCSL.ptrWithRSW_ppn,``MachCSL.ptrWithRSW_flags,``MachCSL.ptrWithRSW_ext] do
     let extra := (← Lean.collectAxioms name).filter fun n => !standard.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
@@ -230,7 +231,7 @@ run_cmd do
       ``Runtime.Format.Console.Unlock.run,``Runtime.Format.Console.Unlock.valid] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !alloc.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
-  for name in [``BootFile.allocator,``blockedRoot,``walkerAtChildPointer,``Geometry.Pipeline.Input.linkValid,``Geometry.Pipeline.Input.fullValid,
+  for name in [``BootFile.allocator,``blockedRoot,``walkerReturned,``Geometry.Pipeline.Input.linkValid,``Geometry.Pipeline.Input.fullValid,
       ``Geometry.Pipeline.FullTrace.requests,``LogSafety.adaptive,``LogSafety.apReady,``LogSafety.atSpillChoice,
       ``Runtime.Input.supervisorSpill,``Runtime.Input.enterBorrow,
       ``Metadata.Borrow.valid,``Metadata.Borrow.Guard.valid,``Metadata.Borrow.Acquire.valid,
@@ -238,7 +239,16 @@ run_cmd do
       ``Metadata.Borrow.Skip.consecutive,``Mapped.readLinearEntry,``Metadata.Borrow.Skip.throughLinear,
       ``Metadata.Borrow.Skip.toHigh,``Mapped.readTranslationWord,``Metadata.Borrow.Dive.readPointer,``Metadata.Borrow.Dive.valid,
       ``Metadata.Borrow.Dive.fromWalk,``Metadata.Borrow.Walk.childReady,``Metadata.Borrow.Walk.scanChild,
-      ``Runtime.Input.rootEntries,``Runtime.Input.retained,``Runtime.Input.certifiedConstants,
+      ``Metadata.Borrow.Dive.fromChild,``Metadata.Borrow.Walk.scanSecond,
+      ``Metadata.Borrow.Skip.validAt,``Metadata.Borrow.Finish.valid,``Metadata.Borrow.Finish.fromLast,
+      ``Metadata.Borrow.Update.valid,``Metadata.Borrow.Update.packed,``Metadata.Borrow.Traversal.valid,
+      ``Metadata.Borrow.Encode.fromUpdate,``Metadata.Borrow.Traversal.beforeStore,
+      ``Metadata.Borrow.Traversal.AtStore.pointer,``Runtime.Input.metadataAccess,``Mapped.Pointer.store,``Mapped.Pointer.access,
+      ``Metadata.Borrow.Skip.validWith,``Early.run_pathWith,``MachCSL.Binary.stepChange,
+      ``Metadata.Borrow.Unwind.fromStore,``Metadata.Borrow.Unwind.run,``Metadata.Borrow.Unwind.rootCall,
+      ``Metadata.Borrow.Unwind.exitRoot,``Metadata.Borrow.Writeback.mark,``Metadata.Borrow.Writeback.valid,
+      ``Metadata.Borrow.Publish.valid,``Metadata.Borrow.Publish.afterWriteback,
+      ``Runtime.Format.Console.unlockDescriptors,``Runtime.Input.rootEntries,``Runtime.Input.retained,``Runtime.Input.certifiedConstants,
       ``Runtime.Input.earlyBootPost,``Runtime.Input.descriptorInitPathFor,``Runtime.Input.toDescriptors,
       ``Runtime.Input.toLogged,``Runtime.Input.toRange,``Geometry.Normalize.Search.valid,``Geometry.Normalize.Search.overflowValid,
       ``Geometry.Normalize.Compact.valid,``PadIntegral.valid,``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,

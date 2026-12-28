@@ -32,7 +32,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     {cfg : MConf} {bank : RamBank} {s : State} {base : PAddr} {w : Nat → PAddr} {n : Nat}
 
 /-- Stop before the first entry outside the range. The last entry in
-a page has a different exit edge and is excluded by Ready.more. -/
+a page has a different exit edge and is handled separately by ReadyAt true. -/
 theorem consecutive (cpu : CPU) (hc : Config (GF := GF) cfg)
     (covered : bank.Within machine.ram)
     (ok : ∀ i < n, Ready bank (after s w i) (w i) ∧

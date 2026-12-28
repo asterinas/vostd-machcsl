@@ -52,7 +52,7 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let b := p.resources.config tree s.pa p.fw
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
-    let stop := if n < total then "before the first inaccessible store" else "before level-3 PTE 510 in dfs_walk_on_leave"
+    let stop := if n < total then "before the first inaccessible store" else "after marking both pointers and publishing the boot page-table root"
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
       s!"and stops {stop} (PC {hex (Input.metadataPC b).toNat})."

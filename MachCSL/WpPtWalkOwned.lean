@@ -120,17 +120,47 @@ theorem swp_cas_pte_ctx [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
+/-- A non-leaf pointer with the two RSW bits supplied by its owner.
+The walk preserves the whole word, even though Sail ignores RSW. -/
+def ptrWithRSW (ppn : BitVec 44) (rsw : BitVec 2) : BitVec 64 :=
+  0#10 ++ ppn ++ rsw ++ ptrFlags
+
+section
+omit [TorRam]
+
+theorem ptrWithRSW_zero (ppn : BitVec 44) : ptrWithRSW ppn 0 = kPtr ppn := rfl
+
+theorem ptrWithRSW_ppn (ppn : BitVec 44) (rsw : BitVec 2) :
+    PPN_of_PTE (ptrWithRSW ppn rsw) = ppn := by
+  change BitVec.extractLsb' 10 44 (ptrWithRSW ppn rsw) = ppn
+  unfold ptrWithRSW
+  bv_decide
+
+theorem ptrWithRSW_flags (ppn : BitVec 44) (rsw : BitVec 2) :
+    BitVec.extractLsb' 0 8 (ptrWithRSW ppn rsw) = ptrFlags := by
+  unfold ptrWithRSW
+  bv_decide
+
+theorem ptrWithRSW_ext (ppn : BitVec 44) (rsw : BitVec 2) :
+    ext_bits_of_PTE (ptrWithRSW ppn rsw) = 0#10 := by
+  simp only [ext_bits_of_PTE, Mk_PTE_Ext, Sail.BitVec.length, Nat.reduceBEq, ↓reduceIte,
+    Sail.BitVec.extractLsb, BitVec.extractLsb, ptrWithRSW]
+  bv_decide
+
+end
+
 /-- Follow a single non-leaf entry. -/
 theorem PagingMode.swp_pt_walk_ptr_own (m : PagingMode) [CurCtx]
     (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (hok : SConfPhys (GF := GF) c sie)
     (base next : BitVec 44) (vpn : BitVec m.vpnBits) (lvl : Nat)
     (acc : MemoryAccessType mem_payload) (mxr do_sum : Bool) (u : Unit) (frac : DFrac)
+    (rsw : BitVec 2)
     (hptr : pteAddrOk (pteAddr base (vpnIdx vpn (lvl+1))))
     (Φ : Result (PTW_Output m.width × Unit) (PTW_Error × Unit) → IProp GF) :
     confCells cpu dq Privilege.Supervisor c ∗ ctxTok cpu curCtx ∗
-    bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (kPtr next) ∗
+    bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (ptrWithRSW next rsw) ∗
     ▷ (confCells cpu dq Privilege.Supervisor c -∗ ctxTok cpu curCtx -∗
-        bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (kPtr next) -∗
+        bytesPointsTo (pteAddr base (vpnIdx vpn (lvl+1))) 8 frac (ptrWithRSW next rsw) -∗
         swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum next lvl false u) Φ)
     ⊢ swp cpu (m.pt_walk vpn acc Privilege.Supervisor mxr do_sum base (lvl+1) false u) Φ := by
   iintro ⟨HmConf, Htok, Hb, HΦ⟩
@@ -151,13 +181,13 @@ theorem PagingMode.swp_pt_walk_ptr_own (m : PagingMode) [CurCtx]
     erw [wpWalkIndex vpn lvl _ (by simp only [Bool.false_and, Bool.false_eq_true, ite_false]; omega),
       pteAddr_add base (vpnIdx vpn (lvl+1))]
     iapply swp_bind
-    iapply (swp_read_pte_ctx cpu dq c sie hok _ hptr.1 hptr.2 frac (kPtr next))
+    iapply (swp_read_pte_ctx cpu dq c sie hok _ hptr.1 hptr.2 frac (ptrWithRSW next rsw))
     iframe HmConf Htok Hb
     inext
     iintro HmConf Htok Hb
-    simp only [ext_of_kPtr, ppn_of_kPtr]
+    simp only [ptrWithRSW_ext, ptrWithRSW_ppn]
     swp_run 40
-    simp only [flags_of_kPtr']
+    simp only [ptrWithRSW_flags]
     swp_run 20
     iapply swp_bind
     iapply (swp_pte_is_invalid_kPtr cpu dq c next)
@@ -233,6 +263,8 @@ root are inspected. Pointer ownership may be fractional at every level. -/
 structure OwnedPath where
   base : Nat → BitVec 44
   frac : Nat → DFrac
+  /-- Software bits indexed by the level of the pointer word. -/
+  rsw : Nat → BitVec 2 := fun _ => 0
 
 abbrev OwnedPath.addr {n : Nat} (p : OwnedPath) (vpn : BitVec n) (level : Nat) : BitVec 64 :=
   pteAddr (p.base level) (vpnIdx vpn level)
@@ -244,7 +276,7 @@ def OwnedPath.valid {n : Nat} (p : OwnedPath) (vpn : BitVec n) (level : Nat) : P
 may need to write back its A/D bits. -/
 def OwnedPath.ptrs [CurCtx] {n : Nat} (p : OwnedPath) (vpn : BitVec n) : Nat → IProp GF
   | 0 => iprop(emp)
-  | i+1 => iprop(bytesPointsTo (p.addr vpn (i+1)) 8 (p.frac (i+1)) (kPtr (p.base i)) ∗ p.ptrs vpn i)
+  | i+1 => iprop(bytesPointsTo (p.addr vpn (i+1)) 8 (p.frac (i+1)) (ptrWithRSW (p.base i) (p.rsw (i+1))) ∗ p.ptrs vpn i)
 
 /-- The owned walk works from every level, in particular from the mode's root. -/
 theorem PagingMode.swp_pt_walk_own (m : PagingMode) [CurCtx]
@@ -273,7 +305,7 @@ theorem PagingMode.swp_pt_walk_own (m : PagingMode) [CurCtx]
     simp only [OwnedPath.ptrs]
     iintro ⟨Hc, Ht, ⟨Hb, Hp⟩, Hl, HΦ⟩
     iapply (m.swp_pt_walk_ptr_own cpu dq c sie hok (p.base (i+1)) (p.base i) vpn i acc mxr do_sum u
-      (p.frac (i+1)) (haddr _ (by omega)))
+      (p.frac (i+1)) (p.rsw (i+1)) (haddr _ (by omega)))
     iframe Hc Ht Hb
     inext
     iintro Hc Ht Hb
@@ -286,7 +318,7 @@ theorem PagingMode.swp_pt_walk_own (m : PagingMode) [CurCtx]
 
 /-- The Sv39 interface names the three page bases and the two fractions directly. -/
 private def OwnedPath.sv39 (root b1 b0 : BitVec 44) (dq2 dq1 : DFrac) : OwnedPath :=
-  ⟨(fun | 0 => b0 | 1 => b1 | _ => root), (fun | 1 => dq1 | _ => dq2)⟩
+  ⟨(fun | 0 => b0 | 1 => b1 | _ => root), (fun | 1 => dq1 | _ => dq2), fun _ => 0⟩
 
 private theorem OwnedPath.valid_sv39 {root b1 b0 : BitVec 44} {vpn : BitVec 27} (dq2 dq1 : DFrac)
     (h2 : pteAddrOk (pteAddr root (vpnIdx vpn 2))) (h1 : pteAddrOk (pteAddr b1 (vpnIdx vpn 1)))
@@ -319,7 +351,7 @@ theorem swp_pt_walk_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Boo
   iintro ⟨HmConf, Htok, H2, H1, H0, HΦ⟩
   have hw := PagingMode.swp_pt_walk_own .sv39 cpu dq c sie hok (OwnedPath.sv39 root b1 b0 dq2 dq1)
     vpn 2 (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0) acc hacc mxr do_sum ppn perm a d hperm u dq0 Φ
-  simp only [OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  simp only [OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39, ptrWithRSW_zero] at hw
   iapply hw
   iframe HmConf Htok H2 H1 H0
   inext
@@ -502,7 +534,7 @@ theorem swp_translate_TLB_miss_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf)
   have hw := PagingMode.swp_translate_TLB_miss_own .sv39 cpu dq c sie hok hadue tlb
     (OwnedPath.sv39 root b1 b0 dq2 dq1) vpn (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0)
     acc hacc mxr do_sum ppn perm a d hperm u Φ
-  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39, ptrWithRSW_zero] at hw
   iapply hw
   iframe HmConf Htok H2 H1 H0 Htlb
   iintro HmConf Htok ⟨H2, H1, -⟩ %a' %d' H0 %tlb' Htlb %htlb'
@@ -607,7 +639,7 @@ theorem swp_translateAddr_own [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (sie
     (OwnedPath.sv39 root b1 b0 dq2 dq1) hok tlb va hcanon acc hacc ppn perm a d hperm
     (OwnedPath.valid_sv39 dq2 dq1 h2 h1 h0) htlb Φ
   rw [show PagingMode.sv39.vpnOf va = vpnOf va from rfl] at hw
-  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39] at hw
+  simp only [PagingMode.rootLevel, OwnedPath.ptrs, OwnedPath.addr, OwnedPath.sv39, ptrWithRSW_zero] at hw
   iapply hw
   iframe HmConf Htok H2 H1 H0 Htlb
   iintro HmConf Htok ⟨H2, H1, -⟩ %a' %d' H0 %tlb' Htlb %htlb'

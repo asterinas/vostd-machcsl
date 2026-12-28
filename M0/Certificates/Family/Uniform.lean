@@ -10,6 +10,21 @@ open MachCSL Feature Feature.Canonical
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 32768
 
+/-- Transfer an edit through a checked representative. The intermediate
+file must expose the same scan mask. Otherwise its editable fields
+could cover bytes that the original parser reads. -/
+theorem Raw.compatible_trans {src base dt : File}
+    (first : Raw.compatible src base = true) (mask : scanMask base = scanMask src)
+    (second : Raw.compatible base dt = true) : Raw.compatible src dt = true := by
+  have a := Agreement.check (Bool.and_eq_true_iff.mp first).1
+  obtain ⟨same,encoded⟩ := Bool.and_eq_true_iff.mp second
+  rw [mask] at same
+  have b := Agreement.check same
+  have full : Agreement (scanMask src) src dt :=
+    ⟨b.size.trans a.size,fun j hj => (b.header j hj).trans (a.header j hj),
+     fun j hj out => (b.bytes j (a.size.symm ▸ hj) out).trans (a.bytes j hj out)⟩
+  exact Bool.and_eq_true_iff.mpr ⟨full.agrees,encoded⟩
+
 structure Uniform (img : Image) (src : File) : Prop where
   parser : parserClear (scanMask src) src = true
   inventory : Raw.inventory src = true
@@ -61,14 +76,7 @@ theorem rebase (u : Uniform img src) (ok : Raw.compatible src dt = true)
     rw [probe]
     rw [Raw.offsets_eq a u.parser] at hi
     exact u.outside hi
-  intro other hit
-  obtain ⟨same,encoded⟩ := Bool.and_eq_true_iff.mp hit
-  rw [scan] at same
-  have b := Agreement.check same
-  have full : Agreement (scanMask src) src other :=
-    ⟨b.size.trans a.size,fun j hj => (b.header j hj).trans (a.header j hj),
-     fun j hj out => (b.bytes j (a.size.symm ▸ hj) out).trans (a.bytes j hj out)⟩
-  exact u.instantiate (Bool.and_eq_true_iff.mpr ⟨full.agrees,encoded⟩)
+  exact fun {_} hit => u.instantiate (Raw.compatible_trans ok scan hit)
 
 end Uniform
 end M0.Runtime.Reloc.Family

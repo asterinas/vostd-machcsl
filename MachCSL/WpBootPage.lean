@@ -175,7 +175,7 @@ theorem PagingMode.swp_walk_boot (m : PagingMode) [CurCtx]
     simp only [OwnedPath.ptrsTo, ite_eq_left hi']
     iintro ⟨Hc, Ht, ⟨Hb, Hp⟩, Hl, HΦ⟩
     iapply (m.swp_pt_walk_ptr_own cpu dq c sie hok (p.base (i+1)) (p.base i) vpn i acc mxr do_sum u
-      (p.frac (i+1)) (haddr _ (by omega) (by omega)))
+      (p.frac (i+1)) (p.rsw (i+1)) (haddr _ (by omega) (by omega)))
     iframe Hc Ht Hb
     inext
     iintro Hc Ht Hb

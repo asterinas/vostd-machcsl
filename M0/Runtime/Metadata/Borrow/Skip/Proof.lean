@@ -22,29 +22,31 @@ theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 def withEntry (a pte : PAddr) (s : State) : State :=
   ⟨s.regs,⟨a,8,nthByte (n := 8) pte⟩ :: s.mem⟩
 
-variable {bank : RamBank} {s : State} {pte : PAddr}
+variable {last : Bool} {bank : RamBank} {s : State} {pte : PAddr}
 
 /-- Common suffix for ordinary reads and a load sharing the leaf
 used to translate its own address. The remaining instructions do
 not consume any memory resources. -/
-theorem afterLoad (h : Ready bank s pte) (m : Memory) :
+theorem afterLoad (h : ReadyAt last bank s pte) (m : Memory) :
     execute bank (loadPC+4) ⟨s.regs.set 10 pte,m⟩ ops.tail =
-      some (loadPC,⟨(advance s pte).regs,m⟩) := by
+      some ((if last then exitPC else loadPC),⟨(advance s pte).regs,m⟩) := by
   have take : bcond .BNE (pte &&& 15) (s.regs.get 21) = true := by
     rw [h.mask]
     simp only [bcond,bne_iff_ne]; exact h.skip
-  have again : bcond .BEQ (s.regs.get 19 + 8) (s.regs.get 20) = false := by
-    simp only [bcond,beq_eq_false_iff_ne]; exact h.more
+  have again : bcond .BEQ (s.regs.get 19 + 8) (s.regs.get 20) = last := by
+    cases last
+    · simp only [bcond,beq_eq_false_iff_ne]; exact h.edge
+    simp only [bcond,beq_iff_eq]; exact h.edge
   simp only [ops,List.tail_cons]
   erw [PadIntegral.core 11 (pte &&& 15) (by simp only [Action.compute,checkedWrite,applyWord_eq]; rfl),
     PadIntegral.branch (dest := advancePC) true (by decide +kernel) (by exact take) (by kernel_rfl),
     PadIntegral.core 19 (s.regs.get 19 + 8) (by simp only [Action.compute,computeSimple,applyWord_eq]; rfl),
-    PadIntegral.branch (dest := Root.dfsPC+0x8e) false (by decide +kernel) (by exact again) (by kernel_rfl)]
+    PadIntegral.branch (dest := exitPC) last (by decide +kernel) (by exact again) (by kernel_rfl)]
   rfl
 
-theorem run (h : Ready bank s pte) :
+theorem run (h : ReadyAt last bank s pte) :
     Early.run loadPC (withEntry (address s) pte s) sites bank =
-      some (loadPC,withEntry (address s) pte (advance s pte)) := by
+      some ((if last then exitPC else loadPC),withEntry (address s) pte (advance s pte)) := by
   have read : Report.Word (withEntry (address s) pte s).mem (address s) 8 pte := by
     apply (head_word (s := ⟨address s,8,nthByte (n := 8) pte⟩)
       (by simp [Span.covers])).mpr

@@ -65,18 +65,24 @@ private def referencePCs : Option (List PAddr × Nat) := do
   let body := Blocks.b700.rows.map Prod.fst
   let borrow := Format.Console.borrowCode.map Prod.fst
   let pcs := formatPCs ++ log.eraseDups ++ setup ++ body ++ borrow
-  -- The unique list already counts the first skip, the root prologue
-  -- and the eight instructions after the pointer test. The last root
-  -- entry branches into the child after just LD, ANDI and BNE.
+  -- The unique windows include one complete skip, one prologue, both
+  -- branches of the pointer test and one call. Count repeated visits to
+  -- those windows, including both unwinds. Each unwind executes the
+  -- same SD, jump, two cursor checks and epilogue. Count the SD and
+  -- jump already included in the unique windows only once.
   let skips := Metadata.Borrow.Skip.count + 1 + Metadata.Borrow.Skip.secondCount +
-    Metadata.Borrow.Walk.childCount
+    Metadata.Borrow.Walk.childCount + 512
   let repeated := skips * Metadata.Borrow.Skip.rows.length +
-    (Metadata.Borrow.Skip.rows.take 3).length + Metadata.Borrow.Walk.rows.length
+    2 * ((Metadata.Borrow.Skip.rows.take 3).length + Metadata.Borrow.Walk.rows.length) +
+    Metadata.Borrow.Dive.rows.length
+  let unwind := 2 * (1 + Metadata.Borrow.Unwind.edgeSites.length + Metadata.Borrow.Finish.rows.length) +
+    Metadata.Borrow.Skip.rows.length + Metadata.Borrow.Update.rows.length +
+    Metadata.Borrow.Encode.rows.length - Metadata.Borrow.Writeback.rows.length
   return (pcs, log.length + setup.length + body.length * FrameMeta.frameCount bootConfig.ram +
-    borrow.length + repeated)
+    borrow.length + repeated + unwind)
 
 example : (referencePCs.map fun (pcs,steps) =>
-    (pcs.length, Early.fresh 0 pcs, steps)) = some (4912,true,301339) := by decide +kernel
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (4962,true,304052) := by decide +kernel
 
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do
@@ -99,7 +105,7 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
     Input.metadataPC outside = loopPC := by decide +kernel
 
-example : Input.metadataPC big = Metadata.Borrow.Walk.loadPC := by decide +kernel
+example : Input.metadataPC big = 0xffffffff80255bb0 := by decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

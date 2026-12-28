@@ -1,5 +1,4 @@
 import M0.Runtime.Early.EarlyAccess
-import M0.Boot.PostFdt.PostFdtBlock
 import MachCSL.WpSmodeSltu
 import MachCSL.WpMulHigh
 import MachCSL.WpSmodeAlu2
@@ -90,8 +89,8 @@ def Act.run (pc npc : Addr) (s : State) (a : Act) (bank : RamBank := bootMachine
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d : Reg)
-    (hd : d ≠ 0#5) (op : IntegerOp) :
-    Retires (GF := GF) cpu c (op.ast d) pc npc npc s (s.set d (op.value s.regs)) := by
+    (hd : d ≠ 0#5) (op : IntegerOp) (K : IProp GF := T cpu) :
+    Retires (GF := GF) cpu c (op.ast d) pc npc npc s (s.set d (op.value s.regs)) K := by
   cases op with
   | sltu a b => exact ((execSpecF_sltu cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | sltiu a k => exact ((execSpecF_sltiu cpu _ c pc npc k d a hd s.regs).frame _).frameL _
@@ -106,17 +105,18 @@ theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d :
   | mulhu a b => exact ((execSpecF_mulhu cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | xori a k => exact ((execSpecF_xori cpu _ c pc npc k d a hd s.regs).frame _).frameL _
 
-theorem Act.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+theorem Act.soundWith [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc npc : Addr) (s : State) (a : Act) (pf : Addr) (t : State)
     (h : a.run pc npc s bank = some (pf, t)) :
-    Retires (GF := GF) cpu c a.ast pc npc pf s t := by
+    Retires (GF := GF) cpu c a.ast pc npc pf s t K := by
   cases a with
   | core a =>
     rw [run] at h
     obtain ⟨⟨p, q⟩, ha, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    have hstep := Mapped.Action.sound within cpu c hc pc npc s.regs [] a p q ha
+    have hstep := Mapped.Action.soundWith within cpu c hc access pc npc s.regs [] a p q ha
     unfold Block.State.own at hstep
     refine hstep.memAccess ?_
     rw [Block.cells]
@@ -131,17 +131,17 @@ theorem Act.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ra
     · contradiction
     rename_i hd
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-    exact op.sound cpu c pc npc s d hd
+    exact op.sound cpu c pc npc s d hd K
   | load op d rs k =>
     rw [run] at h
     obtain ⟨u, hv, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact op.sound within cpu c hc pc npc d rs k s _ hv
+    exact op.soundWith within cpu c hc access pc npc d rs k s _ hv
   | store op rs rt k =>
     rw [run] at h
     obtain ⟨u, hv, he⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact op.sound within cpu c hc pc npc rs rt k s _ hv
+    exact op.soundWith within cpu c hc access pc npc rs rt k s _ hv
   | jump d k =>
     rw [run] at h
     dsimp only at h
@@ -155,5 +155,12 @@ theorem Act.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ra
       exact ((execSpecF_j cpu _ c pc npc k s.regs ht).frame _).frameL _
     · rename_i hd
       exact ((execSpecF_jal cpu _ c pc npc k d hd s.regs ht).frame _).frameL _
+
+theorem Act.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc npc : Addr) (s : State) (a : Act) (pf : Addr) (t : State)
+    (h : a.run pc npc s bank = some (pf, t)) :
+    Retires (GF := GF) cpu c a.ast pc npc pf s t :=
+  a.soundWith within cpu c hc (Access.boot cpu hc) pc npc s pf t h
 
 end M0.Early

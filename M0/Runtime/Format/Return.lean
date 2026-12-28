@@ -137,17 +137,18 @@ theorem toInfo (code : Console.Linked img)
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 /-- A prefix followed by the console service has a new MEPC. -/
-def logPrefix (dst : Checkpoint GF) (real : BootImage) (σ : MState) (start : RegFile) : Prop :=
+def logPrefix (dst : Checkpoint GF) (real : BootImage) (σ : MState) (start : RegFile)
+    (resume : CPU → MConf → PAddr → IProp GF → IProp GF := Mapped.resumeAt) : Prop :=
   let cpu := i.hart k
   let f := i.handoffFile k
   memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
     regCellsNoPins (regName (GF := GF) cpu) start ∗ ctxTok cpu curCtx ∗
-    resumeAt cpu (Sbi.post (afterService f) requestPC) dst.pc
+    resume cpu (Sbi.post (afterService f) requestPC) dst.pc
       (dst.state f real iprop(Sbi.fallbackAt Reset.vector ∗ unusedRegs cpu start))
     ⊢ wpLoop (GF := GF) cpu
 
-def infoPrefix (img : Image) (n : Nat) :=
-  i.logPrefix k (i.infoPoint (GF := GF) k img n)
+def infoPrefix (img : Image) (n : Nat) (real : BootImage) (σ : MState) (start : RegFile) :=
+  i.logPrefix k (i.infoPoint (GF := GF) k img n) real σ start
 
 theorem resumeInfo (code : Console.Linked img)
     (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n)

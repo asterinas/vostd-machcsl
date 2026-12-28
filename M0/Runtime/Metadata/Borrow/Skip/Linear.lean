@@ -43,9 +43,7 @@ theorem high (root : Root.Post u s) (walk : Walk.Post s t) :
 theorem keepGap (t : State) {k : BitVec 5}
     (hx : k ≠ 10 := by decide) (hy : k ≠ 11 := by decide) (hz : k ≠ 19 := by decide) :
     (atGap t).regs.get k = t.regs.get k := by
-  have adv (z : State) : (advance z (bootLeaf 0)).regs.get k = z.regs.get k := by
-    simp only [advance,RegMap.get,RegMap.set,ite_eq_right hx,ite_eq_right hy,ite_eq_right hz]
-  rw [atGap,adv,scanned,keeps _ _ _ hx hy hz,adv]
+  rw [atGap,advanceKeeps _ _ hx hy hz,scanned,keeps _ _ _ hx hy hz,advanceKeeps _ _ hx hy hz]
 
 theorem keepHigh (t : State) {k : BitVec 5}
     (hx : k ≠ 10 := by decide) (hy : k ≠ 11 := by decide) (hz : k ≠ 19 := by decide) :
@@ -55,16 +53,26 @@ theorem keepHigh (t : State) {k : BitVec 5}
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {cfg : MConf}
 
-theorem linear (cpu : CPU) (hc : Config (GF := GF) cfg) (covered : imageBank.Within machine.ram)
-    (h : Ready imageBank s (bootLeaf 0)) (pos : s.regs.get 19 = 0xffff800080201800) :
-    path (GF := GF) cpu cfg loadPC (s.own cpu) rows loadPC ((advance s (bootLeaf 0)).own cpu) := by
+theorem sharedLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
+    (covered : imageBank.Within machine.ram) {pte : PAddr}
+    (h : Ready imageBank s pte)
+    (load : execSpecPP (GF := GF) cpu (.own 1) .Supervisor cfg .Supervisor cfg
+      (.LOAD (0,.Regidx 19,.Regidx 10,false,8)) loadPC (loadPC+4) (loadPC+4)
+      iprop(T cpu ∗ gprFile cpu s.regs ∗ owns s.mem)
+      iprop(T cpu ∗ gprFile cpu (s.regs.set 10 pte) ∗ owns s.mem)) :
+    path (GF := GF) cpu cfg loadPC (s.own cpu) rows loadPC ((advance s pte).own cpu) := by
   let head := (sites.head (by decide +kernel)).row
-  have load := readLinearEntry cpu hc loadPC (loadPC+4) 10 19 (by decide) s.regs pos (owns s.mem)
-  have tail : Early.run (loadPC+4) (s.set 10 (bootLeaf 0)) sites.tail imageBank =
-      some (loadPC,advance s (bootLeaf 0)) :=
+  have tail : Early.run (loadPC+4) (s.set 10 pte) sites.tail imageBank =
+      some (loadPC,advance s pte) :=
     Instruction.link (ops := ops.tail) (by kernel_rfl) (afterLoad h s.mem)
   have rest := Early.run_pathIn covered cpu cfg hc _ _ _ _ _ tail
   exact step (i := head) (pc' := loadPC+4) hc load rest
+
+theorem linear (cpu : CPU) (hc : Config (GF := GF) cfg) (covered : imageBank.Within machine.ram)
+    (h : Ready imageBank s (bootLeaf 0)) (pos : s.regs.get 19 = 0xffff800080201800) :
+    path (GF := GF) cpu cfg loadPC (s.own cpu) rows loadPC ((advance s (bootLeaf 0)).own cpu) :=
+  sharedLeaf cpu hc covered h (readLinearEntry cpu hc loadPC (loadPC+4) 10 19 (by decide)
+    s.regs pos (owns s.mem))
 
 theorem throughLinear (cpu : CPU) (hc : Config (GF := GF) cfg)
     (covered : imageBank.Within machine.ram) (root : Root.Post u s) (walk : Walk.Post s t) :

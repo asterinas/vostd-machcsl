@@ -14,11 +14,17 @@ def resumeAt (T : IProp GF) (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) :
   iprop(confCells cpu (DFrac.own 1) .Supervisor c -∗ clockCells cpu -∗ pcIs cpu pc -∗
     T -∗ P -∗ wpLoop cpu)
 
-def path (phys : Addr → Addr) (T : IProp GF) (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) (code : Code)
+/-- A path whose last checkpoint owns a different translation resource.
+Instruction fetch still uses the resource at the start of the step. -/
+def transition (phys : Addr → Addr) (T U : IProp GF) (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) (code : Code)
     (pf : Addr) (Q : IProp GF) : Prop :=
   ∀ img : Image, codeOK phys img code = true →
     windows phys img code ∗ confCells cpu (DFrac.own 1) .Supervisor c ∗ clockCells cpu ∗ pcIs cpu pc ∗
-    T ∗ P ∗ resumeAt T cpu c pf Q ⊢ wpLoop cpu
+    T ∗ P ∗ resumeAt U cpu c pf Q ⊢ wpLoop cpu
+
+def path (phys : Addr → Addr) (T : IProp GF) (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) (code : Code)
+    (pf : Addr) (Q : IProp GF) : Prop :=
+  transition phys T T cpu c pc P code pf Q
 
 variable {phys : Addr → Addr} {T : IProp GF}
 
@@ -29,15 +35,15 @@ theorem done (cpu : CPU) (c : MConf) (pc : Addr) (P : IProp GF) :
   iintro ⟨_, Hc, Hclk, Hp, HT, HP, HΦ⟩
   iapply HΦ $$ Hc Hclk Hp HT HP
 
-theorem step [TorRam] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
+theorem stepChange [TorRam] {U : IProp GF} {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
     {i : Row} {tail : Code} (hok : SConfPhys (GF := GF) c false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)
     (hr : inRam (phys pc) 4) (ha : pc.toNat % 2 = 0) (hal : (phys pc).toNat % 4 = pc.toNat % 4)
     (h1 : transSpecX cpu c T pc (phys pc)) (h2 : transSpecX cpu c T (pc + 2) (phys pc + 2))
     (hexec : execSpecPP cpu (DFrac.own 1) .Supervisor c .Supervisor c
-      i.op.ast pc (i.npc pc) pc' iprop(T ∗ P) iprop(T ∗ P'))
-    (htail : path phys T cpu c pc' P' tail pf Q) :
-    path phys T cpu c pc P ((pc, i) :: tail) pf Q := by
+      i.op.ast pc (i.npc pc) pc' iprop(T ∗ P) iprop(U ∗ P'))
+    (htail : path phys U cpu c pc' P' tail pf Q) :
+    transition phys T U cpu c pc P ((pc, i) :: tail) pf Q := by
   intro img h
   rw [codeOK, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨hw, ht⟩ := h
@@ -53,6 +59,17 @@ theorem step [TorRam] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp
   iintro Hc Hclk Hp ⟨HT, HP⟩
   iapply (htail img ht)
   iframe Hrest Hc Hclk Hp HT HP HΦ
+
+theorem step [TorRam] {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
+    {i : Row} {tail : Code} (hok : SConfPhys (GF := GF) c false)
+    (hmie : c.mie &&& ~~~c.mideleg = 0#64) (he : c.menvcfg = menvcfgS)
+    (hr : inRam (phys pc) 4) (ha : pc.toNat % 2 = 0) (hal : (phys pc).toNat % 4 = pc.toNat % 4)
+    (h1 : transSpecX cpu c T pc (phys pc)) (h2 : transSpecX cpu c T (pc + 2) (phys pc + 2))
+    (hexec : execSpecPP cpu (DFrac.own 1) .Supervisor c .Supervisor c
+      i.op.ast pc (i.npc pc) pc' iprop(T ∗ P) iprop(T ∗ P'))
+    (htail : path phys T cpu c pc' P' tail pf Q) :
+    path phys T cpu c pc P ((pc, i) :: tail) pf Q :=
+  stepChange hok hmie he hr ha hal h1 h2 hexec htail
 
 variable {cpu : CPU} {c : MConf} {pc pc' pf : Addr} {P P' Q : IProp GF}
   {xs ys : Code}

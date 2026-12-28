@@ -88,17 +88,23 @@ theorem subsetWindows (img : Image) {xs ys : Switch.Code}
     · iapply memberWindow (x := x) img (hs _ (.head _)) $$ H
     iapply ih (fun y hy => hs _ (.tail _ hy)) $$ H
 
-variable [CurCtx]
-
-theorem embed {cpu : CPU} {c : MConf} {pc pf : PAddr} {P Q : IProp GF}
-    {xs ys : Switch.Code} (h : path cpu c pc P xs pf Q) (hs : ∀ x ∈ xs, x ∈ ys) :
-    path cpu c pc P ys pf Q := by
+theorem embedTransition {cpu : CPU} {c : MConf} {pc pf : PAddr} {K U P Q : IProp GF}
+    {xs ys : Switch.Code} (h : Binary.transition phys K U cpu c pc P xs pf Q)
+    (hs : ∀ x ∈ xs, x ∈ ys) :
+    Binary.transition phys K U cpu c pc P ys pf Q := by
   intro img hy
   specialize h img (Early.codeOK_subset img hy hs)
   iintro ⟨Hw, H⟩
   iapply h
   iframe H
   iapply subsetWindows img hs $$ Hw
+
+variable [CurCtx]
+
+theorem embed {cpu : CPU} {c : MConf} {pc pf : PAddr} {P Q : IProp GF}
+    {xs ys : Switch.Code} (h : path cpu c pc P xs pf Q) (hs : ∀ x ∈ xs, x ∈ ys) :
+    path cpu c pc P ys pf Q :=
+  embedTransition (K := T cpu) (U := T cpu) h hs
 
 theorem sound [BootWindow] (p : Program) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     {bank : RamBank} (within : bank.Within machine.ram)

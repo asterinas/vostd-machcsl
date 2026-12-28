@@ -1,6 +1,6 @@
 import M0.Runtime.Early.EarlyMemory
 import M0.Boot.RustExec
-import M0.Boot.PostFdt.PostFdtActions
+import M0.Boot.PostFdt.PostFdtBlock
 
 /-! Check and justify loads and stores through both Sv48 bootstrap
 mappings. Failed checks return no transition. Each successful transition
@@ -93,29 +93,31 @@ variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF
 
 def State.own (cpu : CPU) (s : State) : IProp GF := iprop(gprFile cpu s.regs ∗ owns s.mem)
 
-def Retires (cpu : CPU) (c : MConf) (i : instruction) (pc npc pf : Addr) (s t : State) : Prop :=
+def Retires (cpu : CPU) (c : MConf) (i : instruction) (pc npc pf : Addr) (s t : State)
+    (K : IProp GF := T cpu) : Prop :=
   execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c i pc npc pf
-    iprop(T cpu ∗ s.own cpu) iprop(T cpu ∗ t.own cpu)
+    iprop(K ∗ s.own cpu) iprop(K ∗ t.own cpu)
+
+theorem translationWith {cpu : CPU} {c : MConf} {K : IProp GF} (access : Access cpu c K)
+    (va : Addr) (hm : mapped va = true) (acc : MemoryAccessType mem_payload) (ha : kernelAccess acc) :
+    transSpecA cpu c K va acc (physical va) := by
+  apply access.dataTranslation va _ acc ha
+  unfold mapped at hm
+  split at hm
+  · exact Or.inl ⟨‹_›, of_decide_eq_true hm⟩
+  · exact Or.inr (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using hm)
 
 theorem translation [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (va : Addr)
     (hm : mapped va = true) (acc : MemoryAccessType mem_payload) (ha : kernelAccess acc) :
-    transSpecA cpu c (T (GF := GF) cpu) va acc (physical va) := by
-  unfold mapped at hm
-  unfold physical
-  split at hm
-  · rename_i h
-    rw [ite_eq_left h]
-    exact translate cpu hc _ _ _ ha ⟨h, of_decide_eq_true hm, rfl⟩
-  · rename_i h
-    rw [ite_eq_right h]
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hm
-    exact translateLinear cpu hc _ _ _ ha ⟨by omega, by omega, rfl⟩
+    transSpecA cpu c (T (GF := GF) cpu) va acc (physical va) :=
+  translationWith (Access.boot cpu hc) va hm acc ha
 
-theorem Load.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+theorem Load.soundWith [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc npc : Addr) (op : Load) (d rs : Reg) (off : BitVec 12) (s t : State)
     (h : op.run d rs off s bank = some t) :
-    Retires (GF := GF) cpu c (op.ast d rs off) pc npc npc s t := by
+    Retires (GF := GF) cpu c (op.ast d rs off) pc npc npc s t K := by
   unfold Load.run at h
   rw [withWord_eq, applyWord_eq] at h
   split at h
@@ -124,37 +126,45 @@ theorem Load.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.r
   simp only [legal, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, decide_eq_true_eq] at hv
   obtain ⟨hd, ⟨⟨hm, hal⟩, hp⟩, hbank⟩ := hv
   have hram := within.contains hbank
-  have ht := translation cpu hc _ hm (.Load .Data) (Or.inr (Or.inl rfl))
+  have ht := translationWith access _ hm (.Load .Data) (Or.inr (Or.inl rfl))
   obtain ⟨⟨v, m'⟩, hmem, rfl⟩ := Option.map_eq_some_iff.mp h
   have hacc := access_own (GF := GF) hmem
   cases op with
   | lb =>
-    exact (execSpecF_lbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lbMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hram ht).memAccess hacc
   | lbu =>
-    exact (execSpecF_lbuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lbuMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hram ht).memAccess hacc
   | lh =>
-    exact (execSpecF_lhMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lhMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lhu =>
-    exact (execSpecF_lhuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lhuMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lw =>
-    exact (execSpecF_lwMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lwMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | lwu =>
-    exact (execSpecF_lwuMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_lwuMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
   | ld =>
-    exact (execSpecF_ldMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_ldMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off d rs hd s.regs _ (DFrac.own 1) v hal hram hp ht).memAccess hacc
 
-theorem Store.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+theorem Load.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc npc : Addr) (op : Load) (d rs : Reg) (off : BitVec 12) (s t : State)
+    (h : op.run d rs off s bank = some t) :
+    Retires (GF := GF) cpu c (op.ast d rs off) pc npc npc s t :=
+  op.soundWith within cpu c hc (Access.boot cpu hc) pc npc d rs off s t h
+
+theorem Store.soundWith [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc npc : Addr) (op : Store) (rs rt : Reg) (off : BitVec 12) (s t : State)
     (h : op.run rs rt off s bank = some t) :
-    Retires (GF := GF) cpu c (op.ast rs rt off) pc npc npc s t := by
+    Retires (GF := GF) cpu c (op.ast rs rt off) pc npc npc s t K := by
   unfold Store.run at h
   rw [withWord_eq, applyWord_eq] at h
   split at h
@@ -163,21 +173,28 @@ theorem Store.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.
   simp only [legal, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv
   obtain ⟨⟨⟨hm, hal⟩, hp⟩, hbank⟩ := hv
   have hram := within.contains hbank
-  have ht := translation cpu hc _ hm (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
+  have ht := translationWith access _ hm (.Store .Data) (Or.inr (Or.inr (Or.inl rfl)))
   obtain ⟨⟨v, m'⟩, hmem, rfl⟩ := Option.map_eq_some_iff.mp h
   have hacc := access_own (GF := GF) hmem
   cases op with
   | sb =>
-    exact (execSpecF_sbMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_sbMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off rs rt s.regs _ v hram ht).memAccess hacc
   | sh =>
-    exact (execSpecF_shMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_shMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
   | sw =>
-    exact (execSpecF_swMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_swMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
   | sd =>
-    exact (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
+    exact (execSpecF_sdMapped cpu c false KA.rootPPN hc.hok K access.token
       pc npc off rs rt s.regs _ v hal hram hp ht).memAccess hacc
+
+theorem Store.sound [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc npc : Addr) (op : Store) (rs rt : Reg) (off : BitVec 12) (s t : State)
+    (h : op.run rs rt off s bank = some t) :
+    Retires (GF := GF) cpu c (op.ast rs rt off) pc npc npc s t :=
+  op.soundWith within cpu c hc (Access.boot cpu hc) pc npc rs rt off s t h
 
 end M0.Early

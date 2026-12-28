@@ -9,10 +9,10 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped Feature
 set_option maxHeartbeats 4400000
 set_option maxRecDepth 32768
 
-variable {img : Image} {src dt : File} {c : Cut} {rs : List Round} {p : Plan}
+variable {img : Image} {src dt : File} {c : Cut} {rs : List Round} {p : Plan} {extra : List Nat}
 
-theorem Prefix.run (path : Prefix img src c rs) (a : Agreement (scanMask src) src dt)
-    (seen : Bool) (sub : Subset src dt rs)
+theorem Prefix.run (path : Prefix img src extra c rs) (a : Agreement (scanMask src) src dt)
+    (seen : Bool) (sub : Subset src dt rs extra)
     (allowed : rs.all (Round.supports src dt) = true)
     (active : (seen || rs.any (Round.enabled src dt)) = true) :
     ∃ t, Path (data img dt) (invariant c seen) t (rs.map (Round.blocks src dt)).sum ∧ Final t := by
@@ -23,9 +23,9 @@ theorem Prefix.run (path : Prefix img src c rs) (a : Agreement (scanMask src) sr
     rw [List.any_cons,← Bool.or_assoc] at active
     obtain ⟨t,tail,last⟩ := ih _ (fun x hx => sub x (.tail _ hx)) allowed.2 active
     exact ⟨t,Path.trans (Round.path a seen check allowed.1) tail,last⟩
-  | @skip c r rest inactive hdr check _ ih =>
+  | @skip c r rest inactive locked hdr check _ ih =>
     have off : r.enabled src dt = false := Bool.eq_false_iff.mpr fun h =>
-      Bool.false_ne_true (inactive.symm.trans (sub r (.head _) h))
+      (sub r (.head _) h).elim (fun on => Bool.false_ne_true (inactive.symm.trans on)) locked
     rw [List.all_cons,Bool.and_eq_true] at allowed
     rw [List.any_cons,off,Bool.false_or] at active
     have failed : hit src dt r.pos false = true := by
@@ -38,8 +38,8 @@ theorem Prefix.run (path : Prefix img src c rs) (a : Agreement (scanMask src) sr
       exact Path.trans (preserve run seen) (preserve (project cover) seen)
     exact ⟨t,Path.trans head tail,last⟩
 
-theorem Valid.verify (proof : Valid img src p) (a : Agreement (scanMask src) src dt)
-    (sub : Subset src dt p.rounds) (allowed : p.supports src dt = true) :
+theorem Valid.verify (proof : Valid img src p extra) (a : Agreement (scanMask src) src dt)
+    (sub : Subset src dt p.rounds extra) (allowed : p.supports src dt = true) :
     Verified img dt (p.blocks src dt) := by
   obtain ⟨status,active⟩ := Bool.and_eq_true_iff.mp allowed
   obtain ⟨q,run,last⟩ := part (a.features img) proof.1
@@ -48,8 +48,8 @@ theorem Valid.verify (proof : Valid img src p) (a : Agreement (scanMask src) src
 
 /-- The original probe and its block count are valid for every target
 that keeps all five bytes of each source status. -/
-theorem Valid.evidence (proof : Valid img src p) (stable : p.stable src = true) :
+theorem Valid.evidence (proof : Valid img src p extra) (stable : p.stable src = true) :
     Family.FeatureProof img src (p.blocks src src) :=
-  Plan.transfer stable fun a sub => proof.verify a sub
+  Plan.transfer stable fun a sub => proof.verify a (fun r hr on => .inl (sub r hr on))
 
 end M0.Runtime.Reloc.Family.Restricted

@@ -14,7 +14,7 @@ open private slots location from M0.Runtime.Metadata.Borrow.Entry
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 65536
 
-variable {b : BootConfig} {s t u out : State} {m rest : Memory} {r q : RegMap}
+variable {b : BootConfig} {s t u out : State} {m rest : Memory} {q : RegMap}
     {xs ys data : Bytes} {n : Nat} {x : BitVec 32}
 
 namespace FirstCells
@@ -76,19 +76,18 @@ theorem inc (h : FirstCells u.mem) (gp : bootGP u.regs) (post : Guard.Post x u o
 
 end FirstCells
 
-theorem firstAfterGuard (p : Plan b) (before : FirstCells (frame r xs m).mem)
-    (released : Format.Console.Unlock.Post b ys m q rest)
-    (done : Descriptor.Through b (frame q ys rest) data t n)
+theorem firstAfterGuard (p : Plan b) (before : FirstCells s.mem) (base : bootGP s.regs)
+    (done : Descriptor.Through b s data t n)
     (called : Post t u) (updated : Guard.Post x u out) :
     bootGP out.regs ∧ FirstCells out.mem := by
   have gp : bootGP u.regs := by
     unfold bootGP
     rw [called.regs]
-    exact done.gp.trans released.gp
+    exact done.gp.trans base
   constructor
   · unfold bootGP
     rw [updated.regs]
     exact gp
-  exact (((FirstCells.release before released).descriptors p done).borrow done.stack called).inc gp updated
+  exact ((before.descriptors p done).borrow done.stack called).inc gp updated
 
 end M0.Runtime.Metadata.Borrow

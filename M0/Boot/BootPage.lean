@@ -23,6 +23,7 @@ def highPath (dq : DFrac) : OwnedPath where
     | 1 => KA.l2PPN
     | _ => 0
   frac _ := dq
+  rsw _ := 0
 
 theorem high_addresses [platform : Board] [BootWindow] (dq : DFrac) :
     (highPath dq).validTo (PagingMode.sv48.vpnOf highPC) 1 3 := by
@@ -136,7 +137,7 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
   have a1 : (highPath dq).addr (PagingMode.sv48.vpnOf highPC) 1 = (KA.bootL2 + 8) := by
     simp only [OwnedPath.addr, highPath]; decide +kernel
   simp only [Nat.reduceAdd, a3, a2, a1]
-  simp only [highPath]
+  simp only [highPath, ptrWithRSW_zero]
   iintro ⟨Ht, H3, H2, H1, Htlb⟩
   iframe Ht
   isplitl [H3 H2 H1]

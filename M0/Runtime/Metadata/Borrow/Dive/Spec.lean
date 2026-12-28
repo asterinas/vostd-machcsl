@@ -28,14 +28,17 @@ def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurC
   pre := s.own cpu
   post := (enter s).own cpu
 
-/-- The last root slot is a pointer to the high mapping's level-three page. -/
-structure Post (z t : State) : Prop where
-  state : t = enter (tested (Skip.atHigh z) pointer)
-  root : t.regs.get 10 = KA.bootL3
-  level : t.regs.get 11 = 3
+/-- A recursive call through a high mapping slot. The cursor holds the
+parent entry until the recursive invocation returns. -/
+structure Descent (slot : Cell) (page depth : PAddr) (before z t : State) : Prop where
+  state : t = enter (tested before slot.word)
+  root : t.regs.get 10 = page
+  level : t.regs.get 11 = depth
   ret : t.regs.get 1 = returnPC
-  cursor : t.regs.get 19 = 0xffff800080201ff8
+  cursor : t.regs.get 19 = slot.va
   stack : t.regs.get 2 = z.regs.get 2
   mem : t.mem = z.mem
+
+abbrev Post (z t : State) := Descent .root KA.bootL3 3 (Skip.atHigh z) z t
 
 end M0.Runtime.Metadata.Borrow.Dive

@@ -87,7 +87,7 @@ private theorem holePairs_ok (m : Mask) :
     (holePairs m).map (fun p => Hole.mk p.1 p.2) = m.ram :: m.fields := by
   simp [holePairs,List.map_map,Function.comp_def]
 
-private theorem masks_eq {a b : Mask} (ok : (holePairs a == holePairs b) = true) :
+theorem masks_eq {a b : Mask} (ok : (holePairs a == holePairs b) = true) :
     a = b := by
   have eq := holePairs_ok a
   rw [beq_iff_eq.mp ok,holePairs_ok] at eq

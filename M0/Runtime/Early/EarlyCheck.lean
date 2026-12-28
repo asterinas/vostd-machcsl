@@ -45,15 +45,16 @@ def finish (pc : Addr) (s : State) (xs : List Site) : State :=
 section
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-theorem run_pathIn [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+theorem run_pathWith [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc : Addr) (s : State) (xs : List Site) (pf : Addr) (t : State)
     (h : run pc s xs bank = some (pf, t)) :
-    path (GF := GF) cpu c pc (s.own cpu) (code xs) pf (t.own cpu) := by
+    Binary.path phys K cpu c pc (s.own cpu) (code xs) pf (t.own cpu) := by
   induction xs generalizing pc s with
   | nil =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-    exact done cpu c pc _
+    exact Binary.done cpu c pc _
   | cons i xs ih =>
     rw [run] at h
     split at h
@@ -61,10 +62,17 @@ theorem run_pathIn [BootWindow] {bank : RamBank} (within : bank.Within machine.r
     rename_i hp
     subst pc
     obtain ⟨⟨p, u⟩, hu, ht⟩ := Option.bind_eq_some_iff.mp h
-    have he := i.act.sound within cpu c hc i.pc (i.row.npc i.pc) s p u hu
+    have he := i.act.soundWith within cpu c hc access i.pc (i.row.npc i.pc) s p u hu
     rw [← i.decoded] at he
     have hf : CodeRange i.pc 4 := ⟨i.fetch.2.1, i.fetch.2.2.2.1, i.fetch.2.2.2.2⟩
-    exact step hc he (ih p u ht) (hf.start (by decide))
+    exact access.step hc he (ih p u ht) (hf.start (by decide))
+
+theorem run_pathIn [BootWindow] {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc : Addr) (s : State) (xs : List Site) (pf : Addr) (t : State)
+    (h : run pc s xs bank = some (pf, t)) :
+    path (GF := GF) cpu c pc (s.own cpu) (code xs) pf (t.own cpu) :=
+  run_pathWith within cpu c hc (Access.boot cpu hc) pc s xs pf t h
 
 end
 

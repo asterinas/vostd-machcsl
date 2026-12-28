@@ -93,23 +93,33 @@ theorem fromHigh [TorRam] (cpu : CPU) :
     show linearMapping.path.frac 3 = DFrac.own 1 by rfl, show linearMapping.ppn = 0 by rfl]
   iexact Hl
 
-theorem translate [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+/-- Keep both bootstrap translations live while tracking the exact
+software bits in the high mapping's non-leaf words. -/
+def highWithRSW (rsw : Nat → BitVec 2) : BootMapping .sv48 :=
+  { highMapping (.own 1) with path := { highPath (.own 1) with rsw := rsw } }
+
+abbrev withRSW (cpu : CPU) (rsw : Nat → BitVec 2) : IProp GF :=
+  PagingMode.sv48.bootDual cpu (highWithRSW rsw) linearMapping
+
+theorem translateWith [BootWindow] (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
       by decide +kernel) :
-    transSpecA cpu c (T (GF := GF) cpu) va acc pa := by
+    transSpecA cpu c (withRSW (GF := GF) cpu rsw) va acc pa := by
   obtain ⟨hl, hu, rfl⟩ := hrange
   obtain ⟨hcanon, hi, hpa⟩ := geometry va hl hu
   rw [← hpa]
   exact PagingMode.sv48.swp_translateAddr_bootDual_left cpu (.own 1) c false
-    (highMapping (.own 1)) linearMapping hc.hok va hcanon acc hacc (by decide)
-    (by decide) (high_addresses _) hi (disjointMappings _)
+    (highWithRSW rsw) linearMapping hc.hok va hcanon acc hacc
+    (by change (1 : Nat) ≤ 3; decide)
+    (by change pageAligned 1 KA.basePPN; decide) (high_addresses (.own 1)) hi
+    (disjointMappings (.own 1))
 
-theorem translateLinear [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+theorem translateLinearWith [BootWindow] (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffff800000000000 ≤ va.toNat ∧ va.toNat < 0xffff808000000000 ∧ physLinear va = pa :=
       by decide +kernel) :
-    transSpecA cpu c (T (GF := GF) cpu) va acc pa := by
+    transSpecA cpu c (withRSW (GF := GF) cpu rsw) va acc pa := by
   obtain ⟨hl, hu, rfl⟩ := hrange
   obtain ⟨hcanon, hi, hpa⟩ := linearGeometry va hl hu
   have ha : linearMapping.path.validTo linearMapping.vpn 3 3 := by
@@ -118,7 +128,21 @@ theorem translateLinear [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF :=
     exact ⟨BootWindow.ram (by decide +kernel), by decide +kernel⟩
   rw [← hpa]
   exact PagingMode.sv48.swp_translateAddr_bootDual_right cpu (.own 1) c false
-    (highMapping (.own 1)) linearMapping hc.hok va hcanon acc hacc (by decide)
-    (by decide) ha hi (disjointMappings _)
+    (highWithRSW rsw) linearMapping hc.hok va hcanon acc hacc (by decide)
+    (by decide) ha hi (disjointMappings (.own 1))
+
+theorem translate [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (hrange : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
+      by decide +kernel) :
+    transSpecA cpu c (T (GF := GF) cpu) va acc pa :=
+  translateWith (fun _ => 0) cpu hc va pa acc hacc hrange
+
+theorem translateLinear [BootWindow] (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+    (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
+    (hrange : 0xffff800000000000 ≤ va.toNat ∧ va.toNat < 0xffff808000000000 ∧ physLinear va = pa :=
+      by decide +kernel) :
+    transSpecA cpu c (T (GF := GF) cpu) va acc pa :=
+  translateLinearWith (fun _ => 0) cpu hc va pa acc hacc hrange
 
 end M0.Mapped

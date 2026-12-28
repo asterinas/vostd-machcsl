@@ -102,7 +102,7 @@ def OwnedPath.ptrsTo [CurCtx] {n : Nat} (p : OwnedPath) (vpn : BitVec n) (leaf :
     Nat → IProp GF
   | 0 => iprop(emp)
   | i+1 => if leaf ≤ i then
-      iprop(bytesPointsTo (p.addr vpn (i+1)) 8 (p.frac (i+1)) (kPtr (p.base i)) ∗ p.ptrsTo vpn leaf i)
+      iprop(bytesPointsTo (p.addr vpn (i+1)) 8 (p.frac (i+1)) (ptrWithRSW (p.base i) (p.rsw (i+1))) ∗ p.ptrsTo vpn leaf i)
     else iprop(emp)
 
 /-- Walk from any enclosing level, returning all pointer fractions and the leaf. -/
@@ -145,7 +145,7 @@ theorem PagingMode.swp_walk_page_own (m : PagingMode) [CurCtx]
     simp only [OwnedPath.ptrsTo, ite_eq_left hi']
     iintro ⟨Hc, Ht, ⟨Hb, Hp⟩, Hl, HΦ⟩
     iapply (m.swp_pt_walk_ptr_own cpu dq c sie hok (p.base (i+1)) (p.base i) vpn i acc mxr do_sum u
-      (p.frac (i+1)) (haddr _ (by omega) (by omega)))
+      (p.frac (i+1)) (p.rsw (i+1)) (haddr _ (by omega) (by omega)))
     iframe Hc Ht Hb
     inext
     iintro Hc Ht Hb
