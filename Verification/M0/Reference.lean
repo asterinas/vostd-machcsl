@@ -4,6 +4,7 @@ import Verification.M0.DeviceTree
 import Lean
 import M0.Boot.EntryRule
 import M0.Memory.FrameMeta.Pages
+import M0.Runtime.Geometry.Scan
 import M0.Runtime.Metadata.Boot
 import M0.DeviceTree.ISA.Scan
 import M0.DeviceTree.Node.ChildUtf8
@@ -147,6 +148,13 @@ def deviceTree : Option File := reference_tree%
 
 theorem header_checks : deviceTree.all Dtb.fits = true := by decide +kernel
 
+private theorem checkedTree {dt : File} {p : File → Bool}
+    (hdt : deviceTree = some dt) (h : deviceTree.all p = true) : p dt = true := by
+  rwa [hdt,Option.all_some] at h
+
+private theorem accepts {dt : File} (hdt : deviceTree = some dt) : Rust.Fdt.Accepts (Dtb.byte dt) :=
+  (Dtb.readable (checkedTree hdt header_checks)).1
+
 /-- The fixed-offset reads used by the trace must agree with the
 independent structure traversal, including the enabled hart list. -/
 theorem dram_config : deviceTree.all (fun dt =>
@@ -236,9 +244,7 @@ theorem iris_qemu_header {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS
     (hb : bootFacts (image.fallbackBoot (Dtb.byte dt)) σ) :
     ∃ f, image.handoff = some f ∧ HandoffReady (Sbi.install f Sbi.vector) ∧
       image.fallbackBlock (GF := GF) ⟨0, by decide⟩ (Sbi.install f Sbi.vector) (Dtb.byte dt) σ := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact iris_fdt _ (Dtb.readable hh).1 σ hb
+  exact iris_fdt _ (accepts hdt) σ hb
 
 theorem copy_code : Mapped.codeOK image Copy.rows = true := by decide +kernel
 
@@ -387,31 +393,31 @@ def chosenInput (dt : File) : Bool :=
 
 theorem chosen_checks : deviceTree.all chosenInput = true := by decide +kernel
 
+private theorem chosenEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.ChosenInput image (Dtb.byte dt) := by
+  have ok := Bool.and_eq_true_iff.mp (checkedTree hdt chosen_checks)
+  exact ⟨ok.1,ok.2,chosen_code,chosen_layout,early_layout⟩
+
+section
+variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF]
+
 /-- Start the fixed reset image from the concrete CPU 0 power-on state.
 The first 23 instructions install the firmware handoff and trap vector. -/
-theorem iris_reset {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (data : Rust.Fdt.Header) (ha : Rust.Fdt.Accepts data) (g : GState) :
+theorem iris_reset [CurCtx] (data : Rust.Fdt.Header) (ha : Rust.Fdt.Accepts data) (g : GState) :
     Reset.fdtPrefix (GF := GF) image data (bootWitness (Reset.boot image data) g).m :=
   Reset.witness_fdt image checkedCode checkedLayout data ha g
 
-theorem iris_post {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (data : Rust.Fdt.Header) (ha : Rust.Fdt.Accepts data) (g : GState) :
+theorem iris_post [CurCtx] (data : Rust.Fdt.Header) (ha : Rust.Fdt.Accepts data) (g : GState) :
     Reset.postPrefix (GF := GF) image data (bootWitness (Reset.boot image data) g).m :=
   Reset.witness_post image checkedCode checkedLayout post_code post_layout data ha g
 
 /-- The optional DTB is read and checked independently of the candidate
 trace generator. The same bytes are supplied to all phases of the WP. -/
-theorem iris_chosen {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_chosen [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.chosenPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  have hi := chosen_checks
-  rw [hdt, Option.all_some] at hh
-  rw [hdt, Option.all_some, chosenInput, Bool.and_eq_true] at hi
-  exact Reset.witness_chosen image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1
-    ⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩ g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_chosen image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (chosenEvidence dt hdt) g
 
 theorem extra_code : Mapped.codeOK image Reset.additional = true := by decide +kernel
 theorem extra_layout : image.codeLayout Reset.additional = true := by decide +kernel
@@ -421,20 +427,17 @@ def argsInput (dt : File) : Bool :=
 
 theorem args_checks : deviceTree.all argsInput = true := by decide +kernel
 
+private theorem argsEvidence (dt : File) (hdt : deviceTree = some dt) :
+    Reset.ArgsInput image (Dtb.byte dt) :=
+  ⟨chosenEvidence dt hdt,checkedTree hdt args_checks,extra_code,extra_layout⟩
+
 /-- The next PC is the entry to parse_memory_regions. The DTB, stack,
 FDT words and RAM outside the checked windows remain in the postcondition. -/
-theorem iris_regions {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_regions [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.regionPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  have hi := chosen_checks
-  have hx := args_checks
-  rw [hdt, Option.all_some] at hh hx
-  rw [hdt, Option.all_some, chosenInput, Bool.and_eq_true] at hi
-  exact Reset.witness_regions image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1
-    ⟨⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩, hx, extra_code, extra_layout⟩ g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_regions image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (argsEvidence dt hdt) g
 
 theorem deep_stack : image.dataLayout Regions.deep 0xc000 true = true := by decide +kernel
 theorem search_code : Mapped.codeOK image Reset.searchRows = true := by decide +kernel
@@ -446,25 +449,16 @@ def searchInput (dt : File) : Bool :=
 theorem search_checks : deviceTree.all searchInput = true := by decide +kernel
 
 theorem searchEvidence (dt : File) (hdt : deviceTree = some dt) :
-    Reset.SearchInput image (Dtb.byte dt) := by
-  have hi := chosen_checks
-  have hx := args_checks
-  have hy := search_checks
-  rw [hdt, Option.all_some] at hx hy
-  rw [hdt, Option.all_some, chosenInput, Bool.and_eq_true] at hi
-  exact ⟨⟨⟨hi.1, hi.2, chosen_code, chosen_layout, early_layout⟩, hx, extra_code, extra_layout⟩,
-    deep_stack, hy, search_code, search_layout⟩
+    Reset.SearchInput image (Dtb.byte dt) :=
+  ⟨argsEvidence dt hdt,deep_stack,checkedTree hdt search_checks,search_code,search_layout⟩
 
 /-- The same boot witness now reaches the iterator over the memory
 node's reg property. Its result buffer and saved registers remain owned. -/
-theorem iris_iterator {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_iterator [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.iteratorPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_iterator image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (searchEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_iterator image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (searchEvidence dt hdt) g
 
 /-- Export layout, symbol binding and operational evidence for a single
 loaded ELF. The optional DTB must also be the one checked above. -/
@@ -488,14 +482,11 @@ theorem dramEvidence (dt : File) (hdt : deviceTree = some dt) :
   rw [hdt, Option.all_some] at hi
   exact ⟨searchEvidence dt hdt, post_code, hi, dram_code, dram_layout⟩
 
-theorem iris_dram {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_dram [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.dramPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_dram image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (dramEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_dram image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (dramEvidence dt hdt) g
 
 theorem reserved_code : Mapped.codeOK image Regions.Reserved.extraRows = true := by decide +kernel
 theorem reserved_layout : image.codeLayout Regions.Reserved.extraRows = true := by decide +kernel
@@ -509,14 +500,11 @@ theorem reservedEvidence (dt : File) (hdt : deviceTree = some dt) :
   rw [hdt, Option.all_some] at hi
   exact ⟨dramEvidence dt hdt, hi, reserved_code, reserved_layout⟩
 
-theorem iris_reserved {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_reserved [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.reservedPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_reserved image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (reservedEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_reserved image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (reservedEvidence dt hdt) g
 
 theorem collect_code : Mapped.codeOK image Regions.Collect.extraRows = true := by decide +kernel
 theorem collect_layout : image.codeLayout Regions.Collect.extraRows = true := by decide +kernel
@@ -530,14 +518,11 @@ theorem collectEvidence (dt : File) (hdt : deviceTree = some dt) :
   rw [hdt, Option.all_some] at hi
   exact ⟨reservedEvidence dt hdt, hi, collect_code, collect_layout⟩
 
-theorem iris_collect {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_collect [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.collectPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_collect image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (collectEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_collect image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (collectEvidence dt hdt) g
 
 theorem normalized_code : Mapped.codeOK image Regions.Normalize.extraRows = true := by decide +kernel
 theorem normalized_layout : image.codeLayout Regions.Normalize.extraRows = true := by decide +kernel
@@ -546,14 +531,11 @@ theorem normalizedEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.NormalizedInput image (Dtb.byte dt) :=
   ⟨collectEvidence dt hdt, normalized_code, normalized_layout⟩
 
-theorem iris_normalized {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_normalized [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.normalizedPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_normalized image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (normalizedEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_normalized image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (normalizedEvidence dt hdt) g
 
 theorem published_code : Mapped.codeOK image Publish.extraRows = true := by decide +kernel
 theorem published_layout : image.codeLayout Publish.extraRows = true := by decide +kernel
@@ -562,14 +544,11 @@ theorem publishedEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.PublishedInput image (Dtb.byte dt) :=
   ⟨normalizedEvidence dt hdt, published_code, published_layout⟩
 
-theorem iris_published {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_published [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.publishedPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_published image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (publishedEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_published image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (publishedEvidence dt hdt) g
 
 theorem init_symbols : image.checkSymbols KA.initBindings = true := by decide +kernel
 
@@ -592,14 +571,11 @@ theorem isaEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.IsaInput image (Dtb.byte dt) :=
   ⟨publishedEvidence dt hdt, (kernelInputs dt hdt).1, (kernelInputs dt hdt).2, isa_code, isa_layout⟩
 
-theorem iris_isa {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_isa [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.isaPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_isa image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (isaEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_isa image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (isaEvidence dt hdt) g
 
 theorem extensions_code : Mapped.codeOK image Extensions.extraRows = true := by decide +kernel
 theorem extensions_layout : image.codeLayout Extensions.extraRows = true := by decide +kernel
@@ -608,14 +584,11 @@ theorem extensionsEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.ExtensionsInput image (Dtb.byte dt) :=
   ⟨isaEvidence dt hdt, extensions_code, extensions_layout⟩
 
-theorem iris_extensions {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_extensions [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.extensionsPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_extensions image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (extensionsEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_extensions image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (extensionsEvidence dt hdt) g
 
 theorem allocator_code : Mapped.codeOK image Allocator.extraRows = true := by decide +kernel
 theorem allocator_layout : image.codeLayout Allocator.extraRows = true := by decide +kernel
@@ -624,14 +597,11 @@ theorem allocatorEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.AllocatorInput image (Dtb.byte dt) :=
   ⟨extensionsEvidence dt hdt, allocator_code, allocator_layout⟩
 
-theorem iris_allocator {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_allocator [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.allocatorPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_allocator image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (allocatorEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_allocator image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (allocatorEvidence dt hdt) g
 
 theorem logger_writable : image.dataLayout Logger.objectPA 16 true = true := by decide +kernel
 theorem logger_table : Logger.table.matchesBytes (Early.roBytes image) = true := by decide +kernel
@@ -643,14 +613,11 @@ theorem loggerEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.LoggerInput image (Dtb.byte dt) :=
   ⟨allocatorEvidence dt hdt, logger_writable, logger_table, logger_code, logger_layout⟩
 
-theorem iris_logger {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_logger [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.loggerPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_logger image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (loggerEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_logger image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (loggerEvidence dt hdt) g
 
 theorem processor_samples : deviceTree.all (fun dt =>
     KernelInit.Processors.inputOK (Early.roBytes image) (fun i => Dtb.byte dt (40 + i))) = true := by
@@ -669,14 +636,11 @@ theorem processorsEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.ProcessorsInput image (Dtb.byte dt) :=
   ⟨loggerEvidence dt hdt, processorsInput dt hdt, processors_code, processors_layout⟩
 
-theorem iris_processors {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_processors [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.processorsPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_processors image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (processorsEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_processors image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (processorsEvidence dt hdt) g
 
 theorem ids_code : Mapped.codeOK image CpuLocal.publishRows = true := by decide +kernel
 theorem ids_layout : image.codeLayout CpuLocal.publishRows = true := by decide +kernel
@@ -690,27 +654,21 @@ theorem cpuLocalEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.CpuLocalInput image (Dtb.byte dt) :=
   ⟨processorsEvidence dt hdt, cpuLocal_code, cpuLocal_layout⟩
 
-theorem iris_cpuLocal {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_cpuLocal [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.cpuLocalPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_cpuLocal image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (cpuLocalEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_cpuLocal image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (cpuLocalEvidence dt hdt) g
 
 theorem idsEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.IdInput image (Dtb.byte dt) :=
   ⟨cpuLocalEvidence dt hdt, ids_data.1, ids_data.2, ids_code, ids_layout⟩
 
-theorem iris_meta {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_meta [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.metaPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_meta image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (idsEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_meta image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (idsEvidence dt hdt) g
 
 theorem format_code : Mapped.codeOK image FrameMeta.extraRows = true := by decide +kernel
 theorem format_layout : image.codeLayout FrameMeta.extraRows = true := by decide +kernel
@@ -719,19 +677,16 @@ theorem formatEvidence (dt : File) (hdt : deviceTree = some dt) :
     Reset.FormatInput image (Dtb.byte dt) :=
   ⟨idsEvidence dt hdt, format_code, format_layout⟩
 
-theorem iris_format {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_format [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.formatPrefix (GF := GF) image (Dtb.byte dt)
-      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m := by
-  have hh := header_checks
-  rw [hdt, Option.all_some] at hh
-  exact Reset.witness_format image checkedCode checkedLayout post_code post_layout
-    (Dtb.byte dt) (Dtb.readable hh).1 (formatEvidence dt hdt) g
+      (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
+  Reset.witness_format FrameMeta.linkedScan image checkedCode checkedLayout post_code post_layout
+    (Dtb.byte dt) (accepts hdt) (formatEvidence dt hdt) g
 
-theorem iris_meta_pages {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (dt : File) (hdt : deviceTree = some dt) (g : GState) :
+theorem iris_meta_pages [CurCtx] (dt : File) (hdt : deviceTree = some dt) (g : GState) :
     Reset.withMetaPages (GF := GF) image (Dtb.byte dt)
       (bootWitness (Reset.boot image (Dtb.byte dt)) g).m :=
   (iris_format dt hdt g).pages
 
+end
 end M0.Artifact

@@ -41,7 +41,7 @@ def formatFrame (data : Fdt.Header) (f : RegFile) : IProp GF := iprop%
   status CpuLocal.idPA 0 ∗ status CpuLocal.countPA 1 ∗ Logger.kept ∗
   lowerStack ∗ (Rust.port 2 -∗ initRest data f)
 
-theorem startMeta (data : Fdt.Header) (f : RegFile) {c : MConf}
+theorem startMeta (scan : FrameMeta.ScanOK bootConfig Normalize.expected) (data : Fdt.Header) (f : RegFile) {c : MConf}
     (hc : Config (GF := GF) c) (ro dt : Bytes) :
     path (GF := GF) hart c KA.frameMeta iprop(metaState ro dt ∗ loggerFrame data f)
       formatRows KA.fmtWrite iprop(atFmt hart ro dt ∗ formatFrame data f) := by
@@ -53,7 +53,7 @@ theorem startMeta (data : Fdt.Header) (f : RegFile) {c : MConf}
   icases Hkeep with ⟨⟨%vs,%hv,Hv,Hdone⟩,Hlock,Halloc,Hobj,Hisa,Hflag,Ha,Hz,Hd,He,Hout,Hret⟩
   icases Hrest with ⟨%q,%hq,Hheader,Hfdt,Hcopy,Hhart,Hstk,Hport,Hspare,Hroot,Htrap,Hfallback,Hunused⟩
   have h := path_subset (ys := formatRows)
-    (FrameMeta.execute hart hc r xs vs ro dt hr.1 hr.2.1 hr.2.2.1 hv)
+    (scan.toFormat hart hc r xs vs ro dt hr.1 hr.2.1 hr.2.2.1 hv)
     (fun _ hx => List.mem_append.mpr (Or.inr hx)) img ho
   unfold resumeAt State.own at h
   have hs : owns (GF := GF) (KernelInit.work xs (Logger.levels ro dt)) =
@@ -85,13 +85,14 @@ def formatPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
   stage img data σ afterFormat formatRows KA.fmtWrite
     (atFmt (GF := GF) hart (roBytes img) (fun i => data (40 + i))) (formatFrame data (σ.regs hart))
 
-theorem witness_format (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
+theorem witness_format (scan : FrameMeta.ScanOK bootConfig Normalize.expected)
+    (img : Image) (hc : img.FdtCode) (hl : img.FdtLayout)
     (hcode : codeOK img PostFdt.rows = true) (hlayout : img.postFdtLayoutOK = true)
     (data : Fdt.Header) (ha : Fdt.Accepts data) (hi : FormatInput img data) (g : GState) :
     formatPrefix (GF := GF) img data (bootWitness (boot img data) g).m := by
   have h := witness_meta (GF := GF) img hc hl hcode hlayout data ha hi.toIdInput g
   unfold metaPrefix at h
-  exact h.withFrame hl.fits witness hi.extension (fun hk => startMeta data _ hk _ _)
+  exact h.withFrame hl.fits witness hi.extension (fun hk => startMeta scan data _ hk _ _)
 
 end Reset
 end M0

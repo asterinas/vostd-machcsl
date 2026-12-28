@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import Verification.M0.Plan
 import Verification.M0.Regression.Padded
 
@@ -22,12 +23,7 @@ example : (propose (padded (4*2^20) ⟨0x80000000,0x892000⟩)).map
       some (some 0x892000,true,true) := by kernel_rfl
 
 private def board : MachineConfig := ⟨1,ram⟩
-local instance : Board := ⟨board,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+regression_board board
 
 private def resources : Resources := ⟨ram,[0]⟩
 private def choice : DtbPlacement.Handoff := ⟨0xa0148000,0⟩

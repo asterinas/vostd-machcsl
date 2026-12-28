@@ -1,3 +1,4 @@
+import M0.Runtime.Early.Samples
 import M0.Runtime.Init.KernelInit.Cpus
 import M0.Runtime.Init.KernelInit.IsaData
 
@@ -18,19 +19,14 @@ def flag := KA.isaExtensions + 16
 def flagPA := KA.highPA flag
 def logPA := KA.highPA KA.logLevel
 
-def projectRO (ro : Bytes) := roNames.overlay (roTable.overlay ro)
-def projectDT (dt : Bytes) := dtStrings.overlay (dtStruct.overlay dt)
-
-def inputOK (ro dt : Bytes) : Bool :=
-  roTable.matchesBytes ro && roNames.matchesBytes ro &&
-    dtStruct.matchesBytes dt && dtStrings.matchesBytes dt
+private def samples : Samples := ⟨roTable,roNames,dtStruct,dtStrings⟩
+def projectRO := samples.projectRO
+def projectDT := samples.projectDT
+def inputOK := samples.matchesBytes
 
 theorem project_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
-    projectRO ro = ro ∧ projectDT dt = dt := by
-  simp only [inputOK, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨ht, hn⟩, ha⟩, hb⟩ := h
-  simp only [projectRO, projectDT, Sample.overlay_eq _ _ ht, Sample.overlay_eq _ _ hn,
-    Sample.overlay_eq _ _ ha, Sample.overlay_eq _ _ hb, and_self]
+    projectRO ro = ro ∧ projectDT dt = dt :=
+  samples.project_eq ro dt h
 
 def shared (ro dt : Bytes) : Memory :=
   ⟨logPA, 1, fun _ => 0⟩ :: ⟨flagPA, 4, fun _ => 0⟩ :: sharedMem ro dt

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import M0
 import M0.Certificates.Generation.Proposals
 import M0.Certificates.Checks.Discovery
@@ -19,7 +20,7 @@ set_option maxHeartbeats 10000000
 
 open M0.Artifact (elf image)
 
-def board (n mib : Nat) : MachineConfig := ⟨n,⟨0x80000000,mib * 1024 * 1024⟩⟩
+abbrev board := Regression.machineAt
 def resources (n mib : Nat) : Runtime.Resources := ⟨(board n mib).ram,List.range n⟩
 
 private def input (n mib : Nat) (dt : File) (pa : PAddr)
@@ -32,29 +33,20 @@ private def input (n mib : Nat) (dt : File) (pa : PAddr)
   placement := placement
   distinct := List.nodup_range
   present := fun _ h => List.mem_range.mp h
-  supported := ⟨valid, by simp [Runtime.Resources.config,resources,board],⟨Nat.le_refl _,Nat.le_refl _⟩⟩
+  supported := ⟨valid, by simp [Runtime.Resources.config,resources,board,Regression.machineAt],⟨Nat.le_refl _,Nat.le_refl _⟩⟩
 
 def one := input 1 128 dt1 0x87e00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 def two := input 2 64 dt2 0x83e00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 def four := input 4 128 dt4 0x87e00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 def eight := input 8 256 dt8 0x8fe00000 (by decide +kernel) (by decide) (by constructor <;> decide +kernel)
 
-theorem supported1 : (board 1 128).SailCompatible :=
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+theorem supported1 : (board 1 128).SailCompatible := by compatible_board
 
-theorem supported2 : (board 2 64).SailCompatible :=
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+theorem supported2 : (board 2 64).SailCompatible := by compatible_board
 
-theorem supported4 : (board 4 128).SailCompatible :=
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
+theorem supported4 : (board 4 128).SailCompatible := by compatible_board
 
-theorem supported8 : (board 8 256).SailCompatible :=
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩
-
-theorem dispatch : Mapped.codeOK image Processors.Dispatch.rows = true ∧
-    image.codeLayout Processors.Dispatch.rows = true ∧
-    image.checkSymbols KA.bindings = true ∧ image.checkSymbols KA.initBindings = true := by
-  decide +kernel
+theorem supported8 : (board 8 256).SailCompatible := by compatible_board
 
 structure Checks (b : BootConfig) (pages : Nat) : Prop where
   same : File.loadFor elf b = some image
@@ -66,13 +58,15 @@ structure Checks (b : BootConfig) (pages : Nat) : Prop where
   select : Runtime.Geometry.Selection.SelectOK (layoutFor b)
   scan : FrameMeta.ScanOK b (layoutFor b).regions
 
+theorem Checks.ofLayout {b : BootConfig} {pages : Nat}
+    (loaded : File.loadFor elf b = some image) (fits : image.fits b = true)
+    (size : FrameMeta.pageCount b.ram = pages) (v : b.Valid) (pos : 0 < b.ram.base)
+    (h : Runtime.Geometry.Suitable b) : Checks b pages :=
+  ⟨loaded,fits,h.layout v pos,h.room v,size,h.mergeOK v pos,h.selectOK v pos,h.scanOK v pos⟩
+
 local macro "check_config" : tactic =>
-  `(tactic| exact ⟨by kernel_rfl,by decide +kernel,by constructor <;> decide +kernel,
-    by decide +kernel,by decide +kernel,
-    Runtime.Geometry.Suitable.mergeOK (by decide +kernel) (by constructor <;> decide +kernel) (by decide),
-    Runtime.Geometry.Suitable.selectOK (by decide +kernel) (by constructor <;> decide +kernel)
-      (by decide),
-    Runtime.Geometry.Suitable.scanOK (by decide +kernel) (by constructor <;> decide +kernel) (by decide)⟩)
+  `(tactic| exact Checks.ofLayout (by kernel_rfl) (by decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide) (by decide +kernel))
 
 theorem small : Checks two.config 256 := by check_config
 theorem middle : Checks four.config 512 := by check_config
@@ -107,21 +101,11 @@ theorem boot2 : BootCheck supported2 two := boot supported2 two small.placement
 theorem boot4 : BootCheck supported4 four := boot supported4 four middle.placement
 theorem boot8 : BootCheck supported8 eight := boot supported8 eight big.placement
 
-/-- Every board uses the same kernel-checked ELF certificate. -/
-theorem linked : Runtime.FindCode image := Artifact.linked
-theorem fullCode : Runtime.Linked image := Artifact.code
-
 /-- Exercise nonzero boot IDs as well as three different DTB pointers.
 These instructions belong to the test firmware, outside the ELF. -/
-def stub2 : Reset.Args :=
-  ⟨1, 0x3e00, Bare.base 0x00100513 (.addi 10 0 1), Bare.base 0x03e00597 (.auipc 11 0x3e00),
-    rfl, rfl, rfl, rfl⟩
-def stub4 : Reset.Args :=
-  ⟨3, 0x7e00, Bare.base 0x00300513 (.addi 10 0 3), Bare.base 0x07e00597 (.auipc 11 0x7e00),
-    rfl, rfl, rfl, rfl⟩
-def stub8 : Reset.Args :=
-  ⟨7, 0xfe00, Bare.base 0x00700513 (.addi 10 0 7), Bare.base 0x0fe00597 (.auipc 11 0xfe00),
-    rfl, rfl, rfl, rfl⟩
+def stub2 : Reset.Args := regression_stub 1 0x3e00
+def stub4 : Reset.Args := regression_stub 3 0x7e00
+def stub8 : Reset.Args := regression_stub 7 0xfe00
 
 section
 variable [platform : Board] {dt : File} {pa : PAddr} (i : Runtime.Input machine dt pa 0x200000)
@@ -136,7 +120,7 @@ def Execution : Prop :=
 theorem execute [Reset.StubWindow] (h : i.Stub k a) (fits : image.fits i.config = true) :
     Execution i k a := by
   intro hlc GF gs ctx
-  have hc : Runtime.FindCode image := linked.onBoard
+  have hc : Runtime.FindCode image := Artifact.linked.onBoard
   exact ⟨i.witness k a h image hc.toAssembly fits, i.consoleWitness k a h image hc.toConsole fits,
     i.treeWitness k a h image hc.toParser fits, i.onceWitness k a h image hc.toOnceCode fits,
     i.chosenWitness k a h image hc.toChosenCode fits, i.findWitness k a h image hc fits⟩
@@ -149,7 +133,7 @@ theorem verify [Reset.StubWindow] (h : i.Stub k a) (fits : image.fits i.config =
     {n count : Nat} (check : i.checkBoot k image 200000 = some (n, count)) :
     ThroughFormat i k a n count := by
   intro hlc GF gs ctx
-  exact i.bootFormat k a h fullCode.onBoard fits check
+  exact i.bootFormat k a h Artifact.code.onBoard fits check
 end
 
 /-- Keep all bytes except the values of /cpus/timebase-frequency and
@@ -159,46 +143,50 @@ def slices (dt : File) (cpus : Nat) : Runtime.View.Pieces :=
   let seed := 1036 + 432 * cpus
   [ ⟨0,620⟩, ⟨624,seed-624⟩, ⟨seed+32,dt.size-(seed+32)⟩ ]
 
+/-- All projections use the single measured prefix. The kernel checks the
+address bound and the exact length of the remaining metadata code.
+The source board is explicit so projections also work on a different board. -/
+structure Sample (platform : Board) {dt : File} {pa : PAddr}
+    (i : Runtime.Input platform.hw dt pa 0x200000) (nodes call blocks count : Nat) : Prop where
+  prefixCheck : i.callTemplate (platform := platform) (slices dt nodes) image 200000 = some call
+  template : i.template (platform := platform) (slices dt nodes) image 200000 = some (blocks,count)
+  uniform : i.uniform (platform := platform) image 200000 = some (blocks,count)
+
+theorem Sample.ofSurvey [platform : Board] {dt : File} {pa : PAddr}
+    {i : Runtime.Input machine dt pa 0x200000} {nodes call count : Nat}
+    (survey : i.surveyTemplate (slices dt nodes) image 200000 = some (call,count))
+    (h : Runtime.Geometry.Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^39)
+    (enough : call + Runtime.Metadata.suffixBlocks i.config ≤ 200000) :
+    Sample platform i nodes call (call + Runtime.Metadata.suffixBlocks i.config) count := by
+  have t := i.survey_format h mapped survey enough
+  exact ⟨i.survey_call survey,t,i.template_sound t⟩
+
 section
 local instance : Board := ⟨board 1 128, supported1⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 theorem args1 : one.Stub ⟨0, by decide⟩ Reset.reference := by constructor <;> decide +kernel
 theorem survey1 : one.surveyTemplate (slices dt1 1) image 200000 =
     some (64350,4391) := by decide +native
-theorem prefix1 : one.callTemplate (slices dt1 1) image 200000 = some 64350 :=
-  one.survey_call survey1
-theorem template1 : one.template (slices dt1 1) image 200000 = some (64415,4391) :=
-  one.survey_format (by decide +kernel) (by decide) survey1 (by decide +kernel)
-theorem common1 : one.uniform image 200000 = some (64415, 4391) :=
-  one.template_sound template1
+theorem sample1 : Sample inferInstance one 1 64350 64415 4391 :=
+  Sample.ofSurvey survey1 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked1 : one.checkBoot ⟨0, by decide⟩ image 200000 = some (64415, 4391) :=
-  one.uniform_sound _ common1
+  one.uniform_sound _ sample1.uniform
 theorem format1 : ThroughFormat one ⟨0, by decide⟩ Reset.reference 64415 4391 :=
   verify _ _ _ args1 (by decide +kernel) checked1
 end
 
 section
 local instance : Board := ⟨board 2 64, supported2⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 theorem args2 : two.Stub ⟨1, by decide⟩ stub2 := by constructor <;> decide +kernel
 theorem run2 : Execution two ⟨1, by decide⟩ stub2 :=
   execute _ _ _ args2 small.placement
 theorem survey2 : two.surveyTemplate (slices dt2 2) image 200000 =
     some (79089,4557) := by decide +native
-theorem prefix2 : two.callTemplate (slices dt2 2) image 200000 = some 79089 :=
-  two.survey_call survey2
-theorem template2 : two.template (slices dt2 2) image 200000 = some (80239,4557) :=
-  two.survey_format (by decide +kernel) (by decide) survey2 (by decide +kernel)
-theorem common2 : two.uniform image 200000 = some (80239, 4557) :=
-  two.template_sound template2
+theorem sample2 : Sample inferInstance two 2 79089 80239 4557 :=
+  Sample.ofSurvey survey2 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked2 : two.checkBoot ⟨1, by decide⟩ image 200000 = some (80239, 4557) :=
-  two.uniform_sound _ common2
+  two.uniform_sound _ sample2.uniform
 theorem format2 : ThroughFormat two ⟨1, by decide⟩ stub2 80239 4557 :=
   verify _ _ _ args2 small.placement checked2
 
@@ -212,7 +200,7 @@ theorem fromFiles {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF
     ∃ s : Runtime.Selection machine dt2 stub2.blob 0x200000 stub2.hid.toNat,
       s.input.bootTo s.index stub2 image (s.input.formatPoint (GF := GF) s.index image 80239) ∧
       s.input.Result s.index image 80239 4557 :=
-  Runtime.fromStub fullCode.onBoard raw2
+  Runtime.fromStub Artifact.code.onBoard raw2
 
 example : Runtime.checkStub image dt2 0x200000 stub2 0 = none := by kernel_rfl
 
@@ -232,13 +220,9 @@ theorem variant :
     ((Runtime.Reloc.Family.cpuNode sparse 1).bind fun x =>
       Runtime.Fdt.stringProp sparse x "status") = some (Runtime.Fdt.ascii "fail") := by decide +kernel
 
-theorem supported3 : (board 5 96).SailCompatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
-    by decide, by decide, by decide⟩
+theorem supported3 : (board 5 96).SailCompatible := by compatible_board
 local instance : Board := ⟨board 5 96, supported3⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 def three : Runtime.Input (board 5 96) sparse 0x85e00000 0x200000 where
   resources := ⟨(board 5 96).ram, [0,2,3]⟩
@@ -251,37 +235,30 @@ def three : Runtime.Input (board 5 96) sparse 0x85e00000 0x200000 where
     rcases hx with rfl | rfl | rfl <;> decide
   supported := ⟨by constructor <;> decide +kernel, by decide, ⟨by decide,by decide⟩⟩
 
-def stub3 : Reset.Args :=
-  ⟨2, 0x5e00, Bare.base 0x00200513 (.addi 10 0 2), Bare.base 0x05e00597 (.auipc 11 0x5e00),
-    rfl, rfl, rfl, rfl⟩
+def stub3 : Reset.Args := regression_stub 2 0x5e00
 
 theorem survey3 : three.surveyTemplate (slices sparse 4) image 200000 =
     some (102572,4562) := by decide +native
-theorem prefix3 : three.callTemplate (slices sparse 4) image 200000 = some 102572 :=
-  three.survey_call survey3
-theorem template3 : three.template (slices sparse 4) image 200000 = some (104260,4562) :=
-  three.survey_format (by decide +kernel) (by decide) survey3 (by decide +kernel)
-theorem common3 : three.uniform image 200000 = some (104260,4562) :=
-  three.template_sound template3
-
+theorem sample3 : Sample inferInstance three 4 102572 104260 4562 :=
+  Sample.ofSurvey survey3 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked3 : Runtime.checkDevice image sparse 0x85e00000 0x200000 2 200000 =
     some (104260,4562) := by
   let k : Fin three.config.harts := ⟨1, by decide⟩
   change Runtime.checkDevice image sparse 0x85e00000 0x200000 (three.hart k).val 200000 = _
   rw [three.checkDevice_eq k (img := image) (by decide +kernel) (by decide) (by decide)]
-  exact three.uniform_sound k common3
+  exact three.uniform_sound k sample3.uniform
 
 theorem supervisor3 {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
     ∃ s : Runtime.Selection machine sparse 0x85e00000 0x200000 2,
       s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image 104260) ∧
       s.input.Result s.index image 104260 4562 :=
-  Runtime.fromDevice fullCode.onBoard checked3
+  Runtime.fromDevice Artifact.code.onBoard checked3
 
 theorem format3 {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
     ∃ s : Runtime.Selection machine sparse stub3.blob 0x200000 stub3.hid.toNat,
       s.input.bootTo s.index stub3 image (s.input.formatPoint (GF := GF) s.index image 104260) ∧
       s.input.Result s.index image 104260 4562 := by
-  refine Runtime.fromStub (budget := 200000) fullCode.onBoard ?_
+  refine Runtime.fromStub (budget := 200000) Artifact.code.onBoard ?_
   unfold Runtime.checkStub
   rw [ite_eq_left (by decide +kernel)]
   exact checked3
@@ -291,44 +268,30 @@ end
 
 section
 local instance : Board := ⟨board 4 128, supported4⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 theorem run4 : Execution four ⟨3, by decide⟩ stub4 :=
   execute _ _ _ (by constructor <;> decide +kernel) middle.placement
 theorem survey4 : four.surveyTemplate (slices dt4 4) image 200000 =
     some (108567,4557) := by decide +native
-theorem prefix4 : four.callTemplate (slices dt4 4) image 200000 = some 108567 :=
-  four.survey_call survey4
-theorem template4 : four.template (slices dt4 4) image 200000 = some (110793,4557) :=
-  four.survey_format (by decide +kernel) (by decide) survey4 (by decide +kernel)
-theorem common4 : four.uniform image 200000 = some (110793, 4557) :=
-  four.template_sound template4
+theorem sample4 : Sample inferInstance four 4 108567 110793 4557 :=
+  Sample.ofSurvey survey4 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked4 : four.checkBoot ⟨3, by decide⟩ image 200000 = some (110793, 4557) :=
-  four.uniform_sound _ common4
+  four.uniform_sound _ sample4.uniform
 theorem format4 : ThroughFormat four ⟨3, by decide⟩ stub4 110793 4557 :=
   verify _ _ _ (by constructor <;> decide +kernel) middle.placement checked4
 end
 
 section
 local instance : Board := ⟨board 8 256, supported8⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 theorem run8 : Execution eight ⟨7, by decide⟩ stub8 :=
   execute _ _ _ (by constructor <;> decide +kernel) big.placement
 theorem survey8 : eight.surveyTemplate (slices dt8 8) image 200000 =
     some (167523,4557) := by decide +native
-theorem prefix8 : eight.callTemplate (slices dt8 8) image 200000 = some 167523 :=
-  eight.survey_call survey8
-theorem template8 : eight.template (slices dt8 8) image 200000 = some (171901,4557) :=
-  eight.survey_format (by decide +kernel) (by decide) survey8 (by decide +kernel)
-theorem common8 : eight.uniform image 200000 = some (171901, 4557) :=
-  eight.template_sound template8
+theorem sample8 : Sample inferInstance eight 8 167523 171901 4557 :=
+  Sample.ofSurvey survey8 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked8 : eight.checkBoot ⟨7, by decide⟩ image 200000 = some (171901, 4557) :=
-  eight.uniform_sound _ common8
+  eight.uniform_sound _ sample8.uniform
 theorem format8 : ThroughFormat eight ⟨7, by decide⟩ stub8 171901 4557 :=
   verify _ _ _ (by constructor <;> decide +kernel) big.placement checked8
 end
@@ -337,14 +300,7 @@ section
 /-- Increase the hardware capacity while keeping the exact same DTB,
 ELF, firmware and boot hart as run2. -/
 def expanded := board 32 (512 * 1024)
-local instance : Board where
-  hw := expanded
-  compatible := ⟨⟨by decide, by decide, ⟨by decide, by decide⟩, by decide⟩,
-    by decide, by decide, by decide⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_board expanded
 
 def limited := two.expand expanded (by decide) ⟨by decide, by decide⟩
 theorem runExpanded : Execution limited ⟨1, by decide⟩ stub2 :=
@@ -413,25 +369,25 @@ theorem allHarts (budget : Nat) :
     i.checkBoot k image budget = if n ≤ budget then some (n,count) else none := by
   apply i.uniform_exact k (budget := 200000)
   cases f with
-  | qemu1 => exact (i.uniform_onBoard (other := ⟨_,supported1⟩) one _ _).trans common1
-  | qemu2 => exact (i.uniform_onBoard (other := ⟨_,supported2⟩) two _ _).trans common2
-  | varied => exact (i.uniform_onBoard (other := ⟨_,supported3⟩) three _ _).trans common3
-  | qemu4 => exact (i.uniform_onBoard (other := ⟨_,supported4⟩) four _ _).trans common4
-  | qemu8 => exact (i.uniform_onBoard (other := ⟨_,supported8⟩) eight _ _).trans common8
+  | qemu1 => exact (i.uniform_onBoard (other := ⟨_,supported1⟩) one _ _).trans sample1.uniform
+  | qemu2 => exact (i.uniform_onBoard (other := ⟨_,supported2⟩) two _ _).trans sample2.uniform
+  | varied => exact (i.uniform_onBoard (other := ⟨_,supported3⟩) three _ _).trans sample3.uniform
+  | qemu4 => exact (i.uniform_onBoard (other := ⟨_,supported4⟩) four _ _).trans sample4.uniform
+  | qemu8 => exact (i.uniform_onBoard (other := ⟨_,supported8⟩) eight _ _).trans sample8.uniform
 
 variable [Reset.StubWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors}
     [MachGS hlc GF] [CurCtx]
 
 theorem bootAny (a : Reset.Args) (args : i.Stub k a) (fits : image.fits i.config = true) :
     i.bootTo k a image (i.formatPoint (GF := GF) k image n) ∧ i.Result k image n count :=
-  i.bootFormat k a args fullCode.onBoard fits
+  i.bootFormat k a args Artifact.code.onBoard fits
     ((allHarts f i k n).trans (ite_eq_left (Nat.le_refl n)))
 
 theorem supervisorAny (fits : image.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (mapped : pa.toNat + 40 ≤ 2^39) :
     i.supervisorTo k image (i.formatPoint (GF := GF) k image n) ∧ i.Result k image n count :=
-  i.supervisorFormat k fullCode.onBoard fits reserved mapped
+  i.supervisorFormat k Artifact.code.onBoard fits reserved mapped
     ((allHarts f i k n).trans (ite_eq_left (Nat.le_refl n)))
 
 end
@@ -464,19 +420,19 @@ theorem matching (budget : Nat) :
   cases f with
   | from1 h =>
     exact Runtime.Input.fromTemplate (platform := ⟨_,supported1⟩) (other := platform)
-      (xs := slices dt1 1) one i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ template1
+      (xs := slices dt1 1) one i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample1.template
   | from2 h =>
     exact Runtime.Input.fromTemplate (platform := ⟨_,supported2⟩) (other := platform)
-      (xs := slices dt2 2) two i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ template2
+      (xs := slices dt2 2) two i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample2.template
   | from3 h =>
     exact Runtime.Input.fromTemplate (platform := ⟨_,supported3⟩) (other := platform)
-      (xs := slices sparse 4) three i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ template3
+      (xs := slices sparse 4) three i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample3.template
   | from4 h =>
     exact Runtime.Input.fromTemplate (platform := ⟨_,supported4⟩) (other := platform)
-      (xs := slices dt4 4) four i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ template4
+      (xs := slices dt4 4) four i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample4.template
   | from8 h =>
     exact Runtime.Input.fromTemplate (platform := ⟨_,supported8⟩) (other := platform)
-      (xs := slices dt8 8) eight i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ template8
+      (xs := slices dt8 8) eight i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample8.template
 
 theorem matchingPrefix :
     Runtime.Geometry.Suitable i.config ∧
@@ -485,23 +441,23 @@ theorem matchingPrefix :
   cases f with
   | from1 h =>
     exact Runtime.Input.familyCall (platform := ⟨_,supported1⟩) (other := platform)
-      (xs := slices dt1 1) one i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ prefix1
+      (xs := slices dt1 1) one i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample1.prefixCheck
       (by decide +kernel) (by decide +kernel)
   | from2 h =>
     exact Runtime.Input.familyCall (platform := ⟨_,supported2⟩) (other := platform)
-      (xs := slices dt2 2) two i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ prefix2
+      (xs := slices dt2 2) two i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample2.prefixCheck
       (by decide +kernel) (by decide +kernel)
   | from3 h =>
     exact Runtime.Input.familyCall (platform := ⟨_,supported3⟩) (other := platform)
-      (xs := slices sparse 4) three i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ prefix3
+      (xs := slices sparse 4) three i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample3.prefixCheck
       (by decide +kernel) (by decide +kernel)
   | from4 h =>
     exact Runtime.Input.familyCall (platform := ⟨_,supported4⟩) (other := platform)
-      (xs := slices dt4 4) four i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ prefix4
+      (xs := slices dt4 4) four i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample4.prefixCheck
       (by decide +kernel) (by decide +kernel)
   | from8 h =>
     exact Runtime.Input.familyCall (platform := ⟨_,supported8⟩) (other := platform)
-      (xs := slices dt8 8) eight i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ prefix8
+      (xs := slices dt8 8) eight i ⟨h.size,h.ram,h.harts,h.header,h.bytes⟩ sample8.prefixCheck
       (by decide +kernel) (by decide +kernel)
 
 theorem matchingCopies (mapped : pa.toNat + 40 ≤ 2^39) :
@@ -513,7 +469,7 @@ theorem matchingFormat [Reset.StubWindow] {hlc : Iris.HasLC} {GF : Iris.BundledG
     [MachGS hlc GF] [CurCtx] (a : Reset.Args) (args : i.Stub k a)
     (fits : image.fits i.config = true) :
     i.bootTo k a image (i.formatPoint (GF := GF) k image n) ∧ i.Result k image n count :=
-  i.bootFormat k a args fullCode.onBoard fits
+  i.bootFormat k a args Artifact.code.onBoard fits
     ((matching i k f n).trans (ite_eq_left (Nat.le_refl n)))
 
 end
@@ -662,105 +618,98 @@ theorem proveRoute {n : Nat} {q : Route} (fits : image.fits i.config = true)
     (valid : q.valid image dt i.config.harts = true) :
     FromCount i (n+Runtime.Geometry.Selection.toCpus i.config) := by
   intro k a args hlc GF gs ctx
-  have ok := i.geometryFits h fullCode.onBoard.tailLayout fits
+  have ok := i.geometryFits h Artifact.code.onBoard.tailLayout fits
   have ready := i.reachFromAllocator h ok pref
   obtain ⟨steps,call⟩ := i.callFromCpus h ok args.mapped ready valid
-  exact ⟨steps,i.bootFromCall k a args fullCode.onBoard fits h call⟩
+  exact ⟨steps,i.bootFromCall k a args Artifact.code.onBoard fits h call⟩
 end
+
+/-- Check the two intermediate counts as well as the final launch.
+The probe, post-region and boot theorems all use the same prefix. -/
+structure Checkpoints [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr}
+    (i : Runtime.Input machine dt pa 0x200000) (regions probe after total : Nat) : Prop where
+  isa : i.ISAProbe image regions probe
+  selected : i.AfterRegions image regions after
+  format : FromCount i total
+
+theorem checkpoints [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr}
+    (i : Runtime.Input machine dt pa 0x200000) {regions probe : Nat} {q : Route}
+    (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config)
+    (tail : i.tailOK image = true) (runs : i.untilAllocator image 200000 = some (regions+probe))
+    (valid : q.valid image dt i.config.harts = true) :
+    Checkpoints i regions probe (probe + Runtime.Geometry.Selection.toCpus i.config)
+      (regions+probe + Runtime.Geometry.Selection.toCpus i.config) := by
+  have done := i.probeOfPrefix (n := regions) h runs
+  exact ⟨done,i.afterRegionsOfProbe h tail done,proveRoute i fits h runs valid⟩
 
 section
 local instance : Board := ⟨board 1 128, supported1⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 theorem route1 : plan1.valid image dt1 1 = true := by check_children
 theorem before1 : one.untilAllocator image 200000 = some 58821 := by decide +native
-theorem probe1 :
-    one.ISAProbe image (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 :=
-  one.probeOfPrefix (by decide +kernel) before1
-theorem afterRegions1 :
-    one.AfterRegions image (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9179 :=
-  one.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe1
-theorem format1 : FromCount one 58874 :=
-  proveRoute one (by decide +kernel) (by decide +kernel) before1 route1
+theorem results1 : Checkpoints one
+    (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 9179 58874 :=
+  by
+    apply checkpoints one (q := plan1) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    · exact before1
+    · exact route1
 end
 
 section
 local instance : Board := ⟨board 2 64, supported2⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 theorem route2 : plan2.valid image dt2 2 = true := by check_children
 theorem before2 : two.untilAllocator image 200000 = some 70861 := by decide +native
-theorem probe2 :
-    two.ISAProbe image (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 :=
-  two.probeOfPrefix (by decide +kernel) before2
-theorem afterRegions2 :
-    two.AfterRegions image (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15544 :=
-  two.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe2
-theorem format2 : FromCount two 70914 :=
-  proveRoute two (by decide +kernel) (by decide +kernel) before2 route2
+theorem results2 : Checkpoints two
+    (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 15544 70914 :=
+  by
+    apply checkpoints two (q := plan2) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    · exact before2
+    · exact route2
 end
 
 section
 local instance : Board := ⟨board 5 96, supported3⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 theorem route3 : plan3.valid image sparse 3 = true := by check_children
 theorem before3 : three.untilAllocator image 200000 = some 90113 := by decide +native
-theorem probe3 :
-    three.ISAProbe image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 :=
-  three.probeOfPrefix (by decide +kernel) before3
-theorem afterRegions3 :
-    three.AfterRegions image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23446 :=
-  three.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe3
-theorem format3 : FromCount three 90166 :=
-  proveRoute three (by decide +kernel) (by decide +kernel) before3 route3
+theorem results3 : Checkpoints three
+    (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 23446 90166 :=
+  by
+    apply checkpoints three (q := plan3) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    · exact before3
+    · exact route3
 end
 
 section
 local instance : Board := ⟨board 4 128, supported4⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 theorem route4 : plan4.valid image dt4 4 = true := by check_children
 theorem before4 : four.untilAllocator image 200000 = some 94941 := by decide +native
-theorem probe4 :
-    four.ISAProbe image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 :=
-  four.probeOfPrefix (by decide +kernel) before4
-theorem afterRegions4 :
-    four.AfterRegions image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28274 :=
-  four.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe4
-theorem format4 : FromCount four 94994 :=
-  proveRoute four (by decide +kernel) (by decide +kernel) before4 route4
+theorem results4 : Checkpoints four
+    (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 28274 94994 :=
+  by
+    apply checkpoints four (q := plan4) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    · exact before4
+    · exact route4
 end
 
 section
 local instance : Board := ⟨board 8 256, supported8⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
+regression_window
 
 theorem route8 : plan8.valid image dt8 8 = true := by check_children
 theorem before8 : eight.untilAllocator image 200000 = some 143101 := by decide +native
-theorem probe8 :
-    eight.ISAProbe image (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 :=
-  eight.probeOfPrefix (by decide +kernel) before8
-theorem afterRegions8 :
-    eight.AfterRegions image (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53734 :=
-  eight.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe8
-theorem format8 : FromCount eight 143154 :=
-  proveRoute eight (by decide +kernel) (by decide +kernel) before8 route8
+theorem results8 : Checkpoints eight
+    (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 53734 143154 :=
+  by
+    apply checkpoints eight (q := plan8) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    · exact before8
+    · exact route8
 end
 
 end Children
@@ -770,15 +719,11 @@ run_cmd do
   for (name, source) in [(``format1, ``survey1), (``format2, ``survey2), (``format3, ``survey3),
       (``format4, ``survey4), (``format8, ``survey8), (``formatExpanded, ``survey2),
       (``fromFiles, ``survey2), (``supervisor3, ``survey3),
-      (``Children.format1, ``Children.before1), (``Children.format2, ``Children.before2),
-      (``Children.format3, ``Children.before3), (``Children.format4, ``Children.before4),
-      (``Children.format8, ``Children.before8),
-      (``Children.probe1, ``Children.before1), (``Children.probe2, ``Children.before2),
-      (``Children.probe3, ``Children.before3), (``Children.probe4, ``Children.before4),
-      (``Children.probe8, ``Children.before8),
-      (``Children.afterRegions1, ``Children.before1), (``Children.afterRegions2, ``Children.before2),
-      (``Children.afterRegions3, ``Children.before3), (``Children.afterRegions4, ``Children.before4),
-      (``Children.afterRegions8, ``Children.before8)] do
+      (``Children.results1, ``Children.before1),
+      (``Children.results2, ``Children.before2),
+      (``Children.results3, ``Children.before3),
+      (``Children.results4, ``Children.before4),
+      (``Children.results8, ``Children.before8)] do
     let deps ← Lean.collectAxioms name
     if deps.contains ``sorryAx then throwError "{name} depends on sorryAx"
     let localDeps := deps.filter fun n => n.toString.startsWith "M0."

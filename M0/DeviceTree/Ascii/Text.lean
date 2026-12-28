@@ -1,4 +1,4 @@
-import M0.Runtime.Stack.Rules
+import M0.DeviceTree.Node.Rules
 
 /-! Interface to the ASCII paths of core::str::from_utf8. The bytewise
 and aligned 16-byte paths observe the same bounded slice. -/

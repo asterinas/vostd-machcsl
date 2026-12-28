@@ -1,3 +1,4 @@
+import M0.Runtime.Early.Samples
 import M0.Memory.Regions.Reserved.Frame
 import M0.Memory.Regions.Collect.Data
 
@@ -13,19 +14,14 @@ def table := Reserved.table ++ Sites.all
 def extraRows := code Sites.all.flatten
 def program := replay table indices
 
-def projectRO (ro : Bytes) := roNames.overlay (roTable.overlay ro)
-def projectDT (dt : Bytes) := dtStrings.overlay (dtStruct.overlay dt)
-
-def inputOK (ro dt : Bytes) : Bool :=
-  roTable.matchesBytes ro && roNames.matchesBytes ro &&
-    dtStruct.matchesBytes dt && dtStrings.matchesBytes dt
+private def samples : Samples := ⟨roTable,roNames,dtStruct,dtStrings⟩
+def projectRO := samples.projectRO
+def projectDT := samples.projectDT
+def inputOK := samples.matchesBytes
 
 theorem project_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
-    projectRO ro = ro ∧ projectDT dt = dt := by
-  simp only [inputOK, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨ht, hn⟩, ha⟩, hb⟩ := h
-  simp only [projectRO, projectDT, Sample.overlay_eq _ _ ht, Sample.overlay_eq _ _ hn,
-    Sample.overlay_eq _ _ ha, Sample.overlay_eq _ _ hb, and_self]
+    projectRO ro = ro ∧ projectDT dt = dt :=
+  samples.project_eq ro dt h
 
 def offsetSlot : Span :=
   ⟨KA.highPA KA.loadedOffset, 8, nthByte (n := 8) KA.linked.offset⟩

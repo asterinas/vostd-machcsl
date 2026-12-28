@@ -22,14 +22,10 @@ def messagePoint (img : Image) (n : Nat) : Checkpoint GF where
   state f real rest := iprop%
     ∃ r xs m w v q ds, ⌜program.run i.config.ram KA.nodeFind (i.tailStart k img f) n =
       some (KA.fmtWrite,frame r xs m) ∧ Report i.config (frame r xs m) ∧
-      FrameMeta.Extrema.Published (Regions.Normalize.layoutFor i.config) (frame r xs m).mem ∧
       read xs 0x3e58 8 = Metadata.message ∧ read xs 0x3e60 8 = Metadata.argArray ∧
       LowerHex.Output Console.hexLayout Console.hexBuffer
         (Console.digitsRegs i.config (Console.childRegs r w xs) v)
         (FrameMeta.trackedStart i.config) q ds ∧
-      Console.readable Allocation.imageBank
-        (Node.Cpus.memory (LowerHex.deposit (Console.digitsStack (Console.childBytes r w xs))
-          Console.hexBuffer.top ds) m) (Console.hexBuffer.sp+24) (q.get 14) ds.reverse ∧
       ReadOnly img (Node.Cpus.memory (LowerHex.deposit
         (Console.digitsStack (Console.childBytes r w xs)) Console.hexBuffer.top ds) m)⌝ ∗
       (frame q (LowerHex.deposit (Console.digitsStack (Console.childBytes r w xs))
@@ -100,9 +96,7 @@ theorem toMessage (code : Console.Linked img) (record : i.recordAt k img n)
   iexists r, xs, m, w, v, q, ds
   isplit
   · ipureintro
-    exact ⟨initial,report,FrameMeta.Extrema.fromReport report,pair.1,pair.2,out,
-      out.readable (Console.hexValid code.digits live) (Console.digitsStack (Console.childBytes r w xs)),
-      ReadOnly.newStack live _⟩
+    exact ⟨initial,report,pair.1,pair.2,out,ReadOnly.newStack live _⟩
   iframe Hpad Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeMessage (code : Console.Linked img) (record : i.recordAt k img n)

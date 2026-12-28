@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import M0.Safety.Payloads
 import Verification.M0.Platforms
 
@@ -40,19 +41,11 @@ example : Platforms.SupportedDTB (Edit.put dt1 755 0x40) := by decide +kernel
 example : Platforms.SupportedDTB (Edit.put dt1 1468 0x78) := by decide +kernel
 example : Platforms.SupportedDTB (Edit.put dt1 1640 0x78) := by decide +kernel
 
-private def hw : MachineConfig := ⟨1,⟨0x80000000,128 * 2^20⟩⟩
-local instance : Board := ⟨hw,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+regression_board (Regression.machineAt 1 128)
 
 variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-private def stub : Reset.Args :=
-  ⟨0,0x7e00,Bare.base 0x00000513 (.addi 10 0 0),Bare.base 0x07e00597 (.auipc 11 0x7e00),
-    rfl,rfl,rfl,rfl⟩
+private def stub : Reset.Args := regression_stub 0 0x7e00
 
 theorem supervisor (xs : List (Payloads.Update dt1)) :
     SupervisorSafety (GF := GF) image (Payloads.patch dt1 xs) 0x87e00000 0x200000 0 :=

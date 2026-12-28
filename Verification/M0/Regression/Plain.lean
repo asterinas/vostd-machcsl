@@ -1,6 +1,6 @@
 import Verification.M0.Derive
 import Verification.M0.Rebuild
-import Verification.M0.Fixtures
+import Verification.M0.Regression.Bytes
 
 /-! Remove the two-CPU topology without adding padding and disable both
 slots. Check a representative with only the first CPU enabled. The final
@@ -14,12 +14,12 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
 elab "two_plain_cpus%" : term => do
-  let raw := ByteArray.mk (Array.ofFn fun i : Fin dt2.size => (dt2.byte i).toUInt8)
+  let raw := M0.Regression.rawBytes dt2
   let data := MachCSL.Binary.File.pack (raw.extract 0 1424 ++ raw.extract 1524 raw.size)
   let p := Edit.write (Edit.write (Edit.write data 4 4 data.size)
     12 4 (Fdt.word dt2 12 - 100)) 36 4 (Fdt.word dt2 36 - 100)
   let tree := Feature.paint (Feature.paint p 696 false) 1096 false
-  return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr tree.size) (toExpr tree.chunks)
+  return M0.Regression.fileExpr tree
 
 def target : File := two_plain_cpus%
 

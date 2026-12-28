@@ -1,3 +1,4 @@
+import M0.Runtime.Early.Word
 import M0.Runtime.Pools
 import M0.Runtime.Budget
 import M0.Code.Blocks.Bindings
@@ -15,11 +16,6 @@ set_option maxHeartbeats 1800000
 set_option maxRecDepth 8192
 
 namespace Report
-
-/-- A little-endian word that can be borrowed and restored without
-changing the enclosing span or the other resources. -/
-def Word (m : Memory) (a : PAddr) (n : Nat) (x : BitVec (8*n)) : Prop :=
-  Early.access a n none m = some (x,m)
 
 private theorem unchanged {a : PAddr} {n : Nat} {m m' : Memory} {x : BitVec (8*n)}
     (h : Early.access a n none m = some (x,m')) : m' = m := by

@@ -75,7 +75,8 @@ def roOK (ro : Bytes) :=
 
 theorem ro_eq (h : roOK ro = true) : KernelInit.Isa.projectRO ro = ro := by
   obtain ⟨ht,hn⟩ := Bool.and_eq_true_iff.mp h
-  rw [KernelInit.Isa.projectRO,Sample.overlay_eq _ _ ht,Sample.overlay_eq _ _ hn]
+  change KernelInit.Isa.roNames.overlay (KernelInit.Isa.roTable.overlay ro) = ro
+  rw [Sample.overlay_eq _ _ ht,Sample.overlay_eq _ _ hn]
 
 variable {machine : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
   (i : Input machine dt pa fw) {j : Nat} {r : RegMap}

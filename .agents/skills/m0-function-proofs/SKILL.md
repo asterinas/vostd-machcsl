@@ -15,13 +15,22 @@ Use the repository root for the paths below. Locate the live checkpoint in `Veri
 
 Run `lake build` and `lake test` for the generic modules, and `lake build Verification.M0` with the matching local ELF and DTB. Check for new axioms and stale coverage numbers. Update the queue with the actual proved scope and next uncovered branch. Keep changes to the kernel, Sail semantics or trust assumptions separate from proof refactoring.
 
+## Required cleanup after every generalization
+
+Before treating a generalization as complete, find every older specialized proof of the same behavior. Check whether it follows from the new theorem by instantiating its parameters and proving the original preconditions. Replace duplicate implementations immediately. Keep a thin specialization when it preserves a useful API or discharges actual caller obligations.
+
+- Compare entry and exit PCs, branch coverage, memory ownership, saved registers, firmware state and assumptions. An implication in the wrong direction can weaken an existing guarantee.
+- Search all consumers, including the reference proof, live boot path, fixtures and axiom audits. Prefer one execution theorem with projections for different observations. Derive facts already implied by a checkpoint when needed.
+- Share board, firmware and fixture construction. Keep independent expected results, failing inputs, relocation checks, ELF validation and distinct machine branches. Drop examples that merely restate the theorem with no additional check.
+- Rebuild the affected generic, reference and regression targets. Compare coverage and trust dependencies. If a specialization still proves a distinct case, record that case and the exact remaining gap in the queue.
+
 ## Existing contracts
 
 | Scope | Reusable theorem and files | Limit |
 | --- | --- | --- |
 | `SbiSerial::write_str` | `M0/Runtime/WriteStr/{Spec,Proof,Link}.lean`, `WriteStr.writeStr` | Whole function including empty slices, arbitrary return address and SBI results. `nonempty` specializes the ABI. Use `writeSlice` only when entering at the first ECALL. No physical output guarantee. |
 | `LowerHex::fmt` digit conversion | `M0/Runtime/LowerHex/{Spec,Proof,Link,Slice}.lean`, `LowerHex.valid`, `Output.writer` | Any RV64 value after the input load through the call to `pad_integral`. Stores retire in reverse order. Preserve the stack suffix before forwarding it. |
-| Frame metadata extrema | `M0/Memory/FrameMeta/Extrema/{Spec,Proof,Link,Table,Boot}.lean`, `Extrema.valid`, `Extrema.published` | Both loops after the seed, nonempty suffix of an ordered table. The physical array holds 512 records. The current boot producer emits six. |
+| Frame metadata extrema | `M0/Memory/FrameMeta/Extrema/{Spec,Proof,Link,Seed,Setup,Full,Count,Layout}.lean`, `Extrema.counted`, `Extrema.valid`, `Geometry.Scan.execute` | From `frameMeta + 0x3a` to `+0xd8` for a table of at most 512 records with a tracked entry and ordered suffix. Handles a masked prefix and an empty suffix. Empty, oversized and fully masked inputs reach their error entries. The linked boot producer emits six records. |
 | `memcpy` | `M0/Memory/Copy/{Spec,Proof,Link}.lean`, `memcpy_at` | Aligned whole-doubleword copies. |
 
 ## Function migration queue
@@ -33,7 +42,7 @@ Work from the first reachable call or uncovered branch. Move a row to the existi
 | `Formatter::pad_integral` | Call from `LowerHex::fmt` | Prefix, padding, precision and writer result. Derive which cases this ELF reaches. |
 | `LowerHex::fmt` and range formatting | `M0/Runtime/Format/Hex.lean`, `M0/Runtime/LowerHex` | Generalize the caller prologue. Complete the return and register restores after `pad_integral`. |
 | `Formatter::pad`, `core::fmt::write` | `M0/Runtime/Format/{Pad,Fields,Inner}.lean` | Abstract the writer callback, slice and saved registers. Reuse at nested calls. |
-| Frame metadata scan setup | `M0/Memory/FrameMeta/Sites.lean`, `M0/Runtime/Geometry/Scan.lean` | Verify seed search and exits for empty or exhausted tables. Compose both loops. |
+| Frame metadata error handling | `M0/Memory/FrameMeta/Extrema/{Seed,Count}.lean` | Continue from the error entries if a caller can reach them. A branch to an error entry establishes no property about the handler body. |
 | Memory region normalization and selection | `M0/Memory/Regions/Normalize`, `M0/Memory/Allocator/Select.lean` | Generalize the producer and allocator to variable-length tables with gaps and reservations. |
 | Early allocation and page clearing | `M0/Runtime/Allocation`, `M0/Runtime/Geometry` | Generalize pool state, allocation requests, failure, zeroing and preservation of unrelated regions. |
 | `memcpy` remaining paths | `M0/Memory/Copy` | Extend short, unaligned and trailing-byte paths when encountered. |

@@ -1,14 +1,11 @@
 import M0.Memory.FrameMeta.Extrema.Table
+import M0.Memory.FrameMeta.Extrema.Layout
 
 /-! Instantiate the variable-length table proof from an actual boot
 report. The current producer places one masked and one tracked record
 before the suffix. Other producers may use Extrema.published directly. -/
 namespace M0.FrameMeta.Extrema
 open MachCSL M0.Early M0.Mapped M0.Regions.Normalize M0.Runtime Iris
-
-def seed (l : RegionLayout) := [span 0 l.ram.base 1,span l.ram.base l.kernelStart 8]
-def remaining (l : RegionLayout) := [span l.kernelStart l.kernelEnd 4,l.main,
-  span l.dtbStart l.dtbEnd 5,span l.dtbEnd l.ram.limit 8]
 
 structure Published (l : RegionLayout) (m : Memory) : Prop where
   table : Table l.regions
@@ -22,23 +19,10 @@ variable {l : RegionLayout} {b : BootConfig} {s : Early.State}
 theorem fromReport (h : Report b s) : Published (layoutFor b) s.mem := by
   let l := layoutFor b
   have v : l.Valid := h.layout
-  have top := v.top
-  have ht := v.after
-  have dt := v.blob
-  have gap := v.gap
-  have kernel := v.kernel
-  have tail : Partition l.kernelStart l.ram.limit (remaining l) := by
-    have rest := v.partition.2.2.2.2.2.2.2.2
-    rw [(span_eq v.before (by omega) 8).2.2] at rest
-    exact rest
-  have bound : Bounds l.ram.base l.kernelStart (remaining l) :=
-    ⟨v.before,by omega,fun x mem => (tail.bounds.2 x mem).1,ofPartition tail v.top⟩
   have hv : Metadata.PublishedTable s.mem (seed l ++ remaining l) := h.regions
-  refine ⟨ofPartition h.layout.partition h.layout.top,bound,
+  refine ⟨ofPartition h.layout.partition h.layout.top,layoutBounds v,
     suffix (show (seed l ++ remaining l).length ≤ Metadata.capacity from show 6 ≤ 512 by decide)
-      hv,?_,h.regions.1⟩
-  change (span l.dtbEnd l.ram.limit 8).stop = l.ram.limit
-  exact (span_eq ht top 8).2.2
+      hv,layoutTop v,h.regions.1⟩
 
 /-- Apply either linked loop to the same table and memory observed by
 the boot proof. The loop register file and hart belong to the caller. -/

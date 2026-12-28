@@ -98,12 +98,12 @@ theorem run {a : Pass} {c : Loop} (step : Step a c)
     {bank : RamBank} {m : Memory} {r : RegMap} {p : PAddr}
     (bounds : Bounds lo hi xs) (ne : xs ≠ []) (space : p.toNat + 24*xs.length < 2^64)
     (rows : Rows bank m p xs) (live : Live a r p (limit p xs) lo hi) :
-    ∃ q path, path ⊆ c.sites ∧ Saved r q ∧ Live a q (limit p xs) (limit p xs) lo (a.result hi xs) ∧
-      Early.run c.entry ⟨r,m⟩ path bank = some (c.done,⟨q,m⟩) := by
+    ∃ q, c.trace xs ⊆ c.sites ∧ Saved r q ∧ Live a q (limit p xs) (limit p xs) lo (a.result hi xs) ∧
+      Early.run c.entry ⟨r,m⟩ (c.trace xs) bank = some (c.done,⟨q,m⟩) := by
   induction xs generalizing p r hi with
   | nil => contradiction
   | cons x xs ih =>
-    obtain ⟨q,path,sub,save,current,one⟩ := step rows.1 bounds.nonempty
+    obtain ⟨q,sub,save,current,one⟩ := step rows.1 bounds.nonempty
       (bounds.before x List.mem_cons_self) (bounds.table.entries x List.mem_cons_self) live
     rw [advance] at current one ⊢
     by_cases last : xs = []
@@ -111,7 +111,8 @@ theorem run {a : Pass} {c : Loop} (step : Step a c)
       have eq : limit (p+24) [] = p+24 := by simp [limit]
       rw [ite_eq_left eq.symm] at one
       rw [eq] at current ⊢
-      exact ⟨q,path,sub,save,current,one⟩
+      simp only [Loop.trace,List.flatMap_cons,List.flatMap_nil,List.append_nil]
+      exact ⟨q,sub,save,current,one⟩
     · have pos := List.length_pos_iff.mpr last
       simp only [List.length_cons] at space
       have room : (p+24).toNat + 24*xs.length < 2^64 := by
@@ -119,8 +120,9 @@ theorem run {a : Pass} {c : Loop} (step : Step a c)
         omega
       have diff := limit_ne _ pos room
       rw [ite_eq_right diff] at one
-      obtain ⟨t,ys,sy,keep,final,more⟩ := ih (bounds.tail a) last room rows.2 current
-      refine ⟨t,path ++ ys,?_,fun j hj => (keep j hj).trans (save j hj),?_,run_chain one more⟩
+      obtain ⟨t,sy,keep,final,more⟩ := ih (bounds.tail a) last room rows.2 current
+      rw [show c.trace (x :: xs) = c.visit x ++ c.trace xs from rfl]
+      refine ⟨t,?_,fun j hj => (keep j hj).trans (save j hj),?_,run_chain one more⟩
       · intro i h
         exact (List.mem_append.mp h).elim (fun f => sub f) (fun f => sy f)
       cases a <;> exact final
@@ -131,7 +133,7 @@ theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS
     (bounds : Bounds lo hi xs) (ne : xs ≠ []) (space : p.toNat + 24*xs.length < 2^64)
     (rows : Rows bank m p xs) (live : Live a r p (limit p xs) lo hi) :
     (contract (GF := GF) cpu a c p lo hi xs r m).Valid phys (T cpu) cpu cfg := by
-  obtain ⟨q,path,sub,save,final,proof⟩ := run step bounds ne space rows live
+  obtain ⟨q,sub,save,final,proof⟩ := run step bounds ne space rows live
   have dy := Early.run_pathIn within cpu cfg hc _ _ _ _ _ proof
   have stat := Replay.Program.embed (ys := Early.code c.sites) dy
     (fun _ mem => List.map_subset (fun i : Site => (i.pc,i.row)) sub mem)

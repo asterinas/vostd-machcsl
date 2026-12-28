@@ -124,24 +124,27 @@ private theorem advance (v : Live a r p endPtr lo hi) (m : Memory) (bank : RamBa
 
 theorem linked (a : Pass) : Step a a.code := by
   intro bank m p endPtr lo hi x r row n le e v
-  obtain ⟨s,path,sub,savedS,inS,probe⟩ := tagPath row v
+  obtain ⟨s,sub,savedS,inS,probe⟩ := tagPath row v
+  simp only [Pass.code,Pass.visit]
   by_cases yes : tracked x.tag = true
   · rw [ite_eq_left yes] at probe
     obtain ⟨t,savedT,inT,cmp⟩ := compare row n le e inS yes
     obtain ⟨u,savedU,inU,more⟩ := advance inT m bank
-    refine ⟨u,path ++ (a.cmp ++ a.advance),?_,trans savedS (trans savedT savedU),inU,
+    rw [ite_eq_left yes]
+    refine ⟨u,?_,trans savedS (trans savedT savedU),inU,
       run_chain probe (run_chain cmp more)⟩
     intro i mem
-    simp only [Pass.code,List.mem_append] at mem ⊢
+    simp only [List.mem_append] at mem ⊢
     rcases mem with h | h
     · exact (List.mem_append.mp (sub h)).elim Or.inl (fun f => .inr (.inl f))
     exact .inr (.inr h)
   · rw [ite_eq_right yes] at probe
     obtain ⟨u,savedU,inU,more⟩ := advance inS m bank
     have skip : a.result hi [x] = hi := by cases a <;> simp [Pass.result,upper,yes]
-    refine ⟨u,path ++ a.advance,?_,trans savedS savedU,by rw [skip]; exact inU,run_chain probe more⟩
+    rw [ite_eq_right (by simp [yes])]
+    refine ⟨u,?_,trans savedS savedU,by rw [skip]; exact inU,run_chain probe more⟩
     intro i mem
-    simp only [Pass.code,List.mem_append] at mem ⊢
+    simp only [List.mem_append] at mem ⊢
     rcases mem with h | h
     · exact (List.mem_append.mp (sub h)).elim Or.inl (fun f => .inr (.inl f))
     exact .inr (.inr (.inr h))

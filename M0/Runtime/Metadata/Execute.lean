@@ -38,7 +38,7 @@ theorem finish (valid : (layoutFor b).Valid) (link : r.get 1 = KA.ostdInit + 0xf
     ∃ t, program.run b.ram KA.frameMeta ⟨r,m⟩ 57 = some (KA.fmtWrite,t) ∧
       End b t ∧ Retains m t.mem := by
   obtain ⟨xs,ys,vs,rel,hv⟩ := source.small
-  obtain ⟨mid,exec,ready,hi,stack,x,y,mem⟩ := scan valid r xs ys link sp gp hv
+  obtain ⟨mid,exec,ready,hi,stack,_,x,y,mem⟩ := scan valid r xs ys link sp gp hv
   obtain ⟨q,u⟩ := mid
   change u = work x y vs at mem
   subst u

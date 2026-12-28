@@ -64,7 +64,7 @@ private theorem sequence (ds : List Byte) (size : ds.length ≤ 16)
     exact elem
 
 /-- The entire suffix is readable in display order, starting at a4. -/
-theorem Output.readable (out : Output l b r x q ds) (h : Valid l b bank m) (st : Bytes) :
+theorem Output.readable (out : Output l b r x q ds) (h : BufferValid b bank) (st : Bytes) :
     Format.Console.readable bank (b.mem (deposit st b.top ds) m) (b.sp+24) (q.get 14)
       ds.reverse := by
   rw [out.dataPtr]
@@ -85,7 +85,7 @@ theorem Output.readable (out : Output l b r x q ds) (h : Valid l b bank m) (st :
 
 /-- Any caller that forwards the data pointer and length unchanged can
 apply the writer contract to these bytes. -/
-theorem Output.writer (out : Output l b r x q ds) (h : Valid l b bank m) (st : Bytes)
+theorem Output.writer (out : Output l b r x q ds) (h : BufferValid b bank) (st : Bytes)
     {u : RegMap} (ptr : u.get 11 = q.get 14) (len : u.get 12 = q.get 15) :
     WriteStr.Args bank (b.mem (deposit st b.top ds) m) u ds.reverse := by
   constructor

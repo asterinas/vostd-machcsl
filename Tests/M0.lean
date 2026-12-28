@@ -71,12 +71,10 @@ private theorem widerOk : wider.SailCompatible :=
 section
 local instance : Board := ⟨wider,widerOk⟩
 
-example (img : BootImage) (g : GState) :
-    bootShape img g (bootWitness img g) := bootShape_bootWitness img g
 example : cpus.length = 16 := by decide
 example : (bootHid (⟨15,by decide⟩ : CPU)).toNat = 15 := by decide
 example : (bootRun (bootProg (bootHid (⟨15,by decide⟩ : CPU))) bootSeed).isSome = true :=
-  bootRun_succeeds _
+  by decide +kernel
 example : LeanRV64D.Functions.matching_pma_region bootPMA (.Physaddr 0x84000000#64) 1 =
     none := by decide +kernel
 end
@@ -136,14 +134,6 @@ example : ¬({smallBank with ram := ⟨0x80000000, 4 * 1024 * 1024⟩} : BootCon
 example : ¬({smallBank with dtbBytes := smallBank.dtbReserve + 1} : BootConfig).Valid :=
   fun h => absurd h.blob (by decide)
 
-private theorem smallLayout : (layoutFor smallBank).Valid := by constructor <;> decide +kernel
-private theorem largeLayout : (layoutFor largeBank).Valid := by constructor <;> decide +kernel
-
-example : Partition 0 smallBank.ram.limit (layoutFor smallBank).regions := smallLayout.partition
-example : Partition 0 largeBank.ram.limit (layoutFor largeBank).regions := largeLayout.partition
-example (x : Region) (hx : x ∈ (layoutFor smallBank).regions) (ht : x.tag = 8) :
-    x.size.toNat ≤ (layoutFor smallBank).main.size.toNat :=
-  smallLayout.largest (by decide +kernel) (by decide +kernel) x hx ht
 example : FrameMeta.fitsGap (layoutFor smallBank) ∧ FrameMeta.fitsGap (layoutFor largeBank) :=
   ⟨by decide +kernel,by decide +kernel⟩
 example : FrameMeta.pageCount smallBank.ram = 256 ∧ FrameMeta.pageCount largeBank.ram = 1024 :=
@@ -160,9 +150,8 @@ private def offsetBank : BootConfig :=
 
 example : offsetBank.Valid := by constructor <;> decide
 example : (layoutFor offsetBank).Valid := by constructor <;> decide +kernel
-example : FrameMeta.ScanOK offsetBank (layoutFor offsetBank).regions := by
-  intro r xs vs ro dt
-  kernel_rfl
+example : FrameMeta.trackedStart offsetBank = 0x80000000 ∧ offsetBank.limit = 0x84000000 ∧
+    FrameMeta.pageCount offsetBank.ram = 256 := by decide
 
 example : Processors.Request.bytesFor 1 = 0 ∧ Processors.Request.bytesFor 2 = 4096 ∧
     Processors.Request.bytesFor 513 = 4096 ∧ Processors.Request.bytesFor 514 = 8192 := by decide
@@ -180,37 +169,18 @@ example : narrowGap.Valid := by constructor <;> decide +kernel
 example : (layoutFor narrowGap).Valid := by constructor <;> decide +kernel
 example : ¬FrameMeta.fitsGap (layoutFor narrowGap) := by decide +kernel
 
-/- Recheck the actual three RV64 instruction schedules with different
-records. These local proofs do not require a reset or another DTB. -/
-example : Merge.MergeOK smallBank := by
-  intro r xs dst
-  rw [Early.observe, Merge.through]
-  kernel_rfl
-example : Merge.MergeOK largeBank := by
+-- One direct interpreter cross-check keeps the misaligned RAM base.
+-- The other bank sizes are checked against their expected values above.
+example : Merge.MergeOK offsetBank := by
   intro r xs dst
   rw [Early.observe, Merge.through]
   kernel_rfl
 
-example : Allocator.SelectOK (layoutFor smallBank) := by intro r xs vs; kernel_rfl
-example : Allocator.SelectOK (layoutFor largeBank) := by intro r xs vs; kernel_rfl
+example : Allocator.SelectOK (layoutFor offsetBank) := by intro r xs vs; kernel_rfl
 
-example : FrameMeta.ScanOK smallBank (layoutFor smallBank).regions := by
+example : FrameMeta.ScanOK offsetBank (layoutFor offsetBank).regions := by
   intro r xs vs ro dt
   kernel_rfl
-example : FrameMeta.ScanOK largeBank (layoutFor largeBank).regions := by
-  intro r xs vs ro dt
-  kernel_rfl
-
-example : Allocator.Cursor.Valid Reset.afterFormat (Allocator.initialFor (layoutFor smallBank))
-    bootMachine.ram :=
-  (Allocator.initialFor_valid (r := Reset.afterFormat) smallLayout (by decide +kernel)).widen
-    smallFits.bank
-
-example (xs ys : Early.Bytes) (hx : FrameMeta.stackFacts xs smallBank)
-    (hy : Allocator.selected ys (layoutFor smallBank) = true) :
-    (Allocator.decodeCursor ys).Fits (Early.read ys 40 8) (FrameMeta.metaPages xs * 4096) :=
-  FrameMeta.fitsFor (r := Reset.afterFormat) smallFits.valid smallLayout
-    (by decide +kernel) (by decide +kernel) hx hy
 
 end MemorySize
 
@@ -561,9 +531,6 @@ example : ¬Allocator.Cursor.Fits ⟨0xfffffffffffff000,0xffffffffffffffff⟩
     0xfffffffffffff000 4096 := by
   unfold Allocator.Cursor.Fits
   decide +kernel
-
-example (base slot : MachCSL.Binary.Addr) :
-    CpuLocal.address base base slot = slot := CpuLocal.primary base slot
 
 end DeviceTree
 

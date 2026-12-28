@@ -1,5 +1,4 @@
-import Verification.M0.BootProof
-import Verification.M0.Fixtures
+import Verification.M0.Regression.Common
 
 /-! Three CPU slots with the same ELF. The first fixture drops the
 fourth CPU, its core and two interrupt descriptors. The second uses
@@ -7,7 +6,7 @@ unequal property lengths and takes the other alignment branch. The
 third changes the order of the PLIC properties and two strings while
 preserving the references. The fixtures exercise the parser only. -/
 namespace M0.LayoutChecks
-open Lean MachCSL M0.Runtime M0.Runtime.Reloc M0.ConfigChecks M0.FileChecks
+open Lean MachCSL M0.Regression M0.Runtime M0.Runtime.Reloc M0.ConfigChecks M0.FileChecks
 open M0.Artifact (image)
 
 set_option maxRecDepth 65536
@@ -17,9 +16,7 @@ elab "three_slots% " first:num second:num reorder:num : term => do
   let a := first.getNat
   let b := second.getNat
   unless a ≤ 64 && b ≤ 64 do throwError "source properties contain only 64 bytes each"
-  let raw := ByteArray.mk (Array.ofFn fun i : Fin dt4.size => (dt4.byte i).toUInt8)
-  let word (v : Nat) := ByteArray.mk #[(v >>> 24).toUInt8,(v >>> 16).toUInt8,
-    (v >>> 8).toUInt8,v.toUInt8]
+  let raw := rawBytes dt4
   -- Keep every byte outside these two strings, the affected nameoff
   -- words and the reordered properties unchanged.
   let raw := if reorder.getNat == 0 then raw else
@@ -33,7 +30,7 @@ elab "three_slots% " first:num second:num reorder:num : term => do
     raw.extract 2224 2348 ++ raw.extract 2380 4956 ++ word a ++
     raw.extract 4960 (4964+Fdt.align4 a) ++ raw.extract 5028 5144 ++ word b ++
     raw.extract 5148 (5152+Fdt.align4 b) ++ raw.extract 5216 raw.size)
-  return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr file.size) (toExpr file.chunks)
+  return fileExpr file
 
 def three : File := three_slots% 48 48 0
 def shifted : File := three_slots% 35 59 0
@@ -59,37 +56,13 @@ derive_boot three as chosen, tables, initrd, ready
 derive_boot shifted as chosenShifted, tablesShifted, initrdShifted, shiftedReady
 derive_boot reordered as chosenMoved, tablesMoved, initrdMoved, movedReady
 
-private def hw : MachineConfig := ⟨3,⟨0x80000000,128 * 2^20⟩⟩
-local instance : Board := ⟨hw,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+regression_board (Regression.machineAt 3 128)
 
-variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
+private def stub : Reset.Args := regression_stub 2 0x7e00
 
-theorem boot : SupervisorSafety (GF := GF) image three 0x87e00000 0x200000 2 :=
-  boot_of_layout three _ _ _ readyLayout (by decide +kernel)
-
-private def stub : Reset.Args :=
-  ⟨2,0x7e00,Bare.base 0x00200513 (.addi 10 0 2),Bare.base 0x07e00597 (.auipc 11 0x7e00),
-    rfl,rfl,rfl,rfl⟩
-
-theorem reset : ResetSafety (GF := GF) image three 0x200000 stub :=
-  reset_of_layout three _ _ readyLayout (by decide +kernel)
-
-theorem boot_shifted : SupervisorSafety (GF := GF) image shifted 0x87e00000 0x200000 2 :=
-  boot_of_layout shifted _ _ _ shiftedReadyLayout (by decide +kernel)
-
-theorem reset_shifted : ResetSafety (GF := GF) image shifted 0x200000 stub :=
-  reset_of_layout shifted _ _ shiftedReadyLayout (by decide +kernel)
-
-theorem boot_reordered : SupervisorSafety (GF := GF) image reordered 0x87e00000 0x200000 2 :=
-  boot_of_layout reordered _ _ _ movedReadyLayout (by decide +kernel)
-
-theorem reset_reordered : ResetSafety (GF := GF) image reordered 0x200000 stub :=
-  reset_of_layout reordered _ _ movedReadyLayout (by decide +kernel)
+check_launch three readyLayout at 0x87e00000 0x200000 2 via stub as boot, reset
+check_launch shifted shiftedReadyLayout at 0x87e00000 0x200000 2 via stub as boot_shifted, reset_shifted
+check_launch reordered movedReadyLayout at 0x87e00000 0x200000 2 via stub as boot_reordered, reset_reordered
 
 -- The header reader decodes an offset without trusting its contents.
 -- Check the downstream match separately so the parser cannot hide a

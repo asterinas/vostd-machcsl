@@ -1,5 +1,5 @@
 import M0.Memory.Regions.Geometry
-import M0.Runtime.Allocation.Memory
+import M0.Runtime.Early.Word
 import M0.Code.Block
 
 /-! Normalized memory areas can have gaps and any number of reservations.
@@ -69,12 +69,15 @@ structure Loop where
   entry : PAddr
   done : PAddr
   sites : List Site
+  visit : Region → List Site
+
+def Loop.trace (c : Loop) (xs : List Region) := xs.flatMap c.visit
 
 def Step (a : Pass) (c : Loop) : Prop :=
   ∀ {bank m p endPtr lo hi x r}, Row bank m p x → lo < hi → hi ≤ x.start.toNat →
     validEntry x → Live a r p endPtr lo hi →
-    ∃ q path, path ⊆ c.sites ∧ Saved r q ∧ Live a q (p+24) endPtr lo (a.result hi [x]) ∧
-      Early.run c.entry ⟨r,m⟩ path bank =
+    ∃ q, c.visit x ⊆ c.sites ∧ Saved r q ∧ Live a q (p+24) endPtr lo (a.result hi [x]) ∧
+      Early.run c.entry ⟨r,m⟩ (c.visit x) bank =
         some ((if p+24 = endPtr then c.done else c.entry),⟨q,m⟩)
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]

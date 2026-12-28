@@ -1,3 +1,4 @@
+import M0.Runtime.Early.Samples
 import M0.Runtime.Early.EarlyResult
 import M0.Runtime.Early.EarlyRoute
 import MachCSL.URunRW
@@ -17,19 +18,14 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-def sampledRO (ro : Bytes) : Bytes := roName.overlay (roTable.overlay ro)
-def sampledDT (dt : Bytes) : Bytes := dtStrings.overlay (dtStruct.overlay dt)
-
-def inputOK (ro dt : Bytes) : Bool :=
-  roTable.matchesBytes ro && roName.matchesBytes ro &&
-  dtStruct.matchesBytes dt && dtStrings.matchesBytes dt
+private def samples : Samples := ⟨roTable,roName,dtStruct,dtStrings⟩
+def sampledRO := samples.projectRO
+def sampledDT := samples.projectDT
+def inputOK := samples.matchesBytes
 
 theorem sampled_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
-    sampledRO ro = ro ∧ sampledDT dt = dt := by
-  simp only [inputOK, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨ht, hn⟩, ha⟩, hb⟩ := h
-  simp only [sampledRO, sampledDT, Sample.overlay_eq _ _ ht, Sample.overlay_eq _ _ hn,
-    Sample.overlay_eq _ _ ha, Sample.overlay_eq _ _ hb, and_self]
+    sampledRO ro = ro ∧ sampledDT dt = dt :=
+  samples.project_eq ro dt h
 
 def callerPC : Addr := (KA.infoSlow + 0x96)
 def chosenReturn : Addr := (KA.infoSlow + 0xd0)

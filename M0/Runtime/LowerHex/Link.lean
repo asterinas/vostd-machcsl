@@ -33,10 +33,13 @@ def HexBytes (img : Image) : Prop :=
   (∀ i : Fin 16, Literal img (hexLayout.table + BitVec.ofNat 64 i.val) 1 (ascii i.val)) ∧
   Literal img hexLayout.prefixAddr 2 0x7830
 
+theorem hexBufferValid : BufferValid hexBuffer Allocation.imageBank :=
+  ⟨by decide +kernel,by decide +kernel,by decide +kernel⟩
+
 theorem hexValid {m : Memory} {xs : Bytes} {img : Image}
     (data : HexBytes img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
     Valid hexLayout hexBuffer Allocation.imageBank m := by
-  refine ⟨by decide +kernel,by decide +kernel,by decide +kernel,?_⟩
+  refine ⟨hexBufferValid,?_⟩
   have ok : ∀ i : Fin 16, legal (hexLayout.table + BitVec.ofNat 64 i.val) 1
       Allocation.imageBank = true := by decide +kernel
   exact fun i => ⟨ok i,fun ys => (data.1 i).word (ReadOnly.newStack ro ys)⟩

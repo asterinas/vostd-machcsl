@@ -1,5 +1,5 @@
 import Verification.M0.Branches
-import Verification.M0.Fixtures
+import Verification.M0.Regression.Bytes
 
 /-! A four-digit CPU unit address has a longer padded name. Moving
 the strings block by four bytes also changes the UTF-8 paths before
@@ -12,12 +12,12 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
 elab "four_digit_cpu%" : term => do
-  let raw := ByteArray.mk (Array.ofFn fun i : Fin dt1.size => (dt1.byte i).toUInt8)
+  let raw := M0.Regression.rawBytes dt1
   let data := MachCSL.Binary.File.pack (raw.extract 0 628 ++ "cpu@1000".toUTF8 ++
     ByteArray.mk #[0,0,0,0] ++ raw.extract 636 raw.size)
   let p := Edit.write (Edit.write (Edit.write (Edit.write data 4 4 data.size)
     12 4 (Fdt.word dt1 12 + 4)) 36 4 (Fdt.word dt1 36 + 4)) 684 4 0x1000
-  return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr p.size) (toExpr p.chunks)
+  return M0.Regression.fileExpr p
 
 def target : File := four_digit_cpu%
 

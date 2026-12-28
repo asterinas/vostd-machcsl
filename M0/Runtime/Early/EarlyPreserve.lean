@@ -38,9 +38,9 @@ private theorem simple_preserves {pc npc pf : Addr} {k : Reg} {r : RegMap}
   all_goals obtain ⟨_,rfl⟩ := Prod.mk.inj (Option.some.inj h)
   all_goals first | rfl | exact get_other _ _ hk
 
-private theorem core_preserves {pc npc pf : Addr} {k : Reg} {r : RegMap}
+private theorem core_preserves {bank : RamBank} {pc npc pf : Addr} {k : Reg} {r : RegMap}
     {t : Block.State} {a : Action} (hk : coreKeeps k a = true)
-    (h : a.compute pc npc r [] = some (pf,t)) : t.regs.get k = r.get k := by
+    (h : a.compute pc npc r [] bank = some (pf,t)) : t.regs.get k = r.get k := by
   cases a with
   | simple op => exact simple_preserves (op := op) hk h
   | _ =>
@@ -51,8 +51,8 @@ private theorem core_preserves {pc npc pf : Addr} {k : Reg} {r : RegMap}
     all_goals obtain ⟨_,rfl⟩ := Prod.mk.inj (Option.some.inj h)
     all_goals first | rfl | exact get_other _ _ hk
 
-theorem Act.preserves {k : Reg} {pc npc pf : Addr} {s t : State} {a : Act}
-    (hk : a.keeps k = true) (h : a.run pc npc s = some (pf,t)) :
+theorem Act.preserves {bank : RamBank} {k : Reg} {pc npc pf : Addr} {s t : State} {a : Act}
+    (hk : a.keeps k = true) (h : a.run pc npc s bank = some (pf,t)) :
     t.regs.get k = s.regs.get k := by
   cases a with
   | core a =>
@@ -101,8 +101,8 @@ theorem keeps_replay {k : Reg} {table : Blocks} (h : keeps k table.flatten = tru
   exact List.all_eq_true.mpr fun _ hi =>
     List.all_eq_true.mp h _ (replay_mem table idx hi)
 
-theorem run_preserves {k : Reg} {pc pf : Addr} {s t : State} {xs : List Site}
-    (hk : keeps k xs = true) (h : run pc s xs = some (pf,t)) :
+theorem run_preserves {bank : RamBank} {k : Reg} {pc pf : Addr} {s t : State} {xs : List Site}
+    (hk : keeps k xs = true) (h : run pc s xs bank = some (pf,t)) :
     t.regs.get k = s.regs.get k := by
   induction xs generalizing pc s with
   | nil =>

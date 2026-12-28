@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import Verification.M0.Platforms
 
 /-! Exercise both raw file transfer and construction with symbolic inputs.
@@ -11,12 +12,7 @@ set_option maxHeartbeats 48000000
 
 private def bank : RamBank := ⟨0x80000000,8 * 2^30⟩
 private def hw : MachineConfig := ⟨16,bank⟩
-local instance : Board := ⟨hw,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+regression_board hw
 
 private def variant : Option File := do
   let a ← Family.withId dt2 0 3
@@ -62,9 +58,7 @@ private def fields : List (Family.Setting dt2) :=
    ((Family.timebaseField dt2).get (by decide +kernel),12000000)]
 private def useSlot (i : Nat) := i != first
 private def moved := Family.configure dt2 visible fields useSlot
-private def stub : Reset.Args :=
-  ⟨13,0x3e00,Bare.base 0x00d00513 (.addi 10 0 13),Bare.base 0x03e00597 (.auipc 11 0x3e00),
-    rfl,rfl,rfl,rfl⟩
+private def stub : Reset.Args := regression_stub 13 0x3e00
 
 example : Runtime.discover moved = some ⟨visible,[13]⟩ := by kernel_rfl
 theorem movedReset : ResetSafety (GF := GF) image moved 0x100000 stub :=

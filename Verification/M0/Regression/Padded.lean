@@ -1,5 +1,5 @@
 import Verification.M0.BootProof
-import Verification.M0.Fixtures
+import Verification.M0.Regression.Bytes
 
 /-! Keep the original structure and strings, update the header and
 advertise a 1 TiB bank. The binary reader supplies zero for missing
@@ -19,7 +19,7 @@ def padded (bytes : Nat) (bank : RamBank := ram) : File :=
 -- Share the evaluated chunks across the many machine byte reads.
 elab "padded_tree% " exponent:num : term => do
   let f := padded (2^exponent.getNat)
-  return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr f.size) (toExpr f.chunks)
+  return M0.Regression.fileExpr f
 
 def extended : File := padded_tree% 22
 def large : File := padded_tree% 30

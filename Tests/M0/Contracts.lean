@@ -19,23 +19,22 @@ example :
     [out 12,out 13,out 14,out 15,out 16] = [0xcc,0x31,0x61,0x66,0xcc] := by
   decide +kernel
 
-/-- Even with an empty memory and an unconstrained a1, the linked writer
-can immediately return when a2 is zero. -/
-example (r : RegMap) (bank : RamBank) (z : r.get 12 = 0) :
-    Early.run WriteStr.writerLayout.entry ⟨r,[]⟩ WriteStr.writerLayout.empty bank =
-      some (jumpPc (r.get 1),⟨r.set 10 0,[]⟩) :=
-  WriteStr.linked.empty _ _ z
+/-- An invalid pointer must not be read. An odd return address exercises
+JALR's low-bit clearing. Compare the actual decoded path with fixed values. -/
+example :
+    let r : RegMap := fun j => if j = 1 then 0x8101 else if j = 12 then 0 else 0xff
+    let result := Early.run WriteStr.writerLayout.entry ⟨r,[]⟩ WriteStr.writerLayout.empty
+      Allocation.imageBank
+    result.map (fun (pc,s) => (pc,s.regs.get 10,s.regs.get 11,s.mem.length)) =
+      some (0x8100,0,0xff,0) := by decide +kernel
 
 private def head : List Region := [⟨0x1000,0x1000,8⟩]
 private def tail : List Region := [⟨0x4000,0x2000,4⟩,⟨0x9000,0x1000,6⟩]
 
-private def putRow (vs : Bytes) (off : Nat) (x : Region) : Bytes :=
-  write (write (write vs off 8 x.start) (off+8) 8 x.size) (off+16) 1 x.tag
+private def memory (xs : List Region) : Memory :=
+  [Metadata.table (Allocator.seedFor xs (fun _ => 0))]
 
-private def mem : Memory :=
-  let vs := putRow (fun _ => 0) 0x38 head[0]
-  let vs := putRow (putRow vs (0x38+24) tail[0]) (0x38+48) tail[1]
-  [Metadata.table (write vs 0x3038 8 3)]
+private def mem := memory (head ++ tail)
 
 private theorem table : Metadata.PublishedTable mem (head ++ tail) := by
   refine ⟨by unfold Report.Word; kernel_rfl,?_⟩
@@ -55,15 +54,36 @@ private theorem bounds : Bounds 0x1000 0x2000 tail := by
 
 /-- The trailing masked record ends at 0xa000. Only the preceding
 tracked record should update the high accumulator. -/
-example (a : Pass) (r : RegMap)
-    (live : Live a r (cursor 1) (limit (cursor 1) tail) 0x1000 0x2000) :
-    ∃ q path, Saved r q ∧
-      Live a q (limit (cursor 1) tail) (limit (cursor 1) tail) 0x1000
-        (match a with | .low => 0x2000 | .high => 0x6000) ∧
-      Early.run a.entry ⟨r,mem⟩ path Allocation.imageBank = some (a.finish,⟨q,mem⟩) := by
-  obtain ⟨q,path,_,saved,done,ran⟩ :=
-    published (head := head) (xs := tail) (by decide) table a bounds (by decide) live
-  exact ⟨q,path,saved,by cases a <;> exact done,ran⟩
+example (r : RegMap) (ready : Seek .low r 0 3 0x1000) :
+    ∃ q, q.get 10 = 0x1000 ∧ q.get 18 = 0x6000 ∧
+      Early.run Pass.low.search ⟨r,mem⟩ (path [] head[0] tail) Allocation.imageBank =
+        some (KA.frameMeta+0xd8,⟨q,mem⟩) := by
+  have rows := suffix (head := []) (xs := head ++ tail) (by decide) table
+  exact full (head := []) (x := head[0]) (xs := tail) ready (by simp) rfl (by decide) rows bounds
+
+private def atCount (n : Nat) : RegMap :=
+  fun j => if j = 8 then KA.earlyInfo else if j = 11 then BitVec.ofNat 64 n else 0
+
+private def runTo (n : Nat) (m : Memory) (ops : List Site) :=
+  (Early.run guardPC ⟨atCount n,m⟩ ops Allocation.imageBank).map
+    fun (pc,s) => (pc,s.regs.get 10,s.regs.get 18)
+
+/-- The guards must branch before any access, even with no table memory. -/
+example : (runTo 0 [] (guardSites.take 3)).map Prod.fst = some (KA.frameMeta + 0x76) ∧
+    (runTo 513 [] (guardSites.take 2)).map Prod.fst = some (KA.frameMeta + 0x6a2) := by
+  decide +kernel
+
+example : (runTo 2 (memory [⟨0,4096,0⟩,⟨4096,4096,3⟩])
+    (guardSites ++ Pass.low.skips 2)).map Prod.fst = some (KA.frameMeta + 0x76) := by
+  decide +kernel
+
+/-- A single contributing record after a masked prefix skips both loop bodies.
+The small tracked tag forces the bit-mask path in the seed search. -/
+example :
+    let skip : List Region := [⟨0,4096,1⟩,⟨4096,4096,6⟩]
+    let last : Region := ⟨0x4000,0x3000,4⟩
+    runTo 3 (memory (skip ++ [last])) (guardSites ++ path skip last []) =
+      some (KA.frameMeta + 0xd8,0x4000,0x7000) := by decide +kernel
 
 namespace Relink
 open M0.Runtime.Format.Console

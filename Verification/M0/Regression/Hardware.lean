@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import M0.Safety.Hardware
 import Verification.M0.Platforms
 
@@ -19,17 +20,10 @@ private theorem source : Uniform image dt4 := Platforms.layouts dt4 (.tail _ (.t
 private theorem slots : table.rows.length = 4 := by kernel_rfl
 
 private def bank : RamBank := ⟨0x80000000,64 * 2^20⟩
-private def board : MachineConfig := ⟨16,⟨0x80000000,8 * 2^30⟩⟩
-local instance : Board := ⟨board,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+private def board : MachineConfig := Regression.machineAt 16 (8 * 1024)
+regression_board board
 
-private def stub : Reset.Args :=
-  ⟨13,0x3e00,Bare.base 0x00d00513 (.addi 10 0 13),Bare.base 0x03e00597 (.auipc 11 0x3e00),
-    rfl,rfl,rfl,rfl⟩
+private def stub : Reset.Args := regression_stub 13 0x3e00
 
 def profile (clock disabled : BitVec 32) : Hardware :=
   ⟨bank,clock,(fun | 0 => 15 | 1 => 13 | 2 => disabled | _ => 9),fun i => i != 2⟩

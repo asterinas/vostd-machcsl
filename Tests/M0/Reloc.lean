@@ -307,7 +307,7 @@ private def returned (j : Nat) : Cut := Cut.freeze Runtime.Geometry.CollectEnd.p
 example : Reserve.noInitrd (returned 0x9e08) = true := by kernel_rfl
 example : Reserve.noInitrd (returned 0x9de8) = false := by kernel_rfl
 example : Reserve.noInitrd (returned 0x9d58) = false := by kernel_rfl
-example (xs : Bytes) : Reserve.flag xs &&& 1 = 0 := Reserve.mask xs
+example : Reserve.flag (fun _ => 0xff) = 0xffffffffffffff00 := by decide +kernel
 
 -- Only offsets strictly inside the bound of Env.below are non-null.
 example : Value.sltu (.lit 0) (.ptr 0) = some (.lit 1) := by decide

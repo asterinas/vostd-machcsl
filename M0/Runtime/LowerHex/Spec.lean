@@ -63,11 +63,15 @@ structure Buffer where
 def Buffer.mem (b : Buffer) (xs : Bytes) (m : Memory) : Memory := ⟨b.base,b.size,xs⟩ :: m
 def Buffer.cursor (b : Buffer) (k : Nat) := b.sp + 23 - BitVec.ofNat 64 k
 
-structure Valid (l : Layout) (b : Buffer) (bank : RamBank) (m : Memory) : Prop where
+/-- Reading the completed slice needs only the stack geometry. -/
+structure BufferValid (b : Buffer) (bank : RamBank) : Prop where
   room : 16 ≤ b.top
   fits : b.top ≤ b.size
   stack : ∀ k : Fin 16, legal (b.cursor k) 1 bank = true ∧
     (physical (b.cursor k)).toNat = b.base.toNat + (b.top - 1 - k.val)
+
+structure Valid (l : Layout) (b : Buffer) (bank : RamBank) (m : Memory) : Prop
+    extends BufferValid b bank where
   lut : ∀ i : Fin 16, let a := l.table + BitVec.ofNat 64 i.val
     legal a 1 bank = true ∧ ∀ xs, Report.Word (b.mem xs m) (physical a) 1 (ascii i.val)
 

@@ -1,6 +1,5 @@
 import M0.Memory.FrameMeta.Extrema.Spec
 import M0.Memory.FrameMeta.Sites
-import M0.Runtime.Allocation.Instructions
 
 /-! Tag classification on the two actual instruction sequences. Both use
 an unsigned comparison before the shift, so tags above six bypass it. -/
@@ -19,9 +18,6 @@ def Pass.checkPC : Pass → PAddr | .low => KA.frameMeta+0x44c | .high => KA.fra
 def Pass.advancePC : Pass → PAddr | .low => KA.frameMeta+0x432 | .high => KA.frameMeta+0x494
 def Pass.finish : Pass → PAddr | .low => KA.frameMeta+0x90 | .high => KA.frameMeta+0xd8
 def Pass.tmp : Pass → Reg | .low => 17 | .high => 15
-def Pass.code (a : Pass) : Loop :=
-  ⟨a.entry,a.finish,a.test ++ (a.mask ++ (a.cmp ++ a.advance))⟩
-
 variable {bank : RamBank} {m : Memory} {r : RegMap} {i : Site} {ops : List Site}
     {pc p endPtr : PAddr} {a : Pass} {lo hi : Nat} {x : Region}
 
@@ -55,6 +51,16 @@ theorem filter (t : BitVec 8) :
   have ok : ∀ j : Fin 256, let tag := BitVec.ofNat 8 j.val
       tracked tag = (large tag || !(bcond .BNE (bit tag) 0)) := by decide +kernel
   simpa using ok ⟨t.toNat,t.isLt⟩
+
+def Pass.probe (a : Pass) (t : BitVec 8) :=
+  if large t then a.test else a.test ++ a.mask
+
+def Pass.visit (a : Pass) (x : Region) :=
+  if tracked x.tag then a.probe x.tag ++ (a.cmp ++ a.advance)
+  else a.probe x.tag ++ a.advance
+
+def Pass.code (a : Pass) : Loop :=
+  ⟨a.entry,a.finish,a.test ++ (a.mask ++ (a.cmp ++ a.advance)),a.visit⟩
 
 def tagged (a : Pass) (r : RegMap) (t : BitVec 8) := r.set a.tmp (BitVec.setWidth 64 t)
 def masked (a : Pass) (r : RegMap) (t : BitVec 8) :=
@@ -99,15 +105,15 @@ theorem maskStep (v : Live a r p endPtr lo hi) (t : BitVec 8) (m : Memory) (bank
     exact branch .BNE 15 0 0x1fec _ _ _ rfl
 
 theorem tagPath (row : Row bank m p x) (v : Live a r p endPtr lo hi) :
-    ∃ q path, path ⊆ a.test ++ a.mask ∧ Saved r q ∧ Live a q p endPtr lo hi ∧
-      Early.run a.entry ⟨r,m⟩ path bank =
+    ∃ q, a.probe x.tag ⊆ a.test ++ a.mask ∧ Saved r q ∧ Live a q p endPtr lo hi ∧
+      Early.run a.entry ⟨r,m⟩ (a.probe x.tag) bank =
         some ((if tracked x.tag then a.checkPC else a.advancePC),⟨q,m⟩) := by
   have first := test row v
-  rw [filter]
+  rw [filter,Pass.probe]
   cases ht : large x.tag with
   | true =>
     rw [ite_eq_left ht] at first
-    refine ⟨_,_,List.subset_append_left ..,?_,?_,first⟩
+    refine ⟨_,List.subset_append_left ..,?_,?_,first⟩
     · intro j hj
       have ne : j ≠ a.tmp := by
         intro e
@@ -120,7 +126,7 @@ theorem tagPath (row : Row bank m p x) (v : Live a r p endPtr lo hi) :
     have rest := maskStep v x.tag m bank
     have both := run_chain first rest
     cases he : bcond .BNE (bit x.tag) 0 <;> rw [he] at both <;>
-      refine ⟨_,_,List.Subset.refl _,?_,?_,both⟩
+      refine ⟨_,List.Subset.refl _,?_,?_,both⟩
     all_goals
       first
       | cases a <;> exact v

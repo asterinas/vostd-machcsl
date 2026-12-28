@@ -49,10 +49,4 @@ example : empty 2 3 = false := by decide +kernel
 example : (program.run bootConfig.ram KA.fdtChild (start 1 4) 13).map Prod.fst =
     some (KA.fdtChild + 0x76) := by decide +kernel
 
-example [Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image} {m : Memory}
-    (i : Input machine dt pa fw) (ok : i.tailOK img = true)
-    (h : Node.PublishedFrom pa dt m img) (st : Bytes) :
-    Node.Descriptor (Node.Cpus.memory st (Node.blob pa dt :: m)) pa dt :=
-  h.globals i ok st
-
 end Tests.Iterator

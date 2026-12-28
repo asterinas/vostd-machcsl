@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Board
 import M0.Certificates.Family
 import Verification.M0.Image
 
@@ -27,15 +28,12 @@ theorem parsed (ram : RamBank) (base : ram.base < 2^64) (size : ram.size < 2^64)
   discover_withBank (by decide +kernel) (by decide +kernel)
     (by unfold Edit.packed; decide +kernel) (by kernel_rfl) (by kernel_rfl) original base size
 
-def board : MachineConfig := ⟨2,⟨0x80000000,512 * 2^30⟩⟩
-local instance : Board := ⟨board,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
+def board : MachineConfig := Regression.machineAt 2 (512 * 1024)
+regression_board board
 
 -- Reset on hart 0 passes the DTB at 0xffe00000. The supervisor cases
 -- use hart 1 and also exercise addresses outside this stub's reach.
-def stub : Reset.Args :=
-  ⟨0,0x7fe00,Bare.base 0x00000513 (.addi 10 0 0),Bare.base 0x7fe00597 (.auipc 11 0x7fe00),
-    rfl,rfl,rfl,rfl⟩
+def stub : Reset.Args := regression_stub 0 0x7fe00
 
 private def devices : List (Nat × PAddr × Nat × Nat) :=
   [(2,0xffe00000,80243,4569),
@@ -54,11 +52,6 @@ example : stub.blob = 0xffe00000 := by decide
 -- The symbolic proof and linked-code check are shared by all these instances.
 -- The 3 GiB cases are additional applications outside the PC-count regression.
 section Boot
-local instance : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide, by decide⟩
-  base := rfl
-
 private def capacities := [2,3,4,8,128,512]
 
 private theorem resetFits :

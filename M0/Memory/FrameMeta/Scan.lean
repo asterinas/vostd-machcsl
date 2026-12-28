@@ -72,10 +72,6 @@ def ScanOK (b : BootConfig) (rs : List Region) : Prop :=
         work xs (tail (Allocator.seedFor rs vs) ro dt)⟩ program csrPC
       (observeFrame (checkFor b)) = some (tail (Allocator.seedFor rs vs) ro dt)
 
-theorem linkedScan : ScanOK bootConfig expected := by
-  intro r xs vs ro dt
-  kernel_rfl
-
 theorem ScanOK.certificate {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
     (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xf6)
     (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :

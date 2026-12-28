@@ -1,4 +1,4 @@
-import M0.DeviceTree.Node.Bytes
+import M0.DeviceTree.Node.Input
 import M0.Runtime.TailMemoryBase
 
 /-! A stack span inside the 64 KiB boot stack. Both the lower stack

@@ -30,17 +30,6 @@ theorem first {bank : RamBank} {pc npc : PAddr} {s t : State}
   rw [Replay.Program.run, one]
   exact rest
 
-theorem load {r : RegMap} {m : Memory} {va a : PAddr} {bank : RamBank} {pc npc : PAddr}
-    {op : Load} {d rs : Reg} {k : BitVec 12} {v : BitVec (8*op.width)}
-    (addr : r.get rs + BitVec.signExtend 64 k = va)
-    (physical : Early.physical va = a) (ok : legal va op.width bank = true)
-    (h : Word m a op.width v) (reg : d ≠ 0) :
-    Act.run pc npc ⟨r,m⟩ (.load op d rs k) bank =
-      some (npc, ⟨r.set d (op.extend v),m⟩) := by
-  unfold Word at h
-  simp only [Act.run, Load.run, withWord_eq, applyWord_eq, addr, physical, ok,
-    show (d != 0#5) = true from bne_iff_ne.mpr reg, Bool.true_and, ite_true, h, Option.map_some]
-
 theorem store {r : RegMap} {m : Memory} {va a : PAddr} {bank : RamBank} {pc npc : PAddr}
     {op : Store} {rs rt : Reg} {k : BitVec 12}
     (addr : r.get rs + BitVec.signExtend 64 k = va)

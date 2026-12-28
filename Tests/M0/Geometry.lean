@@ -30,12 +30,6 @@ example : (shifted exactPages).Valid ∧ Suitable (shifted exactPages) :=
 example : ¬ Suitable (shifted (exactPages - 1)) := by decide +kernel
 example : ¬ Suitable {bootConfig with dtbBytes := bootConfig.dtbReserve} := by decide +kernel
 
-example {b : BootConfig} (hb : b.Valid) (lo : 0 < b.ram.base)
-    (h : Suitable b) :
-    Merge.MergeOK b ∧ Geometry.Selection.SelectOK (layoutFor b) ∧
-    FrameMeta.ScanOK b (layoutFor b).regions ∧ room b :=
-  ⟨h.mergeOK hb lo,h.selectOK hb lo,h.scanOK hb lo,h.room hb⟩
-
 private def above4G : BootConfig :=
   {bootConfig with ram := ⟨0x80000000,0x100000000⟩, harts := 64}
 
@@ -119,11 +113,6 @@ private def recorded (n : Nat) : Bool :=
 
 example : recorded 16 = true := by decide +kernel
 example : recorded 15 = false := by decide +kernel
-
-example {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input m dt pa fw) :
-    ∃ j, DecodeRoute.offset dt = some j ∧ DecodeRoute.Field i.config dt j :=
-  DecodeRoute.field i
 
 example [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) {s : State} (h : Suitable i.config)

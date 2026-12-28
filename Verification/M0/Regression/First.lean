@@ -1,6 +1,6 @@
 import Verification.M0.Derive
 import Verification.M0.Plan
-import Verification.M0.Fixtures
+import Verification.M0.Regression.Bytes
 
 /-! Traverse a topology node before the first CPU and an unrelated
 short node after it. Neither is included in the hardware count. -/
@@ -12,13 +12,13 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
 elab "leading_topology%" : term => do
-  let raw := ByteArray.mk (Array.ofFn fun i : Fin dt1.size => (dt1.byte i).toUInt8)
+  let raw := M0.Regression.rawBytes dt1
   let cache := ByteArray.mk #[0,0,0,1] ++ "cache".toUTF8 ++ ByteArray.mk #[0,0,0,0,0,0,2]
   let data := MachCSL.Binary.File.pack (raw.extract 0 624 ++ raw.extract 1024 1092 ++
     raw.extract 624 1024 ++ cache ++ raw.extract 1092 raw.size)
   let p := Edit.write (Edit.write (Edit.write data 4 4 data.size)
     12 4 (Fdt.word dt1 12 + 16)) 36 4 (Fdt.word dt1 36 + 16)
-  return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr p.size) (toExpr p.chunks)
+  return M0.Regression.fileExpr p
 
 def target : File := leading_topology%
 

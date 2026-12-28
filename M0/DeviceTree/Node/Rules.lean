@@ -1,4 +1,5 @@
 import M0.DeviceTree.Node.Input
+import M0.Runtime.Stack.Rules
 
 /-! Symbolic reduction at the boundaries of the actual linked blocks. -/
 
@@ -28,10 +29,8 @@ theorem core (npc : PAddr) (d : Reg) (v : PAddr)
     (ok : ∀ mem, i.act.run i.pc (i.row.npc i.pc) ⟨r, mem⟩ bank =
       some (npc, ⟨r.set d v, mem⟩) := by intro mem; kernel_rfl) :
     Early.run pc (frame r st m) (i :: ops) bank =
-      Early.run npc (frame (r.set d v) st m) ops bank := by
-  rw [Early.run, ite_eq_left hp]
-  unfold frame
-  rw [ok, Option.bind_some]
+      Early.run npc (frame (r.set d v) st m) ops bank :=
+  Stack.core (w := .initial) (r := r) (st := st) (m := m) npc d v hp ok
 
 theorem stackLoad (c : Context) (op : Load) (d rs : Reg) (k : BitVec 12)
     (va npc : PAddr) (off : Nat) (he : effective r rs k = va := by kernel_rfl)
@@ -43,13 +42,8 @@ theorem stackLoad (c : Context) (op : Load) (d rs : Reg) (k : BitVec 12)
     (ho : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical va) = off :=
       by decide +kernel) :
     Early.run pc (frame r st m) (i :: ops) c.bank =
-      Early.run npc (frame (r.set d (op.extend (read st off op.width))) st m) ops c.bank := by
-  change (Span.mk initStackPA initStackSize st).covers (physical va) op.width = true at hc
-  change (Span.mk initStackPA initStackSize st).offset (physical va) = off at ho
-  unfold effective at he
-  rw [Early.run, ite_eq_left hp, ha, hn]
-  simp only [Act.run, Load.run, frame, withWord_eq, applyWord_eq, he, c.legal hl, hd, Bool.and_self,
-    ite_true, access, hc, Span.set, Span.read, ho, Option.map_some, Option.bind_some]
+      Early.run npc (frame (r.set d (op.extend (read st off op.width))) st m) ops c.bank :=
+  Stack.stackLoad (r := r) (st := st) (m := m) c.window op d rs k va npc off he hp ha hn hd hl hc ho
 
 theorem stackStore (c : Context) (op : Store) (rs rt : Reg) (k : BitVec 12)
     (va npc : PAddr) (off : Nat) (he : effective r rs k = va := by kernel_rfl)
@@ -61,13 +55,8 @@ theorem stackStore (c : Context) (op : Store) (rs rt : Reg) (k : BitVec 12)
     (ho : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical va) = off :=
       by decide +kernel) :
     Early.run pc (frame r st m) (i :: ops) c.bank =
-      Early.run npc (frame r (write st off op.width (op.value (r.get rt))) m) ops c.bank := by
-  change (Span.mk initStackPA initStackSize st).covers (physical va) op.width = true at hc
-  change (Span.mk initStackPA initStackSize st).offset (physical va) = off at ho
-  unfold effective at he
-  rw [Early.run, ite_eq_left hp, ha, hn]
-  simp only [Act.run, Store.run, frame, withWord_eq, applyWord_eq, he, c.legal hl,
-    ite_true, access, hc, Span.set, ho, Option.map_some, Option.bind_some]
+      Early.run npc (frame r (write st off op.width (op.value (r.get rt))) m) ops c.bank :=
+  Stack.stackStore (r := r) (st := st) (m := m) c.window op rs rt k va npc off he hp ha hn hl hc ho
 
 theorem branch (op : bop) (rs rt : Reg) (imm : BitVec 13) (take : Bool) (dest : PAddr)
     (cond : bcond op (r.get rs) (r.get rt) = take)
@@ -77,9 +66,7 @@ theorem branch (op : bop) (rs rt : Reg) (imm : BitVec 13) (take : Bool) (dest : 
     (hal : (pc + BitVec.signExtend 64 imm).toNat % 2 = 0 := by decide +kernel)
     (hn : (if take then pc + BitVec.signExtend 64 imm else i.row.npc i.pc) = dest :=
       by kernel_rfl) :
-    Early.run pc (frame r st m) (i :: ops) bank = Early.run dest (frame r st m) ops bank := by
-  subst pc dest
-  simp only [Early.run, ite_true, ha, Act.run, Action.compute, computeSimple, ite_eq_left (And.intro hd hal),
-    withWord_eq, frame, cond, Option.map_some, Option.bind_some]
+    Early.run pc (frame r st m) (i :: ops) bank = Early.run dest (frame r st m) ops bank :=
+  Stack.branch (w := .initial) (r := r) (st := st) (m := m) op rs rt imm take dest cond hp ha hd hal hn
 
 end M0.Runtime.Node

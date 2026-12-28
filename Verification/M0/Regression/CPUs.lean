@@ -1,4 +1,5 @@
 import Verification.M0.Trace.Source
+import Verification.M0.Regression.Board
 import M0.Certificates.Family.Settings
 import M0.Certificates.Family.Choices.Launch
 
@@ -49,13 +50,8 @@ example : shared.plan.blocks src both = 15480 := by kernel_rfl
 example : shared.plan.blocks src only13 = 10652 := by kernel_rfl
 example : shared.plan.blocks src only3 = 10652 := by kernel_rfl
 
-def board : MachineConfig := ⟨16,⟨0x80000000,8 * 2^30⟩⟩
-local instance cpuBoard : Board := ⟨board,
-  ⟨⟨by decide,by decide,⟨by decide,by decide⟩,by decide⟩,by decide,by decide,by decide⟩⟩
-local instance cpuWindow : Reset.StubWindow where
-  below := by decide
-  covered := ⟨by decide,by decide⟩
-  base := rfl
+def board : MachineConfig := Regression.machineAt 16 (8 * 1024)
+regression_board board
 
 def pa : PAddr := 0x27fe00000
 

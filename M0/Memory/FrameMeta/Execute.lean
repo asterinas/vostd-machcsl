@@ -112,11 +112,4 @@ theorem ScanOK.toFormat {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
       extraRows KA.fmtWrite iprop(atFmt cpu ro dt b ∗ borrowed vs) :=
   (ok.execute cpu hc r xs vs ro dt ha hs hg hv).append (report cpu hc b vs ro dt)
 
-theorem execute (r : RegMap) (xs vs ro dt : Bytes)
-    (ha : r.get 1 = KA.ostdInit + 0xf6) (hs : r.get 2 = KernelInit.linked.second)
-    (hg : bootGP r) (hv : describes vs) :
-    path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
-      extraRows KA.fmtWrite iprop(atFmt cpu ro dt ∗ borrowed vs) :=
-  linkedScan.toFormat cpu hc r xs vs ro dt ha hs hg hv
-
 end M0.FrameMeta
