@@ -24,7 +24,7 @@ variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i 
 
 variable {pa len : PAddr} {dt : File} {j : Nat}
 
-theorem Usable.statusFail (p : Plan b) (h : Usable.Saved b r st m i) (data : Found st 0x3cf0 a 5)
+theorem Usable.statusFail {allowHigh : Bool} (p : Plan b allowHigh) (h : Usable.Saved b r st m i) (data : Found st 0x3cf0 a 5)
     (val : AsStr.Value b.ram m a 3) (nz : a ≠ 0) (bad : Usable.Fail b.ram m a) :
     ∃ k t s, program.run b.ram Usable.statusRet (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b i m t s st := by
@@ -37,7 +37,7 @@ theorem Usable.statusFail (p : Plan b) (h : Usable.Saved b r st m i) (data : Fou
   exact ⟨_,_,s,transfer left (transfer str (transfer test (transfer cmp (transfer back skip)))),
     result.prepend (fun j lo _ => post.kept j (Or.inr (by omega)))⟩
 
-theorem FailInfo.reject (info : FailInfo b m pa dt j) (p : Plan b) (h : Live r i)
+theorem FailInfo.reject (info : FailInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i)
     (tr : Traversal b (memory st m)) (arg : r.get 10 = Pack.ptr) (ra : r.get 1 = Pack.ret)
     (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.usableHarts (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
@@ -55,7 +55,7 @@ theorem FailInfo.reject (info : FailInfo b m pa dt j) (p : Plan b) (h : Live r i
   exact ⟨_,t,s,transfer head (transfer lookup run),
     final.prepend ((Iterator.Kept.spilled r st).trans (Iterator.Kept.outside safe))⟩
 
-theorem FailInfo.iteration (info : FailInfo b m pa dt j) (p : Plan b)
+theorem FailInfo.iteration (info : FailInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh)
     (h : Live r i) (ptr : r.get 20 = a) (tag : Processors.Tag b (memory st m) a len)
     (tr : Traversal b (memory st m)) (src : ChildData st pa dt j) :
     ∃ k t s, program.run b.ram nodePC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
@@ -67,7 +67,7 @@ theorem FailInfo.iteration (info : FailInfo b m pa dt j) (p : Plan b)
   obtain ⟨_,v,s,right,final⟩ := info.reject p post.live post.held post.arg post.link (src.packed post.packed)
   exact ⟨_,v,s,transfer left right,final.prepend (Iterator.Kept.pack post.writes)⟩
 
-theorem FailInfo.more (info : FailInfo b m pa dt j) (p : Plan b) (h : Live r i)
+theorem FailInfo.more (info : FailInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i)
     (tr : Traversal b (memory st m)) (child : Child b m st pa dt j a len) :
     ∃ k t s, program.run b.ram backPC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b i m t s st := by
@@ -76,7 +76,7 @@ theorem FailInfo.more (info : FailInfo b m pa dt j) (p : Plan b) (h : Live r i)
   obtain ⟨_,t,s,run,post⟩ := info.iteration p live rfl child.tag tr child.toChildData
   exact ⟨_,t,s,first head run,post⟩
 
-theorem FailInfo.first (info : FailInfo b m pa dt j) (p : Plan b) (stack : r.get 2 = sp)
+theorem FailInfo.first (info : FailInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (stack : r.get 2 = sp)
     (gp : bootGP r) (held : Held b (memory st m)) (child : Child b m st pa dt j a len) :
     ∃ k t s, program.run b.ram firstPC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b 0 m t s st := by

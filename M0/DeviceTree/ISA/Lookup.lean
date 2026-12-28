@@ -5,6 +5,8 @@ import M0.Runtime.Geometry.Bounds
 /-! Run the caller and the CPU property search. The ABI facts at
 return follow from the preceding lookup and the original frame. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -83,7 +85,7 @@ theorem selected (h : Ready r st pa dt j) (reg : Node.Property.Returned (caller 
   · exact fun z => nz (name.symm.trans z)
   exact fun z => h.more ((preserve post 0xd0 8 (by decide)).symm.trans z)
 
-theorem query (f : Files i img m) (p : Allocation.Plan i.config)
+theorem query (f : Files i img m) (p : Allocation.Plan i.config allowHigh)
     (h : Ready r st pa dt j) {fuel : Nat}
     (ok : findKey img dt keyVA 9 j fuel = some pos)
     (length : Node.Property.count dt pos = size) :

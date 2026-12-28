@@ -83,7 +83,7 @@ theorem body (v : l.Valid stop) (more : j < stop) (regs : LoopRegs b j s.regs)
   obtain ⟨k,t,lo,hi,run,live,gp,ok,pa,alloc⟩ := issue v more regs h.fields
   have backing := h.backing.keep alloc.toShape
   obtain ⟨r,u,copied,updated,preserved,data⟩ :=
-    copyStore v.plan v.limit (v.inLoop more) (v.page more) live ok pa backing.src
+    copyStore v.plan v.tableMapped (v.inLoop more) (v.page more) live ok pa backing.src
       (backing.dest j more) (backing.table j (Nat.lt_of_lt_of_le (v.inLoop more) v.plan.words.2))
   exact ⟨k+524,_,by omega,by omega,transfer run copied,updated,preserved.trans gp,
     h.advance v more alloc data⟩

@@ -53,7 +53,7 @@ structure Child (r : RegMap) : Prop where
   out : r.get 10 = Processors.sp + 0xe0
   ptr : r.get 11 = dst
 
-theorem run (p : Plan b) (space : Work m) (hs : r.get 2 = sp)
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (space : Work m) (hs : r.get 2 = sp)
     (gp : bootGP r) (arg : r.get 8 = src) (h : Held b m) :
     ∃ s : State, program.run b.ram startPC ⟨r,m⟩ 21 = some (KA.fdtChild,s) ∧
       Child s.regs ∧ Work s.mem ∧ Held b s.mem ∧ Moved m s.mem 10 := by

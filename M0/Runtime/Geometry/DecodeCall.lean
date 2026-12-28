@@ -3,6 +3,8 @@ import M0.Runtime.Geometry.DecodeBytes
 /-! The two u64 reads of a 2-cell address and 2-cell size. The third
 call takes the exhausted branch without touching the FDT bytes. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Decode
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions
 open M0.Runtime.Geometry.BigEndian M0.Runtime.Allocation
@@ -48,7 +50,7 @@ theorem effect (m : Memory) (ptr len : PAddr) : Writes m (after m ptr len) pos 1
   ((Writes.store _ _ _ ptr).widen (by decide +kernel) (by decide +kernel)).trans
     ((Writes.store _ _ _ len).widen (by decide +kernel) (by decide +kernel))
 
-private theorem length (p : Plan b) (f : Field) (arg : r.get 10 = cursor)
+private theorem length (p : Plan b allowHigh) (f : Field) (arg : r.get 10 = cursor)
     (len : Report.Word m remPA 8 f.len) :
     Early.run KA.fdtU64 ⟨r,m⟩ lengthSites b.ram = some (pc 8,⟨startRegs r f,m⟩) := by
   have ld := Allocation.load (r := r) (op := .ld) (d := 12) (rs := 10) (k := 8)
@@ -60,7 +62,7 @@ private theorem length (p : Plan b) (f : Field) (arg : r.get 10 = cursor)
   rw [h,ld]
   cases f <;> rfl
 
-private theorem pointer (p : Plan b) (arg : r.get 10 = cursor)
+private theorem pointer (p : Plan b allowHigh) (arg : r.get 10 = cursor)
     (addr : Report.Word m pos 8 ptr) :
     Early.run (pc 8) ⟨r,m⟩ pointerSites b.ram = some (pc 0xa,⟨r.set 13 ptr,m⟩) := by
   have ld := Allocation.load (r := r) (op := .ld) (d := 13) (rs := 10) (k := 0)
@@ -72,7 +74,7 @@ private theorem pointer (p : Plan b) (arg : r.get 10 = cursor)
   rw [h,ld]
   rfl
 
-private theorem commit (p : Plan b) (f : Field) (c : Cursor m ptr f.len)
+private theorem commit (p : Plan b allowHigh) (f : Field) (c : Cursor m ptr f.len)
     (arg : r.get 10 = cursor) (link : r.get 1 = f.link)
     (a : r.get 13 = ptr+8) (l : r.get 12 = f.len-8) :
     Early.run (pc 0xac) ⟨r,m⟩ commitSites b.ram =
@@ -107,7 +109,7 @@ structure Done (r : RegMap) (m : Memory) (ptr : PAddr) (x : Eight) (f : Field) (
   updated : Cursor t.mem (ptr+8) (f.len-8)
   writes : Writes m t.mem pos 16
 
-theorem run (p : Plan b) (f : Field) (arg : r.get 10 = cursor)
+theorem run (p : Plan b allowHigh) (f : Field) (arg : r.get 10 = cursor)
     (link : r.get 1 = f.link) (c : Cursor m ptr f.len)
     {x : Eight} (octets : Octets b.ram m ptr x) :
     ∃ t, program.run b.ram KA.fdtU64 ⟨r,m⟩ 2 = some (f.link,t) ∧ Done r m ptr x f t := by
@@ -129,7 +131,7 @@ theorem run (p : Plan b) (f : Field) (arg : r.get 10 = cursor)
     exact endCall
   exact ⟨rfl,result,regs,c.after,effect _ _ _⟩
 
-theorem exhausted (p : Plan b) (arg : r.get 10 = cursor) (link : r.get 1 = Field.address.link)
+theorem exhausted (p : Plan b allowHigh) (arg : r.get 10 = cursor) (link : r.get 1 = Field.address.link)
     (len : Report.Word m remPA 8 0) :
     ∃ q, program.run b.ram KA.fdtU64 ⟨r,m⟩ 2 = some (Field.address.link,⟨q,m⟩) ∧
       q.get 10 = 0 ∧ snapshot q = snapshot r := by

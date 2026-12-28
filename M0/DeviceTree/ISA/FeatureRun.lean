@@ -7,6 +7,8 @@ Stack writes stay below the saved registers. The log level, once flag,
 and the caller's saved link survive even if their bytes were unknown
 to the symbolic evaluator. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -39,18 +41,20 @@ structure Result (t u : State) : Prop where
   keep : ∀ {a n v}, Report.Word t.mem a n v → initStackPA.toNat+0x3ee8 ≤ a.toNat →
     Report.Word u.mem a n v
 
-theorem execute (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
+theorem executeIn (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
-    (old : i.AtExtension img k s) (pub : Discover.Published img pa dt s.mem)
+    (space : Allocation.Space i.config s.mem)
+    (layoutEq : s.mem.map area = (i.commonStart img).mem.map area)
+    (pub : Discover.Published img pa dt s.mem)
     (beginning : IsaBegin.Result s t) (trace : Verified img dt n) :
     ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u := by
   have retained : Discover.Published img pa dt t.mem := by
-    apply pub.keep old.space.sep (Discover.above ok)
+    apply pub.keep space.sep (Discover.above ok)
     intro a n v w lo
     exact beginning.keep w (Nat.le_trans (by decide +kernel) lo)
-  have shape := beginning.shape.trans (Allocation.runShape old.reached)
+  have shape := beginning.shape.trans layoutEq
   obtain ⟨st,tail,exactShape,rel⟩ := restore shape
-    (old.space.transport beginning.shape).sep retained
+    (space.transport beginning.shape).sep retained
   have rev := Select.reverse rel exactShape
   have src : Node.PublishedFrom pa dt (Snapshot.data pa dt img tail) img := ⟨tail,rfl⟩
   obtain ⟨e,base,eq⟩ := environment i (j := 0) mapped (Nat.zero_le _) rfl t.regs
@@ -81,6 +85,13 @@ theorem execute (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
     rw [mem.lookup high,trunc8]; rfl
   intro a n v w high
   exact simulation.word out.2 (outside allowed (simulation.word rev w) high)
+
+theorem execute (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
+    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (old : i.AtExtension img k s) (pub : Discover.Published img pa dt s.mem)
+    (beginning : IsaBegin.Result s t) (trace : Verified img dt n) :
+    ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u :=
+  executeIn h ok mapped hn old.space (Allocation.runShape old.reached) pub beginning trace
 
 end Feature
 

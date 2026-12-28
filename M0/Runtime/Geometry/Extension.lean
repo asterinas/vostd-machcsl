@@ -5,6 +5,8 @@ import M0.Runtime.Init.KernelInit.Frames
 extension initialization. The right stack boundary is the end of
 the saved caller area, immediately before the still-live DTB slot. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Extension
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.View M0.Runtime.Allocation
@@ -82,7 +84,7 @@ private theorem output {s t : State} (rel : simulation.holds s t) (h : inspect s
   exact ⟨by rw [← rel.1]; exact sp,by rw [← rel.1]; exact link,
     slot rel.2.2.1 ha xa na va,slot rel.2.2.1 hb xb nb vb⟩
 
-theorem run {b : BootConfig} {m : Memory} {s : State} (p : Plan b) (sep : View.separated s.mem)
+theorem run {b : BootConfig} {m : Memory} {s : State} (p : Plan b allowHigh) (sep : View.separated s.mem)
     (h : Release.Done m s) (left : View.available s.mem ⟨savePA.toNat,72⟩)
     (right : View.available s.mem ⟨Publish.outerPA.toNat,16⟩) :
     ∃ t, program.run b.ram Publish.caller s 3 = some (KA.extensionInit,t) ∧ Done s.mem t := by

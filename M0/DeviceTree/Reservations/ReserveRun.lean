@@ -3,6 +3,8 @@ import M0.DeviceTree.Reservations.InitAccess
 /-! Recover the first RAM record after the reserved-memory search, then
 insert the kernel record from the loaded offset and linked image. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -55,7 +57,7 @@ structure AtInitrd (img : Image) (pa : PAddr) (dt : File) (b : BootConfig) (t : 
 
 variable [platform : Board] (i : Input machine dt pa fw)
 
-theorem kernelFrame (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem kernelFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (r : Ready img pa dt i.config s)
     (trace : Cut.advance (data img dt) (start dt) n = some c) (endOk : empty c = true) :
@@ -98,7 +100,7 @@ theorem kernelFrame (h : Suitable i.config) (ok : i.tailOK img = true)
   exact d.keep prev (Or.inl (Nat.le_trans (show CollectEnd.table.start + CollectEnd.table.len ≤
     initRoPA.toNat by decide +kernel) lo))
 
-theorem kernel (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem kernel (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (r : Ready img pa dt i.config s)
     (trace : Cut.advance (data img dt) (start dt) n = some c) (endOk : empty c = true) :

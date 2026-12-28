@@ -35,7 +35,7 @@ def prepared (b : BootConfig) (r : RegMap) := spread (rounded b (aligned (table 
 
 variable {b : BootConfig} {r : RegMap}
 
-theorem length (p : Plan b) (multi : 1 < b.harts) (h : FillArgs b r) (m : Memory) :
+theorem length {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (h : FillArgs b r) (m : Memory) :
     program.step b.ram fillStart ⟨r,m⟩ = some (fillStart+6, ⟨r.set 13 16,m⟩) := by
   have eq : program.step b.ram fillStart ⟨r,m⟩ =
     (Act.run (fillStart+2) (fillStart+6) ⟨r.set 13 16,m⟩
@@ -49,7 +49,7 @@ theorem length (p : Plan b) (multi : 1 < b.harts) (h : FillArgs b r) (m : Memory
   rw [eq, branch (pc := fillStart+2) (k := 0x5a) ok]
   rfl
 
-theorem align (p : Plan b) (h : FillArgs b r) (m : Memory) :
+theorem align {allowHigh : Bool} (p : Plan b allowHigh) (h : FillArgs b r) (m : Memory) :
     program.step b.ram (fillStart+6) ⟨r.set 13 16,m⟩ =
       some (fillStart+0x22, ⟨aligned (table b) r,m⟩) := by
   have eq : program.step b.ram (fillStart+6) ⟨(r.set 10 (direct (table b))).set 13 16,m⟩ =
@@ -59,7 +59,7 @@ theorem align (p : Plan b) (h : FillArgs b r) (m : Memory) :
   rw [set_known _ _ _ h.target] at eq
   exact eq
 
-theorem prepare (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+theorem prepare {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (limit : copiesStart b ≤ linearLimit)
     (h : FillArgs b r) (m : Memory) :
     program.step b.ram (fillStart+0x22) ⟨aligned (table b) r,m⟩ =
       some (fillStart+0x2e, ⟨rounded b (aligned (table b) r),m⟩) := by
@@ -96,7 +96,7 @@ theorem fillWord (h : FillArgs b r) (m : Memory) :
   rw [set_known _ _ _ h.zero] at eq
   exact eq
 
-theorem run (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (limit : copiesStart b ≤ linearLimit)
     (h : FillArgs b r) (m : Memory) :
     program.run b.ram fillStart ⟨r,m⟩ 4 = some (fillPC, ⟨prepared b r,m⟩) ∧
       FillRegs b 0 (prepared b r) ∧ (prepared b r).get 3 = r.get 3 := by

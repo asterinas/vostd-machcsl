@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.AlignRoute
 kernel mapping. Both end pointers, alignment and physical access
 checks follow from the interval bounds. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Move
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks M0.Runtime.Report
 open M0.Runtime.Allocation
@@ -19,7 +21,7 @@ instance (a : PAddr) (n : Nat) : Decidable (Window a n) := by unfold Window; inf
 
 variable {a : PAddr} {i n k : Nat} {b : BootConfig}
 
-theorem Window.cell (h : Window a n) (p : Plan b) (hi : 8 * i + k ≤ n) (hk : k = 1 ∨ k = 8) :
+theorem Window.cell (h : Window a n) (p : Plan b allowHigh) (hi : 8 * i + k ≤ n) (hk : k = 1 ∨ k = 8) :
     physical (wordAt a i) = wordAt (phys a) i ∧ Early.legal (wordAt a i) k b.ram = true ∧
     (wordAt (phys a) i).toNat = (phys a).toNat + 8 * i := by
   obtain ⟨lo,up,align⟩ := h
@@ -88,7 +90,7 @@ theorem Valid.test (ok : Valid c) (hi : i ≤ c.count) :
   rw [BitVec.ult,wordAt_eq (by omega),wordAt_eq (by omega)]
   exact decide_eq_decide.mpr (by omega)
 
-theorem step (p : Plan b) (ok : Valid c) (h : Regs c r i) (hi : i < c.count)
+theorem step (p : Plan b allowHigh) (ok : Valid c) (h : Regs c r i) (hi : i < c.count)
     (read : Word m (wordAt c.source i) 8 v) (write : Has m (wordAt c.target i) 8) :
     program.step b.ram copyPC ⟨r,m⟩ =
       some ((if i+1 < c.count then copyPC else copyExit), ⟨moved r v,put (wordAt c.target i) 8 v m⟩) := by

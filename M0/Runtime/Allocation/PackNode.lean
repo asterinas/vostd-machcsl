@@ -29,7 +29,7 @@ def args (r : RegMap) := ((r.set 10 ptr).set 1 (KA.processorCount+0x188-0x2000))
 
 variable {b : BootConfig} {m : Memory} {r : RegMap} {i : Nat}
 
-theorem step (p : Plan b) (h : Live r i) (w : Work m) :
+theorem step {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (w : Work m) :
     ∃ t, program.step b.ram Name.buildPC ⟨r,m⟩ =
         some (KA.usableHarts,⟨args (afterB r m),t⟩) ∧
       Live (afterB r m) i ∧ Writes m t pa 0x70 ∧

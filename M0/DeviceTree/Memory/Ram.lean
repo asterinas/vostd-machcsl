@@ -4,6 +4,8 @@ import M0.DeviceTree.Memory.Published
 region array. Keep both the row and the surrounding parser frame for
 the reservation lookup that follows. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open Geometry Reloc View
@@ -34,7 +36,7 @@ structure AtReservations (img : Image) (prefixBlocks : Nat) (t : State) : Prop w
 section
 local instance : Stack.Window := Stack.Window.deep
 
-theorem ramFromMemoryFrame (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem ramFromMemoryFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (atMem : i.AtMemory img n s) (cert : Discover.check img dt search = true) :
     ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks search) = some (KA.reservations,t) ∧
@@ -80,7 +82,7 @@ theorem ramFromMemoryFrame (h : Suitable i.config) (ok : i.tailOK img = true)
   intro a k x old far safe
   exact d.keep (free (Discover.outsideTail hi far.1) old) safe
 
-theorem ramFromMemory (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem ramFromMemory (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (atMem : i.AtMemory img n s) (cert : Discover.check img dt search = true) :
     ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks search) = some (KA.reservations,t) ∧
@@ -90,7 +92,7 @@ theorem ramFromMemory (h : Suitable i.config) (ok : i.tailOK img = true)
 
 end
 
-theorem atReservations (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem atReservations (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true) :
     ∃ t, i.AtReservations img (reservationPoint n search) t := by
@@ -106,14 +108,14 @@ theorem afterRamOfSearch
       Snapshot.searchFrom KA.reservations pa dt img i.config t budget = some m) :
     i.AfterRAM img n m := fun t initial => Snapshot.fromSearch initial.space (found t initial)
 
-theorem afterRamOfPrefix (h : Suitable i.config)
+theorem afterRamOfPrefix (h : Suitable i.config allowHigh)
     (found : i.untilCpus img budget = some (n+m)) :
     i.AfterRAM img n m := by
   intro t initial
   exact (Snapshot.splitAt initial.reached).mp
-    (Snapshot.search_sound (i.spaceCommon img (i.plan h).capacity) found)
+    (Snapshot.search_sound (i.spaceCommon img (i.plan h).end_le) found)
 
-theorem middleOfRAM (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem middleOfRAM (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (cert : Discover.check img dt search = true) (bridge : i.AfterRAM img (reservationPoint n search) m) :
     i.Middle img n (ramBlocks search+m) := by

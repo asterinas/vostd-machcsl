@@ -11,12 +11,12 @@ set_option maxRecDepth 32768
 
 variable {b : BootConfig} {r : RegMap} {m : Memory}
 
-theorem Plan.shift (p : Plan b) : apCount b <<< 3 = left b 0 := by
+theorem Plan.shift {allowHigh : Bool} (p : Plan b allowHigh) : apCount b <<< 3 = left b 0 := by
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_shiftLeft, p.count_eq, Nat.shiftLeft_eq, Nat.mul_comm]
   rfl
 
-theorem Plan.roundBytes (p : Plan b) :
+theorem Plan.roundBytes {allowHigh : Bool} (p : Plan b allowHigh) :
     (left b 0 + 0x7ff + 0x7f9) &&& mask = tableSize b := by
   have maskBits (x : PAddr) : x &&& mask = (x >>> 12) <<< 12 :=
     (BitVec.shiftLeft_ushiftRight (x := x) (n := 12)).symm
@@ -37,7 +37,7 @@ def roundedRegs (r : RegMap) (bytes mid top size : PAddr) :=
 def sized (b : BootConfig) (r : RegMap) :=
   roundedRegs r (left b 0) (left b 0 + 0x7ff) (left b 0 + 0x7ff + 0x7f9) (tableSize b)
 
-theorem rounded (p : Plan b) (n : r.get 8 = apCount b) (m : Memory) :
+theorem rounded {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount b) (m : Memory) :
     program.step b.ram (KA.copyBsp+0x30) ⟨r,m⟩ =
       some (KA.copyBsp+0x4c,⟨sized b r,m⟩) := by
   have eq : program.step b.ram (KA.copyBsp+0x30) ⟨r,m⟩ =
@@ -71,7 +71,7 @@ theorem callTable (bank : RamBank) (r : RegMap) (m : Memory) :
   simp only [applyWord_eq,BitVec.zero_add] at eq
   exact eq
 
-theorem enter (p : Plan b) (multi : 1 < b.harts) (sp : r.get 2 = KernelInit.linked.second)
+theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (sp : r.get 2 = KernelInit.linked.second)
     (ha : (r.get 10).toNat = b.harts) (stack : Stack m) :
     ∃ t : State, program.run b.ram KA.copyBsp ⟨r,m⟩ 5 = some (KA.earlyAlloc,t) ∧
       TableArgs b t.regs ∧ t.regs.get 3 = r.get 3 ∧ Writes m t.mem framePA 80 ∧ Stack.Restores r t.mem := by

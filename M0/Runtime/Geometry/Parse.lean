@@ -3,6 +3,8 @@ import M0.Runtime.Geometry.CollectStart
 /-! Enter parse_memory_regions with the boot-time DTB physical
 address. The saved frame is described by just four live words. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Parse
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Runtime.Geometry.Conditions
@@ -96,7 +98,7 @@ private theorem output {r : RegMap} {u t : State} (q : simulation.holds u t) (h 
   exact ⟨pr,h.1,h.2,field q.2.2.1 hf a n ra,field q.2.2.1 hf a n info,
     field q.2.2.1 hf a n flag,field q.2.2.1 hf a n tail⟩
 
-theorem enter {b : BootConfig} {s : State} (p : Plan b) (h : Source b s) :
+theorem enter {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s) :
     ∃ t, program.run b.ram entry s 1 = some (Regions.fillPC,t) ∧ Frame b s.mem t := by
   obtain ⟨xs,has⟩ := View.take (base := Return.top) (n := 0x78)
     (Buffers.inside h.hi (by unfold Interval.inside; decide +kernel))

@@ -25,8 +25,8 @@ end Tail
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
-theorem tailFits {img : Image} (layout : Tail.layout img = true)
-    (fits : img.fits i.config = true) (capacity : room i.config) :
+theorem tailFitsBefore {img : Image} (layout : Tail.layout img = true)
+    (fits : img.fits i.config = true) (capacity : metaStart i.config ≤ i.config.dtbStart) :
     i.tailOK img = true := by
   have low : i.config.kernelFloor ≤ Tail.deepPA.toNat := by
     simp only [Tail.layout, Bool.and_eq_true] at layout
@@ -39,8 +39,13 @@ theorem tailFits {img : Image} (layout : Tail.layout img = true)
     have hd : pa.toNat = i.config.dtbStart :=
       (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
     rw [Tail.apEnd, hd]
-    exact capacity.dtb
+    exact capacity
   simp only [tailOK, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨layout, low⟩, high⟩
+
+theorem tailFits {img : Image} (layout : Tail.layout img = true)
+    (fits : img.fits i.config = true) (capacity : room i.config) :
+    i.tailOK img = true :=
+  i.tailFitsBefore layout fits capacity.dtb
 
 end M0.Runtime.Input

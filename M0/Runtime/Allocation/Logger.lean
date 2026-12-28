@@ -48,7 +48,7 @@ theorem output (h : Input m) (mem : Space b m) : Output (initialized m) := by
     other (same ((((vt.put _ _ _).put _ _ _).put _ _ _).put _ _ _) _) ?_ _⟩
   all_goals decide +kernel
 
-theorem execute (p : Plan b) (mem : Space b m) (h : Input m) (r : RegMap) :
+theorem execute {allowHigh : Bool} (p : Plan b allowHigh) (mem : Space b m) (h : Input m) (r : RegMap) :
     ∃ q, program.run b.ram Logger.start ⟨r,m⟩ 8 = some (Logger.retPC,⟨q,initialized m⟩) ∧
       q.get 2 = r.get 2 ∧ q.get 3 = r.get 3 ∧ q.get 18 = KA.earlyInfo ∧ q.get 10 = 0 ∧
       Space b (initialized m) ∧ Output (initialized m) := by

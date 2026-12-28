@@ -6,6 +6,8 @@ import M0.Runtime.Processors.Initial
 plan supplies file offsets and block counts, never concrete pointers or
 registers. It can include failed CPUs and short non-CPU names at any position. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -60,7 +62,7 @@ theorem advance (cur : Cursor st pa dt 0x3db0 parent pos) (h : AtNext b n m t u 
     At false b m pa dt n parent pos t u :=
   ⟨⟨h.ra,h.live.stack,h.dst,h.ptr⟩,cur.keep h.kept,h.live,h.held⟩
 
-theorem runItem (f : Files i img m) (p : Plan i.config) {x : Item}
+theorem runItem (f : Files i img m) (p : Plan i.config allowHigh) {x : Item}
     (atCall : At first i.config (Node.blob pa dt :: m) pa dt n parent pos r st)
     (h : x.valid img dt first parent pos = true) :
     ∃ k v w, program.run i.config.ram KA.fdtChild (Stack.frame r st (Node.blob pa dt :: m)) k =

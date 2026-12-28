@@ -10,6 +10,9 @@ import Tests.M0.PoolCalls
 import Tests.M0.Geometry
 import Tests.M0.Selection
 import Tests.M0.APFallback
+import Tests.M0.Pipeline
+import Tests.M0.Borrow
+import Tests.M0.Walk
 import Tests.M0.PadIntegral
 import Tests.M0.Normalize
 import Tests.M0.Atomic

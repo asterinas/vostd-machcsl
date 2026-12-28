@@ -4,6 +4,8 @@ import M0.Runtime.Allocation.CountNode
 /-! The first iterator result need not be a CPU. Initialize the property
 keys once, skip the non-CPU node, and enter the ordinary iterator loop
 with count zero. The only stack write is the register-property key. -/
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Allocation.Processors.CpuMap
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report
 open M0.Runtime.Node.Cpus
@@ -18,7 +20,7 @@ instance (name : Fdt.Name) : Decidable (Skippable name) := by
   unfold Skippable
   infer_instance
 
-theorem initial (p : Plan b) (stack : r.get 2 = sp) (gp : bootGP r)
+theorem initial (p : Plan b allowHigh) (stack : r.get 2 = sp) (gp : bootGP r)
     (held : Held b (memory st m)) (reader : Node.Property.Reader b.ram m pa dt)
     (parsed : Fdt.cstr dt pos left = some name) (short : Skippable name)
     (ret : Returned st (Node.Name.location pa pos) name.length) :

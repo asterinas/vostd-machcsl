@@ -4,6 +4,8 @@ import M0.DeviceTree.Arguments.ArgMemory
 initramfs discriminant now comes from executing the compiled reader.
 The parser can immediately reuse its frame and both saved return PCs. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -17,7 +19,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) {img : Image} {n : Nat}
 
 theorem result {c : Cut} {e : Env} {u : Bytes}
-    (h : Geometry.Suitable i.config) (final : Final c)
+    (h : Geometry.Suitable i.config allowHigh) (final : Final c)
     (init : e.regs = inputRegs pa dt (seed pa)) (mem : Match e u c.model.cells) :
     let t := c.model.state e u (Node.blob pa dt :: rest i img)
     Parser.Start i.config t ∧ t.regs.get 20 = 0 ∧ t.regs.get 21 = 1 := by
@@ -49,7 +51,7 @@ theorem result {c : Cut} {e : Env} {u : Bytes}
   · rw [Regs.eval_get,a20]; rfl
   rw [Regs.eval_get,a21]; rfl
 
-theorem execute (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
+theorem execute (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Verified img dt n) :
     ∃ t, program.run i.config.ram KA.nodeFind (i.commonStart img) n =

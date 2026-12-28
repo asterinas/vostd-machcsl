@@ -5,6 +5,8 @@ identical except for their PCs. Each pass writes only the two words
 and the tag in its 24-byte slot. The loop also works when the stack
 is split at an aligned doubleword boundary. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Fill
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.Allocation
 open M0.Runtime.Blocks M0.Regions M0.Regions.Normalize
@@ -76,7 +78,7 @@ private theorem one {a : PAddr} (h : Has m a 8) : Has m a 1 := by
   unfold View.Interval.inside
   simp
 
-theorem step (p : Loop) (plan : Plan b) (hi : i < 512) (space : p.Space m)
+theorem step (p : Loop) (plan : Plan b allowHigh) (hi : i < 512) (space : p.Space m)
     (hr : r.get 10 = p.atRow i) (he : r.get 11 = p.last) :
     program.step b.ram p.pc ⟨r,m⟩ =
       some ((if i+1 < 512 then p.pc else p.exit), ⟨r.set 10 (p.atRow (i+1)),p.clear i m⟩) := by
@@ -121,7 +123,7 @@ theorem step (p : Loop) (plan : Plan b) (hi : i < 512) (space : p.Space m)
   simp only [hb,decide_eq_true_eq]
   cases p <;> rfl
 
-theorem run (p : Loop) (plan : Plan b) (space : p.Space m)
+theorem run (p : Loop) (plan : Plan b allowHigh) (space : p.Space m)
     (hr : r.get 10 = p.start) (he : r.get 11 = p.last) (hi : i ≤ 512) :
     ∃ t : Memory, program.run b.ram p.pc ⟨r,m⟩ i =
       some ((if i < 512 then p.pc else p.exit),⟨r.set 10 (p.atRow i),t⟩) ∧
@@ -141,7 +143,7 @@ theorem run (p : Loop) (plan : Plan b) (space : p.Space m)
     rw [RegMap.set_set_same] at body
     exact ⟨_,transfer trace (first (k := 0) body rfl),w.trans (p.writes hi t)⟩
 
-theorem complete (p : Loop) (plan : Plan b) (space : p.Space m)
+theorem complete (p : Loop) (plan : Plan b allowHigh) (space : p.Space m)
     (hr : r.get 10 = p.start) (he : r.get 11 = p.last) :
     ∃ t : Memory, program.run b.ram p.pc ⟨r,m⟩ 512 = some (p.exit,⟨r.set 10 p.last,t⟩) ∧
       Writes m t (phys p.start) 0x3000 :=

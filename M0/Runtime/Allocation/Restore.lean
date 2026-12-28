@@ -26,7 +26,7 @@ def restore (old r : RegMap) (xs : List (Reg × BitVec 12)) :=
 
 variable {b : BootConfig} {r old : RegMap} {m t : Memory}
 
-theorem restored (p : Plan b) (sp : r.get 2 = callerSP) (finish : Cont) (pc : PAddr)
+theorem restored {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerSP) (finish : Cont) (pc : PAddr)
     (xs : List (Reg × BitVec 12)) (ok : ∀ c ∈ xs, valid c.2 ∧ c.1 ≠ 0 ∧ c.1 ≠ 2)
     (slots : Slots old m xs) :
     loads b.ram finish pc xs (pc,⟨r,m⟩) =
@@ -69,7 +69,7 @@ theorem Restores.keep {bytes : Nat} (h : Restores old m) (w : Changes m t bytes)
 def pop (old r : RegMap) :=
   (restore (old.set 2 callerSP) r stackRegs).set 2 KernelInit.linked.second
 
-theorem single (p : Plan b) (sp : r.get 2 = callerSP) (ra : old.get 1 = resume)
+theorem single {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerSP) (ra : old.get 1 = resume)
     (slots : Restores old m) :
     program.step b.ram skipPC ⟨r,m⟩ = some (resume,⟨pop old r,m⟩) := by
   have eq : program.step b.ram skipPC ⟨r,m⟩ =
@@ -88,7 +88,7 @@ def onceRegs (b : BootConfig) (r : RegMap) :=
 def tailCall (b : BootConfig) (old r : RegMap) :=
   (pop old (onceRegs b r)).set 6 (slow + 0x22 - 0x11000)
 
-theorem multi (p : Plan b) (h : LoopRegs b (b.harts-1) r) (slots : Restores old m) :
+theorem multi {allowHigh : Bool} (p : Plan b allowHigh) (h : LoopRegs b (b.harts-1) r) (slots : Restores old m) :
     program.step b.ram slow ⟨r,m⟩ = some (apOnceStart,⟨tailCall b old r,m⟩) := by
   have eq : program.step b.ram slow ⟨r,m⟩ =
       let s := (((r.set 10 (slow + 0x21000)).set 10 cpuLocalStorages).set 11

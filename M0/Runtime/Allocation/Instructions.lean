@@ -41,7 +41,7 @@ theorem store {r : RegMap} {m : Memory} {va a : PAddr} {bank : RamBank} {pc npc 
   simp only [Act.run, Store.run, withWord_eq, applyWord_eq, addr, physical, ok,
     ite_true, write_ok h, Option.map_some]
 
-theorem Plan.image {b : BootConfig} (p : Plan b) : imageBank.Within b.ram := by
+theorem Plan.image {b : BootConfig} {allowHigh : Bool} (p : Plan b allowHigh) : imageBank.Within b.ram := by
   have bot : b.ram.base < 0x80200000 := p.layout.before
   have top : 0x80290000 < b.dtbStart := p.layout.gap
   exact ⟨Nat.le_of_lt bot, Nat.le_of_lt (Nat.lt_trans top p.top.1)⟩
@@ -51,7 +51,7 @@ theorem imageLegal {bank : RamBank} (p : imageBank.Within bank) (a : PAddr) (n :
   simp only [Early.legal, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
   exact ⟨h.1, p.contains h.2⟩
 
-theorem Plan.legal {b : BootConfig} (p : Plan b) (a : PAddr) (n : Nat)
+theorem Plan.legal {b : BootConfig} {allowHigh : Bool} (p : Plan b allowHigh) (a : PAddr) (n : Nat)
     (h : Early.legal a n imageBank = true := by decide +kernel) : Early.legal a n b.ram = true :=
   imageLegal p.image a n h
 

@@ -19,7 +19,7 @@ variable {b : BootConfig} {j : Nat} {s : State} {m : Memory}
 
 /-- Consume the actual allocation result. The caller supplies no relation
 between the table slot and d except that the page is accessible. -/
-theorem copyStore {r : RegMap} {d : PAddr} (p : Plan b) (bound : metaStart b ≤ linearLimit)
+theorem copyStore {r : RegMap} {d : PAddr} {allowHigh : Bool} (p : Plan b allowHigh) (bound : copiesStart b ≤ linearLimit)
     (more : j < b.harts - 1) (page : Page b d) (regs : LoopRegs b j r)
     (ok : r.get 10 = 1) (pa : r.get 11 = d)
     (src : Readable m sourcePA) (dest : Readable m d) (cell : Has m (slot b j) 8) :
@@ -37,7 +37,7 @@ theorem Loop.body (h : Loop b j s) (p : Plan b)
   obtain ⟨issued, regs, gp, ok, pa, _⟩ := issuePage p more h.regs h.mem.fields
   have backing := h.mem.backing.keep (Shape.returned s.mem pageLink (dst b (j+1)))
   obtain ⟨r,m,copied,updated,preserved,data⟩ :=
-    copyStore p bound more (p.page bound more) regs ok pa backing.src
+    copyStore p (Nat.le_trans (Nat.le_add_right _ _) bound) more (p.page bound more) regs ok pa backing.src
       (backing.dest j more) (backing.cells j more)
   refine ⟨_, transfer issued copied, ⟨updated, h.mem.step p bound more data⟩, preserved.trans gp,
     hist.step p bound more h.mem data⟩

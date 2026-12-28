@@ -5,6 +5,8 @@ import M0.Runtime.Allocation.Copied
 search reads two further header words from the published descriptor,
 in addition to the four words used by property lookup. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 open Allocation Allocation.Processors Node.Cpus
@@ -28,7 +30,7 @@ def extra (dt : File) (a : PAddr) : Load → Option Value
 def data (dt : File) (ro : Bytes) : Data :=
   ⟨Dtb.byte dt,dt.size,ro,fun k => k < 0x3db0,extra dt⟩
 
-theorem descriptor {e : Env} {ro : Bytes} {b : BootConfig} (p : Plan b)
+theorem descriptor {e : Env} {ro : Bytes} {b : BootConfig} (p : Plan b allowHigh)
     (base : e.base = Rust.linearVA pa) (reader : Node.Property.Reader b.ram m pa dt)
     (desc : Node.Descriptor (memory st m) pa dt) : Extra e (data dt ro) b.ram m := by
   intro s a op x hit
@@ -47,7 +49,7 @@ theorem descriptor {e : Env} {ro : Bytes} {b : BootConfig} (p : Plan b)
     exact ⟨h.len.1,_,h.len.2,rfl⟩
   exact prev hit
 
-theorem access {e : Env} (f : Files i img m) (p : Plan i.config)
+theorem access {e : Env} (f : Files i img m) (p : Plan i.config allowHigh)
     (base : e.base = Rust.linearVA pa)
     (desc : Node.Descriptor (memory st (Node.blob pa dt :: m)) pa dt) :
     Access e (data dt (roBytes img)) i.config.ram (Node.blob pa dt :: m) := by

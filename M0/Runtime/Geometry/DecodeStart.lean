@@ -5,6 +5,8 @@ import M0.Runtime.Geometry.DecodeStore
 copies these four words to its local iterator before dispatching the
 first u64 read. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.DecodeStart
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Runtime.Geometry.Conditions
@@ -73,7 +75,7 @@ structure Done (m : Memory) (ptr : PAddr) (t : State) : Prop where
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
-theorem run {b : BootConfig} {s : State} {ptr : PAddr} (p : Plan b)
+theorem run {b : BootConfig} {s : State} {ptr : PAddr} (p : Plan b allowHigh)
     (sep : View.separated s.mem) (space : View.available s.mem Buffers.deep)
     (regs : Reserved.known s.regs initial = true) (gp : bootGP s.regs)
     (it : Iterator s.mem ptr) :

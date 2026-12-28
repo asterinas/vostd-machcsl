@@ -114,17 +114,5 @@ private def recorded (n : Nat) : Bool :=
 example : recorded 16 = true := by decide +kernel
 example : recorded 15 = false := by decide +kernel
 
-example [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input machine dt pa fw) {s : State} (h : Suitable i.config)
-    (c : Parser.Context i.config s.mem) (regs : Reserved.known s.regs CollectEnd.initial = true)
-    (gp : bootGP s.regs)
-    (rows : ∃ ds, View.hasSpan s.mem (Geometry.Normalize.input ds) ∧ CollectEnd.Pair i.config ds)
-    (count : Report.Word s.mem Search.gapPA 8 2)
-    (initrd : Report.Word s.mem (phys Regions.source) 8 0) :
-    ∃ t, program.run i.config.ram CollectEnd.pc s 5386 = some (KA.extensionInit,t) ∧
-      Report.Regions i.config t.mem := by
-  obtain ⟨t,trace,d⟩ := Parser.publish i h c regs gp rows count initrd
-  exact ⟨t,trace,d.regions⟩
-
 end Iterator
 end Tests.M0.Geometry

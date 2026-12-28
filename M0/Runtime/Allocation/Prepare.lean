@@ -55,7 +55,7 @@ theorem prepare (h : LoopRegs b j r) (ok : r.get 10 = 1) (pa : r.get 11 = d) (m 
     set_known _ _ _ h.linear, set_known _ _ _ h.slotPtr] at setup
   exact first guard (first setup rfl)
 
-theorem copyAndReturn {m : Memory} (p : Plan b) (q : Page b d)
+theorem copyAndReturn {m : Memory} {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d)
     (h : LoopRegs b j r) (ok : r.get 10 = 1) (pa : r.get 11 = d)
     (src : Readable m sourcePA) (dest : Readable m d) :
     ∃ t : State, program.run b.ram pageLink ⟨r,m⟩ 523 = some (copyLink,t) ∧

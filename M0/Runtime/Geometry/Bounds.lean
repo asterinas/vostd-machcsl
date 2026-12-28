@@ -57,16 +57,25 @@ def minimum (b : BootConfig) :=
   if b.dtbStart + b.dtbBytes ≤ 2^39 then max (forMetadata b) (forSelection b)
   else b.ram.size + 1
 
-/-- The six-record path requires space before the image and one full
-page after the page-rounded DTB. -/
-structure Suitable (b : BootConfig) : Prop where
+/-- The prefix up to the AP caller needs the selected low pool for
+the pointer table. It does not require all CPU-local copies to be low.
+The old cost bound remains the default for the full descriptor path. -/
+abbrev capacityFor (b : BootConfig) : Bool → Prop
+  | false => minimum b ≤ b.ram.size
+  | true => copiesStart b ≤ 2^32 ∧ metaStart b ≤ b.dtbStart ∧
+      forSelection b ≤ b.ram.size ∧ b.dtbStart + b.dtbBytes ≤ 2^39
+
+structure Suitable (b : BootConfig) (spill : Bool := false) : Prop where
   before : b.ram.base < imageStart
   after : b.dtbBytes + 4096 ≤ b.dtbReserve
-  capacity : minimum b ≤ b.ram.size
+  capacity : capacityFor b spill
 
-instance (b : BootConfig) : Decidable (Suitable b) :=
-  decidable_of_iff (b.ram.base < imageStart ∧ b.dtbBytes + 4096 ≤ b.dtbReserve ∧
-    minimum b ≤ b.ram.size) (by constructor <;> rintro ⟨a,c,d⟩ <;> exact ⟨a,c,d⟩)
+variable {allowSpill : Bool}
+
+instance (b : BootConfig) : Decidable (Suitable b allowSpill) := by
+  letI : Decidable (capacityFor b allowSpill) := by cases allowSpill <;> unfold capacityFor <;> infer_instance
+  exact decidable_of_iff (b.ram.base < imageStart ∧ b.dtbBytes + 4096 ≤ b.dtbReserve ∧
+    capacityFor b allowSpill) (by constructor <;> rintro ⟨a,c,d⟩ <;> exact ⟨a,c,d⟩)
 
 variable {b : BootConfig}
 
@@ -128,10 +137,22 @@ theorem minimum_iff : minimum b ≤ b.ram.size ↔
 theorem Suitable.room (h : Suitable b) (hb : b.Valid) : Runtime.room b :=
   (room_iff hb h.before).2 (minimum_iff.mp h.capacity).1
 
-theorem Suitable.mapped (h : Suitable b) : b.dtbStart + b.dtbBytes ≤ 2^39 :=
-  (minimum_iff.mp h.capacity).2.2
+theorem Suitable.selection (h : Suitable b allowSpill) :
+    forSelection b ≤ b.ram.size ∧ b.dtbStart + b.dtbBytes ≤ 2^39 := by
+  cases allowSpill
+  · exact (minimum_iff.mp h.capacity).2
+  exact h.capacity.2.2
 
-theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.base) :
+theorem Suitable.mapped (h : Suitable b allowSpill) : b.dtbStart + b.dtbBytes ≤ 2^39 :=
+  h.selection.2
+
+theorem Suitable.beforeDtb (h : Suitable b allowSpill) (hb : b.Valid) :
+    metaStart b ≤ b.dtbStart := by
+  cases allowSpill
+  · exact (h.room hb).dtb
+  exact h.capacity.2.1
+
+theorem Suitable.layout (h : Suitable b allowSpill) (hb : b.Valid) (positive : 0 < b.ram.base) :
     (layoutFor b).Valid := by
   have hs := hb.sizePage
   have ha := hb.basePage
@@ -139,7 +160,7 @@ theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.ba
   have hr := hb.aligned
   have hf := h.after
   have he : imageEnd < b.dtbStart := by
-    have hc := (minimum_iff.mp h.capacity).2.1
+    have hc := h.selection.1
     have low : imageEnd - b.ram.base + b.dtbReserve + 1 ≤ forSelection b := by
       unfold forSelection reserved
       exact Nat.add_le_add (Nat.add_le_add_left (Nat.le_max_left ..) _)
@@ -165,8 +186,8 @@ theorem Suitable.layout (h : Suitable b) (hb : b.Valid) (positive : 0 < b.ram.ba
     unfold RamBank.limit
     omega
 
-theorem Suitable.prefer (h : Suitable b) : Prefer (layoutFor b) := by
-  have hc := (minimum_iff.mp h.capacity).2.1
+theorem Suitable.prefer (h : Suitable b allowSpill) : Prefer (layoutFor b) := by
+  have hc := h.selection.1
   unfold forSelection reserved at hc
   change imageEnd < 2^32 ∧ imageStart - b.ram.base < min b.dtbStart (2^32) - imageEnd ∧
     min b.ram.limit (2^32) - (b.dtbStart + RegionLayout.pageBytes b.dtbBytes) ≤
@@ -187,11 +208,11 @@ theorem Prefer.largest {l : RegionLayout} (h : Prefer l) (v : l.Valid) :
   rw [e] at b
   exact (b.mp ⟨Nat.le_refl _,Nat.le_refl _⟩).2
 
-theorem Suitable.mergeOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
+theorem Suitable.mergeOK {b : BootConfig} (h : Suitable b allowSpill) (hb : b.Valid)
     (positive : 0 < b.ram.base) : Merge.MergeOK b :=
   Normalize.mergeOK (h.layout hb positive)
 
-theorem Suitable.selectOK {b : BootConfig} (h : Suitable b) (hb : b.Valid)
+theorem Suitable.selectOK {b : BootConfig} (h : Suitable b allowSpill) (hb : b.Valid)
     (positive : 0 < b.ram.base) : Selection.SelectOK (layoutFor b) :=
   Selection.selectOK (h.layout hb positive) h.prefer
 
@@ -200,8 +221,10 @@ end M0.Runtime.Geometry
 namespace M0.Runtime.Input
 open MachCSL M0.Regions.Normalize M0.Runtime.Geometry
 
+variable {allowSpill : Bool}
+
 theorem mappedOfSuitable {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input m dt pa fw) (h : Geometry.Suitable i.config) : pa.toNat + dt.size ≤ 2^39 := by
+    (i : Input m dt pa fw) (h : Geometry.Suitable i.config allowSpill) : pa.toNat + dt.size ≤ 2^39 := by
   have hb : i.config.Valid := i.supported.valid
   rw [← i.address,hb.dtb_toNat]
   exact h.mapped
@@ -209,15 +232,15 @@ theorem mappedOfSuitable {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
-theorem validLayout (h : Suitable i.config) : (layoutFor i.config).Valid :=
+theorem validLayout (h : Suitable i.config allowSpill) : (layoutFor i.config).Valid :=
   h.layout i.supported.valid
     (Nat.lt_of_lt_of_le (show 0 < devBound by decide)
       (Nat.le_trans platform.compatible.aboveDevices i.supported.bank.1))
 
-theorem geometryFits {img : Image} (h : Suitable i.config)
+theorem geometryFits {img : Image} (h : Suitable i.config allowSpill)
     (data : Tail.layout img = true) (fits : img.fits i.config = true) :
     i.tailOK img = true :=
-  i.tailFits data fits (h.room i.supported.valid)
+  i.tailFitsBefore data fits (h.beforeDtb i.supported.valid)
 
 /-- The only remaining checks are observations about registers and bytes.
 Validity, capacity, representable hart count and the ID bound all follow

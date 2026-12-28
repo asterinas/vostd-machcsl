@@ -4,6 +4,8 @@ import M0.Runtime.Allocation.Space
 /-! Copy every word while keeping enough information to reconstruct
 the source bytes in the destination, including the record padding. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Move
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.Allocation
 
@@ -54,7 +56,7 @@ theorem Moved.extend (h : Moved c m t i) (ok : Valid c) (hi : i < c.count)
   have loc := (offsets (i := j) ok (by omega)).1
   exact ⟨u,read',w.keep written (Or.inr (by omega))⟩
 
-theorem loop (p : Plan b) (ok : Valid c) (space : Cells c m) (h : Regs c r 0)
+theorem loop (p : Plan b allowHigh) (ok : Valid c) (space : Cells c m) (h : Regs c r 0)
     (hi : i ≤ c.count) :
     ∃ q : State, program.run b.ram copyPC ⟨r,m⟩ i =
       some ((if i < c.count then copyPC else copyExit),q) ∧ Regs c q.regs i ∧

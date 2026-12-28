@@ -5,6 +5,8 @@ import M0.Runtime.Allocation.CountState
 /-! Re-use the physical descriptor in the processor enumeration path,
 where the caller's stack already contains live saved registers. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Node.Cpus
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay M0.Rust.PostFdt
 open M0.Runtime.Allocation M0.Runtime.Report
@@ -43,7 +45,7 @@ theorem descriptor {s : Bytes} {m : Memory} {dt : File} {pa : PAddr}
     omega
   exact (cons_word (miss t)).mpr ((cons_word (miss s)).mp w)
 
-def context {b : BootConfig} (p : Plan b) : Context where
+def context {b : BootConfig} (p : Plan b allowHigh) : Context where
   bank := b.ram
   blob := ⟨globalPA,0,fun _ => 0⟩
   rest := []
@@ -55,7 +57,7 @@ structure Fields (b : BootConfig) (m : Memory) (pa : PAddr) (dt : File) : Prop w
   start : Name.Located b.ram m (KA.deviceTree + 24) 4 (BitVec.ofNat 32 (Fdt.word dt 8))
   len : Name.Located b.ram m (KA.deviceTree + 52) 4 (BitVec.ofNat 32 (Fdt.word dt 36))
 
-theorem fields {b : BootConfig} (p : Plan b) {m : Memory} {dt : File} {pa : PAddr}
+theorem fields {b : BootConfig} (p : Plan b allowHigh) {m : Memory} {dt : File} {pa : PAddr}
     (h : Descriptor m pa dt) : Fields b m pa dt := by
   exact ⟨⟨⟨p.legal _ _, h.base⟩, ⟨p.legal _ _, h.size⟩, ⟨p.legal _ _, h.strings⟩,
     ⟨p.legal _ _, h.bytes⟩⟩, ⟨p.legal _ _, h.start⟩, ⟨p.legal _ _, h.len⟩⟩

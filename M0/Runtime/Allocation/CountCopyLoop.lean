@@ -49,7 +49,7 @@ theorem Moved.extend (h : Moved m t i) (hi : i < 10) (read : Word m (wordAt sour
   have loc := (offsets (i := j) (by omega)).1
   exact ⟨u,read',w.keep written (Or.inr (by omega))⟩
 
-theorem loop (p : Plan b) (space : Work m) (h : Regs r 0) (hi : i ≤ 10) :
+theorem loop {allowHigh : Bool} (p : Plan b allowHigh) (space : Work m) (h : Regs r 0) (hi : i ≤ 10) :
     ∃ q : State, program.run b.ram copyPC ⟨r,m⟩ i =
       some ((if i < 10 then copyPC else copyExit),q) ∧ Regs q.regs i ∧
         Keeps r q.regs ∧ Moved m q.mem i := by

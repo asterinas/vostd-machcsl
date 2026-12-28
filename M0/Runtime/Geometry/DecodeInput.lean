@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.DecodeRoute
 tuple from successful firmware resource discovery. Bound the field by
 the original structure block even when a different node is being read. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.DecodeRoute
 open MachCSL M0.Early M0.Runtime.Allocation
 open M0.Runtime.Fdt
@@ -143,7 +145,7 @@ theorem field (i : Input machine dt pa firmware) :
 /-- Read the two cells at the exact file offset selected by the
 firmware parser. The iterator itself is the caller's output boundary. -/
 theorem fromInput (i : Input machine dt pa firmware) {s : State}
-    (p : Plan i.config) (mapped : pa.toNat + dt.size ≤ 2^39)
+    (p : Plan i.config allowHigh) (mapped : pa.toNat + dt.size ≤ 2^39)
     (h : Source i.config dt ((offset dt).getD 0) s) :
     ∃ t, program.run i.config.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧
       Done i.config s.mem t := by

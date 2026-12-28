@@ -5,6 +5,8 @@ import M0.Memory.Regions.DramSites
 the iterator after two u64 calls takes the empty branch. The return
 address and arguments are ready for the reservations query. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.DecodeStore
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Rust.PostFdt M0.Runtime.Geometry.Conditions
@@ -126,7 +128,7 @@ private theorem inspect {s t : State} {xs : Bytes}
   rw [View.field q.2.2.1 hg hit]
   simpa only [Span.read,Span.offset,base,Nat.sub_self] using value
 
-theorem run {b : BootConfig} {s : State} (p : Plan b) (h : Source b s) :
+theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s) :
     ∃ t, program.run b.ram pc s 11 = some (KA.reservations,t) ∧ Done b s.mem t := by
   obtain ⟨ds,hd⟩ := View.take (base := phys destination) (n := 0x3000)
     (Buffers.inside h.space (by unfold Interval.inside; decide +kernel))

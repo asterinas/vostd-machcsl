@@ -4,6 +4,8 @@ import M0.DeviceTree.ISA.IsaExitResult
 two bit sets are carried as arbitrary words. The epilogue restores its
 registers across the boundary between the two boot stack spans. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc.IsaExit
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.View M0.Runtime.Geometry M0.Runtime.Allocation M0.Runtime.Report
@@ -59,7 +61,7 @@ private theorem test (r : RegMap) (x y : PAddr) :
 variable {b : BootConfig} {s : State} {m : Memory} {r : RegMap}
 
 private theorem liftRead {localMem : Memory} {src dst : PAddr} {pcs : List PAddr}
-    {xs : List Site} {t : State} (p : Plan b)
+    {xs : List Site} {t : State} (p : Plan b allowHigh)
     (sep : View.separated m) (small : View.separated localMem) (sub : Submem localMem m)
     (bk : View.backed imageBank localMem) (flat : program.flatten pcs = some xs)
     (pure : xs.all (fun i => Return.noStore i.act) = true)
@@ -73,7 +75,7 @@ private theorem liftRead {localMem : Memory} {src dst : PAddr} {pcs : List PAddr
   subst u q
   exact Replay.Program.of_sites flat large
 
-theorem load (p : Plan b) (h : Source b s) :
+theorem load (p : Plan b allowHigh) (h : Source b s) :
     ∃ q x y, program.run b.ram pc s 3 = some (KA.isaSlow,⟨q,s.mem⟩) ∧
       bootGP q ∧ Ready q x y ∧ Word s.mem lo 8 x ∧ Word s.mem hi 8 y := by
   obtain ⟨x,hx⟩ := hasInside (a := lo) (n := 8) h.stack (by unfold Interval.inside; decide +kernel)
@@ -107,7 +109,7 @@ private theorem restoreFlat : program.flatten [KernelInit.Isa.resumePC,KA.extens
 private def restores (xs ys : Bytes) : Memory :=
   [Metadata.slot saved 8 Allocator.callPC,⟨savePA,0x20,ys⟩,⟨initStackPA+0x3ee8,0x40,xs⟩]
 
-theorem restore (p : Plan b) (space : Space b m) (sp : r.get 2 = KernelInit.frameSP)
+theorem restore (p : Plan b allowHigh) (space : Space b m) (sp : r.get 2 = KernelInit.frameSP)
     (gp : bootGP r) (ra : Word m saved 8 Allocator.callPC) :
     ∃ q, program.run b.ram KernelInit.Isa.resumePC ⟨r,m⟩ 2 = some (Allocator.callPC,⟨q,m⟩) ∧
       q.get 2 = KernelInit.linked.second ∧ bootGP q := by

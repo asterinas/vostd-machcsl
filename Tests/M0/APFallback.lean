@@ -1,4 +1,5 @@
 import M0.Runtime.Allocation.Spill.Exhaustion
+import M0.Safety.Spill
 
 /-! A fully instantiated AP caller. A reserved row cuts off the low
 arena after the table and one page. The next two copies exactly fill
@@ -37,20 +38,20 @@ private theorem valid : layout.Valid := by
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- Initialize only the live words and two source constants. -/
-private def contents (i : Nat) : BitVec 8 :=
+private def contents (pool : Pools.Arena) (i : Nat) : BitVec 8 :=
   let p := 0x80200000 + 8*(i/8)
   let v : PAddr :=
     if p = (alloc+8).toNat then 1
-    else if p = (alloc+0x10).toNat ∨ p = bump.toNat then 0x80290000
-    else if p = (alloc+0x18).toNat then 0x80292000
-    else if p = (alloc+0x20).toNat ∨ p = (alloc+0x38).toNat then 0x100001000
-    else if p = (alloc+0x28).toNat then 0x100003000
+    else if p = (alloc+0x10).toNat ∨ p = bump.toNat then pool.lowBase
+    else if p = (alloc+0x18).toNat then pool.lowLimit
+    else if p = (alloc+0x20).toNat ∨ p = (alloc+0x38).toNat then pool.highBase
+    else if p = (alloc+0x28).toNat then pool.highLimit
     else if p = (wordAt sourcePA 131).toNat then 0xffffffff00000000
     else if p = (wordAt sourcePA 134).toNat then 8
     else 0
   nthByte (n := 8) v (i%8)
 
-private def low : Span := ⟨0x80200000,0x92000,contents⟩
+private def low : Span := ⟨0x80200000,0x92000,contents layout.arena⟩
 private def high : Span := ⟨0x100001000,0x2000,fun _ => 0xa5⟩
 private def mem : Memory := [low,high]
 
@@ -109,7 +110,7 @@ private def partialLayout : Spill.Layout five := ⟨layout.arena,layout.upper⟩
 private theorem partialValid : partialLayout.Valid partialLayout.availablePages := by
   have p : Plan five :=
     ⟨by constructor <;> decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel⟩
-  exact ⟨p,rfl,valid.base,valid.fits,by decide +kernel,valid.split,valid.start,valid.aligned,
+  exact ⟨p.spillPlan,rfl,valid.base,valid.fits,by decide +kernel,valid.split,valid.start,valid.aligned,
     valid.capacity,valid.accessible,valid.mapped,by decide +kernel⟩
 
 example : ∃ (k : Nat) (t out : State),
@@ -146,5 +147,39 @@ example : ∃ (k : Nat) (t out : State),
   obtain ⟨k,t,out,run,jump,post⟩ := Spill.rejected (s := large) (b := many) (d := .table)
     rfl valid.plan.image ready before.fields short
   exact ⟨k,t,out,run,jump,post.location,post.fields.cursor,post.fields.last⟩
+
+-- A single usable region straddles the split. The table occupies 1024
+-- pages, then 522608 AP pages fit below 4 GiB and 1680 in the high pool.
+-- Instantiate the machine theorem without unrolling its iterations.
+private def crossing := { board with harts := 524289 }
+private def span : Span := ⟨0x80200000,0x80490000,contents (.ofBoot crossing)⟩
+
+private theorem arena : Space crossing [span] := by
+  constructor
+  · simp [View.separated]
+  all_goals
+    exact ⟨View.area span,List.mem_cons_self,by unfold View.Interval.inside; decide +kernel⟩
+
+private theorem values : Contents crossing [span] := by
+  constructor
+  all_goals
+    apply (head_word (s := span) (by decide +kernel)).mpr
+    decide +kernel
+
+private def start : State := ⟨input.regs.set 8 524289,[span]⟩
+
+example : Geometry.Crossing crossing ∧ ¬room crossing ∧
+    ∃ (k : Nat) (t : State), program.run crossing.ram invoke start k = some (KA.frameMeta,t) ∧
+      Word t.mem 0x8068cb78 8 0xfffff000 ∧ Word t.mem 0x8068cb80 8 0x100000000 ∧
+      Word t.mem 0x8068fff8 8 0x10068f000 ∧ Word t.mem bump 8 0x100000000 ∧
+      Word t.mem (alloc+0x38) 8 0x100690000 ∧ Word t.mem flag 4 2 := by
+  have p : Plan crossing true :=
+    ⟨by constructor <;> decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel⟩
+  have geo : Geometry.Crossing crossing := by decide +kernel
+  obtain ⟨v,h⟩ := Spill.adjacent arena values p geo.2.1 (by decide +kernel) geo.2.2
+  obtain ⟨k,t,_,_,run,post⟩ := Spill.fromCaller (s := start) v rfl rfl rfl h
+  obtain ⟨_,_,done⟩ := post.copies
+  exact ⟨geo,geo.notRoom,k,t,run,(done 522607 (by decide)).cell,(done 522608 (by decide)).cell,
+    (done 524287 (by decide)).cell,post.fields.cursor,post.fields.last,post.flag⟩
 
 end Tests.M0.APFallback

@@ -50,7 +50,7 @@ theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
   obtain ⟨u,exec,args,ro⟩ := call
   obtain ⟨v,first,rel⟩ := R.run start exec
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
-    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.capacity)
+    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
   have mapped : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) (i.mappedOfSuitable h)
   obtain ⟨out,last,_,_,keep⟩ := completeRetaining p (i.linearBound p mapped)

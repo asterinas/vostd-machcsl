@@ -43,7 +43,7 @@ theorem Source.outside (h : Source st pa dt j) (l : Layout off out)
   have bound : 0x3d20 ≤ desc := by decide +kernel
   exact h.keep (fun k lo hi => post k (by omega) (by omega))
 
-theorem lookup {a : PAddr} {k : Nat} (p : Plan b) (reader : Reader b.ram m pa dt)
+theorem lookup {a : PAddr} {k : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (reader : Reader b.ram m pa dt)
     (l : Layout off out) (h : Query r (addr (off+192)) (addr out) q n ret)
     (source : Source st pa dt j) (req : Request b m pa dt j q n a k)
     (even : ret.toNat % 2 = 0 := by decide +kernel) :

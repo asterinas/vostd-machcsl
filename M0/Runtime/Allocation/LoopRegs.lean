@@ -49,7 +49,7 @@ theorem ptr_succ (b : BootConfig) (j : Nat) : ptr b (j+1) = ptr b j + 8 := by
   change direct (wordAt (table b) (j+1)) = direct (wordAt (table b) j) + 8
   rw [wordAt_succ, direct_add]
 
-theorem Plan.less (p : Plan b) (more : j < b.harts - 1) :
+theorem Plan.less {allowHigh : Bool} (p : Plan b allowHigh) (more : j < b.harts - 1) :
     left b j + 0xfffffffffffffff8 = left b (j+1) := by
   have := p.count
   apply BitVec.eq_of_toNat_eq
@@ -58,7 +58,7 @@ theorem Plan.less (p : Plan b) (more : j < b.harts - 1) :
     (8 * (b.harts-1-(j+1))) % 2^64
   omega
 
-theorem Plan.more (p : Plan b) (j : Nat) :
+theorem Plan.more {allowHigh : Bool} (p : Plan b allowHigh) (j : Nat) :
     (left b j != 0) = decide (j < b.harts - 1) := by
   have := p.count
   apply Bool.eq_iff_iff.mpr

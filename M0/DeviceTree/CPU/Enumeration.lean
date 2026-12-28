@@ -5,6 +5,8 @@ import M0.DeviceTree.Iterator.EndCount
 the first child call to the AP allocation. Each iterator call is
 checked independently of machine addresses, caller data and past calls. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -34,7 +36,7 @@ variable {machine : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
   {i : Input machine dt pa fw} {img : Image} {m : Memory} {first : Bool}
   {r : RegMap} {st : Bytes} {n parent pos : Nat}
 
-theorem enumerate (f : Files i img m) (p : Allocation.Plan i.config)
+theorem enumerate (f : Files i img m) (p : Allocation.Plan i.config allowHigh)
     {xs : List Item} (atCall : At first i.config (Node.blob pa dt :: m) pa dt n parent pos r st)
     (h : verify img dt parent i.config.harts xs first pos n = true) :
     ∃ k t, program.run i.config.ram KA.fdtChild (Stack.frame r st (Node.blob pa dt :: m)) k =

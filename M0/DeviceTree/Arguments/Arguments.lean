@@ -7,6 +7,8 @@ import M0.DeviceTree.Node.Published
 parse_initramfs_range. The witnesses record intermediate symbolic states.
 They contain neither a concrete address of the DTB nor a boot hart. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -50,7 +52,7 @@ def Verified (img : Image) (dt : File) (n : Nat) :=
 variable {machine : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
     {i : Input machine dt pa fw} {img : Image} {m : Memory} {e : Env} {st : Bytes}
 
-theorem access (f : Files i img m) (p : Allocation.Plan i.config)
+theorem access (f : Files i img m) (p : Allocation.Plan i.config allowHigh)
     (base : e.base = Rust.linearVA pa)
     (desc : Node.Descriptor (Node.Cpus.memory st (Node.blob pa dt :: m)) pa dt)
     (flag : ∀ t, Report.Word (Node.Cpus.memory t (Node.blob pa dt :: m)) oncePA 1 2) :

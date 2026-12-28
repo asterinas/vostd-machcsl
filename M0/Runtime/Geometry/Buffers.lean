@@ -2,8 +2,10 @@ import M0.Runtime.Geometry.Fill
 import M0.Memory.Regions.Normalize.Buffers
 
 /-! From the aligned records to the merger entry. Filling the 512
-slots and copying the initialized buffer leave the three input rows
+slots and copying the initialized buffer leave the original input rows
 and saved return address intact. -/
+
+variable {allowHigh : Bool}
 
 namespace M0.Runtime.Geometry.Buffers
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize M0.Runtime.View
@@ -36,13 +38,13 @@ private theorem invoke {r : RegMap} (bank : RamBank) (m : Memory) (hr : r.get 2 
   rw [set_known _ _ _ hr] at h
   exact h
 
-structure Regs (r : RegMap) : Prop where
+structure Regs (r : RegMap) (size : PAddr := 0x48) : Prop where
   stack : r.get 2 = sp
   output : r.get 8 = Collect.output
   dst : r.get 9 = destination
   start : r.get 10 = buf
   stop : r.get 11 = bound
-  bytes : r.get 20 = 0x48
+  bytes : r.get 20 = size
   zero : r.get 21 = 0
 
 private theorem regs {r : RegMap} (h : Reserved.known r Alignment.finished = true) : Regs r := by
@@ -69,10 +71,17 @@ structure Done (b : BootConfig) (m : Memory) (t : State) : Prop where
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
-theorem run {m : Memory} {s : State} {b : BootConfig} (plan : Plan b)
-    (space : View.available s.mem deep) (sep : View.separated s.mem) (h : Alignment.Result b m s) :
-    ∃ t, program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) ∧ Done b s.mem t := by
-  have p := regs h.ready
+structure Initialized (s t : State) : Prop where
+  stack : t.regs.get 2 = sp
+  kept : Keeps (M0.Regions.Normalize.callRegs (s.regs.set 10 bound)) t.regs
+  shape : t.mem.map area = s.mem.map area
+  source : ∀ {ds}, hasSpan s.mem (Geometry.Normalize.input ds) →
+    hasSpan t.mem (Geometry.Normalize.input ds)
+  keep : ∀ {a n v}, Report.Word s.mem a n v → Stable a n → Report.Word t.mem a n v
+
+theorem runFor {s : State} {b : BootConfig} {size : PAddr} (plan : Plan b allowHigh)
+    (space : View.available s.mem deep) (sep : View.separated s.mem) (p : Regs s.regs size) :
+    ∃ t, program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) ∧ Initialized s t := by
   have mem := moveSpace space
   obtain ⟨u,fill,w⟩ := Fill.Loop.normalize.complete plan
     (Fill.Loop.normalize.contiguous mem.1) p.start p.stop
@@ -87,18 +96,27 @@ theorem run {m : Memory} {s : State} {b : BootConfig} (plan : Plan b)
   have shape' := runShape trace
   have bufWrite : Writes s.mem u (phys buf) 0x3000 := w
   have dstWrite : Writes u t.mem (phys tmp) 0x3000 := moved.toWrites
-  refine ⟨t,trace,⟨?_,?_,ready p h.limit stack keeps,?_,?_⟩,shape',?_⟩
-  · unfold View.separated; rw [shape']; exact sep
-  · unfold View.available; rw [shape']
-    exact inside space (by unfold Interval.inside; decide +kernel)
-  · exact (keeps 3 (by decide)).trans h.gp
-  · obtain ⟨ds,has,encoding⟩ := h.records
+  refine ⟨t,trace,stack,keeps,shape',?_,?_⟩
+  · intro ds has
     have sub := Move.preserve (a := phys destination) (xs := ds) (n := 1536)
       bufWrite sep shape has (by decide +kernel) (by unfold apart; decide +kernel)
     have sep' : View.separated u := by unfold View.separated; rw [shape]; exact sep
-    exact ⟨ds,Move.preserve dstWrite sep' (shape'.trans shape.symm) sub (by decide +kernel)
-      (by unfold apart; decide +kernel),encoding⟩
+    exact Move.preserve dstWrite sep' (shape'.trans shape.symm) sub (by decide +kernel)
+      (by unfold apart; decide +kernel)
   intro a n v old free
   exact dstWrite.keep (bufWrite.keep old free.1) free.2
+
+theorem run {m : Memory} {s : State} {b : BootConfig} (plan : Plan b allowHigh)
+    (space : View.available s.mem deep) (sep : View.separated s.mem) (h : Alignment.Result b m s) :
+    ∃ t, program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) ∧ Done b s.mem t := by
+  have p := regs h.ready
+  obtain ⟨t,trace,x⟩ := runFor plan space sep p
+  refine ⟨t,trace,⟨?_,?_,ready p h.limit x.stack x.kept,?_,?_⟩,x.shape,x.keep⟩
+  · unfold View.separated; rw [x.shape]; exact sep
+  · unfold View.available; rw [x.shape]
+    exact inside space (by unfold Interval.inside; decide +kernel)
+  · exact (x.kept 3 (by decide)).trans h.gp
+  obtain ⟨ds,has,encoding⟩ := h.records
+  exact ⟨ds,x.source has,encoding⟩
 
 end M0.Runtime.Geometry.Buffers

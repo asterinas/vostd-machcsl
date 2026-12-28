@@ -19,10 +19,13 @@ def CopiesFrom (img : Image) (n : Nat) : Prop :=
     program.run i.config.ram Allocation.invoke s (suffixBlocks i.config) = some (KA.fmtWrite,t) ∧
     Report i.config t ∧ Pages i.config s.mem t.mem
 
-theorem fromCall (h : Geometry.Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^39)
+/-- Restore the selected hart slot at the last common checkpoint.
+Both low-only and spilling allocations consume this same live state. -/
+theorem actualCall {allowHigh : Bool} (h : Geometry.Suitable i.config allowHigh)
     (prefixRun : AtCall i.config (i.commonStart img) n) :
-    (∃ count, i.checkBoot k img (n + suffixBlocks i.config) =
-      some (n + suffixBlocks i.config,count)) ∧ i.CopiesFrom k img n := by
+    ∃ v, program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
+        some (Allocation.invoke,v) ∧ Arguments i.config v ∧ Allocation.Space i.config v.mem ∧
+      ∃ id : BitVec 32, Report.Word v.mem Rust.hartPA 4 id ∧ id.toNat = (i.hart k).val := by
   let p := i.plan h
   let R := Simulation.suffix Rust.hartPA 4 [hartSpan (i.hart k).val]
   have start : R.holds (i.commonStart img) (i.tailStart k img (i.handoffFile k)) := by
@@ -34,14 +37,22 @@ theorem fromCall (h : Geometry.Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^
   obtain ⟨v,run,rel⟩ := R.run start exec
   have actual := args.simulate R rel
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
-    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.capacity)
-  obtain ⟨t,rest,report,pages,kept⟩ := complete p (i.linearBound p mapped)
-    (space.transport (Allocation.runShape run)) actual
-  refine ⟨i.checkBoot_of_run k (Replay.Program.chain run rest) report ?_ (Nat.le_refl _),
-    v,t,run,actual,rest,report,pages⟩
+    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
   have mem : v.mem = u.mem ++ [hartSpan (i.hart k).val] := rel.2.2
   obtain ⟨id,word,eq⟩ := Simulation.hart_word (i.hartId_bound k) rel.2.1
-  exact ⟨id,kept id (mem.symm ▸ word),eq⟩
+  exact ⟨v,run,actual,space.transport (Allocation.runShape run),id,mem.symm ▸ word,eq⟩
+
+theorem fromCall (h : Geometry.Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^39)
+    (prefixRun : AtCall i.config (i.commonStart img) n) :
+    (∃ count, i.checkBoot k img (n + suffixBlocks i.config) =
+      some (n + suffixBlocks i.config,count)) ∧ i.CopiesFrom k img n := by
+  let p := i.plan h
+  obtain ⟨v,run,actual,space,id,word,eq⟩ := i.actualCall k h prefixRun
+  obtain ⟨t,rest,report,pages,kept⟩ := complete p (i.linearBound p mapped)
+    space actual
+  refine ⟨i.checkBoot_of_run k (Replay.Program.chain run rest) report ?_ (Nat.le_refl _),
+    v,t,run,actual,rest,report,pages⟩
+  exact ⟨id,kept id word,eq⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 

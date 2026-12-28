@@ -43,7 +43,7 @@ theorem Changes.returned (m : Memory) (pc tail : PAddr) :
   unfold apart at flag ⊢
   omega
 
-theorem Changes.arena {bytes : Nat} (p : Plan b) (low : (table b).toNat ≤ a.toNat)
+theorem Changes.arena {bytes : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (low : (table b).toNat ≤ a.toNat)
     (w : Writes m t a n) : Changes m t bytes := by
   rw [p.table_eq] at low
   exact ⟨w.toShape,fun hv hi _ _ _ => w.keep hv (Or.inr (Nat.le_trans hi low))⟩

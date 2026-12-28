@@ -5,6 +5,8 @@ import M0.Runtime.Allocation.CountNode
 /-! Connect the linked child-iterator exit to count_processors and
 the arguments to the AP setup call in ostd::init. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Iterator
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay
 open M0.Runtime.Allocation (Plan head_word cons_word read_ext)
@@ -60,7 +62,7 @@ theorem endHeld (h : Held b (memory st m)) (kept : Kept st s 0x3d20 0x3e00 0x3db
   rw [memory,cons_word (s := dst) hit]
   exact (cons_word (s := src) hit).mp w
 
-theorem countBack (p : Plan b) (live : Live r b.harts) (held : Held b (memory st m))
+theorem countBack (p : Plan b allowHigh) (live : Live r b.harts) (held : Held b (memory st m))
     (empty : Early.read st 0x3e00 8 = 0) :
     ∃ t, program.run b.ram backPC (Stack.frame r st m) 3 =
       some (Allocation.invoke,t) ∧ Metadata.Arguments b t ∧ t.mem = memory st m := by
@@ -76,7 +78,7 @@ theorem countBack (p : Plan b) (live : Live r b.harts) (held : Held b (memory st
   exact ⟨_,Allocation.first step exit,⟨rfl,live'.gp,live'.count,
     held.contents,held.fixed,held.regions⟩,rfl⟩
 
-theorem endBlocks (p : Plan b) (reader : Reader b.ram m pa dt)
+theorem endBlocks (p : Plan b allowHigh) (reader : Reader b.ram m pa dt)
     (live : Live r b.harts) (held : Held b (memory st m)) (ra : r.get 1 = backPC)
     (dst : r.get 10 = sp+0xe0) (ptr : r.get 11 = Buffer.dst)
     (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
@@ -89,7 +91,7 @@ theorem endBlocks (p : Plan b) (reader : Reader b.ram m pa dt)
   obtain ⟨u,rest,args,mem⟩ := countBack p (endLive live post.abi) (endHeld held post.kept) post.empty
   exact ⟨u,Program.chain run rest,args,s,mem⟩
 
-theorem endCount (p : Plan b) (reader : Reader b.ram m pa dt)
+theorem endCount (p : Plan b allowHigh) (reader : Reader b.ram m pa dt)
     (live : Live r b.harts) (held : Held b (memory st m)) (ra : r.get 1 = backPC)
     (dst : r.get 10 = sp+0xe0) (ptr : r.get 11 = Buffer.dst)
     (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
@@ -98,7 +100,7 @@ theorem endCount (p : Plan b) (reader : Reader b.ram m pa dt)
       some (Allocation.invoke,t) ∧ Metadata.Arguments b t ∧ ∃ xs, t.mem = memory xs m :=
   ⟨18,endBlocks p reader live held ra dst ptr slice active room stop⟩
 
-theorem endNext (p : Plan b) (reader : Reader b.ram m pa dt) (h : AtNext b b.harts m r s st)
+theorem endNext (p : Plan b allowHigh) (reader : Reader b.ram m pa dt) (h : AtNext b b.harts m r s st)
     (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
     (room : j+4 ≤ Fdt.word dt 36) (stop : Stop dt j) :
     ∃ k t, program.run b.ram KA.fdtChild (Stack.frame r s m) k =

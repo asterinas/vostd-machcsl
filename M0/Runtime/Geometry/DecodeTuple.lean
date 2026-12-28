@@ -5,6 +5,8 @@ import M0.Runtime.Geometry.DecodeCall
 offset or baked-in address/size. Both u64 calls read a single DTB
 already in machine memory. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Decode
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions
 open M0.Runtime.Geometry.BigEndian M0.Runtime.Allocation M0.Runtime.View
@@ -73,7 +75,7 @@ structure Saved (r : RegMap) : Prop where
   two : r.get 25 = 2
   one : r.get 26 = 1
 
-private theorem between (p : Plan b) (sep : View.separated m) (h : Saved r) (ok : r.get 10 = 1)
+private theorem between (p : Plan b allowHigh) (sep : View.separated m) (h : Saved r) (ok : r.get 10 = 1)
     (size : Report.Word m sizePA 8 2) :
     ∃ q, program.run b.ram Field.address.link ⟨r,m⟩ 5 = some (KA.fdtU64,⟨q,m⟩) ∧
       q.get 1 = Field.size.link ∧ q.get 10 = cursor ∧ snapshot q = snapshot (r.set 19 (r.get 11)) := by
@@ -133,7 +135,7 @@ structure Tuple (dt : File) (j : Nat) (s t : State) : Prop where
   keep : ∀ k ∈ preserved, k ≠ 19 → t.regs.get k = s.regs.get k
   writes : Writes s.mem t.mem pos 16
 
-theorem tuple {dt : File} {j : Nat} {s : State} (p : Plan b) (h : Source b dt j s) :
+theorem tuple {dt : File} {j : Nat} {s : State} (p : Plan b allowHigh) (h : Source b dt j s) :
     ∃ t, program.run b.ram KA.fdtU64 s 9 = some (Field.size.link,t) ∧ Tuple dt j s t := by
   have hr : b.ram.contains b.dtb dt.size := h.length.symm ▸ p.valid.reserved.2.2
   have valid := h.valid

@@ -29,7 +29,7 @@ variable {b : BootConfig} {r : RegMap} {m : Memory} {i : Nat} {a : PAddr}
 
 def args (r : RegMap) := ((r.set 10 ptr).set 1 (startPC+8+0x13000)).set 1 ret
 
-theorem call (p : Plan b) (h : Live r i) (data : Data b m a) :
+theorem call {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a) :
     ∃ q, program.run b.ram startPC ⟨r,m⟩ 2 = some (KA.nodeUsize,⟨q,m⟩) ∧
       Live q i ∧ q.get 1 = ret ∧ q.get 10 = ptr := by
   obtain ⟨n,w,nz⟩ := data.name
@@ -58,7 +58,7 @@ theorem call (p : Plan b) (h : Live r i) (data : Data b m a) :
 
 def checked (r : RegMap) (a : PAddr) := (((r.set 11 4).set 10 a).set 12 8).set 12 4
 
-theorem size (p : Plan b) (h : Live r i) (data : Data b m a) (arg : r.get 10 = ptr) :
+theorem size {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a) (arg : r.get 10 = ptr) :
     program.run b.ram KA.nodeUsize ⟨r,m⟩ 2 = some (readPC,⟨checked r a,m⟩) ∧
       Live (checked r a) i := by
   have eq : program.step b.ram KA.nodeUsize ⟨r,m⟩ =

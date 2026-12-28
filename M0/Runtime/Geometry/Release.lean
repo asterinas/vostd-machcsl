@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.Info
 links. The release store is a byte store. The checked postcondition
 reads the entire four-byte status word. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Release
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.View M0.Runtime.Allocation
@@ -75,8 +77,8 @@ private theorem flag {s t : State} (rel : simulation.holds s t) (h : inspect s =
   rw [View.field rel.2.2.1 has hit]
   simpa only [Span.read,Span.offset,base,Nat.sub_self] using value
 
-theorem run {b : BootConfig} {m : Memory} {s : State} (p : Plan b) (sep : View.separated s.mem)
-    (h : Info.Done b m s) (src : Source s.mem) :
+theorem run {b : BootConfig} {m : Memory} {s : State} (p : Plan b allowHigh) (sep : View.separated s.mem)
+    {rs : List M0.Regions.Normalize.Region} (h : Info.Result rs m s) (src : Source s.mem) :
     ∃ t, program.run b.ram Copy.infoRet s 2 = some (Publish.caller,t) ∧ Done s.mem t := by
   obtain ⟨x,hx⟩ := View.take (base := savePA) src.space
   obtain ⟨y,hy⟩ := View.take (base := Publish.outerPA) src.outer

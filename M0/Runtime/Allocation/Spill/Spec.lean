@@ -36,7 +36,7 @@ def target (j : Nat) := if j < l.cut then dst b j else l.hi j
 are checked as natural numbers before encoding the new cursors. A
 shorter prefix can be used to reach the first rejected request. -/
 structure Valid (stop : Nat := b.harts-1) : Prop where
-  plan : Plan b
+  plan : Plan b true
   bank : l.arena.ram = b.ram
   base : l.arena.lowBase.toNat ≤ (table b).toNat
   fits : copiesStart b ≤ l.arena.lowLimit.toNat

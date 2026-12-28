@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.DecodeStart
 query. The resulting region is related to the two big-endian quantities
 in the input file, with no assumptions on padding or spare stack bytes. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.DecodeRoute
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation
@@ -39,7 +41,7 @@ structure Done (b : BootConfig) (m : Memory) (t : State) : Prop where
 
 variable {b : BootConfig} {dt : File} {j : Nat} {s u v : State}
 
-private theorem ready (p : Plan b) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
+private theorem ready (p : Plan b allowHigh) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
     (f : Field b dt j) (h : Source b dt j s)
     (d : DecodeStart.Done s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j) u) :
     Decode.Source b dt j u := by
@@ -78,7 +80,7 @@ private theorem registers (h : Reserved.known u.regs DecodeStart.final = true)
   obtain ⟨_,_,a,b,c,d,e,f,g,i,k,l,m,n⟩ := h
   exact ⟨e,a,f,⟨by decide,rfl⟩,g,i,k,l,b,m,n,c,d⟩
 
-theorem run (p : Plan b) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
+theorem run (p : Plan b allowHigh) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
     (f : Field b dt j) (h : Source b dt j s) :
     ∃ t, program.run b.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧ Done b s.mem t := by
   obtain ⟨u,start,d⟩ := DecodeStart.run p h.sep h.space h.regs h.gp h.iterator

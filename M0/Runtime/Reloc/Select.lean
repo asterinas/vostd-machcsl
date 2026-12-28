@@ -5,6 +5,8 @@ import M0.Runtime.Allocation.CountDescriptor
 the global descriptor and the read-only image unchanged. Reconstruct
 the stack view needed by the processor traversal at the new PC. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -141,7 +143,7 @@ theorem found (space : Space b s.mem) (h : search start pa dt img b s budget = s
   obtain ⟨shape,rel⟩ := Snapshot.recover_ok sp.sep recovered
   exact ⟨_,hit.state.regs,st,rest,trace,beforeLog ok (sp.transport shape),rfl,rel⟩
 
-theorem cpus (p : Plan b) (h : Suitable b)
+theorem cpus (p : Plan b allowHigh) (h : Suitable b allowHigh)
     (hi : Input.Tail.apPA.toNat ≤ pa.toNat) (entry : Reached start pa dt img b s n) :
     Snapshot.ReachedFrom start pa dt img b s (n+Geometry.Selection.toCpus b) := by
   obtain ⟨t,r,st,rest,run,ready,rel⟩ := entry

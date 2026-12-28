@@ -32,7 +32,7 @@ private theorem loopBack (r : RegMap) (m : Memory) (bank : RamBank) :
   rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
   rfl
 
-theorem pointer (p : Plan b) (limit : metaStart b ≤ linearLimit)
+theorem pointer {allowHigh : Bool} (p : Plan b allowHigh) (limit : copiesStart b ≤ linearLimit)
     (more : j < b.harts - 1) (h : StoreArgs b j r d) (cell : Has m (slot b j) 8) :
     program.step b.ram copyLink ⟨r,m⟩ =
       some (loopNext b (j+1), ⟨increment b j r,put (slot b j) 8 d m⟩) := by

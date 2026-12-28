@@ -48,7 +48,7 @@ theorem ChildData.packed (h : ChildData st pa dt j)
   ⟨(field p 0 (by decide)).trans h.tree,(field p 1 (by decide)).trans h.slice.ptr,
     (field p 2 (by decide)).trans h.slice.len⟩
 
-theorem NodeInfo.iteration (info : NodeInfo b m pa dt j) (p : Plan b)
+theorem NodeInfo.iteration (info : NodeInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh)
     (h : Live r i) (ptr : r.get 20 = a) (tag : Processors.Tag b (memory st m) a len)
     (tr : Traversal b (memory st m)) (src : ChildData st pa dt j) :
     ∃ k t s, program.run b.ram nodePC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
@@ -92,7 +92,7 @@ theorem Child.initializeKey (h : Child b m st pa dt j a len) :
   · exact h.ptr
   exact h.size
 
-theorem NodeInfo.more (info : NodeInfo b m pa dt j) (p : Plan b) (h : Live r i)
+theorem NodeInfo.more (info : NodeInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i)
     (tr : Traversal b (memory st m)) (child : Child b m st pa dt j a len) :
     ∃ k t s, program.run b.ram backPC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b (i+1) m t s st := by
@@ -101,7 +101,7 @@ theorem NodeInfo.more (info : NodeInfo b m pa dt j) (p : Plan b) (h : Live r i)
   obtain ⟨_,t,s,run,post⟩ := info.iteration p live rfl child.tag tr child.toChildData
   exact ⟨_,t,s,first head run,post⟩
 
-theorem NodeInfo.first (info : NodeInfo b m pa dt j) (p : Plan b) (stack : r.get 2 = sp)
+theorem NodeInfo.first (info : NodeInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (stack : r.get 2 = sp)
     (gp : bootGP r) (held : Held b (memory st m)) (child : Child b m st pa dt j a len) :
     ∃ k t s, program.run b.ram firstPC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b 1 m t s st := by

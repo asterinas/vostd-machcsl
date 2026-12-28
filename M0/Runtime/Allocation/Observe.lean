@@ -13,7 +13,7 @@ def observe (r : RegMap) := (((r.set 10 (exitPC + 0x21000)).set 12 0).set 11 2).
 
 variable {b : BootConfig} {r old : RegMap} {m : Memory}
 
-theorem observeEmpty (p : Plan b) (h : Empty m) (r : RegMap) :
+theorem observeEmpty {allowHigh : Bool} (p : Plan b allowHigh) (h : Empty m) (r : RegMap) :
     program.run b.ram exitPC ⟨r,m⟩ 2 = some (slow,⟨observe r,m⟩) := by
   let s := r.set 10 (exitPC + 0x21000)
   let t := (s.set 12 0).set 11 2
@@ -37,7 +37,7 @@ theorem observeEmpty (p : Plan b) (h : Empty m) (r : RegMap) :
 
 def calledOnce (b : BootConfig) (old r : RegMap) := Stack.tailCall b old (observe r)
 
-theorem onceCall (p : Plan b) (h : Empty m) (regs : LoopRegs b (b.harts-1) r)
+theorem onceCall {allowHigh : Bool} (p : Plan b allowHigh) (h : Empty m) (regs : LoopRegs b (b.harts-1) r)
     (slots : Stack.Restores old m) :
     program.run b.ram exitPC ⟨r,m⟩ 3 = some (apOnceStart,⟨calledOnce b old r,m⟩) := by
   have live : LoopRegs b (b.harts-1) (observe r) :=
@@ -60,7 +60,7 @@ structure OnceArgs (b : BootConfig) (r : RegMap) : Prop where
 theorem callArgs (b : BootConfig) (ra : old.get 1 = resume) (r : RegMap) :
     OnceArgs b (calledOnce b old r) := ⟨ra,rfl,rfl,rfl,rfl⟩
 
-theorem startOnce (p : Plan b) (args : OnceArgs b r) (ok : Has m onceRA 8) :
+theorem startOnce {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (ok : Has m onceRA 8) :
     program.step b.ram apOnceStart ⟨r,m⟩ =
       some (apOnceStart+0xe,⟨oncePrologue r,put onceRA 8 resume m⟩) := by
   have eq : program.step b.ram apOnceStart ⟨r.set 2 KernelInit.linked.second,m⟩ =

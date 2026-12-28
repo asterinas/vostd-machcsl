@@ -6,6 +6,8 @@ import M0.Runtime.Allocation.Source
 only the pre-existing boot words and the writable maximum-level cell.
 The two calls establish all fields needed by the AP setup proof. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Selection
 open MachCSL LeanRV64D M0.Early M0.Regions.Normalize M0.Rust.PostFdt
 open M0.Runtime.Report M0.Runtime.Allocation
@@ -60,7 +62,7 @@ private theorem contents {b : BootConfig} {m : Memory} (h : Contents b m) :
     Log.keep k ?_,Log.keep i ?_⟩
   all_goals decide +kernel
 
-theorem logger {b : BootConfig} {s : State} (p : Plan b)
+theorem logger {b : BootConfig} {s : State} (p : Plan b allowHigh)
     (prefer : Prefer (layoutFor b)) (h : BeforeLog b s) :
     ∃ t, program.run b.ram Allocator.callPC s (callBlocks b + 8) = some (Logger.retPC,t) ∧ AfterLog b t := by
   obtain ⟨u,left,out⟩ := publish h.source p.layout prefer h.sp h.gp

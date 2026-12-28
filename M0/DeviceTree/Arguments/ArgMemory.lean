@@ -5,6 +5,8 @@ import M0.Runtime.Metadata.Prefix
 save slots, the global descriptor, the once flags and the offset cell
 directly from the boot memory. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -31,7 +33,7 @@ def memory (st : Bytes) := Node.Cpus.memory st (Node.blob pa dt :: rest i img)
 theorem published : Node.PublishedFrom pa dt (rest i img) img :=
   ⟨(rest i img).drop 2,rfl⟩
 
-theorem sep (h : Geometry.Suitable i.config) (st : Bytes) :
+theorem sep (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
     View.separated (memory i img st) := by
   have eq : (memory i img st).map View.area =
       (body i img).map View.area := by
@@ -41,12 +43,12 @@ theorem sep (h : Geometry.Suitable i.config) (st : Bytes) :
     rfl
   unfold View.separated
   rw [eq]
-  exact i.separatedBody img _ _ _ (i.plan h).capacity
+  exact i.separatedBody img _ _ _ (i.plan h).end_le
 
 theorem span {st : Bytes} (s : Span) (h : s ∈ memory i img st) :
     View.hasSpan (memory i img st) s := ⟨s,h,Subspan.refl s⟩
 
-theorem onceByte (h : Geometry.Suitable i.config) (st : Bytes) :
+theorem onceByte (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
     Word (memory i img st) oncePA 1 2 := by
   refine (View.field (sep i img h st)
     (span i img ⟨oncePA,8,nthByte (n := 8) 2⟩ (List.mem_of_getElem? (i := 5) rfl)) (by decide +kernel)).mpr ?_
@@ -98,7 +100,7 @@ private theorem buildSource (m : Memory) (dt : File) (pa : PAddr) (q : RegMap)
   · exact wordArray sm global 2 (a := globalPA+16) (by decide +kernel) (by decide +kernel)
   rw [View.field sm off (by decide +kernel)]; decide +kernel
 
-theorem source (h : Geometry.Suitable i.config) (st : Bytes) :
+theorem source (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
     Source (memory i img st) pa dt := by
   let f := seed pa
   let q := Rust.Fdt.returnRegs (Rust.fdtRegsAt pa (firstRegs f)) (Dtb.byte dt)

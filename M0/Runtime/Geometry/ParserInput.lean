@@ -1,10 +1,13 @@
 import M0.Runtime.Geometry.Parser
+import M0.Runtime.Geometry.Plan
 import M0.Runtime.Geometry.DecodeInput
 import M0.DeviceTree.Header
 
 /-! Pass the saved frame, DTB and linked kernel metadata through the
 memory parser. The header length comes from the high half of the third
 published FDT record word, as read by the linked LWU. -/
+
+variable {allowHigh : Bool}
 
 namespace M0.Runtime.Geometry.Parser
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
@@ -37,9 +40,6 @@ private theorem preserve {b : BootConfig} {m t : Memory}
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
   (i : Input machine dt pa fw) {s : State}
 
-private theorem plan (h : Suitable i.config) : Plan i.config :=
-  Allocation.fromInput i (i.validLayout h) (h.room i.supported.valid)
-
 private theorem header {m : Memory} (sep : View.separated m)
     (record : Report.Word m (globalPA+16) 8 (Input.record pa dt 2)) :
     Report.Word m CollectEnd.header 4 (BitVec.ofNat 32 i.config.dtbBytes) := by
@@ -66,16 +66,16 @@ private theorem header {m : Memory} (sep : View.separated m)
     BitVec.getLsbD_append,ite_eq_right (show ¬ 8 * (4+j) + bit < 32 by omega),
     show 8 * (4+j) + bit-32 = 8*j+bit by omega]
 
-theorem start (h : Suitable i.config) (initial : Start i.config s)
+theorem start (h : Suitable i.config allowHigh) (initial : Start i.config s)
     (record : Report.Word s.mem (globalPA+16) 8 (Input.record pa dt 2))
     (loaded : Report.Word s.mem CollectStart.offsetPA 8 KA.linked.offset) :
     ∃ t, program.run i.config.ram Args.returnPC s 2063 = some (KA.fdtMemory,t) ∧
       Ready i.config s.mem t ∧ Context i.config t.mem := by
-  obtain ⟨t,trace,d⟩ := enter (plan i h) initial
+  obtain ⟨t,trace,d⟩ := enter (i.plan h) initial
   exact ⟨t,trace,d,d.frame,d.sep,d.saved,d.keep (header i initial.sep record) (by decide +kernel),
     d.keep loaded (by decide +kernel)⟩
 
-theorem memory (h : Suitable i.config) {k : Fin i.config.harts} {a : Reset.Args}
+theorem memory (h : Suitable i.config allowHigh) {k : Fin i.config.harts} {a : Reset.Args}
     (stub : i.Stub k a) (c : Context i.config s.mem)
     (regs : Reserved.known s.regs DecodeStart.initial = true) (gp : bootGP s.regs)
     (file : View.hasSpan s.mem (Decode.blob pa dt))
@@ -84,29 +84,22 @@ theorem memory (h : Suitable i.config) {k : Fin i.config.harts} {a : Reset.Args}
     (count : Report.Word s.mem Search.gapPA 8 0) :
     ∃ t, program.run i.config.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧
       DecodeRoute.Done i.config s.mem t ∧ Context i.config t.mem := by
-  obtain ⟨t,trace,d⟩ := DecodeRoute.fromInput i (plan i h) stub.mapped
+  obtain ⟨t,trace,d⟩ := DecodeRoute.fromInput i (i.plan h) stub.mapped
     (s := s) ⟨c.sep,c.frame.lo,regs,gp,by rw [i.address]; exact file,
       by rw [i.address]; exact iterator,count⟩
   exact ⟨t,trace,d,preserve c d.shape (fun w k => d.keep w k.1)⟩
 
-theorem kernel (h : Suitable i.config) (c : Context i.config s.mem)
+theorem kernel (h : Suitable i.config allowHigh) (c : Context i.config s.mem)
     (regs : Reserved.known s.regs CollectStart.initial = true) (gp : bootGP s.regs)
     (row : ∃ ds, hasSpan s.mem (Geometry.Normalize.input ds) ∧ (ramFor i.config).atOffset ds 0)
     (count : Report.Word s.mem Search.gapPA 8 1)
     (reserved : Report.Word s.mem CollectStart.empty 8 0) :
     ∃ t, program.run i.config.ram CollectStart.pc s 3 = some (KA.initramfs,t) ∧
       CollectStart.Done i.config s.mem t ∧ Context i.config t.mem := by
-  obtain ⟨t,trace,d⟩ := CollectStart.run (plan i h) (s := s) ⟨c.sep,regs,gp,row,count,reserved,c.offset⟩
+  obtain ⟨t,trace,d⟩ := CollectStart.run (i.plan h) (s := s) ⟨c.sep,regs,gp,row,count,reserved,c.offset⟩
   exact ⟨t,trace,d,preserve c d.shape (fun w k => d.keep w k.2)⟩
 
-theorem publish (h : Suitable i.config) (c : Context i.config s.mem)
-    (regs : Reserved.known s.regs CollectEnd.initial = true) (gp : bootGP s.regs)
-    (rows : ∃ ds, hasSpan s.mem (Geometry.Normalize.input ds) ∧ CollectEnd.Pair i.config ds)
-    (count : Report.Word s.mem Search.gapPA 8 2)
-    (initrd : Report.Word s.mem (phys Regions.source) 8 0) :
-    ∃ t, program.run i.config.ram CollectEnd.pc s 5386 = some (KA.extensionInit,t) ∧
-      Bridge.Done i.config s.mem t := by
-  have len : dt.size < 2^32 := i.header.2 ▸ (Rust.Fdt.word (Dtb.byte dt) 1).isLt
-  exact finish (plan i h) len ⟨c.sep,regs,gp,rows,count,initrd,c.addr,c.len⟩ c.frame
+theorem dtbSize : i.config.dtbBytes < 2^32 :=
+  show dt.size < 2^32 from i.header.2 ▸ (Rust.Fdt.word (Dtb.byte dt) 1).isLt
 
 end M0.Runtime.Geometry.Parser

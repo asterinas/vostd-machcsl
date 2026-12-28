@@ -41,7 +41,7 @@ theorem test (h : Live r i) (ptr : r.get 20 = a) (tag : Tag b m a len) :
   exact ⟨transfer mem (first (k := 0) ok rfl),
     ⟨h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩,ptr,rfl⟩
 
-theorem run (p : Plan b) (h : Live r i) (ptr : r.get 20 = a) (tag : Tag b m a len) :
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (ptr : r.get 20 = a) (tag : Tag b m a len) :
     program.run b.ram nodePC ⟨r,m⟩ 26 = some (buildPC,⟨tested r a len,m⟩) ∧
       Live (tested r a len) i ∧ (tested r a len).get 20 = a ∧ (tested r a len).get 27 = len := by
   have head := enter p h ptr tag.length (by have := tag.lower; omega) tag.upper

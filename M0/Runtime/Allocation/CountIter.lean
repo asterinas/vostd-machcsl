@@ -89,7 +89,7 @@ private theorem seen (r : RegMap) (a : PAddr) (m : Memory) (bank : RamBank) :
   rw [ite_eq_left (by decide +kernel),withWord_eq,withWord_eq]
   rfl
 
-theorem nextChild (p : Plan b) (h : Live r i) (node : Word m childPA 8 a) :
+theorem nextChild {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (node : Word m childPA 8 a) :
     program.step b.ram backPC ⟨r,m⟩ = some (loopDest a,⟨r.set 20 a,m⟩) ∧
       Live (r.set 20 a) i := by
   have eq : program.step b.ram backPC ⟨r,m⟩ =

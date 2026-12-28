@@ -77,7 +77,7 @@ theorem liveBack (x : PAddr) (h : Live ((r.set 2 sp).set 8 x) i) : Live (back r 
       ite_eq_right (neq 2 (by decide)),ite_eq_right (neq 10 (by decide))]
   simp [back,RegMap.get,RegMap.set]
 
-theorem backToCount (p : Plan b) (h : Saved b r st m i) (result : r.get 10 = 5) :
+theorem backToCount {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (result : r.get 10 = 5) :
     program.run b.ram diffRet (frame r st m) 1 =
       some (Pack.ret,frame (back r (read st 0x3d10 8)) st m) ∧
       Live (back r (read st 0x3d10 8)) i := by
@@ -86,7 +86,7 @@ theorem backToCount (p : Plan b) (h : Saved b r st m i) (result : r.get 10 = 5) 
   rw [set_known _ _ _ h.stack,set_known _ _ _ result] at eq
   exact ⟨eq,liveBack (read st 0x3d10 8) h.live⟩
 
-theorem nextQuery (p : Plan b) (h : Saved b r st m i) (nz : r.get 10 ≠ 0)
+theorem nextQuery {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (nz : r.get 10 ≠ 0)
     (len : r.get 11 = 10) (data : Diff b (Cpus.memory st m) (r.get 10) noneKey 6) :
     ∃ t, program.run b.ram mmuDone (frame r st m) 20 = some (KA.cpuProperty,frame t st m) ∧
       Live t i ∧ Query t sp Device.slot device 11 Device.ret := by

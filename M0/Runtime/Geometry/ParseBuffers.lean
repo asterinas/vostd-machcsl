@@ -5,6 +5,8 @@ call site. Here the source crosses the split at the bottom of the
 parser's initial stack. The proof checks each doubleword against one
 of the available intervals and never assumes a larger spanning load. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Parse
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation
@@ -68,7 +70,7 @@ structure Done (b : BootConfig) (m : Memory) (t : State) : Prop where
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Outside a n → Report.Word t.mem a n v
 
-theorem run {b : BootConfig} {s : State} (p : Plan b) (h : Source b s) :
+theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s) :
     ∃ t, program.run b.ram entry s 2059 = some (Regions.returnPC,t) ∧ Done b s.mem t := by
   obtain ⟨u,head,fr⟩ := enter p h
   have lo : View.available u.mem Buffers.deep := by unfold View.available; rw [fr.shape]; exact h.lo

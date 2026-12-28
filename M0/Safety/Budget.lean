@@ -33,7 +33,7 @@ theorem uniformOfCall (h : Suitable i.config) (mapped : pa.toNat + 40 ≤ 2^39)
       some (n+suffixBlocks i.config,count) := by
   obtain ⟨s,first,args⟩ := call
   have p := i.plan h
-  have space := (i.spaceCommon img p.capacity).transport (Allocation.runShape first)
+  have space := (i.spaceCommon img p.end_le).transport (Allocation.runShape first)
   obtain ⟨t,last,report,_,_⟩ := Metadata.complete (s := s) p (i.linearBound p mapped) space args
   exact probeOfRun (Replay.Program.chain first last) report
 

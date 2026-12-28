@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.ParseMemory
 parser keeps its return frame intact while constructing the table.
 Only stack extents are required for its transient buffers. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Parser
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Rust.PostFdt
@@ -11,12 +13,7 @@ open M0.Runtime.View M0.Runtime.Allocation M0.Rust.PostFdt
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 32768
 
-structure Frame (m : Memory) : Prop where
-  lo : View.available m Buffers.deep
-  hi : View.available m Geometry.Normalize.high
-  dest : View.available m ⟨Report.info.toNat,Copy.infoSize⟩
-  links : Return.Links m
-  saved : Release.Source m
+abbrev Frame := Bridge.Saved
 
 private theorem frame {m t : Memory} {stable : PAddr → Nat → Prop}
     (h : Frame m) (shape : t.map area = m.map area)
@@ -57,7 +54,7 @@ structure Ready (b : BootConfig) (m : Memory) (t : State) : Prop where
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
-theorem enter (p : Plan b) (h : Start b s) :
+theorem enter (p : Plan b allowHigh) (h : Start b s) :
     ∃ t, program.run b.ram Args.returnPC s 2063 = some (KA.fdtMemory,t) ∧ Ready b s.mem t := by
   obtain ⟨u,left,d⟩ := ParseCall.run p h.toSource
   have lo : View.available u.mem Buffers.deep := by unfold View.available; rw [d.shape]; exact h.lo
@@ -79,10 +76,11 @@ theorem enter (p : Plan b) (h : Start b s) :
   · unfold View.available; rw [shape]; exact h.saved.space
   unfold View.available; rw [shape]; exact h.saved.outer
 
-theorem finish (p : Plan b) (sizeBound : b.dtbBytes < 2^32)
+theorem prepare (p : Plan b allowHigh) (sizeBound : b.dtbBytes < 2^32)
     (h : CollectEnd.Source b s) (f : Frame s.mem) :
-    ∃ t, program.run b.ram CollectEnd.pc s 5386 = some (KA.extensionInit,t) ∧
-      Bridge.Done b s.mem t := by
+    ∃ u, program.run b.ram CollectEnd.pc s 3 = some (base,u) ∧
+      Alignment.Source b u ∧ Frame u.mem ∧
+      (∀ {a n v}, Report.Word s.mem a n v → Bridge.Stable a n → Report.Word u.mem a n v) := by
   obtain ⟨u,left,d⟩ := CollectEnd.run p sizeBound h
   have links : Return.Links u.mem :=
     ⟨d.keep f.links.ra (by decide +kernel),d.keep f.links.info (by decide +kernel),
@@ -93,11 +91,8 @@ theorem finish (p : Plan b) (sizeBound : b.dtbBytes < 2^32)
   have a : Alignment.Source b u := ⟨sep,
     Buffers.inside g.lo (by unfold Interval.inside; decide +kernel),
     Buffers.inside g.lo (by unfold Interval.inside; decide +kernel),d.count,d.regs,d.gp,d.rows⟩
-  obtain ⟨t,right,e⟩ := Bridge.run p ⟨a,g.lo,g.hi,g.dest,g.links,g.saved⟩
-  refine ⟨t,transfer left right,e.stack,e.link,e.gp,e.info,e.caller,e.outer,e.status,e.regions,
-    e.shape.trans d.shape,?_⟩
+  refine ⟨u,left,a,g,?_⟩
   intro a n v old free
-  apply e.keep _ free
   have x := free.1.1 ⟨(phys destination).toNat,0x3000⟩ (by decide +kernel)
   have y := free.1.1 ⟨Search.gapPA.toNat,0xf0⟩ (by decide +kernel)
   have z : (phys destination).toNat + 0x3000 = Search.gapPA.toNat := by decide +kernel
@@ -113,5 +108,14 @@ theorem finish (p : Plan b) (sizeBound : b.dtbBytes < 2^32)
   apply d.keep old
   simp only [CollectEnd.Stable,CollectEnd.table,Interval.apart]
   omega
+
+theorem finish (p : Plan b allowHigh) (sizeBound : b.dtbBytes < 2^32)
+    (h : CollectEnd.Source b s) (f : Frame s.mem) :
+    ∃ t, program.run b.ram CollectEnd.pc s 5386 = some (KA.extensionInit,t) ∧
+      Bridge.Done b s.mem t := by
+  obtain ⟨u,left,a,g,keep⟩ := prepare p sizeBound h f
+  obtain ⟨t,right,e⟩ := Bridge.run p ⟨a,g.lo,g.hi,g.dest,g.links,g.saved⟩
+  exact ⟨t,transfer left right,e.stack,e.link,e.gp,e.info,e.caller,e.outer,e.status,e.regions,
+    e.shape.trans (runShape left),fun old free => e.keep (keep old free) free⟩
 
 end M0.Runtime.Geometry.Parser

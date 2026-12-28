@@ -1,0 +1,60 @@
+import M0.Runtime.Metadata.Borrow.Skip.Spec
+import M0.Runtime.Geometry.Conditions
+import M0.Runtime.PadIntegral.Steps
+
+namespace M0.Runtime.Metadata.Borrow.Skip
+open MachCSL LeanRV64D M0.Early M0.Mapped M0.Bare Allocation
+open M0.Early.Instruction (execute)
+open Walk (loadPC)
+
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 32768
+
+def ops : List Instruction :=
+  [⟨loadPC,loadPC+4,.load .ld 10 19 0⟩,
+   ⟨loadPC+4,loadPC+8,.core (.andi 11 10 15)⟩,
+   ⟨loadPC+8,loadPC+12,.core (.simple (.branch .BNE 11 21 0x1ff2))⟩,
+   ⟨advancePC,advancePC+2,.core (.simple (.addi 19 19 8))⟩,
+   ⟨advancePC+2,loadPC,.core (.simple (.branch .BEQ 19 20 0x4a))⟩]
+
+theorem linked : sites.map Site.instruction = ops := by kernel_rfl
+
+def withEntry (a pte : PAddr) (s : State) : State :=
+  ⟨s.regs,⟨a,8,nthByte (n := 8) pte⟩ :: s.mem⟩
+
+variable {bank : RamBank} {s : State} {pte : PAddr}
+
+/-- Common suffix for ordinary reads and a load sharing the leaf
+used to translate its own address. The remaining instructions do
+not consume any memory resources. -/
+theorem afterLoad (h : Ready bank s pte) (m : Memory) :
+    execute bank (loadPC+4) ⟨s.regs.set 10 pte,m⟩ ops.tail =
+      some (loadPC,⟨(advance s pte).regs,m⟩) := by
+  have take : bcond .BNE (pte &&& 15) (s.regs.get 21) = true := by
+    rw [h.mask]
+    simp only [bcond,bne_iff_ne]; exact h.skip
+  have again : bcond .BEQ (s.regs.get 19 + 8) (s.regs.get 20) = false := by
+    simp only [bcond,beq_eq_false_iff_ne]; exact h.more
+  simp only [ops,List.tail_cons]
+  erw [PadIntegral.core 11 (pte &&& 15) (by simp only [Action.compute,checkedWrite,applyWord_eq]; rfl),
+    PadIntegral.branch (dest := advancePC) true (by decide +kernel) (by exact take) (by kernel_rfl),
+    PadIntegral.core 19 (s.regs.get 19 + 8) (by simp only [Action.compute,computeSimple,applyWord_eq]; rfl),
+    PadIntegral.branch (dest := Root.dfsPC+0x8e) false (by decide +kernel) (by exact again) (by kernel_rfl)]
+  rfl
+
+theorem run (h : Ready bank s pte) :
+    Early.run loadPC (withEntry (address s) pte s) sites bank =
+      some (loadPC,withEntry (address s) pte (advance s pte)) := by
+  have read : Report.Word (withEntry (address s) pte s).mem (address s) 8 pte := by
+    apply (head_word (s := ⟨address s,8,nthByte (n := 8) pte⟩)
+      (by simp [Span.covers])).mpr
+    rw [Span.read,Span.offset]
+    simp only [Nat.sub_self]
+    exact Geometry.Conditions.pack_eq _
+  apply Instruction.link linked
+  unfold withEntry ops
+  erw [PadIntegral.load (op := .ld) (x := pte) ⟨h.access,read⟩
+      (by change s.regs.get 19 + 0#64 = _; rw [BitVec.add_zero])]
+  exact afterLoad h _
+
+end M0.Runtime.Metadata.Borrow.Skip

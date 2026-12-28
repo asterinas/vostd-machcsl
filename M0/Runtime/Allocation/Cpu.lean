@@ -27,7 +27,7 @@ def metaRegs (r : RegMap) :=
 
 variable {b : BootConfig} {r : RegMap} {m : Memory}
 
-theorem markCurrent (p : Plan b) (gp : r.get 3 = KA.cpuLocal) (cell : Has m current 4) :
+theorem markCurrent {allowHigh : Bool} (p : Plan b allowHigh) (gp : r.get 3 = KA.cpuLocal) (cell : Has m current 4) :
     program.run b.ram resume ⟨r,m⟩ 3 =
       some (KA.ostdInit+0xe0, ⟨currentRegs r,put current 4 0 m⟩) := by
   have status : program.step b.ram resume ⟨r,m⟩ =
@@ -44,7 +44,7 @@ theorem markCurrent (p : Plan b) (gp : r.get 3 = KA.cpuLocal) (cell : Has m curr
     (p.legal KA.currentCpu 4) cell, Option.bind_some]
   rfl
 
-theorem Plan.harts_ne (p : Plan b) : BitVec.signExtend 64 (harts b) ≠ 0 := by
+theorem Plan.harts_ne {allowHigh : Bool} (p : Plan b allowHigh) : BitVec.signExtend 64 (harts b) ≠ 0 := by
   have low (x : BitVec 32) : BitVec.extractLsb' 0 32 (BitVec.signExtend 64 x) = x := by
     apply BitVec.eq_of_getLsbD_eq
     intro i hi
@@ -58,7 +58,7 @@ theorem Plan.harts_ne (p : Plan b) : BitVec.signExtend 64 (harts b) ≠ 0 := by
   rw [Nat.mod_eq_of_lt p.count] at this
   exact Nat.ne_of_gt p.valid.hartsPos this.symm
 
-theorem checkCount (p : Plan b) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b) (m : Memory) :
+theorem checkCount {allowHigh : Bool} (p : Plan b allowHigh) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b) (m : Memory) :
     program.step b.ram (KA.ostdInit+0xe0) ⟨r,m⟩ =
       some (KA.ostdInit+0xe6,⟨countRegs b r,m⟩) := by
   have eq : program.step b.ram (KA.ostdInit+0xe0) ⟨r,m⟩ =
@@ -72,7 +72,7 @@ theorem checkCount (p : Plan b) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts 
   rw [eq,BitVec.add_zero,ha,branch (pc := KA.ostdInit+0xe4) (k := 0xd8) ok]
   rfl
 
-theorem markCount (p : Plan b) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b)
+theorem markCount {allowHigh : Bool} (p : Plan b allowHigh) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b)
     (cell : Has m num 4) :
     program.step b.ram (KA.ostdInit+0xe6) ⟨r,m⟩ =
       some (KA.frameMeta,⟨metaRegs r,put num 4 (harts b) m⟩) := by
@@ -89,7 +89,7 @@ theorem markCount (p : Plan b) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b
   rw [ha]
   rfl
 
-theorem resumeRun (p : Plan b) (gp : r.get 3 = KA.cpuLocal)
+theorem resumeRun {allowHigh : Bool} (p : Plan b allowHigh) (gp : r.get 3 = KA.cpuLocal)
     (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b)
     (cpu : Has m current 4) (number : Has m num 4) :
     program.run b.ram resume ⟨r,m⟩ 5 =

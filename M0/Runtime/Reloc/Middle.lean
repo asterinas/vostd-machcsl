@@ -5,6 +5,8 @@ import M0.DeviceTree.CPU.Boot
 ends. The entry proof supplies the parser context. The exit proof
 discovers and counts the usable processors before setting up AP memory. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Geometry Reloc Metadata Iris
 
@@ -26,13 +28,13 @@ structure AtMemory (img : Image) (n : Nat) (t : State) : Prop where
   context : Parser.Context i.config t.mem
   origin : ∃ st, Parser.Ready i.config (Reloc.Args.memory i img st) t
 
-theorem atMemory (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem atMemory (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Reloc.Args.Verified img dt n) :
     ∃ t, i.AtMemory img n t := by
   obtain ⟨s,t,left,initial,len,ptr,right,ready,ctx,st,layout⟩ := i.memoryIterator h ok mapped hn trace
   have whole := Replay.Program.chain left right
-  exact ⟨t,whole,(i.spaceCommon img (i.plan h).capacity).transport (Allocation.runShape whole),
+  exact ⟨t,whole,(i.spaceCommon img (i.plan h).end_le).transport (Allocation.runShape whole),
     ⟨s,initial,len,ptr,ready⟩,ctx,st,layout ▸ ready⟩
 
 def Middle (img : Image) (n m : Nat) : Prop :=
@@ -46,14 +48,14 @@ theorem middleOfSearch
 
 /-- Reuse the existing longer search as a regression check. This
 implication needs no assumptions about deterministic progress of LR/SC. -/
-theorem middleOfPrefix (h : Suitable i.config)
+theorem middleOfPrefix (h : Suitable i.config allowHigh)
     (found : i.untilCpus img budget = some (n+2063+m)) :
     i.Middle img n m := by
   intro t initial
   exact (Snapshot.splitAt initial.reached).mp
-    (Snapshot.search_sound (i.spaceCommon img (i.plan h).capacity) found)
+    (Snapshot.search_sound (i.spaceCommon img (i.plan h).end_le) found)
 
-theorem callFromMiddle (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem callFromMiddle (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (trace : Reloc.Args.Verified img dt n)
     (bridge : i.Middle img n m) (valid : route.valid img dt i.config.harts = true) :
     ∃ steps, AtCall i.config (i.commonStart img) (n+2063+m+steps) := by

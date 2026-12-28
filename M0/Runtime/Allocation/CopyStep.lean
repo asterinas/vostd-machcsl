@@ -74,7 +74,7 @@ private theorem loopBranch (r : RegMap) (m : Memory) (bank : RamBank) :
   rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
   rfl
 
-theorem copyStep (p : Plan b) (q : Page b d) (hi : i < 512) (h : CopyRegs d i r)
+theorem copyStep {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (hi : i < 512) (h : CopyRegs d i r)
     (src : Word m (wordAt sourcePA i) 8 v) (out : Has m (wordAt d i) 8) :
     program.step b.ram copyPC ⟨r,m⟩ =
       some ((if i+1 < 512 then copyPC else copyExit), ⟨moved r v, put (wordAt d i) 8 v m⟩) := by

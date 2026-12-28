@@ -1,7 +1,6 @@
 import M0.Boot.Identity
 import M0.Boot.Prefix
-import MachCSL.WpSmodeSatp
-import MachCSL.WpSmodeCsr
+import M0.Boot.Paging.Read
 
 /-! The instruction stream skips the Sv39 fallback when Sv48 reads
 back successfully. Record each fetch PC explicitly to check the jump. -/
@@ -22,22 +21,8 @@ theorem read_satp (cpu : CPU) (c : MConf) (hok : SConfPhys (GF := GF) c false)
     (pc npc : Addr) (r : RegMap) :
     execSpecPP (GF := GF) cpu (DFrac.own 1) .Supervisor c .Supervisor c
       (.CSRReg (0x180#12, .Regidx 0#5, .Regidx 6#5, .CSRRS)) pc npc npc
-      (gprFile cpu r) (gprFile cpu (r.set 6#5 c.satp)) := by
-  intro Φ
-  iintro ⟨HmConf, HPC, HnextPC, HF, HΦ⟩
-  conf_cases HmConf
-  obtain ⟨hpmp, hms, hpmm, hlpe⟩ := hok
-  obtain ⟨hSIE, hMPRV, hSXL, hMXR, hTSR, hTVM, hFS, hXS, hVS, hSD, hMPP⟩ := hms
-  unfold execute
-  swp_run 300
-  iapply swp_bind
-  iapply swp_wX_file (hrd := by decide)
-  iframe
-  inext
-  iintro HF
-  swp_run 10
-  conf_intro HmConf
-  iapply HΦ $$ HmConf HPC HnextPC HF
+      (gprFile cpu r) (gprFile cpu (r.set 6#5 c.satp)) :=
+  execSpecF_csrr_satp cpu _ c false hok pc npc 6 (by decide) r
 
 def enabled (c : MConf) : MConf := { c with satp := PagingMode.sv48.satp KA.rootPPN }
 

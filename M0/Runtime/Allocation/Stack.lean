@@ -43,7 +43,7 @@ def Slots (r : RegMap) (m : Memory) (xs : List (Reg × BitVec 12)) :=
 
 def Restores (r : RegMap) (m : Memory) := Slots (r.set 2 callerSP) m stackRegs
 
-theorem saved (p : Plan b) (sp : r.get 2 = callerSP) (finish : Cont) (pc : PAddr)
+theorem saved {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerSP) (finish : Cont) (pc : PAddr)
     (h : Stack m) (xs : List (Reg × BitVec 12)) (ok : ∀ c ∈ xs, valid c.2)
     (sep : xs.Pairwise fun c d => apart (address d) 8 (address c) 8) :
     ∃ t, saves b.ram finish pc xs (pc,⟨r,m⟩) =
@@ -81,7 +81,7 @@ theorem saved (p : Plan b) (sp : r.get 2 = callerSP) (finish : Cont) (pc : PAddr
     rw [List.length_cons, Nat.succ_mul, Nat.add_comm _ 2, BitVec.ofNat_add, BitVec.add_assoc]
     rfl
 
-theorem push (p : Plan b) (sp : r.get 2 = KernelInit.linked.second) (h : Stack m) :
+theorem push {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = KernelInit.linked.second) (h : Stack m) :
     ∃ t, program.step b.ram KA.copyBsp ⟨r,m⟩ =
       suffixRun b338 11 b.ram (KA.copyBsp+0x16,⟨r.set 2 callerSP,t⟩) ∧
       Writes m t framePA 80 ∧ Restores r t := by

@@ -17,7 +17,7 @@ def received (old r : RegMap) := ((returned old r).set 10 1).set 8 (r.get 8)
 
 variable {b : BootConfig} {r old : RegMap} {m : Memory}
 
-theorem positive (p : Plan b) (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) :
+theorem positive {allowHigh : Bool} (p : Plan b allowHigh) (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) :
     (0#64).ult (r.get 8) = true := by
   rw [BitVec.ult_iff_toNat_lt]
   have low : (BitVec.extractLsb' 0 32 (r.get 8)).toNat = b.harts :=
@@ -27,7 +27,7 @@ theorem positive (p : Plan b) (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) 
   change 0 < (r.get 8).toNat
   omega
 
-theorem exit (p : Plan b) (hs : r.get 2 = sp) (slots : Restores (pushed old) m)
+theorem exit {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (slots : Restores (pushed old) m)
     (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) :
     program.step b.ram finish ⟨r,m⟩ = some (link,⟨returned old r,m⟩) := by
   have eq : program.step b.ram finish ⟨r,m⟩ =
@@ -48,7 +48,7 @@ theorem receive (bank : RamBank) (old r : RegMap) (m : Memory) :
   rw [applyWord_eq,BitVec.zero_add] at eq
   exact eq
 
-theorem endCount (p : Plan b) (hs : r.get 2 = sp) (slots : Restores (pushed old) m)
+theorem endCount {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (slots : Restores (pushed old) m)
     (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) :
     program.run b.ram finish ⟨r,m⟩ 2 = some (invoke,⟨received old r,m⟩) :=
   first (exit p hs slots n) (first (k := 0) (receive _ _ _ _) rfl)

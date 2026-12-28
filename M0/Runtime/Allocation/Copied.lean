@@ -14,7 +14,7 @@ set_option maxRecDepth 16384
 variable {b : BootConfig} {m : Memory} {r : RegMap} {i : Nat} {st u : Bytes} {q : State}
 
 /-- Every store is covered by the stack span at the head of memory. -/
-private theorem loopRest (p : Plan b) (space : Work m) (h : Regs r 0) (hi : i ≤ 10)
+private theorem loopRest {allowHigh : Bool} (p : Plan b allowHigh) (space : Work m) (h : Regs r 0) (hi : i ≤ 10)
     (trace : program.run b.ram copyPC ⟨r,m⟩ i =
       some ((if i < 10 then copyPC else copyExit),q)) : Pack.SameRest m q.mem := by
   induction i generalizing q with
@@ -41,7 +41,7 @@ private theorem loopRest (p : Plan b) (space : Work m) (h : Regs r 0) (hi : i �
     simp only [View.Interval.inside]
     omega
 
-private theorem runRest (p : Plan b) (space : Work m) (hs : r.get 2 = sp) (arg : r.get 8 = src)
+private theorem runRest {allowHigh : Bool} (p : Plan b allowHigh) (space : Work m) (hs : r.get 2 = sp) (arg : r.get 8 = src)
     (trace : program.run b.ram startPC ⟨r,m⟩ 21 = some (KA.fdtChild,q)) : Pack.SameRest m q.mem := by
   have head := enter b.ram hs arg m
   have init : Regs (initial r) 0 := ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
@@ -78,7 +78,7 @@ theorem Moved.flag (h : Moved (memory st m) (memory u m) 10) : u 0x3df8 = st 0x3
   rw [nth_read _ _ _ _ (by decide),nth_read _ _ _ _ (by decide)] at eq
   exact eq
 
-theorem copied (p : Plan b) (hs : r.get 2 = sp) (gp : bootGP r) (arg : r.get 8 = src)
+theorem copied {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (gp : bootGP r) (arg : r.get 8 = src)
     (h : Held b (memory st m)) :
     ∃ t u, program.run b.ram startPC (Node.frame r st m) 21 = some (KA.fdtChild,Node.frame t u m) ∧
       Child t ∧ Held b (memory u m) ∧ Moved (memory st m) (memory u m) 10 := by

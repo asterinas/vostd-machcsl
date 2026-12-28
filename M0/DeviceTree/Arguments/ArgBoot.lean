@@ -5,6 +5,8 @@ iterator from reset. The same certificate works with direct supervisor
 entry and with every boot hart and physical placement satisfying the
 board and image contracts. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early M0.Runtime.Geometry Iris
 
@@ -14,7 +16,7 @@ set_option maxRecDepth 16384
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts) {img : Image} {n : Nat}
 
-theorem memoryIterator (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem memoryIterator (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Reloc.Args.Verified img dt n) :
     ∃ s t, program.run i.config.ram KA.nodeFind (i.commonStart img) n =
@@ -26,7 +28,7 @@ theorem memoryIterator (h : Suitable i.config) (ok : i.tailOK img = true)
   obtain ⟨t,last,ready,ctx⟩ := Parser.start i h src header offset
   exact ⟨s,t,first,src,len,ptr,last,ready,ctx,layout⟩
 
-theorem commonSegment (h : Suitable i.config) {pc : PAddr} {t : State}
+theorem commonSegment (h : Suitable i.config allowHigh) {pc : PAddr} {t : State}
     (run : program.run i.config.ram KA.nodeFind (i.commonStart img) n = some (pc,t)) :
     ∃ u, program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
       some (pc,u) := by

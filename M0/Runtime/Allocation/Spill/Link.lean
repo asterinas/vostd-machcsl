@@ -90,7 +90,7 @@ theorem through {stop : Nat} (v : l.Valid stop) (args : Args b r) (h : Before l 
   obtain ⟨s,head,a,gp,w,slots⟩ := enter v.plan v.multi args.stack args.count h.stack
   have backing := h.backed.keep w.toShape
   obtain ⟨start,seed,regs,gp',delta,f,src,_⟩ :=
-    seedAt v.plan v.multi v.limit v.bank v.tableRequest a (Stack.fields w h.fields)
+    seedAt v.plan v.multi v.tableMapped v.bank v.tableRequest a (Stack.fields w h.fields)
       (Stack.template w h.template) backing.table
   have init : Invariant l s.mem start.mem 0 stop := by
     rw [← l.lo_zero,← l.hi_zero] at f

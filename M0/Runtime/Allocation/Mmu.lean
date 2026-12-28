@@ -17,7 +17,7 @@ def mmuString (r : RegMap) (st : Bytes) :=
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
-theorem foundMmu (p : Plan b) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11) :
+theorem foundMmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11) :
     program.run b.ram mmuRet (frame r st m) 2 = some (KA.nodeString,frame (mmuString r st) st m) ∧
       Saved b (mmuString r st) st m i ∧ AsStr.Args (mmuString r st) st 0x3cd0 0x3cf0 a 11 := by
   let u := r.set 10 (read st 0x3cf0 8)
@@ -42,7 +42,7 @@ theorem foundMmu (p : Plan b) (h : Saved b r st m i) (data : Found st 0x3cf0 a 1
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩,h.stack,rfl,?_,?_,?_,?_,?_,?_,data.ptr,data.size⟩
   all_goals first | change mmuDone.toNat % 2 = 0; decide +kernel | decide +kernel
 
-theorem mmu (p : Plan b) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11)
+theorem mmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11)
     (val : AsStr.Value b.ram m a 9) (nz : a ≠ 0)
     (cmp : ∀ st, Diff b (Cpus.memory st m) a noneKey 6) :
     ∃ k t st', program.run b.ram mmuRet (frame r st m) k = some (KA.cpuProperty,frame t st' m) ∧

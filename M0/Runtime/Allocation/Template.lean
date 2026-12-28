@@ -72,7 +72,7 @@ theorem Template.returned (h : Template m) (pc newTail : PAddr) :
   · exact h.mode
   · exact hv
 
-theorem Template.keep (h : Template m) (p : Plan b) (w : Writes m t a n)
+theorem Template.keep (h : Template m) {allowHigh : Bool} (p : Plan b allowHigh) (w : Writes m t a n)
     (low : (table b).toNat ≤ a.toNat) : Template t := by
   obtain ⟨v,hv,hz⟩ := h.id
   exact ⟨w.source p low (by decide) h.relocated, w.source p low (by decide) h.mode,

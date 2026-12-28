@@ -1,6 +1,6 @@
 import M0.Memory.FrameMeta
 import M0.Runtime.Format.Coverage
-import M0.Runtime.Metadata.DescriptorPath
+import M0.Runtime.Format.Borrow
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
 
@@ -63,11 +63,15 @@ private def referencePCs : Option (List PAddr × Nat) := do
   let setup ← caller FrameMeta.resumePC (resume bootConfig) 19
   let log := Format.Console.logTrace 8 8
   let body := Blocks.b700.rows.map Prod.fst
-  let pcs := formatPCs ++ log.eraseDups ++ setup ++ body
-  return (pcs, log.length + setup.length + body.length * FrameMeta.frameCount bootConfig.ram)
+  let borrow := Format.Console.borrowCode.map Prod.fst
+  let pcs := formatPCs ++ log.eraseDups ++ setup ++ body ++ borrow
+  -- The first iteration is already included in borrowCode.
+  let repeated := (Metadata.Borrow.Skip.count + 1) * Metadata.Borrow.Skip.rows.length
+  return (pcs, log.length + setup.length + body.length * FrameMeta.frameCount bootConfig.ram +
+    borrow.length + repeated)
 
 example : (referencePCs.map fun (pcs,steps) =>
-    (pcs.length, Early.fresh 0 pcs, steps)) = some (4804,true,296103) := by decide +kernel
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (4904,true,297483) := by decide +kernel
 
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do
@@ -88,7 +92,9 @@ example : sample 0x100002000 = true := by kernel_rfl
 private def outside := config 2048 (2^39 - 8192)
 example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
-    Input.descriptorPC outside = loopPC := by decide +kernel
+    Input.metadataPC outside = loopPC := by decide +kernel
+
+example : Input.metadataPC big = Metadata.Borrow.Walk.loadPC := by decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

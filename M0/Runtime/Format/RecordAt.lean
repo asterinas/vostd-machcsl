@@ -24,7 +24,7 @@ theorem recordOfCopies {ap : Nat} (geo : Geometry.Suitable i.config)
   obtain ⟨s,t,first,args,last,_,_⟩ := copies
   let p := i.plan geo
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
-    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.capacity)
+    Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) (i.mappedOfSuitable geo)
   have pair := pairAtFormat p (i.linearBound p bound) (space.transport (Allocation.runShape first))

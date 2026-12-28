@@ -15,7 +15,7 @@ structure Cleared (b : BootConfig) (m t : Memory) (i : Nat) : Prop extends
 
 variable {b : BootConfig} {i : Nat} {m t : Memory} {r : RegMap}
 
-theorem Cleared.step (h : Cleared b m t i) (p : Plan b) (cells : TableSpace b m)
+theorem Cleared.step (h : Cleared b m t i) {allowHigh : Bool} (p : Plan b allowHigh) (cells : TableSpace b m)
     (more : i < wordCount b) : Cleared b m (put (slot b i) 8 0 t) (i+1) := by
   have w := Writes.store t (slot b i) 8 0
   have hi := p.cellTop more
@@ -46,7 +46,7 @@ private theorem branch (r : RegMap) (m : Memory) (bank : RamBank) :
   rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
   rfl
 
-theorem step (p : Plan b) (limit : metaStart b ≤ linearLimit) (h : FillRegs b i r)
+theorem step {allowHigh : Bool} (p : Plan b allowHigh) (limit : copiesStart b ≤ linearLimit) (h : FillRegs b i r)
     (more : i < wordCount b) (cell : Has m (slot b i) 8) :
     program.step b.ram fillPC ⟨r,m⟩ = some ((if i+1 < wordCount b then fillPC else fillExit),
       ⟨advance b i r, put (slot b i) 8 0 m⟩) := by
@@ -70,7 +70,7 @@ theorem step (p : Plan b) (limit : metaStart b ≤ linearLimit) (h : FillRegs b 
   simp only [dst, eq, p.lessStop limit more, decide_eq_true_eq]
   rfl
 
-theorem run (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit) (h : FillRegs b 0 r)
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (limit : copiesStart b ≤ linearLimit) (h : FillRegs b 0 r)
     (cells : TableSpace b m) (hi : i ≤ wordCount b) :
     ∃ t : State, program.run b.ram fillPC ⟨r,m⟩ i =
         some ((if i < wordCount b then fillPC else fillExit), t) ∧

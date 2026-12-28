@@ -67,7 +67,7 @@ def regArgs (r : RegMap) :=
   let q := (((r.set 10 Cell.ptr).set 11 Pack.ptr).set 13 3).set 12 regName
   (q.set 1 (regPC+8+0x14000)).set 1 Cell.startPC
 
-theorem reg (p : Plan b) (h : Live r i) (k : Word m regPA 8 regName) :
+theorem reg {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (k : Word m regPA 8 regName) :
     program.step b.ram regPC ⟨r,m⟩ = some (KA.cpuProperty,⟨regArgs r,m⟩) ∧
       Live (regArgs r) i ∧ Query (regArgs r) sp Cell.ptr regName 3 Cell.startPC := by
   let q (r : RegMap) := ((r.set 10 Cell.ptr).set 11 Pack.ptr).set 13 3

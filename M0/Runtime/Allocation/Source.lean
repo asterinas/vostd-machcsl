@@ -22,17 +22,29 @@ structure Fixed (b : BootConfig) (m : Memory) : Prop where
   level : Word m Logger.logPA 1 8
   custom : Word m (Logger.logPA + 24) 1 0
 
-variable {b : BootConfig} {m : Memory} {s : State}
+/-- The metadata reader needs no preservation of either allocator
+cursor. This common part of both AP postconditions is sufficient. -/
+def metaStable (a : PAddr) (n : Nat) := Stable a n ∧ apart (Report.alloc+0x38) 8 a n
 
-theorem AtMeta.fixed (h : AtMeta b m s) (f : Fixed b m) : Fixed b s.mem := by
+instance (a : PAddr) (n : Nat) : Decidable (metaStable a n) := by
+  unfold metaStable
+  infer_instance
+
+structure MetadataFrame (m t : Memory) : Prop where
+  shape : t.map View.area = m.map View.area
+  keep : ∀ {a n v}, Word m a n v → metaStable a n → Word t a n v
+
+variable {b : BootConfig} {m t : Memory} {s : State}
+
+theorem MetadataFrame.fixed (h : MetadataFrame m t) (f : Fixed b m) : Fixed b t := by
   refine ⟨h.keep f.base ?_,h.keep f.len ?_,h.keep f.tree ?_,h.keep f.early ?_,
     h.keep f.isa ?_,h.keep f.log ?_,h.keep f.serial ?_,h.keep f.level ?_,h.keep f.custom ?_⟩
   all_goals decide +kernel
 
-theorem AtMeta.regions (h : AtMeta b m s) (rs : Report.Regions b m) :
-    Report.Regions b s.mem := by
+theorem MetadataFrame.regions (h : MetadataFrame m t) (rs : Report.Regions b m) :
+    Report.Regions b t := by
   have ok : ∀ i : Fin 6, let a := Report.info + 0x38 + BitVec.ofNat 64 (24 * i.val)
-      Stable a 8 ∧ Stable (a+8) 8 ∧ Stable (a+16) 1 := by decide +kernel
+      metaStable a 8 ∧ metaStable (a+8) 8 ∧ metaStable (a+16) 1 := by decide +kernel
   refine ⟨h.keep rs.1 (by decide +kernel),fun i => ?_⟩
   obtain ⟨start,size,tag⟩ := rs.2 i
   obtain ⟨a,c,d⟩ := ok i
@@ -44,11 +56,21 @@ theorem Space.contiguous (h : Space b m) : View.available m ⟨Report.info.toNat
   unfold View.Interval.inside
   decide +kernel
 
-theorem AtMeta.source (h : AtMeta b m s) (mem : Space b m)
-    (f : Fixed b m) (rs : Report.Regions b m) : Metadata.Source b s.mem := by
+theorem MetadataFrame.source (h : MetadataFrame m t) (mem : Space b m)
+    (f : Fixed b m) (rs : Report.Regions b m) : Metadata.Source b t := by
   have space := mem.transport h.shape
   have fixed := h.fixed f
   exact ⟨space.sep,space.low,space.high,space.contiguous,fixed.early,fixed.level,
     fixed.custom,fixed.serial,h.regions rs⟩
+
+theorem AtMeta.frame (h : AtMeta b m s) : MetadataFrame m s.mem :=
+  ⟨h.shape,fun word safe => h.keep word safe.1⟩
+
+theorem AtMeta.fixed (h : AtMeta b m s) (f : Fixed b m) : Fixed b s.mem :=
+  h.frame.fixed f
+
+theorem AtMeta.source (h : AtMeta b m s) (mem : Space b m)
+    (f : Fixed b m) (rs : Report.Regions b m) : Metadata.Source b s.mem :=
+  h.frame.source mem f rs
 
 end M0.Runtime.Allocation

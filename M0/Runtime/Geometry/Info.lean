@@ -5,6 +5,8 @@ import M0.Memory.Regions.Normalize.Table
 /-! EarlyBootInfo field stores and publication of the normalized
 table. The stack object may have arbitrary bytes outside the array. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Info
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation
@@ -23,17 +25,18 @@ instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable apar
 
 variable {b : BootConfig} {m : Memory} {r : RegMap}
 
-private theorem overlap {vs xs : Bytes} (sep : View.separated m)
+private theorem overlap {vs xs : Bytes} {rs : List Region} (fits : rs.length ≤ 512)
+    (sep : View.separated m)
     (h : hasSpan m (stack vs)) (t : hasSpan m (Geometry.Normalize.outputSpan xs))
-    (enc : encodes xs (layoutFor b).regions) (r : RegMap) :
-    encodes (Early.slice (Publish.fields r vs) 0x38) (layoutFor b).regions := by
+    (enc : encodes xs rs) (r : RegMap) :
+    encodes (Early.slice (Publish.fields r vs) 0x38) rs := by
   obtain ⟨f,hf⟩ := exists_bytes sep
   obtain ⟨d,hd,hs⟩ := h
   obtain ⟨e,he,ht⟩ := t
   have s : spanFits (stack vs) f := Subspan.fits hs (hf d hd)
   have u : spanFits (Geometry.Normalize.outputSpan xs) f := Subspan.fits ht (hf e he)
   have off : (phys Collect.output).toNat = localPA.toNat + 0x38 := by decide +kernel
-  apply transferFor (by change 6 ≤ 512; decide) enc
+  apply transferFor fits enc
   intro i hi
   have q := s (0x38 + i) (by change 0x38 + i < 0x3070; omega)
   have p := u i hi
@@ -42,7 +45,7 @@ private theorem overlap {vs xs : Bytes} (sep : View.separated m)
 
 private theorem prepareSites : program.flatten [Publish.start] = some Publish.prepare := by kernel_rfl
 
-private theorem prepare (p : Plan b) (sep : View.separated m) (hr : Publish.ready r)
+private theorem prepare (p : Plan b allowHigh) (sep : View.separated m) (hr : Publish.ready r)
     (xs : Bytes) (has : hasSpan m (stack xs)) :
     ∃ u : Memory, program.run b.ram Publish.start ⟨r,m⟩ 1 = some (Copy.entry,⟨Publish.call r,u⟩) ∧
       hasSpan u (stack (Publish.fields r xs)) ∧
@@ -72,25 +75,26 @@ private theorem prepare (p : Plan b) (sep : View.separated m) (hr : Publish.read
   obtain rfl := List.mem_singleton.mp hd
   exact free
 
-structure Done (b : BootConfig) (m : Memory) (t : State) : Prop where
+structure Result (rs : List Region) (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = Publish.stack
   info : t.regs.get 8 = Copy.infoDst
   flag : t.regs.get 9 = Publish.flag
   gp : bootGP t.regs
-  regions : Report.Regions b t.mem
+  regions : Metadata.PublishedTable t.mem rs
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
-theorem run (p : Plan b) (sep : View.separated m) (hi : View.available m Geometry.Normalize.high)
+theorem runFor {rs : List Region} (fits : rs.length ≤ 512) (p : Plan b allowHigh)
+    (sep : View.separated m) (hi : View.available m Geometry.Normalize.high)
     (dest : View.available m ⟨Report.info.toNat,Copy.infoSize⟩)
     (hr : Publish.ready r) (gp : bootGP r)
-    (table : ∃ xs, hasSpan m (Geometry.Normalize.outputSpan xs) ∧ encodes xs (layoutFor b).regions) :
-    ∃ t, program.run b.ram Publish.start ⟨r,m⟩ 1560 = some (Copy.infoRet,t) ∧ Done b m t := by
+    (table : ∃ xs, hasSpan m (Geometry.Normalize.outputSpan xs) ∧ encodes xs rs) :
+    ∃ t, program.run b.ram Publish.start ⟨r,m⟩ 1560 = some (Copy.infoRet,t) ∧ Result rs m t := by
   obtain ⟨xs,hx,enc⟩ := table
   have localSpace : View.available m ⟨localPA.toNat,Copy.infoSize⟩ :=
     Buffers.inside hi (by unfold Interval.inside; decide +kernel)
   obtain ⟨vs,hv⟩ := View.take (base := localPA) localSpace
-  have fields := overlap sep hv hx enc r
+  have fields := overlap fits sep hv hx enc r
   obtain ⟨u,first,src,keep⟩ := prepare p sep hr vs hv
   have shape : u.map area = m.map area := runShape first
   have sep' : View.separated u := by unfold View.separated; rw [shape]; exact sep
@@ -107,8 +111,17 @@ theorem run (p : Plan b) (sep : View.separated m) (hi : View.available m Geometr
     w.hasSpan (xs := Publish.fields r vs) Move.Site.publish.valid sep' space (runShape copy) src
   have inc := M0.Runtime.Geometry.Selection.smaller dst
   refine ⟨t,trace,hs,k 8 (by decide),k 9 (by decide),(k 3 (by decide)).trans gp,
-    (Metadata.regions_iff st inc).mpr fields,sh,?_⟩
+    (Metadata.publishedTable_iff st inc fits).mpr fields,sh,?_⟩
   intro a n v h free
   exact w.keep (keep h free.1) free.2
+
+abbrev Done (b : BootConfig) := Result (layoutFor b).regions
+
+theorem run (p : Plan b allowHigh) (sep : View.separated m) (hi : View.available m Geometry.Normalize.high)
+    (dest : View.available m ⟨Report.info.toNat,Copy.infoSize⟩)
+    (hr : Publish.ready r) (gp : bootGP r)
+    (table : ∃ xs, hasSpan m (Geometry.Normalize.outputSpan xs) ∧ encodes xs (layoutFor b).regions) :
+    ∃ t, program.run b.ram Publish.start ⟨r,m⟩ 1560 = some (Copy.infoRet,t) ∧ Done b m t :=
+  runFor (by change 6 ≤ 512; decide) p sep hi dest hr gp table
 
 end M0.Runtime.Geometry.Info

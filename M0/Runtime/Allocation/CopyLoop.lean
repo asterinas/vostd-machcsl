@@ -14,7 +14,7 @@ theorem Shape.readable {m t : Memory} {a : PAddr} (h : Shape m t) (r : Readable 
 
 variable {b : BootConfig} {m : Memory} {d : PAddr} {r : RegMap} {i : Nat}
 
-theorem copyPrefix (p : Plan b) (q : Page b d) (h : CopyRegs d 0 r)
+theorem copyPrefix {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (h : CopyRegs d 0 r)
     (src : Readable m sourcePA) (dest : Readable m d) (hi : i ≤ 512) :
     ∃ t : State, program.run b.ram copyPC ⟨r,m⟩ i =
         some ((if i < 512 then copyPC else copyExit), t) ∧
@@ -35,7 +35,7 @@ theorem copyPrefix (p : Plan b) (q : Page b d) (h : CopyRegs d 0 r)
     rw [Replay.Program.run_add, run, Option.bind_some]
     exact (first body (by rfl))
 
-theorem copyAll (p : Plan b) (q : Page b d) (h : CopyRegs d 0 r)
+theorem copyAll {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (h : CopyRegs d 0 r)
     (src : Readable m sourcePA) (dest : Readable m d) :
     ∃ t : State, program.run b.ram copyPC ⟨r,m⟩ 512 = some (copyExit,t) ∧
       CopyRegs d 512 t.regs ∧ Keeps r t.regs ∧ Copied m t.mem d 512 :=

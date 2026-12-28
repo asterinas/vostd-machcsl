@@ -46,7 +46,7 @@ private theorem failedChanges (m : Memory) :
   unfold apart at lk ⊢
   omega
 
-private theorem failedAbove {a : PAddr} {n : Nat} {x : BitVec (8*n)} (p : Plan b)
+private theorem failedAbove {a : PAddr} {n : Nat} {x : BitVec (8*n)} (p : Plan b true)
     (low : (table b).toNat ≤ a.toNat) (word : Word m a n x) :
     Word (Fallback.failedMem apFrame m pageLink) a n x := by
   rw [p.table_eq] at low

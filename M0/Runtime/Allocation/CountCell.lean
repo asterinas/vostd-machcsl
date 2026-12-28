@@ -76,7 +76,7 @@ theorem accept (h : Live r i) (bank : RamBank) (m : Memory) (ok : r.get 10 = 1) 
   obtain ⟨run,post⟩ := accepted live bank m
   exact ⟨_,first eq run,post,rfl,rfl,rfl⟩
 
-theorem run (p : Plan b) (h : Live r i) (data : Data b m a) :
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a) :
     ∃ q, program.run b.ram startPC ⟨r,m⟩ 8 = some (KA.fdtChild,⟨q,m⟩) ∧
       Live q (i+1) ∧ q.get 1 = backPC ∧ q.get 10 = sp+0xe0 ∧ q.get 11 = Buffer.dst := by
   obtain ⟨s,one,h₁,link,arg⟩ := call p h data

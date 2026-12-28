@@ -68,7 +68,7 @@ theorem enterRaw (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
     Ascii.save c 2 8 0x3cf0 0x20 (KA.usableHarts+6) (by rfl) (by decide) (by decide +kernel)]
   kernel_rfl
 
-theorem enter (p : Plan b) (h : Live r i) (data : Traversal b (Cpus.memory st m))
+theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Traversal b (Cpus.memory st m))
     (arg : r.get 10 = Pack.ptr) (ra : r.get 1 = Pack.ret) :
     program.run b.ram KA.usableHarts (frame r st m) 1 =
       some (KA.cpuProperty,frame (status r) (spilled r st) m) ∧

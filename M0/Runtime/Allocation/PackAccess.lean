@@ -66,7 +66,7 @@ theorem reg (h : Live r i) (c : Op) (ok : c.base = 2 ∨ c.base = 21 ∨ c.base 
   · exact h.fromPtr
   exact h.toPtr
 
-theorem loads (p : Plan b) (h : Live r i) (work : Work m) (w : Writes m t pa 0x70)
+theorem loads {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (work : Work m) (w : Writes m t pa 0x70)
     (cont : Stack.Cont) (pc : PAddr) (xs : List Op) (ok : ∀ c ∈ xs, c.valid false) :
     let s := updated (get m) r xs
     schedule false b.ram cont pc xs (pc,⟨r,t⟩) =
@@ -118,7 +118,7 @@ theorem SameRest.store (t : Memory) (a v : PAddr)
   rw [put,ite_eq_left hit]
   exact ⟨_,rfl⟩
 
-theorem stores (p : Plan b) (h : Live r i) (work : Work m) (w : Writes m t pa 0x70)
+theorem stores {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (work : Work m) (w : Writes m t pa 0x70)
     (cont : Stack.Cont) (pc : PAddr) (xs : List Op) (ok : ∀ c ∈ xs, c.valid true)
     (sep : xs.Pairwise fun c d => apart d.addr 8 c.addr 8) :
     ∃ u, schedule true b.ram cont pc xs (pc,⟨r,t⟩) =

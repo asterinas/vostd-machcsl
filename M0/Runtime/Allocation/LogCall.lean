@@ -45,7 +45,7 @@ theorem byte {a : PAddr} (sep : View.separated m) (h : Word m a 4 2) : Word m a 
     exact (cons_word hit).mpr (ih ((cons_word skip).mp h)
       (fun s hs => whole _ (List.mem_cons_of_mem _ hs)))
 
-theorem checkInfo (p : Plan b) (h : Word m earlyPA 1 2) (r : RegMap) :
+theorem checkInfo {allowHigh : Bool} (p : Plan b allowHigh) (h : Word m earlyPA 1 2) (r : RegMap) :
     program.step b.ram Logger.start ⟨r,m⟩ = some (KA.ostdInit+0x34,⟨checked r,m⟩) := by
   have eq : program.step b.ram Logger.start ⟨r,m⟩ =
       (Act.run (KA.ostdInit+0x26) (KA.ostdInit+0x2a) ⟨configRegs r,m⟩
@@ -55,7 +55,7 @@ theorem checkInfo (p : Plan b) (h : Word m earlyPA 1 2) (r : RegMap) :
     (p.legal (KA.earlyInfo + 0x3070) 1) h (by decide), Option.bind_some]
   rfl
 
-theorem parse (p : Plan b) (mem : Space b m) (h : Word m earlyPA 4 2) (r : RegMap) :
+theorem parse {allowHigh : Bool} (p : Plan b allowHigh) (mem : Space b m) (h : Word m earlyPA 4 2) (r : RegMap) :
     ∃ a n, program.run b.ram Logger.start ⟨r,m⟩ 3 = some (Logger.afterCall,⟨command r a n,m⟩) := by
   obtain ⟨a,ha⟩ := hasInside (a := Report.info+0x3050) (n := 8) mem.after
     (by unfold View.Interval.inside; decide +kernel)

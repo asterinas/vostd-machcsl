@@ -36,7 +36,7 @@ theorem Preserved.high {a n v} (post : Preserved m t) (h : Word m a n v)
     all_goals decide +kernel
   exact Nat.le_trans (by decide +kernel) lo
 
-theorem fromSelectionKeep (p : Plan b) (prefer : Prefer (layoutFor b))
+theorem fromSelectionKeep {allowHigh : Bool} (p : Plan b allowHigh) (prefer : Prefer (layoutFor b))
     (h : Selection.BeforeLog b s) :
     ∃ out, program.run b.ram Allocator.callPC s (Selection.toCpus b) = some (KA.cpus,out) ∧
       AtCpus b out ∧ Preserved s.mem out.mem := by

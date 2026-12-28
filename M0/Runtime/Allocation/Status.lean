@@ -17,7 +17,7 @@ def string (r : RegMap) (st : Bytes) :=
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
-theorem found (p : Plan b) (h : Saved b r st m i) (data : Found st 0x3cf0 a 5) :
+theorem found {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 5) :
     program.run b.ram statusRet (frame r st m) 2 = some (KA.nodeString,frame (string r st) st m) ∧
       Saved b (string r st) st m i ∧ AsStr.Args (string r st) st 0x3cd0 0x3cf0 a 5 := by
   let u := r.set 10 (read st 0x3cf0 8)
@@ -59,7 +59,7 @@ theorem length (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (len : r.get 11 = 4)
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
 
-theorem statusOkay (p : Plan b) (h : Saved b r st m i) (data : Found st 0x3cf0 a 5)
+theorem statusOkay {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 5)
     (val : AsStr.Value b.ram m a 3) (nz : a ≠ 0) (ok : Okay b.ram m a) :
     ∃ k t st', program.run b.ram statusRet (frame r st m) k = some (KA.cpuProperty,frame t st' m) ∧
       Saved b t st' m i ∧ Query t localSP localSP mmuKey 8 mmuRet ∧

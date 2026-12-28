@@ -3,6 +3,8 @@ import M0.Runtime.Reloc.Middle
 /-! Turn preserved words and stable span boundaries into a partial
 memory for Fdt::memory. Reads outside a span do not participate. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -59,7 +61,7 @@ theorem above (ok : i.tailOK img = true) : globalPA.toNat + 56 ≤ pa.toNat := b
   exact Nat.le_trans (show globalPA.toNat + 56 ≤ Input.Tail.apPA.toNat by decide +kernel)
     (Nat.le_trans (Nat.le_add_right _ _) ok.2)
 
-theorem initial (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
+theorem initial (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (atMem : i.AtMemory img n t) :
     ∃ st, View.hasSpan t.mem ⟨Stack.base,Stack.size,st⟩ ∧
       View.simulation.holds (Stack.frame t.regs st (tail img pa dt)) t := by

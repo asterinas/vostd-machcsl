@@ -57,7 +57,7 @@ theorem argsLive (q : Live r i) :
     Live (args r) i ∧ (args r).get 10 = ptr ∧ (args r).get 1 = ret :=
   ⟨⟨q.stack,q.gp,q.count,q.cpu,q.type,q.fromPtr,q.toPtr,q.threshold,q.marker,q.three⟩,rfl,rfl⟩
 
-theorem assembled (p : Plan b) (live : Live r i) (k : r.get 20 = a)
+theorem assembled {allowHigh : Bool} (p : Plan b allowHigh) (live : Live r i) (k : r.get 20 = a)
     (n : r.get 27 = len) (tr : Traversal b m) :
     ∃ s, program.run b.ram Name.buildPC ⟨r,m⟩ 1 = some (KA.usableHarts,s) ∧ Ready b m a len i s := by
   obtain ⟨t,last,q,w,l,u,tail⟩ := step p live tr.work
@@ -68,7 +68,7 @@ theorem assembled (p : Plan b) (live : Live r i) (k : r.get 20 = a)
   · exact fun hv hi => w.keep hv (Or.inl (Nat.le_trans (by decide +kernel) hi))
   decide +kernel
 
-theorem toUsable (p : Plan b) (h : Live r i) (addr : r.get 20 = a)
+theorem toUsable {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (addr : r.get 20 = a)
     (tag : Tag b m a len) (tr : Traversal b m) :
     ∃ s, program.run b.ram nodePC ⟨r,m⟩ 27 = some (KA.usableHarts,s) ∧ Ready b m a len i s := by
   obtain ⟨head,live,k,n⟩ := Name.run p h addr tag

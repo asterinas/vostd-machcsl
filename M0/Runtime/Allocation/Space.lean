@@ -106,7 +106,7 @@ theorem Space.source (h : Space b m) : Readable m sourcePA := by
   simp only [Interval.inside]
   omega
 
-theorem Space.cells (h : Space b m) (p : Plan b) : TableSpace b m := by
+theorem Space.cells (h : Space b m) {allowHigh : Bool} (p : Plan b allowHigh) : TableSpace b m := by
   intro i hi
   have bot := p.cell_eq (Nat.le_of_lt hi)
   have top := Nat.le_trans (p.cellTop hi) p.startLimit
@@ -114,7 +114,7 @@ theorem Space.cells (h : Space b m) (p : Plan b) : TableSpace b m := by
   apply hasInside h.arena
   exact ⟨by simp only [bot]; omega,by simp only [Input.Tail.apEnd]; exact top⟩
 
-theorem Space.backing (h : Space b m) (p : Plan b) (bound : metaStart b ≤ linearLimit) :
+theorem Space.backing (h : Space b m) {allowHigh : Bool} (p : Plan b allowHigh) (bound : metaStart b ≤ linearLimit) :
     Backing b m := by
   have dest (i : Nat) (hi : i < b.harts-1) : Readable m (dst b i) := by
     intro j hj

@@ -3,6 +3,8 @@ import M0.DeviceTree.Reservations.ReserveFrame
 /-! Add the FDT Once byte to the deep stack and descriptor view. Only
 the final initramfs call needs this load. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -75,7 +77,7 @@ theorem top [platform : Board] {i : Input machine dt pa fw} (ok : i.tailOK img =
   exact Nat.le_trans (Nat.le_add_right _ _) ok.2
 
 theorem access [platform : Board] (i : Input machine dt pa fw)
-    (p : Plan i.config) (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
+    (p : Plan i.config allowHigh) (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
     (hn : Node.NoLeadingNop dt) {e : Env} (base : e.base = location pa 0) :
     Access e (initData img dt) i.config.ram (extra img pa dt) := by
   have prev := Discover.access (img := img) i p ok mapped hn base

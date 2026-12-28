@@ -45,15 +45,15 @@ private theorem insertBoth {head tree : Interval} {base size : Nat} {rest : List
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
-private theorem apEnd (space : room i.config) :
+private theorem apEnd (space : metaStart i.config ≤ i.config.dtbStart) :
     Tail.apPA.toNat + Tail.apSize i.config ≤ pa.toNat := by
   have addr : pa.toNat = i.config.dtbStart :=
     (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
   rw [Tail.apEnd,addr]
-  exact space.dtb
+  exact space
 
 theorem separatedBody (img : Image) (ra : PAddr) (r q : RegMap)
-    (space : room i.config) : View.separated (i.tailBody img ra r q) := by
+    (space : metaStart i.config ≤ i.config.dtbStart) : View.separated (i.tailBody img ra r q) := by
   simp only [View.separated,tailBody,List.map_cons,List.map_nil,area]
   apply insertBoth (base := Tail.apPA.toNat) (size := Tail.apSize i.config)
   · rfl
@@ -64,7 +64,7 @@ theorem separatedBody (img : Image) (ra : PAddr) (r q : RegMap)
   exact i.apEnd space
 
 theorem separatedStart (k : Fin i.config.harts) (img : Image)
-    (space : room i.config) : View.separated (i.tailStart k img (i.handoffFile k)).mem := by
+    (space : metaStart i.config ≤ i.config.dtbStart) : View.separated (i.tailStart k img (i.handoffFile k)).mem := by
   simp only [View.separated,tailStart,tailMem,tailSpans,tailBody,hartSpan,
     List.map_cons,List.map_nil,List.cons_append,List.nil_append,area]
   apply insertBoth (base := Tail.apPA.toNat) (size := Tail.apSize i.config)

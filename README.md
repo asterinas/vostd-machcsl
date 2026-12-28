@@ -13,8 +13,12 @@ The [logging proof](Verification/M0/Output.lean) follows both hexadecimal
 range endpoints through the serial writer, releases the lock and returns
 to [frame metadata initialization](docs/m0.md#frame-metadata). The kernel
 allocates the descriptor array and initializes every record covered
-by the bootstrap direct map. If the array crosses the map boundary,
-the proof stops before the first inaccessible store.
+by the bootstrap direct map. With a complete array it
+[borrows the boot page table](docs/m0.md#first-borrow-of-the-boot-page-table),
+reads SATP and enters the recursive walker. It reads and skips root
+entries 0 through 256, including the leaf that maps the root page itself.
+If the array crosses the map boundary, the proof stops
+at the first inaccessible store and identifies the invalid root PTE.
 
 The [four QEMU inputs](docs/m0.md#multi-hart-and-ram-checks) use the same
 ELF. Up to the first formatting call, the single-hart run covers
@@ -26,7 +30,7 @@ through the logger return visits **341 distinct PCs** in
 variables count hexadecimal digits in the start and end addresses.
 The firmware may reject any of the `57 + lo + hi` SBI byte requests.
 For the 128 MiB single-hart input, the [combined count](Tests/M0/Descriptors.lean)
-reaches **4,804 distinct kernel PCs** at the end of descriptor initialization.
+reaches **4,904 distinct kernel PCs** before the load of root entry 257.
 A synthetic 96 MiB input with enabled IDs 0, 2 and 3
 also exercises the CPU status rejection branch. Only the boot hart
 executes. The independent
@@ -44,10 +48,18 @@ The [allocator proof](docs/m0.md#early-allocator-ranges) covers RAM
 ending below, at or above 4 GiB. [Two-hart regressions](Verification/M0/Regression/Pools.lean)
 with 4, 8, 128 and 512 GiB of visible RAM reach **4,577 distinct kernel PCs**
 for the high DTB placements in the example table. These launches
-reserve enough low memory for AP copies. A
-[separate caller proof](M0/Runtime/Allocation/Spill/Link.lean) handles
-the switch to high memory during the copy loop and checks failure
-paths up to the error entry. Frame descriptors can use either pool.
+reserve enough low memory for AP copies. The
+[adaptive supervisor proof](docs/m0.md#ap-copies-across-4-gib) also
+reaches the first formatting call when the AP table fits below 4 GiB
+and the copies spill into the adjacent high pool. The
+[caller contract](M0/Runtime/Allocation/Spill/Link.lean) separately
+checks failure paths up to the error entry.
+
+The [region pipeline](M0/Runtime/Geometry/Pipeline/Certified.lean)
+connects the three boot input records to a variable-length proof of
+normalization, publication, ISA probing and allocator initialization.
+It supports up to 512 aligned input records and 512 intervals before
+compaction. The DTB producer still supplies one RAM bank.
 
 The [layout and relocation contracts](docs/binary.md#layout-and-relocation)
 let the linked image instantiate proofs of BSS clearing, aligned copies,

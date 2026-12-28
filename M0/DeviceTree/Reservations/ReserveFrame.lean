@@ -4,6 +4,8 @@ import M0.DeviceTree.Reservations.ReservePath
 scratch areas are disjoint from the first region, its count, and the
 saved FDT pointer. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -58,7 +60,7 @@ structure Ready (img : Image) (pa : PAddr) (dt : File) (b : BootConfig) (t : Sta
   size : Report.Word t.mem (iter+8) 8 (left dt)
 
 theorem prepareFrame [platform : Board] {fw : Nat} (i : Input machine dt pa fw) {s : State}
-    (p : Plan i.config) (ok : i.tailOK img = true)
+    (p : Plan i.config allowHigh) (ok : i.tailOK img = true)
     (h : i.AtReservations img n s) (bound : (off dt).toNat < dt.size) :
     ∃ t, program.run i.config.ram KA.reservations s 4 = some (pc,t) ∧
       Ready img pa dt i.config t ∧
@@ -106,7 +108,7 @@ theorem prepareFrame [platform : Board] {fw : Nat} (i : Input machine dt pa fw) 
   exact (copied x y (Rust.linearVA pa + off dt) (left dt)).2
 
 theorem prepare [platform : Board] {fw : Nat} (i : Input machine dt pa fw) {s : State}
-    (p : Plan i.config) (ok : i.tailOK img = true)
+    (p : Plan i.config allowHigh) (ok : i.tailOK img = true)
     (h : i.AtReservations img n s) (bound : (off dt).toNat < dt.size) :
     ∃ t, program.run i.config.ram KA.reservations s 4 = some (pc,t) ∧
       Ready img pa dt i.config t := by

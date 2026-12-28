@@ -24,7 +24,7 @@ structure Traversal (b : BootConfig) (m : Memory) : Prop extends Held b m where
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {a : PAddr}
 
-private theorem present (p : Plan b) (hs : r.get 2 = sp) (node : Word m childPA 8 a)
+private theorem present {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (node : Word m childPA 8 a)
     (nz : a ≠ 0) :
     program.step b.ram firstPC ⟨r,m⟩ = some (KA.processorCount+0x72,⟨r.set 20 a,m⟩) := by
   have eq : program.step b.ram firstPC ⟨r,m⟩ =
@@ -43,7 +43,7 @@ private theorem present (p : Plan b) (hs : r.get 2 = sp) (node : Word m childPA 
   rw [rest,branch (pc := firstPC+2) (k := 0x190) test]
   rfl
 
-private theorem setup (p : Plan b) (hs : r.get 2 = sp) (cell : Has m regPA 8) :
+private theorem setup {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (cell : Has m regPA 8) :
     program.step b.ram (KA.processorCount+0x72) ⟨r,m⟩ =
       some (nodePC,⟨keys r,put regPA 8 regName m⟩) := by
   have eq : program.step b.ram (KA.processorCount+0x72) ⟨r.set 2 sp,m⟩ =
@@ -56,7 +56,7 @@ private theorem setup (p : Plan b) (hs : r.get 2 = sp) (cell : Has m regPA 8) :
     (p.legal sp 8) cell,Option.bind_some]
   rfl
 
-theorem firstChild (p : Plan b) (hs : r.get 2 = sp) (gp : bootGP r)
+theorem firstChild {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (gp : bootGP r)
     (h : Held b m) (work : Work m) (node : Word m childPA 8 a) (nz : a ≠ 0) :
     let q := keys (r.set 20 a)
     let t := put regPA 8 regName m

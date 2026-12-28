@@ -21,7 +21,7 @@ def TableSpace (b : BootConfig) (m : Memory) := ∀ i < wordCount b, Has m (slot
 variable {b : BootConfig} {i : Nat}
 
 namespace Plan
-variable (p : Plan b)
+variable {allowHigh : Bool} (p : Plan b allowHigh)
 include p
 
 theorem words : 8 * wordCount b = tableBytes b ∧ b.harts - 1 ≤ wordCount b := by
@@ -58,15 +58,14 @@ theorem cellTop (hi : i < wordCount b) : (slot b i).toNat + 8 ≤ copiesStart b 
   rw [p.cell_eq (Nat.le_of_lt hi), ← p.tableEnd, ← p.words.1]
   omega
 
-theorem pointer_eq (limit : metaStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
+theorem pointer_eq (limit : copiesStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
     (ptr b i).toNat = 0xffff800000000000 + (table b).toNat + 8 * i := by
   have eq := p.cell_eq hi
   have w := p.words.1
   have a := p.tableEnd
-  have l := p.startLimit
   rw [ptr, direct_eq (by omega), eq, Nat.add_assoc]
 
-theorem lessStop (limit : metaStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
+theorem lessStop (limit : copiesStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
     (ptr b i).ult (stop b) = decide (i < wordCount b) := by
   rw [BitVec.ult, stop, p.pointer_eq limit hi, p.pointer_eq limit (Nat.le_refl _)]
   exact decide_eq_decide.mpr (by omega)
@@ -79,7 +78,7 @@ theorem stop_eq : stop b = tableSize b + direct (table b) := by
   rw [stop, ptr, slot, p.words.1, direct_add, BitVec.add_comm]
   rfl
 
-theorem cellLegal (limit : metaStart b ≤ linearLimit) (hi : i < wordCount b) :
+theorem cellLegal (limit : copiesStart b ≤ linearLimit) (hi : i < wordCount b) :
     physical (ptr b i) = slot b i ∧ Early.legal (ptr b i) 8 b.ram = true := by
   have high := p.cellTop hi
   have top := p.startLimit
@@ -121,7 +120,7 @@ theorem Live.keep {r t : RegMap} (h : Live b r) (k : Keeps r t) (sp : t.get 2 = 
     (k 21 (by decide)).trans h.todo⟩
 
 theorem allocateTable {m : Memory} {r : RegMap} {arena : Pools.Arena} {upper : PAddr}
-    (p : Plan b) (multi : 1 < b.harts) (bank : arena.ram = b.ram)
+    {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (bank : arena.ram = b.ram)
     (req : Request arena (table b) (tableSize b))
     (a : TableArgs b r) (f : Fields arena m (table b) 0 upper) :
     let t := resultRegs r (tableSize b) (table b) arena

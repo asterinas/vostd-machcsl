@@ -50,7 +50,7 @@ def selected (b : BootConfig) (rows : Geometry.Selection.Backed rs b.ram) : Layo
 
 /-- For winners of the real selector the spare capacity is page-aligned.
 The number of bytes missing below 4 GiB is exactly the high allocation. -/
-theorem selectedValid (p : Plan b) (rows : Geometry.Selection.Backed rs b.ram)
+theorem selectedValid {allowHigh : Bool} (p : Plan b allowHigh) (rows : Geometry.Selection.Backed rs b.ram)
     (base : rows.arena.lowBase = table b) (fits : copiesStart b ≤ rows.arena.lowLimit.toNat)
     (short : rows.arena.lowLimit.toNat < metaStart b)
     (room : rows.arena.highBase.toNat + (metaStart b - rows.arena.lowLimit.toNat)
@@ -73,7 +73,7 @@ theorem selectedValid (p : Plan b) (rows : Geometry.Selection.Backed rs b.ram)
     change _ ≤ 0 at room
     omega
   have high := rows.valid.high.resolve_left (fun h => nonempty h.2)
-  refine ⟨p,rfl,by change rows.arena.lowBase.toNat ≤ _; rw [base],fits,short,
+  refine ⟨p.spillPlan,rfl,by change rows.arena.lowBase.toNat ≤ _; rw [base],fits,short,
     (inside (soundRows rows.rows)).above.resolve_left nonempty,Nat.le_refl _,
     high.2.aligned,?_,high.2.upper,?_,Nat.le_refl _⟩
   · rw [used]; exact room

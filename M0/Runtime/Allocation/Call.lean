@@ -27,7 +27,7 @@ theorem call (bank : RamBank) (r : RegMap) (m : Memory) :
   simp only [withWord_eq] at eq
   exact eq
 
-theorem invokeArgs (p : Plan b) (sp : r.get 2 = KernelInit.linked.second)
+theorem invokeArgs {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = KernelInit.linked.second)
     (gp : bootGP r) (n : BitVec.extractLsb' 0 32 (r.get 8) = harts b) :
     Args b (callRegs r) := by
   refine ⟨rfl,sp,gp,n,?_⟩

@@ -42,7 +42,7 @@ private theorem geometry : ∀ i : Fin 10,
     physical (wordAt dst i) = wordAt target i ∧ Early.legal (wordAt dst i) 8 imageBank = true ∧
     (wordAt dst (i.val + 1)).ult copyEnd = decide (i.val + 1 < 10) := by decide +kernel
 
-theorem step (p : Plan b) (h : Regs r i) (hi : i < 10)
+theorem step {allowHigh : Bool} (p : Plan b allowHigh) (h : Regs r i) (hi : i < 10)
     (read : Word m (wordAt source i) 8 v) (write : Has m (wordAt target i) 8) :
     program.step b.ram copyPC ⟨r,m⟩ =
       some ((if i+1 < 10 then copyPC else copyExit), ⟨moved r v,put (wordAt target i) 8 v m⟩) := by

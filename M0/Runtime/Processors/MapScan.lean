@@ -4,6 +4,8 @@ import M0.Runtime.Allocation.CountMarker
 at sign fails. The register holding the negative loop index reaches
 the initial negative length exactly on the final byte. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Allocation.Processors.CpuMap
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks M0.Runtime.Report
 open M0.Runtime.Allocation.Processors.Name
@@ -137,7 +139,7 @@ structure Skipped (r q : RegMap) (i : Nat) : Prop where
   out : q.get 10 = sp+0xe0
   it : q.get 11 = Buffer.dst
 
-theorem fromNode {a : PAddr} (p : Plan b) (h : Live r i) (ptr : r.get 20 = a)
+theorem fromNode {a : PAddr} (p : Plan b allowHigh) (h : Live r i) (ptr : r.get 20 = a)
     (tag : Tag b m a n) :
     ∃ q, program.run b.ram nodePC ⟨r,m⟩ (2*n+8) = some (KA.fdtChild,⟨q,m⟩) ∧ Skipped r q i := by
   have size : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by have := tag.hi; omega)
@@ -161,7 +163,7 @@ theorem fromNode {a : PAddr} (p : Plan b) (h : Live r i) (ptr : r.get 20 = a)
   exact ⟨_,transfer before (transfer search (transfer jump (first (k := 0) call rfl))),
     done,same,rfl,rfl,rfl⟩
 
-theorem skip {a : PAddr} (p : Plan b) (h : Live r i) (node : Word m childPA 8 a)
+theorem skip {a : PAddr} (p : Plan b allowHigh) (h : Live r i) (node : Word m childPA 8 a)
     (nz : a ≠ 0) (tag : Tag b m a n) :
     ∃ q, program.run b.ram backPC ⟨r,m⟩ (2*n+9) = some (KA.fdtChild,⟨q,m⟩) ∧ Skipped r q i := by
   obtain ⟨head,live⟩ := nextChild p h node

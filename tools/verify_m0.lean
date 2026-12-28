@@ -52,10 +52,10 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let b := p.resources.config tree s.pa p.fw
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
-    let stop := if n < total then "before the first inaccessible store" else "at loop exit"
+    let stop := if n < total then "before the first inaccessible store" else "before root PTE 257 in dfs_walk_on_leave"
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
-      s!"and stops {stop} (PC {hex (Input.descriptorPC b).toNat})."
+      s!"and stops {stop} (PC {hex (Input.metadataPC b).toNat})."
 
 private def report (path : System.FilePath) (tree : M0.File) (plan : Option FileChecks.Proposal) :
     Elab.Command.CommandElabM Unit := do
@@ -68,10 +68,16 @@ private def report (path : System.FilePath) (tree : M0.File) (plan : Option File
     else
       logInfo m!"{path} requires a hart count of at least {r.required.harts} and RAM covering [{hex r.ram.base}, {hex r.ram.limit})."
     if let some n := p.minimum then
-      logInfo m!"The RAM size bound for this base, enabled count and DTB length is {hex n} bytes. ID and firmware checks apply separately."
+      logInfo m!"The descriptor path RAM size bound for this base, enabled count and DTB length is {hex n} bytes. ID and firmware checks apply separately."
     if let some id := hart then logInfo m!"Requested boot hart {id}."
     logInfo m!"Using a firmware reservation of {hex p.fw} bytes on a compatible board."
-    logInfo (choice "Supervisor handoff" tree p p.supervisor)
+    if p.supervisor.isNone then
+      match DtbPlacement.chooseSpill Artifact.image tree r p.fw hart with
+      | some s =>
+        logInfo m!"Supervisor handoff can use hart {s.hid} with DTB at {hex s.pa.toNat}. AP copies cross 4 GiB. The proof stops at the first formatting call (PC {hex KA.fmtWrite.toNat})."
+      | none => logInfo "No verified supervisor placement was found for this request."
+    else
+      logInfo (choice "Supervisor handoff" tree p p.supervisor)
     logInfo (choice "Reset" tree p p.reset)
     if p.supervisor.isSome || p.reset.isSome then
       logInfo "The metadata logger returns and releases the serial lock. Firmware may reject the SBI byte requests."

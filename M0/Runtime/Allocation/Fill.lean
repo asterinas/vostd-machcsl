@@ -16,7 +16,7 @@ namespace FillReturn
 
 def result (b : BootConfig) (r : RegMap) := (r.set 12 0).set 14 (stop b)
 
-theorem done (p : Plan b) (h : FillRegs b (wordCount b) r) (m : Memory) :
+theorem done {allowHigh : Bool} (p : Plan b allowHigh) (h : FillRegs b (wordCount b) r) (m : Memory) :
     program.step b.ram fillExit ⟨r,m⟩ =
       some (fillStart + 0x5a, ⟨result b r,m⟩) := by
   let rem := applyWord (· &&& ·) (r.get 12) 7
@@ -50,7 +50,7 @@ theorem ret (bank : RamBank) (m : Memory) (h : r.get 1 = fillLink) :
   rw [set_known _ _ _ h] at eq
   exact eq
 
-theorem run (p : Plan b) (h : FillRegs b (wordCount b) r) (m : Memory) :
+theorem run {allowHigh : Bool} (p : Plan b allowHigh) (h : FillRegs b (wordCount b) r) (m : Memory) :
     program.run b.ram fillExit ⟨r,m⟩ 3 = some (fillLink, ⟨result b r,m⟩) ∧
       FillLive b (result b r) ∧ (result b r).get 3 = r.get 3 := by
   have link : (result b r).get 1 = fillLink := h.link
@@ -59,7 +59,7 @@ theorem run (p : Plan b) (h : FillRegs b (wordCount b) r) (m : Memory) :
 
 end FillReturn
 
-theorem fill (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+theorem fill {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (limit : copiesStart b ≤ linearLimit)
     (h : FillArgs b r) (cells : TableSpace b m) :
     ∃ t : State, program.run b.ram fillStart ⟨r,m⟩ (4 + wordCount b + 3) =
         some (fillLink,t) ∧ FillLive b t.regs ∧ t.regs.get 3 = r.get 3 ∧

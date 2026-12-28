@@ -79,7 +79,7 @@ theorem keeps (r : RegMap) (d : PAddr) : Keeps r (result d r) :=
 end CopyReturn
 
 theorem copyPage {b : BootConfig} {d : PAddr} {r : RegMap} {m : Memory}
-    (p : Plan b) (q : Page b d) (a : CopyArgs d r)
+    {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (a : CopyArgs d r)
     (src : Readable m sourcePA) (dest : Readable m d) :
     ∃ t : State, program.run b.ram KA.memcpy ⟨r,m⟩ 521 = some (copyLink,t) ∧
       t.regs.get 2 = callerSP ∧ Keeps r t.regs ∧ Copied m t.mem d 512 := by

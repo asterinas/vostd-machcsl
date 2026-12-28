@@ -5,6 +5,8 @@ import M0.DeviceTree.ISA.IsaExit
 metadata formatting checkpoint. Neither the CPU extension probe nor
 any other interval requires a successful concrete replay. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Geometry Reloc Metadata Iris
 
@@ -17,7 +19,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 
 /-- Show the computed masks in the actual global payload. The probe
 ends before selecting the allocator and needs no low-bank bound. -/
-theorem certifiedProbe (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem certifiedProbe (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) :
     i.ISAProbe img c.regionCount c.probeBlocks ∧
     ∃ v, program.run i.config.ram KA.nodeFind (i.commonStart img)
@@ -35,7 +37,7 @@ theorem certifiedProbe (h : Suitable i.config) (ok : i.tailOK img = true)
   subst s'
   exact Feature.reached old init pub (Reserve.top ok) path (Feature.preserved beginning loop done) done
 
-theorem certifiedCall (h : Suitable i.config) (ok : i.tailOK img = true) :
+theorem certifiedCall (h : Suitable i.config allowHigh) (ok : i.tailOK img = true) :
     ∃ steps, AtCall i.config (i.commonStart img) (c.regionCount+(c.probeBlocks+Geometry.Selection.toCpus i.config)+steps) := by
   have mapped := i.mappedOfSuitable h
   have bridge := i.afterRegionsOfProbe h ok (i.certifiedProbe c h ok mapped).1

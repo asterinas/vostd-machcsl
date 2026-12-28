@@ -68,7 +68,7 @@ def Done (bank : RamBank) (r : RegMap) (st : Bytes) (m : Memory) (off out : Nat)
   ∃ blocks v t, program.run bank pc (frame u s m) blocks = some (r.get 1,frame v t m) ∧
     Returned r v ∧ Parsed t out pa dt target key ∧ Outside st t off out
 
-theorem loop (plan : Plan b) (reader : Reader b.ram m pa dt)
+theorem loop {allowHigh : Bool} (plan : Plan b allowHigh) (reader : Reader b.ram m pa dt)
     (l : Layout off out) (h : Regs r u off) (data : StackData r st s off)
     (cursor : Slice s off pa dt j) (len : u.get 10 = Node.Property.available dt j)
     (dst : r.get 10 = addr out) (top : r.get 2 = addr (off+192)) (even : (r.get 1).toNat % 2 = 0)
@@ -93,7 +93,7 @@ theorem loop (plan : Plan b) (reader : Reader b.ram m pa dt)
     obtain ⟨_,q,t',last,post⟩ := ih regs' data' cur rfl
     exact ⟨_,q,t',Program.chain head (Program.chain back last),post⟩
 
-theorem runAt {desc : Nat} (whereAt : Placement desc) (plan : Plan b) (reader : Reader b.ram m pa dt) (l : Layout off out)
+theorem runAt {desc : Nat} (whereAt : Placement desc) {allowHigh : Bool} (plan : Plan b allowHigh) (reader : Reader b.ram m pa dt) (l : Layout off out)
     (owner : read st (desc+72) 8 = KA.deviceTree) (slice : Slice st (desc+80) pa dt j) (sp : r.get 2 = addr (off+192)) (arg : r.get 11 = addr desc)
     (dst : r.get 10 = addr out) (even : (r.get 1).toNat % 2 = 0)
     (search : Search b m pa dt (r.get 12) (r.get 13) target key j) :
@@ -103,7 +103,7 @@ theorem runAt {desc : Nat} (whereAt : Placement desc) (plan : Plan b) (reader : 
   obtain ⟨_,q,t',last,post⟩ := loop plan reader l regs data cur len dst sp even search
   exact ⟨_,q,t',Program.chain head last,post⟩
 
-theorem run (plan : Plan b) (reader : Reader b.ram m pa dt) (l : Layout off out)
+theorem run {allowHigh : Bool} (plan : Plan b allowHigh) (reader : Reader b.ram m pa dt) (l : Layout off out)
     (source : Source st pa dt j) (sp : r.get 2 = addr (off+192)) (arg : r.get 11 = addr desc)
     (dst : r.get 10 = addr out) (even : (r.get 1).toNat % 2 = 0)
     (search : Search b m pa dt (r.get 12) (r.get 13) target key j) :

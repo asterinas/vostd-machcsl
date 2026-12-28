@@ -5,6 +5,8 @@ import M0.DeviceTree.CPU.Result
 counting loop. The two status paths carry different increments and use
 the same cursor. A negative result here means an explicitly failed CPU. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 open M0.Runtime.Allocation.Processors
@@ -28,7 +30,7 @@ def countable (img : Image) (dt : File) (s : Child.Step) (ok : Bool) : Bool :=
   cpuName dt (s.name dt) s.length && cpuKey img &&
     (if ok then acceptsCpu img dt s.props else rejectsCpu img dt s.props)
 
-theorem Files.countChild (f : Files i img m) (p : Allocation.Plan i.config)
+theorem Files.countChild (f : Files i img m) (p : Allocation.Plan i.config allowHigh)
     (first ok : Bool) (n : Nat) (s : Child.Step) {r t : RegMap} {st u : Bytes}
     (res : Child.Result (Child.counting first) s pa dt r t st u)
     (sp : t.get 2 = Allocation.Processors.sp)

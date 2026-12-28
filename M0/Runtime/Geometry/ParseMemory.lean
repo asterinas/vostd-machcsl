@@ -3,6 +3,8 @@ import M0.Runtime.Geometry.ParseCall
 /-! Clear the record count, read the FDT Once after the acquire
 fence and save the physical DTB address in the parser's frame. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.ParseMemory
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Rust.PostFdt M0.Runtime.Geometry.Conditions
@@ -63,7 +65,7 @@ private theorem field {s : Span} {m : Memory} {v a : PAddr}
   rw [View.field sep has hit]
   simpa only [Span.read,Span.offset,base,Nat.sub_self] using value
 
-theorem run {b : BootConfig} {s : State} (p : Plan b) (h : Parse.Ready b s.regs)
+theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Parse.Ready b s.regs)
     (lo : View.available s.mem Buffers.deep) (sep : View.separated s.mem)
     (flag : Report.Word s.mem oncePA 4 2) :
     ∃ t, program.run b.ram Regions.returnPC s 2 = some (KA.fdtMemory,t) ∧ Done b s.mem t := by

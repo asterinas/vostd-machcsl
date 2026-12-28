@@ -93,7 +93,7 @@ theorem liveReject (x : PAddr) (h : Live ((r.set 2 sp).set 8 x) i) : Live (refus
       ite_eq_right (neq 2 (by decide)),ite_eq_right (neq 10 (by decide))]
   simp [refused,RegMap.get,RegMap.set]
 
-theorem falseReturn (p : Plan b) (h : Saved b r st m i) :
+theorem falseReturn {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) :
     program.run b.ram rejectPC (frame r st m) 1 =
       some (Pack.ret,frame (refused r (read st 0x3d10 8)) st m) ∧
       Live (refused r (read st 0x3d10 8)) i := by

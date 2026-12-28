@@ -1,5 +1,5 @@
 import M0.Runtime.Metadata.Arguments
-import M0.Runtime.Geometry.Bounds
+import M0.Runtime.Geometry.Plan
 import M0.Runtime.Transport.Layout
 import M0.Runtime.Template
 
@@ -94,15 +94,12 @@ theorem familyCall {other : Board} (j : Input other.hw e pa fw') {total : Nat}
   rw [Match.config_eq (platform := platform) (other := other) i h]
   exact blocks
 
-theorem spaceCommon (img : Image) (space : room i.config) :
+theorem spaceCommon (img : Image) (space : metaStart i.config ≤ i.config.dtbStart) :
     Allocation.Space i.config (i.commonStart img).mem := by
   rw [i.commonStart_eq img 0]
   exact Allocation.spaceBody i img _ _ _ (i.separatedBody img _ _ _ space)
 
-theorem plan (h : Geometry.Suitable i.config) : Allocation.Plan i.config :=
-  Allocation.fromInput i (i.validLayout h) (h.room i.supported.valid)
-
-theorem linearBound (h : Allocation.Plan i.config) (mapped : pa.toNat + 40 ≤ 2^39) :
+theorem linearBound {allowHigh : Bool} (h : Allocation.Plan i.config allowHigh) (mapped : pa.toNat + 40 ≤ 2^39) :
     metaStart i.config ≤ Allocation.linearLimit := by
   have addr : pa.toNat = i.config.dtbStart := (congrArg BitVec.toNat i.address.symm).trans i.supported.valid.dtb_toNat
   have := h.end_le

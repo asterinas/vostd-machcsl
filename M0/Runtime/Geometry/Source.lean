@@ -54,37 +54,38 @@ private theorem part {x y : Interval} (h : View.available m x) (inc : y.inside x
   obtain ⟨p,hp,q⟩ := h
   exact ⟨p,hp,Interval.trans inc q⟩
 
-theorem Source.small (h : Source b m) :
+/-- Memory projection at the allocator call is independent of the
+number, values and ordering of the published rows. -/
+theorem projectMemory (space : Allocation.Space b m)
+    (lock : Word m alloc 4 0) (early : Word m earlyPA 4 2) (level : Word m Logger.logPA 1 0) :
     ∃ xs d vs : Bytes, Aligned.Rel (work xs d vs) m ∧
-      encodes (slice vs 0x38) (layoutFor b).regions ∧
       hasSpan m ⟨Report.info,Copy.infoSize,vs⟩ := by
-  obtain ⟨f,hf⟩ := exists_bytes h.space.sep
+  obtain ⟨f,hf⟩ := exists_bytes space.sep
   obtain ⟨d,hd⟩ := View.take (base := alloc + 8) (n := 56)
-    (part h.space.after (by unfold Interval.inside; decide +kernel))
+    (part space.after (by unfold Interval.inside; decide +kernel))
   obtain ⟨vs,hv⟩ := View.take (base := Report.info) (n := Copy.infoSize)
-    (part h.space.after (by unfold Interval.inside; decide +kernel))
+    (part space.after (by unfold Interval.inside; decide +kernel))
   have tail : Submem (body d vs) m := by
     intro s hs
     simp only [body,Allocator.tableMem,List.mem_cons,List.not_mem_nil,or_false] at hs
     rcases hs with rfl|rfl|rfl|rfl|rfl
-    · exact Metadata.extract h.lock
+    · exact Metadata.extract lock
     · exact hd
     · exact hv
-    · exact Metadata.extract h.early
-    · obtain ⟨x,hx,inc,read⟩ := Metadata.extract h.level
+    · exact Metadata.extract early
+    · obtain ⟨x,hx,inc,read⟩ := Metadata.extract level
       refine ⟨x,hx,inc,?_⟩
       intro j hj
       change j < 1 at hj
       obtain rfl : j = 0 := by omega
       exact read 0 (by decide)
   let xs := fun i => f (stackPA.toNat + i)
-  refine ⟨xs,d,vs,⟨?_,h.space.sep,?_,f,?_,hf⟩,(Metadata.regions_iff h.space.sep
-    (smaller hv)).mp h.regions,hv⟩
+  refine ⟨xs,d,vs,⟨?_,space.sep,?_,f,?_,hf⟩,hv⟩
   · change footprint.Pairwise Interval.apart
     decide +kernel
   · intro p ok avail
     obtain left | right := available_cons.mp avail
-    · exact stack h.space ok left
+    · exact stack space ok left
     obtain ⟨q,hq,inc⟩ := right
     obtain ⟨u,hu,rfl⟩ := List.mem_map.mp hq
     obtain ⟨y,hy,c,_⟩ := tail u hu
@@ -93,5 +94,12 @@ theorem Source.small (h : Source b m) :
     intro s hs
     obtain ⟨x,hx,sub⟩ := tail s hs
     exact sub.fits (hf x hx)
+
+theorem Source.small (h : Source b m) :
+    ∃ xs d vs : Bytes, Aligned.Rel (work xs d vs) m ∧
+      encodes (slice vs 0x38) (layoutFor b).regions ∧
+      hasSpan m ⟨Report.info,Copy.infoSize,vs⟩ := by
+  obtain ⟨xs,d,vs,rel,hv⟩ := projectMemory h.space h.lock h.early h.level
+  exact ⟨xs,d,vs,rel,(Metadata.regions_iff h.space.sep (smaller hv)).mp h.regions,hv⟩
 
 end M0.Runtime.Geometry.Selection

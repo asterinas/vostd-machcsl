@@ -21,7 +21,7 @@ def prepare (x : PAddr) (r : RegMap) :=
 
 variable {b : BootConfig} {r : RegMap}
 
-theorem enter (p : Plan b) (h : FillLive b r) (m : Memory) :
+theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (h : FillLive b r) (m : Memory) :
     program.run b.ram fillLink ⟨r,m⟩ 3 = some (loopPC, ⟨prepare (table b) r,m⟩) ∧
     LoopRegs b 0 (prepare (table b) r) ∧ (prepare (table b) r).get 3 = r.get 3 := by
   have run :
@@ -40,8 +40,8 @@ variable {b : BootConfig} {m : Memory} {r : RegMap}
 
 /-- The memset caller uses only these registers from the allocator.
 Hide the remaining scratch registers, including the two pool bounds. -/
-theorem seedAt {arena : Pools.Arena} {upper : PAddr} (p : Plan b) (multi : 1 < b.harts)
-    (limit : metaStart b ≤ linearLimit) (bank : arena.ram = b.ram)
+theorem seedAt {arena : Pools.Arena} {upper : PAddr} {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts)
+    (limit : copiesStart b ≤ linearLimit) (bank : arena.ram = b.ram)
     (req : Request arena (table b) (tableSize b)) (args : TableArgs b r)
     (fields : Fields arena m (table b) 0 upper) (src : Template m) (padding : TableSpace b m) :
     ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
@@ -61,14 +61,14 @@ theorem seedAt {arena : Pools.Arena} {upper : PAddr} (p : Plan b) (multi : 1 < b
   exact ⟨⟨Seed.prepare (table b) s,u⟩,trace,step,last.trans (gp'.trans gp),
     (Changes.returned _ _ _).trans (.arena p (Nat.le_refl _) cleared.toWrites),f',src',cleared.zero⟩
 
-theorem seed (p : Plan b) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
+theorem seed {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (limit : metaStart b ≤ linearLimit)
     (args : TableArgs b r) (fields : Fields b m (table b)) (src : Template m)
     (backing : Backing b m) (padding : TableSpace b m) :
     ∃ t : State, program.run b.ram KA.earlyAlloc ⟨r,m⟩ (seedBlocks b) = some (loopPC,t) ∧
       Loop b 0 t ∧ t.regs.get 3 = r.get 3 ∧ Changes m t.mem ∧
       ∀ i < wordCount b, Report.Word t.mem (slot b i) 8 0 := by
   obtain ⟨t,run,regs,gp,change,f,template,zero⟩ :=
-    seedAt p multi limit rfl (Request.tableRequest p multi) args fields src padding
+    seedAt p multi (Nat.le_trans p.startLimit limit) rfl (Request.tableRequest p multi) args fields src padding
   exact ⟨t,run,⟨regs,Nat.zero_le _,backing.keep change.toShape,f,template,
     fun _ h => False.elim (by omega)⟩,gp,change,zero⟩
 

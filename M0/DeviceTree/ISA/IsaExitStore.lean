@@ -4,6 +4,8 @@ import M0.DeviceTree.ISA.IsaExitLoad
 The LR/SC block reuses the existing retry proof. This path owns only
 the return slot, both output words and the four-byte lock. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc.IsaExit
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.View M0.Runtime.Geometry M0.Runtime.Allocation M0.Runtime.Report
@@ -63,7 +65,7 @@ private theorem result (r : RegMap) (x y : PAddr) (xs ys : Bytes) :
       (pack x = x ∧ pack y = y) := by kernel_rfl
 
 
-private theorem publishRaw {b : BootConfig} {r : RegMap} {x y : PAddr} (p : Plan b)
+private theorem publishRaw {b : BootConfig} {r : RegMap} {x y : PAddr} (p : Plan b allowHigh)
     (ready : Ready r x y) (xs ys : Bytes) :
     ∃ t, program.run b.ram KA.isaSlow ⟨r,work xs ys⟩ 4 = some (KernelInit.Isa.resumePC,t) ∧
       t.regs.get 3 = r.get 3 ∧ written x y t := by
@@ -139,7 +141,7 @@ structure Published (m : Memory) (x y : PAddr) (t : State) : Prop where
   high : Word t.mem (payload+8) 8 y
   keep : ∀ {a n v}, Word m a n v → Stable a n → Word t.mem a n v
 
-theorem publish {b : BootConfig} {r : RegMap} {m : Memory} {x y : PAddr} (p : Plan b)
+theorem publish {b : BootConfig} {r : RegMap} {m : Memory} {x y : PAddr} (p : Plan b allowHigh)
     (ready : Ready r x y) (gp : bootGP r) (space : Space b m)
     (stack : View.available m ⟨initStackPA.toNat,initStackSize⟩)
     (flag : Word m KernelInit.Isa.flagPA 4 0) :

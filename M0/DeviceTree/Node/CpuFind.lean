@@ -5,6 +5,8 @@ import M0.DeviceTree.Node.Utf8
 Recover the exact structure pointer and length from the physical
 descriptor and retain the processor counter's protected stack area. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Node.Cpus
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay M0.Rust.PostFdt
 open M0.Runtime.Allocation M0.Runtime.Allocation.Processors M0.Runtime.Report
@@ -80,7 +82,7 @@ structure Started (b : BootConfig) (pa : PAddr) (dt : File) (t : State) : Prop w
   globals : Descriptor t.mem pa dt
   held : Held b t.mem
 
-theorem search {b : BootConfig} (p : Plan b) {s : State} {pa : PAddr} {dt : File}
+theorem search {b : BootConfig} (p : Plan b allowHigh) {s : State} {pa : PAddr} {dt : File}
     (h : AtCpus b s) (shape : ∃ st m, s.mem = memory st m)
     (data : Descriptor s.mem pa dt) (bound : Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size)
     (small : dt.size < 2^64) :

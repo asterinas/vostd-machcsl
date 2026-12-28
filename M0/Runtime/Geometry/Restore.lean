@@ -5,6 +5,8 @@ import M0.Memory.Regions.Normalize.Restore
 The caller supplies the four live saved words of parse_memory_regions.
 The normalization link was written by its own prologue. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Return
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation
@@ -105,7 +107,7 @@ theorem backing {m : Memory} {bank : RamBank} (inc : imageBank.Within bank)
   have inside := sm _ h
   exact ⟨Nat.le_trans inc.1 inside.1,Nat.le_trans inside.2 inc.2⟩
 
-theorem run {m : Memory} {r : RegMap} {b : BootConfig} (plan : Plan b)
+theorem run {m : Memory} {r : RegMap} {b : BootConfig} (plan : Plan b allowHigh)
     (sep : View.separated m) (lo : View.available m Buffers.deep) (hi : View.available m Geometry.Normalize.high)
     (hs : r.get 2 = sp) (ra : Report.Word m (phys bound+0x40) 8 (entry+0x45e))
     (links : Links m) :

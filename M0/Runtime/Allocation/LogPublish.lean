@@ -31,7 +31,7 @@ theorem acquire (bank : RamBank) (h : Word m Logger.statePA 8 0) (r : RegMap) :
   rw [Replay.Program.run,eq,write_ok h]
   rfl
 
-private theorem object (p : Plan b) (h : Has m Logger.objectPA 8) (r : RegMap) :
+private theorem object {allowHigh : Bool} (p : Plan b allowHigh) (h : Has m Logger.objectPA 8) (r : RegMap) :
     program.step b.ram (KA.setLogger+0x1c) ⟨taken r,m⟩ =
       suffixRun b386 4 b.ram (KA.setLogger+0x28,⟨publishing r,objectA m⟩) := by
   have eq : program.step b.ram (KA.setLogger+0x1c) ⟨taken r,m⟩ =
@@ -42,7 +42,7 @@ private theorem object (p : Plan b) (h : Has m Logger.objectPA 8) (r : RegMap) :
     (p.legal KA.logObject 8) h,Option.bind_some]
   rfl
 
-private theorem vtable (p : Plan b) (h : Has m (Logger.objectPA+8) 8) (r : RegMap) :
+private theorem vtable {allowHigh : Bool} (p : Plan b allowHigh) (h : Has m (Logger.objectPA+8) 8) (r : RegMap) :
     suffixRun b386 4 b.ram (KA.setLogger+0x28,⟨publishing r,objectA m⟩) =
       suffixRun b386 5 b.ram (KA.setLogger+0x2a,⟨publishing r,objectB m⟩) := by
   have eq : suffixRun b386 4 b.ram (KA.setLogger+0x28,⟨publishing r,objectA m⟩) =
@@ -53,7 +53,7 @@ private theorem vtable (p : Plan b) (h : Has m (Logger.objectPA+8) 8) (r : RegMa
     (p.legal (KA.logObject+8) 8) (h.put _ _ _),Option.bind_some]
   rfl
 
-private theorem unlock (p : Plan b) (h : Has m Logger.statePA 8) (r : RegMap) :
+private theorem unlock {allowHigh : Bool} (p : Plan b allowHigh) (h : Has m Logger.statePA 8) (r : RegMap) :
     suffixRun b386 5 b.ram (KA.setLogger+0x2a,⟨publishing r,m⟩) =
       some (Logger.retPC,⟨result r,put Logger.statePA 8 2 m⟩) := by
   have eq : suffixRun b386 5 b.ram (KA.setLogger+0x2a,⟨publishing r,m⟩) =
@@ -66,7 +66,7 @@ private theorem unlock (p : Plan b) (h : Has m Logger.statePA 8) (r : RegMap) :
       some (Logger.retPC,⟨result r,u⟩) := by kernel_rfl
   exact finish _
 
-theorem publish (p : Plan b) (h : Word m Logger.statePA 8 0)
+theorem publish {allowHigh : Bool} (p : Plan b allowHigh) (h : Word m Logger.statePA 8 0)
     (obj : Has m Logger.objectPA 8) (vt : Has m (Logger.objectPA+8) 8) (r : RegMap) :
     program.run b.ram Logger.enterPC ⟨Logger.ready r,m⟩ 3 =
       some (Logger.retPC,⟨result r,put Logger.statePA 8 2 (objectB (put Logger.statePA 8 1 m))⟩) := by

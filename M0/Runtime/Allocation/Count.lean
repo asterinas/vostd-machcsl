@@ -16,11 +16,11 @@ def counted (b : BootConfig) (r : RegMap) := (r.set 2 callerSP).set 8 (apCount b
 
 variable {b : BootConfig} {m : Memory} {r : RegMap}
 
-theorem Plan.count_eq (p : Plan b) : (apCount b).toNat = b.harts - 1 := by
+theorem Plan.count_eq {allowHigh : Bool} (p : Plan b allowHigh) : (apCount b).toNat = b.harts - 1 := by
   have := p.count
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem Plan.subtract (p : Plan b) (ha : (r.get 10).toNat = b.harts) :
+theorem Plan.subtract {allowHigh : Bool} (p : Plan b allowHigh) (ha : (r.get 10).toNat = b.harts) :
     r.get 10 + 0xffffffffffffffff = apCount b := by
   have pos : 0 < b.harts := p.valid.hartsPos
   have := p.count
@@ -37,7 +37,7 @@ private theorem checkZero (r : RegMap) (m : Memory) (bank : RamBank) :
   rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
   rfl
 
-theorem count (p : Plan b) (sp : r.get 2 = KernelInit.linked.second)
+theorem count {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = KernelInit.linked.second)
     (ha : (r.get 10).toNat = b.harts) (stack : Stack m) :
     ∃ t, program.step b.ram KA.copyBsp ⟨r,m⟩ =
       some (requestPC b,⟨counted b r,t⟩) ∧ Writes m t framePA 80 ∧ Stack.Restores r t := by
@@ -62,7 +62,7 @@ theorem count (p : Plan b) (sp : r.get 2 = KernelInit.linked.second)
 def sizeLimit (r : RegMap) :=
   (((r.set 10 0).set 10 1).set 10 0x2000000000000000).set 10 0x1ffffffffffffe01
 
-theorem high (p : Plan b) (n : r.get 8 = apCount b) (m : Memory) :
+theorem high {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount b) (m : Memory) :
     program.step b.ram (KA.copyBsp+0x1c) ⟨r,m⟩ =
       some (KA.copyBsp+0x24,⟨r.set 10 0,m⟩) := by
   have eq : program.step b.ram (KA.copyBsp+0x1c) ⟨r,m⟩ =
@@ -78,7 +78,7 @@ theorem high (p : Plan b) (n : r.get 8 = apCount b) (m : Memory) :
   rw [eq,withWord_eq,n,zero]
   rfl
 
-theorem limitCount (p : Plan b) (n : r.get 8 = apCount b) (m : Memory) :
+theorem limitCount {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount b) (m : Memory) :
     program.step b.ram (KA.copyBsp+0x24) ⟨r.set 10 0,m⟩ =
       some (KA.copyBsp+0x30,⟨sizeLimit r,m⟩) := by
   have eq : program.step b.ram (KA.copyBsp+0x24) ⟨r.set 10 0,m⟩ =

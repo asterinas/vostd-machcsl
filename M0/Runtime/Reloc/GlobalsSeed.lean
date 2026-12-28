@@ -5,6 +5,8 @@ import M0.DeviceTree.Arguments.ArgMemory
 used by the parser. Only four linked data fields have prescribed ELF
 values. Everything else follows from BSS clearing or earlier stores. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 open View Geometry Allocation M0.Rust.PostFdt
@@ -65,7 +67,7 @@ private theorem seed {m : Memory} {img : Image} (sep : View.separated m)
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
     (i : Input machine dt pa fw)
 
-theorem atArgs (h : Suitable i.config) (image : imageOK img = true) (st : Bytes) :
+theorem atArgs (h : Suitable i.config allowHigh) (image : imageOK img = true) (st : Bytes) :
     Saved (Args.memory i img st) :=
   seed (Args.sep i img h st)
     (Args.span i img _ (List.mem_of_getElem? (i := 9) rfl))

@@ -3,6 +3,8 @@ import M0.DeviceTree.ISA.IsaBeginFrame
 /-! Initialize the low and high extension masks, acquire the global
 device-tree publication byte and enter Fdt::cpus. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc.IsaBegin
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.Allocation M0.Runtime.Report M0.Runtime.Blocks
@@ -27,7 +29,7 @@ def args (r : RegMap) :=
 
 variable {b : BootConfig} {m : Memory}
 
-private theorem masks (p : Plan b) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8) :
+private theorem masks (p : Plan b allowHigh) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8) :
     ∃ t, suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,m⟩) =
       suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,t⟩) ∧
       Writes m t lo 16 ∧ Word t lo 8 0xfffffffffc2111ad ∧ Word t hi 8 0x3ffffffffff := by
@@ -50,7 +52,7 @@ private theorem masks (p : Plan b) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8
       (va := sp+0x88) (a := hi) rfl rfl (p.legal _ 8) (w.has z),Option.bind_some]
   rfl
 
-private theorem flag (p : Plan b) (r : RegMap) (h : Word m oncePA 1 2) :
+private theorem flag (p : Plan b allowHigh) (r : RegMap) (h : Word m oncePA 1 2) :
     suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,m⟩) =
       some (KA.extensionInit+0x5a,⟨checked r,m⟩) := by
   have eq : suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,m⟩) =
@@ -64,7 +66,7 @@ private theorem flag (p : Plan b) (r : RegMap) (h : Word m oncePA 1 2) :
     (p.legal (KA.deviceTree+0x38) 1) h (by decide),Option.bind_some]
   rfl
 
-theorem enter (p : Plan b) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8)
+theorem enter (p : Plan b allowHigh) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8)
     (h : Word m oncePA 1 2) :
     ∃ t, suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,m⟩) =
       some (KA.extensionInit+0x5a,⟨checked r,t⟩) ∧

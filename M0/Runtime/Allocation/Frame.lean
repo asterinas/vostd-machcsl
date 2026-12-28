@@ -47,7 +47,7 @@ theorem Writes.widen {x : PAddr} {k : Nat} (h : Writes m t a n)
   unfold apart at *
   omega
 
-theorem Writes.fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t a n) (p : Plan b)
+theorem Writes.fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t a n) {allowHigh : Bool} (p : Plan b allowHigh)
     (low : (table b).toNat ≤ a.toNat) (h : Fields arena m tail 0 upper) :
     Fields arena t tail 0 upper := by
   rw [p.table_eq] at low
@@ -56,7 +56,7 @@ theorem Writes.fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t
     w.keep h.cursor ?_, w.keep h.last ?_⟩
   all_goals exact Or.inr (Nat.le_trans (by decide +kernel) low)
 
-theorem Writes.source {v : PAddr} (w : Writes m t a n) (p : Plan b)
+theorem Writes.source {v : PAddr} (w : Writes m t a n) {allowHigh : Bool} (p : Plan b allowHigh)
     (low : (table b).toNat ≤ a.toNat) (hi : i < 512)
     (h : Word m (wordAt sourcePA i) 8 v) : Word t (wordAt sourcePA i) 8 v := by
   apply w.keep h

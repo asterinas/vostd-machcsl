@@ -62,13 +62,13 @@ theorem Held.keep (h : Held b m) (shape : t.map View.area = m.map View.area)
   apply pres hv
   omega
 
-theorem afterLog (p : Plan b) (h : Selection.AfterLog b s) :
+theorem afterLog {allowHigh : Bool} (p : Plan b allowHigh) (h : Selection.AfterLog b s) :
     ∃ out, program.run b.ram Logger.retPC s 3 = some (KA.cpus,out) ∧ AtCpus b out := by
   obtain ⟨t,run,w,held,_⟩ := start p h.space h.sp h.fixed.tree
   have globals : Globals b s.mem := ⟨h.space,h.contents,h.regions,h.fixed⟩
   exact ⟨_,run,rfl,h.gp,rfl,rfl,rfl,rfl,globals.keep (runShape run) (fun v lo => w.keep v (Or.inl lo)),s.regs,held⟩
 
-theorem fromSelection (p : Plan b) (prefer : Prefer (layoutFor b))
+theorem fromSelection {allowHigh : Bool} (p : Plan b allowHigh) (prefer : Prefer (layoutFor b))
     (h : Selection.BeforeLog b s) :
     ∃ out, program.run b.ram Allocator.callPC s (Selection.toCpus b) = some (KA.cpus,out) ∧ AtCpus b out := by
   obtain ⟨t,left,mid⟩ := Selection.logger p prefer h

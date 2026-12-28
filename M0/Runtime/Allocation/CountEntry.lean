@@ -21,7 +21,7 @@ def cpusArgs (r : RegMap) :=
 
 variable {b : BootConfig} {r : RegMap} {m : Memory}
 
-private theorem save (p : Plan b) (mem : Space b m) (hs : r.get 2 = KernelInit.linked.second) :
+private theorem save {allowHigh : Bool} (p : Plan b allowHigh) (mem : Space b m) (hs : r.get 2 = KernelInit.linked.second) :
     ∃ t, program.step b.ram KA.processorCount ⟨callRegs r,m⟩ =
       suffixRun b161 14 b.ram (KA.processorCount+0x2a,⟨pushed r,t⟩) ∧
       Writes m t base 104 ∧ Restores (pushed r) t := by
@@ -33,7 +33,7 @@ private theorem save (p : Plan b) (mem : Space b m) (hs : r.get 2 = KernelInit.l
     (KA.processorCount+4) saved (slots mem) validSaved (by decide +kernel)
   exact ⟨t,eq.trans run,w,held⟩
 
-private theorem published (p : Plan b) (r : RegMap) (h : Word m oncePA 1 2) :
+private theorem published {allowHigh : Bool} (p : Plan b allowHigh) (r : RegMap) (h : Word m oncePA 1 2) :
     suffixRun b161 14 b.ram (KA.processorCount+0x2a,⟨pushed r,m⟩) =
       some (KA.processorCount+0x40,⟨checked r,m⟩) := by
   have eq : suffixRun b161 14 b.ram (KA.processorCount+0x2a,⟨pushed r,m⟩) =
@@ -44,7 +44,7 @@ private theorem published (p : Plan b) (r : RegMap) (h : Word m oncePA 1 2) :
     (p.legal (KA.logLevel+0x58) 1) h (by decide), Option.bind_some]
   rfl
 
-theorem start (p : Plan b) (mem : Space b m) (hs : r.get 2 = KernelInit.linked.second)
+theorem start {allowHigh : Bool} (p : Plan b allowHigh) (mem : Space b m) (hs : r.get 2 = KernelInit.linked.second)
     (tree : Word m oncePA 4 2) :
     ∃ t, program.run b.ram Logger.retPC ⟨r,m⟩ 3 = some (KA.cpus,⟨cpusArgs r,t⟩) ∧
       Writes m t base 104 ∧ Restores (pushed r) t ∧ Space b t := by

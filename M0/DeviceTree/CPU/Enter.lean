@@ -6,6 +6,8 @@ stops before copying the iterator because the seven bytes after its flag
 are uninitialized padding. The copy proof works for every choice of
 those bytes and preserves all memory beyond the stack. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 open Allocation Allocation.Processors Node.Cpus
@@ -62,7 +64,7 @@ theorem moved (h : Buffer.Moved (memory st m) (memory u m) 10)
     h.flag.trans src.active,(h.read 4 (by decide)).trans src.tree,
     (h.read 5 (by decide)).trans src.outer.ptr,(h.read 6 (by decide)).trans src.outer.len⟩
 
-theorem copy {e : Env} {b : BootConfig} {t : Model} (p : Plan b)
+theorem copy {e : Env} {b : BootConfig} {t : Model} (p : Plan b allowHigh)
     (base : e.base = Rust.linearVA pa) (h : Held b (memory st m)) (gp : bootGP e.regs)
     (answer : Answer dt parent pos t) (mem : Match e st t.cells) :
     ∃ v w, program.run b.ram Buffer.startPC (t.state e st m) 21 =
@@ -78,7 +80,7 @@ theorem copy {e : Env} {b : BootConfig} {t : Model} (p : Plan b)
 
 end Enter
 
-theorem Files.enterCpus (f : Files i img m) (p : Plan i.config)
+theorem Files.enterCpus (f : Files i img m) (p : Plan i.config allowHigh)
     (h : AtCpus i.config (Stack.frame r st (Node.blob pa dt :: m)))
     (desc : Node.Descriptor (memory st (Node.blob pa dt :: m)) pa dt)
     (ok : Enter.check img dt parent pos blocks = true) :

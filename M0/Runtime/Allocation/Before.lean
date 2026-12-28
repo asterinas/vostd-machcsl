@@ -29,7 +29,7 @@ structure Contents (b : BootConfig) (m : Memory) : Prop where
 
 variable {b : BootConfig} {m : Memory}
 
-theorem Space.before (space : Space b m) (p : Plan b) (bound : metaStart b ≤ linearLimit)
+theorem Space.before (space : Space b m) {allowHigh : Bool} (p : Plan b allowHigh) (bound : metaStart b ≤ linearLimit)
     (c : Contents b m) : Before b m := by
   have slot : Has m savedPC 8 := hasInside space.low (by unfold Interval.inside; decide +kernel)
   have lock : Whole alloc 4 m := wholeWord space.sep ⟨_,c.lock⟩

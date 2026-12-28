@@ -5,6 +5,8 @@ import M0.Runtime.Geometry.DecodeInput
 the big-endian decoder. The result is checked against the file offset
 computed by the independent FDT parser. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -58,7 +60,7 @@ theorem outside {op : Load} {a : PAddr} {x : Value}
   all_goals first | contradiction | subst a; decide +kernel
 
 theorem access [platform : Board] (i : Input machine dt pa fw)
-    (p : Allocation.Plan i.config) (ok : i.tailOK img = true)
+    (p : Allocation.Plan i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (base : e.base = location pa 0) :
     Access e (data img dt) i.config.ram (tail img pa dt) := by

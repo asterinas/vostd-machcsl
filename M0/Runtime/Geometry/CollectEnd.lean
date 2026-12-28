@@ -6,6 +6,8 @@ takes its no-initrd branch, checks table capacity, loads the DTB's
 physical pointer and the 32-bit length from the saved FDT header,
 and appends the third row. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.CollectEnd
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions M0.Regions.Normalize
 open M0.Runtime.View M0.Runtime.Allocation M0.Rust.PostFdt M0.Runtime.Geometry.Conditions
@@ -163,7 +165,7 @@ private theorem inspect {s t : State} {xs : Bytes}
   rw [View.field q.2.2.1 hg hit]
   simpa only [Span.read,Span.offset,base,Nat.sub_self] using value
 
-theorem run {b : BootConfig} {s : State} (p : Plan b) (sizeBound : b.dtbBytes < 2^32)
+theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (sizeBound : b.dtbBytes < 2^32)
     (h : Source b s) :
     ∃ t, program.run b.ram pc s 3 = some (base,t) ∧ Done b s.mem t := by
   obtain ⟨ds,hd,pair⟩ := h.rows

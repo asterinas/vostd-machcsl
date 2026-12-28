@@ -44,11 +44,12 @@ theorem above (hi : Input.Tail.apPA.toNat ≤ pa.toNat) (n : Nat) : Bridge.Stabl
   all_goals decide +kernel
 
 theorem preserved (h : Discover.Published img pa dt m) (sep : View.separated m)
-    (hi : Input.Tail.apPA.toNat ≤ pa.toNat) (d : Bridge.Done b m s) :
-    Discover.Published img pa dt s.mem := by
-  refine ⟨Discover.asSpan (d.keep (Discover.asWord sep h.file) (above hi dt.size)),
-    Discover.asSpan (d.keep (Discover.asWord sep h.ro) ?_),
-    Discover.asSpan (d.keep (Discover.asWord sep h.desc) ?_),d.keep h.flag ?_⟩
+    (hi : Input.Tail.apPA.toNat ≤ pa.toNat) (keep : ∀ {a n v},
+      Report.Word m a n v → Bridge.Stable a n → Report.Word t a n v) :
+    Discover.Published img pa dt t := by
+  refine ⟨Discover.asSpan (keep (Discover.asWord sep h.file) (above hi dt.size)),
+    Discover.asSpan (keep (Discover.asWord sep h.ro) ?_),
+    Discover.asSpan (keep (Discover.asWord sep h.desc) ?_),keep h.flag ?_⟩
   · change Bridge.Stable initRoPA initRoSize
     decide +kernel
   · change Bridge.Stable globalPA 56

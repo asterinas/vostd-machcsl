@@ -4,6 +4,8 @@ import M0.DeviceTree.Reservations.PublishRun
 ELF execution. No region layout, AP allocation, or processor count is
 assumed at the extension-initialization boundary. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Geometry Reloc M0.Rust.PostFdt
 
@@ -38,7 +40,7 @@ structure AtExtension (img : Image) (prefixBlocks : Nat) (s : State) : Prop wher
   space : Allocation.Space i.config s.mem
   report : PublishedRegions i.config s
 
-theorem extension (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem extension (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
@@ -54,7 +56,7 @@ def RegionResult (img : Image) (n : Nat) : Prop :=
   ∃ t, program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
     some (KA.extensionInit,t) ∧ PublishedRegions i.config t
 
-theorem regionResult (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem regionResult (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
@@ -77,13 +79,13 @@ theorem afterRegionsOfSearch
       Snapshot.searchFrom KA.extensionInit pa dt img i.config t budget = some m) :
     i.AfterRegions img n m := fun t initial => Snapshot.fromSearch initial.space (found t initial)
 
-theorem afterRegionsOfPrefix (h : Suitable i.config)
+theorem afterRegionsOfPrefix (h : Suitable i.config allowHigh)
     (found : i.untilCpus img budget = some (n+m)) : i.AfterRegions img n m := by
   intro t initial
   exact (Snapshot.splitAt initial.reached).mp
-    (Snapshot.search_sound (i.spaceCommon img (i.plan h).capacity) found)
+    (Snapshot.search_sound (i.spaceCommon img (i.plan h).end_le) found)
 
-theorem callFromRegions {route : Child.Route} (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem callFromRegions {route : Child.Route} (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (trace : Reloc.Args.Verified img dt n)
     (cert : Discover.check img dt search = true) (tables : Reserve.Verified img dt x y)
     (bridge : i.AfterRegions img (regionBlocks n search x y) m)

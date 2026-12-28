@@ -64,7 +64,7 @@ theorem slots (mem : Space b m) : Slots m saved := by
   · exact hasInside mem.low h
   exact hasInside mem.high h
 
-theorem push (p : Plan b) (hs : r.get 2 = sp) (cont : Stack.Cont) (pc : PAddr)
+theorem push {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (cont : Stack.Cont) (pc : PAddr)
     (xs : List Pair) (cells : Slots m xs) (ok : ∀ c ∈ xs, valid c)
     (sep : xs.Pairwise fun c d => apart (address d) 8 (address c) 8) :
     ∃ t, stores b.ram cont pc xs (pc,⟨r,m⟩) =
@@ -93,7 +93,7 @@ theorem push (p : Plan b) (hs : r.get 2 = sp) (cont : Stack.Cont) (pc : PAddr)
     exact keep _ _ (w.keep hv (away _ List.mem_cons_self))
       (fun d hd => away d (List.mem_cons_of_mem _ hd))
 
-theorem pop (p : Plan b) (hs : r.get 2 = sp) (cont : Stack.Cont) (pc : PAddr)
+theorem pop {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (cont : Stack.Cont) (pc : PAddr)
     (xs : List Pair) (ok : ∀ c ∈ xs, valid c) (restore : Restores old m xs) :
     loads b.ram cont pc xs (pc,⟨r,m⟩) =
       cont (advance pc xs, ⟨Stack.restore old r xs,m⟩) := by

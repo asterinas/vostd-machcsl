@@ -19,7 +19,7 @@ def atMax (r : RegMap) := ((atLookup r).set 10 5).set 11 (KA.ostdInit + 0x5a + 0
 
 variable {b : BootConfig} {m : Memory} {r : RegMap}
 
-private theorem level (p : Plan b) (h : Has m Logger.logPA 1) (r : RegMap) :
+private theorem level {allowHigh : Bool} (p : Plan b allowHigh) (h : Has m Logger.logPA 1) (r : RegMap) :
     program.step b.ram Logger.afterCall ⟨Logger.parsed r,m⟩ =
       suffixRun b4 5 b.ram (KA.ostdInit+0x54,⟨beforeLevel (Logger.parsed r),
         put Logger.logPA 1 8 m⟩) := by
@@ -32,7 +32,7 @@ private theorem level (p : Plan b) (h : Has m Logger.logPA 1) (r : RegMap) :
     Option.bind_some]
   rfl
 
-private theorem find (p : Plan b) (h : Word m lookup 1 5) (r : RegMap) :
+private theorem find {allowHigh : Bool} (p : Plan b allowHigh) (h : Word m lookup 1 5) (r : RegMap) :
     suffixRun b4 5 b.ram (KA.ostdInit+0x54,⟨beforeLevel r,m⟩) =
       suffixRun b4 7 b.ram (KA.ostdInit+0x5a,⟨(atLookup r).set 10 5,m⟩) := by
   have add : suffixRun b4 5 b.ram (KA.ostdInit+0x54,⟨beforeLevel r,m⟩) =
@@ -52,7 +52,7 @@ private theorem find (p : Plan b) (h : Word m lookup 1 5) (r : RegMap) :
     (p.legal (KA.roStart+0x3368) 1) h (by decide),Option.bind_some]
   rfl
 
-private theorem maximum (p : Plan b) (h : Has m Logger.maxPA 8) (r : RegMap) :
+private theorem maximum {allowHigh : Bool} (p : Plan b allowHigh) (h : Has m Logger.maxPA 8) (r : RegMap) :
     suffixRun b4 7 b.ram (KA.ostdInit+0x5a,⟨(atLookup r).set 10 5,m⟩) =
       suffixRun b4 9 b.ram (KA.ostdInit+0x62,⟨atMax r,put Logger.maxPA 8 5 m⟩) := by
   have add : suffixRun b4 7 b.ram (KA.ostdInit+0x5a,⟨(atLookup r).set 10 5,m⟩) =
@@ -73,7 +73,7 @@ private theorem maximum (p : Plan b) (h : Has m Logger.maxPA 8) (r : RegMap) :
     (p.legal KA.maxLogLevel 8) h,Option.bind_some]
   rfl
 
-theorem setup (p : Plan b) (levelCell : Has m Logger.logPA 1)
+theorem setup {allowHigh : Bool} (p : Plan b allowHigh) (levelCell : Has m Logger.logPA 1)
     (maxCell : Has m Logger.maxPA 8) (sample : Word m lookup 1 5) (r : RegMap) :
     program.run b.ram Logger.afterCall ⟨Logger.parsed r,m⟩ 2 =
       some (Logger.enterPC,⟨Logger.ready (Logger.parsed r),levels m⟩) := by

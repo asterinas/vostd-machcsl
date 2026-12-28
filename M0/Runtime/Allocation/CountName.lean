@@ -24,7 +24,7 @@ def started (r : RegMap) (a len : PAddr) :=
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {a len : PAddr} {i : Nat}
 
-theorem readLength (p : Plan b) (hs : r.get 2 = sp) (h : Word m lengthPA 8 len) :
+theorem readLength {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (h : Word m lengthPA 8 len) :
     program.step b.ram nodePC ⟨r,m⟩ =
       some (KA.processorCount+0xc0,⟨sized r len,m⟩) := by
   have eq : program.step b.ram nodePC ⟨r,m⟩ =
@@ -76,7 +76,7 @@ theorem beginScan (nz : len ≠ 0) (a : PAddr) (r : RegMap) (m : Memory) (bank :
   rw [applyWord_eq,BitVec.add_zero] at tail
   exact first mid (first (k := 0) tail rfl)
 
-theorem enter (p : Plan b) (h : Live r i) (ptr : r.get 20 = a) (word : Word m lengthPA 8 len)
+theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (ptr : r.get 20 = a) (word : Word m lengthPA 8 len)
     (lo : 0 < len.toNat) (hi : len.toNat ≤ 15) :
     program.run b.ram nodePC ⟨r,m⟩ 4 = some (scanPC,⟨started r a len,m⟩) := by
   have nz : len ≠ 0 := by intro e; subst len; contradiction

@@ -4,6 +4,8 @@ import M0.DeviceTree.ISA.IsaBeginResult
 the same relative ordering as count_processors with different immediates.
 The return address resides in the high saved-register span. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc.IsaBegin
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
 open M0.Runtime.Allocation M0.Runtime.Report M0.Runtime.Blocks
@@ -46,7 +48,7 @@ private theorem putShape (a : PAddr) (n : Nat) (v : BitVec (8*n)) (m : Memory) :
     · rfl
     simp only [List.map_cons,ih]
 
-private theorem saveTail (p : Plan b) (r : RegMap) (mem : Space b m)
+private theorem saveTail (p : Plan b allowHigh) (r : RegMap) (mem : Space b m)
     (cont : Allocation.Stack.Cont) (pc : PAddr) (cs : List Pair) (fit : ∀ c ∈ cs, Fits c) :
     ∃ t, stores b.ram cont pc cs (pc,⟨pushed r,m⟩) =
       cont (advance pc cs,⟨pushed r,t⟩) ∧ Writes m t (initStackPA+0x3ee8) 96 := by
@@ -65,7 +67,7 @@ private theorem saveTail (p : Plan b) (r : RegMap) (mem : Space b m)
       (va := sp+BitVec.signExtend 64 c.2) rfl rfl (p.legal _ 8 legal) slot,Option.bind_some]
     exact exec
 
-theorem save (p : Plan b) (mem : Space b m) (stack : r.get 2 = KernelInit.linked.second)
+theorem save (p : Plan b allowHigh) (mem : Space b m) (stack : r.get 2 = KernelInit.linked.second)
     (link : r.get 1 = KA.ostdInit+0x12) :
     ∃ t, program.step b.ram KA.extensionInit ⟨r,m⟩ =
       suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,t⟩) ∧

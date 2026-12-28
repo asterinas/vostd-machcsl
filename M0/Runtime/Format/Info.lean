@@ -2,6 +2,7 @@ import M0.Runtime.PadIntegral.Sites
 import M0.Runtime.Format.Request
 import M0.Runtime.Format.Epilogue.Spec
 import M0.Runtime.Format.Unlock.Spec
+import M0.Runtime.Metadata.Borrow.Skip.Code
 
 /-! Specialize the general output loop to the INFO slice at the
 selected formatter request, using the exact post-replay memory. -/
@@ -18,9 +19,12 @@ structure Message (img : Image) : Prop where
   fourth : Literal img (infoText+3) 1 0x4f
 
 def writerCode := Early.code writer ++ code
+def borrowEntry := Early.code Metadata.Borrow.sites ++ (Metadata.Borrow.Guard.rows ++
+  (Metadata.Borrow.Acquire.rows ++ (Metadata.Borrow.Root.rows ++ Metadata.Borrow.Walk.rows)))
+def borrowCode := borrowEntry ++ Metadata.Borrow.Skip.rows
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
-    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ Early.code Unlock.sites)))))))
+    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ borrowCode))))))))
 def program := toWriter.reserve reservedCode
 
 structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
@@ -37,7 +41,7 @@ theorem Linked.checked [Board] {img : Image} (h : Linked img) :
     codeOK img (Early.code nextSites) = true ∧ codeOK img (Early.code innerPath) = true ∧
     codeOK img (Early.code rangePath) = true ∧ codeOK img (Early.code hexCode.sites) = true ∧
     codeOK img (Early.code integralPath) = true ∧ codeOK img (Early.code finalPath) = true ∧
-    codeOK img (Early.code Unlock.sites) = true := by
+    codeOK img (Early.code Unlock.sites) = true ∧ codeOK img borrowCode = true := by
   have ok := h.loop.instructions
   simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
 
@@ -48,7 +52,10 @@ theorem Linked.finalOK [Board] {img : Image} (h : Linked img) :
     codeOK img (Early.code finalPath) = true := h.checked.2.2.2.2.2.2.2.1
 
 theorem Linked.unlockOK [Board] {img : Image} (h : Linked img) :
-    codeOK img (Early.code Unlock.sites) = true := h.checked.2.2.2.2.2.2.2.2
+    codeOK img (Early.code Unlock.sites) = true := h.checked.2.2.2.2.2.2.2.2.1
+
+theorem Linked.borrowOK [Board] {img : Image} (h : Linked img) :
+    codeOK img borrowCode = true := h.checked.2.2.2.2.2.2.2.2.2
 
 theorem Linked.loopOK [Board] {img : Image} (h : Linked img) :
     codeOK img code = true := by

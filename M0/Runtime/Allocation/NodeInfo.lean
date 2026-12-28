@@ -37,7 +37,7 @@ variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i 
 variable {pa : PAddr} {dt : File} {j : Nat}
 
 theorem NodeInfo.statusOK (info : NodeInfo b m pa dt j)
-    (p : Plan b) (h : Usable.Saved b r st m i)
+    {allowHigh : Bool} (p : Plan b allowHigh) (h : Usable.Saved b r st m i)
     (arg : Query r Usable.localSP Usable.localSP Usable.statusKey 6 Usable.statusRet)
     (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.cpuProperty (frame r st m) k = some (KA.cpuProperty,frame t s m) ∧
@@ -52,7 +52,7 @@ theorem NodeInfo.statusOK (info : NodeInfo b m pa dt j)
     (Iterator.Kept.outside safe).trans (Iterator.Kept.stack keep)⟩
 
 theorem NodeInfo.mmuOK (info : NodeInfo b m pa dt j)
-    (p : Plan b) (h : Usable.Saved b r st m i)
+    {allowHigh : Bool} (p : Plan b allowHigh) (h : Usable.Saved b r st m i)
     (arg : Query r Usable.localSP Usable.localSP Usable.mmuKey 8 Usable.mmuRet)
     (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.cpuProperty (frame r st m) k = some (KA.cpuProperty,frame t s m) ∧
@@ -67,7 +67,7 @@ theorem NodeInfo.mmuOK (info : NodeInfo b m pa dt j)
     (Iterator.Kept.outside safe).trans (Iterator.Kept.stack keep)⟩
 
 theorem NodeInfo.deviceOK (info : NodeInfo b m pa dt j)
-    (p : Plan b) (h : Live r i) (arg : Query r sp Device.slot device 11 Device.ret)
+    {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (arg : Query r sp Device.slot device 11 Device.ret)
     (tr : Traversal b (Cpus.memory st m)) (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.cpuProperty (frame r st m) k = some (KA.cpuProperty,frame t s m) ∧
       Live t i ∧ Query t sp Cell.ptr regName 3 Cell.startPC ∧
@@ -82,7 +82,7 @@ theorem NodeInfo.deviceOK (info : NodeInfo b m pa dt j)
     (Iterator.Kept.outside safe).trans (Iterator.Kept.stack keep)⟩
 
 theorem NodeInfo.regOK (info : NodeInfo b m pa dt j)
-    (p : Plan b) (h : Live r i) (arg : Query r sp Cell.ptr regName 3 Cell.startPC)
+    {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (arg : Query r sp Cell.ptr regName 3 Cell.startPC)
     (tr : Traversal b (Cpus.memory st m)) (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.cpuProperty (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b (i+1) m t s st := by
@@ -91,7 +91,7 @@ theorem NodeInfo.regOK (info : NodeInfo b m pa dt j)
   exact ⟨_,v,s,transfer left right,live,ra,dst,buf,Lookup.traversal tr safe (by decide) (by decide),
     Iterator.Kept.outside safe⟩
 
-theorem NodeInfo.accept (info : NodeInfo b m pa dt j) (p : Plan b) (h : Live r i)
+theorem NodeInfo.accept (info : NodeInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i)
     (tr : Traversal b (Cpus.memory st m)) (arg : r.get 10 = Pack.ptr) (ra : r.get 1 = Pack.ret)
     (src : Lookup.Source st pa dt j) :
     ∃ k t s, program.run b.ram KA.usableHarts (frame r st m) k = some (KA.fdtChild,frame t s m) ∧

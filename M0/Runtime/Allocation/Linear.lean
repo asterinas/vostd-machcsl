@@ -57,7 +57,7 @@ structure Page (b : BootConfig) (d : PAddr) : Prop where
 
 variable {b : BootConfig} {d : PAddr} {i j : Nat}
 
-theorem Plan.page (p : Plan b) (limit : metaStart b ≤ linearLimit)
+theorem Plan.page {allowHigh : Bool} (p : Plan b allowHigh) (limit : metaStart b ≤ linearLimit)
     (more : j < b.harts - 1) : Page b (dst b j) := by
   have hj := Nat.le_of_lt more
   have high : (dst b j).toNat + 4096 ≤ metaStart b := by
@@ -69,10 +69,11 @@ theorem Plan.page (p : Plan b) (limit : metaStart b ≤ linearLimit)
     exact Nat.le_trans (Nat.le_add_right _ _) (p.copyBound hj).1
   rw [p.dst_eq hj, p.dst_aligned]
 
-theorem Plan.slotLegal (p : Plan b) (limit : metaStart b ≤ linearLimit)
+theorem Plan.slotLegal {allowHigh : Bool} (p : Plan b allowHigh) (limit : copiesStart b ≤ linearLimit)
     (more : j < b.harts - 1) :
     physical (direct (slot b j)) = slot b j ∧ Early.legal (direct (slot b j)) 8 b.ram = true := by
-  have hi := Nat.le_trans (p.slot_end more) (Nat.le_add_right _ ((b.harts - 1)*localBytes))
+  have hit := p.slot_end more
+  have hi := Nat.le_trans hit (Nat.le_add_right _ ((b.harts - 1)*localBytes))
   change (slot b j).toNat + 8 ≤ metaStart b at hi
   have bot := p.bottom
   have top := p.top.1
@@ -106,7 +107,7 @@ theorem directAligned : (direct d).toNat % 8 = 0 := by
   rw [direct_eq (by unfold linearLimit; omega)]
   omega
 
-theorem dstLegal (p : Plan b) (hi : i < 512) :
+theorem dstLegal {allowHigh : Bool} (p : Plan b allowHigh) (hi : i < 512) :
     physical (wordAt (direct d) i) = wordAt d i ∧ Early.legal (wordAt (direct d) i) 8 b.ram = true := by
   have low := q.low
   have high := q.high
@@ -124,7 +125,7 @@ theorem src_eq (hi : i ≤ 512) : (wordAt sourcePA i).toNat = sourcePA.toNat + 8
     have : sourcePA.toNat = 0x8028b408 := by decide +kernel
     omega)
 
-theorem Plan.srcLegal (p : Plan b) (hi : i < 512) :
+theorem Plan.srcLegal {allowHigh : Bool} (p : Plan b allowHigh) (hi : i < 512) :
     physical (wordAt KA.cpuLocal i) = wordAt sourcePA i ∧ Early.legal (wordAt KA.cpuLocal i) 8 b.ram = true := by
   have bot : KA.cpuLocal.toNat = 0xffffffff8028b408 := by decide +kernel
   have base : sourcePA.toNat = 0x8028b408 := by decide +kernel

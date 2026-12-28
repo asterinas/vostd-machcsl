@@ -4,6 +4,8 @@ import M0.Runtime.Geometry.ParseBuffers
 pointer comes from the live x19 and is kept symbolic through the
 stack prologue, buffer initialization and first memcpy. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.ParseCall
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions
 open M0.Runtime.View M0.Runtime.Allocation M0.Runtime.Geometry.Conditions
@@ -38,7 +40,7 @@ private theorem computed (r : RegMap) :
       ⟨Reserved.update r initial,localMem⟩ Regions.sites =
       (applyWord (· + ·) 0#64 (r.get 19) = r.get 19 ∧ r.get 19 = r.get 19) := by kernel_rfl
 
-theorem enter {b : BootConfig} {s : State} (plan : Plan b) (h : Source b s) :
+theorem enter {b : BootConfig} {s : State} (plan : Plan b allowHigh) (h : Source b s) :
     ∃ q, program.run b.ram Args.returnPC s 2 = some (entry,⟨q,s.mem⟩) ∧
       Parse.Source b ⟨q,s.mem⟩ := by
   have test := computed s.regs
@@ -64,7 +66,7 @@ theorem enter {b : BootConfig} {s : State} (plan : Plan b) (h : Source b s) :
   subst q
   exact ⟨_,Replay.Program.of_sites flat large,h.sep,h.lo,h.hi,gp,hr,ok.1.trans h.dtb,ok.2.trans h.dtb⟩
 
-theorem run {b : BootConfig} {s : State} (p : Plan b) (h : Source b s) :
+theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s) :
     ∃ t, program.run b.ram Args.returnPC s 2061 = some (Regions.returnPC,t) ∧
       Parse.Done b s.mem t := by
   obtain ⟨_,head,ready⟩ := enter p h

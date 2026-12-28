@@ -5,6 +5,8 @@ import M0.Runtime.Init.Publish.Rows
 epilogue is evaluated at its actual call site. The repeated copy loop
 and its byte-preservation property are shared across all calls. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Geometry.Move
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.Allocation
 open M0.Regions M0.Regions.Normalize
@@ -87,7 +89,7 @@ theorem exit (p : Site) (bank : RamBank) (m : Memory) (h : p.call.Regs r p.call.
     set_known _ _ _ h.size,set_known _ _ _ h.last,set_known _ _ _ h.bytes] at eq
   exact eq
 
-theorem run (p : Site) (plan : Plan b) (space : p.call.Cells m) (h : p.call.Args r) :
+theorem run (p : Site) (plan : Plan b allowHigh) (space : p.call.Cells m) (h : p.call.Args r) :
     ∃ t : State, program.run b.ram Copy.entry ⟨r,m⟩ (6+p.call.count+3) = some (p.call.link,t) ∧
       t.regs.get 2 = p.call.stack ∧ Keeps r t.regs ∧ p.call.Moved m t.mem p.call.count := by
   obtain ⟨u,mid,regs,keep,moved⟩ := Call.loop plan p.valid space (p.call.start h) (Nat.le_refl _)

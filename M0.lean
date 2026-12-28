@@ -11,8 +11,10 @@ import M0.DeviceTree.Node.Validated
 import M0.Runtime.Allocation.Spill.Exhaustion
 import M0.Runtime.Geometry.Search.Overflow
 import M0.Runtime.Format.Descriptors
+import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range
 import M0.Runtime.Geometry.PoolBoot
+import M0.Runtime.Geometry.Pipeline.Certified
 import M0.Runtime.Geometry.Selection.Calls
 import M0.Runtime.Metadata.DescriptorAccess
 import M0.Runtime.Metadata.Survey
@@ -20,5 +22,6 @@ import M0.Runtime.Necessary
 import M0.Runtime.Format.Coverage
 import M0.Safety.Minimum
 import M0.Safety.Reconstruct
+import M0.Safety.HighHandoff
 
 /-! Generic M0 proofs. Building this module requires no ELF, DTB or search generator. -/

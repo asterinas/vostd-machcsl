@@ -6,6 +6,8 @@ search and child iterator use per-call, address-independent certificates.
 The property readers, count update, allocator, AP copies and metadata
 path compose without an execution oracle for the suffix. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime
 open MachCSL LeanRV64D Iris M0.Early M0.Runtime.Reloc
 
@@ -25,7 +27,7 @@ def Route.valid (route : Route) (img : Image) (dt : File) (expected : Nat) :=
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
   {i : Input machine dt pa fw} {img : Image} {m : Memory} {r : RegMap} {st : Bytes}
 
-theorem Route.run (route : Route) (p : Allocation.Plan i.config) (ok : i.tailOK img = true)
+theorem Route.run (route : Route) (p : Allocation.Plan i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (pub : Node.PublishedFrom pa dt m img)
     (entry : Allocation.Processors.AtCpus i.config (Stack.frame r st (Node.blob pa dt :: m)))
     (h : route.valid img dt i.config.harts = true) :
@@ -74,7 +76,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 def untilCpus (img : Image) (budget : Nat) :=
   Snapshot.search pa dt img i.config (i.commonStart img) budget
 
-theorem callFromCpus (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
+theorem callFromCpus (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39)
     (entry : Snapshot.Reached pa dt img i.config (i.commonStart img) n)
     (valid : route.valid img dt i.config.harts = true) :
@@ -91,7 +93,7 @@ theorem bootFromCpus (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (pref : i.untilCpus img budget = some n)
     (valid : route.valid img dt i.config.harts = true) :
     ∃ steps, i.formatAt (GF := GF) k img (n+steps) (i.bootTo k a img) := by
-  have entry := Snapshot.search_sound (i.spaceCommon img (i.plan h).capacity) pref
+  have entry := Snapshot.search_sound (i.spaceCommon img (i.plan h).end_le) pref
   obtain ⟨steps,call⟩ := i.callFromCpus h (i.geometryFits h linked.tailLayout fits) args.mapped
     entry valid
   exact ⟨steps,i.bootFromCall k a args linked fits h call⟩

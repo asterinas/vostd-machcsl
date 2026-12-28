@@ -3,6 +3,8 @@ import M0.DeviceTree.ISA.IsaExitStore
 /-! From the logging check after the ISA probe through publication
 and the split-stack epilogue, up to the allocator call. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc.IsaExit
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 open M0.Runtime.Allocation M0.Runtime.Report
@@ -15,7 +17,7 @@ variable {b : BootConfig} {s t : State} {m : Memory}
 private theorem unique {a : PAddr} {x y : PAddr} (hx : Word m a 8 x) (hy : Word m a 8 y) :
     x = y := (Prod.mk.inj (Option.some.inj (hx.symm.trans hy))).1
 
-theorem run (p : Plan b) (h : Source b s) :
+theorem run (p : Plan b allowHigh) (h : Source b s) :
     ∃ t, program.run b.ram pc s 9 = some (Allocator.callPC,t) ∧ Done b s.mem t := by
   obtain ⟨q,x,y,enter,gp,ready,hx,hy⟩ := load p h
   obtain ⟨u,store,out⟩ := publish p ready gp h.space h.stack h.flag

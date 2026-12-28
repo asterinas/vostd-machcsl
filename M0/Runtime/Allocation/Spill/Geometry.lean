@@ -22,10 +22,8 @@ include v
 theorem inLoop (more : j < stop) : j < b.harts - 1 :=
   Nat.lt_of_lt_of_le more v.bounded
 
-theorem limit : metaStart b ≤ linearLimit := by
-  have h := v.plan.end_low
-  have e := (Pools.Arena.ofBoot b).below
-  exact Nat.le_trans (Nat.le_trans h e) (by decide)
+theorem tableMapped : copiesStart b ≤ linearLimit :=
+  Nat.le_trans v.plan.table_low (by decide)
 
 theorem cut_lt : l.cut < b.harts - 1 := by
   have short := v.short
@@ -94,7 +92,17 @@ theorem target_lower (more : j < stop) :
 theorem page (more : j < stop) : Page b (l.target j) := by
   unfold target
   split
-  · exact v.plan.page v.limit (v.inLoop more)
+  · rename_i before
+    have last := v.low_fit (j+1)
+    have atNext : l.lo (j+1) = dst b (j+1) := by rw [lo,Nat.min_eq_left before]
+    have hj := v.inLoop more
+    rw [atNext,v.plan.dst_eq hj,Allocation.step,← v.plan.dst_eq (Nat.le_of_lt hj)] at last
+    refine ⟨?_,?_,Nat.le_trans (Nat.le_trans last l.arena.below) (by decide),?_⟩
+    · rw [v.plan.base,v.plan.dst_eq (Nat.le_of_lt hj)]
+      exact Nat.le_trans (Nat.le_add_right _ _) (v.plan.copyBound (Nat.le_of_lt hj)).1
+    · rw [v.plan.dst_eq (Nat.le_of_lt hj),← Allocation.step]
+      exact Nat.le_trans (v.plan.copyBound hj).2.2.1 (Nat.le_of_lt v.plan.top.1)
+    rw [v.plan.dst_eq (Nat.le_of_lt hj),v.plan.dst_aligned]
   rename_i after
   have low := v.high_lower (Nat.le_of_lt more)
   have table : (table b).toNat ≤ copiesStart b := v.plan.tableEnd ▸ Nat.le_add_right _ _

@@ -22,23 +22,23 @@ structure Invariant (b : BootConfig) (j : Nat) (m : Memory) : Prop where
 
 variable {b : BootConfig} {m t : Memory} {i j : Nat} {a : PAddr}
 
-theorem Plan.dstLow (p : Plan b) (hj : j ≤ b.harts - 1) :
+theorem Plan.dstLow {allowHigh : Bool} (p : Plan b allowHigh) (hj : j ≤ b.harts - 1) :
     copiesStart b ≤ (dst b j).toNat := by
   rw [p.dst_eq hj]
   exact (p.copyBound hj).1
 
-theorem Plan.slotLow (p : Plan b) (hj : j ≤ b.harts - 1) :
+theorem Plan.slotLow {allowHigh : Bool} (p : Plan b allowHigh) (hj : j ≤ b.harts - 1) :
     (table b).toNat ≤ (slot b j).toNat := by
   rw [p.slot_eq hj]
   omega
 
-private theorem above {n : Nat} {v : BitVec (8*n)} (p : Plan b) (low : (table b).toNat ≤ a.toNat)
+private theorem above {n : Nat} {v : BitVec (8*n)} {allowHigh : Bool} (p : Plan b allowHigh) (low : (table b).toNat ≤ a.toNat)
     (w : Word m a n v) (pc newTail : PAddr) : Word (returned m pc newTail) a n v := by
   rw [p.table_eq] at low
   refine other (other (other (other w ?_ _) ?_ _) ?_ _) ?_ _
   all_goals exact Or.inl (Nat.le_trans (by decide +kernel) low)
 
-private theorem retained (p : Plan b) (bound : metaStart b ≤ linearLimit)
+private theorem retained {allowHigh : Bool} (p : Plan b allowHigh) (bound : metaStart b ≤ linearLimit)
     (more : j < b.harts - 1) (old : i < j)
     (pub : Published b m i)
     (w : Writes (returned m pageLink (dst b (j+1))) t (dst b j) 4096) :
@@ -54,7 +54,7 @@ private theorem retained (p : Plan b) (bound : metaStart b ≤ linearLimit)
   have prev := above p (Nat.le_trans page.low lo) hv pageLink (dst b (j+1))
   exact other (w.keep prev (Or.inr (Nat.le_trans hi separate))) (Or.inl (Nat.le_trans before lo)) _
 
-theorem Invariant.step (h : Invariant b j m) (p : Plan b)
+theorem Invariant.step (h : Invariant b j m) {allowHigh : Bool} (p : Plan b allowHigh)
     (bound : metaStart b ≤ linearLimit) (more : j < b.harts - 1)
     (w : Copied (returned m pageLink (dst b (j+1))) t (dst b j) 512) :
     Invariant b (j+1) (put (slot b j) 8 (dst b j) t) := by

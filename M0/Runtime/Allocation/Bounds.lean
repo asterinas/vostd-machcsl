@@ -33,7 +33,7 @@ theorem ofFits {n : Nat} (h : Cursor.Fits ⟨tail,b.lowLimit⟩ tail n)
   exact ⟨lo,aligned,by rw [eq]; exact positive,by rw [eq]; exact pages,
     by rw [eq]; exact limit⟩
 
-theorem tableRequest {b : BootConfig} (p : Plan b) (lo : 1 < b.harts) :
+theorem tableRequest {b : BootConfig} {allowHigh : Bool} (p : Plan b allowHigh) (lo : 1 < b.harts) :
     Request b (table b) (BitVec.ofNat 64 (Processors.Request.bytesFor b.harts)) :=
   ofFits (b := b) (p.tableFits lo) (by rw [p.table_eq]; decide +kernel)
 
@@ -114,10 +114,14 @@ theorem branches : (tail + size).ult tail = false ∧ b.lowLimit.ult (tail + siz
 
 end Request
 
-theorem Plan.advancePage {b : BootConfig} {j : Nat} (p : Plan b) (more : j < b.harts - 1) :
-    dst b j + 4096 = dst b (j+1) := congrArg Cursor.tail (p.nextCursor more)
+theorem Plan.advancePage {b : BootConfig} {j : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (more : j < b.harts - 1) :
+    dst b j + 4096 = dst b (j+1) := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_add,p.dst_eq (Nat.le_of_lt more),p.dst_eq more,step]
+  change (copyStart b j + 4096) % 2^64 = copyStart b j + 4096
+  exact Nat.mod_eq_of_lt (by simpa only [step] using (p.copyBound more).2.2.2)
 
-theorem Plan.advanceTable {b : BootConfig} (p : Plan b) (lo : 1 < b.harts) :
+theorem Plan.advanceTable {b : BootConfig} {allowHigh : Bool} (p : Plan b allowHigh) (lo : 1 < b.harts) :
     table b + BitVec.ofNat 64 (Processors.Request.bytesFor b.harts) = dst b 0 :=
   congrArg Cursor.tail (p.firstCursor lo)
 

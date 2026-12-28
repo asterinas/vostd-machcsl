@@ -17,7 +17,7 @@ variable {b : BootConfig} {m : Memory} {r old : RegMap}
 theorem OnceArgs.ptr (args : OnceArgs b r) :
     (busyRegs r).get 10 = cpuLocalStorages := args.dst
 
-private theorem writeBase (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
+private theorem writeBase {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
     program.step b.ram (apOnceStart+0x6e) ⟨busyRegs r,claim m⟩ =
       suffixRun b82 1 b.ram (apOnceStart+0x70,
         ⟨busyRegs r,put storages 8 (direct (table b)) (claim m)⟩) := by
@@ -32,7 +32,7 @@ private theorem writeBase (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
     ⟨busyRegs r,put storages 8 (r.get 11) (claim m)⟩) = _
   rw [args.base]
 
-private theorem writeLength (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
+private theorem writeLength {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
     suffixRun b82 1 b.ram (apOnceStart+0x70,
         ⟨busyRegs r,put storages 8 (direct (table b)) (claim m)⟩) =
       suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) := by
@@ -51,7 +51,7 @@ private theorem writeLength (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
   rw [args.count]
   rfl
 
-private theorem writeDone (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
+private theorem writeDone {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
     suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) =
       suffixRun b82 5 b.ram (apOnceStart+0x7c,⟨readyRegs r,publish b m⟩) := by
   have eq : suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) =
@@ -64,7 +64,7 @@ private theorem writeDone (p : Plan b) (args : OnceArgs b r) (h : Empty m) :
     (p.legal Atomic.apFlag 1) cell, Option.bind_some]
   rfl
 
-theorem finishOnce (p : Plan b) (args : OnceArgs b r) (h : Empty m) (ok : Has m onceRA 8) :
+theorem finishOnce {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) (ok : Has m onceRA 8) :
     program.step b.ram (apOnceStart+0x6e) ⟨busyRegs r,claim m⟩ =
       some (resume,⟨doneRegs r,publish b m⟩) := by
   have eq : suffixRun b82 5 b.ram (apOnceStart+0x7c,⟨readyRegs r,publish b m⟩) =
@@ -78,11 +78,11 @@ theorem finishOnce (p : Plan b) (args : OnceArgs b r) (h : Empty m) (ok : Has m 
     Option.bind_some]
   rfl
 
-theorem runOnce (p : Plan b) (args : OnceArgs b r) (h : Empty m) (ok : Has m onceRA 8) :
+theorem runOnce {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) (ok : Has m onceRA 8) :
     program.run b.ram apOnceStart ⟨r,m⟩ 4 = some (resume,⟨doneRegs r,publish b m⟩) :=
   first (startOnce p args ok) (transfer (onceLock h _ _) (first (k := 0) (finishOnce p args h ok) rfl))
 
-theorem publishCopies (p : Plan b) (h : Empty m) (regs : LoopRegs b (b.harts-1) r)
+theorem publishCopies {allowHigh : Bool} (p : Plan b allowHigh) (h : Empty m) (regs : LoopRegs b (b.harts-1) r)
     (slots : Stack.Restores old m) (link : old.get 1 = resume) :
     program.run b.ram exitPC ⟨r,m⟩ 7 =
       some (resume,⟨doneRegs (calledOnce b old r),publish b m⟩) := by

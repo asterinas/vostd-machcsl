@@ -4,6 +4,8 @@ import M0.DeviceTree.Reservations.ReserveRun
 the last parser branch adds the DTB, normalizes the table and publishes
 the six resulting regions. -/
 
+variable {allowHigh : Bool}
+
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 
@@ -18,13 +20,13 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 
 local instance : Stack.Window := Stack.Window.deep
 
-theorem publishFrame (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem collectFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (r : AtInitrd img pa dt i.config s)
     (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
-    ∃ t, program.run i.config.ram KA.initramfs s (k+5386) = some (KA.extensionInit,t) ∧
-      ∃ m, Bridge.Done i.config m t ∧ View.separated m ∧ Published img pa dt m ∧
-        (∀ {a n x}, Report.Word s.mem a n x → Safe a n → Report.Word m a n x) := by
+    ∃ v, program.run i.config.ram KA.initramfs s k = some (CollectEnd.pc,v) ∧
+      CollectEnd.Source i.config v ∧ Bridge.Saved v.mem ∧ Published img pa dt v.mem ∧
+        (∀ {a n x}, Report.Word s.mem a n x → Safe a n → Report.Word v.mem a n x) := by
   obtain ⟨st,has⟩ := View.take (base := Stack.base) (n := Stack.size) r.context.frame.lo
   have hi := above ok
   have old := r.published.relate hi r.context.sep has
@@ -51,20 +53,31 @@ theorem publishFrame (h : Suitable i.config) (ok : i.tailOK img = true)
     simp only [Span.read,Span.offset,
       show (phys M0.Regions.source).toNat - Stack.base.toNat = 0x9e08 by decide +kernel]
     exact word
-  obtain ⟨t,last,d⟩ := Parser.publish i (s := v) h ctx
-    (by rw [← rel.1]; exact args) (by rw [← rel.1]; exact gp)
-    ⟨ds,tableKept r.context.sep has hd kept sub,rows⟩
-    (countKept r.context.sep has r.count kept sub) (View.simulation.word sub out)
+  have src : CollectEnd.Source i.config v :=
+    ⟨ctx.sep,by rw [← rel.1]; exact args,by rw [← rel.1]; exact gp,
+      ⟨ds,tableKept r.context.sep has hd kept sub,rows⟩,
+      countKept r.context.sep has r.count kept sub,View.simulation.word sub out,ctx.addr,ctx.len⟩
   have flag : Report.Word (bytes u (extra img pa dt)) oncePA 4 2 := by
     have slot : hasSpan (bytes u (extra img pa dt)) flagSlot :=
       ⟨_,List.mem_of_getElem? (i := 1) rfl,Subspan.refl _⟩
     rw [View.field (extended (top ok)) slot (by decide +kernel)]
     decide +kernel
-  exact ⟨t,Replay.Program.chain first last,_,d,ctx.sep,
+  exact ⟨v,first,src,ctx.frame,
     published sub (View.simulation.word rel.2 flag),
     fun old far => free (safe (top ok) far) old⟩
 
-theorem publish (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem publishFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
+    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (r : AtInitrd img pa dt i.config s)
+    (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
+    ∃ t, program.run i.config.ram KA.initramfs s (k+5386) = some (KA.extensionInit,t) ∧
+      ∃ m, Bridge.Done i.config m t ∧ View.separated m ∧ Published img pa dt m ∧
+        (∀ {a n x}, Report.Word s.mem a n x → Safe a n → Report.Word m a n x) := by
+  obtain ⟨v,first,src,saved,pub,keep⟩ := collectFrame i h ok mapped hn r trace endOk
+  obtain ⟨t,last,d⟩ := Parser.finish (i.plan h) (Parser.dtbSize i) src saved
+  exact ⟨t,Replay.Program.chain first last,v.mem,d,src.sep,pub,keep⟩
+
+theorem publish (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (r : AtInitrd img pa dt i.config s)
     (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
@@ -75,7 +88,7 @@ theorem publish (h : Suitable i.config) (ok : i.tailOK img = true)
 
 def blocks (n k : Nat) := 4 + (n+3) + (k+5386)
 
-theorem execute (h : Suitable i.config) (ok : i.tailOK img = true)
+theorem execute (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
     (r : i.AtReservations img j s) (cert : Verified img dt n k) :
     ∃ t, program.run i.config.ram KA.reservations s (blocks n k) = some (KA.extensionInit,t) ∧

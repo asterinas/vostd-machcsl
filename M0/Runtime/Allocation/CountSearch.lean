@@ -36,7 +36,7 @@ theorem StackHead.work (h : StackHead m) : Work m := by
   unfold View.Interval.inside
   decide +kernel
 
-theorem toSearch (p : Plan b) (prefer : Prefer (layoutFor b))
+theorem toSearch {allowHigh : Bool} (p : Plan b allowHigh) (prefer : Prefer (layoutFor b))
     (h : Selection.BeforeLog b s) (stack : StackHead s.mem) (data : Node.Descriptor s.mem pa dt)
     (bound : Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size) (small : dt.size < 2^64) :
     ∃ t, program.run b.ram Allocator.callPC s (Selection.toCpus b + 3) = some (KA.nodeFind,t) ∧

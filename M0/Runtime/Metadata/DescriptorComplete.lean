@@ -111,6 +111,7 @@ structure Through (b : BootConfig) (s : State) (xs : Bytes) (out : State) (n : N
   current : out.regs.get 12 = ptr (selectedCursor b).tail n
   stop : out.regs.get 13 = stopPtr (selectedCursor b).tail b
   fields : Fields b out.mem (remainingLow b).tail 0 (remainingHigh b).tail metaFrame
+  gp : out.regs.get 3 = s.regs.get 3
 
 abbrev Done (b : BootConfig) (s : State) (xs : Bytes) (out : State) :=
   Through b s xs out (frameCount b.ram)
@@ -130,7 +131,8 @@ theorem runThrough {xs : Bytes} {n : Nat} (p : Plan b) (entry : AtLoop b (extend
   obtain ⟨out,steps,live,keep,init⟩ := run g space regs bound ok
   refine ⟨out,steps,bound,⟨_,entry,init⟩,(keep 2 (by decide)).trans entry.stack,
     (keep 18 (by decide)).trans entry.limit,(keep 9 (by decide)).trans entry.pages,
-    (keep 11 (by decide)).trans entry.physical,live.current,live.stop,?_⟩
+    (keep 11 (by decide)).trans entry.physical,live.current,live.stop,?_,
+    (keep 3 (by decide)).trans entry.gp⟩
   have f := entry.fields
   refine ⟨init.has f.stack,init.whole f.whole,init.keep f.flag ?_,init.keep f.active ?_,
     init.keep f.base ?_,init.keep f.limit ?_,init.keep f.second ?_,init.keep f.high ?_,

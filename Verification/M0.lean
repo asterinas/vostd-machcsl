@@ -14,8 +14,9 @@ set_option maxHeartbeats 16000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Both launch modes return from the metadata log and allocate descriptors.
-The covered case also completes every descriptor store. -/
+/-- Both launch modes reach the descriptor loop under its capacity bound.
+The supervisor entry also supports AP copies across the split through
+the first formatting call. Use `LogSafety.apReady` for a common report. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
     LogSafety (GF := GF) (hardwareFile hw xs) :=
   logsFor uniform (uniform.patched (cpuTable.compatible hw uniform cpuTable_valid) xs)
