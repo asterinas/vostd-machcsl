@@ -38,7 +38,8 @@ theorem enumerate (f : Files i img m) (p : Allocation.Plan i.config)
     {xs : List Item} (atCall : At first i.config (Node.blob pa dt :: m) pa dt n parent pos r st)
     (h : verify img dt parent i.config.harts xs first pos n = true) :
     ∃ k t, program.run i.config.ram KA.fdtChild (Stack.frame r st (Node.blob pa dt :: m)) k =
-      some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t := by
+      some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t ∧
+        ∃ xs, t.mem = Node.Cpus.memory xs (Node.blob pa dt :: m) := by
   induction xs generalizing first n pos r st with
   | nil =>
     simp only [verify,Bool.and_eq_true,Bool.not_eq_true',beq_iff_eq,decide_eq_true_eq] at h

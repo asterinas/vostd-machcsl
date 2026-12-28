@@ -61,7 +61,8 @@ def fits (h : Mask) (d : Data) (c : Cut) (f : Frame) (k : Kind) (p : Params) (fo
     (ys : Cells) : Bool :=
   ISA.same c (append ((input f k).cut p) ys) && f.permitted k d &&
   Family.Frame.covers (f.writes k) ((input f k).cut p).cells ((output f k).cut p).cells ys &&
-  observes (k.reads form) p h {d with writable := f.writes k}
+  (observes (f.reads k form) p h {d with writable := f.writes k} &&
+    (f.path k).valid p h {d with writable := f.writes k})
 
 def result (f : Frame) (k : Kind) (p : Params) (ys : Cells) :=
   append ((output f k).cut p) (ys.filter (Family.Frame.outside (f.writes k)))
@@ -75,8 +76,9 @@ theorem fits_ok (code : checked f k form = true) (ok : fits h d c f k p form ys 
   split at code <;> try contradiction
   rename_i pf state hit
   obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp code
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
   rw [observes_eq] at obs
-  have rr := run_ok (writable := f.writes k) rfl obs hit
+  have rr := Path.run_ok (u := f.writes k) rfl obs valid hit
   rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
   have large := Family.Frame.extend (ys := ys) (s := (input f k).state.eval p)
     (t := (output f k).state.eval p) (Frame.allows sub) cover rr
@@ -96,10 +98,10 @@ def suggest (dt : File) (c : Cut) : Option (Kind × Params × Form) := do
   let base := a.toNat
   let k := if dt.byte (base+5) = 111 then Kind.core else Kind.cpu
   let pos := base - Fdt.word dt 8
-  let p ← parameters (base-k.offset.toNat) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - 512)
+  let p ← parameters dt (base-k.offset.toNat) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - k.room)
     (dt.byte (base+8) - 1) (dt.byte (base+9) - 1) (dt.byte (base+10) - 1)
     (prev - 0xffffffff802827f3).toNat 0
-  return (k,p,ISA.formAt dt base)
+  return (k,if k = .cpu then p.cpu dt base else p,ISA.formAt dt base)
 
 def applyAt (pick : Cut → SiteProof w) (dt : File) (h : Mask) (d : Data) (c : Cut) :
     Option (Nat × Cut) := do

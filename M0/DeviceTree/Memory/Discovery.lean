@@ -39,8 +39,10 @@ instance (dt : File) (t : Model) : Decidable (Answer dt t) := by
   unfold Answer
   infer_instance
 
-def check (img : Image) (dt : File) : Bool :=
-  match run program (data img dt) KA.fdtMemory start 2549 with
+/-- The lookup length belongs to the executable path. Different property
+and node layouts can reach the same decoder with different lengths. -/
+def check (img : Image) (dt : File) (steps : Nat) : Bool :=
+  match run program (data img dt) KA.fdtMemory start steps with
   | none => false
   | some (pc,t) => pc == DecodeStart.pc && decide (Answer dt t)
 

@@ -42,18 +42,29 @@ theorem copied (p : Allocation.Plan b) (h : Allocation.AtMeta b m s)
   rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
   omega
 
-theorem complete (p : Allocation.Plan b) (bound : metaStart b ≤ Allocation.linearLimit)
+/-- The AP allocator and metadata path preserve every input word
+outside their combined write footprint. -/
+theorem completeRetaining (p : Allocation.Plan b) (bound : metaStart b ≤ Allocation.linearLimit)
     (space : Allocation.Space b s.mem) (args : Arguments b s) :
     ∃ t, program.run b.ram Allocation.invoke s (suffixBlocks b) = some (KA.fmtWrite,t) ∧
       Report b t ∧ Pages b s.mem t.mem ∧
-      ∀ id, Word s.mem Rust.hartPA 4 id → Word t.mem Rust.hartPA 4 id := by
+      ∀ {a n v}, Word s.mem a n v → Allocation.Stable a n → untouched a n →
+        Word t.mem a n v := by
   have before := space.before p bound args.contents
   obtain ⟨u,exec,out⟩ := Allocation.fromCaller p bound args.stack args.gp args.harts before
   have src := out.source space args.fixed args.regions
   obtain ⟨v,log,post,preserve⟩ := finish p.layout out.link out.stack out.gp src
   refine ⟨v,Replay.Program.chain exec log,post.report p preserve out.id out.count
     (out.fixed args.fixed) out.allocator out.copies,copied p out preserve,?_⟩
-  intro id word
-  exact Retains.hart preserve (out.keep word (by decide +kernel))
+  intro a n v word stable safe
+  exact preserve (out.keep word stable) safe
+
+theorem complete (p : Allocation.Plan b) (bound : metaStart b ≤ Allocation.linearLimit)
+    (space : Allocation.Space b s.mem) (args : Arguments b s) :
+    ∃ t, program.run b.ram Allocation.invoke s (suffixBlocks b) = some (KA.fmtWrite,t) ∧
+      Report b t ∧ Pages b s.mem t.mem ∧
+      ∀ id, Word s.mem Rust.hartPA 4 id → Word t.mem Rust.hartPA 4 id := by
+  obtain ⟨t,run,report,pages,keep⟩ := completeRetaining p bound space args
+  exact ⟨t,run,report,pages,fun _ word => keep word (by decide +kernel) (by decide +kernel)⟩
 
 end M0.Runtime.Metadata

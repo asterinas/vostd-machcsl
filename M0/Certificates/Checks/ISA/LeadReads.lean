@@ -1,7 +1,8 @@
 import M0.Certificates.Checks.ISA.Reads
+import M0.Certificates.Checks.Run
 /-! Loads before the first CPU status. Only observed bytes are
-recorded. The structure size, file size and strings base share a
-displacement equal to the strings offset minus 1540. The mask excludes
+recorded. The structure offset and extent determine the strings base. File
+size also accounts for further strings and any trailing space. The mask excludes
 configuration fields from the footprint. -/
 namespace M0.Runtime.Reloc.Pattern.ISA
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
@@ -10,13 +11,36 @@ set_option maxHeartbeats 8000000
 set_option maxRecDepth 65536
 
 namespace Lead
-def fixed (i : PAddr) (op : Load) (x : PAddr) : Probe := ⟨.ptr (Word.val i),op,.literal x⟩
-def strAt (i : PAddr) (op : Load) (x : PAddr) := names (i+1536) op x
-def fileSize : Probe := ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.names,1974⟩⟩
-def strings : Probe := ⟨.literal (KA.deviceTree+28),.lwu,.lit ⟨.names,1540⟩⟩
-def structSize : Probe := ⟨.literal (KA.deviceTree+52),.lwu,.lit ⟨.names,1484⟩⟩
+/-- Use the original byte positions only for the lookup buckets.
+Each observation resolves against the end of the preceding variable
+field in the actual input. -/
+def slot : Arg → Nat
+  | .ptr ⟨.afterField f,i⟩ => index (.ptr ⟨.afterField f,i + Ascii.idx f.bias⟩)
+  | .ptr ⟨.names,i⟩ => index (.ptr ⟨.names,i - (Pattern.namesBase - 4 : Nat)⟩)
+  | a => index a
+
+def fixed (i : PAddr) (op : Load) (x : PAddr) : Probe :=
+  let after (f : RootField) := Word.mk (.afterField f) (i - Ascii.idx f.bias)
+  let w := if i.toNat < 124 then Word.mk .structOffset i
+    else if i.toNat < 156 then after .compatible
+    else if i.toNat < 248 then after .model
+    else if i.toNat < 340 then after .poweroff
+    else if i.toNat < 488 then after .reboot
+    else after .platform
+  -- The memory binding uses the reg property. The eight characters
+  -- after the '@' are observed by the name reader independently.
+  let value := if 503 ≤ i.toNat && i.toNat < 511 then
+      Arg.lit ⟨.unitByte (i.toNat-503),1⟩
+    else .literal x
+  ⟨.ptr w,op,value⟩
+
+def strAt (i : PAddr) (op : Load) (x : PAddr) := names (i+(Pattern.namesBase - 4 : Nat)) op x
+def fileSize : Probe := ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.fileSize,Pattern.namesBase + 434⟩⟩
+def strings : Probe := ⟨.literal (KA.deviceTree+28),.lwu,.lit ⟨.names,Pattern.namesBase⟩⟩
+def structStart : Probe := ⟨.literal (KA.deviceTree+24),.lwu,.lit ⟨.structOffset,56⟩⟩
+def structSize : Probe := ⟨.literal (KA.deviceTree+52),.lwu,.lit ⟨.extent,Pattern.namesBase - 56⟩⟩
 def reads : Footprint :=
-  ⟨index,
+  ⟨slot,
    [[fixed 256 .lb 114, fixed 256 .lbu 114, strAt 256 .lb 114,
      strAt 256 .lbu 114, fixed 257 .lb 101, fixed 257 .lbu 101,
      strAt 257 .lb 117, strAt 257 .lbu 117, fixed 258 .lb 98,
@@ -33,7 +57,7 @@ def reads : Footprint :=
      strAt 262 .lbu 101, strAt 263 .lb 108, strAt 263 .lbu 108,
      fixed 516 .lbu 0, fixed 517 .lbu 0, fixed 518 .lbu 0,
      fixed 519 .lb 7],
-    [ro 0xffffffff8028c208 .lwu 56, strAt 8 .lb 108, strAt 8 .lbu 108,
+    [structStart, strAt 8 .lb 108, strAt 8 .lbu 108,
      strAt 9 .lbu 0, strAt 10 .lb 99, strAt 10 .lbu 99,
      strAt 11 .lb 111, strAt 11 .lbu 111, fixed 264 .lbu 0,
      strAt 264 .lb 108, strAt 264 .lbu 108, fixed 265 .lbu 0,

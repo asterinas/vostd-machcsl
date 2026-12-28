@@ -16,9 +16,9 @@ set_option maxHeartbeats 48000000
 def templates : List File := [dt1,dt2,dt4,dt8]
 
 theorem layouts : VerifiedLayouts image templates := by
-  refine VerifiedLayouts.cons ⟨One.ready,?_,?_,?_,?_⟩
-    (.cons ⟨Two.ready,?_,?_,?_,?_⟩
-      (.cons ⟨Four.ready,?_,?_,?_,?_⟩ (.cons ⟨Eight.ready,?_,?_,?_,?_⟩ .nil)))
+  refine VerifiedLayouts.cons (.of_ready One.ready ?_ ?_ ?_ ?_)
+    (.cons (.of_ready Two.ready ?_ ?_ ?_ ?_)
+      (.cons (.of_ready Four.ready ?_ ?_ ?_ ?_) (.cons (.of_ready Eight.ready ?_ ?_ ?_ ?_) .nil)))
   all_goals as_aux_lemma => decide +kernel
 
 abbrev SupportedDTB := Runtime.SupportedDTB templates

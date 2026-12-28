@@ -1,4 +1,5 @@
 import M0.Certificates.Family.Queries.Piece
+import M0.Certificates.Family.Queries.Cost
 
 /-! Four compiled blocks consume the begin-node token of the next sibling.
 The final sibling returns to the caller without consuming a token. -/
@@ -9,9 +10,8 @@ set_option maxHeartbeats 8000000
 set_option maxRecDepth 65536
 
 def token (k : Kind) : List Probe :=
-  let pos := k.offset + k.width
-  [⟨.ptr ⟨.body,pos⟩,.lbu,.literal 0⟩, ⟨.ptr ⟨.body,pos+1⟩,.lbu,.literal 0⟩,
-   ⟨.ptr ⟨.body,pos+2⟩,.lbu,.literal 0⟩, ⟨.ptr ⟨.body,pos+3⟩,.lb,.literal 1⟩]
+  [⟨.ptr k.stop,.lbu,.literal 0⟩, ⟨.ptr (k.stop.shift 1),.lbu,.literal 0⟩,
+   ⟨.ptr (k.stop.shift 2),.lbu,.literal 0⟩, ⟨.ptr (k.stop.shift 3),.lb,.literal 1⟩]
 
 section
 variable [w : Stack.Window]
@@ -20,13 +20,13 @@ def linked (f : Frame) (k : Kind) : ISA.Snapshot :=
   let a := input f k
   let b := output f k
   { a with
-    regs := a.regs |>.set 10 (.lit ⟨.remaining,512-k.width⟩) |>.set 17 (.literal 65280)
-      |>.set 18 (.ptr ⟨.body,k.offset+k.width⟩)
+    regs := a.regs |>.set 10 (.lit k.rest) |>.set 17 (.literal 65280)
+      |>.set 18 (.ptr k.stop)
     cells := a.cells ++ ((b.cells.drop 1).take (b.cells.length - a.cells.length)) }
 
 def linkPiece (f : Frame) (k : Kind) : Queries.Piece :=
   ⟨output f k,linked f k,
-    (token k).foldl (fun bs q => bs.modify (ISA.index q.addr) (q :: ·)) (List.replicate 64 [])⟩
+    (token k).foldl (fun bs q => bs.modify (ISA.index q.addr) (q :: ·)) (List.replicate 64 []),none⟩
 
 def LinkProof (pick : Cut → SiteProof w) : Prop :=
   ∀ c k, (linkPiece (pick c).frame k).checked ((pick c).frame.writes k) 4 = true
@@ -51,7 +51,7 @@ variable [w : Stack.Window] {h : Mask} {d : Data} {f : Frame} {k : Kind}
 /-- Only the caller cells outside this frame survive a subtree. -/
 def linkFits (h : Mask) (d : Data) (f : Frame) (k : Kind) (p : Params) (ys : Cells) :=
   Family.Frame.covers (f.writes k) ((output f k).cut p).cells ((linked f k).cut p).cells ys &&
-    Probe.accepts (linkPiece f k).reads p h {d with writable := f.writes k}
+    (linkPiece f k).accepts p h {d with writable := f.writes k}
 
 def linkResult (f : Frame) (k : Kind) (p : Params) (ys : Cells) :=
   append ((linked f k).cut p) (ys.filter (Family.Frame.outside (f.writes k)))
@@ -59,14 +59,15 @@ def linkResult (f : Frame) (k : Kind) (p : Params) (ys : Cells) :=
 theorem extend_piece {s : Queries.Piece} {n : Nat} {u : Nat → Bool}
     (code : s.checked u n = true) (sub : Family.Frame.Allows d u)
     (cover : Family.Frame.covers u (s.initial.cut p).cells (s.final.cut p).cells ys = true)
-    (obs : Probe.accepts s.reads p h {d with writable := u} = true) :
+    (obs : s.accepts p h {d with writable := u} = true) :
     Family.advance h d (append (s.initial.cut p) ys) n =
       some (append (s.final.cut p) (ys.filter (Family.Frame.outside u))) := by
   unfold Queries.Piece.checked at code
   split at code <;> try contradiction
   rename_i pf state hit
   obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp code
-  have rr := run_ok (writable := u) rfl obs hit
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
+  have rr := Path.run_ok (u := u) rfl obs valid hit
   rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
   have large := Family.Frame.extend (ys := ys) (s := s.initial.state.eval p)
     (t := s.final.state.eval p) sub cover rr

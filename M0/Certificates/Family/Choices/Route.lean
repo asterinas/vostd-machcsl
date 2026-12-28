@@ -18,7 +18,7 @@ def route (img : Image) (src base : File) (mask : Mask) (parent : Nat) :
     x.step.parent == parent && x.step.pos == pos &&
     match x.kind with
     | .topology =>
-      avoids mask (x.step.name base) 8 && Child.Kind.topology.matchesFile img base first x.step &&
+      avoids mask (x.step.name base) (x.step.length+1) && Child.Kind.topology.matchesFile img base first x.step &&
       route img src base mask parent xs rest false x.step.stop
     | .cpu _ =>
       match rest with
@@ -69,7 +69,7 @@ theorem route_ok {mask : Mask} (a : Stable mask base dt)
         have eq : Child.Kind.topology.matchesFile img dt first s =
             Child.Kind.topology.matchesFile img base first s := by
           rw [Child.Kind.matchesFile,Child.Kind.matchesFile,a.name,
-            Census.stringEq (n := 8) (fun j hj => a.holes clear j hj)]
+            Census.stringEq (n := s.length+1) (fun j hj => a.holes clear j hj)]
         exact Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr ⟨p,q⟩,eq.symm ▸ named⟩
       · exact ih tail sub total
     | cpu old =>

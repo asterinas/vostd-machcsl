@@ -14,7 +14,7 @@ structure WordField (src : File) where
   off : Nat
   header : 40 ≤ off
   bound : off + 4 ≤ src.size
-  allowed : ∀ status, (⟨off,4⟩ : Hole) ∈ cpuFields src status
+  allowed : ∀ status, (⟨off,4⟩ : Hole) ∈ editableFields src status
 
 variable {src : File} {index : Nat}
 
@@ -27,7 +27,7 @@ def timebaseField (src : File) : Option (WordField src) := do
   let t ← Fdt.parse src
   let p ← t.cpus.get "timebase-frequency"
   if ok : p.len = 4 ∧ 40 ≤ p.off ∧ p.off + 4 ≤ src.size ∧
-      (⟨p.off,4⟩ : Hole) ∈ cpuFields src true ∧ (⟨p.off,4⟩ : Hole) ∈ cpuFields src false then
+      (⟨p.off,4⟩ : Hole) ∈ editableFields src true ∧ (⟨p.off,4⟩ : Hole) ∈ editableFields src false then
     some ⟨p.off,ok.2.1,ok.2.2.1,fun status => by
       cases status
       · exact ok.2.2.2.2
@@ -62,7 +62,7 @@ theorem packed (hp : Edit.packed src) : Edit.packed (applyAll ram xs) := by
 
 theorem agreement (header : 40 ≤ (bank src).start) (bound : finish src ≤ src.size)
     (status : Bool) :
-    Agreement ⟨bank src,cpuFields src status⟩ src (applyAll ram xs) := by
+    Agreement ⟨bank src,editableFields src status⟩ src (applyAll ram xs) := by
   induction xs with
   | nil => exact (layout_withBank header bound ram).agreement _
   | cons x xs ih =>

@@ -30,7 +30,8 @@ theorem Route.run (route : Route) (p : Allocation.Plan i.config) (ok : i.tailOK 
     (entry : Allocation.Processors.AtCpus i.config (Stack.frame r st (Node.blob pa dt :: m)))
     (h : route.valid img dt i.config.harts = true) :
     ∃ k t, program.run i.config.ram KA.cpus (Stack.frame r st (Node.blob pa dt :: m)) k =
-      some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t := by
+      some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t ∧
+        ∃ xs, t.mem = Node.Cpus.memory xs (Node.blob pa dt :: m) := by
   simp only [Route.valid,Schedule.valid,Bool.and_eq_true,decide_eq_true_eq] at h
   obtain ⟨lookup,hn,steps⟩ := h
   have f := files i ok mapped hn pub
@@ -79,7 +80,7 @@ theorem callFromCpus (h : Geometry.Suitable i.config) (ok : i.tailOK img = true)
     (valid : route.valid img dt i.config.harts = true) :
     ∃ steps, AtCall i.config (i.commonStart img) (n+steps) := by
   obtain ⟨_,_,_,_,pref,pub,cpus,rel⟩ := entry
-  obtain ⟨steps,_,exec,args⟩ := route.run (i.plan h) ok mapped pub cpus valid
+  obtain ⟨steps,_,exec,args,_⟩ := route.run (i.plan h) ok mapped pub cpus valid
   obtain ⟨t,real,related⟩ := View.simulation.run rel exec
   exact ⟨steps,t,Replay.Program.chain pref real,args.simulate View.simulation related⟩
 

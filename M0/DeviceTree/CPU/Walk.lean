@@ -1,10 +1,10 @@
 import M0.DeviceTree.CPU.Preserve
 import M0.DeviceTree.CPU.Count
-import M0.Runtime.Processors.Map
+import M0.Runtime.Processors.Initial
 
 /-! One step of count_processors, including the iterator call. The
 plan supplies file offsets and block counts, never concrete pointers or
-registers. It can also include failed CPUs and a topology node. -/
+registers. It can include failed CPUs and short non-CPU names at any position. -/
 
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -27,10 +27,10 @@ structure Item where
   step : Step
   kind : Kind
 
-def Kind.matchesFile (img : Image) (dt : File) (first : Bool) (s : Step) : Kind → Bool
+def Kind.matchesFile (img : Image) (dt : File) (_first : Bool) (s : Step) : Kind → Bool
   | .cpu ok => countable img dt s ok
-  | .topology => !first && s.length == 7 &&
-      decide (Fdt.cstr dt (s.name dt) 8 = some (Fdt.ascii "cpu-map"))
+  | .topology => (Fdt.cstr dt (s.name dt) (s.length+1)).any fun name =>
+      decide (name.length = s.length ∧ CpuMap.Skippable name)
 
 def Item.valid (img : Image) (dt : File) (first : Bool) (parent pos : Nat) (x : Item) :=
   x.step.parent == parent && x.step.pos == pos && check img dt (counting first) x.step &&
@@ -80,15 +80,22 @@ theorem runItem (f : Files i img m) (p : Plan i.config) {x : Item}
     obtain ⟨_,v,w,right,done⟩ := f.countChild p first ok n step res sp' pre yes
     exact ⟨_,v,w,transfer left right,advance cur done⟩
   | topology =>
-    simp only [Kind.matchesFile,Bool.and_eq_true,Bool.not_eq_true',beq_iff_eq,
-      decide_eq_true_eq] at yes
-    obtain ⟨⟨rfl,len⟩,name⟩ := yes
-    change Live t n ∧ Traversal _ _ at pre
-    have size := res.length
-    rw [len] at size
-    obtain ⟨q,right,post⟩ := CpuMap.more p pre.1 f.reader name res.name size
-    exact ⟨_,q,u,transfer left right,advance cur
-      ⟨post.live,post.link,post.out,post.it,pre.2,Processors.Iterator.Kept.refl _⟩⟩
+    obtain ⟨name,parsed,ok⟩ := (Option.any_eq_true _ _).mp yes
+    obtain ⟨len,short⟩ := of_decide_eq_true ok
+    have ret : CpuMap.Returned u (Node.Name.location pa (step.name dt)) name.length := by
+      rw [len]
+      exact ⟨res.name,res.length⟩
+    cases first with
+    | false =>
+      change Live t n ∧ Traversal _ _ at pre
+      obtain ⟨q,right,post⟩ := CpuMap.fromName p pre.1 f.reader parsed short ret
+      exact ⟨_,q,u,transfer left right,advance cur
+        ⟨post.live,post.link,post.out,post.it,pre.2,Processors.Iterator.Kept.refl _⟩⟩
+    | true =>
+      change n = 0 ∧ bootGP t ∧ Held _ _ at pre
+      obtain ⟨rfl,gp,held⟩ := pre
+      obtain ⟨_,q,w,right,done⟩ := CpuMap.initial p sp' gp held f.reader parsed short ret
+      exact ⟨_,q,w,transfer left right,advance cur done⟩
 
 end Child
 

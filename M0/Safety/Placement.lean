@@ -1,3 +1,4 @@
+import M0.Boot.Firmware.Overlay
 import M0.Safety.Launch
 
 /-! Exact DTB placements for the six-region boot path. The AP table
@@ -305,11 +306,10 @@ theorem bootAt (c : Reloc.Certificate img dt i.config.harts) (linked : Linked im
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (before : i.config.ram.base < imageStart)
     (a : Reset.Args) (hart : a.hid.toNat = (i.hart k).val)
-    (placement : (bounds img dt i.resources fw).contains a.blob)
-    (prog : a.fits Reset.pc a.program = true) (handler : a.fits Reset.vector Sbi.fallbackWords = true) :
+    (placement : (bounds img dt i.resources fw).contains a.blob) :
     ResetSafety (GF := GF) img dt fw a := by
   apply fromCertifiedStub c linked
   rw [stubFits,Bool.and_eq_true,Bool.and_eq_true,hart]
-  exact ⟨⟨prog,handler⟩,(deviceFits_at i k fits reserved before).mpr placement⟩
+  exact ⟨⟨a.programFits,a.handlerFits⟩,(deviceFits_at i k fits reserved before).mpr placement⟩
 
 end M0.Runtime.DtbPlacement

@@ -12,7 +12,7 @@ set_option maxRecDepth 65536
 namespace Tail
 
 def arrival : Topology.Slice :=
-  ⟨⟨.body,400⟩,⟨.remaining,112⟩,⟨.body,460⟩,⟨.remaining,52⟩⟩
+  ⟨⟨.body,400⟩,⟨.remaining,followingRoom⟩,⟨.body,460⟩,⟨.remaining,followingRoom - 60⟩⟩
 
 private def descendReads (off : Bool) (form : Form) : Footprint :=
   let t := (Topology.reads true form).buckets.map fun b =>
@@ -21,12 +21,12 @@ private def descendReads (off : Bool) (form : Form) : Footprint :=
   ⟨(iteratorReads off .one).index,(status ++ t.headD []) :: t.tail⟩
 
 def descend (off : Bool) (form : Form) : Segment :=
-  ⟨if off then entry else resume, headSnap off arrival, descendReads off form,
-   (if off then 208 else 172) + Topology.blocks form⟩
+  ⟨previous 0 (if off then entry else resume), headSnap off arrival, descendReads off form,
+   (if off then 208 else 172) + Topology.blocks form,.plain⟩
 
 def core (off : Bool) (form : Form) : Segment :=
   ⟨headSnap off Topology.before, headSnap off (Topology.after false),
-   Topology.reads false form, Topology.blocks form⟩
+   Topology.reads false form, Topology.blocks form,.plain⟩
 
 private def mapName (i v : PAddr) : Probe := ⟨.ptr ⟨.origin,i⟩,.lbu,.literal v⟩
 
@@ -38,7 +38,7 @@ private def finishReads : Footprint :=
   ⟨Probe.index,[[],name ++ t[1]?.getD [],token ++ t[2]?.getD []]⟩
 
 def finish (off : Bool) : Segment :=
-  ⟨headSnap off Topology.before,endSnap off Topology.before,finishReads,47⟩
+  ⟨headSnap off Topology.before,endSnap off Topology.before,finishReads,47,.plain⟩
 
 theorem descend_ok (off : Bool) (form : Form) : (descend off form).checked = true := by
   cases off <;> cases form <;> kernel_rfl

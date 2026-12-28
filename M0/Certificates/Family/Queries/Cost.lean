@@ -16,9 +16,10 @@ The actual transition costs 114 blocks, leaving 106 to add here. -/
 def traversal (x : Names) := visits .cpu x.cpus + visits .core x.cores + 106
 
 def count (x : Names) : Search → Nat
-  | .arguments => 8193 + 2 * traversal x
-  | .reservations => 21172 + 2 * traversal x
-  | .initramfs => 4097 + traversal x
+  | .arguments => 5534 + 2 * traversal x + 2 * x.rootBlocks .chosen + lookupBlocks true x.chosen + lookupBlocks false x.chosen
+  | .reservations => 5384 + x.chosenTail false + x.chosenTail true + 2 * traversal x + x.rootBlocks .memory + x.rootBlocks .reserved +
+      2 * prefixBlocks x.chosen + x.afterBlocks false + x.afterBlocks true
+  | .initramfs => 2770 + traversal x + x.rootBlocks .chosen + lookupBlocks false x.chosen
 
 theorem batches_cost (k : Kind) (xs : List Pattern.Form) (ne : xs ≠ []) :
     (batches k xs).sum + 4 = visits k xs := by

@@ -9,10 +9,7 @@ open M0.Artifact (image code)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 48000000
 
-theorem uniform : Family.Uniform image dt :=
-  ⟨ready,by kernel_rfl,by kernel_rfl,by kernel_rfl,by decide +kernel⟩
-
-theorem layouts : VerifiedLayouts image [dt] := VerifiedLayouts.cons uniform .nil
+theorem layouts : VerifiedLayouts image [dt] := VerifiedLayouts.single uniform
 
 abbrev SupportedDTB := Runtime.SupportedDTB [dt]
 

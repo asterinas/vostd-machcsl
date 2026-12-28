@@ -1,3 +1,4 @@
+import M0.Boot.Firmware.Overlay
 import M0.Certificates.Family.Configure
 import M0.Certificates.Family.Nodes
 
@@ -47,17 +48,25 @@ theorem ResetConditions.iff :
   · rintro ⟨s,h,k,g,_⟩
     exact ⟨s,h,k,g⟩
 
+/-- For a well-typed reset program, the two firmware byte checks are
+theorems. Its physical address and hart arguments still have to match. -/
+theorem ResetConditions.launch_iff :
+    ResetConditions m img dt fw a ↔ LaunchConditions m img dt a.blob fw a.hid.toNat := by
+  rw [ResetConditions.iff,LaunchConditions.iff,stubFits,a.programFits,a.handlerFits]
+  simp
+
 instance : Decidable (LaunchConditions m img dt pa fw hid) :=
   decidable_of_iff _ LaunchConditions.iff.symm
 
 instance : Decidable (ResetConditions m img dt fw a) :=
-  decidable_of_iff _ ResetConditions.iff.symm
+  decidable_of_iff _ ResetConditions.launch_iff.symm
 
 /-- Each element is proved once. No element is selected by consulting a trace. -/
 def VerifiedLayouts (img : Image) (templates : List File) : Prop :=
   ∀ src ∈ templates, Uniform img src
 
-theorem VerifiedLayouts.cons {src : File} (h : Uniform img src) (tail : VerifiedLayouts img templates) :
+theorem VerifiedLayouts.cons {src : File} (h : Uniform img src)
+    (tail : VerifiedLayouts img templates) :
     VerifiedLayouts img (src :: templates) := by
   intro x mem
   rcases List.mem_cons.mp mem with rfl|later
@@ -65,6 +74,10 @@ theorem VerifiedLayouts.cons {src : File} (h : Uniform img src) (tail : Verified
   · exact tail x later
 
 theorem VerifiedLayouts.nil : VerifiedLayouts img [] := fun _ h => nomatch h
+
+theorem VerifiedLayouts.single {src : File} (u : Uniform img src) :
+    VerifiedLayouts img [src] :=
+  VerifiedLayouts.cons u VerifiedLayouts.nil
 
 theorem VerifiedLayouts.configured {src : File}
     (proof : VerifiedLayouts img templates) (mem : src ∈ templates) (editable : Editable src)
@@ -76,7 +89,7 @@ theorem VerifiedLayouts.certificate (layouts : VerifiedLayouts img templates)
     (supported : SupportedDTB templates dt) (s : Selection m dt pa fw hid) :
     Nonempty (Reloc.Certificate img dt s.input.config.harts) := by
   obtain ⟨src,mem,ok⟩ := List.any_eq_true.mp supported
-  exact ⟨(layouts src mem).instantiate ok s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)⟩
+  exact (layouts src mem).instantiate ok _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
 
 variable [Board] [Reset.StubWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx]

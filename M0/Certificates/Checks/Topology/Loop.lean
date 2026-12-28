@@ -17,19 +17,19 @@ def bindAt (dt : File) (s : Child.Step) (first : Bool) (pos : Nat) : Option Para
   let root := Fdt.word dt 8 + s.pos
   let cur := Fdt.word dt 8 + pos
   let name := cur + (if first then 36 else 8)
-  parameters (if first then cur else cur-12) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - 512)
+  parameters dt (if first then cur else cur-12) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - (if first then mapRoom else coreRoom))
     (dt.byte name - 1) (dt.byte (name+1) - 1) (dt.byte (name+2) - 1)
     (Fdt.word dt 8 + s.parent) (Fdt.word dt 36 - s.parent) root (Fdt.word dt 36 - s.pos)
 
 def Initial (p : Params) (dt : File) (s : Child.Step) :=
   Arg.eval p (.ptr ⟨.body,0⟩) = Child.ptr dt s.pos ∧
-  Arg.eval p (.lit ⟨.remaining,512⟩) = Child.len dt s.pos ∧
+  Arg.eval p (.lit ⟨.remaining,mapRoom⟩) = Child.len dt s.pos ∧
   Arg.eval p (.ptr ⟨.outer,0⟩) = Child.ptr dt s.parent ∧
   Arg.eval p (.lit ⟨.parentLen,0⟩) = Child.len dt s.parent
 
 def Returns (p : Params) (dt : File) (s : Child.Step) :=
   Arg.eval p (.ptr ⟨.body,20⟩) = Child.ptr dt s.stop ∧
-  Arg.eval p (.lit ⟨.remaining,504⟩) = Child.len dt s.stop ∧
+  Arg.eval p (.lit ⟨.remaining,coreRoom - 8⟩) = Child.len dt s.stop ∧
   Arg.eval p (.ptr ⟨.origin,4⟩) = .ptr (Ascii.idx (s.name dt)) ∧
   (7 : PAddr) = Ascii.idx s.length ∧
   Arg.eval p (.ptr ⟨.origin,12⟩) = Child.ptr dt s.props ∧
@@ -43,7 +43,7 @@ instance (p : Params) (dt : File) (s : Child.Step) : Decidable (Returns p dt s) 
 variable {p : Params} {dt : File} {s : Child.Step} {img : Image} {t : State}
 
 theorem atStart (ok : Initial p dt s) :
-    (start frame).eval p = Child.start frame s dt := by
+    (start frame mapRoom).eval p = Child.start frame s dt := by
   obtain ⟨a,b,c,d⟩ := ok
   simp only [State.eval,start,Child.start,Child.regs,Bank.set_eval,Bank.literal,
     List.map_cons,List.map_nil,Fact.eval,a,b,c,d]

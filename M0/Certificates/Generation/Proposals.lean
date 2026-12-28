@@ -14,6 +14,11 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
+/-- Fuel for the untrusted search only. Retain the original minimum
+for small files and allow longer walks through larger CPU subtrees.
+Every reported length is checked independently of this heuristic. -/
+def proposalBudget (bytes : Nat) := max 200000 (32 * bytes)
+
 namespace Child.Route
 
 open Allocation Allocation.Processors Node.Cpus
@@ -36,7 +41,7 @@ private def cursor (dt : File) (t : Model) (slot : Nat) : Option Nat := do
   guard (Fdt.word dt 8 ≤ k.toNat)
   return k.toNat - Fdt.word dt 8
 
-def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
+def propose (img : Image) (dt : File) (budget := proposalBudget dt.size) : Option Route := do
   let tree ← Fdt.parse dt
   let ro := roBytes img
   let p := Family.Queries.parent dt
@@ -51,7 +56,7 @@ def propose (img : Image) (dt : File) (budget := 200000) : Option Route := do
   let mut children := #[]
   for node in tree.children do
     let kind ← if node.named "cpu" then some (Kind.cpu (Fdt.hartId dt node).isSome)
-      else if node.name == Fdt.ascii "cpu-map" then some Kind.topology else none
+      else if CpuMap.Skippable node.name then some Kind.topology else none
     let f := counting children.isEmpty
     let step : Step := ⟨parent,pos,0,node.name.length,0⟩
     let candidate := match kind with
@@ -97,7 +102,7 @@ def proposeCuts (mask : Family.Mask) (d : Data) (start : Cut) (stop : PAddr)
   let mut parts := #[]
   -- Bound the generator work. A checked series costs one proposal
   -- iteration and retains its full dynamic block count in the witness.
-  for _ in [:200000] do
+  for _ in [:proposalBudget d.size] do
     match shared pc state with
     | some (n,t) =>
       if n == 0 then throwError "empty shared segment at {pc}"
@@ -121,7 +126,7 @@ def proposeCuts (mask : Family.Mask) (d : Data) (start : Cut) (stop : PAddr)
     if pc == stop then
       logInfo m!"proposed {total} blocks in {parts.size} chunks to {pc}, {reused} in shared segments"
       return toExpr parts.toList
-  throwError "did not reach {stop} within 200000 proposal iterations"
+  throwError "did not reach {stop} within {proposalBudget d.size} proposal iterations"
 
 end
 

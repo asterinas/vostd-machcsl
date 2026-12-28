@@ -15,8 +15,10 @@ open Topology
 
 private def reanchor (a : Topology.Slice) (c : Fact) : Fact :=
   let v := match c.value with
-    | .ptr w => if w.axis = .body then Arg.ptr (a.root.shift (w.low-400)) else c.value
-    | .lit w => if w.axis = .remaining then Arg.lit (a.total.shift (w.low-112)) else c.value
+    | .ptr ⟨.body,k⟩ => Arg.ptr ⟨.prior,k⟩
+    | .lit ⟨.remaining,k⟩ => Arg.lit ⟨.priorRoom,k⟩
+    | .ptr ⟨.tail,k⟩ => Arg.ptr (a.root.shift (k-24))
+    | .lit ⟨.tailRoom,k⟩ => Arg.lit (a.total.shift (k-followingRoom))
     | _ => c.value
   { c with value := v }
 
@@ -27,7 +29,7 @@ private def saved (off : Bool) (a : Topology.Slice) : Facts :=
     else
       cs.take 1 ++ (cs.drop 2).take 1 ++ (cs.drop 4).take 10 ++ (cs.drop 26).take 5 ++
       (cs.drop 36).take 4 ++ (cs.drop 68).take 20 ++ (cs.drop 98).take 11 ++ cs.drop 111
-  [⟨0x3c20,8,if off then .ptr (a.root.shift (-388)) else .literal 111⟩,
+  [⟨0x3c20,8,if off then .ptr ⟨.prior,12⟩ else .literal 111⟩,
    ⟨0x3c40,8,.literal 1⟩,⟨0x3e50,8,.literal 7⟩,⟨0x3e48,8,.ptr (a.root.shift 4)⟩] ++
    rest.map (reanchor a)
 
@@ -40,8 +42,8 @@ def headSnap (off : Bool) (a : Topology.Slice) : Snapshot :=
     .literal 2, .literal 0x2000000, .literal 0x2000000,
     .literal 0, .literal 0, .literal 0xff00,
     .literal 0x1000000, .literal 3, .literal KA.deviceTree,
-    .ptr (a.root.shift 12), .lit a.total, .lit ⟨.names,0xfffffffffffffdc4⟩,
-    .ptr a.root, .lit (a.total.shift (-12)), .ptr (Word.val 0x240),
+    .ptr (a.root.shift 12), .lit a.total, .lit ⟨.roomAfter .platform,-484⟩,
+    .ptr a.root, .lit (a.total.shift (-12)), .ptr ⟨.afterField .platform,488⟩,
     .literal 4, .literal (-65), .literal (-64),
     .literal 244, .literal (-113)],
    [⟨0x3b88,4,.literal 2⟩, ⟨0x3d40,8,.lit a.left⟩,
@@ -49,15 +51,15 @@ def headSnap (off : Bool) (a : Topology.Slice) : Snapshot :=
     ⟨0x3b98,8,.ptr (a.cursor.shift (-8))⟩, ⟨0x3b90,8,.literal 3⟩,
     ⟨0x3b20,8,.literal 0⟩, ⟨0x3b30,8,.literal 3⟩,
     ⟨0x3b28,8,.ptr ⟨.names,0x10b⟩⟩, ⟨0x3ac0,8,.literal 4⟩,
-    ⟨0x3ac8,8,.ptr (Word.val 0x240)⟩, ⟨0x3ad0,8,.lit (a.total.shift (-12))⟩,
-    ⟨0x3ad8,8,.ptr a.root⟩, ⟨0x3ae0,8,.lit ⟨.names,0xfffffffffffffdc4⟩⟩,
+    ⟨0x3ac8,8,.ptr ⟨.afterField .platform,488⟩⟩, ⟨0x3ad0,8,.lit (a.total.shift (-12))⟩,
+    ⟨0x3ad8,8,.ptr a.root⟩, ⟨0x3ae0,8,.lit ⟨.roomAfter .platform,-484⟩⟩,
     ⟨0x3ae8,8,.lit a.total⟩, ⟨0x3af0,8,.ptr (a.root.shift 12)⟩,
     ⟨0x3af8,8,.literal KA.deviceTree⟩, ⟨0x3b00,8,.literal 3⟩,
     ⟨0x3b08,8,.ptr (a.cursor.shift (-8))⟩, ⟨0x3b10,8,.literal 4⟩,
     ⟨0x3b18,8,.literal 0xffffffff80244b88⟩, ⟨0x3b38,8,.literal 0xffffffff80272eb4⟩,
     ⟨0x3b60,8,.literal 0x3000000⟩, ⟨0x3b68,8,.literal KA.deviceTree⟩,
     ⟨0x3b70,8,.literal 0xffffffff80244d38⟩, ⟨0x3b78,8,.literal 0xffffffff80273ab0⟩,
-    ⟨0x3b40,8,.lit ⟨.names,0xfffffffffffffdc4⟩⟩, ⟨0x3b48,8,.lit a.total⟩,
+    ⟨0x3b40,8,.lit ⟨.roomAfter .platform,-484⟩⟩, ⟨0x3b48,8,.lit a.total⟩,
     ⟨0x3b50,8,.ptr (a.root.shift 12)⟩, ⟨0x3b58,8,.literal KA.deviceTree⟩,
     ⟨0x3ba8,8,.literal 3⟩, ⟨0x3bb0,8,.literal 0x1000000⟩,
     ⟨0x3bb8,8,.literal KA.deviceTree⟩, ⟨0x3bc0,8,.literal 0xffffffff80244d38⟩,
@@ -82,13 +84,13 @@ def endSnap (off : Bool) (a : Topology.Slice) : Snapshot :=
     .literal 2, .literal 0, .literal 0x2000000,
     .literal 0, .literal 0, .literal 0xff00,
     .ptr (a.root.shift 4), .literal 7, .literal KA.deviceTree,
-    .ptr (a.root.shift 12), .lit a.total, .lit ⟨.names,0xfffffffffffffdc4⟩,
-    .ptr a.root, .lit (a.total.shift (-12)), .ptr (Word.val 0x240),
+    .ptr (a.root.shift 12), .lit a.total, .lit ⟨.roomAfter .platform,-484⟩,
+    .ptr a.root, .lit (a.total.shift (-12)), .ptr ⟨.afterField .platform,488⟩,
     .literal 4, .literal (-65), .literal (-64),
     .literal 244, .literal (-113)],
    [⟨0x3e89,1,.literal 1⟩, ⟨0x3e68,8,.literal 7⟩,
-    ⟨0x3c10,8,.ptr (Word.val 0x240)⟩, ⟨0x3c18,8,.lit (a.total.shift (-12))⟩,
-    ⟨0x3c20,8,.ptr a.root⟩, ⟨0x3c28,8,.lit ⟨.names,0xfffffffffffffdc4⟩⟩,
+    ⟨0x3c10,8,.ptr ⟨.afterField .platform,488⟩⟩, ⟨0x3c18,8,.lit (a.total.shift (-12))⟩,
+    ⟨0x3c20,8,.ptr a.root⟩, ⟨0x3c28,8,.lit ⟨.roomAfter .platform,-484⟩⟩,
     ⟨0x3c30,8,.lit a.total⟩, ⟨0x3c38,8,.ptr (a.root.shift 12)⟩,
     ⟨0x3c40,8,.literal KA.deviceTree⟩, ⟨0x3c48,8,.literal 7⟩,
     ⟨0x3c50,8,.ptr (a.root.shift 4)⟩, ⟨0x3c58,8,.literal 1⟩,

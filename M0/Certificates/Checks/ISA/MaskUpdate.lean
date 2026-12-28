@@ -20,12 +20,12 @@ def before (seen : Bool) : Snapshot := {output with cells := mask seen ++ output
 def after : Snapshot :=
   let lo := Arg.literal 0x27e5c80011ad
   let hi := Arg.literal 0x20250090
-  let regs := output.regs |>.set 25 hi |>.set 19 lo |>.set 10 (.lit ⟨.remaining,112⟩) |>.set 11 lo
+  let regs := output.regs |>.set 25 hi |>.set 19 lo |>.set 10 (.lit ⟨.tailRoom,followingRoom⟩) |>.set 11 lo
   let cells := [Fact.mk 0x3cf8 8 hi,⟨0x3ce0,8,hi⟩,⟨0x3cf0,8,lo⟩,⟨0x3cd8,8,lo⟩,
     ⟨0x3e68,8,.literal 116⟩,⟨0x3e48,8,.literal 111⟩] ++ output.cells.take 10 ++ output.cells.drop 12
   ⟨Counter.pc,regs,cells⟩
 
-def piece (seen : Bool) : Piece := ⟨before seen,after,[]⟩
+def piece (seen : Bool) : Piece := ⟨before seen,after,[],none⟩
 
 theorem checked (seen : Bool) : (piece seen).checked (fun k => k < 0x3ee8) 1 = true := by
   cases seen <;> kernel_rfl

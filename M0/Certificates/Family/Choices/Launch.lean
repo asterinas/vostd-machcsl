@@ -17,9 +17,9 @@ def LoopProof.selections? (proof : LoopProof img src) (c : Certificate img src n
   let layout ← proof.layout? a
   if h : layout.branches c = true then some ⟨layout,h⟩ else none
 
-def FromFile.Ready.selections? (ok : FromFile.Ready img src)
+def FromFile.Ready.selections? {p : Feature.Plan} (ok : FromFile.Ready img src p)
     (a : Agreement (scanMask src) src base) : Option (Selections ok.certificate base) :=
-  LoopProof.selections? ⟨Feature.Canonical.layout src,Feature.Canonical.sound ok.isa⟩ ok.certificate a
+  LoopProof.selections? ⟨p,ok.isa⟩ ok.certificate a
 
 namespace Selections
 variable {c : Certificate img src n} (s : Selections c base) (on : Nat → Bool)

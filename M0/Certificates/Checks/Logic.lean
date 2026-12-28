@@ -18,7 +18,7 @@ def mask (x y : Word) : Option Word :=
 def band : Arg → Arg → Option Arg
   | .lit x,.lit y => (mask x y).map lit
   | .lit x,.ptr y => if x = Word.val (-1) then some (.ptr y) else none
-  | .ptr x,.lit y => if y = Word.val (-8) ∧ (x.axis = .fixed ∨ x.axis = .body ∨ x.axis = .names)
+  | .ptr x,.lit y => if y = Word.val (-8) ∧ (x.axis = .fixed ∨ x.axis = .body ∨ x.axis = .names ∨ x.axis = .structOffset ∨ x.axis.alignedField = true)
       then some (.ptr ⟨x.axis,x.low &&& (-8)⟩) else none
   | _,_ => none
 

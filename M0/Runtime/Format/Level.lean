@@ -1,0 +1,52 @@
+import M0.Runtime.Format.Argument
+
+/-! The OSTD display implementation indexes two ELF tables with the
+level byte in the caller's record. Index six selects the four-byte
+string INFO. The tail jump passes the formatter and slice to pad. -/
+namespace M0.Runtime.Format
+open MachCSL LeanRV64D M0.Early M0.Mapped FrameMeta
+open Node (frame)
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 3600000
+
+def padInput (r : RegMap) :=
+  let s := (((argument r).set 10 6).set 12 (levelPC+4+0x1b000)).set 12 levelSizes
+  let s := ((s.set 13 (levelPC+12+0x1f000)).set 14 48).set 13 levelNames
+  let s := ((s.set 10 (levelSizes+6)).set 13 (levelNames+48)).set 12 4
+  (((s.set 13 infoText).set 10 localSP).set 11 infoText).set 6 (levelPC+0x26+0x17000)
+
+variable {r : RegMap} {st : Bytes} {rest : Memory} {img : Image} {b : BootConfig}
+
+theorem levelRun (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
+    (byte : Report.Word (Node.Cpus.memory st rest) (physical (logSP+15)) 1 6) :
+    Early.run levelPC (frame (argument r) st rest) level Allocation.imageBank =
+      some (padPC,frame (padInput r) st rest) := by
+  unfold level
+  rw [load .lbu 10 10 0 (logSP+15) (levelPC+4) byte,
+      Node.core (levelPC+8) 12 (levelPC+4+0x1b000),
+      Node.core (levelPC+12) 12 levelSizes,
+      Node.core (levelPC+16) 13 (levelPC+12+0x1f000),
+      Node.core (levelPC+20) 14 48,
+      Node.core (levelPC+24) 13 levelNames,
+      Node.core (levelPC+26) 10 (levelSizes+6),
+      Node.core (levelPC+28) 13 (levelNames+48),
+      load .lbu 12 10 0 (levelSizes+6) (levelPC+32) (data.size.word ro),
+      load .ld 13 13 0 (levelNames+48) (levelPC+34) (data.name.word ro)]
+  kernel_rfl
+
+theorem display (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (spill r st) rest))
+    (report : Report.Stack b (Node.Cpus.memory st rest)) (arg : r.get 12 = formatString) :
+    Early.run tagPC (frame (regs r) (spill r st) rest) (tags ++ (choose ++ (invoke ++ level)))
+        Allocation.imageBank =
+      some (padPC,frame (padInput r) (formatter (spill r st)) rest) := by
+  have byte := report.2.2.2.2.2.1
+  have eq : ∀ j, 0x3d80 ≤ j → formatter (spill r st) j = st j := by
+    intro j hi
+    simp only [formatter,write,ite_eq_right (show ¬(0x3d20 ≤ j ∧ j < 0x3d20+8) by omega),
+      ite_eq_right (show ¬(0x3d18 ≤ j ∧ j < 0x3d18+8) by omega),
+      ite_eq_right (show ¬(0x3d10 ≤ j ∧ j < 0x3d10+8) by omega),untouched r st j (.inr hi)]
+  exact chain (tagRun data ro arg) (chain (chooseRun arg)
+    (chain (invokeFromStack r report) (levelRun data (ReadOnly.newStack ro _) (keepStack byte eq))))
+
+end M0.Runtime.Format

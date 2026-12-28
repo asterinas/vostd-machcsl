@@ -31,19 +31,27 @@ def formAt (dt : File) (base : Nat) : Form :=
 /-- On the extension branch a1 points to status. On return from
 the probe s8 points to the beginning of the ISA string. The current
 width is checked against the start cut, the next one by its loads. -/
+def slotParams (dt : File) (base : Nat) (move : Bool) : Option Params := do
+  let focus := if move then controllerEnd dt base else base
+  let rel := focus - Fdt.word dt 8
+  let origin := if move then focus-400 else base
+  -- The inspector scans the last two bytes of the MMU suffix as
+  -- nonzero ASCII. The iterator reuses the same axes for the next
+  -- CPU name. No other probe segment reads these suffixes.
+  let digits := if move then focus+8 else focus+288
+  let p ← parameters dt origin (Fdt.word dt 12 - 4) (Fdt.word dt 36 - rel - cpuRoom)
+    (dt.byte digits - 1)
+    (dt.byte (digits+1) - 1) (dt.byte (focus+10) - 1)
+    ((formAt dt base).length - 5) 0
+  return (p.cpu dt focus).previous dt base
+
 def suggest (a : Arm) (dt : File) (c : Cut) : Option (Params × Form) := do
   let returning := a == .resume
   let r : Nat := if returning then 24 else 11
   let some (Value.ptr x) := c.regs[r]? | none
   let base := x.toNat - (if returning then 148 else 72)
-  let pos := base - Fdt.word dt 8
-  let nextPos := if a == .inspect then pos else pos+400
-  let extra := (formAt dt base).length - 5
-  let f := if a == .inspect then .one else formAt dt (base+400)
-  let digit := if a == .inspect then 0 else dt.byte (base+408) - 1
-  let p ← parameters base (Fdt.word dt 12 - 4) (Fdt.word dt 36 - nextPos - 512)
-    digit (dt.byte (base+409) - 1) (dt.byte (base+410) - 1) extra 0
-  return (p,f)
+  let nextForm := if a == .inspect then .one else formAt dt (controllerEnd dt base)
+  return (← slotParams dt base (a != .inspect), nextForm)
 
 private def eqCells : (xs ys : Cells) → Decidable (xs = ys)
   | [],[] => isTrue rfl
@@ -68,7 +76,8 @@ def applyAt (a : Arm) (img : Image) (dt : File) (h : Family.Mask) (c : Cut) :
   let u ← suggest a dt c
   let s := a.segment u.2
   if same c (s.initial.cut u.1) &&
-      Probe.accepts s.reads u.1 h (Feature.framed img dt) then
+      (Probe.accepts s.reads u.1 h (Feature.framed img dt) &&
+       s.path.valid u.1 h (Feature.framed img dt)) then
     some (s.count,s.final.cut u.1)
   else none
 

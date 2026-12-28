@@ -42,53 +42,53 @@ def harts (dt : File) :=
 /-- Each field can be checked independently. The same obligations
 apply for every slot count. The three search equalities can be
 derived from shared proofs using FileChecks.LayoutFits.ready. -/
-structure Ready (img : Image) (dt : File) : Prop where
+structure Ready (img : Image) (dt : File) (p : Feature.Plan := Feature.Canonical.layout dt) : Prop where
   chosen : arguments img dt = true
   memory : Pattern.Discovery.guarded img dt = true
   room : (Reserve.off dt).toNat < dt.size
   tables : Queries.reservations img dt = true
   initrd : initramfs img dt = true
   globals : Globals.imageOK img = true
-  isa : accepts img dt (offsets dt) = true
-  stable : (Feature.Canonical.layout dt).stable dt = true
+  isa : p.valid img dt
+  stable : p.stable dt = true
+  positions : p.rounds.map Feature.Round.pos = offsets dt
   cpus : Pattern.Search.guarded img dt (route dt) = true
   walk : Pattern.covered img dt (route dt).children.items true = true
   metadata : Family.metadata img dt (route dt).children (harts dt) = true
 
 abbrev Reusable (dt : File) := TransferChecks dt (route dt).children
 
-variable {img : Image} {dt : File}
+variable {img : Image} {dt : File} {p : Feature.Plan}
 
-def Ready.certificate (ok : Ready img dt) : Certificate img dt (harts dt) where
+def Ready.certificate (ok : Ready img dt p) : Certificate img dt (harts dt) where
   args := (Queries.schedule dt .arguments).sum
   reserved := (Queries.schedule dt .reservations).sum
   initrd := (Queries.schedule dt .initramfs).sum
-  features := blocks dt dt (offsets dt)
+  features := p.blocks dt dt
   route := route dt
   chosen := args_ok ok.chosen
+  memoryBlocks := Pattern.Discovery.count
   ram := (Pattern.Discovery.guarded_eq img dt).symm.trans ok.memory
   tables := tables_ok ok.room ok.tables ok.initrd
   globals := ok.globals
-  probe := by
-    rw [blocks_eq]
-    exact Feature.Plan.evidence (sound ok.isa) ok.stable
+  probe := Feature.Plan.evidence ok.isa ok.stable
   cpus := (Pattern.Search.guarded_eq img dt _).symm.trans ok.cpus
   children := Pattern.covered_ok ok.walk
   cpuFile := ok.metadata
 
-def Ready.template (ok : Ready img dt) (layout : Reusable dt) : Template img dt (harts dt) :=
+def Ready.template (ok : Ready img dt p) (layout : Reusable dt) : Template img dt (harts dt) :=
   ⟨ok.certificate,layout⟩
 
 variable [platform : Board] [Reset.StubWindow]
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {pa : PAddr} {fw hid : Nat} {a : Reset.Args}
 
-theorem Ready.supervisor (ok : Ready img dt) (linked : Linked img)
+theorem Ready.supervisor (ok : Ready img dt p) (linked : Linked img)
     (fits : deviceFits machine img dt pa fw hid (harts dt) = true) :
     SupervisorSafety (GF := GF) img dt pa fw hid :=
   fromCertifiedDevice ok.certificate.forSource linked fits
 
-theorem Ready.reset (ok : Ready img dt) (linked : Linked img)
+theorem Ready.reset (ok : Ready img dt p) (linked : Linked img)
     (fits : stubFits machine img dt fw a (harts dt) = true) :
     ResetSafety (GF := GF) img dt fw a :=
   fromCertifiedStub ok.certificate.forSource linked fits

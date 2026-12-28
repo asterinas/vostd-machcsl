@@ -1,4 +1,4 @@
-import M0.Certificates.Checks.Sound
+import M0.Certificates.Checks.Path
 import M0.Certificates.Checks.ISA.Frames
 import M0.Certificates.Checks.ISA.Reads
 
@@ -16,17 +16,19 @@ structure Segment where
   final : Snapshot
   reads : Footprint
   count : Nat
+  path : Path
 
 namespace Segment
 
 def checked (s : Segment) : Bool :=
-  match run s.reads writable s.initial.pc s.initial.state s.count with
+  match s.path.run s.reads writable s.initial.pc s.initial.state s.count with
   | none => false
   | some (pf,t) => pf == s.final.pc && decide (Same t s.final.state)
 
 theorem correct {s : Segment} {p : Params} {dt : File} {img : Image} {h : Family.Mask}
     (code : s.checked = true)
-    (obs : Probe.accepts s.reads p h (Feature.framed img dt) = true) :
+    (obs : (Probe.accepts s.reads p h (Feature.framed img dt) &&
+      s.path.valid p h (Feature.framed img dt)) = true) :
     Family.advance h (Feature.framed img dt) (s.initial.cut p) s.count =
       some (s.final.cut p) := by
   unfold checked at code
@@ -34,7 +36,8 @@ theorem correct {s : Segment} {p : Params} {dt : File} {img : Image} {h : Family
   · contradiction
   rename_i pf t hit
   obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp code
-  have rr := run_ok (writable := writable) rfl obs hit
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
+  have rr := Path.run_ok (u := writable) rfl obs valid hit
   rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
   unfold Family.advance Snapshot.cut
   rw [Cut.thaw]
@@ -44,7 +47,7 @@ theorem correct {s : Segment} {p : Params} {dt : File} {img : Image} {h : Family
 
 end Segment
 
-def probe : Segment := ⟨entry,output,probeReads,4860⟩
+def probe : Segment := ⟨entry,output,probeReads,4860,.plain⟩
 
 set_option maxHeartbeats 64000000 in
 theorem probeChecked : probe.checked = true := by kernel_rfl

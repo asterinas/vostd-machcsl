@@ -2,7 +2,7 @@ import M0.Safety.Placement
 import M0.Safety.Universal
 import M0.Certificates.Family.Reuse
 import M0.Certificates.Family.Choices.Launch
-import M0.Certificates.Family.Queries.Cost
+import M0.Certificates.Family.Queries.Property.Name
 import M0.Runtime.Necessary
 import M0.Certificates.Checks.ISA.Advance
 import M0.DeviceTree.CPU.Processor
@@ -57,9 +57,9 @@ example : Value.band (.ptr 15) (.lit (-16)) = none := by decide
 example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.body,400⟩ = some .lt := by decide
 example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.names,400⟩ = none := by decide
 example : Pattern.Word.cmp ⟨.body,4⟩ ⟨.body,-1⟩ = none := by decide
-example : (Pattern.parameters 624 5296 4164 47 0 0 576 4724).isSome = true := by decide
-example : (Pattern.parameters 628 5296 4164 47 0 0 576 4724).isSome = false := by decide
-example : (Pattern.parameters 624 5300 4164 47 0 0 576 4724).isSome = false := by decide
+example : (Pattern.parameters ⟨0,[]⟩ 624 5296 4164 47 0 0 576 4724).isSome = true := by decide
+example : (Pattern.parameters ⟨0,[]⟩ 628 5296 4164 47 0 0 576 4724).isSome = false := by decide
+example : (Pattern.parameters ⟨0,[]⟩ 624 5300 4164 47 0 0 576 4724).isSome = false := by decide
 
 -- Each name must terminate in the proposed position.
 example : Pattern.Probe.find .one (.ptr ⟨.body,9⟩) .lbu =
@@ -127,19 +127,64 @@ example {img : Image} {dt : File} (p : Feature.Plan)
 example : Family.Queries.batches .cpu [.one,.two,.three] = [3158] := by kernel_rfl
 example : Family.Queries.batches .core (List.replicate 9 .one) = [676,4,81] := by kernel_rfl
 example : Family.Queries.batches .core [] = [] := by kernel_rfl
-example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .arguments).sum = 12945 := by kernel_rfl
-example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .reservations).sum = 25924 := by kernel_rfl
-example : (Family.Queries.path ⟨[.one,.one],[.one,.one]⟩ .initramfs).sum = 6473 := by kernel_rfl
+-- With no device visits or chosen fields the two sweeps are the
+-- only variable costs. Each sweep consumes 2,376 blocks.
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one],none⟩ .arguments).sum = 10286 := by kernel_rfl
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one],none⟩ .reservations).sum = 10540 := by kernel_rfl
+example : (Family.Queries.path ⟨[.one,.one],[.one,.one],none⟩ .initramfs).sum = 5146 := by kernel_rfl
 
 -- The first CPU and first core can have independent widths.
-private def wide : Family.Queries.Names := ⟨[.three,.one],[.two,.one]⟩
-example : (Family.Queries.path wide .arguments).sum = 12969 := by kernel_rfl
-example : (Family.Queries.path wide .reservations).sum = 25948 := by kernel_rfl
-example : (Family.Queries.path wide .initramfs).sum = 6485 := by kernel_rfl
+private def wide : Family.Queries.Names := ⟨[.three,.one],[.two,.one],none⟩
+example : (Family.Queries.path wide .arguments).sum = 10310 := by kernel_rfl
+example : (Family.Queries.path wide .reservations).sum = 10564 := by kernel_rfl
+example : (Family.Queries.path wide .initramfs).sum = 5158 := by kernel_rfl
+private def footprint (i j : Nat) : Family.Queries.Positions :=
+  ⟨0,0,[],[],
+    [⟨⟨⟨0,Runtime.Fdt.ascii "soc"⟩,[⟨Family.Queries.irq i,⟨0,0⟩⟩]⟩,0,false,0⟩,
+     ⟨⟨⟨0,Runtime.Fdt.ascii "clint@2000000"⟩,[⟨Family.Queries.irq j,⟨0,0⟩⟩]⟩,1,true,2⟩]⟩
+private def skew := {wide with positions := some (footprint 7 7)}
+example : (Family.Queries.path skew .reservations).sum = 11326 := by kernel_rfl
+example : (Family.Queries.path skew .arguments).sum = 10310 := by kernel_rfl
+private def moved := {wide with positions := some (footprint 0 1)}
+example : (Family.Queries.path moved .reservations).sum = 11396 := by kernel_rfl
 example : Pattern.ISA.Lead.count .three = 3961 := by kernel_rfl
 example : Family.Queries.schedule ⟨0,[]⟩ .arguments = [] := by kernel_rfl
 example (img : Image) (dt : File) : Feature.Canonical.scan img dt [] = false := rfl
 example (img : Image) : Family.Queries.arguments img ⟨0,[]⟩ = false := by kernel_rfl
+
+namespace PropertyReader
+open Family.Queries
+
+-- Exercise the header reader independently of a platform fixture.
+-- Both signed byte loads have bit 7 set. The slice includes exactly
+-- one padding byte after a 131-byte payload.
+private def file : File := ⟨160,[0xefcdab898300000003000000 <<< 128]⟩
+private def readHeader (left : PAddr) (writeLimit : Nat := 272) : Option Cut :=
+  let d : Data := ⟨Dtb.byte file,file.size,fun _ => 0,fun i => i < writeLimit,fun _ _ => none⟩
+  let r := Regs.init |>.set 10 (.ptr 16) |>.set 11 (.lit (M0.Runtime.Stack.addr 256))
+    |>.set 12 (.lit 0) |>.set 14 (.lit left)
+  (Property.plan file d).apply (Cut.freeze Property.Header.pc ⟨r,[]⟩)
+
+example : (readHeader 144).map (·.model.regs.get 9) = some (.lit 131) := by kernel_rfl
+example : (readHeader 144).map (·.model.regs.get 11) = some (.lit 0x89abcdef) := by kernel_rfl
+example : (readHeader 144).bind (lookup 256 8 ·.cells) = some (.ptr 160) := by kernel_rfl
+example : (readHeader 144).bind (lookup 264 8 ·.cells) = some (.lit 0) := by kernel_rfl
+example : readHeader 143 = none := by kernel_rfl
+example : readHeader 145 = none := by kernel_rfl
+example : readHeader 144 271 = none := by kernel_rfl
+
+-- The byte at offset 28 is the first NUL after the five nonzero
+-- bytes at 23..27. UTF-8 validity is checked later by the binary.
+private def scan (left : Nat) (key : List Nat) :=
+  let d : Data := ⟨Dtb.byte file,file.size,fun _ => 0,fun _ => false,fun _ _ => none⟩
+  let s := Property.Name.frame ⟨Regs.init.set 11 (.ptr 23),[]⟩ 23 0 left (.reg 14)
+  (Property.Name.scan file d 23 left key).apply (Cut.freeze M0.Runtime.Node.Name.loop s)
+
+private def octets := [0x83,0x89,0xab,0xcd,0xef]
+example : (scan 6 octets).map (·.model.regs.get 13) = some (.ptr 28) := by kernel_rfl
+example : scan 5 octets = none := by kernel_rfl
+example : scan 6 (octets.take 4) = none := by kernel_rfl
+end PropertyReader
 
 -- Even a one-byte overlap with an edited status disqualifies a property
 -- header. A field ending immediately before it is disjoint.

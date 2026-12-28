@@ -21,27 +21,29 @@ def room (k : Nat) := decide (k < 0x3db0)
 
 /-- This search checks the first CPU's begin-node token. Do not constrain its
 unit address, properties or the rest of the child subtree. -/
+def path : Path := .root (Stack.addr 15296) 238 382 390 629 .plain
+
 def reads : Footprint :=
   let keep := fun (q : Probe) => match q.addr with
-    | .ptr w => !(w.axis == .fixed && 628 ≤ w.low.toNat)
+    | .ptr w => !(w.axis == .afterField .platform && 540 ≤ w.low.toNat)
     | _ => true
-  ⟨ISA.index,ISA.Lead.reads.buckets.map (·.filter keep)⟩
+  path.reads ⟨ISA.Lead.slot,ISA.Lead.reads.buckets.map (·.filter keep)⟩
 
 def count := 2526
 
 def Final (t : State) : Prop :=
   t.regs.get 2 = .literal sp ∧ t.regs.get 3 = .reg 3 ∧ t.regs.get 8 = .literal Buffer.src ∧
-  lookup 0x3d60 8 t.cells = some (.ptr (Word.val 624)) ∧
-  lookup 0x3d68 8 t.cells = some (.lit ⟨.names,916⟩) ∧
+  lookup 0x3d60 8 t.cells = some (.ptr ⟨.afterField .platform,536⟩) ∧
+  lookup 0x3d68 8 t.cells = some (.lit ⟨.roomAfter .platform,namesBase - 536⟩) ∧
   lookup 0x3d80 8 t.cells = some (.literal KA.deviceTree) ∧
-  lookup 0x3d88 8 t.cells = some (.ptr (Word.val 576)) ∧
-  lookup 0x3d90 8 t.cells = some (.lit ⟨.names,964⟩) ∧
+  lookup 0x3d88 8 t.cells = some (.ptr ⟨.afterField .platform,488⟩) ∧
+  lookup 0x3d90 8 t.cells = some (.lit ⟨.roomAfter .platform,namesBase - 488⟩) ∧
   lookup 0x3da8 1 t.cells = some (.literal 0)
 
 instance (t : State) : Decidable (Final t) := by unfold Final; infer_instance
 
 def checked : Bool :=
-  match run reads room KA.cpus start count with
+  match path.run reads room KA.cpus start count with
   | none => false
   | some (pf,t) => pf == Buffer.startPC && decide (Final t)
 
@@ -55,8 +57,11 @@ theorem initial (p : Params) : start.eval p = Enter.initial := by
   erw [Bank.set_eval p Arg.reg,Bank.literal]
   rfl
 
-theorem execute (obs : Probe.accepts reads p (Family.scanMask dt)
-    (Enter.data dt (roBytes img)) = true) :
+def observed (img : Image) (dt : File) (p : Params) :=
+  let d := Enter.data dt (roBytes img)
+  Probe.accepts reads p (Family.scanMask dt) d && path.valid p (Family.scanMask dt) d
+
+theorem execute (obs : observed img dt p = true) :
     ∃ t, Family.run (Family.scanMask dt) (Enter.data dt (roBytes img))
       KA.cpus Enter.initial count = some (Buffer.startPC,t.eval p) ∧ Final t := by
   have ok := code
@@ -66,15 +71,16 @@ theorem execute (obs : Probe.accepts reads p (Family.scanMask dt)
   · contradiction
   rename_i pc t hit
   obtain ⟨ret,ans⟩ := Bool.and_eq_true_iff.mp ok
-  have rr := run_ok (writable := room) rfl obs hit
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
+  have rr := Path.run_ok (u := room) rfl obs valid hit
   rw [beq_iff_eq.mp ret,initial] at rr
   exact ⟨t,rr,of_decide_eq_true ans⟩
 
 def Cursors (p : Params) (dt : File) (parent pos : Nat) : Prop :=
-  Arg.eval p (.ptr (Word.val 624)) = Child.ptr dt pos ∧
-  Arg.eval p (.lit ⟨.names,916⟩) = Child.len dt pos ∧
-  Arg.eval p (.ptr (Word.val 576)) = Child.ptr dt parent ∧
-  Arg.eval p (.lit ⟨.names,964⟩) = Child.len dt parent
+  Arg.eval p (.ptr ⟨.afterField .platform,536⟩) = Child.ptr dt pos ∧
+  Arg.eval p (.lit ⟨.roomAfter .platform,namesBase - 536⟩) = Child.len dt pos ∧
+  Arg.eval p (.ptr ⟨.afterField .platform,488⟩) = Child.ptr dt parent ∧
+  Arg.eval p (.lit ⟨.roomAfter .platform,namesBase - 488⟩) = Child.len dt parent
 
 instance (p : Params) (dt : File) (a b : Nat) : Decidable (Cursors p dt a b) := by
   unfold Cursors
@@ -89,10 +95,10 @@ theorem atEnd {t : State} {a b : Nat} (ok : Cursors p dt a b) (ans : Final t) :
   repeat' first | exact True.intro | rfl | constructor
 
 def fits (img : Image) (dt : File) (parent pos n : Nat) : Bool :=
-  match parameters 0 (Fdt.word dt 12 - 1540) 0 0 0 0 0 0 with
+  match parameters dt 0 (Fdt.word dt 12 - namesBase) 0 0 0 0 0 0 with
   | none => false
   | some p => n == count && decide (Cursors p dt parent pos) &&
-      Probe.accepts reads p (Family.scanMask dt) (Enter.data dt (roBytes img))
+      observed img dt p
 
 theorem fits_ok (ok : fits img dt r.children.parent r.children.start r.lookupBlocks = true) :
     Family.enter img dt r = true := by

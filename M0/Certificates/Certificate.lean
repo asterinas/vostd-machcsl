@@ -15,12 +15,13 @@ set_option maxRecDepth 16384
 
 structure Certificate (img : Image) (dt : File) (harts : Nat) where
   args : Nat
+  memoryBlocks : Nat
   reserved : Nat
   initrd : Nat
   features : Nat
   route : Child.Route
   chosen : Args.Verified img dt args
-  ram : Discover.check img dt = true
+  ram : Discover.check img dt memoryBlocks = true
   tables : Reserve.Verified img dt reserved initrd
   globals : Globals.imageOK img = true
   probe : Feature.Verified img dt features
@@ -30,7 +31,7 @@ namespace Certificate
 
 variable {img : Image} {dt : File} {harts : Nat} (c : Certificate img dt harts)
 
-def regionCount := Input.regionBlocks c.args c.reserved c.initrd
+def regionCount := Input.regionBlocks c.args c.memoryBlocks c.reserved c.initrd
 def probeBlocks := 2+c.features+9
 
 include c in

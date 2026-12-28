@@ -27,8 +27,11 @@ theorem initial (p : Params) : start.eval p = Discover.start := by
   erw [setup p ParseMemory.final Arg.reg]
   rfl
 
-theorem execute (obs : Probe.accepts reads p (Family.scanMask dt)
-    (Discover.data img dt) = true) :
+def observed (img : Image) (dt : File) (p : Params) :=
+  let d := Discover.data img dt
+  Probe.accepts reads p (Family.scanMask dt) d && path.valid p (Family.scanMask dt) d
+
+theorem execute (obs : observed img dt p = true) :
     ∃ t, Family.run (Family.scanMask dt) (Discover.data img dt)
       KA.fdtMemory Discover.start count = some (DecodeStart.pc,t.eval p) ∧ Final t := by
   have ok := code
@@ -38,11 +41,12 @@ theorem execute (obs : Probe.accepts reads p (Family.scanMask dt)
   · contradiction
   rename_i pc t hit
   obtain ⟨ret,ans⟩ := Bool.and_eq_true_iff.mp ok
-  have rr := run_ok (writable := room) rfl obs hit
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
+  have rr := Path.run_ok (u := room) rfl obs valid hit
   rw [beq_iff_eq.mp ret,initial] at rr
   exact ⟨t,rr,of_decide_eq_true ans⟩
 
-theorem atEnd {t : State} (p : Params) (loc : DecodeRoute.offset dt = some 544)
+theorem atEnd {t : State} (p : Params) (loc : DecodeRoute.offset dt = some (456+p.delta (.afterField .platform)))
     (ans : Final t) : Discover.Answer dt (t.eval p) := by
   obtain ⟨regs,gp,ptr,len,addr,size⟩ := ans
   refine ⟨?_,?_,?_,?_,?_,?_⟩
@@ -52,33 +56,32 @@ theorem atEnd {t : State} (p : Params) (loc : DecodeRoute.offset dt = some 544)
     refine Bool.and_eq_true_iff.mpr ⟨nz,decide_eq_true ?_⟩
     simp only [State.eval,Bank.get_eval,of_decide_eq_true value,Bank.literal]
   · rw [State.eval,Bank.get_eval,gp]; rfl
-  · simp only [State.eval,lookup_ok p ptr,loc,Option.getD_some,Arg.eval,Word.const_eval]
+  · simp only [State.eval,lookup_ok p ptr,loc,Option.getD_some,Arg.eval,Word.eval,Ascii.idx,BitVec.ofNat_add]
     rfl
   all_goals simp only [State.eval,lookup_ok p len,lookup_ok p addr,lookup_ok p size,Bank.literal]
 
 def fits (img : Image) (dt : File) : Bool :=
-  match parameters 0 (Fdt.word dt 12 - 1540) 0 0 0 0 0 0 with
+  match parameters dt 0 (Fdt.word dt 12 - namesBase) 0 0 0 0 0 0 with
   | none => false
-  | some p => DecodeRoute.offset dt == some 544 &&
-      Probe.accepts reads p (Family.scanMask dt) (Discover.data img dt)
+  | some p => DecodeRoute.offset dt == some (456+p.delta (.afterField .platform)) &&
+      observed img dt p
 
-theorem fits_ok (ok : fits img dt = true) : Family.discover img dt = true := by
+theorem fits_ok (ok : fits img dt = true) : Family.discover img dt count = true := by
   unfold fits at ok
   split at ok <;> try contradiction
   rename_i p _
   obtain ⟨loc,obs⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨_,exec,ans⟩ := execute obs
   have result := atEnd p (beq_iff_eq.mp loc) ans
-  unfold count at exec
   unfold Family.discover
-  generalize 2549 = n at exec ⊢
+  generalize count = n at exec ⊢
   rw [exec]
   exact Bool.and_eq_true_iff.mpr ⟨by simp,decide_eq_true result⟩
 
 def guarded (img : Image) (dt : File) : Bool :=
-  fits img dt || Family.discover img dt
+  fits img dt || Family.discover img dt count
 
-theorem guarded_eq (img : Image) (dt : File) : guarded img dt = Family.discover img dt := by
+theorem guarded_eq (img : Image) (dt : File) : guarded img dt = Family.discover img dt count := by
   unfold guarded
   cases ok : fits img dt with
   | false => rfl

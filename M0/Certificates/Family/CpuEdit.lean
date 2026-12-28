@@ -24,9 +24,10 @@ theorem Agreement.write {h : Mask} (a : Agreement h src dt) {field : Hole}
 
 theorem masked_reg (cpu : cpuNode src index = some node)
     (reg : node.get "reg" = some p) (status : Bool) :
-    (⟨p.off,p.len⟩ : Hole) ∈ cpuFields src status := by
+    (⟨p.off,p.len⟩ : Hole) ∈ editableFields src status := by
   obtain ⟨tree,parsed,atIndex⟩ := Option.bind_eq_some_iff.mp cpu
   obtain ⟨member,named⟩ := List.mem_filter.mp (List.mem_of_getElem? atIndex)
+  apply List.mem_append_left
   rw [cpuFields,parsed]
   apply List.mem_append_right
   refine List.mem_flatMap.mpr ⟨node,member,?_⟩
@@ -68,10 +69,10 @@ theorem read : Fdt.word (s.setId id) s.field.off = id.toNat :=
   Edit.read_write s.packed _ _ _ s.inside id.isLt
 
 theorem changed (status : Bool) :
-    Agreement ⟨bank src,cpuFields src status⟩ src (s.setId id) := by
+    Agreement ⟨bank src,editableFields src status⟩ src (s.setId id) := by
   have field := masked_reg s.cpu s.reg status
   rw [s.width] at field
-  exact (Agreement.refl ⟨bank src,cpuFields src status⟩ src).write
+  exact (Agreement.refl ⟨bank src,editableFields src status⟩ src).write
     (field := ⟨s.field.off,4⟩) field s.header id.toNat
 
 theorem withId_eq : withId src index id = some (s.setId id) := by

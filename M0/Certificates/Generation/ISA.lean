@@ -23,7 +23,7 @@ private def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
   let mut s := c.model
   let mut pieces := #[]
   let mut n := 0
-  for _ in [:200000] do
+  for _ in [:proposalBudget d.size] do
     if pc == endPC then
       let t := Cut.freeze pc s
       if n > 0 then pieces := pieces.push (n,t)
@@ -39,7 +39,7 @@ private def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
     if n == 1200 then
       pieces := pieces.push (n,Cut.freeze pc s)
       n := 0
-  throw "ISA branch search exhausted"
+  throw s!"ISA branch search exhausted after {proposalBudget d.size} iterations"
 
 /-- When the shape matches, one shared proof replaces the per-branch
 search. The checked plan still names the exact target cut. -/
@@ -65,8 +65,8 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
   unless covers first (invariant entry false) do throw "ISA seed masks missing"
   let mut c := entry
   let mut rounds := #[]
-  for node in tree.children do
-    if !node.named "cpu" then continue
+  let cpus := tree.children.filter (·.named "cpu")
+  for node in cpus, i in [:cpus.length] do
     let some field := node.get "status" | throw "missing status"
     unless field.len == 5 do throw "expected a five-byte CPU status"
     let pos := field.off
@@ -83,8 +83,12 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
       throw s!"inconsistent mask update at {pos}"
     let (back,right) ← branch .resume img src guard resume stop true
     let out := common left right
-    unless covers left out && covers right out do
-      throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"
+    if i + 1 == cpus.length then
+      unless decide (Final (invariant left true)) && decide (Final (invariant right true)) do
+        throw s!"incomplete ISA exits at {pos}: {left.pc} vs {right.pc}"
+    else
+      unless covers left out && covers right out do
+        throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"
     rounds := rounds.push ⟨pos,skip,probe,resume,back,out⟩
     c := out
   unless decide (Final (invariant c true)) do throw s!"incomplete ISA return at {c.pc}"
@@ -98,10 +102,6 @@ def proposeLoop (img : Image) (src : File) : Lean.Elab.Term.TermElabM Lean.Expr 
     (length r.skip, length r.probe + 4 + length r.back)}"
   return Lean.toExpr plan
 
-theorem consRound {img : Image} {src : File} {c : Cut} {r : Round} {rs : List Round}
-    (h : r.valid img src c) (t : loop img src r.out rs) :
-    loop img src c (r::rs) := ⟨h,t⟩
-
 macro "check_isa_parts" : tactic =>
   `(tactic| (
     repeat' first
@@ -110,15 +110,20 @@ macro "check_isa_parts" : tactic =>
       | refine Family.push (by as_aux_lemma => kernel_rfl) ?_
     exact ⟨by kernel_rfl,by decide +kernel⟩))
 
+macro "check_isa_round" : tactic =>
+  `(tactic| (
+    refine ⟨by decide +kernel,?_,?_,?_⟩
+    all_goals check_isa_parts))
+
 macro "check_isa_plan" : tactic =>
   `(tactic| (
     constructor
     · check_isa_parts
-    repeat' refine consRound (by
-      refine ⟨by decide +kernel,?_,?_,?_⟩
-      all_goals check_isa_parts) ?_
-    rw [loop]
-    decide +kernel))
+    repeat' first
+      | apply Loop.last
+        check_isa_round
+      | refine Loop.step (by check_isa_round) ?_
+      | exact Loop.done (by decide +kernel)))
 
 deriving instance Lean.ToExpr for Evidence
 

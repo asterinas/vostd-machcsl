@@ -15,12 +15,11 @@ namespace Agreement
 section
 local instance : Stack.Window := Stack.Window.deep
 
-theorem discover_ok (a : Agreement (scanMask src) src dt)
+theorem discover_ok {steps : Nat} (a : Agreement (scanMask src) src dt)
     (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
-    (ok : discover img src = true) : Discover.check img dt = true := by
+    (ok : discover img src steps = true) : Discover.check img dt steps = true := by
   unfold discover at ok
   unfold Discover.check
-  generalize 2549 = blocks at ok ⊢
   split at ok
   · contradiction
   rename_i pc t eq
@@ -118,7 +117,7 @@ def rebuild {target features : Nat} (a : Agreement (scanMask src) src dt)
     (cpu : metadata img dt {c.route.children with items := xs} target = true)
     (isa : Feature.Verified img dt features) : Reloc.Certificate img dt target := by
   let route := {c.route with children := {c.route.children with items := xs}}
-  refine ⟨c.args,c.reserved,c.initrd,features,route,?_,a.discover_ok field c.ram,
+  refine ⟨c.args,c.memoryBlocks,c.reserved,c.initrd,features,route,?_,a.discover_ok field c.ram,
     a.reservations_ok c.tables,c.globals,isa,?_⟩
   · rw [Args.Verified,a.chosen]
     exact (a.args img).assemble c.chosen

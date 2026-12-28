@@ -1,258 +1,179 @@
+import M0.DeviceTree.Node.Group
 import M0.Certificates.Family.Queries.Plan
+import M0.Certificates.Family.Queries.Property.Blocks
 
-/-! The length words of interrupts-extended vary with the CPU count.
-Prove the three basic blocks for arbitrary length bytes. The observations
-of a call are eight header bytes, two bounds and the writable cursor. -/
-namespace M0.Runtime.Reloc.Family.Queries
+/-! Translate the FDT header format into the guard and result of the
+linked header reader. The caller supplies the tag and the cursor. The
+next routine is responsible for the bounds and contents of the name. -/
+namespace M0.Runtime.Reloc.Family.Queries.Property
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt Pattern
+open Node.Property (Four)
+open M0.Rust.Fdt (u sx)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-namespace Property
-
-local instance : Stack.Window := Stack.Window.deep
-
-/-- A proposed instruction effect. The proof compares every effect to
-the corresponding decoded site, with registers and memory still symbolic. -/
-inductive Effect where
-  | load (op : Load) (rd : Reg) (pos value : PAddr)
-  | core (rd : Reg) (value : Value)
-  | direct (rd : Reg) (value : Value)
-  | store (addr : PAddr) (value : Value)
-  | branch (taken : Bool) (target : PAddr)
-
-def Effect.out (s : Model) : Effect → Model
-  | .load _ rd _ v => {s with regs := s.regs.set rd (.lit v)}
-  | .core rd v | .direct rd v => {s with regs := s.regs.set rd v}
-  | .store a v => {s with cells := (Cell.mk (offset a) 8 v).put s.cells}
-  | .branch .. => s
-
-def Effect.permitted (h : Mask) : Effect → Bool
-  | .load op _ pos _ => decide (h.outside pos.toNat op.width)
-  | _ => true
-
-def Effect.expected (d : Data) (pf : PAddr) (s : Model) (e : Effect) : Option (PAddr × Model) :=
-  match e with
-  | .load op rd a _ => (fetch d s.cells op (.ptr a)).bind fun x =>
-      some (pf,⟨s.regs.set rd x,s.cells⟩)
-  | .core rd v => (Regs.write pf s.regs rd (some v)).map fun q => (q.1,⟨q.2,s.cells⟩)
-  | .direct .. => some (pf,e.out s)
-  | .store a v => (put d s.cells .sd (.lit a) v).bind fun cs => some (pf,⟨s.regs,cs⟩)
-  | .branch test dest => some (if test then dest else pf,s)
-
-def Effect.valid (h : Mask) (d : Data) (e : Effect) : Bool :=
-  e.permitted h && match e with
-  | .load op _ a v => decide (fetch d [] op (.ptr a) = some (.lit v))
-  | .core rd _ => decide (rd ≠ 0)
-  | .store a _ => legal a 8 Stack.localBank && inStack a 8 &&
-      (List.range 8).all fun j => d.writable (offset a + j)
-  | .branch test _ => !test
-  | .direct .. => true
-
-theorem Effect.sound {h : Mask} {d : Data} {e : Effect} (ok : e.valid h d = true)
-    (pf : PAddr) (s : Model) : e.expected d pf s = some (pf,e.out s) := by
-  obtain ⟨_,ok⟩ := Bool.and_eq_true_iff.mp ok
-  cases e with
-  | load op rd a v =>
-    have hit : fetch d s.cells op (.ptr a) = some (.lit v) :=
-      of_decide_eq_true (p := fetch d [] op (.ptr a) = some (.lit v)) ok
-    simp only [expected,hit,Option.bind_some,out]
-  | core rd v =>
-    have nz : rd ≠ 0 := of_decide_eq_true ok
-    simp only [expected,Regs.write,ite_eq_left nz,Option.bind_some,Value.force_eq,Option.map_some,out]
-  | direct => rfl
-  | branch test dest =>
-    have no : test = false := Bool.not_eq_true' _ |>.mp ok
-    simp only [expected,no,Bool.false_eq_true,ite_false,out]
-  | store a v =>
-    simp only [Bool.and_eq_true] at ok
-    obtain ⟨⟨a,b⟩,c⟩ := ok
-    rw [expected,put,ite_eq_left (by exact ⟨a,b,c⟩)]
-    rfl
-
-abbrev Observation := PAddr × Bool × Option (PAddr × Model)
-
-/-- Compare both descriptions at each step under the same proposed
-intermediate register file. An unequal list length always fails. -/
-def observe (actual : Bool) (h : Mask) (d : Data) (pf : PAddr) :
-    PAddr → Model → List Site → List Effect → List Observation
-  | pc,s,[],[] => [(if actual then pc else pf,true,some (pf,s))]
-  | pc,s,i::xs,e::es =>
-    let npc := if es.isEmpty then pf else i.row.npc i.pc
-    let item : Observation :=
-      if actual then (i.pc,permits h s i.act,act d i.pc (i.row.npc i.pc) s i.act)
-      else (pc,e.permitted h,e.expected d npc s)
-    item :: observe actual h d pf npc (e.out s) xs es
-  | _,_,_,_ => if actual then [] else [(0,false,none)]
-
-def output (s : Model) (es : List Effect) := es.foldl (fun t e => e.out t) s
-
-theorem observed {h : Mask} {d : Data} {pc pf : PAddr} {s : Model} {xs : List Site}
-    {es : List Effect}
-    (code : observe true h d pf pc s xs es = observe false h d pf pc s xs es)
-    (ok : es.all (Effect.valid h d) = true) :
-    Family.sites h d pc s xs = some (pf,output s es) := by
-  induction xs generalizing pc s es with
-  | nil =>
-    cases es with
-    | cons => contradiction
-    | nil =>
-      have eq : pc = pf := congrArg Prod.fst (List.cons.inj code).1
-      subst pc
-      rfl
-  | cons i xs ih =>
-    cases es with
-    | nil => contradiction
-    | cons e es =>
-      rw [observe,observe] at code
-      obtain ⟨pair,tail⟩ := List.cons.inj code
-      have head : i.pc = pc ∧ permits h s i.act = e.permitted h ∧
-          act d i.pc (i.row.npc i.pc) s i.act =
-            e.expected d (if es.isEmpty then pf else i.row.npc i.pc) s := by
-        simpa only [ite_true,ite_false,Bool.false_eq_true,Prod.mk.injEq] using pair
-      obtain ⟨valid,rest⟩ := Bool.and_eq_true_iff.mp ok
-      rw [Family.sites,ite_eq_left ⟨head.1.symm,head.2.1.trans (Bool.and_eq_true_iff.mp valid).1⟩,
-        head.2.2,Effect.sound valid,Option.bind_some]
-      exact ih tail rest
-
-structure Header where
-  pos : PAddr
-  cursor : PAddr
-  left : PAddr
-  tree : PAddr
-  a : PAddr
-  b : PAddr
-  c : PAddr
-  d : PAddr
-
 namespace Header
 
-def seed (z : Header) (s : Model) : Model :=
-  {s with regs := s.regs |>.set 10 (.ptr z.pos) |>.set 11 (.lit z.cursor)
-    |>.set 12 (.lit z.tree) |>.set 14 (.lit z.left)}
+theorem len_eq (z : Header) : z.len.toNat = z.size.value.toNat := by
+  rw [len, Four.decoded, BitVec.toNat_setWidth_of_le (by decide)]
 
-def len (z : Header) :=
-  let w := ((z.d <<< 24) ||| (z.c <<< 16)) ||| ((z.b <<< 8) ||| z.a)
-  let swap := ((w <<< 24) ||| ((z.c <<< 8) ||| (z.d &&& 255))) ||| ((w &&& 65280) <<< 8)
-  (swap <<< 32) >>> 32
+theorem padded_eq (z : Header) : z.padded.toNat = Fdt.align4 z.size.value.toNat := by
+  rw [padded, len, Four.decoded, Node.Property.align, Node.Property.paddedSize_eq]
 
-def remaining (z : Header) := z.left + (-12)
-def padded (z : Header) := (z.len + 3) &&& 8589934588
+theorem remaining_eq (z : Header) (h : 12 ≤ z.left.toNat) :
+    z.remaining.toNat = z.left.toNat - 12 := by
+  rw [remaining, ← BitVec.sub_eq_add_neg, BitVec.toNat_sub]
+  change (2^64 - 12 + z.left.toNat)%(2^64) = _
+  omega
 
-def sizeSteps (z : Header) : List Effect :=
-  let hi := (z.b <<< 8) ||| z.a
-  let lo := (z.d <<< 24) ||| (z.c <<< 16)
-  let w := lo ||| hi
-  let v := (z.c <<< 8) ||| (z.d &&& 255)
-  let l := (w <<< 24) ||| v
-  let swap := l ||| ((w &&& 65280) <<< 8)
-  [.load .lbu 13 (z.pos+5) z.b, .load .lbu 15 (z.pos+6) z.c,
-   .load .lbu 16 (z.pos+4) z.a, .load .lb 17 (z.pos+7) z.d,
-   .core 5 (.lit 65536), .core 13 (.lit (z.b <<< 8)), .core 6 (.lit (z.c <<< 16)),
-   .core 16 (.lit hi), .core 13 (.lit (z.d <<< 24)), .core 6 (.lit lo),
-   .core 13 (.lit 65280), .core 17 (.lit (z.d &&& 255)), .core 16 (.lit w),
-   .core 15 (.lit (z.c <<< 8)), .core 5 (.lit (w <<< 24)), .core 16 (.lit (w &&& 65280)),
-   .core 15 (.lit v), .core 16 (.lit ((w &&& 65280) <<< 8)), .core 15 (.lit l),
-   .core 15 (.lit swap), .core 15 (.lit (swap <<< 32)), .core 14 (.lit z.remaining),
-   .core 9 (.lit z.len), .branch (z.remaining.ult z.len) 0xffffffff80272eca]
+variable [w : Stack.Window] {z : Header} {dt : File} {h : Mask} {d : Data}
 
-def nameSteps (z : Header) : List Effect :=
-  [.load .lbu 15 (z.pos+9) 0, .load .lbu 16 (z.pos+10) 1,
-   .load .lbu 17 (z.pos+8) 0, .load .lb 5 (z.pos+11) 11,
-   .core 15 (.lit 0), .core 6 (.lit 65536), .core 17 (.lit 0),
-   .core 15 (.lit (11 <<< 24)), .core 6 (.lit 0xb010000), .core 15 (.lit 1),
-   .core 17 (.lit 0xb010000), .core 6 (.lit (1 <<< 33)), .core 5 (.lit 11),
-   .core 16 (.lit 256), .core 16 (.lit 267), .core 13 (.lit 0),
-   .core 17 (.lit (0xb010000 <<< 24)), .core 5 (.lit 0), .core 13 (.lit (z.len+3)),
-   .core 6 (.lit 8589934588), .core 16 (.lit ((0xb010000 <<< 24) ||| 267)),
-   .core 13 (.lit z.padded), .core 18 (.ptr (z.pos+12)),
-   .core 10 (.lit ((0xb010000 <<< 24) ||| 267)),
-   .branch (z.remaining.ult z.padded) 0xffffffff80272e94]
+/-- The slice need only be large enough to contain the padded payload.
+No byte of the payload or strings block is inspected here. -/
+def Fits (z : Header) (dt : File) (h : Mask) (d : Data) : Prop :=
+  z.pos.toNat + z.left.toNat ≤ dt.size ∧ dt.size < 2^64 ∧
+  12 + Fdt.align4 (Fdt.word dt (z.pos.toNat+4)) ≤ z.left.toNat ∧
+  h.outside (z.pos.toNat+4) 8 ∧
+  writable d (z.cursor+0) = true ∧ writable d (z.cursor+8) = true
 
-def cursorSteps (z : Header) : List Effect :=
-  let pos := z.pos + 12 + z.padded
-  let rest := z.remaining - z.padded
-  let underflow : PAddr := if z.remaining.ult rest then 1 else 0
-  let mask := underflow + (-1)
-  [.core 15 (.ptr pos), .core 13 (.lit rest), .direct 14 (.lit underflow),
-   .core 14 (.lit mask), .core 13 (.lit (rest &&& mask)), .core 10 (.lit (267 <<< 32)),
-   .store (z.cursor+0) (.ptr pos), .store (z.cursor+8) (.lit (rest &&& mask)),
-   .core 11 (.lit 267), .core 10 (.lit (0+z.tree)), .core 1 (.lit 0xffffffff80272eac),
-   .direct 1 (.lit 0xffffffff80272eb4)]
+instance (z : Header) (dt : File) (h : Mask) (d : Data) : Decidable (z.Fits dt h d) := by
+  unfold Fits
+  infer_instance
 
-def pc : PAddr := 0xffffffff80272de2
-def pcName : PAddr := 0xffffffff80272e36
-def pcCursor : PAddr := 0xffffffff80272e90
-def resume : PAddr := 0xffffffff80272774
-
-def afterSize (z : Header) (s : Model) := output (z.seed s) z.sizeSteps
-def afterName (z : Header) (s : Model) := output (z.afterSize s) z.nameSteps
-def finish (z : Header) (s : Model) := output (z.afterName s) z.cursorSteps
-
-variable (z : Header) (s : Model) (h : Mask) (d : Data)
-
-set_option maxHeartbeats 32000000 in
-theorem size_ok (ok : z.sizeSteps.all (Effect.valid h d) = true) :
-    Family.step h d pc (z.seed s) = some (pcName,z.afterSize s) := by
-  exact observed (xs := Blocks.b422.sites.getD []) (pc := pc) (s := z.seed s)
-    (pf := pcName) (by kernel_rfl) ok
-
-def nameInput (z : Header) (s : Model) : Model :=
-  {s with regs := s.regs |>.set 9 (.lit z.len) |>.set 10 (.ptr z.pos)
-    |>.set 13 (.lit 65280) |>.set 14 (.lit z.remaining)}
-
-theorem restore (a : s.regs 9 = .lit z.len) (b : s.regs 10 = .ptr z.pos)
-    (c : s.regs 13 = .lit 65280) (d : s.regs 14 = .lit z.remaining) : z.nameInput s = s := by
-  have same (r : Regs) (k : Reg) (v : Value) (eq : r k = v) : r.set k v = r := by
-    subst v
-    funext a
-    simp only [Regs.set]
-    split
-    · subst a; rfl
+private theorem byte_ok (ok : z.Fits dt h d) (text : d.text = Dtb.byte dt)
+    (size : d.size = dt.size) (rd : Reg) (i : Nat) (hi : i < 8) (signed : Bool) :
+    let b := Dtb.byte dt (z.pos.toNat+4 + i)
+    (Effect.load (if signed then .lb else .lbu) rd (z.pos + BitVec.ofNat 64 (4 + i))
+      (if signed then sx b else u b)).valid h d = true := by
+  obtain ⟨file,lim,bound,mask,_⟩ := ok
+  have off : (z.pos + BitVec.ofNat 64 (4 + i)).toNat = z.pos.toNat+4 + i := by
+    rw [BitVec.toNat_add,BitVec.toNat_ofNat]
+    omega
+  have permit := Mask.sub mask hi
+  have room : readable d (z.pos + BitVec.ofNat 64 (4 + i)) 1 = true := by
+    simp [readable,off,size]
+    omega
+  have one (r : Bytes) (j : Nat) : Early.read r j 1 = r j := by simp [Early.read]
+  cases signed <;> refine Bool.and_eq_true_iff.mpr ⟨?_,decide_eq_true ?_⟩
+  · exact decide_eq_true (show h.outside _ 1 by rw [off]; exact permit)
+  · rw [fetch,ite_eq_left (by exact room)]
+    change some (Value.lit (u (Early.read d.text _ 1))) = _
+    rw [one,off,text]
     rfl
-  unfold nameInput
-  rw [same _ 9 _ a,same _ 10 _ b,same _ 13 _ c,same _ 14 _ d]
+  · exact decide_eq_true (show h.outside _ 1 by rw [off]; exact permit)
+  · rw [fetch,ite_eq_left (by exact room)]
+    change some (Value.lit (sx (Early.read d.text _ 1))) = _
+    rw [one,off,text]
+    rfl
 
-theorem nameInput_eq : z.nameInput (z.afterSize s) = z.afterSize s :=
-  restore z (z.afterSize s) (by kernel_rfl) (by kernel_rfl) (by kernel_rfl) (by kernel_rfl)
+private theorem core_ok (rd : Reg) (v : Value) (nz : rd ≠ 0) :
+    (Effect.core rd v).valid h d = true := by
+  exact decide_eq_true nz
 
-set_option maxHeartbeats 32000000 in
-theorem name_body (ok : z.nameSteps.all (Effect.valid h d) = true) :
-    Family.step h d pcName (z.nameInput s) =
-      some (pcCursor,output (z.nameInput s) z.nameSteps) := by
-  exact observed (xs := Blocks.b423.sites.getD []) (pc := pcName) (s := z.nameInput s)
-    (pf := pcCursor) (by kernel_rfl) ok
+theorem valid (ok : z.Fits dt h d) (text : d.text = Dtb.byte dt) (size : d.size = dt.size)
+    (x : z.size = Four.bytes dt (z.pos.toNat+4)) (y : z.name = Four.bytes dt (z.pos.toNat+8)) :
+    z.sizeSteps.all (Effect.valid h d) = true ∧ z.nameSteps.all (Effect.valid h d) = true ∧
+    z.cursorSteps.all (Effect.valid h d) = true := by
+  have bound := ok.2.2.1
+  rw [← Four.word, ← x] at bound
+  have rem := z.remaining_eq (by omega)
+  have len : z.remaining.ult z.len = false := by
+    simp only [BitVec.ult,decide_eq_false_iff_not,rem,len_eq]
+    unfold Fdt.align4 at bound
+    omega
+  have pad : z.remaining.ult z.padded = false := by
+    simp only [BitVec.ult,decide_eq_false_iff_not,rem,padded_eq]
+    omega
+  have b := byte_ok ok text size
+  refine ⟨?_,?_,?_⟩
+  · simp (disch := decide) only [sizeSteps,List.all_cons,List.all_nil,core_ok,
+      Bool.true_and,Bool.and_true,Bool.and_eq_true,len,x]
+    exact ⟨b 13 1 (by decide) false,b 15 2 (by decide) false,
+      b 16 0 (by decide) false,b 17 3 (by decide) true,rfl⟩
+  · simp (disch := decide) only [nameSteps,List.all_cons,List.all_nil,core_ok,
+      Bool.true_and,Bool.and_true,Bool.and_eq_true,pad,y]
+    exact ⟨b 15 5 (by decide) false,b 16 6 (by decide) false,
+      b 17 4 (by decide) false,b 5 7 (by decide) true,rfl⟩
+  · simp (disch := decide) only [cursorSteps,List.all_cons,List.all_nil,core_ok,
+      Bool.true_and,Bool.and_true,Bool.and_eq_true]
+    exact ⟨rfl,ok.2.2.2.2.1,ok.2.2.2.2.2,rfl⟩
 
-theorem name_ok (ok : z.nameSteps.all (Effect.valid h d) = true) :
-    Family.step h d pcName (z.afterSize s) = some (pcCursor,z.afterName s) := by
-  have step := z.name_body (z.afterSize s) h d ok
-  rw [nameInput_eq] at step
-  exact step
+theorem run (s : Model) (ok : z.Fits dt h d) (text : d.text = Dtb.byte dt)
+    (size : d.size = dt.size) (x : z.size = Four.bytes dt (z.pos.toNat+4))
+    (y : z.name = Four.bytes dt (z.pos.toNat+8)) :
+    Family.advance h d (Cut.freeze pc (z.seed s)) 3 = some (Cut.freeze resume (z.finish s)) := by
+  obtain ⟨sz,nm,wr⟩ := valid ok text size x y
+  unfold Family.advance
+  rw [Cut.thaw]
+  change (Family.run _ _ pc _ _).map _ = _
+  rw [Family.run,z.size_ok s h d sz,Option.bind_some,Family.run,z.name_ok s h d nm,
+    Option.bind_some,Family.run,z.cursor_ok s h d wr,Option.bind_some]
+  rfl
 
-set_option maxHeartbeats 32000000 in
-theorem cursor_ok (ok : z.cursorSteps.all (Effect.valid h d) = true) :
-    Family.step h d pcCursor (z.afterName s) = some (resume,z.finish s) := by
-  exact observed (xs := Blocks.b424.sites.getD []) (pc := pcCursor) (s := z.afterName s)
-    (pf := resume) (by kernel_rfl) ok
+/-- The machine supplies the two big-endian words to the name lookup and
+the property result, and writes the next slice into the caller's frame. -/
+def Decoded (dt : File) (z : Header) (s t : Model) : Prop :=
+  let pos := z.pos.toNat
+  let len := Fdt.word dt (pos+4)
+  let used := 12 + Fdt.align4 len
+  t.regs.get 9 = .lit (BitVec.ofNat 64 len) ∧
+  t.regs.get 18 = .ptr (BitVec.ofNat 64 (pos+12)) ∧
+  t.regs.get 10 = .lit z.tree ∧
+  t.regs.get 11 = .lit (BitVec.ofNat 64 (Fdt.word dt (pos+8))) ∧
+  t.cells = (Cell.mk (offset (z.cursor+8)) 8 (.lit (BitVec.ofNat 64 (z.left.toNat-used)))).put
+    ((Cell.mk (offset (z.cursor+0)) 8 (.ptr (BitVec.ofNat 64 (pos+used)))).put s.cells)
+
+theorem decoded (s : Model) (ok : z.Fits dt h d)
+    (x : z.size = Four.bytes dt (z.pos.toNat+4)) (y : z.name = Four.bytes dt (z.pos.toNat+8)) :
+    Decoded dt z s (z.finish s) := by
+  have bound := ok.2.2.1
+  rw [← Four.word, ← x] at bound
+  have rem := z.remaining_eq (by omega)
+  have rest : (z.remaining - z.padded).toNat =
+      z.left.toNat - (12 + Fdt.align4 z.size.value.toNat) := by
+    rw [BitVec.toNat_sub,rem,padded_eq]
+    omega
+  have noWrap : z.remaining.ult (z.remaining - z.padded) = false := by
+    rw [BitVec.ult,decide_eq_false_iff_not,rem,rest]
+    omega
+  have bytePtr : z.pos + 12 = BitVec.ofNat 64 (z.pos.toNat + 12) := by
+    rw [BitVec.ofNat_add,BitVec.ofNat_toNat]; rfl
+  have nextPtr : z.pos + 12 + z.padded =
+      BitVec.ofNat 64 (z.pos.toNat + (12 + Fdt.align4 z.size.value.toNat)) := by
+    rw [← padded_eq,← Nat.add_assoc,BitVec.ofNat_add,BitVec.ofNat_toNat,bytePtr]
+    simp
+  unfold Decoded
+  dsimp only
+  rw [← Four.word,← x,← Four.word,← y]
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · change Value.lit z.len = _
+    rw [← z.len_eq,BitVec.ofNat_toNat]
+    simp
+  · change Value.ptr (z.pos+12) = _
+    rw [bytePtr]
+  · change Value.lit (0 + z.tree) = _
+    simp
+  · change Value.lit z.nameOffset = _
+    rw [nameOffset,Four.decoded,BitVec.ofNat_toNat]
+  · let r := z.remaining - z.padded
+    change (Cell.mk (offset (z.cursor+8)) 8 (.lit (r &&&
+      ((if z.remaining.ult r then 1 else 0) + (-1))))).put
+        ((Cell.mk (offset (z.cursor+0)) 8 (.ptr (z.pos + 12 + z.padded))).put s.cells) = _
+    unfold r
+    rw [noWrap,ite_eq_right (by decide),nextPtr,← rest,BitVec.ofNat_toNat]
+    rw [show ((0 : PAddr) + (-1)) = BitVec.allOnes 64 by decide,BitVec.and_allOnes]
+    simp
 
 end Header
 
-/-- Extract the symbolic inputs. Full equality with the incoming state
-is required before using the formula. -/
-def header (dt : File) (s : Model) : Header :=
-  let a := match s.regs.get 10 with | .ptr p => p | _ => 0
-  let lit (r : Reg) := ((s.regs.get r).literal).getD 0
-  let byte (i : Nat) := BitVec.ofNat 8 (dt.byte (a.toNat + i))
-  ⟨a,lit 11,lit 14,lit 12,(byte 4).setWidth 64,(byte 5).setWidth 64,
-    (byte 6).setWidth 64,(byte 7).signExtend 64⟩
+variable [w : Stack.Window]
 
-def plan (dt : File) (d : Data) : Plan dt d 3 where
+def plan (dt : File) (d : Data) (text : d.text = Dtb.byte dt := by rfl)
+    (size : d.size = dt.size := by rfl) : Plan dt d 3 where
   apply c :=
     let z := header dt c.model
-    let check := Effect.valid (scanMask dt) d
-    if ISA.same c (Cut.freeze Header.pc (z.seed c.model)) &&
-        z.sizeSteps.all check && z.nameSteps.all check && z.cursorSteps.all check
+    if ISA.same c (Cut.freeze Header.pc (z.seed c.model)) && decide (z.Fits dt (scanMask dt) d)
     then some (Cut.freeze Header.resume (z.finish c.model))
     else none
   sound := by
@@ -260,23 +181,72 @@ def plan (dt : File) (d : Data) : Plan dt d 3 where
     dsimp only at ok
     split at ok <;> try contradiction
     rename_i good
-    obtain ⟨abc,cursor⟩ := Bool.and_eq_true_iff.mp good
-    obtain ⟨ab,name⟩ := Bool.and_eq_true_iff.mp abc
-    obtain ⟨start,size⟩ := Bool.and_eq_true_iff.mp ab
-    let z := header dt c.model
-    have first := z.size_ok c.model _ _ size
-    have second := z.name_ok c.model _ _ name
-    have last := z.cursor_ok c.model _ _ cursor
+    obtain ⟨start,fits⟩ := Bool.and_eq_true_iff.mp good
     cases ok
-    have advance : Family.advance (scanMask dt) d (Cut.freeze Header.pc (z.seed c.model)) 3 =
-        some (Cut.freeze Header.resume (z.finish c.model)) := by
-      unfold Family.advance
-      rw [Cut.thaw]
-      change (Family.run _ _ Header.pc _ _).map _ = _
-      rw [Family.run,first,Option.bind_some,Family.run,second,Option.bind_some,
-        Family.run,last,Option.bind_some]
-      rfl
-    exact (congrArg (fun u => Family.advance (scanMask dt) d u 3) (ISA.same_eq start)).trans advance
+    exact (congrArg (fun u => Family.advance (scanMask dt) d u 3) (ISA.same_eq start)).trans
+      (Header.run c.model (of_decide_eq_true fits) text size rfl rfl)
 
-end Property
-end M0.Runtime.Reloc.Family.Queries
+/-- A successful parser walk supplies Item via Node.Property.ofWalk.
+The file header and that item imply both length checks, including the
+padding. The only remaining checks concern the live input cut, the
+masked region and the two stack writes. -/
+theorem plan_of_item {dt : File} {d : Data} {c : Cut} {j : Nat} {key : Fdt.Name}
+    {fh : Fdt.Header} (file : Fdt.header dt = some fh) (item : Node.Property.Item dt j key)
+    (text : d.text = Dtb.byte dt) (size : d.size = dt.size)
+    (entry : c = Cut.freeze Header.pc ((header dt c.model).seed c.model))
+    (pos : (header dt c.model).pos.toNat = Fdt.word dt 8 + j)
+    (left : (header dt c.model).left.toNat = Fdt.word dt 36 - j)
+    (outside : (scanMask dt).outside (Fdt.word dt 8 + j + 4) 8)
+    (ptr : writable d ((header dt c.model).cursor + 0) = true)
+    (len : writable d ((header dt c.model).cursor + 8) = true) :
+    ∃ t, (plan dt d text size).apply c = some t ∧
+      Family.advance (scanMask dt) d c 3 = some t ∧ t.pc = Header.resume ∧
+      Header.Decoded dt (header dt c.model) c.model t.model ∧
+      ∃ off, t.model.regs.get 11 = .lit (BitVec.ofNat 64 off) ∧
+        off < Fdt.word dt 32 ∧ Node.Property.lookup dt off = some key := by
+  have fileBounds : Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size ∧ dt.size < 2^64 := by
+    unfold Fdt.header at file
+    obtain ⟨_,total,file⟩ := Option.bind_eq_some_iff.mp file
+    obtain ⟨_,_,file⟩ := Option.bind_eq_some_iff.mp file
+    obtain ⟨_,ends,_⟩ := Option.bind_eq_some_iff.mp file
+    have totalEq : Fdt.word dt 4 = dt.size := by
+      unfold guard at total
+      split at total
+      case isFalse => cases total
+      rename_i ok
+      exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp ok).2
+    have small : Fdt.word dt 4 < 2^32 := by rw [← Four.word]; exact BitVec.isLt _
+    unfold guard at ends
+    split at ends
+    case isFalse => cases ends
+    rename_i ok
+    simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
+    omega
+  let z := header dt c.model
+  have fits : z.Fits dt (scanMask dt) d := by
+    have within := item.fits
+    simp only [Node.Property.afterItem,Node.Property.count,Node.Property.token] at within
+    unfold Header.Fits z
+    rw [pos,left]
+    rw [← Nat.add_assoc (Fdt.word dt 8) j 4] at within
+    exact ⟨by omega,fileBounds.2,by omega,outside,ptr,len⟩
+  have same : ISA.same c (Cut.freeze Header.pc (z.seed c.model)) = true := by
+    simp only [ISA.same,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq]
+    exact ⟨⟨congrArg Cut.pc entry,congrArg Cut.regs entry⟩,congrArg Cut.cells entry⟩
+  let t := Cut.freeze Header.resume (z.finish c.model)
+  have applied : (plan dt d text size).apply c = some t := by
+    change (if ISA.same c (Cut.freeze Header.pc (z.seed c.model)) &&
+      decide (z.Fits dt (scanMask dt) d) then some t else none) = _
+    rw [same,Bool.true_and,ite_eq_left (decide_eq_true fits)]
+  have decoded : Header.Decoded dt z c.model t.model := by
+    unfold t
+    rw [Cut.thaw]
+    exact Header.decoded c.model fits rfl rfl
+  refine ⟨t,applied,(plan dt d text size).sound applied,rfl,decoded,
+    Node.Property.keyOff dt j,?_,item.inside,item.valid⟩
+  have name := decoded.2.2.2.1
+  unfold z at name
+  rw [pos,Nat.add_assoc] at name
+  exact name
+
+end M0.Runtime.Reloc.Family.Queries.Property

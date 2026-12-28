@@ -10,7 +10,10 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 32768
 
 private theorem fields_subset (src : File) {k : Family.Hole}
-    (h : k ∈ Family.cpuFields src false) : k ∈ Family.cpuFields src true := by
+    (h : k ∈ Family.editableFields src false) : k ∈ Family.editableFields src true := by
+  rcases List.mem_append.mp h with h | h
+  case inr => exact List.mem_append_right _ h
+  apply List.mem_append_left
   unfold Family.cpuFields at h ⊢
   split <;> rename_i eq
   · rw [eq] at h

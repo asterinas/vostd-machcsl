@@ -18,7 +18,7 @@ open M0.Artifact (image)
 
 def dt : File := required_tree%
 
-theorem memory : Family.discover image dt = true :=
+theorem memory : Family.discover image dt Pattern.Discovery.count = true :=
   Pattern.Discovery.fits_ok (by kernel_rfl)
 
 abbrev Case := Cut × Nat × Cut
@@ -40,13 +40,23 @@ private def sample [w : Stack.Window] (pick : Cut → SiteProof w)
     match propose pick dt mask d pc s with
     | some (n,t) =>
       let c := Cut.freeze pc s
-      let some (k,_) := suggest dt c | throwError "missing parameters"
-      let some (Value.ptr a) := c.regs[18]? | throwError "missing input cursor"
-      let some (Value.ptr b) := t.regs[11]? | throwError "missing output cursor"
-      let count := (b.toNat - a.toNat) / k.width.toNat
-      unless count > 0 && a.toNat + count*k.width.toNat == b.toNat do
-        throwError "invalid iteration count"
-      if k == .cpu then cpus := cpus+count else cores := cores+count
+      -- Width can vary within one series. Replay its certified pieces
+      -- and the four connecting blocks to count each kind of node.
+      let mut atCut := c
+      let mut remaining := n
+      for _ in [:batchSize] do
+        let some (k,_) := suggest dt atCut | throwError "missing parameters"
+        let some (used,out) := applyAt pick dt mask d atCut | throwError "missing sweep"
+        if k == .cpu then cpus := cpus+1 else cores := cores+1
+        if used == remaining then
+          unless Pattern.ISA.same out t do throwError "inconsistent sweep result"
+          remaining := 0
+          break
+        unless used+4 < remaining do throwError "invalid sweep length"
+        let some linked := Family.advance mask d out 4 | throwError "missing sweep link"
+        atCut := linked
+        remaining := remaining - used - 4
+      unless remaining == 0 do throwError "incomplete sweep"
       if compare then
         let some raw := Family.advance mask d c n | throwError "raw execution failed"
         unless Pattern.ISA.same raw t do throwError "raw execution disagreed at {pc}"

@@ -9,13 +9,18 @@ in Lean 4.
 local OSTD checkout. The [parameterized Iris proof](M0/Safety/Certified.lean)
 follows one selected hart from reset through Sv48 setup, BSS clearing,
 device tree parsing, allocator initialization and CPU-local storage setup.
-It reaches the call to `core::fmt::write` during
-[frame metadata initialization](docs/m0.md#frame-metadata).
+The [logging proof](Verification/M0/Output.lean) continues inside
+`core::fmt::write` during [frame metadata initialization](docs/m0.md#frame-metadata).
+It reaches the load of the tracked physical base in the hexadecimal
+formatter after 54 SBI byte requests. The firmware may reject the requests.
 
 The [four QEMU inputs](docs/m0.md#multi-hart-and-ram-checks) use the same
-ELF. The single-hart run covers **4,391 distinct kernel PCs**. The 2, 4
+ELF. Up to the first formatting call, the single-hart run covers
+**4,391 distinct kernel PCs**. The 2, 4
 and 8-hart runs each cover **4,557** and include allocation and copying
-for secondary harts. A synthetic 96 MiB input with enabled IDs 0, 2 and 3
+for secondary harts. [The continuation](docs/m0.md#the-metadata-log)
+spans 592 kernel instructions at 191 distinct PCs, counted separately.
+A synthetic 96 MiB input with enabled IDs 0, 2 and 3
 also exercises the CPU status rejection branch. Only the boot hart
 executes. The independent
 [reference proof](M0/Memory/FrameMeta.lean) still checks the single-hart path,
@@ -84,8 +89,8 @@ python tools/build_m0.py --verify
 ```
 
 With a supported DTB at `.lake/m0/virt.dtb` or a path in `M0_ARGS_DTB`,
-`--verify` checks reset and supervisor handoff through the call to
-`fmt::write`. Without a DTB it checks the ELF and leaves the DTB-specific
+`--verify` checks reset and supervisor handoff into the metadata log.
+Without a DTB it checks the ELF and leaves the DTB-specific
 obligations conditional. To recheck existing files without rebuilding Rust,
 run the [verification entry point](tools/verify_m0.lean).
 
@@ -106,7 +111,7 @@ simultaneous changes to RAM, hart IDs, timebase and enabled CPUs.
 of CPU and core nodes within the supported QEMU device tree structure.
 The [cached proofs](Verification/M0/Platforms.lean) also allow quick
 payload checks against four known layouts. Each launch concerns one
-selected boot hart through the call to `fmt::write`.
+selected boot hart. The remaining harts do not execute in this proof.
 
 See [Proving machine code from an ELF](docs/binary.md) for the two ways
 to decode a code range, the symbolic execution tactics and the function

@@ -11,7 +11,7 @@ structure Selection (m : MachineConfig) (dt : File) (pa : PAddr) (fw hid : Nat) 
   index : Fin input.config.harts
   selected : (input.hart index).val = hid
 
-private def supported (m : MachineConfig) (b : BootConfig) : Decidable (b.SupportedBy m) :=
+instance (m : MachineConfig) (b : BootConfig) : Decidable (b.SupportedBy m) :=
   decidable_of_iff
     (0 < b.harts ∧ b.ram.base % 4096 = 0 ∧ b.ram.size % 4096 = 0 ∧
       b.ram.limit < 2^64 ∧ b.firmwareBytes + b.dtbReserve < b.ram.size ∧
@@ -29,7 +29,6 @@ def selectHart (m : MachineConfig) (dt : File) (pa : PAddr) (fw hid : Nat) :
   | none => none
   | some r =>
     let b := r.config dt pa fw
-    letI := supported m b
     if h : pa.toNat < r.ram.limit ∧ r.ids.Nodup ∧
         (∀ id ∈ r.ids, id < m.harts) ∧ b.SupportedBy m then
       let i : Input m dt pa fw := ⟨r,decoded,h.1,h.2.1,h.2.2.1,h.2.2.2⟩

@@ -1,5 +1,4 @@
-import M0.Certificates.Checks.Sweep
-import M0.Certificates.Checks.Topology
+import M0.Certificates.Family.Queries.Layout
 import M0.Certificates.Family.Checks
 
 /-! Predict the three DTB searches from node widths. The predictions
@@ -10,58 +9,6 @@ open MachCSL Pattern.Sweep
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4000000
-
-/-- A pass visits each CPU and each core in file order. -/
-structure Names where
-  cpus : List Pattern.Form
-  cores : List Pattern.Form
-
-/-- The FDT parser records properties in reverse order. The parent
-cursor points at the first property header. The child list starts
-after the last padded property. The search proof checks both cursors. -/
-def cursors (dt : File) : Option (Nat × Nat) := do
-  let t ← Fdt.parse dt
-  let (_,first) ← t.cpus.props.getLast?
-  let (_,last) ← t.cpus.props.head?
-  let start := Fdt.word dt 8
-  return (first.off - 12 - start, Fdt.align4 (last.off + last.len) - start)
-
-def parent (dt : File) := ((cursors dt).getD (0,0)).1
-def firstChild (dt : File) := ((cursors dt).getD (0,0)).2
-
-/-- Skip a subtree, including nested interrupt controllers. The result
-is a proposed cursor. A malformed or truncated subtree gives no proposal. -/
-def skip (dt : File) (stop pos depth : Nat) : Nat → Option Nat
-  | 0 => none
-  | fuel+1 => do
-    guard (pos+4 ≤ stop)
-    match Fdt.word dt pos with
-    | 1 =>
-      let name ← Fdt.cstr dt (pos+4) (stop-(pos+4))
-      skip dt stop (Fdt.align4 (pos+5+name.length)) (depth+1) fuel
-    | 2 =>
-      if depth == 1 then return pos+4
-      guard (depth > 1)
-      skip dt stop (pos+4) (depth-1) fuel
-    | 3 =>
-      guard (depth > 0 && pos+12 ≤ stop)
-      skip dt stop (Fdt.align4 (pos+12+Fdt.word dt (pos+4))) depth fuel
-    | 4 => skip dt stop (pos+4) depth fuel
-    | _ => none
-
-def nextChild (dt : File) (pos : Nat) : Nat :=
-  let start := Fdt.word dt 8
-  let len := Fdt.word dt 36
-  ((skip dt (start+len) (start+pos) 0 ((len-pos)/4)).getD 0) - start
-
-def names (dt : File) : Option Names := do
-  let tree ← Fdt.parse dt
-  let cpus ← (tree.children.filter (·.named "cpu")).mapM
-    (fun node => Pattern.Form.ofLength node.name.length)
-  let topology := cpus.foldl (fun pos _ => nextChild dt pos) (firstChild dt)
-  let cores := Pattern.Topology.plan dt ⟨parent dt,topology,0,7,0⟩
-  guard (!cpus.isEmpty && !cores.isEmpty)
-  return ⟨cpus,cores⟩
 
 /-- Bound reduction work per proof, without limiting the number of
 nodes. Each later batch starts after four ordinary link blocks. -/
@@ -90,11 +37,13 @@ absence of a supported layout even a successful empty replay must
 not count as reaching a return. -/
 def path (x : Names) : Search → List Nat
   | .arguments =>
-    ordinary 2579 ++ pass x ++ ordinary 4100 ++ pass x ++ ordinary 1514
+    ordinary 2579 ++ pass x ++ ordinary (2768 + x.rootBlocks .chosen + lookupBlocks true x.chosen) ++
+      pass x ++ ordinary (187 + x.rootBlocks .chosen + lookupBlocks false x.chosen)
   | .reservations =>
-    ordinary 2763 ++ pass x ++ ordinary 10579 ++ pass x ++ ordinary 7830
+    ordinary 2763 ++ pass x ++ ordinary (2603 + x.chosenTail false + x.rootBlocks .memory + prefixBlocks x.chosen + x.afterBlocks false) ++
+      pass x ++ ordinary (18 + x.chosenTail true + x.rootBlocks .reserved + prefixBlocks x.chosen + x.afterBlocks true)
   | .initramfs =>
-    ordinary 2583 ++ pass x ++ ordinary 1514
+    ordinary 2583 ++ pass x ++ ordinary (187 + x.rootBlocks .chosen + lookupBlocks false x.chosen)
 
 def schedule (dt : File) (s : Search) := ((names dt).map (path · s)).getD []
 

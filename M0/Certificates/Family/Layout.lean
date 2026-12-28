@@ -50,9 +50,18 @@ theorem name (a : Layout src dt) (s : Child.Step) : s.name dt = s.name src := by
 
 end Layout
 
+/-- Most input bytes are identical. Only a changed byte needs an
+interval lookup, even when a device has many properties. -/
+def matchesByte (h : Mask) (src dt : File) (j : Nat) :=
+  dt.byte j == src.byte j || !decide (h.outside j 1)
+
+theorem matchesByte_iff {h : Mask} {src dt : File} {j : Nat} :
+    matchesByte h src dt j = true ↔ (h.outside j 1 → dt.byte j = src.byte j) := by
+  by_cases eq : dt.byte j = src.byte j <;> simp [matchesByte,eq]
+
 def agrees (h : Mask) (src dt : File) : Bool :=
   dt.size == src.size && (List.range 40).all (fun j => dt.byte j == src.byte j) &&
-    (List.range src.size).all fun j => decide (h.outside j 1 → dt.byte j = src.byte j)
+    (List.range src.size).all (matchesByte h src dt)
 
 theorem Layout.agreement {src dt : File} (a : Layout src dt) (fields : List Hole) :
     Agreement ⟨bank src,fields⟩ src dt :=
@@ -62,8 +71,7 @@ namespace Agreement
 variable {src dt : File} {h : Mask}
 
 theorem check (ok : agrees h src dt = true) : Agreement h src dt := by
-  simp only [agrees,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range,
-    decide_eq_true_eq] at ok
+  simp only [agrees,matchesByte_iff,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at ok
   exact ⟨ok.1.1,ok.1.2,ok.2⟩
 
 theorem refl (h : Mask) (src : File) : Agreement h src src :=

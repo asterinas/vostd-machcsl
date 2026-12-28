@@ -11,14 +11,36 @@ set_option maxRecDepth 32768
 
 namespace Word
 
+def sameBoundary : Axis → Axis → Bool
+  | .afterField f, .roomAfter g => f == g
+  | .roomAfter f, .afterField g => f == g
+  | _, _ => false
+
+private theorem boundary (p : Params) {a b : Axis} (h : sameBoundary a b = true) :
+    p.delta .names = p.delta a + p.delta b := by
+  unfold sameBoundary at h
+  split at h
+  · obtain rfl := beq_iff_eq.mp h
+    exact p.fieldEnd _
+  · obtain rfl := beq_iff_eq.mp h
+    rw [Nat.add_comm]
+    exact p.fieldEnd _
+  contradiction
+
 def plus (x y : Word) : Option Word :=
   if y.axis = .fixed then some (x.shift y.low)
-  else if x.axis = .fixed then some (y.shift x.low) else none
+  else if x.axis = .fixed then some (y.shift x.low)
+  else if (x.axis = .stringBytes ∧ y.axis = .names) ∨
+      (x.axis = .names ∧ y.axis = .stringBytes) then some ⟨.stringsEnd,x.low+y.low⟩
+  else if (x.axis = .structOffset ∧ y.axis = .extent) ∨
+      (x.axis = .extent ∧ y.axis = .structOffset) then some ⟨.names,x.low+y.low⟩
+  else if sameBoundary x.axis y.axis then some ⟨.names,x.low+y.low⟩
+  else none
 
 def minus (x y : Word) : Option Word :=
   if y.axis = .fixed then some (x.shift (-y.low))
   else if x.axis = y.axis then some (val (x.low-y.low))
-  else if x.axis = .fixed ∧ (y.axis = .remaining ∨ y.axis = .names) then some (y.neg.shift x.low)
+  else if x.axis = .fixed ∧ (y.axis = .remaining ∨ y.axis = .names ∨ y.axis = .stringBytes ∨ y.axis = .extent ∨ y.axis.isRoom = true) then some (y.neg.shift x.low)
   else none
 
 def known (x : Word) := if x.axis = .fixed then some x.low else none
@@ -42,7 +64,21 @@ theorem plus_ok (h : plus x y = some z) : x.eval p + y.eval p = z.eval p := by
     cases h
     rw [shift_eval,BitVec.add_comm]
     simp [eval,e,p.zero]
-  contradiction
+  split at h
+  · rename_i e
+    cases h
+    rcases e with ⟨a,b⟩|⟨a,b⟩ <;>
+      simp only [eval,a,b,p.strings,BitVec.ofNat_add] <;> ac_rfl
+  split at h
+  · rename_i e
+    cases h
+    rcases e with ⟨a,b⟩|⟨a,b⟩ <;>
+      simp only [eval,a,b,p.structureEnd,BitVec.ofNat_add] <;> ac_rfl
+  split at h <;> try contradiction
+  rename_i e
+  cases h
+  simp only [eval,boundary p e,BitVec.ofNat_add]
+  ac_rfl
 
 theorem minus_ok (h : minus x y = some z) : x.eval p - y.eval p = z.eval p := by
   unfold minus at h
@@ -69,10 +105,10 @@ def predicate (op : bop) (x y : Word) : Option Bool :=
   else match op with
   | .BEQ => (cmp x y).map (· == .eq)
   | .BNE => (cmp x y).map (· != .eq)
-  | .BLTU => (cmp x y).map (· == .lt)
-  | .BGEU => (cmp x y).map (· != .lt)
+  | .BLTU => if coversEnd x y then some false else (cmp x y).map (· == .lt)
+  | .BGEU => if coversEnd x y then some true else (cmp x y).map (· != .lt)
   | .BLT => if y = val 0 ∧ x.top < 2^63 then some false else none
-  | _ => none
+  | .BGE => if y = val 0 ∧ x.top < 2^63 then some true else none
 
 theorem pred_ok {op : bop} {b : Bool} (h : predicate op x y = some b) :
     bcond op (x.eval p) (y.eval p) = b := by
@@ -81,8 +117,16 @@ theorem pred_ok {op : bop} {b : Bool} (h : predicate op x y = some b) :
     rw [ite_eq_left a] at h
     cases h
     simp [eval,a.1,a.2,p.zero]
-  cases op <;> simp only [predicate,ite_eq_right a,reduceCtorEq,Option.map_eq_some_iff] at h <;> try contradiction
-  case BLT =>
+  cases op <;> simp only [predicate,ite_eq_right a,Option.map_eq_some_iff] at h <;> try contradiction
+  case' BLTU | BGEU =>
+    split at h
+    · rename_i bound
+      cases h
+      have le := end_le p _ _ bound
+      simp [bcond]
+      exact Bool.eq_false_iff.mpr (fun lt => Nat.not_lt.mpr le (BitVec.ult_iff_toNat_lt.mp lt))
+    rw [Option.map_eq_some_iff] at h
+  case BLT | BGE =>
     split at h <;> try contradiction
     rename_i a
     cases h
@@ -92,11 +136,13 @@ theorem pred_ok {op : bop} {b : Bool} (h : predicate op x y = some b) :
       have := p.bound x.axis
       unfold top at bound
       omega
-    rw [a.1,const_eval]
-    apply Bool.eq_false_iff.mpr
-    rw [bcond,ne_eq,BitVec.slt_iff_toInt_lt,BitVec.toInt_eq_toNat_cond,show (0 : PAddr).toInt = 0 by rfl]
-    intro contra
-    split at contra <;> omega
+    have nonneg : (x.eval p).slt 0 = false := by
+      apply Bool.eq_false_iff.mpr
+      rw [ne_eq,BitVec.slt_iff_toInt_lt,BitVec.toInt_eq_toNat_cond,show (0 : PAddr).toInt = 0 by rfl]
+      intro contra
+      split at contra <;> omega
+    rw [a.1,const_eval,bcond,nonneg]
+    all_goals rfl
   all_goals
     obtain ⟨o,ok,rfl⟩ := h
     rw [← cmp_ok p _ _ ok]

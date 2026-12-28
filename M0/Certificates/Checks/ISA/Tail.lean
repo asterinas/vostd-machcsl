@@ -18,7 +18,8 @@ structure Part where
 
 def Part.use (img : Image) (dt : File) (h : Family.Mask) (c : Cut) (u : Part) : Option Cut :=
   if same c (u.segment.initial.cut u.params) &&
-      Probe.accepts u.segment.reads u.params h (Feature.framed img dt) then
+      (Probe.accepts u.segment.reads u.params h (Feature.framed img dt) &&
+       u.segment.path.valid u.params h (Feature.framed img dt)) then
     some (u.segment.final.cut u.params)
   else none
 
@@ -72,35 +73,36 @@ theorem batch_ok {xs : List Part} (ok : batch img dt h c xs = some (n,t)) :
 
 /-- The saved CPU width stays live while scanning the topology. The
 current cursor moves independently of the start of cpu-map. -/
-private def atCore (dt : File) (s : Child.Step) (pos : Nat) : Option Params :=
+private def atCore (dt : File) (base : Nat) (s : Child.Step) (pos : Nat) : Option Params :=
   let root := Fdt.word dt 8 + s.pos
   let cur := Fdt.word dt 8 + pos
-  parameters (cur-12) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - 512)
+  (parameters dt (cur-12) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - Topology.coreRoom)
     (dt.byte (cur+8) - 1) (dt.byte (cur+9) - 1) (dt.byte (cur+10) - 1)
-    ((formAt dt (root-400)).length-5) 0 root (Fdt.word dt 36 - s.pos)
+    ((formAt dt base).length-5) 0 root (Fdt.word dt 36 - s.pos)).map (·.previous dt base)
 
-private def rest (dt : File) (s : Child.Step) (off : Bool) :
+private def rest (dt : File) (base : Nat) (s : Child.Step) (off : Bool) :
     Nat → List Form → Option (List Part)
   | j, [] => do
-    let p ← atCore dt s j
+    let p ← atCore dt base s j
     return [⟨finish off,p,finish_ok off⟩]
   | j, f::fs => do
-    let p ← atCore dt s j
-    let xs ← rest dt s off (j+32) fs
+    let p ← atCore dt base s j
+    let xs ← rest dt base s off (j+32) fs
     return ⟨core off f,p,core_ok off f⟩ :: xs
 
 def route (dt : File) (off : Bool) (c : Cut) : Option (List Part) := do
   let i : Nat := if off then 11 else 24
   let some (Value.ptr x) := c.regs[i]? | none
   let base := x.toNat - (if off then 72 else 148)
-  let pos := base - Fdt.word dt 8
-  let s : Child.Step := ⟨0,pos+400,0,7,0⟩
+  let root := controllerEnd dt base
+  let pos := root - Fdt.word dt 8
+  let s : Child.Step := ⟨0,pos,0,7,0⟩
   let first::fs := Topology.plan dt s | none
-  let p ← parameters base (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - 512)
-    (dt.byte (base+436) - 1) (dt.byte (base+437) - 1) (dt.byte (base+438) - 1)
+  let p ← parameters dt (root-400) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - followingRoom)
+    (dt.byte (root+36) - 1) (dt.byte (root+37) - 1) (dt.byte (root+38) - 1)
     ((formAt dt base).length-5) 0
-  let xs ← rest dt s off (s.pos+60) fs
-  return ⟨descend off first,p,descend_ok off first⟩ :: xs
+  let xs ← rest dt base s off (s.pos+60) fs
+  return ⟨descend off first,p.previous dt base,descend_ok off first⟩ :: xs
 
 def check (img : Image) (dt : File) (h : Family.Mask) (off : Bool) (c : Cut) :=
   (route dt off c).bind (batch img dt h c)

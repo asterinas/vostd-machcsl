@@ -103,7 +103,7 @@ theorem cpuSearch : Family.enter image dt route = true := by
 
 theorem cpuFile : Family.metadata image dt route.children harts = true := by kernel_rfl
 
-theorem memorySearch : Family.discover image dt = true := by
+theorem memorySearch : Family.discover image dt Pattern.Discovery.count = true := by
   rw [← Pattern.Discovery.guarded_eq]
   kernel_rfl
 
@@ -111,10 +111,10 @@ theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
 theorem globals : Reloc.Globals.imageOK image = true := by kernel_rfl
 
-def total := Runtime.Input.regionBlocks blocks lookupBlocks initrdBlocks
+def total := Runtime.Input.regionBlocks blocks Pattern.Discovery.count lookupBlocks initrdBlocks
 
 def family : Family.Certificate image dt harts :=
-  ⟨blocks,lookupBlocks,initrdBlocks,featureBlocks,route,
+  ⟨blocks,Pattern.Discovery.count,lookupBlocks,initrdBlocks,featureBlocks,route,
     ⟨parts,rfl,certificate⟩,memorySearch,
     ⟨by decide +kernel,⟨first,rfl,reserve⟩,⟨second,rfl,initrd⟩⟩,
     globals,Feature.Evidence.sound features,cpuSearch,children,cpuFile⟩
@@ -129,7 +129,7 @@ def selections? {base : File} (a : Family.Agreement (Family.scanMask dt) dt base
 def evidence : Reloc.Certificate image dt harts := family.forSource
 
 theorem trace : Reloc.Args.Verified image dt blocks := evidence.chosen
-theorem memoryCert : Discover.check image dt = true := evidence.ram
+theorem memoryCert : Discover.check image dt Pattern.Discovery.count = true := evidence.ram
 theorem tableTrace : Reserve.Verified image dt lookupBlocks initrdBlocks := evidence.tables
 theorem featureTrace : Feature.Verified image dt featureBlocks := evidence.probe
 theorem cpuTrace : route.valid image dt harts = true := evidence.cpus
@@ -153,7 +153,7 @@ theorem throughReservations [platform : Board] [Reset.StubWindow]
     {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw) (k : Fin i.config.harts)
     (a : Reset.Args) (args : i.Stub k a)
     (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config) :
-    i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.reservations (blocks+2063+2572)) :=
+    i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.reservations (Runtime.Input.reservationPoint blocks Pattern.Discovery.count)) :=
   i.bootReservations k a args code.onBoard fits h noLeadingNop trace memoryCert
 
 /-- All six entries at publication, for any allowed placement and selected hart. -/

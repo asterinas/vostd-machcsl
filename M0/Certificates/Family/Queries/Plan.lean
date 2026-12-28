@@ -38,7 +38,7 @@ def fail : Plan dt d n where
 
 def fixed (a : Checked w d.writable n) (p : Params) : Plan dt d n where
   apply c := if ISA.same c (a.piece.initial.cut p) &&
-      Pattern.Probe.accepts a.piece.reads p (scanMask dt) d then some (a.piece.final.cut p) else none
+      a.piece.accepts p (scanMask dt) d then some (a.piece.final.cut p) else none
   sound := by
     intro c t h
     split at h <;> try contradiction
@@ -75,15 +75,19 @@ def nodes (link : LinkProof pick) (k : Kind) :
         omega)
 
 /-- Between the two lists the binary descends through cpu-map/cluster0. -/
-def sweep (link : LinkProof pick) (x : Names) (bridge : Checked w d.writable 114)
-    (p : Params) : Plan dt d (traversal x) :=
+def sweepWith (link : LinkProof pick) (x : Names) (bridge : Plan dt d 114) :
+    Plan dt d (traversal x) :=
   if h : x.cpus ≠ [] ∧ x.cores ≠ [] then
-    (((nodes link .cpu x.cpus).seq (fixed bridge p)).seq (nodes link .core x.cores)).length (by
+    (((nodes link .cpu x.cpus).seq bridge).seq (nodes link .core x.cores)).length (by
       have := four (k := .cpu) h.1
       have := four (k := .core) h.2
       unfold traversal
       omega)
   else fail
+
+def sweep (link : LinkProof pick) (x : Names) (bridge : Checked w d.writable 114)
+    (p : Params) : Plan dt d (traversal x) :=
+  sweepWith link x (fixed bridge p)
 
 end Plan
 
@@ -93,18 +97,53 @@ of these predictions is trusted by the soundness theorem. -/
 structure Bindings where
   normal : Params
   bridge : Params
-  between : Params
+  soc : Params
+
+/-- The last parent property and the last child property leave
+independent slices in the stack when the root lookup restarts. -/
+private def withParent (p : Params) (field : PropertyInfo) (mapTail : Nat) : Params :=
+  { p with
+    delta := fun
+      | .payload => min field.value.len (2^32-512)
+      | .tail => min field.value.off (2^32-512)
+      | .tailRoom => min field.key.bytes.length (2^32-512)
+      | .priorRoom => min mapTail (2^32-512)
+      | a => p.delta a
+    bound := by
+      intro a
+      cases a <;> first | exact p.bound _ | exact Nat.min_le_right _ _
+    aligned := by
+      rintro _ (rfl|rfl)
+      · exact p.aligned _ (.inl rfl)
+      · exact p.aligned _ (.inr rfl) }
 
 def bindings (dt : File) (x : Names) : Option Bindings := do
-  let mapShift := (x.cpus.length - 1) * 400
-  let tailShift := mapShift + (x.cores.length - 1) * 32
-  let namesShift := Fdt.word dt 12 - 3908
-  let strings := 2368 + namesShift
-  let extra := namesShift - tailShift
-  let irq := Fdt.word dt (3660 + tailShift) - 16
-  let normal ← parameters (1064+tailShift) strings extra 0 0 0 mapShift irq (tailShift + irq)
-  let bridge ← parameters mapShift strings (namesShift-mapShift) 0 0 0 0 0 (1064+tailShift) extra
-  let between ← parameters (3664+tailShift + irq) strings irq 0 0 0 0 extra (1064+tailShift)
-  return ⟨normal,bridge,between⟩
+  let loc ← x.positions
+  -- Use the minimum nested compatible size as the origin. Its
+  -- payload can also be shorter than the QEMU sizing example.
+  let mapShift := loc.mapStart - 920
+  let tailShift := loc.mapEnd - 988
+  let mapTail := loc.mapEnd - 28
+  let prior := x.cpus.dropLast.foldl (fun pos _ => controllerEnd dt pos)
+    (Fdt.word dt 8 + firstChild dt)
+  let strings := Fdt.word dt 12 - namesBase
+  -- Only the optional batching hints need the last two properties.
+  -- The general reservation proof keeps the untouched frame itself.
+  let parent := loc.fields.getLast?.getD default
+  let field := loc.last?.getD default
+  -- The lengths before and after the chosen node can vary
+  -- independently. At the CPU-map boundary use the whole remainder.
+  -- The ordinary cache covers the three reference devices. The bridge
+  -- must also work with no intervening devices and a short chosen list.
+  let extra := Fdt.word dt 12 - 436 - loc.mapEnd
+  let bridgeExtra := Fdt.word dt 12 - 36 - loc.mapEnd
+  let socExtra := Fdt.word dt 12 - 16 - loc.propStart
+  let normal ← parameters dt mapTail strings extra 0 0 0 mapShift field.value.len
+    field.value.off field.key.bytes.length
+  let bridge ← parameters dt mapShift strings (tailShift-mapShift+bridgeExtra) 0 0 0 0
+    field.value.off mapTail bridgeExtra
+  let soc ← parameters dt ((loc.propStart - 448) / 8 * 8) strings socExtra 0 0 0 mapShift field.value.len
+    field.value.off field.key.bytes.length
+  return ⟨normal,bridge.previous dt prior,withParent (soc.previous dt field.key.pos) parent mapTail⟩
 
 end M0.Runtime.Reloc.Family.Queries

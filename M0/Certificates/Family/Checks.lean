@@ -1,8 +1,8 @@
-import M0.Certificates.Family.Guard
+import M0.Certificates.Family.Payloads
 import M0.Certificates.Certificate
 
 /-! Check symbolic execution once for all DTBs that vary only in the
-RAM tuple and selected CPU properties. Only the ISA loop reads CPU status. -/
+RAM tuple and guarded fields. Only the ISA loop reads CPU status. -/
 
 namespace M0.Runtime.Reloc.Family
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -24,8 +24,11 @@ def cpuFields (dt : File) (status : Bool) : List Hole :=
         payload node "reg" ++ if status then payload node "status" else []
       else []
 
-def scanMask (dt : File) : Mask := ⟨bank dt,cpuFields dt true⟩
-def probeMask (dt : File) : Mask := ⟨bank dt,cpuFields dt false⟩
+def editableFields (dt : File) (status : Bool) : List Hole :=
+  cpuFields dt status ++ Payloads.fields dt
+
+def scanMask (dt : File) : Mask := ⟨bank dt,editableFields dt true⟩
+def probeMask (dt : File) : Mask := ⟨bank dt,editableFields dt false⟩
 
 section
 variable [Stack.Window]
@@ -46,8 +49,8 @@ end
 section
 local instance : Stack.Window := Stack.Window.deep
 
-def discover (img : Image) (dt : File) : Bool :=
-  match run (scanMask dt) (Discover.data img dt) KA.fdtMemory Discover.start 2549 with
+def discover (img : Image) (dt : File) (steps : Nat) : Bool :=
+  match run (scanMask dt) (Discover.data img dt) KA.fdtMemory Discover.start steps with
   | none => false
   | some (pc,t) => pc == Geometry.DecodeStart.pc && decide (Discover.Answer dt t)
 
@@ -104,12 +107,13 @@ def FeatureProof (img : Image) (src : File) (n : Nat) : Prop :=
 
 structure Certificate (img : Image) (src : File) (harts : Nat) where
   args : Nat
+  memoryBlocks : Nat
   reserved : Nat
   initrd : Nat
   features : Nat
   route : Child.Route
   chosen : Trace (scanMask src) (Args.data img src) Args.Final (Args.start src) args
-  ram : discover img src = true
+  ram : discover img src memoryBlocks = true
   tables : reservations img src reserved initrd
   globals : Globals.imageOK img = true
   probe : FeatureProof img src features

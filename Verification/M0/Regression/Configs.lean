@@ -1,5 +1,6 @@
 import M0
 import M0.Certificates.Generation.Proposals
+import M0.Certificates.Checks.Discovery
 import Verification.M0.Image
 import Verification.M0.Fixtures
 
@@ -677,10 +678,10 @@ local instance : Reset.StubWindow where
 theorem route1 : plan1.valid image dt1 1 = true := by check_children
 theorem before1 : one.untilAllocator image 200000 = some 58821 := by decide +native
 theorem probe1 :
-    one.ISAProbe image (Runtime.Input.regionBlocks 10675 23654 5338) 9126 :=
+    one.ISAProbe image (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 :=
   one.probeOfPrefix (by decide +kernel) before1
 theorem afterRegions1 :
-    one.AfterRegions image (Runtime.Input.regionBlocks 10675 23654 5338) 9179 :=
+    one.AfterRegions image (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9179 :=
   one.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe1
 theorem format1 : FromCount one 58874 :=
   proveRoute one (by decide +kernel) (by decide +kernel) before1 route1
@@ -696,10 +697,10 @@ local instance : Reset.StubWindow where
 theorem route2 : plan2.valid image dt2 2 = true := by check_children
 theorem before2 : two.untilAllocator image 200000 = some 70861 := by decide +native
 theorem probe2 :
-    two.ISAProbe image (Runtime.Input.regionBlocks 12945 25924 6473) 15491 :=
+    two.ISAProbe image (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 :=
   two.probeOfPrefix (by decide +kernel) before2
 theorem afterRegions2 :
-    two.AfterRegions image (Runtime.Input.regionBlocks 12945 25924 6473) 15544 :=
+    two.AfterRegions image (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15544 :=
   two.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe2
 theorem format2 : FromCount two 70914 :=
   proveRoute two (by decide +kernel) (by decide +kernel) before2 route2
@@ -715,10 +716,10 @@ local instance : Reset.StubWindow where
 theorem route3 : plan3.valid image sparse 3 = true := by check_children
 theorem before3 : three.untilAllocator image 200000 = some 90113 := by decide +native
 theorem probe3 :
-    three.ISAProbe image (Runtime.Input.regionBlocks 17485 30464 8743) 23393 :=
+    three.ISAProbe image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 :=
   three.probeOfPrefix (by decide +kernel) before3
 theorem afterRegions3 :
-    three.AfterRegions image (Runtime.Input.regionBlocks 17485 30464 8743) 23446 :=
+    three.AfterRegions image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23446 :=
   three.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe3
 theorem format3 : FromCount three 90166 :=
   proveRoute three (by decide +kernel) (by decide +kernel) before3 route3
@@ -734,10 +735,10 @@ local instance : Reset.StubWindow where
 theorem route4 : plan4.valid image dt4 4 = true := by check_children
 theorem before4 : four.untilAllocator image 200000 = some 94941 := by decide +native
 theorem probe4 :
-    four.ISAProbe image (Runtime.Input.regionBlocks 17485 30464 8743) 28221 :=
+    four.ISAProbe image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 :=
   four.probeOfPrefix (by decide +kernel) before4
 theorem afterRegions4 :
-    four.AfterRegions image (Runtime.Input.regionBlocks 17485 30464 8743) 28274 :=
+    four.AfterRegions image (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28274 :=
   four.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe4
 theorem format4 : FromCount four 94994 :=
   proveRoute four (by decide +kernel) (by decide +kernel) before4 route4
@@ -753,10 +754,10 @@ local instance : Reset.StubWindow where
 theorem route8 : plan8.valid image dt8 8 = true := by check_children
 theorem before8 : eight.untilAllocator image 200000 = some 143101 := by decide +native
 theorem probe8 :
-    eight.ISAProbe image (Runtime.Input.regionBlocks 26565 39544 13283) 53681 :=
+    eight.ISAProbe image (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 :=
   eight.probeOfPrefix (by decide +kernel) before8
 theorem afterRegions8 :
-    eight.AfterRegions image (Runtime.Input.regionBlocks 26565 39544 13283) 53734 :=
+    eight.AfterRegions image (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53734 :=
   eight.afterRegionsOfProbe (by decide +kernel) (by decide +kernel) probe8
 theorem format8 : FromCount eight 143154 :=
   proveRoute eight (by decide +kernel) (by decide +kernel) before8 route8

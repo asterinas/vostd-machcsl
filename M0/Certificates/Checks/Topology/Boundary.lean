@@ -19,10 +19,16 @@ structure Slice where
   cursor : Word
   left : Word
 
-def before : Slice := ⟨⟨.origin,0⟩,⟨.originalLen,0⟩,⟨.body,12⟩,⟨.remaining,512⟩⟩
+/-- A continuing core consumes 32 bytes. The final iteration consumes
+only the two END_NODE tokens. Descent also consumes 28 bytes for
+the parent and cluster, followed by the first core. -/
+def coreRoom : Nat := 40
+def mapRoom : Nat := 60 + coreRoom
+
+def before : Slice := ⟨⟨.origin,0⟩,⟨.originalLen,0⟩,⟨.body,12⟩,⟨.remaining,coreRoom⟩⟩
 def after : Bool → Slice
-  | true => ⟨⟨.body,0⟩,⟨.remaining,512⟩,⟨.body,60⟩,⟨.remaining,452⟩⟩
-  | false => ⟨⟨.origin,0⟩,⟨.originalLen,0⟩,⟨.body,44⟩,⟨.remaining,480⟩⟩
+  | true => ⟨⟨.body,0⟩,⟨.remaining,mapRoom⟩,⟨.body,60⟩,⟨.remaining,coreRoom⟩⟩
+  | false => ⟨⟨.origin,0⟩,⟨.originalLen,0⟩,⟨.body,44⟩,⟨.remaining,coreRoom - 32⟩⟩
 
 def bank (a : Slice) : Bank := fun d =>
   match d.toNat with
@@ -90,7 +96,7 @@ def facts (a : Slice) : Facts :=
 
 def head (a : Slice) : State := ⟨bank a,facts a⟩
 
-def input (first : Bool) := if first then start frame else head before
+def input (first : Bool) := if first then start frame mapRoom else head before
 def pc (first : Bool) := if first then KA.fdtChild else headPC
 
 def checkCore (first : Bool) (form : Form) : Bool :=
@@ -104,7 +110,7 @@ def Final (t : State) : Prop :=
   t.regs.get 9 = .reg 9 ∧ t.regs.get 18 = .reg 18 ∧
   (∀ d : Reg, 19 ≤ d.toNat → d.toNat ≤ 27 → t.regs.get d = .reg d) ∧
   lookup frame.cursor 8 t.cells = some (.ptr ⟨.body,20⟩) ∧
-  lookup (frame.cursor+8) 8 t.cells = some (.lit ⟨.remaining,504⟩) ∧
+  lookup (frame.cursor+8) 8 t.cells = some (.lit ⟨.remaining,coreRoom - 8⟩) ∧
   lookup frame.out 8 t.cells = some (.ptr ⟨.origin,4⟩) ∧
   lookup (frame.out+8) 8 t.cells = some (.literal 7) ∧
   lookup (frame.out+16) 8 t.cells = some (.literal KA.deviceTree) ∧

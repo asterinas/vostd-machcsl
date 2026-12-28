@@ -43,9 +43,9 @@ private def coreReads (i : Nat) (form : Form) : List Probe :=
 
 private def descriptors : List Probe :=
   [⟨.literal KA.deviceTree,.ld,.ptr (Word.val 0)⟩,
-   ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.names,438⟩⟩,
+   ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.fileSize,438⟩⟩,
    ⟨.literal (KA.deviceTree+28),.lwu,.lit ⟨.names,4⟩⟩,
-   ⟨.literal (KA.deviceTree+48),.lwu,.literal 434⟩]
+   ⟨.literal (KA.deviceTree+48),.lwu,.lit ⟨.stringBytes,434⟩⟩]
 
 private def names : List Probe :=
   [⟨.ptr ⟨.names,267⟩,.lbu,.literal 99⟩, ⟨.ptr ⟨.names,267⟩,.lb,.literal 99⟩,

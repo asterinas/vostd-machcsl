@@ -1,6 +1,6 @@
 import M0.Certificates.Checks.ISA.LeadReads
 import M0.Certificates.Checks.ISA.Frames
-import M0.Certificates.Checks.Sound
+import M0.Certificates.Checks.Path
 
 /-! ISA initialization through the first status read. This code executes
 before the mask words are protected. At the handoff all 205 stack cells
@@ -22,16 +22,16 @@ def init : Snapshot :=
     | _ => .reg (BitVec.ofNat 5 i),
    [⟨0x3cf0,8,.literal 0xfffffffffc2111ad⟩,⟨0x3cf8,8,.literal 0x3ffffffffff⟩]⟩
 
-/-- The first CPU has a fixed location, and the end of the structure
-block determines the strings base. Re-express the generic entry cut
+/-- The first CPU is relative to the start of the structure block.
+The length of the block determines its end. Re-express the generic entry cut
 using the observed width and relocation, and restore the five masked stack cells. -/
 def anchor (f : Form) : Arg → Arg
   | .ptr w =>
-    if w.axis = .body then .ptr (Word.val (w.low+624))
-    else if w.axis = .names then .ptr (w.shift 1536) else .ptr w
+    if w.axis = .body then .ptr ⟨.afterField .platform,w.low+536⟩
+    else if w.axis = .names then .ptr (w.shift (Pattern.namesBase - 4)) else .ptr w
   | .lit w =>
-    if w.axis = .remaining then .lit ⟨.names,w.low+404⟩
-    else if w.axis = .names then .lit (w.shift 1536)
+    if w.axis = .remaining then .lit ⟨.roomAfter .platform,w.low + (Pattern.namesBase - 536 - cpuRoom)⟩
+    else if w.axis.isRoom || w.axis = .extent then .lit (w.shift (Pattern.namesBase - 4))
     else if w.axis = .outer then .literal (w.low + Ascii.idx (f.length-5)) else .lit w
   | .reg r => .reg r
 
@@ -42,7 +42,11 @@ def target (f : Form) : Snapshot :=
     ⟨0x3ce0,8,.literal 0x3ffffffffff⟩,⟨0x3ce8,8,.literal 0⟩] ++ cells.drop 79 ++ init.cells⟩
 
 private def letter (i : PAddr) (a : Axis) : List Probe :=
-  [.lb,.lbu].map fun op => ⟨.ptr (Word.val i),op,.lit ⟨a,1⟩⟩
+  [.lb,.lbu].map fun op => ⟨.ptr ⟨.afterField .platform,i-88⟩,op,.lit ⟨a,1⟩⟩
+
+def path : Path :=
+  .root (Stack.addr 15120) 238 382 390 629
+    (.split (Payload.cpu ⟨.afterField .platform,884⟩ ⟨.roomAfter .platform,Pattern.namesBase - 884⟩ (Stack.addr 0x3d38)) 449)
 
 def footprint (f : Form) : Footprint :=
   let extra := letter 632 .digit ++ (match f with
@@ -50,10 +54,10 @@ def footprint (f : Form) : Footprint :=
     | .two => letter 633 .second ++ [Lead.fixed 634 .lbu 0]
     | .three => letter 633 .second ++ letter 634 .third ++ [Lead.fixed 635 .lbu 0])
   let keep := fun (q : Probe) => match q.addr with
-    | .ptr w => !(w.axis == .fixed && (w.low == 632 || w.low == 633))
+    | .ptr w => !(w.axis == .afterField .platform && (w.low == 544 || w.low == 545))
     | _ => true
-  ⟨index,Lead.reads.buckets.mapIdx fun i xs =>
-    xs.filter keep ++ extra.filter (fun q => index q.addr == i)⟩
+  path.reads ⟨slot,Lead.reads.buckets.mapIdx fun i xs =>
+    xs.filter keep ++ extra.filter (fun q => slot q.addr == i)⟩
 
 def room (k : Nat) := decide (k < 0x3ee8)
 
@@ -63,7 +67,7 @@ def count : Form → Nat
   | .three => 3961
 
 def checked (f : Form) : Bool :=
-  match run (footprint f) room init.pc init.state (count f) with
+  match path.run (footprint f) room init.pc init.state (count f) with
   | none => false
   | some (pf,t) => pf == (target f).pc && decide (Same t (target f).state)
 

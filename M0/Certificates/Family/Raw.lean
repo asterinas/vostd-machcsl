@@ -22,7 +22,8 @@ def encoded (dt : File) (i : Nat) := Fdt.cstr dt i 5 == some (label (on dt i))
 def count (dt : File) := ((offsets dt).filter (on dt)).length
 
 /-- There are no instruction checks in this predicate. The mutable
-payloads are RAM, timebase, hart IDs and five-byte status strings. -/
+payloads include RAM, hart IDs, timebase, status and the device fields
+checked by the template's load guards. -/
 def compatible (src dt : File) :=
   agrees (scanMask src) src dt && (offsets dt).all (encoded dt)
 

@@ -12,14 +12,14 @@ set_option maxRecDepth 16384
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts) {img : Image}
-    {route : Child.Route} {n m : Nat}
+    {route : Child.Route} {n m search : Nat}
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 
 theorem bootReservations (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (fits : img.fits i.config = true) (h : Suitable i.config) (hn : Node.NoLeadingNop dt)
-    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt = true) :
-    i.bootTo k a img (i.segmentPoint (GF := GF) k img KA.reservations (n+2063+2572)) := by
+    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true) :
+    i.bootTo k a img (i.segmentPoint (GF := GF) k img KA.reservations (reservationPoint n search)) := by
   obtain ⟨_,post⟩ := i.atReservations h (i.geometryFits h linked.tailLayout fits)
     args.mapped hn trace cert
   obtain ⟨_,actual⟩ := i.commonSegment k h post.reached
@@ -28,8 +28,8 @@ theorem bootReservations (a : Reset.Args) (args : i.Stub k a) (linked : Linked i
 theorem supervisorReservations (linked : Linked img) (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config) (hn : Node.NoLeadingNop dt)
-    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt = true) :
-    i.supervisorTo k img (i.segmentPoint (GF := GF) k img KA.reservations (n+2063+2572)) := by
+    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true) :
+    i.supervisorTo k img (i.segmentPoint (GF := GF) k img KA.reservations (reservationPoint n search)) := by
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
   obtain ⟨_,post⟩ := i.atReservations h (i.geometryFits h linked.tailLayout fits)
@@ -39,8 +39,8 @@ theorem supervisorReservations (linked : Linked img) (fits : img.fits i.config =
 
 theorem bootFromRAM (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (fits : img.fits i.config = true) (h : Suitable i.config)
-    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt = true)
-    (bridge : i.AfterRAM img n m)
+    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
+    (bridge : i.AfterRAM img (reservationPoint n search) m)
     (valid : route.valid img dt i.config.harts = true) :
     i.reachesFormat (GF := GF) k img (i.bootTo k a img) := by
   have hn : Fdt.word dt (Fdt.word dt 8) ≠ 4 :=
@@ -51,8 +51,8 @@ theorem bootFromRAM (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
 theorem supervisorFromRAM (linked : Linked img) (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config)
-    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt = true)
-    (bridge : i.AfterRAM img n m)
+    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
+    (bridge : i.AfterRAM img (reservationPoint n search) m)
     (valid : route.valid img dt i.config.harts = true) :
     i.reachesFormat (GF := GF) k img (i.supervisorTo k img) := by
   have hn : Fdt.word dt (Fdt.word dt 8) ≠ 4 :=

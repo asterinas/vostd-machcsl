@@ -34,7 +34,8 @@ def cost (xs : Parts) := (xs.map fun u => u.segment.count).sum
 
 def sees (img : Image) (dt : File) (h : Mask) (c : Cut) (u : Tail.Part) :=
   same c (u.segment.initial.cut u.params) &&
-    Sweep.observes u.segment.reads u.params h (framed img dt)
+    (Sweep.observes u.segment.reads u.params h (framed img dt) &&
+      u.segment.path.valid u.params h (framed img dt))
 
 def visible (img : Image) (dt : File) (h : Mask) : Cut → Parts → Bool
   | _, [] => false
@@ -83,13 +84,7 @@ theorem check {post : Cut → Prop}
 /-- During the next-child read the remaining length is relative to
 the following node. The probe itself stays relative to this slot. -/
 def binding (src : File) (pos : Nat) (move : Bool) : Option Params :=
-  let base := pos-72
-  let rel := base - Fdt.word src 8
-  let skipBytes := if move then 400 else 0
-  parameters base (Fdt.word src 12 - 4) (Fdt.word src 36 - (rel+skipBytes) - 512)
-    (if move then src.byte (base+408) - 1 else 0)
-    (src.byte (base+409) - 1) (src.byte (base+410) - 1)
-    ((formAt src base).length - 5) 0
+  slotParams src (pos-72) move
 
 def atSlot (src : File) (pos : Nat) (snap : Snapshot) : Cut :=
   match binding src pos false with
@@ -110,7 +105,7 @@ def toNext (src : File) (pos : Nat) (last off : Bool) : Parts :=
     | none => []
     | some p =>
       let a : Arm := if off then .disabled else .resume
-      let f := formAt src (pos-72+400)
+      let f := formAt src (controllerEnd src (pos-72))
       [⟨a.segment f,p,a.checked f⟩]
 
 def beginAt (src : File) (pos : Nat) := atSlot src pos entry

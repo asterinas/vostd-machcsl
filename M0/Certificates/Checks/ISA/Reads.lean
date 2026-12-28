@@ -17,9 +17,9 @@ def body (i : PAddr) (op : Load) (x : PAddr) : Probe := ⟨.ptr ⟨.body,i⟩,op
 def names (i : PAddr) (op : Load) (x : PAddr) : Probe := ⟨.ptr ⟨.names,i⟩,op,.literal x⟩
 def ro (a : PAddr) (op : Load) (x : PAddr) : Probe := ⟨.literal a,op,.literal x⟩
 def dtBase : Probe := ⟨.literal KA.deviceTree,.ld,.ptr (Word.val 0)⟩
-def dtSize : Probe := ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.names,438⟩⟩
+def dtSize : Probe := ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.fileSize,438⟩⟩
 def namesBase : Probe := ⟨.literal (KA.deviceTree+28),.lwu,.lit ⟨.names,4⟩⟩
-def namesSize : Probe := ⟨.literal (KA.deviceTree+48),.lwu,.literal 434⟩
+def namesSize : Probe := ⟨.literal (KA.deviceTree+48),.lwu,.lit ⟨.stringBytes,434⟩⟩
 
 def probeReads : Footprint :=
   ⟨index,
@@ -72,8 +72,8 @@ def probeReads : Footprint :=
     [ro 0xffffffff8027ec20 .lbu 115, ro 0xffffffff8027ec21 .lbu 101, ro 0xffffffff8027ee20 .ld 0x1000,
      ro 0xffffffff8027ef20 .ld 0x80000000, ro 0xffffffff8027f020 .ld 0x8000000000, ro 0xffffffff8027f420 .ld 0,
      namesSize, body 32 .lbu 0, body 33 .lbu 0,
-     body 34 .lbu 0, body 35 .lb 4, body 288 .lb 53,
-     body 289 .lb 55, body 290 .lb 0],
+     body 34 .lbu 0, body 35 .lb 4, ⟨.ptr ⟨.body,288⟩,.lb,.lit ⟨.digit,1⟩⟩,
+     ⟨.ptr ⟨.body,289⟩,.lb,.lit ⟨.second,1⟩⟩, body 290 .lb 0],
     [body 36 .lbu 0, body 37 .lbu 0, body 38 .lbu 0,
      body 39 .lb (-51), body 292 .lbu 0, body 293 .lbu 0,
      body 294 .lbu 0, body 295 .lb 1],

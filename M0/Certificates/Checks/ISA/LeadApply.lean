@@ -10,19 +10,26 @@ set_option maxRecDepth 65536
 
 namespace Lead
 
-def form (dt : File) := formAt dt 624
+def firstCPU (dt : File) :=
+  536 + (rootCursors dt .platform).shift
 
-def binding (dt : File) := parameters 0 (Fdt.word dt 12 - 1540) 0
-  (dt.byte 632 - 1) (dt.byte 633 - 1) (dt.byte 634 - 1) 0 0
+def form (dt : File) := formAt dt (firstCPU dt)
+
+def binding (dt : File) :=
+  let base := firstCPU dt
+  (parameters dt 0 (Fdt.word dt 12 - Pattern.namesBase) 0
+    (dt.byte (base+8)-1) (dt.byte (base+9)-1) (dt.byte (base+10)-1) 0 0).map (·.cpu dt base)
 
 def applyAt (img : Image) (dt : File) (h : Family.Mask) (c : Cut) : Option Cut := do
   let p ← binding dt
-  if same c (init.cut p) && Probe.accepts (footprint (form dt)) p h (Feature.data img dt) then
+  if same c (init.cut p) &&
+      (Probe.accepts (footprint (form dt)) p h (Feature.data img dt) && path.valid p h (Feature.data img dt)) then
     some ((target (form dt)).cut p)
   else none
 
 theorem correct {f : Form} {img : Image} {dt : File} {p : Params} {h : Family.Mask}
-    (obs : Probe.accepts (footprint f) p h (Feature.data img dt) = true) :
+    (obs : (Probe.accepts (footprint f) p h (Feature.data img dt) &&
+      path.valid p h (Feature.data img dt)) = true) :
     Family.advance h (Feature.data img dt) (init.cut p) (count f) = some ((target f).cut p) := by
   have ok := code f
   unfold checked at ok
@@ -30,7 +37,8 @@ theorem correct {f : Form} {img : Image} {dt : File} {p : Params} {h : Family.Ma
   · cases ok
   rename_i pf t k
   obtain ⟨pc,eq⟩ := Bool.and_eq_true_iff.mp ok
-  have rr := run_ok (writable := room) rfl obs k
+  obtain ⟨obs,valid⟩ := Bool.and_eq_true_iff.mp obs
+  have rr := Path.run_ok (u := room) rfl obs valid k
   rw [beq_iff_eq.mp pc,Same.eq (of_decide_eq_true eq)] at rr
   unfold Family.advance Snapshot.cut
   rw [Cut.thaw]

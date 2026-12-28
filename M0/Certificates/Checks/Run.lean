@@ -116,10 +116,19 @@ def run (book : Footprint) (writable : Nat → Bool) (pc : PAddr) (s : State) : 
 
 end
 
-def start (f : Child.Frame) : State :=
+/-- The first CPU needs 480 bytes at entry. The same reader can
+start the shorter cpu-map traversal with its own lower bound. -/
+def cpuRoom : Nat := 480
+def followingRoom : Nat := cpuRoom - 400
+
+/-- At the shortest displacement the first CPU starts at 536.
+The next strings base at 4 modulo 8 after 480 bytes is 1020. -/
+def namesBase : Nat := 1020
+
+def start (f : Child.Frame) (initialRoom : Nat := cpuRoom) : State :=
   ⟨(((Bank.set Arg.reg 1 (.literal f.ret)).set 2 (.literal (Stack.addr f.sp))).set 10
     (.literal (Stack.addr f.out))).set 11 (.literal (Stack.addr f.cursor)),
-    [⟨f.cursor,8,.ptr ⟨.body,0⟩⟩,⟨f.cursor+8,8,.lit ⟨.remaining,512⟩⟩,⟨f.cursor+72,1,.literal 0⟩,
+    [⟨f.cursor,8,.ptr ⟨.body,0⟩⟩,⟨f.cursor+8,8,.lit ⟨.remaining,initialRoom⟩⟩,⟨f.cursor+72,1,.literal 0⟩,
      ⟨f.cursor+32,8,.literal KA.deviceTree⟩,⟨f.cursor+40,8,.ptr ⟨.outer,0⟩⟩,
      ⟨f.cursor+48,8,.lit ⟨.parentLen,0⟩⟩]⟩
 
@@ -128,22 +137,16 @@ def Answer (form : Form) (f : Child.Frame) (t : State) : Prop :=
   t.regs.get 3 = .reg 3 ∧ t.regs.get 4 = .reg 4 ∧ t.regs.get 8 = .reg 8 ∧
   t.regs.get 9 = .reg 9 ∧ t.regs.get 18 = .reg 18 ∧
   (∀ d : Reg, 19 ≤ d.toNat → d.toNat ≤ 27 → t.regs.get d = .reg d) ∧
-  lookup f.cursor 8 t.cells = some (.ptr ⟨.body,400⟩) ∧
-  lookup (f.cursor+8) 8 t.cells = some (.lit ⟨.remaining,112⟩) ∧
+  lookup f.cursor 8 t.cells = some (.ptr ⟨.tail,24⟩) ∧
+  lookup (f.cursor+8) 8 t.cells = some (.lit ⟨.tailRoom,followingRoom⟩) ∧
   lookup f.out 8 t.cells = some (.ptr ⟨.body,4⟩) ∧
   lookup (f.out+8) 8 t.cells = some (.literal (Ascii.idx form.length)) ∧
   lookup (f.out+16) 8 t.cells = some (.literal KA.deviceTree) ∧
   lookup (f.out+24) 8 t.cells = some (.ptr ⟨.body,12⟩) ∧
-  lookup (f.out+32) 8 t.cells = some (.lit ⟨.remaining,500⟩)
+  lookup (f.out+32) 8 t.cells = some (.lit ⟨.remaining,cpuRoom - 12⟩)
 
 instance (form : Form) (f : Child.Frame) (t : State) : Decidable (Answer form f t) := by
   unfold Answer
   infer_instance
-
-def check (form : Form) (first : Bool) : Bool :=
-  let f := Child.counting first
-  match run (Probe.cpu form) (Child.writable f) KA.fdtChild (start f) form.blocks with
-  | none => false
-  | some (pc,t) => pc == f.ret && decide (Answer form f t)
 
 end M0.Runtime.Reloc.Pattern

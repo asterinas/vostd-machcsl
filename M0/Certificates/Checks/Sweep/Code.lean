@@ -1,5 +1,5 @@
 import M0.Certificates.Checks.ISA.Segment
-import M0.Certificates.Checks.Topology.Fields
+import M0.Certificates.Checks.Topology.Boundary
 
 /-! CPU subtrees skipped by the generic FDT search. Each invocation
 has its own stack pointer, iterator slot and search key length. -/
@@ -41,7 +41,14 @@ def Kind.reads (k : Kind) (form : Form) : Footprint :=
 /-- Use an aligned base for each subtree, including core names
 which begin in a node at offset 4 modulo 8. -/
 def Kind.offset (k : Kind) : PAddr := if k = .cpu then 0 else 12
-def Kind.width (k : Kind) : PAddr := if k = .cpu then 400 else 32
+def Kind.stop (k : Kind) : Word :=
+  if k = .cpu then ⟨.tail,24⟩ else ⟨.body,44⟩
+
+def Kind.room (k : Kind) : Nat :=
+  if k = .cpu then cpuRoom else Topology.coreRoom
+
+def Kind.rest (k : Kind) : Word :=
+  if k = .cpu then ⟨.tailRoom,followingRoom⟩ else ⟨.remaining,Topology.coreRoom - 32⟩
 
 def Frame.writes (f : Frame) (k : Kind) (i : Nat) : Bool :=
   let sp := f.stack k
@@ -50,6 +57,14 @@ def Frame.writes (f : Frame) (k : Kind) (i : Nat) : Bool :=
 
 section
 variable [Stack.Window]
+
+def Frame.path (f : Frame) (k : Kind) : Path :=
+  match k with
+  | .cpu => .split (Payload.cpu ⟨.body,348⟩ ⟨.remaining,cpuRoom - 348⟩ (Stack.addr f.cursor)) 139
+  | .core => .plain
+
+def Frame.reads (f : Frame) (k : Kind) (form : Form) :=
+  (f.path k).reads (k.reads form)
 
 def startPC : PAddr := 0xffffffff80273a00
 
@@ -60,12 +75,12 @@ def input (f : Frame) (k : Kind) : Snapshot :=
   ⟨startPC,
    [.reg 0, .literal 0xffffffff80273b0c,
     .literal (Stack.addr (sp-80)), .reg 3, .reg 4, .literal 4, .literal 240, .literal 48,
-    .literal (Stack.addr f.cursor), .literal KA.deviceTree, .lit ⟨.remaining,512⟩,
+    .literal (Stack.addr f.cursor), .literal KA.deviceTree, .lit ⟨.remaining,k.room⟩,
     .literal 1, .literal 0x1000000, .literal 0x1000000, .literal 0, .literal 0,
     .literal 65280, .lit ⟨.outer,0xffffffff802827f3⟩, .ptr ⟨.body,k.offset⟩,
-    .literal 3, .ptr (Word.val 64), .ptr (Word.val 564),
-    .literal (Stack.addr (f.sp+168)), .lit ⟨.names,-560⟩, .literal (Ascii.idx f.key),
-    .literal 0, .literal 0, .lit ⟨.names,-564⟩, .literal (-65), .literal (-64),
+    .literal 3, .ptr ⟨.structOffset,64⟩, .ptr ⟨.afterField .platform,476⟩,
+    .literal (Stack.addr (f.sp+168)), .lit ⟨.roomAfter .platform,-472⟩, .literal (Ascii.idx f.key),
+    .literal 0, .literal 0, .lit ⟨.roomAfter .platform,-476⟩, .literal (-65), .literal (-64),
     .literal 244, .literal (-113)],
    [⟨sp-72,4,.literal 1⟩, ⟨sp-40,8,.literal 3⟩, ⟨sp-32,8,.literal 0x1000000⟩,
     ⟨sp-24,8,.literal KA.deviceTree⟩, ⟨sp-16,8,.literal (Stack.addr f.cursor)⟩,
@@ -73,22 +88,22 @@ def input (f : Frame) (k : Kind) : Snapshot :=
 
 private def cpuCells (f : Frame) : Facts :=
   let sp := f.sp
-  [⟨sp-72,4,.literal 2⟩, ⟨f.cursor+8,8,.lit ⟨.remaining,112⟩⟩,
-    ⟨f.cursor,8,.ptr ⟨.body,400⟩⟩, ⟨sp-152,4,.literal 2⟩,
-    ⟨sp-128,8,.literal 4⟩, ⟨sp-136,8,.ptr ⟨.body,388⟩⟩,
+  [⟨sp-72,4,.literal 2⟩, ⟨f.cursor+8,8,.lit ⟨.tailRoom,followingRoom⟩⟩,
+    ⟨f.cursor,8,.ptr ⟨.tail,24⟩⟩, ⟨sp-152,4,.literal 2⟩,
+    ⟨sp-128,8,.literal 4⟩, ⟨sp-136,8,.ptr ⟨.tail,12⟩⟩,
     ⟨sp-144,8,.literal 7⟩, ⟨sp-256,8,.literal 0⟩,
     ⟨sp-240,8,.literal 7⟩, ⟨sp-248,8,.ptr ⟨.names,221⟩⟩,
-    ⟨sp-352,8,.lit ⟨.names,-564⟩⟩, ⟨sp-344,8,.literal 0⟩,
+    ⟨sp-352,8,.lit ⟨.roomAfter .platform,-476⟩⟩, ⟨sp-344,8,.literal 0⟩,
     ⟨sp-336,8,.literal 0⟩, ⟨sp-328,8,.literal (Ascii.idx f.key)⟩,
-    ⟨sp-320,8,.lit ⟨.names,-560⟩⟩, ⟨sp-312,8,.literal (Stack.addr (f.sp+168))⟩,
-    ⟨sp-304,8,.ptr (Word.val 0x234)⟩, ⟨sp-296,8,.ptr (Word.val 64)⟩,
-    ⟨sp-288,8,.literal 3⟩, ⟨sp-280,8,.ptr ⟨.body,388⟩⟩,
+    ⟨sp-320,8,.lit ⟨.roomAfter .platform,-472⟩⟩, ⟨sp-312,8,.literal (Stack.addr (f.sp+168))⟩,
+    ⟨sp-304,8,.ptr ⟨.afterField .platform,476⟩⟩, ⟨sp-296,8,.ptr ⟨.structOffset,64⟩⟩,
+    ⟨sp-288,8,.literal 3⟩, ⟨sp-280,8,.ptr ⟨.tail,12⟩⟩,
     ⟨sp-272,8,.literal 4⟩, ⟨sp-264,8,.literal (Stack.addr (sp-152))⟩,
     ⟨sp-232,8,.literal 0xffffffff80272eb4⟩, ⟨sp-192,8,.literal 0x3000000⟩,
     ⟨sp-184,8,.literal KA.deviceTree⟩, ⟨sp-176,8,.literal (Stack.addr f.cursor)⟩,
-    ⟨sp-168,8,.literal 0xffffffff80273ab0⟩, ⟨sp-224,8,.lit ⟨.names,-560⟩⟩,
-    ⟨sp-216,8,.literal (Stack.addr (f.sp+168))⟩, ⟨sp-208,8,.ptr (Word.val 0x234)⟩,
-    ⟨sp-200,8,.ptr (Word.val 64)⟩, ⟨sp-120,8,.literal 3⟩,
+    ⟨sp-168,8,.literal 0xffffffff80273ab0⟩, ⟨sp-224,8,.lit ⟨.roomAfter .platform,-472⟩⟩,
+    ⟨sp-216,8,.literal (Stack.addr (f.sp+168))⟩, ⟨sp-208,8,.ptr ⟨.afterField .platform,476⟩⟩,
+    ⟨sp-200,8,.ptr ⟨.structOffset,64⟩⟩, ⟨sp-120,8,.literal 3⟩,
     ⟨sp-112,8,.literal 0x1000000⟩, ⟨sp-104,8,.literal KA.deviceTree⟩,
     ⟨sp-96,8,.literal (Stack.addr f.cursor)⟩, ⟨sp-88,8,.literal 0xffffffff80273b0c⟩,
     ⟨sp-48,8,.literal 11⟩, ⟨sp-56,8,.ptr ⟨.body,280⟩⟩,
@@ -99,21 +114,21 @@ private def cpuCells (f : Frame) : Facts :=
 
 private def coreCells (f : Frame) : Facts :=
   let sp := f.stack .core
-  [⟨sp-72,4,.literal 2⟩, ⟨f.cursor+8,8,.lit ⟨.remaining,480⟩⟩,
+  [⟨sp-72,4,.literal 2⟩, ⟨f.cursor+8,8,.lit ⟨.remaining,Topology.coreRoom - 32⟩⟩,
     ⟨f.cursor,8,.ptr ⟨.body,44⟩⟩, ⟨sp-48,8,.literal 4⟩,
     ⟨sp-56,8,.ptr ⟨.body,36⟩⟩, ⟨sp-64,8,.literal 3⟩,
     ⟨sp-176,8,.literal 0⟩, ⟨sp-160,8,.literal 3⟩,
-    ⟨sp-168,8,.ptr ⟨.names,267⟩⟩, ⟨sp-272,8,.lit ⟨.names,-564⟩⟩,
+    ⟨sp-168,8,.ptr ⟨.names,267⟩⟩, ⟨sp-272,8,.lit ⟨.roomAfter .platform,-476⟩⟩,
     ⟨sp-264,8,.literal 0⟩, ⟨sp-256,8,.literal 0⟩,
-    ⟨sp-248,8,.literal (Ascii.idx f.key)⟩, ⟨sp-240,8,.lit ⟨.names,-560⟩⟩,
-    ⟨sp-232,8,.literal (Stack.addr (f.sp+168))⟩, ⟨sp-224,8,.ptr (Word.val 0x234)⟩,
-    ⟨sp-216,8,.ptr (Word.val 64)⟩, ⟨sp-208,8,.literal 3⟩,
+    ⟨sp-248,8,.literal (Ascii.idx f.key)⟩, ⟨sp-240,8,.lit ⟨.roomAfter .platform,-472⟩⟩,
+    ⟨sp-232,8,.literal (Stack.addr (f.sp+168))⟩, ⟨sp-224,8,.ptr ⟨.afterField .platform,476⟩⟩,
+    ⟨sp-216,8,.ptr ⟨.structOffset,64⟩⟩, ⟨sp-208,8,.literal 3⟩,
     ⟨sp-200,8,.ptr ⟨.body,36⟩⟩, ⟨sp-192,8,.literal 4⟩,
     ⟨sp-184,8,.literal (Stack.addr (sp-72))⟩, ⟨sp-152,8,.literal 0xffffffff80272eb4⟩,
     ⟨sp-112,8,.literal 0x3000000⟩, ⟨sp-104,8,.literal KA.deviceTree⟩,
     ⟨sp-96,8,.literal (Stack.addr f.cursor)⟩, ⟨sp-88,8,.literal 0xffffffff80273ab0⟩,
-    ⟨sp-144,8,.lit ⟨.names,-560⟩⟩, ⟨sp-136,8,.literal (Stack.addr (f.sp+168))⟩,
-    ⟨sp-128,8,.ptr (Word.val 0x234)⟩, ⟨sp-120,8,.ptr (Word.val 64)⟩,
+    ⟨sp-144,8,.lit ⟨.roomAfter .platform,-472⟩⟩, ⟨sp-136,8,.literal (Stack.addr (f.sp+168))⟩,
+    ⟨sp-128,8,.ptr ⟨.afterField .platform,476⟩⟩, ⟨sp-120,8,.ptr ⟨.structOffset,64⟩⟩,
     ⟨sp-40,8,.literal 3⟩, ⟨sp-32,8,.literal 0x1000000⟩,
     ⟨sp-24,8,.literal KA.deviceTree⟩, ⟨sp-16,8,.literal (Stack.addr f.cursor)⟩,
     ⟨sp-8,8,.literal 0xffffffff80273b0c⟩]
@@ -121,8 +136,8 @@ private def coreCells (f : Frame) : Facts :=
 def output (f : Frame) (k : Kind) : Snapshot :=
   let regs := (input f k).regs
   ⟨0xffffffff80273b12,
-   regs |>.set 2 (.literal (Stack.addr (f.stack k))) |>.set 10 (.lit ⟨.remaining,512-k.width⟩)
-     |>.set 11 (.ptr ⟨.body,k.offset+k.width⟩) |>.set 12 (.literal 2) |>.set 13 (.literal 0x2000000)
+   regs |>.set 2 (.literal (Stack.addr (f.stack k))) |>.set 10 (.lit k.rest)
+     |>.set 11 (.ptr k.stop) |>.set 12 (.literal 2) |>.set 13 (.literal 0x2000000)
      |>.set 14 (.literal 0x2000000) |>.set 16 (.literal 0) |>.set 17 (.literal 65280)
      |>.set 18 (.literal 0x1000000),
    if k = .cpu then cpuCells f else coreCells f⟩
@@ -136,7 +151,7 @@ def blocks (k : Kind) (form : Form) : Nat :=
   | .core => Topology.blocks form - 4
 
 def checked (f : Frame) (k : Kind) (form : Form) : Bool :=
-  match run (k.reads form) (f.writes k) startPC (input f k).state (blocks k form) with
+  match (f.path k).run (f.reads k form) (f.writes k) startPC (input f k).state (blocks k form) with
   | none => false
   | some (pc,t) => pc == (output f k).pc && decide (Same t (output f k).state)
 

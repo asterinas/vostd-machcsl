@@ -51,10 +51,12 @@ theorem update_ok (a : Agreement (scanMask src) src dt) {seen : Bool}
     exact Path.trans (Path.trans (Path.ofAdvance ((a.features img).advance_ok first))
       (Counter.valid dt inc)) (project ok)
 
-theorem Round.path (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Round}
-    (ok : r.valid img src c) (allowed : r.supports src dt = true) :
-    Path (data img dt) (invariant c seen) (invariant r.out (seen || r.enabled src dt))
-      (r.blocks src dt) := by
+/-- Keep the actual endpoint. Only an intermediate iteration projects
+this state to the next common boundary. -/
+theorem Round.execute (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Round}
+    {post : Cut → Prop} (ok : r.check img src c post) (allowed : r.supports src dt = true) :
+    ∃ q, Path (data img dt) (invariant c seen) (invariant q (seen || r.enabled src dt))
+      (r.blocks src dt) ∧ post q := by
   obtain ⟨header,skip,probe,back⟩ := ok
   unfold Round.blocks
   cases selected : r.enabled src dt with
@@ -62,8 +64,8 @@ theorem Round.path (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Roun
     have failed : hit src dt r.pos false = true := by
       simpa only [Round.supports,selected,Bool.false_or] using allowed
     simp only [Bool.or_false, Bool.false_eq_true, ite_false]
-    intro e bank m st
-    exact join (focus a header failed) seen skip
+    obtain ⟨q,run,last⟩ := part (framedCompatible (focus a header failed) img) skip
+    exact ⟨q,preserve run seen,last⟩
   | true =>
     simp only [Bool.or_true,ite_true]
     obtain ⟨q,run,last⟩ := part (framedCompatible (focus a header selected) img) probe
@@ -72,25 +74,37 @@ theorem Round.path (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Roun
       cases seen
       · exact both.1
       · exact both.2
-    intro e bank m st
-    exact Path.trans (Path.trans (preserve run seen) (update_ok a pass)) (join a true back)
+    obtain ⟨t,ret,finish⟩ := part (framedCompatible a img) back
+    exact ⟨t,Path.trans (Path.trans (preserve run seen) (update_ok a pass))
+      (preserve ret true),finish⟩
+
+theorem Round.path (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Round}
+    (ok : r.valid img src c) (allowed : r.supports src dt = true) :
+    Path (data img dt) (invariant c seen) (invariant r.out (seen || r.enabled src dt))
+      (r.blocks src dt) := by
+  obtain ⟨q,run,last⟩ := Round.execute a seen ok allowed
+  exact Path.trans run (preserve (project last) _)
 
 theorem iterate (a : Agreement (scanMask src) src dt) (rs : List Round)
-    (seen : Bool) (valid : loop img src c rs)
+    (seen : Bool) (valid : Loop img src c rs)
     (allowed : rs.all (Round.supports src dt) = true)
     (active : (seen || rs.any (Round.enabled src dt)) = true) :
     ∃ t, Path (data img dt) (invariant c seen) t (rs.map (Round.blocks src dt)).sum ∧ Final t := by
-  induction rs generalizing c seen with
-  | nil =>
+  induction valid generalizing seen with
+  | done post =>
     simp only [List.any_nil,Bool.or_false] at active
     subst seen
-    exact ⟨_,Path.weaken rfl rfl (fun _ h => h),valid⟩
-  | cons r rs ih =>
-    rw [loop] at valid
+    exact ⟨_,Path.weaken rfl rfl (fun _ h => h),post⟩
+  | step head _ ih =>
     rw [List.all_cons,Bool.and_eq_true] at allowed
     rw [List.any_cons,← Bool.or_assoc] at active
-    obtain ⟨t,run,last⟩ := ih _ valid.2 allowed.2 active
-    exact ⟨t,Path.trans (r.path a seen valid.1 allowed.1) run,last⟩
+    obtain ⟨t,run,last⟩ := ih _ allowed.2 active
+    exact ⟨t,Path.trans (Round.path a seen head allowed.1) run,last⟩
+  | last head =>
+    simp only [List.any_cons,List.any_nil,Bool.or_false] at active
+    obtain ⟨t,run,last⟩ := Round.execute a seen head (Bool.and_eq_true_iff.mp allowed).1
+    rw [active] at run
+    exact ⟨_,run,last⟩
 
 theorem Plan.verify {p : Plan} (valid : p.valid img src)
     (a : Agreement (scanMask src) src dt) (ok : p.supports src dt = true) :

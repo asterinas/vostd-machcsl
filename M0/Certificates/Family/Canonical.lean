@@ -72,7 +72,7 @@ theorem slot_ok (ok : slot img src i is = true) :
   · exact check u z
 
 theorem scan_ok (ok : scan img src is = true) :
-    loop img src (beginAt src (is.headD 0)) (rounds src is) := by
+    Loop img src (beginAt src (is.headD 0)) (rounds src is) := by
   induction is with
   | nil => contradiction
   | cons i is ih =>
@@ -80,10 +80,10 @@ theorem scan_ok (ok : scan img src is = true) :
     | nil =>
       rw [scan,Bool.and_eq_true] at ok
       have done := of_decide_eq_true ok.2
-      exact ⟨slot_ok ok.1,done⟩
+      exact .step (slot_ok ok.1) (.done done)
     | cons j js =>
       rw [scan,Bool.and_eq_true] at ok
-      exact ⟨slot_ok ok.1,ih ok.2⟩
+      exact .step (slot_ok ok.1) (ih ok.2)
 
 theorem sound (ok : accepts img src is = true) : (plan src is).valid img src := by
   obtain ⟨prefixOk,body⟩ := Bool.and_eq_true_iff.mp ok

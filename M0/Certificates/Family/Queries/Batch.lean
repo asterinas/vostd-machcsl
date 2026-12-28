@@ -55,9 +55,14 @@ other cells are inherited from the caller in order. -/
 def predict (pick : Cut → SiteProof w) (dt : File) (k : Kind) (c : Cut) (n : Nat) : Cut :=
   let guess : Option Cut := do
     let (_,p,_) ← suggest dt c
-    let shift := (n-1) * k.width.toNat
-    let q ← parameters (p.delta .body + shift) (p.delta .names) (p.delta .remaining - shift)
+    let base := p.delta .body
+    let target := match k with
+      | .cpu => (List.range (n-1)).foldl (fun pos _ => controllerEnd dt pos) base
+      | .core => base + (n-1)*32
+    let shift := target-base
+    let q ← parameters dt (p.delta .body + shift) (p.delta .names) (p.delta .remaining - shift)
       0 0 0 0 0
+    let q := if k = .cpu then q.cpu dt target else q
     let f := (pick c).frame
     return linkResult f k q (c.cells.drop (input f k).cells.length)
   guess.getD c
@@ -87,7 +92,7 @@ theorem sweep {x : Names} {bridge : Checked w d.writable 114} {p : Params}
     ((Plan.sweep (dt := dt) (d := d) link x bridge p).apply c).any (ISA.same t) = true := by
   obtain ⟨u,first,eq⟩ := (Option.any_eq_true _ _).mp cpu
   obtain ⟨v,second,eq'⟩ := (Option.any_eq_true _ _).mp middle
-  unfold Plan.sweep
+  unfold Plan.sweep Plan.sweepWith
   rw [dite_eq_left ne]
   simp only [Plan.length,Plan.seq,nodes link ne.1,first,Option.bind_some,← ISA.same_eq eq,second,
     ← ISA.same_eq eq',nodes link ne.2,core]

@@ -1,0 +1,83 @@
+import M0.Runtime.Format.Hex
+import M0.Runtime.Format.Request
+
+/-! Specialize the general output loop to the INFO slice at the
+selected formatter request, using the exact post-replay memory. -/
+namespace M0.Runtime.Format.Console
+open MachCSL LeanRV64D M0.Early M0.Mapped Iris
+open Node (frame)
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 3200000
+
+structure Message (img : Image) : Prop where
+  second : Literal img (infoText+1) 1 0x4e
+  third : Literal img (infoText+2) 1 0x46
+  fourth : Literal img (infoText+3) 1 0x4f
+
+def reservedCode := code ++ (Early.code literalPath ++
+  (Early.code nextSites ++ (Early.code innerPath ++ Early.code rangePath)))
+def program := toWriter.reserve reservedCode
+
+structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
+  loop : ExtraCode img reservedCode
+  info : Message img
+  separator : Separator img
+  tags : Tags img
+  body : Body img
+  flags : FlagBytes img
+
+theorem Linked.checked [Board] {img : Image} (h : Linked img) :
+    codeOK img code = true ∧ codeOK img (Early.code literalPath) = true ∧
+    codeOK img (Early.code nextSites) = true ∧ codeOK img (Early.code innerPath) = true ∧
+    codeOK img (Early.code rangePath) = true := by
+  have ok := h.loop.instructions
+  simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
+
+theorem Linked.programCode [Board] {img : Image} (h : Linked img) :
+    ProgramCode img program := h.toOutputCode.program.reserve h.loop
+
+theorem message {img : Image} {m : Memory} (h : Message img) (ro : ReadOnly img m) :
+    readable Allocation.imageBank m (infoText+4) (infoText+1) [0x4e,0x46,0x4f] := by
+  simp only [readable]
+  exact ⟨by decide +kernel,by decide +kernel,h.second.word ro,
+    by decide +kernel,by decide +kernel,h.third.word ro,
+    by decide +kernel,by decide +kernel,h.fourth.word ro,by decide +kernel⟩
+
+theorem requestLive (r : RegMap) : Live returnPC (request r) infoText (infoText+4) 0x49 := by
+  constructor <;> kernel_rfl
+
+theorem imageWithin [platform : Board] [BootWindow] : Allocation.imageBank.Within machine.ram :=
+  ⟨BootWindow.covered.1,Nat.le_trans (show Allocation.imageBank.limit ≤ kernelWindow.limit by
+    decide +kernel) BootWindow.covered.2⟩
+
+theorem sentRegs (r : RegMap) (v : PAddr) :
+    let t := sent (request r) (infoText+4) v
+    t.get 10 = 0 ∧ t.get 11 = v ∧ t.get 13 = infoText+4 ∧ t.get 2 = localSP ∧
+    t.get 1 = returnPC := by
+  dsimp only
+  repeat' first | apply And.intro | kernel_rfl
+
+theorem count : (entry.rows ++ route.rows).length = 95 ∧ advance.length = 2 ∧
+    again.length = 2 ∧ done.length = 3 := by
+  rw [List.length_append,entryCount,Format.count]
+  exact ⟨rfl,rfl,rfl,rfl⟩
+
+end M0.Runtime.Format.Console
+
+namespace M0.Runtime.Input
+open MachCSL LeanRV64D M0.Early M0.Mapped Iris Format
+
+variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
+    (i : Input machine dt pa fw) (k : Fin i.config.harts)
+
+theorem acceptedRequest {n : Nat}
+    (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n) :
+    i.accepts k img Console.program (requestGoal n) = true := by
+  obtain ⟨r,xs,m,_,_,_,run⟩ := hit
+  unfold accepts Console.program
+  rw [Replay.Program.executeCached_eq,Replay.Program.run_reserve,
+    show (requestGoal n).blocks = n+2 by rfl,run]
+  exact Bool.and_eq_true_iff.mpr ⟨beq_self_eq_true _,request_observed n r _ _⟩
+
+end M0.Runtime.Input

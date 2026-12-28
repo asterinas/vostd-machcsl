@@ -12,7 +12,7 @@ def entry : Checked Stack.Window.deep deepWrite 2583 :=
 def bridge1 : Checked Stack.Window.deep deepWrite 114 :=
   ⟨search_piece% initrd bridge 3629 0 114,by kernel_rfl⟩
 
-def finish : Checked Stack.Window.deep deepWrite 1514 :=
-  ⟨search_piece% initrd normal 3824 1 1514,by kernel_rfl⟩
+def finish : Checked Stack.Window.deep deepWrite 1365 :=
+  ⟨search_piece% initrd normal 3824 1 1365,by kernel_rfl⟩
 
 end M0.FileChecks.Initrd

@@ -40,21 +40,31 @@ def update (img : Image) (src : File) (a b : Cut) (seen : Bool) : Bool :=
   | none => false
   | some u => (Counter.nextCut img src u).any fun t => covers t (invariant b true)
 
-def Round.valid (img : Image) (src : File) (c : Cut) (r : Round) : Prop :=
+/-- Both status branches must establish the same predicate. At a loop
+boundary we need a common state for the next round. At the return we
+only need the architectural observations in Final. -/
+def Round.check (img : Image) (src : File) (c : Cut) (r : Round)
+    (post : Cut → Prop) : Prop :=
   40 ≤ r.pos ∧
   checked (branchMask src r.pos) (framed img (paint src r.pos false))
-    (fun t => covers t r.out = true) c r.skip ∧
+    post c r.skip ∧
   checked (branchMask src r.pos) (framed img (paint src r.pos true))
     (fun t => (update img src t r.resume false && update img src t r.resume true) = true) c r.probe ∧
-  checked (scanMask src) (framed img src) (fun t => covers t r.out = true) r.resume r.back
+  checked (scanMask src) (framed img src) post r.resume r.back
 
-def loop (img : Image) (src : File) (c : Cut) : List Round → Prop
-  | [] => Final (invariant c true)
-  | r::rs => r.valid img src c ∧ loop img src r.out rs
+def Round.valid (img : Image) (src : File) (c : Cut) (r : Round) : Prop :=
+  r.check img src c (fun t => covers t r.out = true)
+
+inductive Loop (img : Image) (src : File) : Cut → List Round → Prop where
+  | done {c} (post : Final (invariant c true)) : Loop img src c []
+  | step {c r rs} (head : Round.valid img src c r) (tail : Loop img src r.out rs) :
+      Loop img src c (r :: rs)
+  | last {c r} (head : Round.check img src c r (fun t => Final (invariant t true))) :
+      Loop img src c [r]
 
 def Plan.valid (img : Image) (src : File) (p : Plan) : Prop :=
   checked (scanMask src) (data img src) (fun t => covers t (invariant p.entry false) = true)
-    start p.before ∧ loop img src p.entry p.rounds
+    start p.before ∧ Loop img src p.entry p.rounds
 
 def Round.enabled (src dt : File) (r : Round) := hit src dt r.pos true
 

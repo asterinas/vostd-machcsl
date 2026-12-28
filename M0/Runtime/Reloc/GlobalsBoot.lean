@@ -12,13 +12,13 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
-    (i : Input machine dt pa fw) {img : Image} {n x y : Nat}
+    (i : Input machine dt pa fw) {img : Image} {n x y search : Nat}
 
 theorem extensionGlobals (h : Suitable i.config) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
-    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt = true)
+    (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) (image : Reloc.Globals.imageOK img = true) :
-    ∃ t, i.AtExtension img (regionBlocks n x y) t ∧
+    ∃ t, i.AtExtension img (regionBlocks n search x y) t ∧
       Discover.Published img pa dt t.mem ∧ Reloc.Globals i.config t.mem := by
   obtain ⟨s,atMem⟩ := i.atMemory h ok mapped hn trace
   obtain ⟨st,origin⟩ := atMem.origin
