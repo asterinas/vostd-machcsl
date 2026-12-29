@@ -11,29 +11,40 @@ open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
+variable [Board] [BootWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- With an ordinary AP layout and sufficient mapped pages, both launch
-modes return from frame allocator setup. The supervisor entry also
-supports AP copies across the split through the first formatting call.
-Use `LogSafety.apReady` for the common report. -/
+/-- Apply the supervisor contract to the checked input. No particular
+firmware, machine-mode reset address or SBI implementation is selected. -/
+theorem checkedKernelSafety : KernelSafety (GF := GF) dt :=
+  kernelSafety checkedFile
+
+/-- A shared continuation for all supported placements of this file family. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
     LogSafety (GF := GF) (hardwareFile hw xs) :=
   logsFor uniform (uniform.patched (cpuTable.compatible hw uniform cpuTable_valid) xs)
+
+theorem hardwareKernelSafety (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
+    KernelSafety (GF := GF) (hardwareFile hw xs) :=
+  (hardwareLog hw xs).kernel
 
 theorem selectedLog (on : Nat → Bool) : LogSafety (GF := GF) (selectedFile on) :=
   hardwareLog (selection on)
 
 theorem checkedLog : LogSafety (GF := GF) dt := checkedFile.log
 
+omit [BootWindow] in
+/-- A separate corollary for the test firmware, including its 23 machine instructions. -/
+theorem checkedResetSafety [Reset.StubWindow] : ResetSafety (GF := GF) dt :=
+  resetKernelSafety checkedFile
+
 open M0.Artifact (image)
 
-omit [Reset.StubWindow] in
+omit [BootWindow] in
 
 /-- Instantiate the conditional result at exactly the address and ID
 chosen by the planner, including the firmware encoding in reset mode. -/
-theorem LogSafety.atChoice {tree : File} (log : LogSafety (GF := GF) tree)
+theorem LogSafety.atChoice [Reset.StubWindow] {tree : File} (log : LogSafety (GF := GF) tree)
     {r : Resources} {fw : Nat} {wanted : Option Nat} {resetMode : Bool} {s : DtbPlacement.Handoff}
     (read : Runtime.discover tree = some r) (host : r.Covered machine)
     (chosen : DtbPlacement.choose r.required image tree r fw wanted resetMode = some s) :
@@ -54,7 +65,8 @@ theorem LogSafety.atChoice {tree : File} (log : LogSafety (GF := GF) tree)
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice] do
+  for name in [``checkedKernelSafety,``hardwareKernelSafety,``checkedResetSafety,
+      ``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

@@ -83,10 +83,10 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 /-- Exact AP snapshots and both cursors refer to the run used for
 the MachCSL checkpoint. Its variable cost accounts for the fallback
 branches actually taken by early_alloc. -/
-def reachesSpill (img : Image) : Prop :=
+def spillAt (img : Image) (start : Checkpoint GF → Prop) : Prop :=
   ∃ (n len : Nat) (s u t : State),
     blocks i.config + 1 ≤ len ∧ len ≤ blocks i.config + 3*(i.config.harts-1) + 1 ∧
-    i.supervisorTo k img (i.segmentPoint (GF := GF) k img KA.fmtWrite (n+len+57)) ∧
+    start (i.segmentPoint k img KA.fmtWrite (n+len+57)) ∧
     program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
       some (invoke,s) ∧ Metadata.Arguments i.config s ∧
     program.run i.config.ram invoke s len = some (KA.frameMeta,u) ∧
@@ -95,11 +95,23 @@ def reachesSpill (img : Image) : Prop :=
     Spill.Result i.config s.mem t ∧
     ∃ id : BitVec 32, Report.Word t.mem Rust.hartPA 4 id ∧ id.toNat = (i.hart k).val
 
-theorem supervisorSpill (c : Certificate img dt i.config.harts)
+abbrev reachesSpill (img : Image) : Prop :=
+  i.spillAt (GF := GF) k img (i.supervisorTo k img)
+
+omit [Reset.StubWindow] in
+theorem spillAt.map {start finish : Checkpoint GF → Prop}
+    (done : i.spillAt k img start) (step : ∀ pt, start pt → finish pt) :
+    i.spillAt k img finish := by
+  obtain ⟨n,len,s,u,t,lo,hi,wp,rest⟩ := done
+  exact ⟨n,len,s,u,t,lo,hi,step _ wp,rest⟩
+
+omit [Reset.StubWindow] in
+theorem spill_of_run {start : Checkpoint GF → Prop} (c : Certificate img dt i.config.harts)
     (linked : Linked img) (fits : img.fits i.config = true)
-    (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (h : Crossing i.config) :
-    i.reachesSpill (GF := GF) k img := by
+    (h : Crossing i.config)
+    (resume : ∀ n, i.accepts k img program (segmentGoal KA.fmtWrite n) = true →
+      start (i.segmentPoint k img KA.fmtWrite n)) :
+    i.spillAt k img start := by
   have p := i.plan h.1
   have ok := i.geometryFits h.1 linked.tailLayout fits
   have header : pa.toNat + 40 ≤ 2^39 :=
@@ -113,7 +125,7 @@ theorem supervisorSpill (c : Certificate img dt i.config.harts)
   refine ⟨_,len,s,u,t,lo,hi,?_,run,args,ap,done,log,result,id,
     kept.hart (done.keep word (by decide +kernel) (by decide +kernel)),hid⟩
   have steps := Replay.Program.chain (Replay.Program.chain run ap) log
-  apply i.supervisorRun k img program _ linked.toProgramCode fits reserved header ok
+  apply resume
   simp only [accepts,segmentGoal,Replay.Program.executeCached_eq,steps,beq_self_eq_true,Bool.and_true]
 
 /-- A uniform continuation for the low and crossing AP paths. Its

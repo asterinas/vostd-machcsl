@@ -77,7 +77,7 @@ def treePrefix (real : BootImage) (σ : MState) : Prop :=
   memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
     regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
     resumeAt cpu (afterService land) Rust.fdtReturn
-      (i.treeState k land iprop(real.pool (afterTree (afterConsole afterStub) pa).free ∗
+      (i.treeState k land iprop(real.pool (afterTree (afterConsole kernelRAM) pa).free ∗
         Sbi.fallbackAt Reset.vector ∗ unusedRegs cpu f))
     ⊢ wpLoop (GF := GF) cpu
 
@@ -97,7 +97,7 @@ theorem fromResetToTree [Reset.StubWindow] (h : i.Stub k a)
     Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
   have tree := i.callToTree k (i.handoff k a h hs) (hs.readyAt a.hid a.blob) hs.tc h.reachable img hc fits
     (a.overlay firmware) _ service (by change BitVec.extractLsb' 0 2 Reset.vector = _; decide)
-    _ stubMemory (unusedRegs cpu f)
+    _ kernelMemory (unusedRegs cpu f)
   dsimp only at tree
   unfold consolePrefix consoleState at boot
   unfold treePrefix

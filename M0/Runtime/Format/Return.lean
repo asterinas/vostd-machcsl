@@ -1,3 +1,4 @@
+import M0.Runtime.Kernel.Entry
 import M0.Runtime.Format.Info
 
 /-! Connect the deterministic replay to the first serial loop. A real
@@ -10,7 +11,7 @@ open Node (frame)
 set_option maxHeartbeats 5200000
 set_option maxRecDepth 65536
 
-variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Nat}
+variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -34,7 +35,7 @@ def infoPoint (img : Image) (n : Nat) : Checkpoint GF where
 
 variable {img : Image} {n : Nat}
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem writerWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img Console.writerCode := by
   unfold Console.program
@@ -42,7 +43,7 @@ theorem writerWindows (img : Image) :
   exact Replay.Program.subsetWindows img (fun _ h =>
     List.mem_append_right _ (List.mem_append_left _ h))
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem loopWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img Console.code := by
   unfold Console.program
@@ -50,7 +51,7 @@ theorem loopWindows (img : Image) :
   exact Replay.Program.subsetWindows img (fun _ h =>
     List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ h)))
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem literalWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.literalSites) := by
   unfold Console.program
@@ -58,7 +59,7 @@ theorem literalWindows (img : Image) :
   exact Replay.Program.subsetWindows img (fun _ h =>
     List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ h)))
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem nextWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.nextSites) := by
   unfold Console.program
@@ -67,7 +68,7 @@ theorem nextWindows (img : Image) :
     List.mem_append_right _ (List.mem_append_right _
       (List.mem_append_right _ (List.mem_append_left _ h))))
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem innerWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.innerPath) := by
   unfold Console.program
@@ -76,7 +77,7 @@ theorem innerWindows (img : Image) :
     List.mem_append_right _ (List.mem_append_right _
       (List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ h)))))
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem rangeWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.rangePath) := by
   unfold Console.program
@@ -85,7 +86,7 @@ theorem rangeWindows (img : Image) :
   intro s hs
   simp only [Console.reservedCode,List.mem_append,hs,true_or,or_true]
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 theorem hexWindows (img : Image) :
     windows (GF := GF) img Console.program.rows ⊢ windows img (Early.code Console.hexCode.sites) := by
   unfold Console.program
@@ -94,28 +95,31 @@ theorem hexWindows (img : Image) :
   intro s hs
   simp only [Console.reservedCode,List.mem_append,hs,true_or,or_true]
 
-theorem toInfo (code : Console.Linked img)
+def reachesInfo (img : Image) (start : Checkpoint GF → Prop) (after : Nat → Prop) : Prop :=
+  ∃ ap, let count := ap + Metadata.suffixBlocks i.config
+        i.formatAt k img ap start ∧
+        AtRequest img i.config (i.tailStart k img (i.handoffFile k)) count ∧
+        after count
+
+theorem toInfo (s : i.Firmware k GF) (code : Console.Linked img)
     (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n)
     (real : BootImage) (extra : IProp GF) :
     let cpu := i.hart k
-    let f := i.handoffFile k
-    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
+    let f := s.regs
+    let rest := iprop(s.resource ∗ extra)
     resumeAt cpu (Sbi.post (afterService f) requestPC) Console.returnPC
       ((i.infoPoint k img n).state f real rest) ⊢
     resumeAt cpu (afterService f) requestPC
       ((i.tailPoint k img Console.program (requestGoal n)).state f real rest) := by
   let cpu := i.hart k
-  let f := i.handoffFile k
-  have seed := Reset.witnessAt cpu
-  have ready : Sbi.Ready (afterService f) := (seed.readyAt _ _).postReady _
-  have cfg : Config (GF := GF) (afterService f) :=
-    Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
-  have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
-    Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
+  let f := s.regs
+  have ready : Sbi.Ready (afterService f) := s.ready.postReady _
+  have cfg := Firmware.config i k s
+  have eq : i.tailStart k img f = i.tailStart k img (i.handoffFile k) :=
+    entryRegisters.start i k s.entry s.registers img
+  rw [← eq] at hit
   obtain ⟨r,xs,m,initial,ro,run⟩ := hit
-  have loop := Console.writeSlice svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
-    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel) Console.imageWithin code.loopOK cfg ready
+  have loop := Console.writeSlice s.service s.direct Console.imageWithin code.loopOK cfg ready
     (Console.requestLive r) (Console.message code.info ro)
   dsimp only [infoPoint,tailPoint]
   unfold resumeAt tailFrame
@@ -136,86 +140,40 @@ theorem toInfo (code : Console.Linked img)
     exact ⟨⟨initial,run⟩,ro⟩
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
-/-- A prefix followed by the console service has a new MEPC. -/
-def logPrefix (dst : Checkpoint GF) (real : BootImage) (σ : MState) (start : RegFile)
-    (resume : CPU → MConf → PAddr → IProp GF → IProp GF := Mapped.resumeAt) : Prop :=
-  let cpu := i.hart k
-  let f := i.handoffFile k
-  memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
-    regCellsNoPins (regName (GF := GF) cpu) start ∗ ctxTok cpu curCtx ∗
-    resume cpu (Sbi.post (afterService f) requestPC) dst.pc
-      (dst.state f real iprop(Sbi.fallbackAt Reset.vector ∗ unusedRegs cpu start))
-    ⊢ wpLoop (GF := GF) cpu
+/-- The first console call changes MEPC. All later calls return at the same site. -/
+def logConfig (f : RegFile) : MConf := Sbi.post (afterService f) requestPC
 
-def infoPrefix (img : Image) (n : Nat) (real : BootImage) (σ : MState) (start : RegFile) :=
-  i.logPrefix k (i.infoPoint (GF := GF) k img n) real σ start
+omit [BootWindow] in
+/-- Compose a firmware-parametric step once, before selecting a launch mode. -/
+theorem Flow.next {src dst : Checkpoint GF} {pre post : RegFile → MConf}
+    {resume : KernelResume GF} (prev : i.Flow k img src pre)
+    (step : ∀ (s : i.Firmware k GF) (firmware : BootImage) (extra : IProp GF),
+      let real := i.initial img firmware
+      let rest := iprop(s.resource ∗ extra)
+      resume (i.hart k) (post s.regs) dst.pc (dst.state s.regs real rest) ⊢
+        resumeAt (i.hart k) (pre s.regs) src.pc (src.state s.regs real rest)) :
+    i.Flow k img dst post resume :=
+  fun s firmware extra => (step s firmware extra).trans (prev s firmware extra)
 
-theorem resumeInfo (code : Console.Linked img)
-    (hit : AtRequest img i.config (i.tailStart k img (i.handoffFile k)) n)
-    {real : BootImage} {σ : MState} {start : RegFile}
-    (prev : i.prefixTo k (i.tailPoint (GF := GF) k img Console.program (requestGoal n))
-      real σ start (i.handoffFile k)) :
-    i.infoPrefix (GF := GF) k img n real σ start := by
-  have cont := i.toInfo k code hit real (unusedRegs (GF := GF) (i.hart k) start)
-  unfold prefixTo at prev
-  dsimp only [tailPoint,requestGoal] at prev cont
-  unfold infoPrefix logPrefix
-  dsimp only [infoPoint] at cont ⊢
-  iintro ⟨Hm,Hr,HT,HΦ⟩
-  iapply prev
-  iframe Hm Hr HT
-  iapply cont $$ HΦ
-
-def infoSupervisor (img : Image) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (σ : MState),
-    let real := i.initial img (Reset.reference.overlay firmware)
-    bootFacts real σ → i.infoPrefix (GF := GF) k img n real σ (i.handoffFile k)
-
-def infoReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (g : GState),
-    let real := i.initial img (a.overlay firmware)
-    let state := bootWitness real g
-    bootShape real g state ∧
-      i.infoPrefix (GF := GF) k img n real state.m (state.m.regs (i.hart k))
-
-def reachesInfo (img : Image) (start : Checkpoint GF → Prop) (after : Nat → Prop) : Prop :=
-  ∃ ap, let count := ap + Metadata.suffixBlocks i.config
-        i.formatAt k img ap start ∧
-        AtRequest img i.config (i.tailStart k img (i.handoffFile k)) count ∧
-        after count
-
-variable (c : Reloc.Certificate img dt i.config.harts)
-    (code : Console.Linked img) (fits : img.fits i.config = true) (h : Geometry.Suitable i.config)
-
-include c code fits h in
-theorem supervisorInfo (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor) :
-    i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.infoSupervisor (GF := GF) k img) := by
+theorem flowInfo (c : Reloc.Certificate img dt i.config.harts)
+    (code : Console.Linked img) (fits : img.fits i.config = true) (h : Geometry.Suitable i.config) :
+    i.reachesInfo (GF := GF) k img (fun pt => i.Flow k img pt)
+      (fun count => i.Flow k img (i.infoPoint (GF := GF) k img count) logConfig) := by
   have mapped := Nat.le_trans (Nat.add_le_add_left i.supported.valid.header pa.toNat)
     (i.mappedOfSuitable h)
-  obtain ⟨ap,before,_,hit⟩ := i.supervisorRequest (GF := GF) k c code.toOutputCode fits h reserved
-  have run := i.supervisorRun (GF := GF) k img Console.program _ code.programCode fits reserved mapped
-    (i.geometryFits h code.linked.tailLayout fits) (i.acceptedRequest k hit)
-  refine ⟨ap,before,hit,?_⟩
-  intro f σ
-  dsimp only
-  intro facts
-  exact i.resumeInfo k code hit (run f σ facts)
-
-include c code fits h in
-theorem bootInfo (a : Reset.Args) (args : i.Stub k a) :
-    i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.infoReset (GF := GF) k img a) := by
-  obtain ⟨ap,before,_,hit⟩ := i.bootRequest (GF := GF) k c code.toOutputCode fits h a args
-  have run := i.bootRun (GF := GF) k img Console.program _ a args code.programCode fits
-    (i.geometryFits h code.linked.tailLayout fits) (i.acceptedRequest k hit)
-  refine ⟨ap,before,hit,?_⟩
-  intro f g
-  have initial := run f g
-  dsimp only at initial ⊢
-  have hf : Reset.landAt a.hid a.blob (bootLand (i.hart k)) = i.handoffFile k := by
-    rw [args.id,args.address]
-    rfl
-  refine ⟨initial.1,i.resumeInfo k code hit ?_⟩
-  rw [← hf]
-  exact initial.2.1
+  have ok := i.geometryFits h code.linked.tailLayout fits
+  obtain ⟨ap,call⟩ := i.certifiedConstants c h ok
+  obtain ⟨⟨count,checked⟩,copies⟩ := i.fromCall k h mapped (callWithConstants.atCall i call)
+  obtain ⟨_,accepted,result⟩ := i.checkBoot_sound k checked
+  have before : i.formatAt (GF := GF) k img ap (fun pt => i.Flow k img pt) :=
+    ⟨i.flowRun k code.linked.toProgramCode fits ok accepted,⟨count,result⟩,copies⟩
+  have tag := i.reachesTag_of_format k h call before
+    (fun _ => i.flowRun k (code.linked.toProgramCode.insert code.first) fits ok)
+  have request := i.request_of_tag k h code.data tag
+    (fun _ => i.flowRun k code.toOutputCode.program fits ok)
+  obtain ⟨n,fmt,_,hit⟩ := request
+  have run := i.flowRun (GF := GF) k code.programCode fits ok (i.acceptedRequest k hit)
+  refine ⟨n,fmt,hit,Flow.next i k run ?_⟩
+  exact fun s fw extra => i.toInfo k s code hit (i.initial img fw) extra
 
 end M0.Runtime.Input

@@ -56,14 +56,25 @@ theorem handoff (h : i.Stub k a) {f : RegFile} (hs : Reset.Seed f) :
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def afterStub := afterBss.takeRange Reset.pc Reset.size
+/-- Keep the low memory below the linked kernel out of the kernel pool.
+Firmware may own any part of this area. No handler location is fixed by this cut. -/
+def kernelRAM := afterBss.takeRange 0 Bare.entryPC.toNat
+
+omit [CurCtx] in
+theorem kernelRAM_afterStub (real : BootImage) :
+    real.pool (afterBss.takeRange Reset.pc Reset.size).free ⊢@{IProp GF} real.pool kernelRAM.free := by
+  apply real.pool_restrict
+  intro p hp
+  change bssSpare p ∧ (p < 0 ∨ 0 + Bare.entryPC.toNat ≤ p) at hp
+  exact ⟨hp.1,Or.inr (Nat.le_trans (show Reset.pc.toNat + Reset.size ≤ Bare.entryPC.toNat by decide +kernel)
+    (by omega))⟩
 
 def stubRest (f : RegFile) : IProp GF := iprop%
   Reset.words Reset.vector Sbi.fallbackWords ∗
   Reset.trapsAt (i.hart k) (Reset.landAt a.hid a.blob f) ∗ unusedRegs (i.hart k) f
 
 def resetRest (real : BootImage) (f : RegFile) : IProp GF := iprop%
-  real.pool afterStub.free ∗ i.stubRest k a f
+  real.pool kernelRAM.free ∗ i.stubRest k a f
 
 def resetPrefix (real : BootImage) (σ : MState) : Prop :=
   let cpu := i.hart k
@@ -104,7 +115,8 @@ theorem fromReset [Reset.StubWindow] (h : i.Stub k a)
   iintro Hstart Htrap Hunused
   iapply hp
   iframe Hboot Hb Hdata Hl Hstart HΦ
-  unfold resetRest afterStub stubRest
+  unfold resetRest stubRest
+  icases kernelRAM_afterStub (GF := GF) real $$ Hpool with Hpool
   iframe Hpool Hhandler Htrap Hunused
 
 /-- One actual power-on state, its WP and the two concrete ABI values

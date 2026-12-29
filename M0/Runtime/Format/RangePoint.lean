@@ -31,7 +31,7 @@ open Node (frame)
 set_option maxHeartbeats 7200000
 set_option maxRecDepth 65536
 
-variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Nat}
+variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -44,17 +44,5 @@ def rangePoint (img : Image) (n : Nat) : Checkpoint GF where
       (frame u ys m).own (i.hart k) ∗
       real.pool (i.tailPool.takeRows Console.program.rows).free ∗
       windows img Console.program.rows ∗ i.tailFrame k img f rest
-
-def rangeSupervisor (img : Image) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (σ : MState),
-    let real := i.initial img (Reset.reference.overlay firmware)
-    bootFacts real σ → i.logPrefix k (i.rangePoint (GF := GF) k img n) real σ (i.handoffFile k)
-
-def rangeReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (g : GState),
-    let real := i.initial img (a.overlay firmware)
-    let state := bootWitness real g
-    bootShape real g state ∧
-      i.logPrefix k (i.rangePoint (GF := GF) k img n) real state.m (state.m.regs (i.hart k))
 
 end M0.Runtime.Input

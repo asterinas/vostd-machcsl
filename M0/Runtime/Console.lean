@@ -90,7 +90,7 @@ theorem fromHandoffToCall [BootWindow] (f : RegFile) (h : i.Handoff k f)
 
 def consoleState (real : BootImage) (f : RegFile) : IProp GF :=
   i.callState k (Reset.landAt a.hid a.blob f)
-    iprop(real.pool (afterConsole afterStub).free ∗ i.stubRest k a f)
+    iprop(real.pool (afterConsole kernelRAM).free ∗ i.stubRest k a f)
 
 def consolePrefix (real : BootImage) (σ : MState) : Prop :=
   let cpu := i.hart k
@@ -109,7 +109,7 @@ theorem fromResetToCall [Reset.StubWindow] (h : i.Stub k a)
     i.consolePrefix (GF := GF) k a (i.initial img (a.overlay firmware)) σ := by
   have hbss := i.fromReset (GF := GF) k a h img hc.toAssembly fits firmware σ hb hs
   have hcall := i.rustToCall (GF := GF) k (i.handoff k a h hs) img hc
-    (i.loaded img (a.overlay firmware) fits) afterStub (i.stubRest k a (σ.regs (i.hart k)))
+    (i.loaded img (a.overlay firmware) fits) kernelRAM (i.stubRest k a (σ.regs (i.hart k)))
   unfold resetPrefix resetRest at hbss
   unfold consolePrefix consoleState
   iintro ⟨Hm, Hr, HT, HΦ⟩

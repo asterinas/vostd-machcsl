@@ -49,7 +49,7 @@ private theorem FreeAbove.range {r : FreeRAM} (h : FreeAbove r) (a : PAddr) (n :
   fun j => (Bool.and_eq_true _ _).mpr ⟨h j, decide_eq_true (Or.inl le)⟩
 
 theorem freeAP (n : Nat) : tailStatic.allows apPA n = true := by
-  have h : FreeAbove parserRAM.takeSbi.takeParser := fun j => stubMemory.free _ j above
+  have h : FreeAbove parserRAM.takeSbi.takeParser := fun j => kernelMemory.free _ j above
   have call := ((h.code rows).slots stackSlots).code Chosen.code
   have find := ((call.range initStackPA initStackSize).range initRoPA initRoSize).code Find.code
   exact ((find.range deepPA deepSize).range dataPA dataSize) n

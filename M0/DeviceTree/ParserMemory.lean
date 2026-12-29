@@ -40,9 +40,9 @@ private theorem bss : Above afterBss := by
   exact ⟨⟨⟨⟨avoid (by decide +kernel) ha, avoid (by decide +kernel) ha⟩, avoid (by decide +kernel) ha⟩,
     Or.inl ha⟩, Or.inl (Nat.le_trans (by decide +kernel) ha)⟩
 
-private theorem stub : Above afterStub := by
+private theorem kernel : Above kernelRAM := by
   intro a n ha
-  change (bssAvailable a n && decide (apart Reset.pc Reset.size a n)) = true
+  change (bssAvailable a n && decide (apart 0 Bare.entryPC.toNat a n)) = true
   exact (Bool.and_eq_true _ _).mpr ⟨bss a n ha,
     decide_eq_true (Or.inl (Nat.le_trans (by decide +kernel) ha))⟩
 
@@ -63,8 +63,8 @@ private theorem aboveParser {r : FreeRAM} (hr : Above r) :
 theorem handoffMemory : ParserMemory (afterConsole afterBss) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, aboveParser bss⟩ <;> decide +kernel
 
-theorem stubMemory : ParserMemory (afterConsole afterStub) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, aboveParser stub⟩ <;> decide +kernel
+theorem kernelMemory : ParserMemory (afterConsole kernelRAM) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, aboveParser kernel⟩ <;> decide +kernel
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} (i : Input machine dt pa fw)
 

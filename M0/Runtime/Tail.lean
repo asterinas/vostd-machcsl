@@ -61,7 +61,7 @@ def tailPoint (img : Image) (p : Replay.Program) (goal : Goal) : Checkpoint GF w
 theorem runTo [BootWindow] (img : Image) (p : Replay.Program) (goal : Goal)
     (hc : ProgramCode img p) (fits : img.fits i.config = true)
     (ok : i.tailOK img = true) (accept : i.accepts k img p goal = true)
-    (f : RegFile) (hf : f = i.handoffFile k) (hk : Config (GF := GF) (afterService f))
+    (f : RegFile) (hf : i.tailStart k img f = i.tailStart k img (i.handoffFile k)) (hk : Config (GF := GF) (afterService f))
     (firmware : BootImage) (rest : IProp GF) :
     let real := i.initial img firmware
     resumeAt (i.hart k) (afterService f) goal.pc ((i.tailPoint k img p goal).state f real rest) ⊢

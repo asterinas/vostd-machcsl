@@ -275,12 +275,12 @@ example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (img : Image) (hc : Runtime.Parser img) (fits : img.fits sparse.config = true)
     (firmware : BootImage) :
     let real := sparse.initial img (stub.overlay firmware)
-    let r := Input.afterConsole Input.afterStub
+    let r := Input.afterConsole Input.kernelRAM
     Rust.Fdt.headerAt (GF := GF) 0x83e00000 (Dtb.byte sample) ∗
       real.pool (Input.afterTree r 0x83e00000).free ⊢
       Input.fileBytes 0x83e00000 sample ∗
        real.pool (Input.afterBlob r 0x83e00000 sample.size).free :=
-  sparse.recoverDtb Input.stubMemory hc fits (stub.overlay firmware)
+  sparse.recoverDtb Input.kernelMemory hc fits (stub.overlay firmware)
 
 end Startup
 

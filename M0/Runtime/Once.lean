@@ -68,7 +68,7 @@ theorem treeToOnce [BootWindow] (f : RegFile) (hk : Config (GF := GF) (afterServ
   have alloc := img.reserve_postFdt_from (GF := GF) (i.loaded img firmware fits) hc.onceLayout
     (onceRAM pa dt) free.1 free.2
   unfold onceRAM parserRAM at alloc
-  have body := i.recoverDtb (GF := GF) stubMemory hc.toParser fits firmware
+  have body := i.recoverDtb (GF := GF) kernelMemory hc.toParser fits firmware
   dsimp only at body ⊢
   unfold resumeAt treeState spareMemory
   iintro HΦ Hc Hclk Hp HT Hout

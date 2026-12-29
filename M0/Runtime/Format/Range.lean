@@ -9,21 +9,21 @@ open Node (frame)
 set_option maxHeartbeats 7200000
 set_option maxRecDepth 65536
 
-variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Nat}
+variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 variable {img : Image} {n : Nat}
 
-theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
+theorem toRange (s : i.Firmware k GF) (code : Console.Linked img) (dots : Console.Dots img)
     (real : BootImage) (extra : IProp GF) :
     let cpu := i.hart k
-    let f := i.handoffFile k
-    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
+    let f := s.regs
+    let rest := iprop(s.resource ∗ extra)
     let c := Sbi.post (afterService f) requestPC
     resumeAt cpu c (KA.fmtWrite+0x15a) ((i.rangePoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.hexLayout.pad ((i.messagePoint k img n).state f real rest) := by
-  obtain ⟨access,svc,direct,cfg,ready,same,_⟩ := i.logSession (GF := GF) k code
+  obtain ⟨access,svc,direct,cfg,ready,same,_⟩ := i.logSession k s code
   dsimp only [messagePoint,rangePoint]
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r,%xs,%m,%w,%v,%q,%ds,%facts,Hs,Hpool,#Hw,Hbase,Hchosen,Hfind,
@@ -46,29 +46,5 @@ theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
   · ipureintro
     exact ⟨initial,result,ReadOnly.newStack ro _⟩
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
-
-theorem resumeRange (code : Console.Linked img) (dots : Console.Dots img)
-    {real : BootImage} {σ : MState} {start : RegFile}
-    (prev : i.logPrefix (GF := GF) k (i.messagePoint k img n) real σ start) :
-    i.logPrefix (GF := GF) k (i.rangePoint k img n) real σ start := by
-  have cont := i.toRange k (n := n) code dots real (unusedRegs (GF := GF) (i.hart k) start)
-  unfold logPrefix at prev ⊢
-  dsimp only [rangePoint,messagePoint] at prev cont ⊢
-  iintro ⟨Hm,Hr,HT,HΦ⟩
-  iapply prev
-  iframe Hm Hr HT
-  iapply cont $$ HΦ
-
-theorem supervisorRange (code : Console.Linked img) (dots : Console.Dots img)
-    (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.messageSupervisor (GF := GF) k img)) :
-    i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.rangeSupervisor (GF := GF) k img) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f σ facts => i.resumeRange k code dots (finish f σ facts)⟩
-
-theorem bootRange (code : Console.Linked img) (dots : Console.Dots img) (a : Reset.Args)
-    (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.messageReset (GF := GF) k img a)) :
-    i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.rangeReset (GF := GF) k img a) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeRange k code dots (finish f g).2⟩⟩
 
 end M0.Runtime.Input

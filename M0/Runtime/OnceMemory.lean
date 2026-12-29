@@ -57,7 +57,7 @@ theorem slotsOK (h : KeepsBelow r s limit) (xs : Slots) (ok : r.slotsOK xs = tru
 
 end KeepsBelow
 
-abbrev parserRAM := afterConsole afterStub
+abbrev parserRAM := afterConsole kernelRAM
 
 def onceRAM (base : PAddr) (file : File) := afterBlob parserRAM base file.size
 

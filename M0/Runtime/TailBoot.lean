@@ -20,7 +20,7 @@ private theorem reached (hc : ProgramCode img p) (fits : img.fits i.config = tru
     (hf : land = i.handoffFile k) (hk : Config (GF := GF) (afterService land))
     (prev : i.prefixTo k (i.findPoint (GF := GF) k img) (i.initial img firmware) σ start land) :
     i.prefixTo k (i.tailPoint (GF := GF) k img p goal) (i.initial img firmware) σ start land := by
-  have cont := i.runTo k img p goal hc fits ok accept land hf hk firmware
+  have cont := i.runTo k img p goal hc fits ok accept land (congrArg (i.tailStart k img) hf) hk firmware
     iprop(Sbi.fallbackAt Reset.vector ∗ unusedRegs (i.hart k) start)
   unfold prefixTo at prev ⊢
   dsimp only [findPoint, tailPoint] at cont prev ⊢

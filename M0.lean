@@ -14,7 +14,7 @@ import M0.DeviceTree.Node.Validated
 import M0.Runtime.Allocation.Spill.Exhaustion
 import M0.Runtime.Allocation.Ignored
 import M0.Runtime.Geometry.Search.Overflow
-import M0.Runtime.Format.Descriptors
+import M0.Runtime.Kernel.Link
 import M0.Runtime.Kspace.Result
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range

@@ -3,7 +3,7 @@ import M0.Runtime.Format.Coverage
 import M0.Runtime.Geometry.Selection.Calls
 import M0.Runtime.Allocation.Spill.Exhaustion
 import M0.Runtime.Geometry.Search.Overflow
-import M0.Runtime.Format.Descriptors
+import M0.Runtime.Kernel.Link
 import M0.Runtime.Kspace.Result
 import M0.Runtime.Metadata.Claim.Link
 import M0.Runtime.Format.Boundary
@@ -135,42 +135,90 @@ theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r 
     ⟨n,y,entry,pageTable.keep (complete.keep (charge.keep (call.keep (init.keep (used.keep p left.counter)))))⟩,
     word,uniform,all⟩
 
+/-- A single execution proof for every supported layout. The memory geometry
+selects the endpoint. Firmware selection is deferred until instantiation. -/
 structure LogSafety (dt : File) : Prop where
-  supervisor : ∀ {pa fw hid}, LaunchConditions machine image dt pa fw hid →
-    ∃ s : Selection machine dt pa fw hid,
-      s.input.reachesInfo (GF := GF) s.index image (s.input.supervisorTo s.index image)
-        (s.input.descriptorSupervisor (GF := GF) s.index image)
-  spill : ∀ {pa fw hid} (s : Selection machine dt pa fw hid),
-    image.fits s.input.config = true → Reset.pc.toNat + Reset.size ≤ s.input.config.kernelFloor →
-    Geometry.Crossing s.input.config → s.input.reachesSpill (GF := GF) s.index image
-  reset : ∀ {fw a}, ResetConditions machine image dt fw a →
-    ∃ s : Selection machine dt a.blob fw a.hid.toNat,
-      s.input.reachesInfo (GF := GF) s.index image (s.input.bootTo s.index a image)
-        (s.input.descriptorReset (GF := GF) s.index image a)
+  run : ∀ {pa fw hid} (s : Selection machine dt pa fw hid),
+    image.fits s.input.config = true → Input.SupportedLayout s.input.config →
+    s.input.boundary s.index image (s.input.execution s.index image GF)
 
-theorem BootFile.log (file : BootFile dt) : LogSafety (GF := GF) dt := by
-  constructor
-  · rintro pa fw hid ⟨s,elf,stub,geo⟩
-    obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
-    have info := s.input.supervisorInfo (GF := GF) s.index c consoleCode elf geo stub
-    have nested := s.input.supervisorNested s.index consoleCode info
-    have text := s.input.supervisorMessage s.index consoleCode nested
-    have range := s.input.supervisorRange s.index consoleCode dots text
-    have finish := s.input.supervisorLogged s.index consoleCode endBytes range
-    exact ⟨s,s.input.supervisorDescriptors s.index consoleCode kspaceImage elf geo emptyEntries finish⟩
-  · intro pa fw hid s elf stub geo
-    obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
-    exact s.input.supervisorSpill s.index c M0.Artifact.code.onBoard elf stub geo
-  rintro fw a ⟨s,args,elf,geo⟩
-  obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
-  have info := s.input.bootInfo (GF := GF) s.index c consoleCode elf geo a args
-  have nested := s.input.bootNested s.index consoleCode a info
-  have text := s.input.bootMessage s.index consoleCode a nested
-  have range := s.input.bootRange s.index consoleCode dots a text
-  have finish := s.input.bootLogged s.index consoleCode endBytes a range
-  exact ⟨s,s.input.bootDescriptors s.index consoleCode kspaceImage elf geo a emptyEntries finish⟩
+/-- Public safety contract at the OSTD ELF entry, for any firmware that
+supplies the handoff and implements the required SBI service. -/
+def KernelSafety (dt : File) : Prop :=
+  ∀ {pa fw hid} (s : Selection machine dt pa fw hid),
+    image.fits s.input.config = true → Input.SupportedLayout s.input.config →
+    s.input.boundary s.index image (s.input.supervisorEntry s.index image GF)
 
 omit [Reset.StubWindow] in
+theorem BootFile.log [BootWindow] (file : BootFile dt) : LogSafety (GF := GF) dt := by
+  constructor
+  intro pa fw hid s elf geo
+  obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
+  exact s.input.flowBoundary s.index c consoleCode kspaceImage dots endBytes emptyEntries elf geo
+
+omit [Reset.StubWindow] in
+theorem LogSafety.kernel [BootWindow] (log : LogSafety (GF := GF) dt) :
+    KernelSafety (GF := GF) dt :=
+  fun s elf geo => s.input.kernelBoundary s.index M0.Artifact.code.onBoard.toFindCode
+    elf geo (log.run s elf geo)
+
+omit [Reset.StubWindow] in
+/-- The ELF theorem only needs a board covering the kernel window. -/
+theorem kernelSafety [BootWindow] (file : BootFile dt) : KernelSafety (GF := GF) dt :=
+  file.log.kernel
+
+/-- Optional reset instantiation. The same proof also covers the crossing
+case when a given stub and geometry admit such a placement. -/
+def ResetSafety (dt : File) : Prop :=
+  ∀ {fw} {a : Reset.Args} (s : Selection machine dt a.blob fw a.hid.toNat),
+    s.input.Stub s.index a → image.fits s.input.config = true →
+    Input.SupportedLayout s.input.config →
+    s.input.boundary (GF := GF) s.index image (s.input.resetEntry s.index a image)
+
+theorem LogSafety.fromReset (log : LogSafety (GF := GF) dt) : ResetSafety (GF := GF) dt :=
+  fun s args elf geo => s.input.resetBoundary s.index _ args M0.Artifact.code.onBoard.toFindCode
+    elf (log.run s elf geo)
+
+theorem resetKernelSafety (file : BootFile dt) : ResetSafety (GF := GF) dt :=
+  file.log.fromReset
+
+private theorem LogSafety.reference (log : LogSafety (GF := GF) dt) {pa fw hid}
+    (s : Selection machine dt pa fw hid) (elf : image.fits s.input.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ s.input.config.kernelFloor)
+    (geo : Input.SupportedLayout s.input.config) :
+    s.input.boundary (GF := GF) s.index image (s.input.referenceEntry s.index image) :=
+  s.input.referenceBoundary s.index reserved (log.kernel s elf geo)
+
+/-- Compatibility projection for the reference firmware and ordinary layout. -/
+theorem LogSafety.supervisor (log : LogSafety (GF := GF) dt) {pa fw hid}
+    (launch : LaunchConditions machine image dt pa fw hid) :
+    ∃ s : Selection machine dt pa fw hid,
+      s.input.reachesInfo (GF := GF) s.index image (s.input.supervisorTo s.index image)
+        (s.input.descriptorSupervisor (GF := GF) s.index image) := by
+  obtain ⟨s,elf,stub,geo⟩ := launch
+  have result := log.reference s elf stub (.inl geo)
+  rw [Input.boundary,ite_eq_left (geo.room s.input.supported.valid)] at result
+  exact ⟨s,result⟩
+
+private theorem LogSafety.spill (log : LogSafety (GF := GF) dt) {pa fw hid}
+    (s : Selection machine dt pa fw hid) (elf : image.fits s.input.config = true)
+    (reserved : Reset.pc.toNat + Reset.size ≤ s.input.config.kernelFloor)
+    (geo : Geometry.Crossing s.input.config) :
+    s.input.reachesSpill (GF := GF) s.index image := by
+  have result := log.reference s elf reserved (.inr geo)
+  rw [Input.boundary,ite_eq_right geo.notRoom] at result
+  exact result
+
+theorem LogSafety.reset (log : LogSafety (GF := GF) dt) {fw a}
+    (launch : ResetConditions machine image dt fw a) :
+    ∃ s : Selection machine dt a.blob fw a.hid.toNat,
+      s.input.reachesInfo (GF := GF) s.index image (s.input.bootTo s.index a image)
+        (s.input.descriptorReset (GF := GF) s.index image a) := by
+  obtain ⟨s,args,elf,geo⟩ := launch
+  have result := log.fromReset s args elf (.inl geo)
+  rw [Input.boundary,ite_eq_left (geo.room s.input.supported.valid)] at result
+  exact ⟨s,result⟩
+
 /-- Dispatch on the geometry of the selected device. A crossing is
 disjoint from the low-only allocation budget. -/
 theorem LogSafety.adaptive (log : LogSafety (GF := GF) dt) {pa fw hid}
@@ -197,7 +245,6 @@ theorem LogSafety.apReady (log : LogSafety (GF := GF) dt) {pa fw hid}
     exact ⟨s,s.input.apOfFormat s.index M0.Artifact.code.onBoard elf stub geo ⟨n,atFmt⟩⟩
   exact ⟨s,s.input.apOfSpill s.index cross (log.spill s elf stub cross)⟩
 
-omit [Reset.StubWindow] in
 theorem LogSafety.atSpillChoice (log : LogSafety (GF := GF) dt) {r : Resources} {fw wanted}
     {s : DtbPlacement.Handoff} (read : discover dt = some r) (host : r.Covered machine)
     (hit : DtbPlacement.chooseSpill image dt r fw wanted = some s) :
@@ -207,7 +254,8 @@ theorem LogSafety.atSpillChoice (log : LogSafety (GF := GF) dt) {r : Resources} 
   obtain ⟨allowed,t,elf,stub,geo⟩ := DtbPlacement.chooseSpill_ok read host hit
   exact ⟨allowed,t,geo.notRoom,log.spill t elf stub geo⟩
 
-theorem logsFor {src : File} (layout : Reloc.Family.Uniform image src)
+omit [Reset.StubWindow] in
+theorem logsFor [BootWindow] {src : File} (layout : Reloc.Family.Uniform image src)
     (ok : Reloc.Family.Raw.compatible src dt = true) : LogSafety (GF := GF) dt :=
   (BootFile.of_profile layout ok).log
 
@@ -258,8 +306,8 @@ run_cmd do
   for name in [``EarlyBootPost.mk,``Runtime.Input.toNested,``Runtime.Input.toMessage,
       ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.toDescriptors,
       ``FrameAllocator.Account.valid,``FrameAllocator.Account.Post.counted,
-      ``Runtime.Input.toAllocator,``Runtime.Input.toKspace,``Kspace.valid,``Runtime.Input.resumeDescriptors,``Runtime.Input.bootDescriptors,
-      ``Runtime.Input.supervisorDescriptors,``Runtime.Input.enterBorrow] do
+      ``Runtime.Input.toAllocator,``Runtime.Input.toKspace,``Kspace.valid,``Runtime.Input.resetBoundary,``Runtime.Input.kernelBoundary,
+      ``Runtime.Input.referenceBoundary,``Runtime.Input.enterBorrow] do
     let deps := (← Lean.getConstInfo name).type.getUsedConstants
     if deps.contains ``Runtime.Reloc.Certificate then
       throwError "{name} requires the DTB certificate after the early boot boundary"
@@ -303,7 +351,7 @@ run_cmd do
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
   for name in [``BootFile.allocator,``blockedRoot,``walkerReturned,``mappedDescriptors,``Geometry.Pipeline.Input.linkValid,``Geometry.Pipeline.Input.fullValid,
       ``Geometry.Pipeline.FullTrace.requests,``LogSafety.adaptive,``LogSafety.apReady,``LogSafety.atSpillChoice,
-      ``Runtime.Input.supervisorSpill,``Runtime.Input.enterBorrow,``Runtime.Input.readInventory,
+      ``Runtime.Input.spill_of_run,``Runtime.Input.enterBorrow,``Runtime.Input.readInventory,
       ``Metadata.Borrow.Slot.dynamic,``Metadata.Borrow.Slot.untilSnapshot,``Metadata.Mark.Source.inventory,
       ``Metadata.Inventory.toRegions,``Metadata.Inventory.Post.used,``Metadata.Inventory.Post.unused,
       ``Metadata.Mark.Start.valid,``Metadata.Mark.Start.run,``Metadata.Claim.valid,
@@ -334,7 +382,7 @@ run_cmd do
       ``Runtime.Format.Console.unlockDescriptors,``Runtime.Input.rootEntries,``Runtime.Input.retained,``Runtime.Input.certifiedConstants,
       ``Runtime.Input.earlyBootPost,``Runtime.Input.descriptorInitPathFor,``Runtime.Input.toDescriptors,
       ``Runtime.Input.toLogged,``Runtime.Input.toRange,``Geometry.Normalize.Search.valid,``Geometry.Normalize.Search.overflowValid,
-      ``Geometry.Normalize.Compact.valid,``PadIntegral.valid,``BootFile.log,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,
+      ``Geometry.Normalize.Compact.valid,``PadIntegral.valid,``BootFile.log,``kernelSafety,``resetKernelSafety,``logsFor,``Runtime.Format.Console.writeSlice,``LowerHex.valid,
       ``WriteStr.writeStr,``WriteStr.nonempty,``Geometry.Selection.valid,
       ``Geometry.Selection.tableValid,``Geometry.Normalize.emitValid,``FrameMeta.Extrema.Published.contractValid] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n

@@ -10,7 +10,7 @@ open Node (frame)
 set_option maxHeartbeats 7200000
 set_option maxRecDepth 65536
 
-variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Nat}
+variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -25,32 +25,18 @@ def nestedPoint (img : Image) (n : Nat) : Checkpoint GF where
 
 variable {img : Image} {n : Nat}
 
-theorem logSession (code : Console.Linked img) :
-    let f := i.handoffFile k
-    Console.Log.Session (i.hart k) (Sbi.post (afterService f) requestPC)
-      (T (GF := GF) (i.hart k)) (f .mtvec) (Sbi.fallbackAt Reset.vector) img := by
-  let cpu := i.hart k
-  let f := i.handoffFile k
-  have seed := Reset.witnessAt cpu
-  have before : Sbi.Ready (afterService f) := (seed.readyAt _ _).postReady _
-  have base : Config (GF := GF) (afterService f) :=
-    Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
-  have cfg := Sbi.post_config base before requestPC
-  have ready := before.postReady requestPC
-  have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
-    Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
-  have direct : BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 := by
-    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel
-  have same : Sbi.post (Sbi.post (afterService f) requestPC) requestPC =
-      Sbi.post (afterService f) requestPC := rfl
-  exact ⟨fun _ hc => Access.boot cpu hc,svc,direct,cfg,ready,same,code⟩
+theorem logSession (s : i.Firmware k GF) (code : Console.Linked img) :
+    Console.Log.Session (i.hart k) (Sbi.post (afterService s.regs) requestPC)
+      (T (GF := GF) (i.hart k)) (s.regs .mtvec) s.resource img :=
+  ⟨fun _ hc => Access.boot _ hc,s.service,s.direct,
+    Sbi.post_config (Firmware.config i k s) (s.ready.postReady _) requestPC,
+    (s.ready.postReady _).postReady requestPC,rfl,code⟩
 
-theorem toNested (code : Console.Linked img) (n : Nat)
+theorem toNested (s : i.Firmware k GF) (code : Console.Linked img) (n : Nat)
     (real : BootImage) (extra : IProp GF) :
     let cpu := i.hart k
-    let f := i.handoffFile k
-    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
+    let f := s.regs
+    let rest := iprop(s.resource ∗ extra)
     let c := Sbi.post (afterService f) requestPC
     resumeAt cpu c KA.fmtWrite ((i.nestedPoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.returnPC ((i.infoPoint k img n).state f real rest) := by
@@ -59,7 +45,7 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %v, %facts, Hs, Hpool, #Hw, Hbase, Hchosen, Hfind,
     Hcells, Hroot, Htrap, HF, Hextra⟩
   obtain ⟨initial,ro⟩ := facts
-  have sep := Console.Log.separator (r := r) (i.logSession (GF := GF) k code) v
+  have sep := Console.Log.separator (r := r) (i.logSession k s code) v
     (Console.LogArgs.report initial.1.post.report.stack) ro
   unfold Binary.resumeAt at sep
   iapply sep
@@ -71,42 +57,5 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   · ipureintro
     exact ⟨initial,ReadOnly.newStack ro _⟩
   iframe Hchild Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
-
-theorem resumeNested (code : Console.Linked img)
-    {real : BootImage} {σ : MState} {start : RegFile}
-    (prev : i.infoPrefix (GF := GF) k img n real σ start) :
-    i.logPrefix k (i.nestedPoint (GF := GF) k img n) real σ start := by
-  have cont := i.toNested k code n real (unusedRegs (GF := GF) (i.hart k) start)
-  unfold infoPrefix logPrefix at prev
-  unfold logPrefix
-  dsimp only [infoPoint,nestedPoint] at prev cont ⊢
-  iintro ⟨Hm,Hr,HT,HΦ⟩
-  iapply prev
-  iframe Hm Hr HT
-  iapply cont $$ HΦ
-
-def nestedSupervisor (img : Image) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (σ : MState),
-    let real := i.initial img (Reset.reference.overlay firmware)
-    bootFacts real σ → i.logPrefix k (i.nestedPoint (GF := GF) k img n) real σ (i.handoffFile k)
-
-def nestedReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (g : GState),
-    let real := i.initial img (a.overlay firmware)
-    let state := bootWitness real g
-    bootShape real g state ∧
-      i.logPrefix k (i.nestedPoint (GF := GF) k img n) real state.m (state.m.regs (i.hart k))
-
-theorem supervisorNested (code : Console.Linked img)
-    (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.infoSupervisor (GF := GF) k img)) :
-    i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.nestedSupervisor (GF := GF) k img) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f σ facts => i.resumeNested k code (finish f σ facts)⟩
-
-theorem bootNested (code : Console.Linked img) (a : Reset.Args)
-    (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.infoReset (GF := GF) k img a)) :
-    i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.nestedReset (GF := GF) k img a) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeNested k code (finish f g).2⟩⟩
 
 end M0.Runtime.Input

@@ -5,9 +5,11 @@ This project uses Lean 4 and Iris to verify memory safety properties of
 RISC-V kernel. Sail defines instruction execution. MachCSL supplies the
 concurrent machine model and the rules for proving properties of its code.
 
-[**M0**](docs/m0.md) follows one boot hart through Sv48 setup, device tree
-parsing, early allocation and frame metadata initialization. When the
-descriptors and their page tables fit, the proof follows the boot page
+[**M0**](docs/m0.md) starts at the ELF's supervisor entry `_start`.
+[`checkedKernelSafety`](Verification/M0.lean) follows one boot hart through
+Sv48 setup, device tree parsing, early allocation and frame metadata
+initialization. A separate test firmware proof covers machine-mode startup.
+When the descriptors and their page tables fit, the proof follows the boot page
 table walk, populates the buddy allocator and reaches the first cache
 refill request for the permanent kernel page table.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

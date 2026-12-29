@@ -24,7 +24,7 @@ def supervisorToTree (img : Image) : Prop :=
     memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
       regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
       resumeAt cpu (afterService f) Rust.fdtReturn
-        (i.treeState k f iprop(real.pool (afterTree (afterConsole afterStub) pa).free ∗
+        (i.treeState k f iprop(real.pool (afterTree (afterConsole kernelRAM) pa).free ∗
           Sbi.fallbackAt Reset.vector ∗ unusedRegs cpu f))
       ⊢ wpLoop (GF := GF) cpu
 
@@ -46,15 +46,15 @@ theorem supervisorWitness [Reset.StubWindow] (img : Image) (hc : Parser img)
   have install := Reset.reference.reserve (GF := GF) real afterBss
     (i.overlayInstalled Reset.reference reserved img firmware) Reset.fits_program Reset.fits_handler
   have reserve : real.pool afterBss.free ⊢@{IProp GF}
-      |==> (Sbi.fallbackAt Reset.vector ∗ real.pool afterStub.free) := by
+      |==> (Sbi.fallbackAt Reset.vector ∗ real.pool kernelRAM.free) := by
     iintro Hpool
     imod install $$ Hpool with ⟨_, Hwords, Hpool⟩
     imodintro
-    unfold afterStub
+    icases kernelRAM_afterStub (GF := GF) real $$ Hpool with Hpool
     iframe Hpool
     iapply Reset.handler $$ Hwords
   exact i.fromHandoffToTree k f entry (seed.readyAt _ _) seed.tc mapped img hc fits
     (Reset.reference.overlay firmware) _ service (by change BitVec.extractLsb' 0 2 Reset.vector = _; decide)
-    _ stubMemory reserve σ hb
+    _ kernelMemory reserve σ hb
 
 end M0.Runtime.Input

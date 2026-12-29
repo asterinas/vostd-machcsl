@@ -13,8 +13,8 @@ set_option maxHeartbeats 8000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {dt : File} {pa : PAddr} {fw hid : Nat} {a : Reset.Args}
 
-omit [CurCtx] in
-theorem output : Input.OutputCode image := ⟨code.onBoard,formatter,calls,log_tables⟩
+omit [Reset.StubWindow] [CurCtx] in
+theorem output [BootWindow] : Input.OutputCode image := ⟨code.onBoard,formatter,calls,log_tables⟩
 
 theorem supervisorRequest (file : BootFile dt) (ok : LaunchConditions machine image dt pa fw hid) :
     ∃ s : Selection machine dt pa fw hid,

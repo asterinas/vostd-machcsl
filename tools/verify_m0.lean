@@ -84,7 +84,13 @@ private def report (path : System.FilePath) (tree : M0.File) (plan : Option File
       | none => logInfo "No verified supervisor placement was found for this request."
     else
       logInfo (choice "Supervisor handoff" tree p p.supervisor)
-    logInfo (choice "Reset" tree p p.reset)
+    match p.supervisor, p.reset with
+    | some s, some t =>
+      if s.hid == t.hid && s.pa == t.pa then
+        logInfo "The optional 23-instruction reset stub reaches the same ELF entry with these arguments."
+      else
+        logInfo (choice "Optional reset stub" tree p p.reset)
+    | _, _ => logInfo (choice "Optional reset stub" tree p p.reset)
     if p.supervisor.isSome || p.reset.isSome then
       logInfo "The metadata logger returns and releases the serial lock. Firmware may reject the SBI byte requests."
 
@@ -93,7 +99,7 @@ run_cmd do
   checkInput ".lake/m0/m0.elf" Artifact.elf
   checkInput path FileChecks.dt
   let slots := FileChecks.cpuTable.rows.length
-  logInfo m!"M0 checked against {path} (CPU slots = {slots}). The source proof covers all valid selections."
+  logInfo m!"M0 checked against {path} (CPU slots = {slots}). The kernel proof starts at _start ({hex Bare.entryPC.toNat}) in supervisor mode and requires a valid firmware handoff and SBI service."
   if (← IO.getEnv "M0_TARGET_DTB").isNone then
     report path FileChecks.dt (replan FileChecks.dt FileChecks.plan hart reserved)
 
@@ -108,7 +114,7 @@ elab "check_m0_target" : command => do
   let eq := mkIdent `externalResultPlan_eq
   let file := mkIdent `externalResultFile
   let selected := mkIdent `externalRequested
-  let logged := mkIdent `externalLog
+  let kernel := mkIdent `externalKernelSafety
   Elab.Command.elabCommand (← `(def $tree : M0.File := binary_file% $literal))
   if let some input ← IO.getEnv "M0_OBSERVED_DTB" then
     let src := mkIdent `M0.ObservedSource.tree
@@ -124,13 +130,13 @@ elab "check_m0_target" : command => do
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
       FileChecks.Result (GF := GF) $tree hart reserved (replan $tree $plan hart reserved) :=
     BootFile.request $file $eq hart reserved))
-  Elab.Command.elabCommand (← `(theorem $logged [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
+  Elab.Command.elabCommand (← `(theorem $kernel [Board] [BootWindow] {hlc : Iris.HasLC}
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
-      FileChecks.LogSafety (GF := GF) $tree := BootFile.log $file))
+      FileChecks.KernelSafety (GF := GF) $tree := FileChecks.kernelSafety $file))
   Elab.Command.elabCommand (← `(run_cmd do
     checkInput $literal $tree
     report $literal $tree (replan $tree $plan hart reserved)))
-  let deps := (← Lean.collectAxioms selected.getId) ++ (← Lean.collectAxioms logged.getId)
+  let deps := (← Lean.collectAxioms selected.getId) ++ (← Lean.collectAxioms kernel.getId)
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
   unless extra.isEmpty do throwError "External proof added dependencies {extra}"

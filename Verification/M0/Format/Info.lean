@@ -71,7 +71,7 @@ theorem service_fresh : Input.fresh Console.reservedCode = true := by
   refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   all_goals decide +kernel
 
-theorem consoleCode [Board] [Reset.StubWindow] : Console.Linked image :=
+theorem consoleCode [Board] [BootWindow] : Console.Linked image :=
   ⟨FileChecks.BootFile.output,⟨service_instructions,moveCode service_layout service_covered,
     service_fresh,by decide +kernel,service_covered⟩,message,separator,logTags,messageBody,flagBytes,hexBytes,
     by constructor <;> unfold Literal <;> constructor <;> kernel_rfl⟩

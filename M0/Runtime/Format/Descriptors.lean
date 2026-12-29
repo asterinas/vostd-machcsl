@@ -11,7 +11,7 @@ open Console.Unlock (release)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 7200000
 
-variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Nat}
+variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -28,30 +28,26 @@ def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
 
 variable {img : Image} {n : Nat}
 
-omit [Reset.StubWindow] [CurCtx] in
+omit [BootWindow] [CurCtx] in
 private theorem postWindows (img : Image) {rows : Switch.Code}
     (sub : rows ⊆ Early.code Console.Unlock.sites ++ (Console.throughBorrow ++ Console.inventoryCode)) :
     windows (GF := GF) img Console.program.rows ⊢ windows img rows :=
   Replay.Program.subsetWindows img (fun _ h => Console.postRows (sub h))
 
-theorem toDescriptors
+theorem toDescriptors (s : i.Firmware k GF)
     (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
     (clear : tablesClear img = true)
     {real : BootImage} (loaded : img.Loaded real) (extra : IProp GF) :
     let cpu := i.hart k
-    let f := i.handoffFile k
-    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
+    let f := s.regs
+    let rest := iprop(s.resource ∗ extra)
     let c := Sbi.post (afterService f) requestPC
     Binary.resumeAt (metadataToken i.config cpu) cpu c (kspacePC i.config) ((i.descriptorPoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.loggedPC ((i.loggedPoint k img n).state f real rest) := by
   let cpu := i.hart k
-  let f := i.handoffFile k
-  have seed := Reset.witnessAt cpu
-  have before : Sbi.Ready (afterService f) := (seed.readyAt _ _).postReady _
-  have base : Config (GF := GF) (afterService f) :=
-    Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
-  have cfg := Sbi.post_config base before requestPC
+  let f := s.regs
+  have cfg := Sbi.post_config (Firmware.config i k s) (s.ready.postReady _) requestPC
   dsimp only [loggedPoint,descriptorPoint]
   unfold Binary.resumeAt resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %u, %ys, %v, %facts, Hs, Hpool, #Hw,
@@ -97,7 +93,7 @@ theorem toDescriptors
     unfold descriptorPost at run
     rw [(i.descriptorAll geo).mpr all.1] at run
     exact (initial.cache.release released).metadata (i.plan geo) all ready.gp run submitted
-  have account := toKspace (i.logSession (GF := GF) k code) alloc (i.plan geo) i.supported.bank submitted cache
+  have account := toKspace (i.logSession k s code) alloc (i.plan geo) i.supported.bank submitted cache
   unfold Binary.resumeAt at account
   icases Hrest with ⟨HF,Hextra⟩
   iapply account
@@ -109,58 +105,5 @@ theorem toDescriptors
   · ipureintro
     exact ⟨initial,range,released,ready.resume,done,reached⟩
   iframe Ht Hscan Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
-
-/-- Both entry modes return the same mapping at the descriptor checkpoint. -/
-def descriptorPrefix (img : Image) (n : Nat) (real : BootImage) (σ : MState) (start : RegFile) :=
-  i.logPrefix k (i.descriptorPoint (GF := GF) k img n) real σ start
-    (Binary.resumeAt (metadataToken i.config (i.hart k)))
-
-theorem resumeDescriptors
-    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
-    (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
-    (clear : tablesClear img = true)
-    {real : BootImage} (loaded : img.Loaded real) {σ : MState} {start : RegFile}
-    (prev : i.logPrefix k (i.loggedPoint (GF := GF) k img n) real σ start) :
-    i.descriptorPrefix (GF := GF) k img n real σ start := by
-  have cont := i.toDescriptors k (n := n) code alloc fits geo clear loaded (unusedRegs (GF := GF) (i.hart k) start)
-  unfold descriptorPrefix
-  unfold logPrefix at prev ⊢
-  dsimp only [loggedPoint,descriptorPoint] at prev cont ⊢
-  iintro ⟨Hm,Hr,HT,HΦ⟩
-  iapply prev
-  iframe Hm Hr HT
-  iapply cont $$ HΦ
-
-def descriptorSupervisor (img : Image) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (σ : MState),
-    let real := i.initial img (Reset.reference.overlay firmware)
-    bootFacts real σ → i.descriptorPrefix (GF := GF) k img n real σ (i.handoffFile k)
-
-def descriptorReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
-  ∀ (firmware : BootImage) (g : GState),
-    let real := i.initial img (a.overlay firmware)
-    let state := bootWitness real g
-    bootShape real g state ∧
-      i.descriptorPrefix (GF := GF) k img n real state.m (state.m.regs (i.hart k))
-
-theorem supervisorDescriptors
-    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
-    (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
-    (clear : tablesClear img = true)
-    (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.loggedSupervisor (GF := GF) k img)) :
-    i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.descriptorSupervisor (GF := GF) k img) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f σ facts => i.resumeDescriptors k code alloc fits geo clear
-    (i.loaded img (Reset.reference.overlay f) fits) (finish f σ facts)⟩
-
-theorem bootDescriptors
-    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
-    (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config) (a : Reset.Args)
-    (clear : tablesClear img = true)
-    (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.loggedReset (GF := GF) k img a)) :
-    i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.descriptorReset (GF := GF) k img a) := by
-  obtain ⟨ap,before,hit,finish⟩ := prev
-  exact ⟨ap,before,hit,fun f g => ⟨(finish f g).1,i.resumeDescriptors k code alloc fits geo clear
-    (i.loaded img (a.overlay f) fits) (finish f g).2⟩⟩
 
 end M0.Runtime.Input
