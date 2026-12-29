@@ -17,7 +17,7 @@ set_option maxRecDepth 32768
 
 def sites : List Site :=
   rv_sites% KA.initSnapshot [KA.riscv_boot+0x182,KA.riscv_boot+0x18a,
-    KA.startKernel,KA.startKernel+0xc,KA.ostdInit,KA.ostdInit+0x12]
+    KA.startKernel,KA.startKernel+0xc,KA.ostdInit,KA.ostdInit+0x10]
 
 theorem flat : program.flatten [Publish.caller,KA.startKernel,KA.ostdInit] = some sites := by kernel_rfl
 
@@ -30,7 +30,7 @@ instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; inf
 def inspect (s : State) : Option Unit :=
   match s.mem with
   | [a,b] =>
-    if checkWord (s.regs.get 2) KernelInit.linked.second && checkWord (s.regs.get 1) (KA.ostdInit+0x12) &&
+    if checkWord (s.regs.get 2) KernelInit.linked.second && checkWord (s.regs.get 1) (KA.ostdInit+0x10) &&
       checkWord a.base low && a.len == 32 && checkWord (read a.bytes 24 8) (KA.startKernel+0xc) &&
       checkWord b.base Publish.outerPA && b.len == 16 &&
       checkWord (read b.bytes 8 8) (KA.riscv_boot+0x18a) then some () else none
@@ -42,7 +42,7 @@ private theorem computed (r : RegMap) (x y : Bytes) :
 
 structure Done (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = KernelInit.linked.second
-  link : t.regs.get 1 = KA.ostdInit + 0x12
+  link : t.regs.get 1 = KA.ostdInit + 0x10
   gp : bootGP t.regs
   info : t.regs.get 10 = Copy.infoDst
   caller : Report.Word t.mem (low+24) 8 (KA.startKernel+0xc)
@@ -65,7 +65,7 @@ private theorem slot {m : Memory} {s : Span} {a : PAddr} {n j : Nat} {v : PAddr}
   simpa only [Span.read,Span.offset,base,eq,Nat.add_sub_cancel_left] using word
 
 private theorem output {s t : State} (rel : simulation.holds s t) (h : inspect s = some ()) :
-    t.regs.get 2 = KernelInit.linked.second ∧ t.regs.get 1 = KA.ostdInit + 0x12 ∧
+    t.regs.get 2 = KernelInit.linked.second ∧ t.regs.get 1 = KA.ostdInit + 0x10 ∧
     Report.Word t.mem (low+24) 8 (KA.startKernel+0xc) ∧
     Report.Word t.mem (Publish.outerPA+8) 8 (KA.riscv_boot+0x18a) := by
   unfold inspect at h

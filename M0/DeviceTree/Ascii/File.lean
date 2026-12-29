@@ -99,7 +99,7 @@ theorem textFile (above : localBank.limit ≤ pa.toNat) (mapped : pa.toNat + dt.
 
 theorem maskRead {bank : RamBank} (inside : localBank.Within bank)
     (above : localBank.limit ≤ pa.toNat) (st ro : Bytes) (m : Memory)
-    (value : read ro 0x190 8 = mask) :
+    (value : read ro maskOffset 8 = mask) :
     LongAt bank st (blob pa dt :: ⟨initRoPA,initRoSize,ro⟩ :: m) maskVA mask := by
   have off : ¬ (blob pa dt).covers (physical maskVA) 8 = true := by
     have low : (physical maskVA).toNat < localBank.limit := by
@@ -131,8 +131,8 @@ theorem maskRead {bank : RamBank} (inside : localBank.Within bank)
     change (Span.mk initRoPA initRoSize (fun _ => 0)).covers (physical maskVA) 8 = true
     decide +kernel
   rw [access,ite_eq_right lo,access,ite_eq_right off,access,ite_eq_left on']
-  have off' : (Span.mk initRoPA initRoSize ro).offset (physical maskVA) = 0x190 := by
-    change (physical maskVA).toNat - initRoPA.toNat = 0x190
+  have off' : (Span.mk initRoPA initRoSize ro).offset (physical maskVA) = maskOffset := by
+    change (physical maskVA).toNat - initRoPA.toNat = maskOffset
     decide +kernel
   simp only [Option.map_some,Span.set,Span.read,off',value]
 

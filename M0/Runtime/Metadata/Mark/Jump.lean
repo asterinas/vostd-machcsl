@@ -1,3 +1,5 @@
+import M0.Code.MetadataImage
+import M0.Layout.DecodedAddress
 import M0.Runtime.Format.Rules
 import M0.Runtime.Format.Unlock.Spec
 import M0.Runtime.PadIntegral.Spec
@@ -13,15 +15,15 @@ open Report (Word)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1600000
 
-def jumpBase : PAddr := 0xffffffff802804d8
+def jumpBase : PAddr := rv_addr% KA.metadataSnapshot [KA.frameMeta + 0x3d8, KA.frameMeta + 0x3de]
 def jumpAt (tag : BitVec 8) := jumpBase + (tag.zeroExtend 64 <<< 3)
 
 def target (tag : BitVec 8) : PAddr :=
   match tag.toNat with
-  | 1 => 0xffffffff8026b820
-  | 4 => 0xffffffff8026b874
-  | 5 => 0xffffffff8026b890
-  | 8 => 0xffffffff8026b796
+  | 1 => KA.frameMeta + 0x580
+  | 4 => KA.frameMeta + 0x5d4
+  | 5 => KA.frameMeta + 0x5f0
+  | 8 => KA.frameMeta + 0x4f6
   | _ => 0
 
 def Jump (m : Memory) : Prop :=

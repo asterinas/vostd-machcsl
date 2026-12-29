@@ -63,8 +63,8 @@ def releaseRegs (r : RegMap) (w : WordArray) : RegMap :=
 def earlyRegs (r : RegMap) (w : WordArray) : RegMap :=
   let q := ((releaseRegs r w).set 1 (KA.fdtOnce + 0x20)).set 2 (KA.sp - 0x90)
   let q := ((q.set 10 KA.deviceTree).set 1 (KA.riscv_boot + 0x170)).set 8 (r.get 8)
-  let q := ((q.set 2 stackVA).set 10 (KA.riscv_boot + 0x2c170)).set 10 KA.earlyInfo
-  ((q.set 11 stackVA).set 1 (KA.riscv_boot - 0x7e86)).set 1 (KA.riscv_boot + 0x182)
+  let q := ((q.set 2 stackVA).set 10 (PcRel.upper (KA.riscv_boot + 0x170) KA.earlyInfo)).set 10 KA.earlyInfo
+  ((q.set 11 stackVA).set 1 (PcRel.upper (KA.riscv_boot + 0x17a) KA.infoOnce)).set 1 (KA.riscv_boot + 0x182)
 
 def fast2Regs (r : RegMap) (w : WordArray) : RegMap :=
   let q := ((earlyRegs r w).set 12 0x3000).set 12 (KA.earlyInfo + 0x3000)

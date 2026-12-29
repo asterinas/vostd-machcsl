@@ -1,3 +1,4 @@
+import M0.Code.FormatImage
 import M0.Runtime.Extend
 import M0.Runtime.Early.Within
 import M0.Runtime.Metadata.Boot
@@ -11,11 +12,9 @@ open MachCSL LeanRV64D M0.Early M0.Mapped FrameMeta
 set_option maxHeartbeats 5200000
 set_option maxRecDepth 65536
 
-def snapshot : Binary.Snapshot :=
-  [⟨KA.fmtWrite.toNat, 144, 0xfb8a0de3056a0a63bff199d210051c639a82865285ce854a00054a6300160993038a1513120a0663864e0009ca030b8512051e639602858ae866e426e04a6590618800a405b3004b9513a02502050c930c000c136000053708000b130184ba834b81160a056300064a0314059663892a0016f59384ae8436ec66f062f45ef85afc56e0d2e4cee8caeca6f0a2f4867159⟩]
-
+def inlinePC := KA.fmtWrite + 0x16e
 def tagPC := KA.fmtWrite + 0x26
-def entrySites : List Site := rv_sites% snapshot [KA.fmtWrite,tagPC]
+def entrySites : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite,tagPC]
 def entry : Replay.Piece := Replay.basic KA.fmtWrite entrySites
 def extended := program.insert entry
 

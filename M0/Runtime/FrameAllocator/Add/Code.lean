@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Current.Code
 import M0.Runtime.FrameAllocator.Feed.Code
 
@@ -17,19 +18,15 @@ def primaryPC := entry + 0x200
 def amoPC := primaryPC + 10
 def exitPC := amoPC + 4
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,66,0x1c0581630005059b4d4080e7000120971005307345090009056384ae00257913100025738432ec6ef06af466f862fc5ee0dae4d6e8d2eccef0caf4a6f8a2fc867119⟩,
-   ⟨primaryPC.toNat,14,0x0085302f85a66ac5051300037517⟩]
-
-def push := rv_sites% window [entry,copyPC]
-def copy := rv_sites% window [copyPC,csrPC]
+def push := rv_sites% KA.allocatorSnapshot [entry,copyPC]
+def copy := rv_sites% KA.allocatorSnapshot [copyPC,csrPC]
 def csrRows : Switch.Code :=
-  [(csrPC,rv_row% window [csrPC]),(csrPC+4,rv_row% window [csrPC+4])]
-def move := rv_sites% window [movePC,movePC+6]
-def call := rv_sites% window [callPC,resumePC]
-def route := rv_sites% window [resumePC,resumePC+8]
-def primary := rv_sites% window [primaryPC,amoPC]
-def amoRow := rv_row% window [amoPC]
+  [(csrPC,rv_row% KA.allocatorSnapshot [csrPC]),(csrPC+4,rv_row% KA.allocatorSnapshot [csrPC+4])]
+def move := rv_sites% KA.allocatorSnapshot [movePC,movePC+6]
+def call := rv_sites% KA.allocatorSnapshot [callPC,resumePC]
+def route := rv_sites% KA.allocatorSnapshot [resumePC,resumePC+8]
+def primary := rv_sites% KA.allocatorSnapshot [primaryPC,amoPC]
+def amoRow := rv_row% KA.allocatorSnapshot [amoPC]
 def before := code (push ++ copy) ++ csrRows ++ code (move ++ call)
 def after := code (route ++ primary) ++ [(amoPC,amoRow)]
 def rows := before ++ Current.rows ++ after

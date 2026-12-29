@@ -17,8 +17,8 @@ abbrev callee := Callee.slots
 
 abbrev Saved := Callee.Saved sp
 
-def limitBase (q : SegmentKind) := alignPCAt q + 0x37000
-def startBase (q : SegmentKind) := preparePCAt q + 0x37000
+def limitBase (q : SegmentKind) := PcRel.upper (alignPCAt q) KA.maxPaddr
+def startBase (q : SegmentKind) := PcRel.upper (preparePCAt q) KA.minPaddr
 def cursor (a : PAddr) := (a >>> 6) + Setup.metaBase
 
 structure ReadyAt (dst : PAddr) (b : BootConfig) (x : Interval) (s : State) : Prop where

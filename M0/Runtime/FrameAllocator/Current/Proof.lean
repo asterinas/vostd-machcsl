@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Current.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -11,23 +13,13 @@ open Borrow.Segment (add)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
-def ops : List Instruction :=
-  let p := addressPC
-  [⟨p,p+2,.core (.simple (.add 10 0 3))⟩,
-   ⟨p+2,p+6,.core (.simple (.auipc 11 0x25))⟩,
-   ⟨p+6,p+10,.core (.simple (.auipc 12 0x26))⟩,
-   ⟨p+10,p+14,.core (.simple (.addi 11 11 0x2fc))⟩,
-   ⟨p+14,p+18,.core (.simple (.addi 12 12 0x8b0))⟩,
-   ⟨p+18,p+20,.core (.simple (.sub 12 12 11))⟩,
-   ⟨p+20,p+22,.core (.simple (.add 10 10 12))⟩,
-   ⟨loadPC,loadPC+2,.load .lw 10 10 0⟩,
-   ⟨loadPC+2,loadPC+4,.core (.jalr 0 1 0)⟩]
+def ops : List Instruction := rv_ops% sites
 
 theorem decoded : sites.map Site.instruction = ops := by kernel_rfl
 
 def result (r : RegMap) (id : BitVec 32) : RegMap :=
-  let q := ((r.set 10 0).set 10 (r.get 3)).set 11 (addressPC+2+0x25000)
-  let q := ((q.set 12 (addressPC+6+0x26000)).set 11 KA.cpuLocal).set 12 KA.currentCpu
+  let q := ((r.set 10 0).set 10 (r.get 3)).set 11 (PcRel.upper (addressPC+2) KA.cpuLocal)
+  let q := ((q.set 12 (PcRel.upper (addressPC+6) KA.currentCpu)).set 11 KA.cpuLocal).set 12 KA.currentCpu
   ((q.set 12 (KA.currentCpu-KA.cpuLocal)).set 10 (address r)).set 10 (id.signExtend 64)
 
 theorem run {s : State} {ra : PAddr} {id : BitVec 32} (h : Ready s ra id) :
@@ -35,13 +27,14 @@ theorem run {s : State} {ra : PAddr} {id : BitVec 32} (h : Ready s ra id) :
   refine ⟨⟨result s.regs id,s.mem⟩,?_,rfl,?_,rfl⟩
   · apply Instruction.link decoded
     unfold ops
-    erw [move (s.regs.get 3),core 11 (addressPC+2+0x25000),core 12 (addressPC+6+0x26000),
-      Steps.addi KA.cpuLocal (by
-        change addressPC+2+0x25000+BitVec.signExtend 64 (0x2fc#12) = _
-        decide +kernel),
-      Steps.addi KA.currentCpu (by
-        change addressPC+6+0x26000+BitVec.signExtend 64 (0x8b0#12) = _
-        decide +kernel),
+    erw [move (s.regs.get 3),core 11 (PcRel.upper (addressPC+2) KA.cpuLocal),
+      core 12 (PcRel.upper (addressPC+6) KA.currentCpu),
+      Steps.addi KA.cpuLocal
+      (by change PcRel.upper (addressPC+2) KA.cpuLocal +
+        BitVec.signExtend 64 (PcRel.lo12 (addressPC+2) KA.cpuLocal) = _; decide +kernel),
+      Steps.addi KA.currentCpu
+      (by change PcRel.upper (addressPC+6) KA.currentCpu +
+        BitVec.signExtend 64 (PcRel.lo12 (addressPC+6) KA.currentCpu) = _; decide +kernel),
       Steps.sub (KA.currentCpu-KA.cpuLocal),
       add (address s.regs),load (op := .lw) h.slot (by
         change address s.regs + 0 = _

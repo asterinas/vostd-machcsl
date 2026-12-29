@@ -109,6 +109,10 @@ theorem keepsGP (p : Route) : Early.keeps 3 (sites p) = true := by
 /-- Include the call pair, atomic lock acquisition, logger and CPU
 enumeration prologue. The scan and log branch counts depend on layout. -/
 def callBlocks (b : BootConfig) := 2 + ((entries (route (layoutFor b))).length + 1)
-def toCpus (b : BootConfig) := callBlocks b + 8 + 3
+/-- Nine command-line blocks, two for the level lookup and call, three
+for the successful set_logger exchange and return. -/
+def commandBlocks : Nat := 9
+def loggerBlocks : Nat := commandBlocks + 2 + 3
+def toCpus (b : BootConfig) := callBlocks b + loggerBlocks + 3
 
 end M0.Runtime.Geometry.Selection

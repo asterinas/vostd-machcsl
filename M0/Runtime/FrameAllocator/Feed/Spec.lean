@@ -15,19 +15,21 @@ structure Range (m : Memory) (sp lo hi : PAddr) : Prop where
   lo : Word m (physical (sp+0x170)) 8 lo
   hi : Word m (physical (sp+0x178)) 8 hi
 
+def Log.sourceLine {width : Nat} := BitVec.signExtend width (rv_addi% KA.allocatorSnapshot [Log.body-12])
+
 structure Record (m : Memory) (sp lo hi : PAddr) : Prop extends Range m sp lo hi where
   enabled : Word m (physical (sp+0x180)) 8 1
   zero : Word m (physical (sp+0x188)) 8 0
-  format : Word m (physical (sp+0x190)) 8 0xffffffff80280070
-  args : Word m (physical (sp+0x198)) 8 (sp+0x1c8)
-  modulePtr : Word m (physical (sp+0x1a0)) 8 0xffffffff8027fd0c
+  format : Word m (physical (sp+0x190)) 8 Log.formatPtr
+  args : Word m (physical (sp+0x198)) 8 (sp+Log.argOffset)
+  modulePtr : Word m (physical (sp+0x1a0)) 8 Log.moduleAddr
   moduleLen : Word m (physical (sp+0x1a8)) 8 0x1a
-  filePtr : Word m (physical (sp+0x1b0)) 8 0xffffffff8027fd26
+  filePtr : Word m (physical (sp+0x1b0)) 8 Log.fileAddr
   fileLen : Word m (physical (sp+0x1b8)) 8 0x3d
-  line : Word m (physical (sp+0x1c0)) 4 0xe4
+  line : Word m (physical (sp+0x1c0)) 4 Log.sourceLine
   level : Word m (physical (sp+0x1c4)) 1 6
-  value : Word m (physical (sp+0x1c8)) 8 (sp+0x170)
-  display : Word m (physical (sp+0x1d0)) 8 0xffffffff80266998
+  value : Word m (physical (sp+Log.argOffset)) 8 (sp+0x170)
+  display : Word m (physical (sp+0x1d0)) 8 KA.fmtRange
 
 structure Saved (m : Memory) (sp : PAddr) (r : RegMap) : Prop where
   resume : Word m (physical (sp+8)) 8 (r.get 15)
@@ -59,8 +61,8 @@ structure Log.Post (s t : State) (lo hi : PAddr) : Prop where
 
 /-- Trait object, followed through its vtable to the selected method. -/
 structure Method (m : Memory) (data table pc : PAddr) : Prop where
-  object : Word m (physical (KA.roStart+0x30)) 8 data
-  vtable : Word m (physical (KA.roStart+0x38)) 8 table
+  object : Word m (physical KA.frameAllocatorRef) 8 data
+  vtable : Word m (physical (KA.frameAllocatorRef+8)) 8 table
   slot : Word m (physical (table+0x28)) 8 pc
   legal : Early.legal (table+0x28) 8 imageBank = true
   aligned : jumpPc pc = pc

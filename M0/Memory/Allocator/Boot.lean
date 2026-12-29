@@ -15,13 +15,13 @@ open M0.Rust.PostFdt Regions KernelInit KernelInit.Isa
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def outside : IProp GF := iprop%
-  Bss.zeroRange (flagPA + 4) lockPA ∗ Bss.zeroRange (lockPA + 4) (lockPA + 8) ∗
+  Bss.zeroRange (oncePA + 4) lockPA ∗ Bss.zeroRange (lockPA + 4) (lockPA + 8) ∗
   Bss.zeroRange (lockPA + 64) (KA.highPA KA.earlyInfo)
 
 theorem carve :
-    Bss.zeroRange (GF := GF) (flagPA + 4) (KA.highPA KA.earlyInfo) ⊢
+    Bss.zeroRange (GF := GF) (oncePA + 4) (KA.highPA KA.earlyInfo) ⊢
       status lockPA 0 ∗ block (lockPA + 8) 56 (fun _ => 0) ∗ outside := by
-  have ha := Bss.zero_split (GF := GF) (flagPA + 4) lockPA (KA.highPA KA.earlyInfo)
+  have ha := Bss.zero_split (GF := GF) (oncePA + 4) lockPA (KA.highPA KA.earlyInfo)
   have hb := Bss.zero_split (GF := GF) lockPA (lockPA + 4) (KA.highPA KA.earlyInfo)
   have hd := Bss.zero_split (GF := GF) (lockPA + 4) (lockPA + 8) (KA.highPA KA.earlyInfo)
   have he := Bss.zero_split (GF := GF) (lockPA + 8) (lockPA + 64) (KA.highPA KA.earlyInfo)
@@ -42,8 +42,8 @@ theorem carve :
 
 def kept (ro dt : Bytes) : IProp GF := iprop%
   block isaPA 16 dataBytes ∗ status flagPA 2 ∗
-  Bss.zeroRange Bss.startPA logPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
-  Bss.zeroRange (oncePA + 4) isaPA ∗ outside ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA ∗
+  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
+  Bss.zeroRange (flagPA + 4) logPA ∗ outside ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA ∗
   owns (sharedMem ro dt) ∗ ∃ (q : RegMap) (w u : Nat → Addr), retained q w u
 
 def active (P : Addr → Bool) (cpu : CPU) : IProp GF := iprop%

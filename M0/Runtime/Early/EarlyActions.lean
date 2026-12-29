@@ -1,5 +1,6 @@
 import M0.Runtime.Early.EarlyAccess
 import MachCSL.WpSmodeSltu
+import MachCSL.WpSmodeLh
 import MachCSL.WpMulHigh
 import MachCSL.WpSmodeAlu2
 import MachCSL.WpSmodeAlu4
@@ -30,6 +31,7 @@ inductive IntegerOp where
   | mul (s t : Reg)
   | mulhu (s t : Reg)
   | xori (s : Reg) (k : BitVec 12)
+  | sllw (s t : Reg)
 
 def IntegerOp.ast (d : Reg) : IntegerOp → instruction
   | .sltu s t => .RTYPE (.Regidx t, .Regidx s, .Regidx d, .SLTU)
@@ -45,6 +47,7 @@ def IntegerOp.ast (d : Reg) : IntegerOp → instruction
       { signed_rs1 := .Signed, signed_rs2 := .Signed, result_part := .Low })
   | .mulhu s t => .MUL (.Regidx t, .Regidx s, .Regidx d,
       { signed_rs1 := .Unsigned, signed_rs2 := .Unsigned, result_part := .High })
+  | .sllw s t => .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .SLLW)
   | .xori s k => .ITYPE (k, .Regidx s, .Regidx d, .XORI)
 
 def IntegerOp.value (r : RegMap) : IntegerOp → Addr
@@ -59,6 +62,7 @@ def IntegerOp.value (r : RegMap) : IntegerOp → Addr
   | .subw s t => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) - BitVec.extractLsb' 0 32 (r.get t))
   | .mul s t => r.get s * r.get t
   | .mulhu s t => mult_to_bits_half .Unsigned .Unsigned (r.get s) (r.get t) .High
+  | .sllw s t => BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get s) <<< ((r.get t).toNat % 32))
   | .xori s k => r.get s ^^^ BitVec.signExtend 64 k
 
 inductive Act where
@@ -100,6 +104,7 @@ theorem IntegerOp.sound (cpu : CPU) (c : MConf) (pc npc : Addr) (s : State) (d :
   | srl a b => exact ((execSpecF_srl cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | srai a k => exact ((execSpecF_srai cpu _ c pc npc k d a hd s.regs).frame _).frameL _
   | addw a b => exact ((execSpecF_addw cpu _ c pc npc d a b hd s.regs).frame _).frameL _
+  | sllw a b => exact ((execSpecF_sllw cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | subw a b => exact ((execSpecF_subw cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | mul a b => exact ((execSpecF_mul cpu _ c pc npc d a b hd s.regs).frame _).frameL _
   | mulhu a b => exact ((execSpecF_mulhu cpu _ c pc npc d a b hd s.regs).frame _).frameL _

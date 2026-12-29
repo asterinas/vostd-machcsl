@@ -48,7 +48,7 @@ theorem switch_path [BootWindow] (cpu : CPU) (c : MConf) (r : RegMap)
   let r7 := r6.set 6#5 (PagingMode.sv48.satp KA.rootPPN)
   let r8 := r7.set 2#5 KA.sp
   let r9 := r8.set 2#5 KA.sp
-  let r10 := r9.set 5#5 (KA.bsp_boot_virt &&& 0xfffffffffffff000)
+  let r10 := r9.set 5#5 (PcRel.upper 0 highPC)
   let r11 := r10.set 5#5 highPC
   have hout : r11 = jumpRegs r := by
     funext i
@@ -102,10 +102,12 @@ theorem switch_path [BootWindow] (cpu : CPU) (c : MConf) (r : RegMap)
     ((write_reg (execSpecF_addi cpu _ _ _ _ 0 2 2 (by decide) r8) KA.sp (by simp +decide [r8, RegMap.get])).frameL _) ?_
   refine step (c' := enabled c) (pc' := (KA._start + 0x108)) (r' := r10) hp hmie he
     (paged_fetch cpu (enabled c) hk (KA._start + 0x104))
-    ((write_reg (execSpecF_lui cpu _ _ _ _ 0x8025e 5 (by decide) r9) (KA.bsp_boot_virt &&& 0xfffffffffffff000) (by decide +kernel)).frameL _) ?_
+    ((write_reg (execSpecF_lui cpu _ _ _ _ (PcRel.hi20 0 highPC) 5 (by decide) r9) (PcRel.upper 0 highPC) (by decide +kernel)).frameL _) ?_
   refine step (c' := enabled c) (pc' := (KA._start + 0x10c)) (r' := r11) hp hmie he
     (paged_fetch cpu (enabled c) hk (KA._start + 0x108))
-    ((write_reg (execSpecF_addi cpu _ _ _ _ 0x1a2 5 5 (by decide) r10) highPC (by simp +decide [r10, RegMap.get])).frameL _) ?_
+    ((write_reg (execSpecF_addi cpu _ _ _ _ (PcRel.lo12 0 highPC) 5 5 (by decide) r10) highPC (by
+      change PcRel.upper 0 highPC + BitVec.signExtend 64 (PcRel.lo12 0 highPC) = highPC
+      decide +kernel)).frameL _) ?_
   have hj := execSpecF_ret cpu (DFrac.own 1) (enabled c) false hp (KA._start + 0x10c) (KA._start + 0x10e) 5 r11
   have hv : r11.get 5 = highPC := by simp [r11, RegMap.get]
   rw [hv, show jumpPc highPC = highPC by decide +kernel] at hj

@@ -86,9 +86,9 @@ theorem compare {yes : Bool} (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : F
   rfl
 
 def mmuQuery (r : RegMap) :=
-  let s := (r.set 12 (mmuPC+0x1a000)).set 12 mmuKey
+  let s := (r.set 12 HartKeys.mmuType.upper).set 12 mmuKey
   let s := ((s.set 10 localSP).set 13 8).set 11 Pack.ptr
-  (s.set 1 (mmuPC+14+0x16000)).set 1 mmuRet
+  (s.set 1 (PcRel.upper (mmuPC+14) KA.cpuProperty)).set 1 mmuRet
 
 theorem query (h : Saved b r st m i) :
     program.run b.ram mmuPC (frame r st m) 1 = some (KA.cpuProperty,frame (mmuQuery r) st m) ∧

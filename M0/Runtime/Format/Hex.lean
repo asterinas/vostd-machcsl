@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Format.Fields
 
 /-! The range debug method selects lower hexadecimal display, saves its
@@ -19,7 +20,7 @@ def rangeStack (st : Bytes) (d : LogSite := .metadata) :=
 def hexRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
   let s := (((rangeRegs r v d).set 2 (rangeSP d)).set 8 (innerSP d)).set 11 0x62000020
   let s := ((s.set 12 (0x62000020#64 <<< 38)).set 9 (rangeAddr d)).set 11 (innerSP d)
-  (s.set 1 (rangePC+0x2c+0x10000)).set 1 (rangePC+0x34)
+  (s.set 1 (PcRel.upper (rangePC+0x2c) hexPC)).set 1 (rangePC+0x34)
 
 def digitsStack (st : Bytes) (d : LogSite := .metadata) := write (rangeStack st d) (d.top - 0x108) 8 (rangePC+0x34)
 

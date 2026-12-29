@@ -35,6 +35,12 @@ theorem carve : Bss.zeroRange (GF := GF) (earlyPA + 4) Bss.endPA ⊢
   iframe Ha Hb H
   iapply hf $$ Hd
 
+def outside : IProp GF := iprop%
+  Bss.zeroRange (oncePA + 4) Command.pa ∗ block Command.pa 4 Command.cached ∗
+  Bss.zeroRange (Command.pa + 4) Allocator.lockPA ∗
+  Bss.zeroRange (Allocator.lockPA + 4) (Allocator.lockPA + 8) ∗
+  Bss.zeroRange (Allocator.lockPA + 64) (KA.highPA KA.earlyInfo)
+
 def running (P : Addr → Bool) (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
   Isa.initialized P cpu ∗ owns (levels ro dt)
 
@@ -43,8 +49,8 @@ def kept : IProp GF := iprop%
   (∃ ys : Bytes, ⌜Allocator.selected ys = true⌝ ∗ block (Allocator.lockPA+8) 56 ys) ∗
   (∃ xs ys : Bytes, ⌜fields xs ys⌝ ∗ block objectPA 16 xs ∗ block statePA 8 ys) ∗
   block isaPA 16 Isa.dataBytes ∗ status Isa.flagPA 2 ∗
-  Bss.zeroRange Bss.startPA logPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
-  Bss.zeroRange (oncePA + 4) isaPA ∗ Allocator.outside ∗ rest ∗
+  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
+  Bss.zeroRange (Isa.flagPA + 4) logPA ∗ outside ∗ rest ∗
   ∃ (q : RegMap) (w u : Nat → Addr), retained q w u
 
 theorem boot (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt xs : Bytes)
@@ -58,22 +64,33 @@ theorem boot (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt xs : Byte
   icases Hinit with ⟨%r,%stack,%hs,Hr,Hstack⟩
   icases Hobj with ⟨%vs,%hv,Hvs,Hdone⟩
   icases carve $$ Hg with ⟨Hmax,Hstate,Hout⟩
-  have h := execute cpu hc r vs ro dt xs hs.1 hr img ho
+  have ha := Bss.zero_split (GF := GF) (oncePA + 4) Command.pa Allocator.lockPA
+  have hb := Bss.zero_split (GF := GF) Command.pa (Command.pa + 4) Allocator.lockPA
+  have hz : Bss.zeroRange (GF := GF) Command.pa (Command.pa + 4) ⊢ status Command.pa 0 :=
+    Bss.zero_range_word _ _ 4
+  unfold Allocator.outside
+  icases He with ⟨He,Hlck,Hend⟩
+  icases ha $$ He with ⟨He,Hu⟩
+  icases hb $$ Hu with ⟨Hu,Hgap⟩
+  icases hz $$ Hu with Hcmd
+  obtain ⟨out,h⟩ := execute cpu hc r stack vs ro dt xs hs.1 hr
+  have h := h img ho
   unfold resumeAt result at h
   have heq : owns (GF := GF) (work ro dt) = iprop(block Isa.logPA 1 (fun _ => 0) ∗
       block maxPA 8 (fun _ => 0) ∗ owns (sharedMem ro dt)) := rfl
   rw [heq] at h
-  simp only [argsMem,owns,Span.own, show block (GF := GF) earlyPA 4 (Publish.bytes 2) =
+  simp only [Command.memory,show Command.scratchSize = 0x30d0 by decide +kernel,
+    argsMem,owns,Span.own, show block (GF := GF) earlyPA 4 (Publish.bytes 2) =
     status earlyPA 2 from rfl] at h
   iapply h
-  iframe Hw Hc Hclk Hp Ht Hr Hvs Hdone Hlog Hmax Hm Hstate Hx
-  iintro Hc Hclk Hp Ht ⟨⟨%q,%ys,%buf,%hq,Hr,Hptr,Hstate⟩,Hl,Hvs,Hdone,_⟩
+  iframe Hw Hc Hclk Hp Ht Hr Hstack Hcmd Hvs Hdone Hlog Hmax Hm Hstate Hx
+  iintro Hc Hclk Hp Ht ⟨⟨%q,%ys,%buf,%hq,Hr,Hptr,Hstate⟩,Hl,Hstack,Hcmd,Hvs,Hdone,_⟩
   iapply HΦ $$ Hc Hclk Hp Ht
-  unfold running kept Isa.initialized Reset.earlyObject
+  unfold running kept outside Isa.initialized Reset.earlyObject
   rw [show logPA = Isa.logPA from rfl]
-  iframe Hl Hlock Hdata Hisa Hflag Ha Hb Hd He Hout Hret
+  iframe Hl Hlock Hdata Hisa Hflag Ha Hb Hd He Hcmd Hgap Hlck Hend Hout Hret
   isplitl [Hr Hstack]
-  · iexists q, stack
+  · iexists q, out
     iframe Hr Hstack
     ipureintro; exact ⟨hq.1.1, hq.2.2.symm ▸ hs.2⟩
   isplitl [Hvs Hdone]

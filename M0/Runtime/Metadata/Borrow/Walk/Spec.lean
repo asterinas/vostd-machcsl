@@ -13,6 +13,12 @@ def pushed (r : RegMap) := r.set 2 (r.get 2 + (-96))
 def writes (r : RegMap) := assignments (pushed r) callee
 
 def start (r : RegMap) := r.get 10 + 0xffff800000000000
+
+/-- Cursor into a direct-mapped page of 512 PTEs.
+Index 512 is the exclusive end used by the walker. -/
+def cursorAt (page : PAddr) (i : Nat) : PAddr :=
+  Allocation.direct page + BitVec.ofNat 64 (8 * i)
+
 def child (r : RegMap) := (r.get 11 + (-1)) &&& 255
 
 def result (r : RegMap) :=

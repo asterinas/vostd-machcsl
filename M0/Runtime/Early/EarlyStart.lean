@@ -1,3 +1,4 @@
+import M0.Memory.Init.InitMemParser
 import M0.Runtime.Early.EarlyPreserve
 import M0.Runtime.Early.EarlySchedule
 import M0.Memory.Init.InitMemEarly
@@ -26,7 +27,7 @@ def startMem (stack ro dt : Bytes) : Memory :=
   [⟨(KA.stackTop - 0x4000), 0x3f28, stack⟩,
    ⟨(KA.highPA KA.deviceTree + 0x38), 4, nthByte (n := 4) 2⟩,
    ⟨(KA.highPA KA.deviceTree), 56, fun j => nthByte (n := 8) (slot (j / 8)) (j % 8)⟩,
-   ⟨(KA.highPA KA.roStart), 0xaaeb, ro⟩, ⟨dtb + 40, (M0.bootConfig.dtbBytes - 40), dt⟩]
+   ⟨initRoPA, initRoSize, ro⟩, ⟨dtb + 40, (M0.bootConfig.dtbBytes - 40), dt⟩]
 
 def chosenWord (i : Nat) : Addr :=
   match i with

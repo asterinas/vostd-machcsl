@@ -21,11 +21,12 @@ structure Space (b : BootConfig) (m : Memory) : Prop where
   once : View.available m ⟨oncePA.toNat,8⟩
   after : View.available m ⟨(oncePA+8).toNat,Input.Tail.afterOnce⟩
   arena : View.available m ⟨Input.Tail.apPA.toNat,Input.Tail.apSize b⟩
+  counters : View.available m ⟨Input.Tail.countersPA.toNat,Input.Tail.countersSize⟩
 
 variable {b : BootConfig} {m t : Memory} {a : PAddr} {n i : Nat}
 
 theorem Space.transport (h : Space b m) (shape : t.map area = m.map area) : Space b t := by
-  obtain ⟨sep,l,r,d,z,g,o,c,p⟩ := h
+  obtain ⟨sep,l,r,d,z,g,o,c,p,u⟩ := h
   constructor <;> simp only [View.available,View.separated,shape] <;> assumption
 
 theorem hasWord (h : View.available m ⟨a.toNat,n⟩) : Has m a n := by
@@ -80,25 +81,24 @@ theorem Space.source (h : Space b m) : Readable m sourcePA := by
   have loc := src_eq (Nat.le_of_lt hi)
   have fixed : Input.Tail.dataPA.toNat ≤ sourcePA.toNat ∧
       Input.Tail.dataPA.toNat + Input.Tail.dataSize = Bss.startPA.toNat ∧
-      Bss.startPA.toNat = sourcePA.toNat + 8 * 185 ∧
+      Bss.startPA.toNat % 8 = 0 ∧ sourcePA.toNat % 8 = 0 ∧
       Bss.startPA.toNat + Input.Tail.beforeOnce = globalPA.toNat ∧
-      globalPA.toNat = sourcePA.toNat + 8 * 445 ∧
-      globalPA.toNat + 56 = oncePA.toNat ∧
+      globalPA.toNat % 8 = 0 ∧ globalPA.toNat + 56 = oncePA.toNat ∧
       oncePA.toNat + 8 = (oncePA+8).toNat ∧
       sourcePA.toNat + 4096 ≤ (oncePA+8).toNat + Input.Tail.afterOnce := by decide +kernel
-  by_cases a : i < 185
+  by_cases a : (wordAt sourcePA i).toNat < Bss.startPA.toNat
   · apply hasInside h.data
     simp only [Interval.inside]
     omega
-  by_cases c : i < 445
+  by_cases c : (wordAt sourcePA i).toNat < globalPA.toNat
   · apply hasInside h.bss
     simp only [Interval.inside]
     omega
-  by_cases d : i < 452
+  by_cases d : (wordAt sourcePA i).toNat < oncePA.toNat
   · apply hasInside h.globals
     simp only [Interval.inside]
     omega
-  by_cases e : i < 453
+  by_cases e : (wordAt sourcePA i).toNat < (oncePA+8).toNat
   · apply hasInside h.once
     simp only [Interval.inside]
     omega
@@ -129,6 +129,6 @@ theorem Space.backing (h : Space b m) {allowHigh : Bool} (p : Plan b allowHigh) 
     simp only [Interval.inside, Input.Tail.apEnd]
     omega
   exact ⟨h.source, fun i hi => h.cells p i (Nat.lt_of_lt_of_le hi p.words.2),
-    dest, fun i hi => wholeWord h.sep (dest i hi 183 (by decide))⟩
+    dest, h.sep⟩
 
 end M0.Runtime.Allocation

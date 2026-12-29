@@ -13,7 +13,7 @@ set_option maxHeartbeats 1700000
 
 def prepareOps (q : SegmentKind) : List Instruction :=
   let p := (preparePCAt q)
-  [⟨p,p+4,.core (.simple (.auipc 15 0x37))⟩,
+  [⟨p,p+4,.core (.simple (.auipc 15 (PcRel.hi20 p KA.minPaddr)))⟩,
    ⟨p+4,p+8,.load .ld 17 15 q.startImm⟩,
    ⟨p+8,p+10,.core (.simple (.addi 16 0 0x4))⟩,
    ⟨p+10,p+14,.core (.simple (.branch .BLTU 11 17 0xd6))⟩,

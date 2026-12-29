@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Guard.Code
 
 /-! The uncontended first borrow. The lock retry loop and the branch for
@@ -11,16 +12,12 @@ def amoPC := guardReturn + 14
 def checkPC := guardReturn + 38
 def initPC := guardReturn + 228
 
-def table : PAddr := 0xffffffff8028c150
+def table : PAddr := KA.bootTable - 8
 def lockPA := physical (table + 8)
 def tagPA := physical (table + 16)
 
-def snapshot : Binary.Snapshot :=
-  [⟨guardReturn.toNat,26,0x000fca010ff6761344b5262f4585008905136a45091300036517⟩,
-   ⟨checkPC.toNat,44,0x3483c95901093503ed410005450395328e0dd406061392c585930003661700036597850ee559890910002573⟩]
-
-def setup : List Site := rv_sites% snapshot [guardReturn,amoPC]
-def amoRow : Row := rv_row% snapshot [amoPC]
+def setup : List Site := rv_sites% KA.metadataSnapshot [guardReturn,amoPC]
+def amoRow : Row := rv_row% KA.metadataSnapshot [amoPC]
 
 def acquire : Atomic.Update where
   pc := amoPC
@@ -33,11 +30,11 @@ def acquire : Atomic.Update where
   accept r := r.get 10 == table+8 && r.get 11 == 1
   updated r := r.set 12 0
 
-def test : List Site := rv_sites% snapshot [amoPC+4,guardReturn+24]
+def test : List Site := rv_sites% KA.metadataSnapshot [amoPC+4,guardReturn+24]
 
-private def loadStatus : Row := rv_row% snapshot [checkPC]
-private def maskStatus : Row := rv_row% snapshot [checkPC+4]
-private def branchStatus : Row := rv_row% snapshot [checkPC+6]
+private def loadStatus : Row := rv_row% KA.metadataSnapshot [checkPC]
+private def maskStatus : Row := rv_row% KA.metadataSnapshot [checkPC+4]
+private def branchStatus : Row := rv_row% KA.metadataSnapshot [checkPC+6]
 
 /-- Keep the ELF decoder independent of the proof carried by Replay.Piece. -/
 def statusCode := [(checkPC,loadStatus),(checkPC+4,maskStatus),(checkPC+6,branchStatus)]
@@ -45,7 +42,7 @@ def statusCode := [(checkPC,loadStatus),(checkPC+4,maskStatus),(checkPC+6,branch
 def status : Replay.Piece :=
   M0.Runtime.Atomic.statusBranch checkPC 10 .BNE 0x8e loadStatus maskStatus branchStatus
 
-def inspect : List Site := rv_sites% snapshot [checkPC+8,checkPC+42]
+def inspect : List Site := rv_sites% KA.metadataSnapshot [checkPC+8,checkPC+42]
 def rows := Early.code setup ++ acquire.rows ++ Early.code test ++ statusCode ++ Early.code inspect
 
 theorem size : rows.length = 21 ∧ (rows.map Prod.fst).Nodup := by decide +kernel

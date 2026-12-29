@@ -1,3 +1,4 @@
+import M0.Runtime.Metadata.ReturnMeta.Code
 import M0.Runtime.Format.Preserve
 import M0.Runtime.EarlyBootPost
 
@@ -14,7 +15,7 @@ set_option maxRecDepth 65536
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {s t : State} {vs : Bytes}
 
-private theorem pairAtLog (valid : (layoutFor b).Valid) (link : r.get 1 = KA.ostdInit + 0xf6)
+private theorem pairAtLog (valid : (layoutFor b).Valid) (link : r.get 1 = ReturnMeta.exitPC)
     (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) (source : Source b m) :
     ∃ t, program.run b.ram KA.frameMeta ⟨r,m⟩ 57 = some (KA.fmtWrite,t) ∧ LogInputs t.mem ∧
       Caller.Saved r t.mem ∧ LogFlags t.mem := by

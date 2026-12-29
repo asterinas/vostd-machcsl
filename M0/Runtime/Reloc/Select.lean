@@ -101,8 +101,9 @@ def Inputs (b : BootConfig) (r : RegMap) (m : Memory) : Prop :=
   Report.Word m Logger.statePA 8 0 ∧
   Report.Word m Logger.maxPA 8 (((Early.access Logger.maxPA 8 none m).map Prod.fst).getD 0) ∧
   Report.Word m Report.storages 8 0 ∧ Report.Word m (Report.storages+8) 8 0 ∧ Report.Word m flag 4 0 ∧
-  Report.Word m (wordAt sourcePA 131) 8 0xffffffff00000000 ∧
-  Report.Word m (wordAt sourcePA 134) 8 8 ∧ Report.Word m current 4 0
+  Report.Word m (wordAt sourcePA apHartWord) 8 0xffffffff00000000 ∧
+  Report.Word m (wordAt sourcePA flushWord) 8 8 ∧ Report.Word m current 4 0 ∧
+  Report.Word m (KA.highPA KA.cmdOnce) 4 0
 
 instance (b : BootConfig) (r : RegMap) (m : Memory) : Decidable (Inputs b r m) := by
   unfold Inputs bootGP
@@ -110,9 +111,9 @@ instance (b : BootConfig) (r : RegMap) (m : Memory) : Decidable (Inputs b r m) :
 
 theorem beforeLog (h : Inputs b r m) (space : Space b m) : Selection.BeforeLog b ⟨r,m⟩ := by
   obtain ⟨sp,gp,lock,early,level,regions,base,len,tree,isa,serial,custom,sample,state,max,
-    ptr,length,empty,offset,mode,id⟩ := h
+    ptr,length,empty,offset,mode,id,cmd⟩ := h
   exact ⟨sp,gp,⟨space,lock,early,level,regions⟩,base,len,tree,isa,serial,custom,sample,state,
-    ⟨_,max⟩,ptr,length,empty,offset,mode,id⟩
+    ⟨_,max⟩,ptr,length,empty,offset,mode,id,cmd⟩
 
 def Reached (start : PAddr) (pa : PAddr) (dt : File) (img : Image) (b : BootConfig)
     (s : State) (n : Nat) : Prop :=

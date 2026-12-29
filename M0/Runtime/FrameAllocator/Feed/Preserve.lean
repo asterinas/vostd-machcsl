@@ -54,14 +54,14 @@ theorem Globals.snapshot (h : Globals img origin.mem) (p : Plan b)
     Globals img v.mem := by
   apply h.transport
   intro a k x old safe
-  obtain ⟨lo,hi,preempt,lock⟩ := safe
+  obtain ⟨lo,hi,preempt,lock,tracking⟩ := safe
   have before {p : PAddr} {len : Nat}
       (top : p.toNat + len ≤ initRoPA.toNat := by decide +kernel) :
       apart p len a k := .inl (Nat.le_trans top lo)
   have after {p : PAddr} {len : Nat}
       (bottom : (Logger.logPA+24).toNat + 1 ≤ p.toNat := by decide +kernel) :
       apart p len a k := .inr (Nat.le_trans hi bottom)
-  refine writes.outside (Borrow.preserved p done old ?_) ⟨before,preempt,lock,after,after⟩
+  refine writes.outside (Borrow.preserved p done old ?_) ⟨before,preempt,lock,tracking,after⟩
   have endAt : (Logger.logPA+24).toNat + 1 < Input.Tail.apPA.toNat := by decide +kernel
   exact ⟨⟨Nat.le_trans hi (Nat.le_of_lt endAt),by omega⟩,before,after,after,after,after⟩
 

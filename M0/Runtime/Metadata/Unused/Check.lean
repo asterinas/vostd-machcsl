@@ -24,7 +24,7 @@ theorem alignDecoded (q : SegmentKind) : (alignAt q).map Site.instruction = alig
 
 def validateOps (q : SegmentKind) : List Instruction :=
   let p := (alignPCAt q)
-  [⟨p,p+4,.core (.simple (.auipc 14 0x37))⟩,
+  [⟨p,p+4,.core (.simple (.auipc 14 (PcRel.hi20 p KA.maxPaddr)))⟩,
    ⟨p+4,p+8,.load .ld 13 14 q.limitImm⟩,
    ⟨p+8,p+12,.core (.simple (.branch .BGEU 13 12 0x2e))⟩]
 

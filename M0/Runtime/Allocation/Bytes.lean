@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Allocation.Count
 
 /-! Checked rounding of the AP pointer table and argument passing to
@@ -47,7 +48,7 @@ theorem rounded {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount
       let size := applyWord (· &&& ·) top mask
       (Act.run (KA.copyBsp+0x48) (KA.copyBsp+0x4c)
         ⟨roundedRegs r bytes mid top size,m⟩
-        (.core (.simple (.branch .BGEU 18 11 0xd8))) b.ram).bind (suffixRun b341 9 b.ram) := by
+        (.core (.simple (.branch .BGEU 18 11 M0.Processors.Request.hugeOffset))) b.ram).bind (suffixRun b341 9 b.ram) := by
     kernel_rfl
   have ok : MachCSL.bcond .BGEU ((sized b r).get 18) ((sized b r).get 11) = false := by
     change (!(tableSize b).ult 0x7ffffffffffff001) = false
@@ -55,18 +56,18 @@ theorem rounded {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount
     exact Nat.lt_of_le_of_lt p.tableBound.2.1 (by decide)
   simp only [applyWord_eq,withWord_eq,n,p.shift,p.roundBytes] at eq
   unfold sized at ok
-  rw [eq, branch (pc := KA.copyBsp+0x48) (k := 0xd8) ok]
+  rw [eq, branch (pc := KA.copyBsp+0x48) (k := M0.Processors.Request.hugeOffset) ok]
   rfl
 
 def called (r : RegMap) :=
   let s := ((r.set 10 4096).set 11 (r.get 18)).set 19 4096
-  (s.set 1 (KA.copyBsp + 0x52 - 0x2000)).set 1 tableLink
+  (s.set 1 (PcRel.upper (KA.copyBsp + 0x52) KA.earlyAlloc)).set 1 tableLink
 
 theorem callTable (bank : RamBank) (r : RegMap) (m : Memory) :
     program.step bank (KA.copyBsp+0x4c) ⟨r,m⟩ = some (KA.earlyAlloc,⟨called r,m⟩) := by
   have eq : program.step bank (KA.copyBsp+0x4c) ⟨r,m⟩ =
       let s := ((r.set 10 4096).set 11 (applyWord (· + ·) 0#64 (r.get 18))).set 19 4096
-      some (KA.earlyAlloc,⟨(s.set 1 (KA.copyBsp + 0x52 - 0x2000)).set 1 tableLink,m⟩) := by
+      some (KA.earlyAlloc,⟨(s.set 1 (PcRel.upper (KA.copyBsp + 0x52) KA.earlyAlloc)).set 1 tableLink,m⟩) := by
     kernel_rfl
   simp only [applyWord_eq,BitVec.zero_add] at eq
   exact eq

@@ -49,9 +49,14 @@ private def relocated (q : SegmentKind) := do
   let (_,v) ← Early.run (Claim.exitPCAt q .first) t (Fill.prepareAt q .first) imageBank
   return (checked - q.base,t.regs.get 13,v.regs.get 17)
 
-example : [.kernel,.metaPage,.reserved,.unusable,.early].map relocated =
-    [0xffffffff80280550,0xffffffff80280580,0xffffffff802805b0,
-      0xffffffff802805e0,0xffffffff80280610].map (fun p => some (94,0x180000000,p)) := by
-  kernel_rfl
+private def kinds : List SegmentKind := [.kernel,.metaPage,.reserved,.unusable,.early]
+
+example : kinds.map relocated =
+    kinds.map (fun q => some (94,0x180000000,q.vtable)) := by kernel_rfl
+
+-- A shared or missing table would still be a wrong result after relocation.
+example : (kinds.map SegmentKind.vtable).Nodup ∧
+    kinds.all (fun q => q.vtable != 0 && q.vtable.toNat % 8 == 0) = true := by
+  decide +kernel
 
 end Tests.M0.Construct

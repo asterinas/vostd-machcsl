@@ -150,7 +150,11 @@ theorem publish {b : BootConfig} {r : RegMap} {m : Memory} {x y : PAddr} (p : Pl
   obtain ⟨xs,hx⟩ := View.take (base := temp) (n := 8)
     (Buffers.inside stack (by unfold Interval.inside; decide +kernel))
   obtain ⟨ys,hy⟩ := View.take (base := payload) (n := 16)
-    (Buffers.inside space.after (by unfold Interval.inside; decide +kernel))
+    (by
+      -- The linker can place the ISA payload on either side of the Once cell.
+      first
+      | exact Buffers.inside space.bss (by unfold Interval.inside; decide +kernel)
+      | exact Buffers.inside space.after (by unfold Interval.inside; decide +kernel))
   have sub : Submem (work xs ys) m := by
     intro u hu
     simp only [work,List.mem_cons,List.not_mem_nil,or_false] at hu

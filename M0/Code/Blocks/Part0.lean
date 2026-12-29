@@ -12,40 +12,40 @@ set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
 def b0 : Replay.Piece :=
-  Replay.basic (KA.ostdInit) (rv_sites% KA.initSnapshot [KA.ostdInit, KA.ostdInit + 0x12])
+  Replay.basic (KA.ostdInit) (rv_sites% KA.initSnapshot [KA.ostdInit, KA.ostdInit + 0x10])
 
 def b1 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x12) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x12, KA.ostdInit + 0x1a])
+  Replay.basic (KA.ostdInit + 0x10) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x10, KA.ostdInit + 0x18])
 
 def b2 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x1a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x1a, KA.ostdInit + 0x34])
+  Replay.basic (KA.ostdInit + 0x18) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x18, KA.ostdInit + 0x2e])
 
 def b3 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x34) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x34, KA.ostdInit + 0x40])
+  Replay.basic (KA.ostdInit + 0x19a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x19a, KA.ostdInit + 0x1aa])
 
 def b4 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x40) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x40, KA.ostdInit + 0x7a])
+  Replay.basic (KA.ostdInit + 0x30) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x30, KA.ostdInit + 0x6a])
 
 def b5 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x7a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x7a, KA.ostdInit + 0x82])
+  Replay.basic (KA.ostdInit + 0x6a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x6a, KA.ostdInit + 0x72])
 
 def b6 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x82) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x82, KA.ostdInit + 0x88])
+  Replay.basic (KA.ostdInit + 0x72) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x72, KA.ostdInit + 0x78])
 
 def b7 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0x8a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x8a, KA.ostdInit + 0x98])
+  Replay.basic (KA.ostdInit + 0x7a) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x7a, KA.ostdInit + 0x88])
 
 def b8 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0xa0) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xa0, KA.ostdInit + 0xb6])
+  Replay.basic (KA.ostdInit + 0x90) (rv_sites% KA.initSnapshot [KA.ostdInit + 0x90, KA.ostdInit + 0xa6])
 
 def b9 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0xb6) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xb6, KA.ostdInit + 0xbc])
+  Replay.basic (KA.ostdInit + 0xa6) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xa6, KA.ostdInit + 0xac])
 
 def b10 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0xe0) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xe0, KA.ostdInit + 0xe6])
+  Replay.basic (KA.ostdInit + 0xd0) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xd0, KA.ostdInit + 0xd6])
 
 def b11 : Replay.Piece :=
-  Replay.basic (KA.ostdInit + 0xe6) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xe6, KA.ostdInit + 0xf6])
+  Replay.basic (KA.ostdInit + 0xd6) (rv_sites% KA.initSnapshot [KA.ostdInit + 0xd6, KA.ostdInit + 0xe6])
 
 def b12 : Replay.Piece :=
   Replay.basic (KA.normalizeRegions) (rv_sites% KA.snapshot [KA.normalizeRegions, KA.normalizeRegions + 0x2e])

@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Lock.Code
 
 /-! Call the set insertion function with the selected order, and
@@ -10,17 +11,13 @@ def shiftPC := entry+2
 def advancePC := entry+6
 def callPC := entry+14
 def returnPC := callPC+8
-def exitPC := callPC+(-4096)+0x5c4
+def exitPC := KA.insertChunk
 def donePC := returnPC+0xb8
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,22,0x5c4080e7fffff09785268c0900b50d3300c515336505⟩,
-   ⟨returnPC.toNat,6,0xcd99c85d85ea⟩]
-
-def init := rv_sites% window [entry,shiftPC]
-def shiftRow := rv_row% window [shiftPC]
-def advance := rv_sites% window [advancePC,returnPC]
-def resume := rv_sites% window [returnPC,returnPC+4]
+def init := rv_sites% KA.allocatorSnapshot [entry,shiftPC]
+def shiftRow := rv_row% KA.allocatorSnapshot [shiftPC]
+def advance := rv_sites% KA.allocatorSnapshot [advancePC,returnPC]
+def resume := rv_sites% KA.allocatorSnapshot [returnPC,returnPC+4]
 def rows := code init ++ [(shiftPC,shiftRow)] ++ code advance
 
 theorem size : (rows ++ code resume).length = 9 ∧

@@ -14,18 +14,18 @@ def sitesOps : List Instruction :=
   let p := Borrow.returnPC
   [⟨p,p+4,.core (.simple (.branch .BNE 10 0 0x526))⟩,
    ⟨p+4,p+6,.load .ld 10 2 0x10⟩,
-   ⟨p+6,p+10,.core (.simple (.auipc 9 0x21))⟩,
-   ⟨p+10,p+14,.core (.simple (.auipc 11 0x21))⟩,
-   ⟨p+14,p+18,.store .sd 9 10 0xecc⟩,
-   ⟨p+18,p+22,.store .sd 11 18 0xec0⟩,
+   ⟨p+6,p+10,.core (.simple (.auipc 9 (PcRel.hi20 (p+6) KA.minPaddr)))⟩,
+   ⟨p+10,p+14,.core (.simple (.auipc 11 (PcRel.hi20 (p+10) KA.maxPaddr)))⟩,
+   ⟨p+14,p+18,.store .sd 9 10 startOffset⟩,
+   ⟨p+18,p+22,.store .sd 11 18 limitOffset⟩,
    ⟨p+22,p+24,.load .ld 10 2 0x18⟩,
    ⟨p+24,p+26,.load .ld 11 2 0x20⟩,
    ⟨p+26,p+28,.core (.simple (.slli 10 10 0xc))⟩,
-   ⟨p+28,p+32,.core (.simple (.auipc 12 0x21))⟩,
+   ⟨p+28,p+32,.core (.simple (.auipc 12 (PcRel.hi20 (p+28) KA.allocator)))⟩,
    ⟨p+32,p+34,.core (.simple (.add 10 10 11))⟩,
    ⟨p+34,p+36,.store .sd 2 11 0x28⟩,
    ⟨p+36,p+38,.store .sd 2 10 0x30⟩,
-   ⟨p+38,p+42,.core (.simple (.addi 10 12 0xf46))⟩,
+   ⟨p+38,p+42,.core (.simple (.addi 10 12 (PcRel.lo12 (p+28) KA.allocator)))⟩,
    ⟨p+42,p+44,.core (.simple (.addi 11 0 0x1))⟩]
 
 theorem sitesDecoded : sites.map Site.instruction = sitesOps := by kernel_rfl
@@ -37,9 +37,9 @@ def spills (d : Region) : Stores := [(metaSP+40,d.base),(metaSP+48,d.stop)]
 
 def result (r : RegMap) (d : Region) :=
   let p := Borrow.returnPC
-  let x := ((r.set 10 d.start).set 9 (p+6+0x21000)).set 11 (p+10+0x21000)
+  let x := ((r.set 10 d.start).set 9 startBase).set 11 limitBase
   let y := ((x.set 10 d.pages).set 11 d.base).set 10 (d.pages <<< 12)
-  (((y.set 12 (p+28+0x21000)).set 10 d.stop).set 10 KA.allocator).set 11 1
+  (((y.set 12 (PcRel.upper (p+28) KA.allocator)).set 10 d.stop).set 10 KA.allocator).set 11 1
 
 variable {s : State} {d : Region}
 
@@ -53,10 +53,10 @@ private theorem slots (h : Ready s d) : CanStore (publish s.mem d) (spills d) :=
 private theorem executeAll (h : Ready s d) :
     Instruction.execute imageBank Borrow.returnPC s sitesOps =
       some (exitPC,⟨result s.regs d,install (publish s.mem d) (spills d)⟩) := by
-  have startAddr : Borrow.returnPC+6+0x21000 + BitVec.signExtend 64 0xecc#12 =
-      0xffffffff8028c338 := by decide +kernel
-  have endAddr : Borrow.returnPC+10+0x21000 + BitVec.signExtend 64 0xec0#12 =
-      0xffffffff8028c330 := by decide +kernel
+  have startAddr : startBase + BitVec.signExtend 64 startOffset =
+      KA.minPaddr := by decide +kernel
+  have endAddr : limitBase + BitVec.signExtend 64 limitOffset =
+      KA.maxPaddr := by decide +kernel
   have written := footprint s.mem d
   have count : Read imageBank (publish s.mem d) (metaSP+24) 8 d.pages :=
     ⟨h.pages.1,written.keep h.pages.2 (by decide +kernel)⟩
@@ -68,14 +68,14 @@ private theorem executeAll (h : Ready s d) :
   erw [branch (dest := Borrow.returnPC+0x526) false (by decide +kernel)
       (by rw [h.returned]; rfl) (by rfl),
     load (op := .ld) (x := d.start) h.start (congrArg (·+16) h.sp),
-    core 9 (Borrow.returnPC+6+0x21000),core 11 (Borrow.returnPC+10+0x21000),
-    Segment.store (op := .sd) (va := 0xffffffff8028c338) (by decide +kernel)
+    core 9 (startBase),core 11 (limitBase),
+    Segment.store (op := .sd) (va := KA.minPaddr) (by decide +kernel)
       h.lower d.start (by exact startAddr),
-    Segment.store (op := .sd) (va := 0xffffffff8028c330) (by decide +kernel)
+    Segment.store (op := .sd) (va := KA.maxPaddr) (by decide +kernel)
       (h.upper.put _ _ _) d.limit (by exact endAddr) (by exact h.limit),
     load (op := .ld) (x := d.pages) count (congrArg (·+24) h.sp),
     load (op := .ld) (x := d.base) base (congrArg (·+32) h.sp),
-    Segment.shl (d.pages <<< 12),core 12 (Borrow.returnPC+28+0x21000),
+    Segment.shl (d.pages <<< 12),core 12 (PcRel.upper (Borrow.returnPC+28) KA.allocator),
     Segment.add d.stop,Segment.save space (congrArg (·+40) h.sp),
     Segment.save space.tail (congrArg (·+48) h.sp),
     core 10 KA.allocator,PadIntegral.literal 1]

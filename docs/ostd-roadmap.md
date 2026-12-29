@@ -10,7 +10,7 @@ that a standalone `.rlib` may leave to the downstream build.
 [M0](m0.md#proof-boundaries) follows one boot hart. With the ordinary AP
 layout and enough mapped pages, it releases the boot page table borrow
 and follows the first page-table allocation request to `pools::alloc`
-at `0xffffffff802536e0`.
+at `0xffffffff802536ce`.
 
 1. Prove the 32 KiB cache refill, including allocation failure. Return
    the requested page to `new_kernel_page_table` and follow construction
@@ -23,8 +23,8 @@ at `0xffffffff802536e0`.
 
 ## M1–M7 — Extend the proof one operation at a time
 
-OSTD's [`start_kernel`](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/boot/mod.rs#L183-L196)
-calls [`init`](https://github.com/asterinas/asterinas/blob/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd/src/lib.rs#L73-L110)
+OSTD's [`start_kernel`](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/boot/mod.rs#L201-L214)
+calls [`init`](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/lib.rs#L81-L115)
 before entering the function marked `#[ostd::main]`. Even the empty loop
 therefore exercises allocator and page-table setup. Reuse the M0 kernel for
 M1, then introduce small clients that exercise each additional API.

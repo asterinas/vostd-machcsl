@@ -68,7 +68,7 @@ private theorem Files.trim (f : Files i img m) (fits : start+n ≤ dt.size)
     exact h ((byteNat _ _).symm.trans (congrArg BitVec.toNat bad))
 
 theorem Files.value (f : Files i img m) (ok : string dt start n = true)
-    (wide : 16 ≤ n → read (roBytes img) 0x190 8 = Ascii.mask) :
+    (wide : 16 ≤ n → read (roBytes img) Ascii.maskOffset 8 = Ascii.mask) :
     AsStr.Value i.config.ram (Node.blob pa dt :: m) (location pa start) n
       (Fdt.propertyText dt start n).length := by
   simp only [string,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_range] at ok

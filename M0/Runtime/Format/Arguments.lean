@@ -10,23 +10,18 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 5200000
 
-def strPC := KA.writeLog + 0x54 + 0x7000 + 0x226
-def nestedPC := KA.writeLog + 0x64 + 0x7000 + 0x20c
-def strDisplay := padPC + 0x84c
-def argsDisplay := KA.fmtWrite + 0x2c2
+def strPC := KA.fmtName
+def nestedPC := KA.fmtArgs
+def strDisplay := KA.fmtStrDisplay
+def argsDisplay := KA.fmtArgsDisplay
 
-def callbacks : Binary.Snapshot :=
-  [⟨nestedPC.toNat,30,0x77c300670000f317863a85b68532872e65146110478300670000f3176108⟩,
-   ⟨argsDisplay.toNat,18,0xd343006700000317853a65146110658c6198⟩,
-   ⟨strDisplay.toNat,16,0x7ac30067fffff3178636853285aa86ae⟩]
-
-def afterText : List Site := rv_sites% snapshot [literalPC,KA.fmtWrite+0x88]
-def atTag : List Site := rv_sites% snapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c] ++ choose
-def afterArg : List Site := rv_sites% snapshot [returnPC,KA.fmtWrite+0x62]
-def str : List Site := rv_sites% callbacks [strPC,strPC+20] ++
-  rv_sites% callbacks [strDisplay,strDisplay+16]
-def nested : List Site := rv_sites% callbacks [nestedPC,strPC] ++
-  rv_sites% callbacks [argsDisplay,argsDisplay+18]
+def afterText : List Site := rv_sites% KA.formatSnapshot [literalPC,KA.fmtWrite+0x88]
+def atTag : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c] ++ choose
+def afterArg : List Site := rv_sites% KA.formatSnapshot [returnPC,KA.fmtWrite+0x62]
+def str : List Site := rv_sites% KA.formatSnapshot [strPC,strPC+20] ++
+  rv_sites% KA.formatSnapshot [strDisplay,strDisplay+16]
+def nested : List Site := rv_sites% KA.formatSnapshot [nestedPC,nestedPC+10] ++
+  rv_sites% KA.formatSnapshot [argsDisplay,argsDisplay+18]
 
 def nextSites := afterText ++ (atTag ++ (invoke ++ (str ++ (padding ++ (emit ++
   (empty ++ (afterArg ++ (atTag ++ (invoke ++ nested)))))))))

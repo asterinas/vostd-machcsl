@@ -33,8 +33,8 @@ def childCount : Nat := 510
 def atPointer (v : State) := Skip.after v Skip.empty childCount
 
 theorem childCursor (call : Dive.Post t u) (walk : Post u v) :
-    (atPointer v).regs.get 19 = 0xffff800080202ff0 ∧
-    (atPointer v).regs.get 20 = 0xffff800080203000 ∧
+    (atPointer v).regs.get 19 = Walk.cursorAt KA.bootL3 510 ∧
+    (atPointer v).regs.get 20 = Walk.cursorAt KA.bootL3 512 ∧
     (atPointer v).regs.get 9 = 2 ∧ (atPointer v).mem = v.mem := by
   obtain ⟨pos,last,_,mem⟩ := Skip.progress v Skip.empty childCount
   have level := walk.nextLevel

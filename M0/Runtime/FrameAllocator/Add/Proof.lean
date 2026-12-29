@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Add.Spec
 import M0.Runtime.FrameAllocator.Current.Spec
 
@@ -18,10 +20,10 @@ def pushed (s : State) (bytes : PAddr) := (Callee.pushed sp s).set 8 bytes
 
 def called (s : State) (lo bytes status : PAddr) :=
   let first := ((pushed s bytes).set 10 status).set 18 0
-  ((first.set 9 lo).set 1 (callPC+0x12000)).set 1 resumePC
+  ((first.set 9 lo).set 1 (PcRel.upper callPC Current.entry)).set 1 resumePC
 
 def selected (s : State) (lo : PAddr) :=
-  (((s.set 11 0).set 10 (primaryPC+0x37000)).set 10 counterVA).set 11 lo
+  (((s.set 11 0).set 10 (PcRel.upper primaryPC counterVA)).set 10 counterVA).set 11 lo
 
 variable {s t : State} {lo bytes : PAddr}
 
@@ -36,11 +38,7 @@ theorem callRun (h : Ready s lo bytes) (status : PAddr) :
     Early.run movePC (((pushed s bytes).set 10 status).set 18 0) (move ++ call) imageBank =
       some (Current.entry,called s lo bytes status) := by
   rw [← h.base]
-  apply Instruction.link (ops :=
-    [⟨movePC,movePC+2,.core (.simple (.add 9 0 11))⟩,
-     ⟨movePC+2,movePC+6,.core (.simple (.branch .BEQ 18 0 10))⟩,
-     ⟨callPC,callPC+4,.core (.simple (.auipc 1 0x12))⟩,
-     ⟨callPC+4,resumePC,.core (.jalr 1 1 0x4d4)⟩]) (by kernel_rfl)
+  apply Instruction.link (ops := rv_ops% (move ++ call)) (by kernel_rfl)
   erw [PadIntegral.move (s.regs.get 11),PadIntegral.branch (dest := callPC) true
     (by decide +kernel) (by rfl) (by kernel_rfl)]
   kernel_rfl
@@ -57,11 +55,8 @@ theorem selectRun (id : t.regs.get 10 = 0) (base : t.regs.get 9 = lo) :
     have head : Early.run resumePC (t.set 10 0) route imageBank =
         some (primaryPC,(t.set 10 0).set 11 0) := by kernel_rfl
     apply Early.run_chain head
-    apply Instruction.link (ops :=
-      [⟨primaryPC,primaryPC+4,.core (.simple (.auipc 10 0x37))⟩,
-       ⟨primaryPC+4,primaryPC+8,.core (.simple (.addi 10 10 0x6ac))⟩,
-       ⟨primaryPC+8,amoPC,.core (.simple (.add 11 0 9))⟩]) (by kernel_rfl)
-    erw [PadIntegral.core 10 (primaryPC+0x37000),PadIntegral.core 10 counterVA,
+    apply Instruction.link (ops := rv_ops% primary) (by kernel_rfl)
+    erw [PadIntegral.core 10 (PcRel.upper primaryPC counterVA),PadIntegral.core 10 counterVA,
       PadIntegral.move (t.regs.get 9)]
     rfl
   have same : t.set 10 0 = t := by

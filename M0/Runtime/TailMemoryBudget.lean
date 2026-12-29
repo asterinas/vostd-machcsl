@@ -29,8 +29,9 @@ theorem tailFitsBefore {img : Image} (layout : Tail.layout img = true)
     (fits : img.fits i.config = true) (capacity : metaStart i.config ≤ i.config.dtbStart) :
     i.tailOK img = true := by
   have low : i.config.kernelFloor ≤ Tail.deepPA.toNat := by
-    simp only [Tail.layout, Bool.and_eq_true] at layout
-    have deep := layout.1.1
+    have deep : img.dataLayout Tail.deepPA Tail.deepSize true = true := by
+      simp only [Tail.layout, Bool.and_eq_true] at layout
+      grind only
     simp only [Image.dataLayout, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at deep
     obtain ⟨s, hs, ⟨_, ha⟩, _⟩ := deep
     simp only [Image.fits, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at fits

@@ -27,7 +27,7 @@ theorem Saved.move (h : Saved m)
   obtain ⟨v,max⟩ := h.max
   refine ⟨keep h.lock ?_,keep h.level ?_,keep h.isa ?_,keep h.serial ?_,keep h.custom ?_,
     keep h.state ?_,⟨v,keep max ?_⟩,keep h.ptr ?_,keep h.length ?_,keep h.empty ?_,
-    keep h.offset ?_,keep h.mode ?_,keep h.id ?_⟩
+    keep h.offset ?_,keep h.mode ?_,keep h.id ?_,keep h.cmd ?_⟩
   all_goals decide +kernel
 
 /-- Every frame of the table normalizer and its callers lies below the
@@ -62,9 +62,9 @@ theorem assemble {machine : MachineConfig} {fw : Nat} (i : Input machine dt pa f
   have hit : (Span.mk initRoPA initRoSize (fun _ => 0)).covers Log.lookup 1 = true :=
     by decide +kernel
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
-  have sample := (View.field sep pub.ro hit).mpr ok.1.1.1.1
+  have sample := (View.field sep pub.ro hit).mpr ok.1.1.1.1.1
   refine ⟨h.lock,h.level,?_,?_,pub.flag,h.isa,h.serial,h.custom,sample,h.state,h.max,
-    h.ptr,h.length,h.empty,h.offset,h.mode,h.id⟩
+    h.ptr,h.length,h.empty,h.offset,h.mode,h.id,h.cmd⟩
   · rw [i.address,View.field sep pub.desc
       (show (Span.mk globalPA 56 (fun _ => 0)).covers globalPA 8 = true by decide +kernel)]
     simp only [Span.read,Span.offset,Nat.sub_self]

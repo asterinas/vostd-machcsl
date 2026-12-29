@@ -38,7 +38,7 @@ def Field.returnPC (f : Field) : Cells → Addr
   | .two => f.link
 
 def reader : Cells → Addr
-  | .one => KA.fdtU64 - 0x42
+  | .one => Blocks.fdtU32
   | .two => KA.fdtU64
 
 

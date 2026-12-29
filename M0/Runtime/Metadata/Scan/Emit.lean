@@ -31,7 +31,7 @@ def saveOps : List Instruction :=
 theorem saveDecoded : save.map Site.instruction = saveOps := by kernel_rfl
 theorem emptyDecoded : empty.map Site.instruction = stageOps exhaustedPC ++ [] := by kernel_rfl
 
-def callOps := SegmentCall.ops callPC 0xe0 0xfffea 0xfb6
+def callOps := SegmentCall.ops callPC 0xe0 .early
 
 theorem callDecoded : call.map Site.instruction = callOps := by kernel_rfl
 
@@ -89,7 +89,7 @@ theorem savePost (h : Choice m i s) (inputs : Inputs m s.mem) :
 
 theorem callRun (h : Prepared m i s) :
     Early.run callPC s call imageBank = some (Claim.fromUnused,invoked s) :=
-  SegmentCall.run callPC (metaSP+224) returnPC .early 0xe0 0xfffea 0xfb6 h.sp callDecoded
+  SegmentCall.run callPC (metaSP+224) returnPC .early 0xe0 h.sp callDecoded
 
 theorem callPost (h : Prepared m i s) :
     Progress s (invoked s) ∧ Called m i (invoked s) :=

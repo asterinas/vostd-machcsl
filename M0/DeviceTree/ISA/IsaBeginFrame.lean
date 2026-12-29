@@ -68,11 +68,11 @@ private theorem saveTail (p : Plan b allowHigh) (r : RegMap) (mem : Space b m)
     exact exec
 
 theorem save (p : Plan b allowHigh) (mem : Space b m) (stack : r.get 2 = KernelInit.linked.second)
-    (link : r.get 1 = KA.ostdInit+0x12) :
+    (link : r.get 1 = KA.ostdInit+0x10) :
     ∃ t, program.step b.ram KA.extensionInit ⟨r,m⟩ =
       suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,t⟩) ∧
       Writes m t (initStackPA+0x3ee8) 104 ∧
-      Word t (initStackPA+0x3f48) 8 (KA.ostdInit+0x12) := by
+      Word t (initStackPA+0x3f48) 8 (KA.ostdInit+0x10) := by
   let q := r.set 2 KernelInit.linked.second
   have eq : program.step b.ram KA.extensionInit ⟨q,m⟩ =
       (Act.run (KA.extensionInit+4) (KA.extensionInit+8) ⟨pushed q,m⟩

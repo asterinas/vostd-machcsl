@@ -16,8 +16,7 @@ variable {s z t : State} {pa : PAddr} {flags : BitVec 8}
 /-- The software marker occupies RSW bit 8. The existing child PPN
 and pointer flags are unchanged by this encoding. -/
 theorem firmwarePointer :
-    encoded KA.bootL2 0x40 = kPtr KA.l2PPN ||| 0x100 ∧
-    encoded KA.bootL2 0x40 = 0x20081101 := by decide +kernel
+    encoded KA.bootL2 0x40 = kPtr KA.l2PPN ||| 0x100 := by decide +kernel
 
 def Frame (sp : PAddr) (off : PAddr := 8) :=
   let top := sp + (-16)
@@ -58,12 +57,9 @@ theorem ready (args : Update.Args z) (space : Walk.StackSpace z.mem)
 
 theorem postOfUpdate (args : Update.Args z) (space : Walk.StackSpace z.mem)
     (run : Result z t KA.bootL2 0x40) : Post z t :=
-  ⟨run,run.out.trans firmwarePointer.2,
+  ⟨run,run.out.trans firmwarePointer,
     (run.keep 19 (by decide) (by decide) (by decide)).trans args.cursor,
     run.ra.trans args.ret,fun hit => run.writes.has (space hit)⟩
-
-theorem Post.pte (post : Post z t) : t.regs.get 10 = kPtr KA.l2PPN ||| 0x100 :=
-  post.out.trans firmwarePointer.1
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {cfg : MConf}

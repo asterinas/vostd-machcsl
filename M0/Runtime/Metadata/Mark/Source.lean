@@ -11,7 +11,7 @@ open MachCSL M0.Early Allocation Borrow M0.Regions.Normalize
 
 structure Source (b : BootConfig) (s : State) : Prop where
   base : s.regs.get 8 = KA.earlyInfo
-  info : s.regs.get 9 = Borrow.returnPC + 6 + 0x21000
+  info : s.regs.get 9 = Track.startBase
   table : Table (layoutFor b).regions s.mem
   jump : Jump s.mem
   saved : Caller.Held s.mem

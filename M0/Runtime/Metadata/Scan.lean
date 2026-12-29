@@ -11,19 +11,19 @@ set_option maxRecDepth 65536
 
 def Stored (m : Memory) : Prop :=
   Word m (metaPA - 8) 8 FrameMeta.resumePC ∧
-  Word m (metaPA + 0x158) 8 (KA.ostdInit + 0xf6) ∧
+  Word m (metaPA + 0x158) 8 (KA.ostdInit + 0xe6) ∧
   Word m (Report.log + 0xf) 1 6 ∧
   Word m (Report.log + 0x10) 8 1 ∧
   Word m (Report.log + 0x18) 8 0 ∧
   Word m (Report.log + 0x20) 8 (FrameMeta.metaSP + 0x68) ∧
   Word m (Report.log + 0x28) 8 (FrameMeta.logSP + 0xf) ∧
-  Word m (Report.log + 0x30) 8 (KA.writeLog + 0x46 - 0x1000 - 0x338) ∧
+  Word m (Report.log + 0x30) 8 KA.fmtLevel ∧
   Word m (Report.log + 0x38) 8 (FrameMeta.logSP + 0x10) ∧
-  Word m (Report.log + 0x40) 8 (KA.writeLog + 0x54 + 0x7000 + 0x226) ∧
+  Word m (Report.log + 0x40) 8 KA.fmtName ∧
   Word m (Report.log + 0x48) 8 (FrameMeta.logSP + 0x20) ∧
-  Word m (Report.log + 0x50) 8 (KA.writeLog + 0x64 + 0x7000 + 0x20c) ∧
+  Word m (Report.log + 0x50) 8 KA.fmtArgs ∧
   Word m (metaPA + 0x38) 8 FrameMeta.metaSP ∧
-  Word m (metaPA + 0x40) 8 (KA.frameMeta + 0xf4 - 0x5000 + 0x606)
+  Word m (metaPA + 0x40) 8 KA.fmtRange
 
 instance (m : Memory) : Decidable (Stored m) := by unfold Stored; infer_instance
 
@@ -32,7 +32,7 @@ def Ready (r : RegMap) :=
 
 instance (r : RegMap) : Decidable (Ready r) := by unfold Ready bootGP; infer_instance
 
-def message := KA.frameMeta + 0x10c + 0x15000 + 0x756
+def message := FrameMeta.rangeMessage
 def argArray := FrameMeta.metaSP + 0x38
 
 def Pair (m : Memory) : Prop :=
@@ -71,7 +71,7 @@ private def post (r : RegMap) (l : RegionLayout) (vs : Bytes) (s : State) : Prop
   | _ => False
 
 private def input (l : RegionLayout) (r : RegMap) (xs ys vs : Bytes) : State :=
-  ⟨((r.set 3 KA.cpuLocal).set 1 (KA.ostdInit + 0xf6)).set 2 KernelInit.linked.second,
+  ⟨((r.set 3 KA.cpuLocal).set 1 (KA.ostdInit + 0xe6)).set 2 KernelInit.linked.second,
     work xs ys (Allocator.seedFor l.regions vs)⟩
 
 private theorem loadInput (l : RegionLayout) (r : RegMap) (xs ys vs : Bytes) :
@@ -86,7 +86,7 @@ private theorem loadInput (l : RegionLayout) (r : RegMap) (xs ys vs : Bytes) :
     (Scan.TableAt.push (by decide +kernel) (Scan.TableAt.head (by decide +kernel)))
 
 private theorem symbolic (l : RegionLayout) (r q : RegMap) (xs ys vs : Bytes)
-    (link : r.get 1 = KA.ostdInit + 0xf6) (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) :
+    (link : r.get 1 = KA.ostdInit + 0xe6) (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) :
     Scan.check l (input l r xs ys vs) (post r l vs) q = Scan.choices l (compact l vs) := by
   have checked : Scan.check l (input l r xs ys vs) (post r l vs) q =
       (Scan.choices l (compact l vs) ∧
@@ -102,7 +102,7 @@ private theorem symbolic (l : RegionLayout) (r q : RegMap) (xs ys vs : Bytes)
 private def valueAt (xs ys : Bytes) (c : Reg × BitVec 12) :=
   if c.2.toNat < 312 then read xs (0x70 + c.2.toNat) 8 else read ys (c.2.toNat - 312) 8
 
-private theorem savedValues (xs ys vs : Bytes) (r : RegMap) (link : r.get 1 = KA.ostdInit + 0xf6)
+private theorem savedValues (xs ys vs : Bytes) (r : RegMap) (link : r.get 1 = KA.ostdInit + 0xe6)
     (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) (eq : values xs ys = registers r) :
     Caller.Saved r (work xs ys vs) := by
   have mapped : Caller.callee.map (valueAt xs ys) = Caller.callee.map (fun c => r.get c.1) := by
@@ -168,7 +168,7 @@ private theorem result {r : RegMap} (h : post r (layoutFor b) vs s)
   · exact stackWord (metaPA + 16) 0x80 copy (by decide +kernel) (by decide +kernel)
 
 theorem scan (valid : (layoutFor b).Valid) (r : RegMap) (xs ys : Bytes)
-    (link : r.get 1 = KA.ostdInit + 0xf6) (sp : r.get 2 = KernelInit.linked.second)
+    (link : r.get 1 = KA.ostdInit + 0xe6) (sp : r.get 2 = KernelInit.linked.second)
     (gp : bootGP r) (hv : encodes (Early.slice vs 0x38) (layoutFor b).regions) :
     ∃ t, program.run b.ram KA.frameMeta ⟨r,work xs ys vs⟩ 53 = some (FrameMeta.csrPC,t) ∧
       Ready t.regs ∧ t.regs.get 18 = b.limit ∧ Report.Stack b t.mem ∧ (LogInputs t.mem ∧ Caller.Saved r t.mem) ∧

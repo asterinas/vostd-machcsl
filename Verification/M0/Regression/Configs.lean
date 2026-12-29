@@ -143,6 +143,26 @@ def slices (dt : File) (cpus : Nat) : Runtime.View.Pieces :=
   let seed := 1036 + 432 * cpus
   [ ⟨0,620⟩, ⟨624,seed-624⟩, ⟨seed+32,dt.size-(seed+32)⟩ ]
 
+/-- Independent expectations for the linked image. All projections of
+one survey share the same block and PC counts. -/
+structure Measurement where
+  beforeAllocator : Nat
+  probe : Nat
+  call : Nat
+  blocks : Nat
+  pcs : Nat
+
+namespace Expected
+-- All five fixtures follow the same allocator and logger path. Keep
+-- this expectation independent of the implementation of Selection.toCpus.
+def toCpus : Nat := 59
+def hart1 : Measurement := ⟨58821, 9126, 64356, 64421, 4432⟩
+def hart2 : Measurement := ⟨70861, 15491, 79095, 80245, 4598⟩
+def sparse : Measurement := ⟨90113, 23393, 102578, 104266, 4603⟩
+def hart4 : Measurement := ⟨94941, 28221, 108573, 110799, 4598⟩
+def hart8 : Measurement := ⟨143101, 53681, 167529, 171907, 4598⟩
+end Expected
+
 /-- All projections use the single measured prefix. The kernel checks the
 address bound and the exact length of the remaining metadata code.
 The source board is explicit so projections also work on a different board. -/
@@ -166,12 +186,12 @@ local instance : Board := ⟨board 1 128, supported1⟩
 regression_window
 theorem args1 : one.Stub ⟨0, by decide⟩ Reset.reference := by constructor <;> decide +kernel
 theorem survey1 : one.surveyTemplate (slices dt1 1) image 200000 =
-    some (64350,4391) := by decide +native
-theorem sample1 : Sample inferInstance one 1 64350 64415 4391 :=
+    some (Expected.hart1.call,Expected.hart1.pcs) := by decide +native
+theorem sample1 : Sample inferInstance one 1 Expected.hart1.call Expected.hart1.blocks Expected.hart1.pcs :=
   Sample.ofSurvey survey1 (by decide +kernel) (by decide) (by decide +kernel)
-theorem checked1 : one.checkBoot ⟨0, by decide⟩ image 200000 = some (64415, 4391) :=
+theorem checked1 : one.checkBoot ⟨0, by decide⟩ image 200000 = some (Expected.hart1.blocks, Expected.hart1.pcs) :=
   one.uniform_sound _ sample1.uniform
-theorem format1 : ThroughFormat one ⟨0, by decide⟩ Reset.reference 64415 4391 :=
+theorem format1 : ThroughFormat one ⟨0, by decide⟩ Reset.reference Expected.hart1.blocks Expected.hart1.pcs :=
   verify _ _ _ args1 (by decide +kernel) checked1
 end
 
@@ -182,24 +202,24 @@ theorem args2 : two.Stub ⟨1, by decide⟩ stub2 := by constructor <;> decide +
 theorem run2 : Execution two ⟨1, by decide⟩ stub2 :=
   execute _ _ _ args2 small.placement
 theorem survey2 : two.surveyTemplate (slices dt2 2) image 200000 =
-    some (79089,4557) := by decide +native
-theorem sample2 : Sample inferInstance two 2 79089 80239 4557 :=
+    some (Expected.hart2.call,Expected.hart2.pcs) := by decide +native
+theorem sample2 : Sample inferInstance two 2 Expected.hart2.call Expected.hart2.blocks Expected.hart2.pcs :=
   Sample.ofSurvey survey2 (by decide +kernel) (by decide) (by decide +kernel)
-theorem checked2 : two.checkBoot ⟨1, by decide⟩ image 200000 = some (80239, 4557) :=
+theorem checked2 : two.checkBoot ⟨1, by decide⟩ image 200000 = some (Expected.hart2.blocks, Expected.hart2.pcs) :=
   two.uniform_sound _ sample2.uniform
-theorem format2 : ThroughFormat two ⟨1, by decide⟩ stub2 80239 4557 :=
+theorem format2 : ThroughFormat two ⟨1, by decide⟩ stub2 Expected.hart2.blocks Expected.hart2.pcs :=
   verify _ _ _ args2 small.placement checked2
 
 /-- Start from the files and the encoded firmware arguments alone.
 Reuse checked2 after reducing only the input contract in the kernel. -/
-theorem raw2 : Runtime.checkStub image dt2 0x200000 stub2 200000 = some (80239,4557) := by
+theorem raw2 : Runtime.checkStub image dt2 0x200000 stub2 200000 = some (Expected.hart2.blocks,Expected.hart2.pcs) := by
   rw [two.checkStub_eq ⟨1, by decide⟩ stub2 args2 small.placement 200000]
   exact checked2
 
 theorem fromFiles {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
     ∃ s : Runtime.Selection machine dt2 stub2.blob 0x200000 stub2.hid.toNat,
-      s.input.bootTo s.index stub2 image (s.input.formatPoint (GF := GF) s.index image 80239) ∧
-      s.input.Result s.index image 80239 4557 :=
+      s.input.bootTo s.index stub2 image (s.input.formatPoint (GF := GF) s.index image Expected.hart2.blocks) ∧
+      s.input.Result s.index image Expected.hart2.blocks Expected.hart2.pcs :=
   Runtime.fromStub Artifact.code.onBoard raw2
 
 example : Runtime.checkStub image dt2 0x200000 stub2 0 = none := by kernel_rfl
@@ -238,11 +258,11 @@ def three : Runtime.Input (board 5 96) sparse 0x85e00000 0x200000 where
 def stub3 : Reset.Args := regression_stub 2 0x5e00
 
 theorem survey3 : three.surveyTemplate (slices sparse 4) image 200000 =
-    some (102572,4562) := by decide +native
-theorem sample3 : Sample inferInstance three 4 102572 104260 4562 :=
+    some (Expected.sparse.call,Expected.sparse.pcs) := by decide +native
+theorem sample3 : Sample inferInstance three 4 Expected.sparse.call Expected.sparse.blocks Expected.sparse.pcs :=
   Sample.ofSurvey survey3 (by decide +kernel) (by decide) (by decide +kernel)
 theorem checked3 : Runtime.checkDevice image sparse 0x85e00000 0x200000 2 200000 =
-    some (104260,4562) := by
+    some (Expected.sparse.blocks,Expected.sparse.pcs) := by
   let k : Fin three.config.harts := ⟨1, by decide⟩
   change Runtime.checkDevice image sparse 0x85e00000 0x200000 (three.hart k).val 200000 = _
   rw [three.checkDevice_eq k (img := image) (by decide +kernel) (by decide) (by decide)]
@@ -250,14 +270,14 @@ theorem checked3 : Runtime.checkDevice image sparse 0x85e00000 0x200000 2 200000
 
 theorem supervisor3 {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
     ∃ s : Runtime.Selection machine sparse 0x85e00000 0x200000 2,
-      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image 104260) ∧
-      s.input.Result s.index image 104260 4562 :=
+      s.input.supervisorTo s.index image (s.input.formatPoint (GF := GF) s.index image Expected.sparse.blocks) ∧
+      s.input.Result s.index image Expected.sparse.blocks Expected.sparse.pcs :=
   Runtime.fromDevice Artifact.code.onBoard checked3
 
 theorem format3 {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
     ∃ s : Runtime.Selection machine sparse stub3.blob 0x200000 stub3.hid.toNat,
-      s.input.bootTo s.index stub3 image (s.input.formatPoint (GF := GF) s.index image 104260) ∧
-      s.input.Result s.index image 104260 4562 := by
+      s.input.bootTo s.index stub3 image (s.input.formatPoint (GF := GF) s.index image Expected.sparse.blocks) ∧
+      s.input.Result s.index image Expected.sparse.blocks Expected.sparse.pcs := by
   refine Runtime.fromStub (budget := 200000) Artifact.code.onBoard ?_
   unfold Runtime.checkStub
   rw [ite_eq_left (by decide +kernel)]
@@ -272,12 +292,12 @@ regression_window
 theorem run4 : Execution four ⟨3, by decide⟩ stub4 :=
   execute _ _ _ (by constructor <;> decide +kernel) middle.placement
 theorem survey4 : four.surveyTemplate (slices dt4 4) image 200000 =
-    some (108567,4557) := by decide +native
-theorem sample4 : Sample inferInstance four 4 108567 110793 4557 :=
+    some (Expected.hart4.call,Expected.hart4.pcs) := by decide +native
+theorem sample4 : Sample inferInstance four 4 Expected.hart4.call Expected.hart4.blocks Expected.hart4.pcs :=
   Sample.ofSurvey survey4 (by decide +kernel) (by decide) (by decide +kernel)
-theorem checked4 : four.checkBoot ⟨3, by decide⟩ image 200000 = some (110793, 4557) :=
+theorem checked4 : four.checkBoot ⟨3, by decide⟩ image 200000 = some (Expected.hart4.blocks, Expected.hart4.pcs) :=
   four.uniform_sound _ sample4.uniform
-theorem format4 : ThroughFormat four ⟨3, by decide⟩ stub4 110793 4557 :=
+theorem format4 : ThroughFormat four ⟨3, by decide⟩ stub4 Expected.hart4.blocks Expected.hart4.pcs :=
   verify _ _ _ (by constructor <;> decide +kernel) middle.placement checked4
 end
 
@@ -287,12 +307,12 @@ regression_window
 theorem run8 : Execution eight ⟨7, by decide⟩ stub8 :=
   execute _ _ _ (by constructor <;> decide +kernel) big.placement
 theorem survey8 : eight.surveyTemplate (slices dt8 8) image 200000 =
-    some (167523,4557) := by decide +native
-theorem sample8 : Sample inferInstance eight 8 167523 171901 4557 :=
+    some (Expected.hart8.call,Expected.hart8.pcs) := by decide +native
+theorem sample8 : Sample inferInstance eight 8 Expected.hart8.call Expected.hart8.blocks Expected.hart8.pcs :=
   Sample.ofSurvey survey8 (by decide +kernel) (by decide) (by decide +kernel)
-theorem checked8 : eight.checkBoot ⟨7, by decide⟩ image 200000 = some (171901, 4557) :=
+theorem checked8 : eight.checkBoot ⟨7, by decide⟩ image 200000 = some (Expected.hart8.blocks, Expected.hart8.pcs) :=
   eight.uniform_sound _ sample8.uniform
-theorem format8 : ThroughFormat eight ⟨7, by decide⟩ stub8 171901 4557 :=
+theorem format8 : ThroughFormat eight ⟨7, by decide⟩ stub8 Expected.hart8.blocks Expected.hart8.pcs :=
   verify _ _ _ (by constructor <;> decide +kernel) big.placement checked8
 end
 
@@ -307,7 +327,7 @@ theorem runExpanded : Execution limited ⟨1, by decide⟩ stub2 :=
   execute _ _ _ (args2.expand expanded (by decide) ⟨by decide, by decide⟩) small.placement
 
 /-- Changing only the hardware limits needs no new native search. -/
-theorem formatExpanded : ThroughFormat limited ⟨1, by decide⟩ stub2 80239 4557 :=
+theorem formatExpanded : ThroughFormat limited ⟨1, by decide⟩ stub2 Expected.hart2.blocks Expected.hart2.pcs :=
   verify _ _ _ (args2.expand expanded (by decide) ⟨by decide, by decide⟩) small.placement checked2
 end
 
@@ -354,11 +374,11 @@ theorem dualPlacement (q : PAddr) (k : Fin two.config.harts) :
 The number of physical harts, firmware reservation, selected index, and
 physical hart ID are not part of a fixture. -/
 inductive Fixture : File → PAddr → Nat → Nat → Prop
-  | qemu1 : Fixture dt1 0x87e00000 64415 4391
-  | qemu2 : Fixture dt2 0x83e00000 80239 4557
-  | varied : Fixture sparse 0x85e00000 104260 4562
-  | qemu4 : Fixture dt4 0x87e00000 110793 4557
-  | qemu8 : Fixture dt8 0x8fe00000 171901 4557
+  | qemu1 : Fixture dt1 0x87e00000 Expected.hart1.blocks Expected.hart1.pcs
+  | qemu2 : Fixture dt2 0x83e00000 Expected.hart2.blocks Expected.hart2.pcs
+  | varied : Fixture sparse 0x85e00000 Expected.sparse.blocks Expected.sparse.pcs
+  | qemu4 : Fixture dt4 0x87e00000 Expected.hart4.blocks Expected.hart4.pcs
+  | qemu8 : Fixture dt8 0x8fe00000 Expected.hart8.blocks Expected.hart8.pcs
 
 section
 variable [platform : Board] {dt : File} {pa : PAddr} {fw n count : Nat}
@@ -402,11 +422,11 @@ structure Matches (ref : File) (base : BootConfig) (nodes : Nat) (dt : File) (b 
   bytes : Runtime.View.agree (slices ref nodes) ref dt
 
 inductive Family (dt : File) : BootConfig → PAddr → Nat → Nat → Prop
-  | from1 {cfg} : Matches dt1 one.config 1 dt cfg → Family dt cfg 0x87e00000 64415 4391
-  | from2 {cfg} : Matches dt2 two.config 2 dt cfg → Family dt cfg 0x83e00000 80239 4557
-  | from3 {cfg} : Matches sparse three.config 4 dt cfg → Family dt cfg 0x85e00000 104260 4562
-  | from4 {cfg} : Matches dt4 four.config 4 dt cfg → Family dt cfg 0x87e00000 110793 4557
-  | from8 {cfg} : Matches dt8 eight.config 8 dt cfg → Family dt cfg 0x8fe00000 171901 4557
+  | from1 {cfg} : Matches dt1 one.config 1 dt cfg → Family dt cfg 0x87e00000 Expected.hart1.blocks Expected.hart1.pcs
+  | from2 {cfg} : Matches dt2 two.config 2 dt cfg → Family dt cfg 0x83e00000 Expected.hart2.blocks Expected.hart2.pcs
+  | from3 {cfg} : Matches sparse three.config 4 dt cfg → Family dt cfg 0x85e00000 Expected.sparse.blocks Expected.sparse.pcs
+  | from4 {cfg} : Matches dt4 four.config 4 dt cfg → Family dt cfg 0x87e00000 Expected.hart4.blocks Expected.hart4.pcs
+  | from8 {cfg} : Matches dt8 eight.config 8 dt cfg → Family dt cfg 0x8fe00000 Expected.hart8.blocks Expected.hart8.pcs
 
 section
 variable [platform : Board] {dt : File} {pa : PAddr} {fw n count : Nat}
@@ -647,9 +667,11 @@ local instance : Board := ⟨board 1 128, supported1⟩
 regression_window
 
 theorem route1 : plan1.valid image dt1 1 = true := by check_children
-theorem before1 : one.untilAllocator image 200000 = some 58821 := by decide +native
+theorem before1 : one.untilAllocator image 200000 = some Expected.hart1.beforeAllocator := by decide +native
 theorem results1 : Checkpoints one
-    (Runtime.Input.regionBlocks dt1 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 9179 58874 :=
+    (Runtime.Input.regionBlocks dt1 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338)
+      Expected.hart1.probe (Expected.hart1.probe + Expected.toCpus)
+      (Expected.hart1.beforeAllocator + Expected.toCpus) :=
   by
     apply checkpoints one (q := plan1) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before1
@@ -661,9 +683,11 @@ local instance : Board := ⟨board 2 64, supported2⟩
 regression_window
 
 theorem route2 : plan2.valid image dt2 2 = true := by check_children
-theorem before2 : two.untilAllocator image 200000 = some 70861 := by decide +native
+theorem before2 : two.untilAllocator image 200000 = some Expected.hart2.beforeAllocator := by decide +native
 theorem results2 : Checkpoints two
-    (Runtime.Input.regionBlocks dt2 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 15544 70914 :=
+    (Runtime.Input.regionBlocks dt2 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473)
+      Expected.hart2.probe (Expected.hart2.probe + Expected.toCpus)
+      (Expected.hart2.beforeAllocator + Expected.toCpus) :=
   by
     apply checkpoints two (q := plan2) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before2
@@ -675,9 +699,11 @@ local instance : Board := ⟨board 5 96, supported3⟩
 regression_window
 
 theorem route3 : plan3.valid image sparse 3 = true := by check_children
-theorem before3 : three.untilAllocator image 200000 = some 90113 := by decide +native
+theorem before3 : three.untilAllocator image 200000 = some Expected.sparse.beforeAllocator := by decide +native
 theorem results3 : Checkpoints three
-    (Runtime.Input.regionBlocks sparse 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 23446 90166 :=
+    (Runtime.Input.regionBlocks sparse 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743)
+      Expected.sparse.probe (Expected.sparse.probe + Expected.toCpus)
+      (Expected.sparse.beforeAllocator + Expected.toCpus) :=
   by
     apply checkpoints three (q := plan3) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before3
@@ -689,9 +715,11 @@ local instance : Board := ⟨board 4 128, supported4⟩
 regression_window
 
 theorem route4 : plan4.valid image dt4 4 = true := by check_children
-theorem before4 : four.untilAllocator image 200000 = some 94941 := by decide +native
+theorem before4 : four.untilAllocator image 200000 = some Expected.hart4.beforeAllocator := by decide +native
 theorem results4 : Checkpoints four
-    (Runtime.Input.regionBlocks dt4 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 28274 94994 :=
+    (Runtime.Input.regionBlocks dt4 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743)
+      Expected.hart4.probe (Expected.hart4.probe + Expected.toCpus)
+      (Expected.hart4.beforeAllocator + Expected.toCpus) :=
   by
     apply checkpoints four (q := plan4) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before4
@@ -703,9 +731,11 @@ local instance : Board := ⟨board 8 256, supported8⟩
 regression_window
 
 theorem route8 : plan8.valid image dt8 8 = true := by check_children
-theorem before8 : eight.untilAllocator image 200000 = some 143101 := by decide +native
+theorem before8 : eight.untilAllocator image 200000 = some Expected.hart8.beforeAllocator := by decide +native
 theorem results8 : Checkpoints eight
-    (Runtime.Input.regionBlocks dt8 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 53734 143154 :=
+    (Runtime.Input.regionBlocks dt8 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283)
+      Expected.hart8.probe (Expected.hart8.probe + Expected.toCpus)
+      (Expected.hart8.beforeAllocator + Expected.toCpus) :=
   by
     apply checkpoints eight (q := plan8) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before8

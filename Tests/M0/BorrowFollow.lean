@@ -25,8 +25,8 @@ private def replay (pte : PAddr) := do
   let (v,_) ← access 0x80212008 8 none t.mem
   return (pc,t.regs.get 8,v)
 
-example : replay 0 = some (0xffffffff80255c12,0xffff800080212008,0) := by kernel_rfl
-example : replay 0x40000ce7 = some (0xffffffff80255fb0,0xffff800080212008,0x40000ce7) :=
+example : replay 0 = some (KA.bootBorrow + 0x18c,0xffff800080212008,0) := by kernel_rfl
+example : replay 0x40000ce7 = some (KA.bootBorrow + 0x52a,0xffff800080212008,0x40000ce7) :=
   by kernel_rfl
 
 end Tests.M0.BorrowFollow

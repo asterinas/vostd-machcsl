@@ -45,7 +45,7 @@ def seed (s : State) : State :=
 def finish (s : State) : State :=
   let name := a.name
   let xs := (Fact.mk (offset (a.cursor+0)) 8 (.ptr a.tail)).put s.cells
-  ⟨s.regs |>.set 1 (.literal 0xffffffff80272eb4)
+  ⟨s.regs |>.set 1 (.literal (KA.nodeProperty + 0x11a))
     |>.set 5 (.literal ((name.raw &&& 65280) <<< 8))
     |>.set 6 (.literal 8589934588) |>.set 9 (.lit a.size)
     |>.set 10 (.literal KA.deviceTree) |>.set 11 (.literal ((name.assembled <<< 32) >>> 32))

@@ -24,7 +24,7 @@ theorem keepLast (t : State) {k : BitVec 5}
     atLeaf,Skip.keeps _ _ _ hx hy hz]
 
 private theorem page (second : Dive.Second u s) (walk : Post s t) :
-    t.regs.get 19 = 0xffff800080204000 ∧ t.regs.get 20 = 0xffff800080205000 ∧
+    t.regs.get 19 = Walk.cursorAt KA.bootL2 0 ∧ t.regs.get 20 = Walk.cursorAt KA.bootL2 512 ∧
       t.regs.get 21 = 1 := by
   have pos := walk.beginPage
   have last := walk.endPage
@@ -32,14 +32,14 @@ private theorem page (second : Dive.Second u s) (walk : Post s t) :
   exact ⟨pos,last,by rw [walk.regs]; rfl⟩
 
 private theorem afterLeaf (second : Dive.Second u s) (walk : Post s t) :
-    (pastLeaf t).regs.get 19 = 0xffff800080204010 := by
+    (pastLeaf t).regs.get 19 = Walk.cursorAt KA.bootL2 2 := by
   change t.regs.get 19 + 8 + 8 = _
   rw [(page second walk).1]
   decide +kernel
 
 theorem lastCursor (second : Dive.Second u s) (walk : Post s t) :
-    (atLast t).regs.get 19 = 0xffff800080204ff8 ∧
-    (atLast t).regs.get 20 = 0xffff800080205000 ∧
+    (atLast t).regs.get 19 = Walk.cursorAt KA.bootL2 511 ∧
+    (atLast t).regs.get 20 = Walk.cursorAt KA.bootL2 512 ∧
     (atLast t).regs.get 9 = 1 ∧ (atLast t).mem = t.mem := by
   obtain ⟨pos,_,_,mem⟩ := Skip.progress (pastLeaf t) Skip.empty 509
   rw [afterLeaf second walk] at pos
@@ -59,7 +59,7 @@ theorem scanLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
     change t.regs.get 19 + 8 = _
     rw [pos]
     decide +kernel
-  have last' : (atLeaf t).regs.get 20 = 0xffff800080205000 := last
+  have last' : (atLeaf t).regs.get 20 = Walk.cursorAt KA.bootL2 512 := last
   have load := Dive.readPointer cpu hc .leaf loadPC (loadPC+4) 10 19 (by decide)
     (atLeaf t).regs addr (owns (atLeaf t).mem)
   refine Skip.sharedLeaf cpu hc bank ⟨?_,one,by decide +kernel,?_⟩ load
@@ -79,7 +79,7 @@ theorem scanSecond (cpu : CPU) (hc : Config (GF := GF) cfg)
   have tail : path (GF := GF) cpu cfg loadPC
       iprop((pastLeaf t).own cpu ∗ words (KA.bootL2+16) 509 Skip.empty) Skip.rows loadPC
       iprop((atLast t).own cpu ∗ words (KA.bootL2+16) 509 Skip.empty) :=
-    Skip.skipEmpty cpu hc bank (afterLeaf second walk) (stop := 0xffff800080205000)
+    Skip.skipEmpty cpu hc bank (afterLeaf second walk) (stop := Walk.cursorAt KA.bootL2 512)
       (page second walk).2.1 (page second walk).2.2 (by decide +kernel)
   have head := (first.reuse (leaf.frame _)).frame (words (KA.bootL2+16) 509 Skip.empty)
   have rest := tail.frame (words KA.bootL2 1 Skip.empty)

@@ -14,7 +14,7 @@ namespace Format
 def goal (blocks : Nat) : Goal :=
   ⟨blocks + 1,tagPC,fun s =>
     decide (s.regs.get 2 = localSP ∧ s.regs.get 8 = logSP + 0x28 ∧
-      s.regs.get 9 = KA.roStart + 0x3798 ∧ s.regs.get 11 = 0 ∧
+      s.regs.get 9 = FrameMeta.logWriter ∧ s.regs.get 11 = 0 ∧
       s.regs.get 18 = KA.serialPort + 2)⟩
 
 theorem observed (blocks : Nat) (r : RegMap) (xs : Bytes) (m : Memory) :

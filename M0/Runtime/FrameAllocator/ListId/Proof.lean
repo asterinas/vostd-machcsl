@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.ListId.Spec
 import M0.Runtime.Metadata.Steps
 import M0.Runtime.AtomicAccess
@@ -17,7 +18,7 @@ set_option maxRecDepth 65536
 variable {s : State} {id : PAddr}
 
 def prepared (q : Phase) (s : State) :=
-  ((s.set 12 (entry q + 0x38000)).set 12 address).set 13 1
+  ((s.set 12 (PcRel.upper (entry q) address)).set 12 address).set 13 1
 
 def updated (s : State) (id : PAddr) : State :=
   ⟨s.regs.set 12 id,put counter 8 (id+1) s.mem⟩

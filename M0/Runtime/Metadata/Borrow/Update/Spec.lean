@@ -23,7 +23,7 @@ def packedMem (s : State) :=
 
 def result (r : RegMap) :=
   let a := ((r.set 10 (r.get 23 + 64)).set 10 (r.get 2 + 8)).set 11 (r.get 8)
-  (a.set 1 (Dive.returnPC+18+0xb000)).set 1 returnPC
+  (a.set 1 (PcRel.upper (Dive.returnPC+18) fromReprPC)).set 1 returnPC
 
 def Layout (sp : PAddr) :=
   legal (sp+8) 1 imageBank = true ∧ legal (sp+9) 1 imageBank = true ∧
@@ -61,7 +61,7 @@ structure Args (z : State) : Prop where
   tag : Read imageBank z.mem (z.regs.get 10) 1 1
   flags : Read imageBank z.mem (z.regs.get 10+1) 1 0x40
   child : Read imageBank z.mem (z.regs.get 10+8) 8 KA.bootL2
-  cursor : z.regs.get 19 = 0xffff800080202ff0
+  cursor : z.regs.get 19 = Walk.cursorAt KA.bootL3 510
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (s : State) : Binary.Contract GF where

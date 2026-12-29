@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Track.Code
 import M0.Runtime.AtomicAmo
 
@@ -11,14 +12,10 @@ def loaded := entry + 24
 def releasePC := loaded + 26
 def exitPC := releasePC + 8
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,14,0x000fa039e6010ff6761344b5262f⟩,
-   ⟨loaded.toNat,36,0x08a8000500230310000fe8bee4b6e0bafc327d1c79187114691045814c014e058e63650c⟩]
-
-def amo := rv_row% window [entry]
+def amo := rv_row% KA.metadataSnapshot [entry]
 def lock := Atomic.allocatorUpdate entry amo 12 10 11
-def test := rv_sites% window [entry+4,entry+12]
-def read := rv_sites% window [loaded,exitPC]
+def test := rv_sites% KA.metadataSnapshot [entry+4,entry+12]
+def read := rv_sites% KA.metadataSnapshot [loaded,exitPC]
 def sites := test ++ read
 def rows := lock.rows ++ Early.code sites
 

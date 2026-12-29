@@ -31,7 +31,8 @@ theorem Preserved.high {a n v} (post : Preserved m t) (h : Word m a n v)
   · have less : ∀ x ∈ Selection.footprint, x.start + x.len ≤ Input.Tail.apPA.toNat := by
       decide +kernel
     exact fun x hx => Or.inl (Nat.le_trans (less x hx) lo)
-  · refine ⟨Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo),
+  · refine ⟨Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo),
+      Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo),
       Or.inl (Nat.le_trans ?_ lo),Or.inl (Nat.le_trans ?_ lo)⟩
     all_goals decide +kernel
   exact Nat.le_trans (by decide +kernel) lo
@@ -45,9 +46,9 @@ theorem fromSelectionKeep {allowHigh : Bool} (p : Plan b allowHigh) (prefer : Pr
   obtain ⟨v,mem⟩ := h.max
   have input : Log.Input u.mem :=
     ⟨mid.early,mid.keep h.sample (by decide +kernel),mid.keep h.state (by decide +kernel),
-      v,mid.keep mem (by decide +kernel)⟩
-  obtain ⟨q,right,hs,_,_,_,space,_⟩ := Log.execute p (h.source.space.transport mid.shape) input u.regs
-  have tree := Log.keep (mid.keep h.tree (by decide +kernel)) (by decide +kernel)
+      ⟨v,mid.keep mem (by decide +kernel)⟩,mid.keep h.cmd (by decide +kernel)⟩
+  obtain ⟨q,right,hs,_,_,space,_⟩ := Log.execute p (h.source.space.transport mid.shape) input u.regs mid.sp
+  have tree := Log.keep u.regs (mid.keep h.tree (by decide +kernel)) (by decide +kernel)
   obtain ⟨t,last,w,_⟩ := start p space (hs.trans mid.sp) tree
   have all := transfer left (transfer right last)
   unfold Selection.toCpus at run
@@ -55,6 +56,6 @@ theorem fromSelectionKeep {allowHigh : Bool} (p : Plan b allowHigh) (prefer : Pr
   obtain rfl := (Prod.mk.inj (Option.some.inj all)).2
   refine ⟨_,run,final,runShape run,?_⟩
   intro a n z hz stable away high
-  exact w.keep (Log.keep (mid.keep hz stable) away) (Or.inl high)
+  exact w.keep (Log.keep u.regs (mid.keep hz stable) away) (Or.inl high)
 
 end M0.Runtime.Allocation.Processors

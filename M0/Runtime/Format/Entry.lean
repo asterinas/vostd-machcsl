@@ -1,4 +1,5 @@
 import M0.Runtime.Format.Code
+import M0.Runtime.FrameAllocator.WriteLog.Code
 import M0.Runtime.Format.Slots
 import M0.Runtime.Allocation.ToMeta
 import M0.DeviceTree.Node.Rules
@@ -21,24 +22,30 @@ inductive LogFrame where
 
 def LogFrame.caller : LogFrame → PAddr
   | .metadata => logSP
-  | .allocator => KernelInit.linked.second + (-576) + (-112)
-  | .kspace => KernelInit.linked.second + (-432) + (-112)
+  | .allocator => FrameAllocator.WriteLog.Place.stack .allocator
+  | .kspace => FrameAllocator.WriteLog.Place.stack .kspace
 
+/-- Keep the offset symbolic until the caller is selected. Expanding
+physical-address arithmetic under nested stack writes can otherwise
+force reduction of every frame while the caller is still unknown. -/
 def LogFrame.top : LogFrame → Nat
-  | .metadata => 0x3d80
-  | .allocator => 0x3ca0
-  | .kspace => 0x3d30
+  | .metadata => (physical logSP).toNat - initStackPA.toNat
+  | .allocator => FrameAllocator.WriteLog.Place.top .allocator
+  | .kspace => FrameAllocator.WriteLog.Place.top .kspace
 
 theorem LogFrame.address (d : LogFrame) : initStackPA.toNat + d.top = (physical d.caller).toNat := by
-  cases d <;> decide +kernel
+  cases d with
+  | metadata => decide +kernel
+  | allocator => exact FrameAllocator.WriteLog.Place.address .allocator
+  | kspace => exact FrameAllocator.WriteLog.Place.address .kspace
 
 def localSP (d : LogFrame := .metadata) := d.caller - 0x70
 def saved : List (BitVec 5) := [1,8,9,18,19,20,21,22,23,24,25]
 
 def LogFrame.array : LogFrame → PAddr
   | .metadata => Metadata.argArray
-  | .allocator => KernelInit.linked.second + (-576) + 0x1c8
-  | .kspace => 0x45
+  | .allocator => FrameAllocator.Take.stack + FrameAllocator.Feed.Log.argOffset
+  | .kspace => Kspace.Record.len
 
 /-- Only the first two callers pass a compiled address range to the nested formatter. -/
 inductive LogSite where
@@ -83,10 +90,10 @@ def Layer.inline : Layer → LogFrame → Bool
   | _,_ => false
 
 def Layer.dest (d : LogFrame) (l : Layer) :=
-  if l.inline d then KA.fmtWrite + 0x16e else tagPC
+  if l.inline d then inlinePC else tagPC
 
 def Layer.regs (d : LogFrame) (l : Layer) (r : RegMap) :=
-  ((((r.set 2 (l.sp d)).set 8 (l.args d)).set 9 (KA.roStart + 0x3798)).set 11 (if l.inline d then 1 else 0)).set 18
+  ((((r.set 2 (l.sp d)).set 8 (l.args d)).set 9 FrameMeta.logWriter).set 11 (if l.inline d then 1 else 0)).set 18
     (KA.serialPort + 2)
 
 def spill (r : RegMap) (xs : Bytes) (d : LogFrame := .metadata) := Layer.spill d .outer r xs
@@ -116,11 +123,11 @@ theorem save {i : Site} {ops : List Site} {pc : PAddr} (sp : PAddr) (rt : BitVec
     ite_true,access,hc,Span.set,ho,Option.map_some,Option.bind_some]
 
 theorem Layer.run (d : LogFrame) (l : Layer) (sp : r.get 2 = (l.caller d))
-    (a0 : r.get 10 = KA.serialPort+2) (a1 : r.get 11 = KA.roStart+0x3798)
+    (a0 : r.get 10 = KA.serialPort+2) (a1 : r.get 11 = FrameMeta.logWriter)
     (a3 : r.get 13 = l.args d) :
     Early.run KA.fmtWrite (frame r st rest) entrySites Allocation.imageBank =
       some (l.dest d,frame (l.regs d r) (l.spill d r st) rest) := by
-  let q := (((r.set 2 (l.caller d)).set 10 (KA.serialPort+2)).set 11 (KA.roStart+0x3798)).set 13 (l.args d)
+  let q := (((r.set 2 (l.caller d)).set 10 (KA.serialPort+2)).set 11 FrameMeta.logWriter).set 13 (l.args d)
   have step : Early.run KA.fmtWrite (frame q st rest) entrySites Allocation.imageBank =
       some (l.dest d,frame (l.regs d q) (l.spill d q st) rest) := by
     dsimp only [q,entrySites]
@@ -142,7 +149,7 @@ theorem Layer.run (d : LogFrame) (l : Layer) (sp : r.get 2 = (l.caller d))
   exact step
 
 theorem runEntry (d : LogFrame) (sp : r.get 2 = d.caller)
-    (a0 : r.get 10 = KA.serialPort+2) (a1 : r.get 11 = KA.roStart+0x3798)
+    (a0 : r.get 10 = KA.serialPort+2) (a1 : r.get 11 = FrameMeta.logWriter)
     (a3 : r.get 13 = d.caller+0x28) :
     Early.run KA.fmtWrite (frame r st rest) entrySites Allocation.imageBank =
       some (tagPC,frame (regs r d) (spill r st d) rest) :=

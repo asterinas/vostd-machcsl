@@ -24,8 +24,8 @@ def argsOps : List Instruction :=
    ⟨p+8,p+10,.store .sd 2 19 0x70⟩,
    ⟨p+10,p+12,.core (.simple (.addi 10 2 0x68))⟩,
    ⟨p+12,p+14,.core (.simple (.addi 11 0 0x1))⟩,
-   ⟨p+14,p+18,.core (.simple (.auipc 1 0xb))⟩,
-   ⟨p+18,p+22,.core (.jalr 1 1 0xd0)⟩]
+   ⟨p+14,p+18,.core (.simple (.auipc 1 (PcRel.hi20 (p+14) KA.pteFromRepr)))⟩,
+   ⟨p+18,p+22,.core (.jalr 1 1 (PcRel.lo12 (p+14) KA.pteFromRepr))⟩]
 
 theorem argsDecoded : args.map Site.instruction = argsOps := by kernel_rfl
 

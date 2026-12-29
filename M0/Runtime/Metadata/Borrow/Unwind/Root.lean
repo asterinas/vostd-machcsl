@@ -11,10 +11,10 @@ set_option maxHeartbeats 850000
 
 structure RootCall (s q w : State) : Prop where
   conversion : ∃ z, Update.Post q z ∧ Encode.Result z w KA.bootL3 0x40
-  cursor : w.regs.get 19 = 0xffff800080201ff8
+  cursor : w.regs.get 19 = Walk.cursorAt KA.rootPageTable 511
   value : w.regs.get 10 = Dive.Cell.root.word ||| 0x100
   address : Skip.address w = pteAddr KA.rootPPN 511
-  limit : w.regs.get 20 = 0xffff800080202000
+  limit : w.regs.get 20 = Walk.cursorAt KA.rootPageTable 512
   space : Walk.StackSpace w.mem
   stack : w.regs.get 2 = childSP
   finish : Finish.Ready s.regs w
@@ -38,7 +38,7 @@ private theorem restoredLimit {p u : State}
   exact done.saved (20,48) (by decide +kernel)
 
 theorem Post.limit (h : Post s t q) (root : Root.Post r s) :
-    q.regs.get 20 = 0xffff800080202000 := by
+    q.regs.get 20 = Walk.cursorAt KA.rootPageTable 512 := by
   obtain ⟨u,ready,done⟩ := h.trace
   obtain ⟨a,walk,call⟩ := ready.parent
   rw [restoredLimit call.state done,Skip.keepHigh,walk.endPage,Walk.start,root.root]
@@ -67,7 +67,7 @@ theorem rootCall (root : Root.Post r s) (h : Post s t q) :
   obtain ⟨w,encode,enc⟩ := Encode.run (Encode.readyAt tag attrs page upd.ptr stack ptr)
   have ra : jumpPc (z.regs.get 1) = Update.returnPC := by rw [upd.ret]; decide +kernel
   rw [ra] at encode
-  have pos : w.regs.get 19 = 0xffff800080201ff8 := by
+  have pos : w.regs.get 19 = Walk.cursorAt KA.rootPageTable 511 := by
     rw [enc.keep 19 (by decide) (by decide) (by decide),upd.regs]
     exact h.cursor
   refine ⟨w,Early.run_chain pack encode,⟨z,upd,enc⟩,pos,?_,?_,?_,

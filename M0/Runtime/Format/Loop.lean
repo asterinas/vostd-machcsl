@@ -12,20 +12,17 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped FrameMeta
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4200000
 
-def loopSnapshot : Binary.Snapshot :=
-  [⟨(writerPC + 0x10).toNat,24,0x717980824501fec519e386aa00168513000000730006c503⟩]
-
 def advancePC := requestPC + 4
 def returnPC := KA.fmtWrite + 0x5c
-def advance : List Site := rv_sites% loopSnapshot [advancePC,writerPC+0x1e]
-def again : List Site := rv_sites% loopSnapshot [writerPC+0x1e,writerPC+0x22] ++
-  rv_sites% loopSnapshot [writerPC+0x10,requestPC]
-def done : List Site := rv_sites% loopSnapshot [writerPC+0x1e,writerPC+0x26]
+def advance : List Site := rv_sites% KA.formatSnapshot [advancePC,writerPC+0x1e]
+def again : List Site := rv_sites% KA.formatSnapshot [writerPC+0x1e,writerPC+0x22] ++
+  rv_sites% KA.formatSnapshot [writerPC+0x10,requestPC]
+def done : List Site := rv_sites% KA.formatSnapshot [writerPC+0x1e,writerPC+0x26]
 def service : Switch.Code := [(requestPC,Sbi.call)]
 def code := service ++ (Early.code (advance ++ again) ++ Early.code (advance ++ done))
 
-def empty : List Site := rv_sites% calls [writerPC,writerPC+2] ++
-  rv_sites% loopSnapshot [writerPC+0x22,writerPC+0x26]
+def empty : List Site := rv_sites% KA.formatSnapshot [writerPC,writerPC+2] ++
+  rv_sites% KA.formatSnapshot [writerPC+0x22,writerPC+0x26]
 
 variable {dest pos limit : PAddr} {byte x : BitVec 8} {r : RegMap} {m : Memory} {bank : RamBank}
 

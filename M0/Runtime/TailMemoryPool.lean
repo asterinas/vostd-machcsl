@@ -20,7 +20,8 @@ theorem afterFind (h : KeepsBelow r s limit) :
 
 theorem takeData (h : KeepsBelow r s limit) :
     KeepsBelow (Tail.takeData r) (Tail.takeData s) limit :=
-  (h.takeRange Tail.deepPA Tail.deepSize).takeRange Tail.dataPA Tail.dataSize
+  ((h.takeRange Tail.deepPA Tail.deepSize).takeRange Tail.dataPA Tail.dataSize).takeRange
+    Tail.countersPA Tail.countersSize
 
 end KeepsBelow
 
@@ -52,7 +53,7 @@ theorem freeAP (n : Nat) : tailStatic.allows apPA n = true := by
   have h : FreeAbove parserRAM.takeSbi.takeParser := fun j => kernelMemory.free _ j above
   have call := ((h.code rows).slots stackSlots).code Chosen.code
   have find := ((call.range initStackPA initStackSize).range initRoPA initRoSize).code Find.code
-  exact ((find.range deepPA deepSize).range dataPA dataSize) n
+  exact (((find.range deepPA deepSize).range dataPA dataSize).range countersPA countersSize) n
 
 end Tail
 
@@ -106,6 +107,7 @@ theorem takeTail (img : Image) (hc : Parser img) (fits : img.fits i.config = tru
     real.pool (afterFind (onceRAM pa dt)).free ⊢@{IProp GF}
       block Tail.deepPA Tail.deepSize (Tail.fromImage img Tail.deepPA) ∗
       block Tail.dataPA Tail.dataSize (Tail.fromImage img Tail.dataPA) ∗
+      block Tail.countersPA Tail.countersSize (Tail.fromImage img Tail.countersPA) ∗
       block Tail.apPA (Tail.apSize i.config) (Tail.fromImage img Tail.apPA) ∗
       real.pool i.tailPool.free := by
   simp only [tailOK, Bool.and_eq_true, decide_eq_true_eq] at ok
@@ -117,17 +119,22 @@ theorem takeTail (img : Image) (hc : Parser img) (fits : img.fits i.config = tru
   have d := i.takeBlock (GF := GF) img firmware _ Tail.dataPA Tail.dataSize
     (Nat.le_trans ok.1.2 (by decide +kernel)) (Nat.le_trans (by decide +kernel) top)
     (h.takeRange Tail.deepPA Tail.deepSize _ _ (by decide +kernel) (by decide +kernel))
+  have counters := i.takeBlock (GF := GF) img firmware _ Tail.countersPA Tail.countersSize
+    (Nat.le_trans ok.1.2 (by decide +kernel)) (Nat.le_trans (by decide +kernel) top)
+    ((h.takeRange Tail.deepPA Tail.deepSize).takeRange Tail.dataPA Tail.dataSize
+      _ _ (by decide +kernel) (by decide +kernel))
   have a := i.takeBlock (GF := GF) img firmware _ Tail.apPA (Tail.apSize i.config)
     (Nat.le_trans ok.1.2 (by decide +kernel)) ok.2
     (i.keepsToBlob.afterFind.takeData _ _ ok.2 (Tail.freeAP _))
-  dsimp only at s d a ⊢
+  dsimp only at s d counters a ⊢
   unfold Tail.takeData at a
   unfold tailPool Tail.takeData
   iintro H
   icases s $$ H with ⟨Hs, H⟩
   icases d $$ H with ⟨Hd, H⟩
+  icases counters $$ H with ⟨Hc, H⟩
   icases a $$ H with ⟨Ha, H⟩
-  iframe Hs Hd Ha
+  iframe Hs Hd Hc Ha
   iexact H
 
 end M0.Runtime.Input

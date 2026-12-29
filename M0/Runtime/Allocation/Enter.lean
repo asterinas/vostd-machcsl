@@ -11,7 +11,7 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 65536
 
 def entered (r : RegMap) := (((r.set 2 (r.get 2 - 16)).set 12
-  (KA.earlyAlloc + 4 + 0x23000)).set 12 KA.allocator).set 13 1
+  (PcRel.upper (KA.earlyAlloc + 4) KA.allocator)).set 12 KA.allocator).set 13 1
 
 variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail upper : PAddr} {f : CallFrame}
 

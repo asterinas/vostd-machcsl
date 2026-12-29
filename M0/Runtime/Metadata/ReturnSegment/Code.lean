@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.SegmentSites
 import M0.Runtime.Metadata.Scan.Code
 
@@ -19,13 +20,9 @@ abbrev movePC := movePCAt .early
 abbrev storesPC := storesPCAt .early
 abbrev popPC := popPCAt .early
 
-def window : Binary.Snapshot :=
-  [⟨movePC.toNat,18,0x55f9bdf10005002300653823013534238332⟩,
-   ⟨popPC.toNat,32,0xfa63808261096de27d027ca27c427be26b066aa66a4669e6790674a6744670e6⟩]
-
-def move := rv_sites% window [movePC,storesPC]
-def save := rv_sites% window [storesPC,storesPC+14]
-def pop := rv_sites% window [popPC,popPC+30]
+def move := rv_sites% KA.metadataSnapshot [movePC,storesPC]
+def save := rv_sites% KA.metadataSnapshot [storesPC,storesPC+14]
+def pop := rv_sites% KA.metadataSnapshot [popPC,popPC+30]
 
 def moveAt (k : SegmentKind) := k.atKind move
 def saveAt (k : SegmentKind) := k.atKind save

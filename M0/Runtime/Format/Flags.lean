@@ -10,26 +10,19 @@ open Metadata (message argArray)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 5400000
 
-def rangePC := KA.frameMeta + 0xf4 - 0x5000 + 0x606
-def hexPC := rangePC + 0x2c + 0x10000 + 0x1c0
+def rangePC := KA.fmtRange
+def hexPC := KA.fmtLowerHex
 def flagsPC := KA.fmtWrite + 0x98
 def fieldsPC := KA.fmtWrite + 0x13c
 
-def rangeSnapshot : Binary.Snapshot :=
-  [⟨rangePC.toNat,22,0x64c6384aa02659613498c842ee426e822ec061101⟩,
-   ⟨(rangePC+0x2a).toNat,10,0x1c0080e70001009785a2⟩,
-   ⟨(KA.fmtWrite+0x90).toNat,56,0xc503c531004a75134601e121002a7513005609938dc98dd58d5906e205c2052200164703004646830036458300264503c10d85e6001a7513⟩,
-   ⟨(KA.fmtWrite+0x110).toNat,76,0xd1199702858a00d11b2300c11a23c82ee426e04a6718630800a40733004b95130086d68396a20692c509020a7513e90d010a7513098900e56bb305220009c7030019c503c909008a75134681⟩,
-   ⟨hexPC.toNat,12,0x761761084781882eec061101⟩]
-
-def longTag : List Site := atTag ++ rv_sites% rangeSnapshot [KA.fmtWrite+0x90,flagsPC]
-def flags : List Site := rv_sites% rangeSnapshot [flagsPC,KA.fmtWrite+0xc6] ++
-  rv_sites% rangeSnapshot [KA.fmtWrite+0x110,KA.fmtWrite+0x118] ++
-  rv_sites% rangeSnapshot [KA.fmtWrite+0x128,KA.fmtWrite+0x134]
-def fields : List Site := rv_sites% rangeSnapshot [fieldsPC,KA.fmtWrite+0x15a]
-def rangeEntry : List Site := rv_sites% rangeSnapshot [rangePC,rangePC+0x16] ++
-  rv_sites% rangeSnapshot [rangePC+0x2a,rangePC+0x34]
-def hexEntry : List Site := rv_sites% rangeSnapshot [hexPC,hexPC+10]
+def longTag : List Site := atTag ++ rv_sites% KA.formatSnapshot [KA.fmtWrite+0x90,flagsPC]
+def flags : List Site := rv_sites% KA.formatSnapshot [flagsPC,KA.fmtWrite+0xc6] ++
+  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x110,KA.fmtWrite+0x118] ++
+  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x128,KA.fmtWrite+0x134]
+def fields : List Site := rv_sites% KA.formatSnapshot [fieldsPC,KA.fmtWrite+0x15a]
+def rangeEntry : List Site := rv_sites% KA.formatSnapshot [rangePC,rangePC+0x16] ++
+  rv_sites% KA.formatSnapshot [rangePC+0x2a,rangePC+0x34]
+def hexEntry : List Site := rv_sites% KA.formatSnapshot [hexPC,hexPC+10]
 def rangePath := afterText ++ (longTag ++ (flags ++ (fields ++ (rangeEntry ++ hexEntry))))
 
 structure FlagBytes (img : Image) (d : LogSite := .metadata) : Prop where

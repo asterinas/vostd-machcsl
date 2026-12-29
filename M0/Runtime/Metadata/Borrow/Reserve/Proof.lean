@@ -11,7 +11,7 @@ set_option maxHeartbeats 1000000
 
 def testOps (l : Level) : List Instruction :=
   let p := request l
-  [⟨p,p+4,.load .ld 10 9 0x7f0⟩,
+  [⟨p,p+4,.load .ld 10 9 Setup.infoOffset⟩,
    ⟨p+4,p+6,.core (.simple (.branch .BEQ 10 0 0x70))⟩]
 
 def inactive : Level → BitVec 13
@@ -39,7 +39,7 @@ variable {s : State}
 
 theorem enter (l : Level) (h : Ready s) :
     Early.run (request l) s (test l) imageBank = some (amoPC l,s.set 10 0) := by
-  have track : Read imageBank s.mem (Setup.info+0x7f0) 8 0 :=
+  have track : Read imageBank s.mem KA.maxPaddr 8 0 :=
     ⟨by decide +kernel,h.untracked⟩
   apply Instruction.link (testDecoded l)
   unfold testOps

@@ -13,7 +13,7 @@ namespace Usable
 
 def string (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3cf0 8)).set 10 localSP
-  (q.set 1 (statusRet+6+0x14000)).set 1 statusDone
+  (q.set 1 (PcRel.upper (statusRet+6) KA.nodeString)).set 1 statusDone
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 

@@ -24,12 +24,12 @@ def called (j : Job) (b : BootConfig) (x : Region) (s : State) :=
   SegmentCall.invoked (metaSP+88) (ret j) (args b x s)
 
 private def checkOps (p : PAddr) : List Instruction :=
-  [⟨p,p+4,.load .ld 10 9 0xecc⟩,⟨p+4,p+8,.core (.simple (.branch .BLTU 10 11 6))⟩]
+  [⟨p,p+4,.load .ld 10 9 Track.startOffset⟩,⟨p+4,p+8,.core (.simple (.branch .BLTU 10 11 6))⟩]
 
 theorem compare (h : Ready b c done j i x s) :
     Early.run (pc j) s (check j) imageBank =
       some (if (Track.region b).start < x.start then pc j+10 else pc j+8,checked b s) := by
-  have lower : PadIntegral.Read imageBank s.mem (Select.point-0x134) 8 (Track.region b).start :=
+  have lower : PadIntegral.Read imageBank s.mem (Select.point + Track.startOffset.signExtend 64) 8 (Track.region b).start :=
     ⟨by decide +kernel,h.stock.published.beginAt⟩
   have cond : bcond .BLTU ((checked b s).regs.get 10) ((checked b s).regs.get 11) =
       decide ((Track.region b).start < x.start) := by
@@ -38,7 +38,7 @@ theorem compare (h : Ready b c done j i x s) :
   apply Instruction.link (ops := checkOps (pc j)) (by cases j <;> kernel_rfl)
   unfold checkOps
   erw [PadIntegral.load (op := .ld) (x := (Track.region b).start) lower (by
-      change s.regs.get 9 + (-0x134) = _; rw [h.info,BitVec.sub_eq_add_neg]),
+      exact congrArg (· + Track.startOffset.signExtend 64) h.info),
     PadIntegral.branch (dest := pc j+10) _ (by cases j <;> decide +kernel) cond
       (by cases j <;> kernel_rfl)]
   simp only [decide_eq_true_eq]
@@ -70,19 +70,10 @@ theorem bound (h : Ready b c done j i x s) :
       rfl
   rfl
 
-private def upper : Job → BitVec 20
-  | .kernel => 0xfffe9
-  | _ => 0xfffea
-
-private def lower : Job → BitVec 12
-  | .unknown => 0x95a
-  | .kernel => 0x4aa
-  | .dtb => 0xb18
-
 theorem prepare (h : Ready b c done j i x s) :
     Route (start j) (pc j) s j.kind.segment.base (called j b x s) :=
   (bound h).append (Route.exactRun (SegmentCall.run (pc j+10) (metaSP+88) (ret j)
-    j.kind.segment 0x58 (upper j) (lower j) (s := args b x s) (sites := invoke j) h.sp
+    j.kind.segment 0x58 (s := args b x s) (sites := invoke j) h.sp
     (by cases j <;> kernel_rfl) (by kernel_rfl) (by cases j <;> kernel_rfl)
     (by cases j <;> kernel_rfl)))
 

@@ -25,7 +25,7 @@ theorem slots {n : Nat} (i j : Fin (n - 1)) (h : i < j) :
   omega
 
 def startPC := KA.copyBsp + 0x16
-def skipPC := KA.copyBsp + 0xf8
+def skipPC := KA.copyBsp + 0xfa
 def allocPC := KA.earlyAlloc
 
 private def dec : List Site := rv_sites% KA.initSnapshot [KA.copyBsp + 0x16, KA.copyBsp + 0x1a]
@@ -41,6 +41,19 @@ private def call : List Site := rv_sites% KA.initSnapshot [KA.copyBsp + 0x4c, KA
 def single := dec ++ zero
 def multi := single ++ high ++ overflow ++ limit ++ large ++ align ++ huge ++ call
 def rows := code multi
+
+/-- Read cold error targets directly from the checked branch rows. -/
+private def displacement (i : Site) : BitVec 13 :=
+  match i.act with
+  | .core (.simple (.branch _ _ _ k)) => k
+  | _ => 0
+
+def zeroOffset := displacement (zero.head (by decide))
+def overflowOffset := displacement (overflow.head (by decide))
+def largeOffset := displacement (large.head (by decide))
+def hugeOffset := displacement (huge.head (by decide))
+
+private def target (i : Site) := i.pc + BitVec.signExtend 64 (displacement i)
 
 private theorem branch (s : State) (i : Site) (pc npc : Addr) (b : bop) (a d : Reg) (k : BitVec 13)
     (hp : pc = i.pc) (hn : i.row.npc i.pc = npc) (ha : i.act = .core (.simple (.branch b a d k)))
@@ -65,7 +78,7 @@ private theorem dec_run (s : State) :
 private theorem zero_run (s : State) :
     Early.run (KA.copyBsp+0x1a) s zero =
       some ((if s.regs.get 8 == 0 then skipPC else KA.copyBsp+0x1c),s) := by
-  exact branch s (zero.head (by decide)) _ (KA.copyBsp+0x1c) .BEQ 8 0 0xde
+  exact branch s (zero.head (by decide)) _ (KA.copyBsp+0x1c) .BEQ 8 0 zeroOffset
     rfl rfl rfl (by decide +kernel)
 
 private theorem dec_reg (s : State) :
@@ -78,8 +91,8 @@ private theorem high_run (s : State) :
 
 private theorem overflow_run (s : State) :
     Early.run (KA.copyBsp+0x20) s overflow =
-      some ((if s.regs.get 10 != 0 then KA.copyBsp+0x158 else KA.copyBsp+0x24),s) := by
-  exact branch s (overflow.head (by decide)) _ (KA.copyBsp+0x24) .BNE 10 0 0x138
+      some ((if s.regs.get 10 != 0 then target (overflow.head (by decide)) else KA.copyBsp+0x24),s) := by
+  exact branch s (overflow.head (by decide)) _ (KA.copyBsp+0x24) .BNE 10 0 overflowOffset
     rfl rfl rfl (by decide +kernel)
 
 private theorem limit_run (s : State) :
@@ -87,8 +100,8 @@ private theorem limit_run (s : State) :
 
 private theorem large_run (s : State) :
     Early.run (KA.copyBsp+0x2c) s large =
-      some ((if !(s.regs.get 8).ult (s.regs.get 10) then KA.copyBsp+0x168 else KA.copyBsp+0x30),s) := by
-  exact branch s (large.head (by decide)) _ (KA.copyBsp+0x30) .BGEU 8 10 0x13c
+      some ((if !(s.regs.get 8).ult (s.regs.get 10) then target (large.head (by decide)) else KA.copyBsp+0x30),s) := by
+  exact branch s (large.head (by decide)) _ (KA.copyBsp+0x30) .BGEU 8 10 largeOffset
     rfl rfl rfl (by decide +kernel)
 
 private theorem align_run (s : State) :
@@ -96,8 +109,8 @@ private theorem align_run (s : State) :
 
 private theorem huge_run (s : State) :
     Early.run (KA.copyBsp+0x48) s huge =
-      some ((if !(s.regs.get 18).ult (s.regs.get 11) then KA.copyBsp+0x120 else KA.copyBsp+0x4c),s) := by
-  exact branch s (huge.head (by decide)) _ (KA.copyBsp+0x4c) .BGEU 18 11 0xd8
+      some ((if !(s.regs.get 18).ult (s.regs.get 11) then target (huge.head (by decide)) else KA.copyBsp+0x4c),s) := by
+  exact branch s (huge.head (by decide)) _ (KA.copyBsp+0x4c) .BGEU 18 11 hugeOffset
     rfl rfl rfl (by decide +kernel)
 
 private theorem call_run (s : State) :

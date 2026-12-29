@@ -3,20 +3,23 @@ import M0.Runtime.FrameAllocator.Release.Spec
 import M0.Runtime.FrameAllocator.Take.Save
 
 /-! The page-table builder takes the descriptor segment in s0 and s1.
-It saves the same caller slots as the frame allocator. The slots at the
-upper end lie beyond the contiguous boot stack span. -/
+The constructor overwrites the first eleven saved registers and keeps
+the last two slots from the allocator frame. -/
 namespace M0.Runtime.Kspace.Record
 open MachCSL M0.Early Allocation Metadata Metadata.Borrow FrameAllocator Iris
 open Report (Word)
 
 abbrev stack := WriteLog.Place.caller .kspace
 abbrev ptr := WriteLog.Place.record .kspace
-def fmt := msgPC + 0x18000 + (-0x4c3)
-def len : PAddr := 0x45
+def fmt := messagePtr
+
+/-- One stack adjustment followed by one store per newly saved register. -/
+def spilled := Caller.callee.take (save.length - 1)
 
 structure Ready (s : State) : Prop where
   sp : s.regs.get 2 = KernelInit.linked.second
   slots : ∀ x ∈ Caller.callee, Has s.mem (Caller.addr x) 8
+  untouched : ∀ x ∈ Caller.callee, x ∉ spilled → Word s.mem (Caller.addr x) 8 (s.regs.get x.1)
   space : Walk.StackSpace s.mem
   level : Word s.mem Logger.logPA 1 8
 

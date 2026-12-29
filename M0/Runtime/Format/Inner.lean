@@ -1,3 +1,4 @@
+import M0.Runtime.FrameAllocator.Feed.Code
 import M0.Runtime.Format.Nested
 import Batteries.Tactic.OpenPrivate
 
@@ -14,7 +15,7 @@ set_option maxRecDepth 65536
 def innerSP (d : LogSite := .metadata) := Layer.sp d .inner
 def messageAt : LogSite → PAddr
   | .metadata => Metadata.message
-  | .allocator => 0xffffffff80280070
+  | .allocator => FrameAllocator.Feed.Log.formatPtr
 
 def messageLen : LogSite → Nat
   | .metadata => 48
@@ -26,7 +27,7 @@ def firstByte : LogSite → BitVec 8
 
 def tagAt (d : LogSite) := messageAt d + BitVec.ofNat 64 (messageLen d + 1)
 
-def innerSites : List Site := rv_sites% snapshot [KA.fmtWrite+0x6c,literalPC]
+def innerSites : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x6c,literalPC]
 def innerPath := entrySites ++ (tags ++ (innerSites ++ writer))
 
 def innerSaved (r : RegMap) (st : Bytes) (d : LogSite := .metadata) :=

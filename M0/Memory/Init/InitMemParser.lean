@@ -16,7 +16,7 @@ namespace Early
 def initStackPA : PAddr := (KA.stackTop - 0x4000)
 def initStackSize : Nat := 0x3f28
 def initRoPA : PAddr := (KA.highPA KA.roStart)
-def initRoSize : Nat := 0xaaeb
+def initRoSize : Nat := 0xab03
 def dtbCapacity : Nat := bootConfig.dtbReserve
 
 def stackBytes (img : Image) : Bytes := fun i => img.boot.byte (initStackPA.toNat + i)

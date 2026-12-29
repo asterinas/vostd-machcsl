@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Insert.Code
 
 /-! The same lazy list-ID allocation appears when probing a list and
@@ -21,21 +22,17 @@ def failOff : Phase → BitVec 13
   | .probe => 0x1f2
   | .insert => 0x1b6
 
-def window : Binary.Snapshot :=
-  [⟨(entry .probe).toNat,26,0x9f63ec101ec6e963828556f500d6362f468508c6061300038617⟩,
-   ⟨(entry .insert).toNat,26,0xfc90ed101ac6eb63828556f500d6362f4685fee6061300038617⟩]
-
 def setup : Phase → List Site
-  | .probe => rv_sites% window [entry .probe,amoPC .probe]
-  | .insert => rv_sites% window [entry .insert,amoPC .insert]
+  | .probe => rv_sites% KA.allocatorSnapshot [entry .probe,amoPC .probe]
+  | .insert => rv_sites% KA.allocatorSnapshot [entry .insert,amoPC .insert]
 
 def amo : Phase → Row
-  | .probe => rv_row% window [amoPC .probe]
-  | .insert => rv_row% window [amoPC .insert]
+  | .probe => rv_row% KA.allocatorSnapshot [amoPC .probe]
+  | .insert => rv_row% KA.allocatorSnapshot [amoPC .insert]
 
 def check : Phase → List Site
-  | .probe => rv_sites% window [checkPC .probe,exitPC .probe]
-  | .insert => rv_sites% window [checkPC .insert,exitPC .insert]
+  | .probe => rv_sites% KA.allocatorSnapshot [checkPC .probe,exitPC .probe]
+  | .insert => rv_sites% KA.allocatorSnapshot [checkPC .insert,exitPC .insert]
 
 def rows (q : Phase) := code (setup q) ++ [(amoPC q,amo q)] ++ code (check q)
 

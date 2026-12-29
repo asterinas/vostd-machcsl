@@ -12,16 +12,16 @@ set_option maxRecDepth 16384
 
 open M0.Mapped.Prologue M0.Rust.PostFdt
 
-def callPC := KA.ostdInit + 0x12
-def retPC := KA.ostdInit + 0x1a
+def callPC := KA.ostdInit + 0x10
+def retPC := callPC + 8
 def sp := KA.sp - 0x150
 def lockPA := KA.highPA KA.allocator
 def lockPC := KA.allocatorInit + 0x16
 def checkPC := KA.allocatorInit + 0x1a
 
 def pair : Call.Pair :=
-  ⟨rv_row% KA.initSnapshot [KA.ostdInit + 0x12],
-   rv_row% KA.initSnapshot [KA.ostdInit + 0x16]⟩
+  ⟨rv_row% KA.initSnapshot [callPC],
+   rv_row% KA.initSnapshot [callPC + 4]⟩
 
 def frame : Frame 0xa0 where
   adjust := rv_row% KA.initSnapshot [KA.allocatorInit]
@@ -47,7 +47,7 @@ def pushed (r : RegMap) := KernelInit.push r callPC sp
 def stored (r : RegMap) := KernelInit.store frame r callPC sp
 
 def prepared (r : RegMap) : RegMap :=
-  (((r.set 8 (KA.allocatorInit + 0xc + 0x23000)).set 8 KA.allocator).set 10 1)
+  (((r.set 8 (PcRel.upper (KA.allocatorInit + 0xc) KA.allocator)).set 8 KA.allocator).set 10 1)
 
 def acquired (r : RegMap) := (prepared (pushed r)).set 11 0
 

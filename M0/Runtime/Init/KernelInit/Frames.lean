@@ -25,8 +25,7 @@ def initFrame : Frame 0x20 where
   saves :=
     [save 0x20 (rv_row% KA.initSnapshot [KA.ostdInit + 0x2]) 1 0x18,
      save 0x20 (rv_row% KA.initSnapshot [KA.ostdInit + 0x4]) 8 0x10,
-     save 0x20 (rv_row% KA.initSnapshot [KA.ostdInit + 0x6]) 9 0x8,
-     save 0x20 (rv_row% KA.initSnapshot [KA.ostdInit + 0x8]) 18 0x0]
+     save 0x20 (rv_row% KA.initSnapshot [KA.ostdInit + 0x6]) 9 0x8]
   decoded := rfl
   immediate := by decide +kernel
 
@@ -62,8 +61,8 @@ def startCall : Call.Pair :=
 theorem startCall_valid : Call.Valid startCall := ⟨rfl,rfl,rfl,rfl⟩
 
 def initCall : Call.Pair :=
-  ⟨rv_row% KA.initSnapshot [KA.ostdInit + 0xa],
-   rv_row% KA.initSnapshot [KA.ostdInit + 0xe]⟩
+  ⟨rv_row% KA.initSnapshot [KA.ostdInit + 0x8],
+   rv_row% KA.initSnapshot [KA.ostdInit + 0xc]⟩
 
 theorem initCall_valid : Call.Valid initCall := ⟨rfl,rfl,rfl,rfl⟩
 
@@ -81,6 +80,7 @@ structure Layout where
 
 def linked : Layout := ⟨KA.linked, KA.startKernel, KA.ostdInit, KA.extensionInit⟩
 def Layout.caller (l : Layout) := l.kernel.riscvBoot + 0x182
+def Layout.extCall (l : Layout) := l.ostdInit + 8
 def Layout.first (l : Layout) := l.kernel.highStack - 0x90
 def Layout.second (l : Layout) := l.kernel.highStack - 0xb0
 def Layout.third (l : Layout) := l.kernel.highStack - 0x390
@@ -88,12 +88,12 @@ def Layout.third (l : Layout) := l.kernel.highStack - 0x390
 structure Placement (l : Layout) : Prop where
   boot : Call.Placed bootCall l.caller l.startKernel
   start : Call.Placed startCall (l.startKernel + 4) l.ostdInit
-  init : Call.Placed initCall (l.ostdInit + 10) l.extensionInit
+  init : Call.Placed initCall l.extCall l.extensionInit
   first : readable (startFrame.rows l.startKernel) = true
   second : readable (initFrame.rows l.ostdInit) = true
   third : readable (extFrame.rows l.extensionInit) = true
   firstEnd : startFrame.exitPC l.startKernel = l.startKernel + 4
-  secondEnd : initFrame.exitPC l.ostdInit = l.ostdInit + 10
+  secondEnd : initFrame.exitPC l.ostdInit = l.extCall
   thirdEnd : extFrame.exitPC l.extensionInit = l.extensionInit + 0x38
   firstStack : Copy.Range l.first 0x10
   secondStack : Copy.Range l.second 0x20

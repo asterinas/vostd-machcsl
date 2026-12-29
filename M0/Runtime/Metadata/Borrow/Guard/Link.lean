@@ -43,7 +43,7 @@ theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 theorem fromBorrow (cpu : CPU) (hc : Config (GF := GF) cfg)
     (bank : imageBank.Within machine.ram) (post : Borrow.Post s out) (gp : bootGP out.regs)
-    (word : Report.Word out.mem 0x8028b980 4 x) :
+    (word : Report.Word out.mem (KA.highPA KA.preemptInfo) 4 x) :
     path (GF := GF) cpu cfg guardPC (out.own cpu) rows guardReturn
       iprop(∃ t : State, ⌜Post x out t⌝ ∗ t.own cpu) := by
   have h : Ready x out := by

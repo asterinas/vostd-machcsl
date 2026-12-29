@@ -1,3 +1,5 @@
+import M0.Layout.FdtKeys
+import M0.Certificates.LinkedKeys
 import M0.Certificates.Family.Queries.Framed
 import M0.Certificates.Family.Queries.Property.Name
 
@@ -25,7 +27,7 @@ def entry (sp r : Nat) : ISA.Snapshot :=
 
 def observations (r : Nat) : List Pattern.Probe :=
   let bytes := fun i => BitVec.ofNat 8 (key[i]?.getD 0)
-  ISA.ro 0xffffffff80278ca0 .ld 0x8080808080808080 ::
+  ISA.ro LinkedKeys.asciiMask .ld 0x8080808080808080 ::
     (List.range key.length).flatMap fun i =>
       let x := BitVec.ofNat 64 (r + i)
       [ISA.body x .lb ((bytes i).setWidth 64), ISA.body x .lbu ((bytes i).setWidth 64)] ++
@@ -34,7 +36,7 @@ def observations (r : Nat) : List Pattern.Probe :=
 def table (r : Nat) : List (List Pattern.Probe) :=
   (observations key r).foldl (fun bs q => bs.modify (ISA.index q.addr) (q :: ·)) (List.replicate 64 [])
 
-def resume : PAddr := 0xffffffff802727dc
+def resume : PAddr := (KA.strAtOffset + 0x68)
 
 def saved (sp i : Nat) : Fact :=
   ⟨sp - 96 + i * 8, 8, .reg (BitVec.ofNat 5 (if i < 10 then 27 - i else 19 - i))⟩
@@ -46,7 +48,7 @@ def result (sp r : Nat) : ISA.Snapshot :=
   ⟨resume,
    [.reg 0, .literal resume, stack, .reg 3, .reg 4, .literal 4, .literal 240, .literal 48,
     .reg 8, .reg 9, stack, ptr, n, .literal 0, .literal (BitVec.ofNat 64 ((8-r)%8)), .literal (BitVec.ofNat 64 (key.length-15)),
-    .literal (Node.Name.count key.length), .literal 0xffffffff802827f3,
+    .literal (Node.Name.count key.length), .literal FdtKeys.utf8,
     .reg 18, .reg 19, .reg 20, .reg 21, .reg 22, .reg 23, .reg 24, .reg 25, .reg 26, .reg 27,
     .literal (-65), .literal (-64), .literal 244, .literal (-113)],
    ⟨sp,8,.literal 0⟩ :: ⟨sp+16,8,n⟩ :: ⟨sp+8,8,ptr⟩ :: (List.range 12).map (saved sp)⟩

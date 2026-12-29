@@ -349,7 +349,7 @@ theorem runtime_child {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hl
   exact h
 
 /-- The wide ASCII load uses a mask from this ELF's read-only segment. -/
-theorem ascii_mask : Early.read (Early.roBytes image) 0x190 8 = Runtime.Ascii.mask := by
+theorem ascii_mask : Early.read (Early.roBytes image) Runtime.Ascii.maskOffset 8 = Runtime.Ascii.mask := by
   decide +kernel
 
 theorem copies_on_board [platform : Board] [Reset.StubWindow]

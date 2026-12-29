@@ -19,7 +19,7 @@ def tested (r : RegMap) := (((r.set 11 0).set 12 1).set 11 1).set 11 1
 
 def compare (r : RegMap) :=
   let s := ((tested r).set 12 3).set 11 key
-  (s.set 1 (okPC+4+0x18000)).set 1 matchPC
+  (s.set 1 (PcRel.upper (okPC+4) KA.memcmp)).set 1 matchPC
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -95,7 +95,7 @@ theorem matchKey (h : Live r i) (arg : r.get 11 = key) (len : r.get 12 = 3)
 
 def regArgs (r : RegMap) :=
   let q := (((r.set 10 Cell.ptr).set 11 Pack.ptr).set 13 3).set 12 regName
-  (q.set 1 (regPC+8+0x14000)).set 1 Cell.startPC
+  (q.set 1 (PcRel.upper (regPC+8) KA.cpuProperty)).set 1 Cell.startPC
 
 theorem reg {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (k : Word m regPA 8 regName) :
     program.step b.ram regPC ⟨r,m⟩ = some (KA.cpuProperty,⟨regArgs r,m⟩) ∧

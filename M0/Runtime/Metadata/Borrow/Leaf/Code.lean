@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.PageEntry.Code
 import M0.Runtime.Metadata.Borrow.Descend.Code
 
@@ -11,12 +12,9 @@ def storePC := entry + 22
 def back := storePC + 2
 def done := back + 2 + 0x3b8
 
-def snapshot : Binary.Snapshot :=
-  [⟨entry.toNat,32,0x65063aaa0c637542e0080d0080e70000b097458510a8f8ced4aa654299e20a05⟩]
-
-def args : List Site := rv_sites% snapshot [entry,storePC]
-def store : List Site := rv_sites% snapshot [storePC,back]
-def test : List Site := rv_sites% snapshot [back,entry+30]
+def args : List Site := rv_sites% KA.metadataSnapshot [entry,storePC]
+def store : List Site := rv_sites% KA.metadataSnapshot [storePC,back]
+def test : List Site := rv_sites% KA.metadataSnapshot [back,entry+30]
 
 def rows := Early.code args ++ PageEntry.rows ++ Early.code store ++ Early.code test
 def extra := Early.code args ++ PageEntry.extra ++ Early.code store ++ Early.code test

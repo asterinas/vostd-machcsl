@@ -13,10 +13,11 @@ def metaBase : PAddr := 0xffffe00000000000
 def direct : PAddr := 0xffff800000000000
 def ppnMask : PAddr := 0x00fffffffffff000
 def indexMask : PAddr := 4088
-def allocator := Capture.setupPC + 0x34 + 0x37000 + (-0x774)
-def info := Capture.setupPC + 0x38 + 0x36000
-def allocRef := Capture.setupPC + 0x40 + 0x23000 + (-8)
-def limitRef := Capture.setupPC + 0x4e + 0x36000
+def allocator := KA.allocator
+def info := PcRel.upper (Capture.setupPC + 56) KA.maxPaddr
+def infoOffset := PcRel.lo12 (Capture.setupPC + 56) KA.maxPaddr
+def allocRef := KA.frameAllocatorRef
+def limitRef := PcRel.upper (Capture.setupPC + 78) KA.maxPaddr
 def leafFlags : PAddr := 0x02030402
 
 def first (r : RegMap) : Stores :=

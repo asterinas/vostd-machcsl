@@ -43,7 +43,7 @@ def inspectText (img : Image) (dt : File) (j : Nat) (key : PAddr) (width : Nat)
   | some (some pos) =>
     let start := Isa.dataPos dt pos
     let len := Node.Property.count dt pos
-    if (len < 16 ∨ read (roBytes img) 0x190 8 = Ascii.mask) ∧
+    if (len < 16 ∨ read (roBytes img) Ascii.maskOffset 8 = Ascii.mask) ∧
         string dt start len = true then check start (Fdt.propertyText dt start len).length
     else none
 
@@ -155,7 +155,7 @@ theorem Files.inspect (f : Files i img m) {j width : Nat} {key : PAddr} {missing
         simp only [bind,Option.bind]
         rw [ite_eq_left ⟨rfl,fits⟩]
       obtain ⟨req,_,nz⟩ := f.request found
-      have wide : 16 ≤ size → read (roBytes img) 0x190 8 = Ascii.mask := by
+      have wide : 16 ≤ size → read (roBytes img) Ascii.maskOffset 8 = Ascii.mask := by
         intro long
         exact hi.resolve_left (by unfold size at long; omega)
       exact .inr ⟨_,size,_,req,nz,f.value txt wide,

@@ -15,7 +15,7 @@ end Extensions
 
 def extensionsPCs := isaPCs ++ Extensions.extraRows.map Prod.fst
 
-theorem extensions_count : extensionsPCs.length = 3656 ∧ extensionsPCs.Nodup :=
+theorem extensions_count : extensionsPCs.length = 3655 ∧ extensionsPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset

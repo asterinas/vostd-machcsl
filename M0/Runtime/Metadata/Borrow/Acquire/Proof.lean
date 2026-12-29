@@ -33,10 +33,10 @@ theorem acquired (r : RegMap) (m : Memory) :
 def ops : List Instruction :=
   let p := checkPC
   [⟨p+8,p+10,.core (.simple (.add 10 0 3))⟩,
-   ⟨p+10,p+14,.core (.simple (.auipc 11 0x36))⟩,
-   ⟨p+14,p+18,.core (.simple (.auipc 12 0x36))⟩,
-   ⟨p+18,p+22,.core (.simple (.addi 11 11 0x92c))⟩,
-   ⟨p+22,p+26,.core (.simple (.addi 12 12 0xd40))⟩,
+   ⟨p+10,p+14,.core (.simple (.auipc 11 (PcRel.hi20 (p+10) KA.cpuLocal)))⟩,
+   ⟨p+14,p+18,.core (.simple (.auipc 12 (PcRel.hi20 (p+14) KA.bootDismissed)))⟩,
+   ⟨p+18,p+22,.core (.simple (.addi 11 11 (PcRel.lo12 (p+10) KA.cpuLocal)))⟩,
+   ⟨p+22,p+26,.core (.simple (.addi 12 12 (PcRel.lo12 (p+14) KA.bootDismissed)))⟩,
    ⟨p+26,p+28,.core (.simple (.sub 12 12 11))⟩,
    ⟨p+28,p+30,.core (.simple (.add 10 10 12))⟩,
    ⟨p+30,p+34,.load .lbu 10 10 0⟩,
@@ -56,8 +56,8 @@ theorem inspectRun (h : Ready s) :
       some (initPC,⟨result s.regs,put lockPA 4 1 s.mem⟩) := by
   apply Instruction.link linked
   unfold ops
-  erw [move (s.regs.get 3),core 11 (checkPC+10+0x36000),core 12 (checkPC+14+0x36000),
-    core 11 KA.cpuLocal, core 12 (KA.cpuLocal+0x418),core 12 0x418,
+  erw [move (s.regs.get 3),core 11 (PcRel.upper (checkPC+10) KA.cpuLocal),core 12 (PcRel.upper (checkPC+14) KA.bootDismissed),
+    core 11 KA.cpuLocal, core 12 KA.bootDismissed,core 12 (KA.bootDismissed - KA.cpuLocal),
     Segment.add (dismissed s.regs)]
   have addr : (addressed (checked s.regs)).get 10 + BitVec.signExtend 64 0#12 =
       dismissed s.regs := by

@@ -10,7 +10,10 @@ The executable used here was built from Asterinas
 [`2a18de486f6d`](https://github.com/asterinas/asterinas/tree/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd)
 with OSDK 0.19.0. Its SHA-256 is
 `fd80a3f350dc09805f8e41567dd7e3fa94eb36657b4ea729190acebcd6d2570a`.
-Recheck addresses and thresholds after relinking.
+The [migration report](m0-migration-6764cd887.md) identifies the later ELF.
+The rounded image end remains unchanged. On that build the two PCs in
+cases 3 and 4 are `KA.skipNode + 0x26a` (`0xffffffff80273b58`) and
+`KA.initramfs + 0xca` (`0xffffffff80263816`), respectively.
 
 ## 1. Descriptor initialization exhausts the pool before mapping
 

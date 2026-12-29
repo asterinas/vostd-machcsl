@@ -9,14 +9,14 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks M0.Runtime.R
 set_option maxHeartbeats 2800000
 set_option maxRecDepth 32768
 
-def callRegs (r : RegMap) := (r.set 1 (Logger.retPC + 0xa000)).set 1 link
+def callRegs (r : RegMap) := (r.set 1 (PcRel.upper Logger.retPC KA.processorCount)).set 1 link
 def pushed (r : RegMap) := (callRegs r).set 2 sp
 def flagRegs (r : RegMap) :=
-  ((pushed r).set 10 (KA.processorCount+0x2a+0x2c000)).set 10 KA.logLevel
+  ((pushed r).set 10 (PcRel.upper (KA.processorCount+0x2a) KA.logLevel)).set 10 KA.logLevel
 def checked (r : RegMap) := ((flagRegs r).set 11 2).set 12 2
 def cpusArgs (r : RegMap) :=
   let a := ((checked r).set 8 (sp+0x40)).set 11 KA.deviceTree
-  let t := (a.set 10 (sp+8)).set 1 (KA.processorCount+0x48+0x12000)
+  let t := (a.set 10 (sp+8)).set 1 (PcRel.upper (KA.processorCount+0x48) KA.cpus)
   t.set 1 (KA.processorCount+0x50)
 
 variable {b : BootConfig} {r : RegMap} {m : Memory}

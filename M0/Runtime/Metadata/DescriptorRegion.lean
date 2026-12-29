@@ -16,7 +16,7 @@ set_option maxRecDepth 65536
 variable {b : BootConfig} {a : PAddr} {i j : Nat} {m t u : Memory} {r : RegMap}
 
 
-def exitPC := KA.frameMeta + 0x1ae
+def exitPC := KA.frameMeta + 0x1ac
 def cell (a : PAddr) (i j : Nat) := a + BitVec.ofNat 64 (64 * i + 8 * j)
 def ptr (a : PAddr) (i : Nat) := headPtr a + BitVec.ofNat 64 (64 * i)
 def covered (b : BootConfig) :=

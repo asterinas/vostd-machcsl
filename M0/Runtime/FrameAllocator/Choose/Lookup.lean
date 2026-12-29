@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Choose.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -35,7 +37,7 @@ def product (lo : PAddr) := (-lo &&& lo)*Buddy.factor
 
 def looked (s : State) (lo : PAddr) :=
   let t := ((s.set 10 (-lo)).set 10 (-lo &&& lo)).set 10 (product lo)
-  let u := ((t.set 12 (hashPC+10+0x27000)).set 10 (Buddy.hash (-lo &&& lo))).set 12 Buddy.tableVA
+  let u := ((t.set 12 (PcRel.upper (hashPC+10) Buddy.tableVA)).set 10 (Buddy.hash (-lo &&& lo))).set 12 Buddy.tableVA
   (u.set 10 (Buddy.hash (-lo &&& lo)+Buddy.tableVA)).set 10 lo.ctz
 
 theorem hashRun (h : Ready s first lo bytes) (ne : lo ≠ 0) :
@@ -44,18 +46,9 @@ theorem hashRun (h : Ready s first lo bytes) (ne : lo ≠ 0) :
   have neg : (0 : PAddr) - s.regs.get 11 = -lo := by rw [h.loop.arg]; exact BitVec.zero_sub _
   have bit : -lo &&& s.regs.get 11 = -lo &&& lo := by rw [h.loop.arg]
   have multiply : (-lo &&& lo) * s.regs.get 27 = product lo := by rw [h.loop.factor]; rfl
-  apply Instruction.link (ops :=
-    [⟨hashPC,hashPC+4,.core (.simple (.sub 10 0 11))⟩,
-     ⟨hashPC+4,hashPC+6,.core (.simple (.and 10 10 11))⟩,
-     ⟨hashPC+6,hashPC+10,.alu 10 (.mul 10 27)⟩,
-     ⟨hashPC+10,hashPC+14,.core (.simple (.auipc 12 0x27))⟩,
-     ⟨hashPC+14,hashPC+16,.core (.simple (.srli 10 10 58))⟩,
-     ⟨hashPC+16,hashPC+20,.core (.simple (.addi 12 12 0x515))⟩,
-     ⟨hashPC+20,hashPC+22,.core (.simple (.add 10 10 12))⟩,
-     ⟨hashPC+22,hashPC+26,.load .lbu 10 10 0⟩,
-     ⟨hashPC+26,zeroPC,.jump 0 6⟩]) (by kernel_rfl)
+  apply Instruction.link (ops := rv_ops% hash) (by kernel_rfl)
   erw [Steps.sub (-lo) (by exact neg),Segment.mask (-lo &&& lo) (by exact bit),
-    Steps.alu (product lo) (by exact multiply),core 12 (hashPC+10+0x27000),
+    Steps.alu (product lo) (by exact multiply),core 12 (PcRel.upper (hashPC+10) Buddy.tableVA),
     Segment.shr (Buddy.hash (-lo &&& lo)),core 12 Buddy.tableVA,
     Segment.add (Buddy.hash (-lo &&& lo)+Buddy.tableVA),
     load (op := .lbu) word (by exact BitVec.add_zero _),Steps.jump spreadPC]

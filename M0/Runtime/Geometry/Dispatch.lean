@@ -161,8 +161,8 @@ established by execution. -/
 theorem Published.contents {b : BootConfig} {m : Memory} {t : Early.State}
     (out : Published b m t) (ptr : Word m storages 8 0) (len : Word m (storages+8) 8 0)
     (state : Word m Allocation.flag 4 0)
-    (offset : Word m (Allocation.wordAt Allocation.sourcePA 131) 8 0xffffffff00000000)
-    (mode : Word m (Allocation.wordAt Allocation.sourcePA 134) 8 8)
+    (offset : Word m (Allocation.wordAt Allocation.sourcePA Allocation.apHartWord) 8 0xffffffff00000000)
+    (mode : Word m (Allocation.wordAt Allocation.sourcePA Allocation.flushWord) 8 8)
     (id : Word m Allocation.current 4 0) : Allocation.Contents b t.mem := by
   obtain ⟨_,_,hf,ha,hb,hl,hs,hh,hc,ht⟩ := out.fields
   exact ⟨hf,ha,hb,hl,hs,hh,hc,ht,out.keep ptr (by decide +kernel),

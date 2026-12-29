@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Early.EarlySchedule
 import M0.Code.InitImage
 
@@ -22,19 +23,19 @@ def firstMin : List Site :=
   rv_sites% KA.initSnapshot [KA.frameMeta + 0x86, KA.frameMeta + 0x90]
 
 def setupMin : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x3f4, KA.frameMeta + 0x432]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x3f2, KA.frameMeta + 0x430]
 
 def testLo : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x438, KA.frameMeta + 0x440]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x436, KA.frameMeta + 0x43e]
 
 def maskLo : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x440, KA.frameMeta + 0x44c]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x43e, KA.frameMeta + 0x44a]
 
 def compareLo : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x44c, KA.frameMeta + 0x454]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x44a, KA.frameMeta + 0x452]
 
 def nextLo : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x432, KA.frameMeta + 0x438]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x430, KA.frameMeta + 0x436]
 
 def restart : List Site :=
   rv_sites% KA.initSnapshot [KA.frameMeta + 0x90, KA.frameMeta + 0x9a]
@@ -49,19 +50,19 @@ def firstMax : List Site :=
   rv_sites% KA.initSnapshot [KA.frameMeta + 0xca, KA.frameMeta + 0xd8]
 
 def setupMax : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x458, KA.frameMeta + 0x494]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x456, KA.frameMeta + 0x492]
 
 def testHi : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x49a, KA.frameMeta + 0x4a2]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x498, KA.frameMeta + 0x4a0]
 
 def maskHi : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a2, KA.frameMeta + 0x4aa]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a0, KA.frameMeta + 0x4a8]
 
 def compareHi : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x4aa, KA.frameMeta + 0x4bc]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a8, KA.frameMeta + 0x4ba]
 
 def nextHi : List Site :=
-  rv_sites% KA.initSnapshot [KA.frameMeta + 0x494, KA.frameMeta + 0x49a]
+  rv_sites% KA.initSnapshot [KA.frameMeta + 0x492, KA.frameMeta + 0x498]
 
 def report : List Site :=
   rv_sites% KA.initSnapshot [KA.frameMeta + 0xd8, KA.frameMeta + 0x146]

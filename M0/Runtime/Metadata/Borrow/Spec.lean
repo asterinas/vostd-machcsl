@@ -23,12 +23,12 @@ def addresses (r : RegMap) :=
   ((r.set 10 (r.get 2+24)).set 11 (r.get 2+32)).set 12 (r.get 2+16)
 
 def called (r : RegMap) :=
-  (((addresses r).set 10 (r.get 2+88)).set 1 (Descriptor.exitPC+18+(-0x16000))).set 1 returnPC
+  (((addresses r).set 10 (r.get 2+88)).set 1 (PcRel.upper (Descriptor.exitPC+18) entry)).set 1 returnPC
 
 def pushed (r : RegMap) := (called r).set 2 (r.get 2 + (-224))
 
 def finalRegs (r : RegMap) :=
-  (((pushed r).set 8 (r.get 2+88)).set 1 (entry+30+0x12000)).set 1 guardReturn
+  (((pushed r).set 8 (r.get 2+88)).set 1 (PcRel.upper (entry+30) guardPC)).set 1 guardReturn
 
 def writes (r : RegMap) : Stores :=
   assignments r fields ++ (assignments (addresses r) captures ++ assignments (pushed r) callee)

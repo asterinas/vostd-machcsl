@@ -1,4 +1,5 @@
 import M0.Runtime.Allocation.Stack
+import M0.Runtime.Init.Processors.Request
 
 /-! The count supplied by the runtime bounds the checked multiply by
 eight. In the one-hart case the first branch skips the table and loop. -/
@@ -10,7 +11,7 @@ set_option maxHeartbeats 2500000
 set_option maxRecDepth 32768
 
 def apCount (b : BootConfig) := BitVec.ofNat 64 (b.harts - 1)
-def skipPC := KA.copyBsp + 0xf8
+def skipPC := M0.Processors.Request.skipPC
 def requestPC (b : BootConfig) := if b.harts = 1 then skipPC else KA.copyBsp + 0x1c
 def counted (b : BootConfig) (r : RegMap) := (r.set 2 callerSP).set 8 (apCount b)
 
@@ -31,7 +32,7 @@ theorem Plan.subtract {allowHigh : Bool} (p : Plan b allowHigh) (ha : (r.get 10)
 
 private theorem checkZero (r : RegMap) (m : Memory) (bank : RamBank) :
     Act.run (KA.copyBsp+0x1a) (KA.copyBsp+0x1c) ⟨r,m⟩
-      (.core (.simple (.branch .BEQ 8 0 0xde))) bank =
+      (.core (.simple (.branch .BEQ 8 0 M0.Processors.Request.zeroOffset))) bank =
       some ((if r.get 8 == 0 then skipPC else KA.copyBsp+0x1c), ⟨r,m⟩) := by
   simp only [Act.run, Action.compute, computeSimple]
   rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
@@ -45,7 +46,7 @@ theorem count {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = KernelIn
   have eq : suffixRun b338 11 b.ram (KA.copyBsp+0x16, ⟨r.set 2 callerSP,t⟩) =
       (Act.run (KA.copyBsp+0x1a) (KA.copyBsp+0x1c)
         ⟨(r.set 2 callerSP).set 8 (applyWord (· + ·) (r.get 10) 0xffffffffffffffff),t⟩
-        (.core (.simple (.branch .BEQ 8 0 0xde))) b.ram).bind (suffixRun b338 13 b.ram) := by
+        (.core (.simple (.branch .BEQ 8 0 M0.Processors.Request.zeroOffset))) b.ram).bind (suffixRun b338 13 b.ram) := by
     kernel_rfl
   have test : ((counted b r).get 8 == 0) = decide (b.harts = 1) := by
     change (apCount b == 0) = _
@@ -68,7 +69,7 @@ theorem high {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount b)
   have eq : program.step b.ram (KA.copyBsp+0x1c) ⟨r,m⟩ =
       (Act.run (KA.copyBsp+0x20) (KA.copyBsp+0x24)
         ⟨r.set 10 (withWord (r.get 8) (fun x => x >>> 61)),m⟩
-        (.core (.simple (.branch .BNE 10 0 0x138))) b.ram).bind (suffixRun b339 2 b.ram) := by
+        (.core (.simple (.branch .BNE 10 0 M0.Processors.Request.overflowOffset))) b.ram).bind (suffixRun b339 2 b.ram) := by
     kernel_rfl
   have zero : apCount b >>> 61 = 0 := by
     have := p.count
@@ -83,7 +84,7 @@ theorem limitCount {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCo
       some (KA.copyBsp+0x30,⟨sizeLimit r,m⟩) := by
   have eq : program.step b.ram (KA.copyBsp+0x24) ⟨r.set 10 0,m⟩ =
       (Act.run (KA.copyBsp+0x2c) (KA.copyBsp+0x30) ⟨sizeLimit r,m⟩
-        (.core (.simple (.branch .BGEU 8 10 0x13c))) b.ram).bind (suffixRun b340 4 b.ram) := by
+        (.core (.simple (.branch .BGEU 8 10 M0.Processors.Request.largeOffset))) b.ram).bind (suffixRun b340 4 b.ram) := by
     kernel_rfl
   have ok : MachCSL.bcond .BGEU ((sizeLimit r).get 8) ((sizeLimit r).get 10) = false := by
     change (!(r.get 8).ult 0x1ffffffffffffe01) = false
@@ -91,7 +92,7 @@ theorem limitCount {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCo
     have := p.count
     change b.harts-1 < 2^61-511
     omega
-  rw [eq, branch (pc := KA.copyBsp+0x2c) (k := 0x13c) ok]
+  rw [eq, branch (pc := KA.copyBsp+0x2c) (k := M0.Processors.Request.largeOffset) ok]
   rfl
 
 end M0.Runtime.Allocation

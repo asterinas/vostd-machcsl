@@ -62,8 +62,8 @@ structure Result (s t : State) (pa : PAddr) (flags : BitVec 8) : Prop where
   keep : ∀ k, k ≠ 10 → k ≠ 11 → k ≠ 12 → t.regs.get k = s.regs.get k
 
 structure Post (z t : State) : Prop extends Result z t KA.bootL2 0x40 where
-  value : t.regs.get 10 = 0x20081101
-  cursor : t.regs.get 19 = 0xffff800080202ff0
+  value : t.regs.get 10 = kPtr KA.l2PPN ||| 0x100
+  cursor : t.regs.get 19 = Walk.cursorAt KA.bootL3 510
   ret : t.regs.get 1 = Update.returnPC
   space : Walk.StackSpace t.mem
 

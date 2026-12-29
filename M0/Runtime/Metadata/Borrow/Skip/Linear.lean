@@ -17,24 +17,24 @@ variable {s t u : State}
 def atGap (t : State) := advance (scanned t) (bootLeaf 0)
 
 private theorem gapAfter
-    (h : s.regs.get 19 = 0xffff800080201800 ∧ s.regs.get 20 = 0xffff800080202000 ∧ s.mem = t.mem) :
-    (advance s (bootLeaf 0)).regs.get 19 = 0xffff800080201808 ∧
-    (advance s (bootLeaf 0)).regs.get 20 = 0xffff800080202000 ∧ (advance s (bootLeaf 0)).mem = t.mem := by
+    (h : s.regs.get 19 = Walk.cursorAt KA.rootPageTable 256 ∧ s.regs.get 20 = Walk.cursorAt KA.rootPageTable 512 ∧ s.mem = t.mem) :
+    (advance s (bootLeaf 0)).regs.get 19 = Walk.cursorAt KA.rootPageTable 257 ∧
+    (advance s (bootLeaf 0)).regs.get 20 = Walk.cursorAt KA.rootPageTable 512 ∧ (advance s (bootLeaf 0)).mem = t.mem := by
   refine ⟨?_,h.2⟩
   change s.regs.get 19 + 8 = _
   rw [h.1]
   decide +kernel
 
 theorem gap (root : Root.Post u s) (walk : Walk.Post s t) :
-    (atGap t).regs.get 19 = 0xffff800080201808 ∧
-    (atGap t).regs.get 20 = 0xffff800080202000 ∧ (atGap t).mem = t.mem := by
+    (atGap t).regs.get 19 = Walk.cursorAt KA.rootPageTable 257 ∧
+    (atGap t).regs.get 20 = Walk.cursorAt KA.rootPageTable 512 ∧ (atGap t).mem = t.mem := by
   exact gapAfter (s := scanned t) (t := t) (limit root walk)
 
 def atHigh (t : State) := after (atGap t) empty secondCount
 
 theorem high (root : Root.Post u s) (walk : Walk.Post s t) :
-    (atHigh t).regs.get 19 = 0xffff800080201ff8 ∧
-    (atHigh t).regs.get 20 = 0xffff800080202000 ∧ (atHigh t).mem = t.mem := by
+    (atHigh t).regs.get 19 = Walk.cursorAt KA.rootPageTable 511 ∧
+    (atHigh t).regs.get 20 = Walk.cursorAt KA.rootPageTable 512 ∧ (atHigh t).mem = t.mem := by
   obtain ⟨pos,last,_,mem⟩ := progress (atGap t) empty secondCount
   obtain ⟨a,b,c⟩ := gap root walk
   rw [a] at pos
@@ -69,7 +69,7 @@ theorem sharedLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
   exact step (i := head) (pc' := loadPC+4) hc load rest
 
 theorem linear (cpu : CPU) (hc : Config (GF := GF) cfg) (covered : imageBank.Within machine.ram)
-    (h : Ready imageBank s (bootLeaf 0)) (pos : s.regs.get 19 = 0xffff800080201800) :
+    (h : Ready imageBank s (bootLeaf 0)) (pos : s.regs.get 19 = Walk.cursorAt KA.rootPageTable 256) :
     path (GF := GF) cpu cfg loadPC (s.own cpu) rows loadPC ((advance s (bootLeaf 0)).own cpu) :=
   sharedLeaf cpu hc covered h (readLinearEntry cpu hc loadPC (loadPC+4) 10 19 (by decide)
     s.regs pos (owns s.mem))

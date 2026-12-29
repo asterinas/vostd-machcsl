@@ -75,7 +75,7 @@ theorem activeCheck (c : Context) (m : Memory) (layout : Layout sp out cursor)
   rfl
 
 def firstCall (r : RegMap) :=
-  ((r.set 10 (r.get 9)).set 1 (KA.fdtChild+0x1e+0x16000)).set 1 (KA.fdtChild+0x26)
+  ((r.set 10 (r.get 9)).set 1 (PcRel.upper (KA.fdtChild+0x1e) KA.peekU32)).set 1 (KA.fdtChild+0x26)
 
 theorem callFirst (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
     program.run c.bank (KA.fdtChild+0x1c) (frame r st m) 1 =

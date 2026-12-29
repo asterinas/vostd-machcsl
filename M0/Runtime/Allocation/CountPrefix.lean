@@ -13,7 +13,7 @@ def indexed (r : RegMap) := ((r.set 11 3).set 11 3).set 26 4
 def checked (r : RegMap) (a : PAddr) := ((indexed r).set 10 (a+3)).set 10 64
 def matched (r : RegMap) (a : PAddr) :=
   let s := (((checked r a).set 12 3).set 10 a).set 11 key
-  (s.set 1 (comparePC+6+0x18000)).set 1 (KA.processorCount+0x13a)
+  (s.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 (KA.processorCount+0x13a)
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -65,7 +65,7 @@ theorem invoke (h : Live r i) (ptr : r.get 20 = a) (m : Memory) (bank : RamBank)
   let q := (((r.set 24 64).set 25 3).set 9 key).set 20 a
   have eq : program.run bank (KA.processorCount+0x11e) ⟨checked q a,m⟩ 4 =
       let s := (((checked q a).set 12 3).set 10 (applyWord (· + ·) 0#64 a)).set 11 key
-      some (KA.memcmp,⟨(s.set 1 (comparePC+6+0x18000)).set 1 (KA.processorCount+0x13a),m⟩) := by
+      some (KA.memcmp,⟨(s.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 (KA.processorCount+0x13a),m⟩) := by
     unfold q
     kernel_rfl
   unfold q at eq

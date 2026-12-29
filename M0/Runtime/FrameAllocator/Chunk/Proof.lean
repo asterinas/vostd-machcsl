@@ -1,3 +1,4 @@
+import M0.Code.Project
 import M0.Runtime.FrameAllocator.Chunk.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -26,12 +27,7 @@ theorem advanceRun (h : Ready s lo bytes) :
       some (exitPC,advanced s lo bytes) := by
   have addr : length lo bytes + s.regs.get 11 = following lo bytes := by rw [h.loop.arg]; rfl
   have left : s.regs.get 8 - length lo bytes = rest lo bytes := by rw [h.loop.size]; rfl
-  apply Instruction.link (ops :=
-    [⟨advancePC,advancePC+4,.core (.simple (.add 26 10 11))⟩,
-     ⟨advancePC+4,advancePC+6,.core (.simple (.sub 8 8 10))⟩,
-     ⟨advancePC+6,callPC,.core (.simple (.add 10 0 9))⟩,
-     ⟨callPC,callPC+4,.core (.simple (.auipc 1 0xfffff))⟩,
-     ⟨callPC+4,returnPC,.core (.jalr 1 1 0x5c4)⟩]) (by kernel_rfl)
+  apply Instruction.link (ops := rv_ops% advance) (by kernel_rfl)
   erw [Segment.add (following lo bytes) (by exact addr),Steps.sub (rest lo bytes) (by exact left),
     PadIntegral.move Buddy.set (by exact h.loop.set),PadIntegral.core 1 (callPC+(-4096))]
   kernel_rfl

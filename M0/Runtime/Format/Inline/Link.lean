@@ -44,7 +44,7 @@ theorem run (session : Log.Session cpu c K vec F img) (ok : codeOK img rows = tr
     rw [Binary.codeOK_append,Bool.and_eq_true]; exact ⟨code.first.instructions,ok⟩)
   have loop := WriteStr.nonemptyWith (r := call r) (img := img)
     (m := Node.Cpus.memory (stack r xs) m) (bank := Allocation.imageBank)
-    (p := textAt) (n := 34) (dest := returnPC) (stop := textAt+34)
+    (p := textAt) (n := byteCount) (dest := returnPC) (stop := textAt+byteCount)
     access svc direct imageWithin code.checked.1 cfg ready
     (writerArgs r data (ro.newStack (stack r xs))) (by kernel_rfl) (by kernel_rfl)
     (by kernel_rfl) (by

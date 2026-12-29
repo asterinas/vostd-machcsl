@@ -12,13 +12,13 @@ set_option maxHeartbeats 5400000
 def Allocator.allRows := Extensions.allRows ++ Allocator.extraRows
 def allocatorPCs := extensionsPCs ++ Allocator.extraRows.map Prod.fst
 
-theorem allocator_count : allocatorPCs.length = 3768 ∧ allocatorPCs.Nodup :=
+theorem allocator_count : allocatorPCs.length = 3767 ∧ allocatorPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset
 
 theorem allocator_free : ∀ a ∈ unread Allocator.extraRows [], afterExtensions.free a.toNat :=
-  afterExtensions.freshBytes [(phys KA.ostdInit + 0x12, 8), (phys KA.allocatorInit, 0x230)]
+  afterExtensions.freshBytes [(phys KA.ostdInit + 0x10, 8), (phys KA.allocatorInit, 0x230)]
     _ _ (by decide +kernel) (by decide +kernel)
 
 structure AllocatorInput (img : Image) (data : Fdt.Header) : Prop extends ExtensionsInput img data where

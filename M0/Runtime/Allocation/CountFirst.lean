@@ -14,9 +14,9 @@ def regPA := KA.highPA sp
 def keys (r : RegMap) :=
   let a := ((r.set 8 0).set 21 (sp+0xf0)).set 22 (sp+0x160)
   let t := ((a.set 23 15).set 24 64).set 25 3
-  let c := ((t.set 9 (KA.processorCount+0x84+0x1d000)).set 9 key)
-  let d := (c.set 18 (KA.processorCount+0x8c+0x1d000)).set 18 device
-  (d.set 10 (KA.processorCount+0x94+0x1d000)).set 10 regName
+  let c := ((t.set 9 HartKeys.cpu.upper).set 9 key)
+  let d := (c.set 18 HartKeys.deviceType.upper).set 18 device
+  (d.set 10 HartKeys.regName.upper).set 10 regName
 
 structure Traversal (b : BootConfig) (m : Memory) : Prop extends Held b m where
   work : Work m

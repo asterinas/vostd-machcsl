@@ -20,11 +20,11 @@ variable {bank : RamBank} {pc : PAddr} {s : Early.State} {n : Nat}
 theorem linkedKeys : (Keys program).Nodup :=
   distinctKeys 0 _ (by decide +kernel)
 
-theorem linkedRows : program.rows.length = 4764 ∧
+theorem linkedRows : program.rows.length = 4805 ∧
     (Find.pcs ++ allPCs program).Nodup :=
   ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
-theorem distinctCount : (allPCs program).length = 4641 := by decide +kernel
+theorem distinctCount : (allPCs program).length = 4682 := by decide +kernel
 
 theorem checked (h : run program bank pc s n = some (out, last)) :
     program.run bank pc s n = some out ∧

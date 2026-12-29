@@ -19,7 +19,7 @@ variable {r u : RegMap} {st : Bytes} {m : Memory} {pa : PAddr} {dt : File}
 
 def between (u : RegMap) (tok : Nat) :=
   let u := ((u.set 10 1).set 18 4).set 11 (BitVec.ofNat 64 tok)
-  ((u.set 10 (u.get 9)).set 1 (KA.fdtChild+0x62+0x16000)).set 1 (KA.fdtChild+0x6a)
+  ((u.set 10 (u.get 9)).set 1 (PcRel.upper (KA.fdtChild+0x62) KA.peekU32)).set 1 (KA.fdtChild+0x6a)
 
 def frontRegs (r : RegMap) (v len : PAddr) (tok : Nat) :=
   let t := firstCall (activeRegs r len)

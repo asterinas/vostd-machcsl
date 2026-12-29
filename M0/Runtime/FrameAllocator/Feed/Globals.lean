@@ -14,7 +14,7 @@ open Format (Literal)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1100000
 
-def counter := physical (KA.cpuLocal+0xa0)
+def counter := physical KA.freeCounter
 
 /-- The first invocation sees the entire pool cleared. Subsequent calls
 need only the unlocked word before the lock is acquired. -/
@@ -38,8 +38,8 @@ structure Globals (img : Image) (m : Memory) (fresh : Bool := true) : Prop where
   source : fresh = true → Word m listIdPA 8 1
 
 structure ImageOK (img : Image) : Prop where
-  object : Literal img (KA.roStart+0x30) 8 KA.roStart
-  vtable : Literal img (KA.roStart+0x38) 8 KA.roStart
+  object : Literal img KA.frameAllocatorRef 8 KA.roStart
+  vtable : Literal img (KA.frameAllocatorRef+8) 8 KA.roStart
   slot : Literal img (KA.roStart+0x28) 8 exitPC
 
 variable {img : Image} {m t : Memory} {a x : PAddr} {n k : Nat}
@@ -61,7 +61,7 @@ theorem Globals.method (h : Globals img m fresh) (code : ImageOK img) :
 
 def fixed (a : PAddr) (k : Nat) : Prop :=
   initRoPA.toNat ≤ a.toNat ∧ a.toNat + k ≤ (Logger.logPA+24).toNat + 1 ∧
-  apart preemptPA 4 a k ∧ apart Acquire.lockPA 24 a k
+  apart preemptPA 4 a k ∧ apart Acquire.lockPA 24 a k ∧ apart trackingPA 16 a k
 
 instance (a : PAddr) (k : Nat) : Decidable (fixed a k) := by unfold fixed; infer_instance
 

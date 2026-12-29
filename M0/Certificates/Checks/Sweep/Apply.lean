@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.Certificates.Checks.Sweep.Code
 import M0.Certificates.Checks.Sweep.Focus
 import M0.Certificates.Family.Frame
@@ -100,7 +101,7 @@ def suggest (dt : File) (c : Cut) : Option (Kind × Params × Form) := do
   let pos := base - Fdt.word dt 8
   let p ← parameters dt (base-k.offset.toNat) (Fdt.word dt 12 - 4) (Fdt.word dt 36 - pos - k.room)
     (dt.byte (base+8) - 1) (dt.byte (base+9) - 1) (dt.byte (base+10) - 1)
-    (prev - 0xffffffff802827f3).toNat 0
+    (prev - FdtKeys.utf8).toNat 0
   return (k,if k = .cpu then p.cpu dt base else p,ISA.formAt dt base)
 
 def applyAt (pick : Cut → SiteProof w) (dt : File) (h : Mask) (d : Data) (c : Cut) :

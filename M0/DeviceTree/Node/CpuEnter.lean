@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.DeviceTree.Node.CpuSource
 import M0.DeviceTree.Node.Lookup
 
@@ -11,7 +12,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay M0.Rust.Post
 set_option maxHeartbeats 4500000
 set_option maxRecDepth 65536
 
-def path := KA.cpus + 0x12 + 0xf000 + 0x4e6
+def path := FdtKeys.cpus
 
 def args (r : RegMap) :=
   ((r.set 2 (Stack.addr 0x3d20)).set 10 (Stack.addr 0x3d28)).set 11 KA.deviceTree
@@ -28,7 +29,7 @@ def spill (r : RegMap) (st : Bytes) :=
   write st 0x3ce8 8 ((push r).get 21)
 
 def findRegs (r : RegMap) :=
-  let r := ((push r).set 8 (Stack.addr 0x3d28)).set 12 (KA.cpus + 0x12 + 0xf000)
+  let r := ((push r).set 8 (Stack.addr 0x3d28)).set 12 (PcRel.upper (KA.cpus + 0x12) path)
   let r := ((r.set 12 path).set 10 (Stack.addr 0x3c80)).set 13 5
   (r.set 1 (KA.cpus + 0x1e)).set 1 (KA.cpus + 0x26)
 

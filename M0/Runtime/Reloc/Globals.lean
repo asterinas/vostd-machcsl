@@ -26,8 +26,9 @@ structure Globals (b : BootConfig) (m : Memory) : Prop where
   ptr : Report.Word m Report.storages 8 0
   length : Report.Word m (Report.storages+8) 8 0
   empty : Report.Word m flag 4 0
-  offset : Report.Word m (wordAt sourcePA 131) 8 0xffffffff00000000
-  mode : Report.Word m (wordAt sourcePA 134) 8 8
+  offset : Report.Word m (wordAt sourcePA apHartWord) 8 0xffffffff00000000
+  mode : Report.Word m (wordAt sourcePA flushWord) 8 8
   id : Report.Word m current 4 0
+  cmd : Report.Word m (KA.highPA KA.cmdOnce) 4 0
 
 end M0.Runtime.Reloc

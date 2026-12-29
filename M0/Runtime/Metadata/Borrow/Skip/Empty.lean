@@ -48,8 +48,8 @@ theorem keeps (s : State) (w : Nat → PAddr) (n : Nat) {k : BitVec 5}
 def scanned (s : State) := after (advance s (bootLeaf 0)) empty count
 
 theorem limit (root : Root.Post u s) (walk : Walk.Post s t) :
-    (scanned t).regs.get 19 = 0xffff800080201800 ∧
-    (scanned t).regs.get 20 = 0xffff800080202000 ∧ (scanned t).mem = t.mem := by
+    (scanned t).regs.get 19 = Walk.cursorAt KA.rootPageTable 256 ∧
+    (scanned t).regs.get 20 = Walk.cursorAt KA.rootPageTable 512 ∧ (scanned t).mem = t.mem := by
   obtain ⟨a,b,_,e⟩ := progress (advance t (bootLeaf 0)) empty count
   rw [(identity root walk).2.2] at a
   have endPage := walk.endPage
@@ -84,7 +84,7 @@ theorem toLinear (cpu : CPU) (hc : Config (GF := GF) cfg)
   obtain ⟨ok,_,first⟩ := identity root walk
   have endPage := walk.endPage
   rw [Walk.start,root.root] at endPage
-  exact skipEmpty cpu hc covered first (stop := 0xffff800080202000)
+  exact skipEmpty cpu hc covered first (stop := Walk.cursorAt KA.rootPageTable 512)
     endPage ok.mask (by decide +kernel)
 
 end M0.Runtime.Metadata.Borrow.Skip

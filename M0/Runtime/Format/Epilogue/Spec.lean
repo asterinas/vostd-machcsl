@@ -13,28 +13,27 @@ def successPC := KA.fmtWrite+0x194
 def restorePC := KA.fmtWrite+0x19a
 def loggedPC := KA.writeLog+0xe4
 
-def epilogueBytes : Binary.Snapshot :=
-  [⟨(KA.fmtWrite+0x15a).toNat,4,0xa835d119⟩,
-   ⟨successPC.toNat,34,0x46fd808261656ce27c027ba27b427ae26a0669a6694664e6740670a64505a0114501⟩]
-
-def finishTags : List Site := rv_sites% snapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c]
+def finishTags : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c]
 def finishSites : List Site :=
-  rv_sites% epilogueBytes [successPC,successPC+4] ++
-  rv_sites% epilogueBytes [restorePC,KA.fmtWrite+0x1b4]
+  rv_sites% KA.formatSnapshot [successPC,successPC+4] ++
+  rv_sites% KA.formatSnapshot [restorePC,KA.fmtWrite+0x1b4]
 
 def innerDone : List Site :=
-  rv_sites% epilogueBytes [KA.fmtWrite+0x15a,KA.fmtWrite+0x15c] ++
-  rv_sites% snapshot [KA.fmtWrite+0x60,KA.fmtWrite+0x62] ++ finishTags
+  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x15a,KA.fmtWrite+0x15c] ++
+  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x60,KA.fmtWrite+0x62] ++ finishTags
 def toNewline := innerDone ++ (finishSites ++ literalSites)
 def outerDone := afterText ++ finishTags
 def afterNewline := outerDone ++ finishSites
 def finalPath := toNewline ++ afterNewline
 
-structure EndBytes (img : Image) (d : LogSite := .metadata) : Prop where
-  inner : Literal img (tagAt d+5) 1 0
+structure LineBytes (img : Image) : Prop where
   length : Literal img (formatString+6) 1 1
   byte : Literal img (formatString+7) 1 10
   outer : Literal img (formatString+8) 1 0
+
+structure EndBytes (img : Image) (d : LogSite := .metadata) : Prop where
+  inner : Literal img (tagAt d+5) 1 0
+  line : LineBytes img
 
 /-- The frame contains the values saved by this invocation. The
 offset is measured in doublewords below the outer caller's stack. -/

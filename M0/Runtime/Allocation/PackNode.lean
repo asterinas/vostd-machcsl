@@ -25,7 +25,7 @@ def ysB : List Op :=
 def afterA (r : RegMap) (m : Memory) := updated (get m) r xsA
 def afterB (r : RegMap) (m : Memory) := updated (get m) (afterA r m) xsB
 def ret := KA.processorCount+0x190
-def args (r : RegMap) := ((r.set 10 ptr).set 1 (KA.processorCount+0x188-0x2000)).set 1 ret
+def args (r : RegMap) := ((r.set 10 ptr).set 1 (PcRel.upper (KA.processorCount + 0x188) KA.usableHarts)).set 1 ret
 
 variable {b : BootConfig} {m : Memory} {r : RegMap} {i : Nat}
 

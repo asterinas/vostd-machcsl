@@ -12,7 +12,7 @@ set_option maxHeartbeats 1500000
 set_option maxRecDepth 65536
 
 def finalRegs (r : RegMap) : RegMap :=
-  (Switch.jumpRegs (Bare.fenceRegs r)).set 5#5 (highPC + 0x2e000)
+  (Switch.jumpRegs (Bare.fenceRegs r)).set 5#5 (PcRel.upper highPC KA.bssStart)
 
 /-- The fallback pointer and kernel offset are not part of the high
 Sv48 walk. They stay owned along with the identity mapping. -/

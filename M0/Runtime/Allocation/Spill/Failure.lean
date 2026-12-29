@@ -1,4 +1,7 @@
 import M0.Runtime.Allocation.Spill.Link
+import M0.Code.SpillImage
+import M0.Layout.AddressPair
+import M0.Boot.Call
 
 /-! Both unsuccessful AP allocations return None. The two callers
 load different source locations before entering core::option::unwrap_failed.
@@ -18,23 +21,30 @@ def Demand.link : Demand → PAddr
   | .page => pageLink
 
 def Demand.failure : Demand → PAddr
-  | .table => KA.copyBsp + 0x178
-  | .page => KA.copyBsp + 0x110
+  | .table => KA.copyBsp + 0x17a
+  | .page => KA.copyBsp + 0x112
 
-def Demand.location (d : Demand) : PAddr := d.failure + 0x15000 +
-  match d with
-  | .table => 0x6c4
-  | .page => 0x75c
+/-- Decode the panic location and call from the linked rows. The jump
+proof checks both calls against the same ELF handler symbol. -/
+def Demand.source : Demand → AddressPair.Pair
+  | .page => ⟨rv_row% KA.spillSnapshot [Demand.page.failure],
+              rv_row% KA.spillSnapshot [Demand.page.failure + 4]⟩
+  | .table => ⟨rv_row% KA.spillSnapshot [Demand.table.failure],
+               rv_row% KA.spillSnapshot [Demand.table.failure + 4]⟩
 
-def unwrapPC : PAddr := Demand.page.failure + 8 + 0xd000 - 0x768
+def Demand.call : Demand → Call.Pair
+  | .page => ⟨rv_row% KA.spillSnapshot [Demand.page.failure + 8],
+              rv_row% KA.spillSnapshot [Demand.page.failure + 12]⟩
+  | .table => ⟨rv_row% KA.spillSnapshot [Demand.table.failure + 8],
+               rv_row% KA.spillSnapshot [Demand.table.failure + 12]⟩
 
-def failureSnapshot : Binary.Snapshot :=
-  [⟨Demand.page.failure.toNat,16,0x898080e70000d09775c5051300015517⟩,
-   ⟨Demand.table.failure.toNat,16,0x830080e70000d0976c45051300015517⟩]
+def Demand.location (d : Demand) := AddressPair.target d.source d.failure
+
+def unwrapPC := KA.unwrapFailed
 
 def Demand.sites : Demand → List Site
-  | .page => rv_sites% failureSnapshot [Demand.page.failure,Demand.page.failure+16]
-  | .table => rv_sites% failureSnapshot [Demand.table.failure,Demand.table.failure+16]
+  | .page => rv_sites% KA.spillSnapshot [Demand.page.failure,Demand.page.failure+16]
+  | .table => rv_sites% KA.spillSnapshot [Demand.table.failure,Demand.table.failure+16]
 
 def failureSites := Demand.page.sites ++ Demand.table.sites
 
@@ -43,8 +53,8 @@ def Demand.guard : Demand → RegMap → RegMap
   | .table,r => r.set 12 1
 
 def Demand.handler (d : Demand) (r : RegMap) : RegMap :=
-  let s := ((d.guard r).set 10 (d.failure + 0x15000)).set 10 d.location
-  (s.set 1 (d.failure + 8 + 0xd000)).set 1 (d.failure + 16)
+  let s := ((d.guard r).set 10 (AddressPair.intermediate d.source d.failure)).set 10 d.location
+  (s.set 1 (Call.intermediate d.call (d.failure + 8))).set 1 (d.failure + 16)
 
 variable {r : RegMap} {m : Memory} {a : Pools.Arena} {lo hi n : PAddr}
 

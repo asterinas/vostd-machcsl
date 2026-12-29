@@ -25,12 +25,12 @@ private def state (r : RegMap) : Early.State :=
 
 def regs (pa : PAddr) (r : RegMap) : RegMap :=
   let r := Early.startRegsAt pa r
-  let r := ((r.set 10 (caller + 0x33000)).set 10 2).set 12 2
+  let r := ((r.set 10 (PcRel.upper caller (KA.deviceTree + 0x38))).set 10 2).set 12 2
   let r := (r.set 19 (applyWord (· + ·) 0 pa)).set 10 (KA.sp - 0x3180)
   let r := ((r.set 11 0x3000).set 11 0x3080).set 22 (KA.sp - 0x110)
-  let r := ((r.set 18 (KA.sp - 0x180)).set 11 (caller + 0x22 + 0x33000)).set 11 KA.deviceTree
+  let r := ((r.set 18 (KA.sp - 0x180)).set 11 (PcRel.upper (caller + 0x22) KA.deviceTree)).set 11 KA.deviceTree
   let r := ((r.set 10 0x3000).set 10 0x3080).set 10 (KA.sp - 0x110)
-  (r.set 1 (caller + 0x32 + 0x1a000)).set 1 returnPC
+  (r.set 1 (PcRel.upper (caller + 0x32) KA.chosen)).set 1 returnPC
 
 private theorem run (pa : PAddr) (r : RegMap) :
     Early.run caller (state (Early.startRegsAt pa r)) Early.callSites kernelWindow =

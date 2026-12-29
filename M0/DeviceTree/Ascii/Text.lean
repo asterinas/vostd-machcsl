@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.DeviceTree.Node.Rules
 
 /-! Interface to the ASCII paths of core::str::from_utf8. The bytewise
@@ -15,7 +16,8 @@ variable [w : Stack.Window]
 def idx (n : Nat) := BitVec.ofNat 64 n
 def atByte (p : PAddr) (i : Nat) := p + idx i
 def mask : PAddr := 0x8080808080808080
-def maskVA := KA.fromUtf8 + 0xa6 + 0x2000 - 0x77a
+def maskVA := FdtKeys.mask
+def maskOffset : Nat := maskVA.toNat - KA.roStart.toNat
 def resultPC := KA.fromUtf8 + 0x1dc
 
 def LongAt (bank : RamBank) (st : Bytes) (m : Memory) (va v : PAddr) : Prop :=

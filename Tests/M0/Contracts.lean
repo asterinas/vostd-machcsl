@@ -70,7 +70,7 @@ private def runTo (n : Nat) (m : Memory) (ops : List Site) :=
 
 /-- The guards must branch before any access, even with no table memory. -/
 example : (runTo 0 [] (guardSites.take 3)).map Prod.fst = some (KA.frameMeta + 0x76) ∧
-    (runTo 513 [] (guardSites.take 2)).map Prod.fst = some (KA.frameMeta + 0x6a2) := by
+    (runTo 513 [] (guardSites.take 2)).map Prod.fst = some oversizedPC := by
   decide +kernel
 
 example : (runTo 2 (memory [⟨0,4096,0⟩,⟨4096,4096,3⟩])
@@ -93,7 +93,11 @@ upper immediate by one page accounts for the relative displacement.
 This is a synthetic link test. Only Verification.M0 checks the ELF. -/
 private def pc := hexLayout.entry + 0x1000
 private def bytes : Binary.Snapshot :=
-  [⟨pc.toNat,64,digitBytes[0].bytes + 0x1000⟩]
+  let range := KA.formatSnapshot.find? (fun s =>
+    s.start ≤ digitsPC.toNat && digitsPC.toNat + 64 ≤ s.start + s.size)
+  let window := range.get (by decide +kernel)
+  let digits := window.bytes >>> (8 * (digitsPC.toNat - window.start))
+  [⟨pc.toNat,64,digits % 2^(8*64) + 0x1000⟩]
 
 private def moved : LowerHex.Layout :=
   ⟨pc,hexLayout.table+0x2000,hexLayout.prefixAddr+0x1000,hexLayout.pad+0x1000⟩

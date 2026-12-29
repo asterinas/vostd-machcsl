@@ -57,7 +57,7 @@ structure Backed (l : Layout b) (m : Memory) (stop : Nat := b.harts-1) : Prop wh
   src : Readable m sourcePA
   table : TableSpace b m
   dest : ∀ j < stop, Readable m (l.target j)
-  whole : ∀ j < stop, Whole (l.target j + cpuOff) 8 m
+  sep : View.separated m
 
 structure Before (l : Layout b) (m : Memory) (stop : Nat := b.harts-1) : Prop where
   stack : Stack m
@@ -78,7 +78,7 @@ structure Published (l : Layout b) (initial result : Memory) (j : Nat) : Prop wh
       Word result (wordAt (l.target j) k) 8 v
 
 structure AtMeta (l : Layout b) (m : Memory) (s : State) : Prop where
-  link : s.regs.get 1 = KA.ostdInit + 0xf6
+  link : s.regs.get 1 = KA.ostdInit + 0xe6
   stack : s.regs.get 2 = KernelInit.linked.second
   gp : bootGP s.regs
   id : Word s.mem current 4 0

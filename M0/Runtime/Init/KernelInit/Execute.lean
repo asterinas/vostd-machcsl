@@ -19,17 +19,17 @@ def flags : IProp GF := iprop%
   block Isa.logPA 1 (fun _ => 0) ∗ block Isa.flagPA 4 (fun _ => 0)
 
 def afterFlags : IProp GF := iprop%
-  Bss.zeroRange Bss.startPA Isa.logPA ∗ Bss.zeroRange (Isa.logPA + 1) globalPA ∗
-  Bss.zeroRange (oncePA + 4) isaPA ∗ Bss.zeroRange isaPA Isa.flagPA ∗
-  Bss.zeroRange (Isa.flagPA + 4) (KA.highPA KA.earlyInfo) ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA
+  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (Isa.logPA + 1) globalPA ∗
+  Bss.zeroRange (Isa.flagPA + 4) Isa.logPA ∗ Bss.zeroRange isaPA Isa.flagPA ∗
+  Bss.zeroRange (oncePA + 4) (KA.highPA KA.earlyInfo) ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA
 
 theorem extract_flags : Bss.afterInfo ⊢@{IProp GF} flags ∗ afterFlags := by
   unfold Bss.afterInfo afterFlags flags
   have h1 := Bss.zero_split (GF := GF) Bss.startPA Isa.logPA globalPA
   have h2 := Bss.zero_split (GF := GF) Isa.logPA (Isa.logPA + 1) globalPA
-  have h3 := Bss.zero_split (GF := GF) (oncePA + 4) isaPA (KA.highPA KA.earlyInfo)
-  have h4 := Bss.zero_split (GF := GF) isaPA Isa.flagPA (KA.highPA KA.earlyInfo)
-  have h5 := Bss.zero_split (GF := GF) Isa.flagPA (Isa.flagPA + 4) (KA.highPA KA.earlyInfo)
+  have h3 := Bss.zero_split (GF := GF) Bss.startPA isaPA Isa.logPA
+  have h4 := Bss.zero_split (GF := GF) isaPA Isa.flagPA Isa.logPA
+  have h5 := Bss.zero_split (GF := GF) Isa.flagPA (Isa.flagPA + 4) Isa.logPA
   have eq1 : Bss.zeroRange (GF := GF) Isa.logPA (Isa.logPA + 1) =
       block Isa.logPA 1 (fun _ => 0) := by
     unfold Bss.zeroRange
@@ -43,10 +43,10 @@ theorem extract_flags : Bss.afterInfo ⊢@{IProp GF} flags ∗ afterFlags := by
   iintro ⟨Ha,Hb,Hc⟩
   icases h1 $$ Ha with ⟨H1,Ha⟩
   icases h2 $$ Ha with ⟨Hl,H2⟩
-  icases h3 $$ Hb with ⟨H3,Hb⟩
-  icases h4 $$ Hb with ⟨H4,Hb⟩
-  icases h5 $$ Hb with ⟨Hf,H5⟩
-  iframe Hl Hf H1 H2 H3 H4 H5 Hc
+  icases h3 $$ H1 with ⟨H3,Htail⟩
+  icases h4 $$ Htail with ⟨H4,Htail⟩
+  icases h5 $$ Htail with ⟨Hf,H5⟩
+  iframe Hl Hf H3 H2 H5 H4 Hb Hc
 
 omit [CurCtx] in
 theorem cpus_keep : keeps 3 Cpus.table.flatten = true := by decide +kernel

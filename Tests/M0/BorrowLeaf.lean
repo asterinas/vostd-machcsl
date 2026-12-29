@@ -27,8 +27,8 @@ private def replay (i n isa : PAddr) (ad : Bool) (status : PAddr := 2) := do
   let (pte,_) ← access (physical cursor) 8 none t.mem
   return (pc,t.regs.get 20,t.regs.get 2,pte)
 
-example : replay 1 4 0 false = some (0xffffffff80255c30,2,sp,0x40000427) := by kernel_rfl
-example : replay 3 4 0x10000000 true = some (0xffffffff80255fe4,4,sp,0x40000ce7) := by kernel_rfl
+example : replay 1 4 0 false = some (KA.bootBorrow + 0x1aa,2,sp,0x40000427) := by kernel_rfl
+example : replay 3 4 0x10000000 true = some (KA.bootBorrow + 0x55e,4,sp,0x40000ce7) := by kernel_rfl
 example : replay 0 4 0 true = none := by kernel_rfl
 example : replay 0 4 0 false 0 = none := by kernel_rfl
 

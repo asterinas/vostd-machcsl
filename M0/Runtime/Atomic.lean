@@ -99,15 +99,15 @@ private def statusBranch (pc : Addr) (d : Reg) (op : bop) (imm : BitVec 13)
       hd loc h0 h1 h2 n0 n1 n2 aligned
 
 def cpuStatus : Replay.Piece :=
-  statusBranch (KA.ostdInit + 0x98) 10 .BNE 0x1e
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x98])
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x9c])
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x9e])
+  statusBranch (KA.ostdInit + 0x88) 10 .BNE 0x1e
+    (rv_row% KA.initSnapshot [KA.ostdInit + 0x88])
+    (rv_row% KA.initSnapshot [KA.ostdInit + 0x8c])
+    (rv_row% KA.initSnapshot [KA.ostdInit + 0x8e])
 
 def logStatus : Replay.Piece :=
   statusBranch FrameMeta.csrPC 9 .BEQ 8
     FrameMeta.csrRows[0].2 FrameMeta.csrRows[1].2 FrameMeta.csrRows[2].2
 
-def pieces : List Replay.Piece := [isa, allocator, logger, earlyAlloc, apOnce, cpuStatus, logStatus, serial]
+def pieces : List Replay.Piece := [isa, allocator, logger, earlyAlloc, apOnce, cpuStatus, logStatus, serial, commandOnce]
 
 end M0.Runtime.Atomic

@@ -23,7 +23,7 @@ def packed (r : RegMap) : RegMap :=
 
 def called (r : RegMap) : RegMap :=
   let r := (((r.set 10 0).set 22 0).set 11 dtb).set 10 (KA.sp - 0x3148)
-  (r.set 1 (KA.infoSlow + 0x7140)).set 1 (KA.infoSlow + 0x148)
+  (r.set 1 (PcRel.upper (KA.infoSlow + 0x140) KA.parse_memory_regions)).set 1 (KA.infoSlow + 0x148)
 
 theorem check (r : RegMap) (stack ro dt : Bytes) :
     let m := startMem (write stack 0x3ef0 8 0) ro dt

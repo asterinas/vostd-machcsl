@@ -19,12 +19,12 @@ def regs (r : RegMap) :=
   let r := ((pushed r).set 10 0xfffffffffc211000).set 11 0xffffffffffffffff
   (r.set 10 0xfffffffffc2111ad).set 11 0x3ffffffffff
 
-def flagRegs (r : RegMap) := (regs r).set 10 (KA.extensionInit+0x48+0x25000)
+def flagRegs (r : RegMap) := (regs r).set 10 (PcRel.upper (KA.extensionInit+0x48) (KA.deviceTree+0x38))
 def checked (r : RegMap) := ((flagRegs r).set 10 2).set 11 2
 
 def args (r : RegMap) :=
-  let u := ((checked r).set 11 (KA.extensionInit+0x5a+0x25000)).set 11 KA.deviceTree
-  let u := (u.set 10 (Runtime.Stack.addr 0x3d00)).set 1 (KA.extensionInit+0x64+0xb000)
+  let u := ((checked r).set 11 (PcRel.upper (KA.extensionInit+0x5a) KA.deviceTree)).set 11 KA.deviceTree
+  let u := (u.set 10 (Runtime.Stack.addr 0x3d00)).set 1 (PcRel.upper (KA.extensionInit+0x64) KA.cpus)
   u.set 1 (KA.extensionInit+0x6c)
 
 variable {b : BootConfig} {m : Memory}
@@ -57,11 +57,11 @@ private theorem flag (p : Plan b allowHigh) (r : RegMap) (h : Word m oncePA 1 2)
       some (KA.extensionInit+0x5a,⟨checked r,m⟩) := by
   have eq : suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,m⟩) =
       (Act.run (KA.extensionInit+0x4c) (KA.extensionInit+0x50) ⟨flagRegs r,m⟩
-        (.load .lb 10 10 (-0x532)) b.ram).bind (suffixRun b217 22 b.ram) := by kernel_rfl
-  have addr : (flagRegs r).get 10 + BitVec.signExtend 64 (-0x532#12) = KA.deviceTree+0x38 := by
-    change KA.extensionInit+0x48+0x25000+BitVec.signExtend 64 (-0x532#12) = KA.deviceTree+0x38
+        (.load .lb 10 10 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38)))) b.ram).bind (suffixRun b217 22 b.ram) := by kernel_rfl
+  have addr : (flagRegs r).get 10 + BitVec.signExtend 64 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38))) = KA.deviceTree+0x38 := by
+    change PcRel.upper (KA.extensionInit+0x48) (KA.deviceTree+0x38)+BitVec.signExtend 64 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38))) = KA.deviceTree+0x38
     decide +kernel
-  rw [eq,load (op := .lb) (r := flagRegs r) (d := 10) (rs := 10) (k := -0x532)
+  rw [eq,load (op := .lb) (r := flagRegs r) (d := 10) (rs := 10) (k := (PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38)))
     (va := KA.deviceTree+0x38) (a := oncePA) addr (by decide +kernel)
     (p.legal (KA.deviceTree+0x38) 1) h (by decide),Option.bind_some]
   rfl

@@ -9,7 +9,7 @@ open MachCSL M0.Early Allocation Metadata.Borrow Iris
 open Report (Word)
 
 def borrowPA := physical Next.cacheSlot
-def countPA := physical (KA.cpuLocal+0x110)
+def countPA := physical (KA.frameCache+0x68)
 
 structure Ready (s : State) : Prop where
   cache : s.regs.get 18 = Next.cacheSlot

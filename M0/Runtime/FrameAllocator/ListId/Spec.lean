@@ -6,7 +6,7 @@ open MachCSL M0.Bare M0.Early Allocation Metadata.Borrow Iris
 open Report (Word)
 
 def counter := listIdPA
-def address := KA.numCpus + 8
+def address := KA.listId
 def bound : PAddr := 0x7ffffffffffffffe
 
 structure Post (s t : State) (id : PAddr) : Prop where

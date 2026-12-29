@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.Certificates.Checks.ISA.LeadReads
 import M0.Certificates.Checks.Path
 
@@ -42,8 +43,8 @@ def path : Path :=
   .prepend (.field .model (Stack.addr 27448)) 77 .plain
 
 def reads : Footprint :=
-  let extra := key 0xffffffff80281dc8 "/memory" ++ key 0xffffffff80281e70 "#address-cells#size-cells" ++
-    key 0xffffffff80281f1a "reg" ++ two 76 ++ two 92
+  let extra := key FdtKeys.memory "/memory" ++ key FdtKeys.cells "#address-cells#size-cells" ++
+    key FdtKeys.regName "reg" ++ two 76 ++ two 92
   path.reads ⟨ISA.Lead.slot,ISA.Lead.reads.buckets.mapIdx fun i xs =>
     xs.filter common ++ extra.filter fun q => ISA.Lead.slot q.addr == i⟩
 

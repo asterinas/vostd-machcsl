@@ -1,3 +1,4 @@
+import M0.Runtime.Allocation.Offsets
 import M0.Runtime.Early.Word
 import M0.Runtime.Pools
 import M0.Runtime.Budget
@@ -71,19 +72,19 @@ def Stack (b : BootConfig) (m : Memory) : Prop :=
   Word m (metaPA + 8) 8 b.limit ∧
   Word m (metaPA + 16) 8 (FrameMeta.trackedStart b) ∧
   Word m (metaPA - 8) 8 FrameMeta.resumePC ∧
-  Word m (metaPA + 0x158) 8 (KA.ostdInit + 0xf6) ∧
+  Word m (metaPA + 0x158) 8 (KA.ostdInit + 0xe6) ∧
   Word m (log + 0xf) 1 6 ∧
   Word m (log + 0x10) 8 1 ∧
   Word m (log + 0x18) 8 0 ∧
   Word m (log + 0x20) 8 (FrameMeta.metaSP + 0x68) ∧
   Word m (log + 0x28) 8 (FrameMeta.logSP + 0xf) ∧
-  Word m (log + 0x30) 8 (KA.writeLog + 0x46 - 0x1000 - 0x338) ∧
+  Word m (log + 0x30) 8 KA.fmtLevel ∧
   Word m (log + 0x38) 8 (FrameMeta.logSP + 0x10) ∧
-  Word m (log + 0x40) 8 (KA.writeLog + 0x54 + 0x7000 + 0x226) ∧
+  Word m (log + 0x40) 8 KA.fmtName ∧
   Word m (log + 0x48) 8 (FrameMeta.logSP + 0x20) ∧
-  Word m (log + 0x50) 8 (KA.writeLog + 0x64 + 0x7000 + 0x20c) ∧
+  Word m (log + 0x50) 8 KA.fmtArgs ∧
   Word m (metaPA + 0x38) 8 FrameMeta.metaSP ∧
-  Word m (metaPA + 0x40) 8 (KA.frameMeta + 0xf4 - 0x5000 + 0x606)
+  Word m (metaPA + 0x40) 8 KA.fmtRange
 
 def Published (b : BootConfig) (m : Memory) : Prop :=
   Word m (KA.highPA KA.currentCpu) 4 0 ∧
@@ -122,8 +123,8 @@ initial logical CPU ID. AP entry has not assigned individual IDs yet. -/
 def Copy (b : BootConfig) (m : Memory) (i : Fin (b.harts - 1)) : Prop :=
   let dst := BitVec.ofNat 64 (copyStart b i)
   Word m ((layoutFor b).main.start + BitVec.ofNat 64 (8 * i.val)) 8 dst ∧
-  Word m (dst + 0x418) 8 0xffffffff00000000 ∧
-  Word m (dst + 0x430) 8 8 ∧
+  Word m (dst + BitVec.ofNat 64 (8 * Allocation.apHartWord)) 8 0xffffffff00000000 ∧
+  Word m (dst + BitVec.ofNat 64 (8 * Allocation.flushWord)) 8 8 ∧
   Word m (dst + (KA.currentCpu - KA.cpuLocal)) 4 0
 
 def Copies (b : BootConfig) (m : Memory) : Prop :=

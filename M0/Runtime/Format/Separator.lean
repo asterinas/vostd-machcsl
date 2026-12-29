@@ -11,7 +11,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 4500000
 
 def literalPC := KA.fmtWrite + 0x80
-def literalSites : List Site := rv_sites% snapshot [returnPC,literalPC]
+def literalSites : List Site := rv_sites% KA.formatSnapshot [returnPC,literalPC]
 def literalPath := literalSites ++ writer
 
 structure Separator (img : Image) : Prop where

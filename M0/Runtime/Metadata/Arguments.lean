@@ -26,8 +26,8 @@ instance (b : BootConfig) (m : Memory) : Decidable (Contents b m) := by
      Word m storages 8 0 ∧
      Word m (storages+8) 8 0 ∧
      Word m flag 4 0 ∧
-     Word m (wordAt sourcePA 131) 8 0xffffffff00000000 ∧
-     Word m (wordAt sourcePA 134) 8 8 ∧
+     Word m (wordAt sourcePA apHartWord) 8 0xffffffff00000000 ∧
+     Word m (wordAt sourcePA flushWord) 8 8 ∧
      Word m current 4 0)
   · constructor <;> rintro ⟨x0,x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13⟩ <;>
       exact ⟨x0,x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13⟩

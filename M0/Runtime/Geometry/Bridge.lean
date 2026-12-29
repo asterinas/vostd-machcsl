@@ -34,7 +34,7 @@ structure Saved (m : Memory) : Prop where
 
 structure Returned (rs : List Region) (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = KernelInit.linked.second
-  link : t.regs.get 1 = KA.ostdInit + 0x12
+  link : t.regs.get 1 = KA.ostdInit + 0x10
   gp : bootGP t.regs
   info : t.regs.get 10 = Copy.infoDst
   caller : Report.Word t.mem (Extension.low+24) 8 (KA.startKernel+0xc)
@@ -81,9 +81,9 @@ private theorem regions (fit : rs.length ≤ 512) (h : Metadata.PublishedTable m
     (r : Release.Done m s) (e : Extension.Done s.mem t) : Metadata.PublishedTable t.mem rs := by
   refine ⟨e.keep (r.keep h.1 (by decide +kernel)) (by decide +kernel),fun i => ?_⟩
   let a := Report.info + 0x38 + BitVec.ofNat 64 (24 * i.val)
-  have hb : Report.info.toNat = 0x8028c540 := by decide +kernel
+  have hb : Report.info.toNat < 2^32 := by decide +kernel
   have ha : a.toNat = Report.info.toNat + 0x38 + 24 * i.val := by
-    simp only [a,BitVec.toNat_add,BitVec.toNat_ofNat,hb,show (0x38 : PAddr).toNat = 56 by rfl]
+    simp only [a,BitVec.toNat_add,BitVec.toNat_ofNat,show (0x38 : PAddr).toNat = 56 by rfl]
     omega
   have hi : (a+8).toNat = a.toNat + 8 := by
     rw [BitVec.toNat_add,show (8 : PAddr).toNat = 8 by rfl]; omega

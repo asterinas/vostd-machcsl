@@ -11,8 +11,8 @@ set_option maxHeartbeats 5400000
 
 
 namespace CpuLocal
-def beginPC := KA.ostdInit + 0x98
-def storePC := KA.ostdInit + 0xb6
+def beginPC := KA.ostdInit + 0x88
+def storePC := KA.ostdInit + 0xa6
 def extraRows := testAt beginPC ++ addressAt (beginPC + 8)
 def allRows := Processors.allRows ++ extraRows
 
@@ -70,13 +70,13 @@ end CpuLocal
 
 def cpuLocalPCs := processorsPCs ++ CpuLocal.extraRows.map Prod.fst
 
-theorem cpuLocal_count : cpuLocalPCs.length = 4159 ∧ cpuLocalPCs.Nodup :=
+theorem cpuLocal_count : cpuLocalPCs.length = 4200 ∧ cpuLocalPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset
 
 theorem cpuLocal_free : ∀ a ∈ unread CpuLocal.extraRows [], afterProcessors.free a.toNat :=
-  afterProcessors.freshBytes [(phys KA.ostdInit + 0x98, 0x20)] _ _
+  afterProcessors.freshBytes [(phys KA.ostdInit + 0x88, 0x20)] _ _
     (by decide +kernel) (by decide +kernel)
 
 structure CpuLocalInput (img : Image) (data : Fdt.Header) : Prop extends ProcessorsInput img data where

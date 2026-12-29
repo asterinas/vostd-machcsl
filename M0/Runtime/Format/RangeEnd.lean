@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Format.Dots
 
 /-! Range::fmt selects lower hex again and tail-calls the same function
@@ -43,7 +44,7 @@ theorem canonical_eq {d : LogSite} (caller : RangeCaller u d) : canonical u d = 
 def endRegs (u : RegMap) (d : LogSite := .metadata) :=
   let q := (((canonical u d).set 11 0x62000020).set 12 (0x62000020#64 <<< 38)).set 10 ((rangeAddr d)+8)
   let q := (((q.set 11 (innerSP d)).set 1 (KA.fmtWrite+0x15a)).set 8 d.array).set 9 vtable
-  (q.set 2 (innerSP d)).set 6 (rangePC+0x94+0x10000)
+  (q.set 2 (innerSP d)).set 6 (PcRel.upper (rangePC+0x94) hexPC)
 
 theorem endRun {d : LogSite} (caller : RangeCaller u d) (saved : RangeSaved st d) :
     Early.run dotsReturn (frame u st m) toRangeEnd Allocation.imageBank =

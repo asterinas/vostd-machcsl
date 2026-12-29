@@ -23,8 +23,8 @@ structure Contents (b : BootConfig) (m : Memory) : Prop where
   slice : Word m storages 8 0
   length : Word m (storages+8) 8 0
   state : Word m flag 4 0
-  offset : Word m (wordAt sourcePA 131) 8 0xffffffff00000000
-  mode : Word m (wordAt sourcePA 134) 8 8
+  offset : Word m (wordAt sourcePA apHartWord) 8 0xffffffff00000000
+  mode : Word m (wordAt sourcePA flushWord) 8 8
   id : Word m current 4 0
 
 variable {b : BootConfig} {m : Memory}
@@ -34,13 +34,13 @@ theorem Space.before (space : Space b m) {allowHigh : Bool} (p : Plan b allowHig
   have slot : Has m savedPC 8 := hasInside space.low (by unfold Interval.inside; decide +kernel)
   have lock : Whole alloc 4 m := wholeWord space.sep ⟨_,c.lock⟩
   have whole : Whole flag 4 m := wholeWord space.sep ⟨_,c.state⟩
-  have count : Has m num 4 := hasInside space.data (by unfold Interval.inside; decide +kernel)
+  have count : Has m num 4 := hasInside space.counters (by unfold Interval.inside; decide +kernel)
   refine ⟨space.stack, ⟨slot,lock,c.lock,c.active,c.base,c.limit,c.second,c.high,c.cursor,c.last⟩,
     ⟨c.slice,c.length,c.state,whole⟩, ⟨_,c.id⟩,count,fun _ =>
     ⟨⟨c.offset,c.mode,?_⟩,space.backing p bound,space.cells p⟩⟩
-  have cpu : Has m current 8 := space.source 183 (by decide)
+  have cpu := space.source cpuWord (by decide +kernel)
   obtain ⟨v,hv⟩ := cpu
-  have hz := low32 hv (wholeWord space.sep ⟨v,hv⟩)
+  have hz := field32 (p := current) (off := cpuPart) hv space.sep (by decide +kernel) (by decide +kernel)
   exact ⟨v,hv,congrArg Prod.fst (Option.some.inj (hz.symm.trans c.id))⟩
 
 section Runtime
@@ -50,7 +50,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 
 theorem spaceBody (ra : PAddr) (r q : RegMap)
     (sep : View.separated (i.tailBody img ra r q)) : Space i.config (i.tailBody img ra r q) := by
-  refine ⟨sep,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨sep,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · refine View.available_cons.mpr (.inl ?_)
     simp only [Interval.inside,area]
     decide +kernel
@@ -78,7 +78,7 @@ theorem spaceTail (k : Fin i.config.harts) (f : RegFile) (r old : RegMap)
     rw [split,List.map_append]
     exact List.mem_append_left _ hw
   exact ⟨sep,lift body.low,lift body.high,lift body.data,lift body.bss,lift body.globals,
-    lift body.once,lift body.after,lift body.arena⟩
+    lift body.once,lift body.after,lift body.arena,lift body.counters⟩
 
 end Runtime
 end M0.Runtime.Allocation

@@ -122,13 +122,14 @@ end Page
 
 theorem src_eq (hi : i ≤ 512) : (wordAt sourcePA i).toNat = sourcePA.toNat + 8 * i :=
   wordAt_eq (by
-    have : sourcePA.toNat = 0x8028b408 := by decide +kernel
+    have : sourcePA.toNat < 2^32 := by decide +kernel
     omega)
 
 theorem Plan.srcLegal {allowHigh : Bool} (p : Plan b allowHigh) (hi : i < 512) :
     physical (wordAt KA.cpuLocal i) = wordAt sourcePA i ∧ Early.legal (wordAt KA.cpuLocal i) 8 b.ram = true := by
-  have bot : KA.cpuLocal.toNat = 0xffffffff8028b408 := by decide +kernel
-  have base : sourcePA.toNat = 0x8028b408 := by decide +kernel
+  have base : 0x80200000 ≤ sourcePA.toNat ∧ sourcePA.toNat + 4096 ≤ 0x80290000 ∧
+      sourcePA.toNat % 8 = 0 := by decide +kernel
+  have bot : KA.cpuLocal.toNat = 0xffffffff00000000 + sourcePA.toNat := by decide +kernel
   have virt := wordAt_eq (a := KA.cpuLocal) (i := i) (by omega)
   have phys := src_eq (Nat.le_of_lt hi)
   have eq : physical (wordAt KA.cpuLocal i) = wordAt sourcePA i := by

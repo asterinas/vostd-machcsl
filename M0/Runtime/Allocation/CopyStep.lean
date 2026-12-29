@@ -12,7 +12,7 @@ set_option maxRecDepth 32768
 
 def copyPC := KA.memcpyImpl + 0x90
 def copyExit := KA.memcpyImpl + 0xa0
-def copyLink := KA.copyBsp + 0xce
+def copyLink := KA.copyBsp + 0xd0
 
 def endPtr (d : PAddr) := direct d + 4096
 

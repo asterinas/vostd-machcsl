@@ -1,5 +1,7 @@
 import M0.Runtime.Early.EarlySequence
 import M0.Runtime.Init.Publish.Rows
+import M0.Layout.AddressPair
+import M0.Layout.PcRel
 
 /-! Last stores into the on-stack EarlyBootInfo. The parser-produced
 memory region payload is arbitrary. Show exactly which bytes survive
@@ -14,8 +16,14 @@ set_option maxRecDepth 4096
 def init (r : RegMap) : RegMap :=
   (((r.set 2 stack).set 8 Copy.infoDst).set 9 flag).set 18 (KA.sp - 0x180)
 
+/-- The compiler materializes the seven-byte slice with two interleaved
+instructions. Read the target from the same verified instruction words. -/
+def sourcePair : AddressPair.Pair :=
+  ⟨rv_row% KA.snapshot [KA.infoSlow + 0x148], rv_row% KA.snapshot [KA.infoSlow + 0x14e]⟩
+def sourceAddress := AddressPair.target sourcePair start
+
 def fields (r : RegMap) (xs : Bytes) : Bytes :=
-  let xs := write xs 0x3040 8 (KA.roStart + 0x3390)
+  let xs := write xs 0x3040 8 sourceAddress
   let xs := write xs 0x3048 8 7
   let xs := write xs 0x3050 8 (r.get 21)
   let xs := write xs 0x3058 8 (r.get 20)
@@ -29,13 +37,13 @@ theorem payload (r : RegMap) (xs : Bytes) (i : Nat) (hlo : 48 ≤ i) (hhi : i < 
   repeat' rw [ite_eq_right (by omega)]
 
 def stored (r : RegMap) : RegMap :=
-  let r := ((init r).set 10 (KA.infoSlow + 0x23148)).set 11 7
-  r.set 10 (KA.roStart + 0x3390)
+  let r := ((init r).set 10 (AddressPair.intermediate sourcePair start)).set 11 7
+  r.set 10 sourceAddress
 
 def call (r : RegMap) : RegMap :=
   let r := (stored r).set 12 0x3000
   let r := ((r.set 12 0x3070).set 11 Copy.infoSrc).set 10 Copy.infoDst
-  (r.set 1 (KA.infoSlow + 0x20178)).set 1 Copy.infoRet
+  (r.set 1 (PcRel.upper (KA.infoSlow + 0x178) KA.memcpy)).set 1 Copy.infoRet
 
 def single (a : Addr) (n : Nat) (xs : Bytes) : Memory := [⟨a, n, xs⟩]
 
@@ -74,11 +82,11 @@ private theorem field0 (r : RegMap) (xs : Bytes) :
     Early.run (KA.infoSlow + 0x152) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 3).take 1) =
       some ((KA.infoSlow + 0x156), ⟨stored r,
-        single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3040 8 (KA.roStart + 0x3390))⟩) := by
+        single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3040 8 sourceAddress)⟩) := by
   have e : effective (stored r) 18 64 = (KA.sp - 0x140) :=
     address r _ _ _ (by decide) (by decide +kernel)
   exact store_one (KA.infoSlow + 0x152) (KA.infoSlow + 0x156) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
-    ((prepare.drop 3).take 1) 0x3040 .sd (KA.roStart + 0x3390) (prepare[3]'(by decide +kernel)) 18 10 64
+    ((prepare.drop 3).take 1) 0x3040 .sd sourceAddress (prepare[3]'(by decide +kernel)) 18 10 64
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 

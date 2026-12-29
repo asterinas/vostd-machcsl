@@ -1,3 +1,5 @@
+import M0.Layout.HartKeys
+import M0.Layout.PcRel
 import M0.Runtime.Allocation.CountCopy
 
 /-! The outer counting loop starts with zero. Each accepted node
@@ -17,9 +19,9 @@ def backPC := KA.processorCount + 0xac
 def nodePC := KA.processorCount + 0xb2
 def tallyPC := KA.processorCount + 0x1fa
 
-def key := KA.processorCount + 0x84 + 0x1d000 + 0x1f5
-def device := KA.processorCount + 0x8c + 0x1d000 + 0x1e2
-def regName := KA.processorCount + 0x94 + 0x1d000 + 0x1e8
+def key := HartKeys.cpu.value
+def device := HartKeys.deviceType.value
+def regName := HartKeys.regName.value
 
 structure Live (r : RegMap) (i : Nat) : Prop where
   stack : r.get 2 = sp
@@ -45,7 +47,7 @@ theorem Live.keep (h : Live r i) (k : Keeps r t) (hs : t.get 2 = r.get 2) : Live
 
 def toChild (r : RegMap) :=
   let s := (r.set 10 (sp+0xe0)).set 11 Buffer.dst
-  (s.set 1 (nextPC+4-0x2000)).set 1 backPC
+  (s.set 1 (PcRel.upper (nextPC+4) KA.fdtChild)).set 1 backPC
 
 def inc (r : RegMap) :=
   r.set 8 (BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get 8 + 1#64)))

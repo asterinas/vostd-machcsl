@@ -1,4 +1,4 @@
-import M0
+import M0.Memory.FrameMeta
 
 /-! Export the rows of the continuous reset proof, grouped by the
 first phase needing each PC. This report uses the checked-in snapshots.

@@ -13,10 +13,10 @@ set_option maxRecDepth 32768
 namespace Usable
 
 def localSP := Node.Stack.addr 0x3cf0
-def statusKey := KA.usableHarts+8+0x1f000-0x416
+def statusKey := HartKeys.status.value
 def statusRet := KA.usableHarts+0x1e
 def mmuPC := KA.usableHarts+0x8c
-def mmuKey := mmuPC+0x1a000+0xe
+def mmuKey := HartKeys.mmuType.value
 def mmuRet := KA.usableHarts+0xa2
 
 def resume (r : RegMap) (st : Bytes) := (r.set 2 sp).set 8 (read st 0x3d10 8)
@@ -52,9 +52,9 @@ def spilled (r : RegMap) (st : Bytes) :=
   write (write st 0x3d18 8 Pack.ret) 0x3d10 8 (r.get 8)
 
 def status (r : RegMap) :=
-  let s := ((r.set 2 localSP).set 8 Pack.ptr).set 12 (KA.usableHarts+8+0x1f000)
+  let s := ((r.set 2 localSP).set 8 Pack.ptr).set 12 HartKeys.status.upper
   let s := (((s.set 12 statusKey).set 10 localSP).set 13 6).set 11 Pack.ptr
-  (s.set 1 (KA.usableHarts+0x16+0x16000)).set 1 statusRet
+  (s.set 1 (PcRel.upper (KA.usableHarts+0x16) KA.cpuProperty)).set 1 statusRet
 
 def incoming (r : RegMap) := ((r.set 2 sp).set 10 Pack.ptr).set 1 Pack.ret
 

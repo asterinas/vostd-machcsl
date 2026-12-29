@@ -14,8 +14,8 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 1100000
 
 def tailOps (p : PAddr) : List Instruction :=
-  [⟨p+12,p+16,.core (.simple (.auipc 1 0x12))⟩,
-   ⟨p+16,restoredPC,.core (.jalr 1 1 0xf3a)⟩]
+  [⟨p+12,p+16,.core (.simple (.auipc 1 (PcRel.hi20 (p+12) Guard.releasePC)))⟩,
+   ⟨p+16,restoredPC,.core (.jalr 1 1 (PcRel.lo12 (p+12) Guard.releasePC))⟩]
 
 def ops : List Instruction :=
   let p := Leaf.done

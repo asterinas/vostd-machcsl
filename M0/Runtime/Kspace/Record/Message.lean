@@ -1,3 +1,5 @@
+import M0.Layout.DecodedAddress
+import M0.Layout.PcRel
 import M0.Runtime.Kspace.Record.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Subword
 import M0.Runtime.Metadata.Steps
@@ -19,20 +21,22 @@ def bodyOps : List Instruction := rv_ops% body
 theorem headDecoded : header.map Site.instruction = headOps := by kernel_rfl
 theorem bodyDecoded : body.map Site.instruction = bodyOps := by kernel_rfl
 
-def moduleAddr := msgPC + 12 + 0x16000 + 0x76e
-def fileAddr := msgPC + 30 + 0x18000 + (-0x4bf)
+def sourceLine {width : Nat} := BitVec.signExtend width (rv_addi% KA.allocatorSnapshot [bodyPC])
+
+def moduleAddr := rv_addr% KA.allocatorSnapshot [msgPC+12,msgPC+24]
+def fileAddr := rv_addr% KA.allocatorSnapshot [msgPC+30,msgPC+34]
 def payload : Stores :=
   [(stack+0xd0,1),(stack+0xd8,0),(stack+0xe0,fmt),(stack+0xe8,len),
    (stack+0xf0,moduleAddr),(stack+0xf8,0x10),(stack+0x100,fileAddr),(stack+0x108,0x38)]
 
-def preparedRegs (r : RegMap) := (r.set 10 0xed).set 12 1
+def preparedRegs (r : RegMap) := (r.set 10 sourceLine).set 12 1
 def marked (m : Memory) :=
-  put (physical (stack+0x114)) 1 6 (put (physical (stack+0x110)) 4 0xed m)
+  put (physical (stack+0x114)) 1 6 (put (physical (stack+0x110)) 4 sourceLine m)
 def assembled (r : RegMap) :=
-  let a := (((r.set 10 (msgPC+0x18000)).set 10 fmt).set 11 len).set 13 (msgPC+12+0x16000)
-  let b := ((a.set 10 moduleAddr).set 11 0x10).set 12 (msgPC+30+0x18000)
+  let a := (((r.set 10 (PcRel.upper msgPC fmt)).set 10 fmt).set 11 len).set 13 (PcRel.upper (msgPC+12) moduleAddr)
+  let b := ((a.set 10 moduleAddr).set 11 0x10).set 12 (PcRel.upper (msgPC+30) fileAddr)
   let c := ((b.set 12 fileAddr).set 13 0x38).set 10 ptr
-  (c.set 1 (callPC+(-0x8000))).set 1 exitPC
+  (c.set 1 (PcRel.upper callPC KA.writeLog)).set 1 exitPC
 
 variable {m : Memory} {r : RegMap}
 
@@ -43,16 +47,16 @@ theorem headerRun (space : Walk.StackSpace m) (sp : r.get 2 = stack) (six : r.ge
     Segment.narrow (space (by decide +kernel)) (by decide)
   have lvl : Has m (physical (stack+0x114)) 1 :=
     Segment.narrow (space (by decide +kernel)) (by decide)
-  have flag := lvl.put (physical (stack+0x110)) 4 0xed
+  have flag := lvl.put (physical (stack+0x110)) 4 sourceLine
   refine ⟨?_,same flag _,?_⟩
   · apply Instruction.link headDecoded
     unfold headOps
-    erw [literal 0xed,literal 1,
-      Segment.store (op := .sw) (by decide +kernel) line 0xed (congrArg (· + 0x110) sp),
+    erw [literal sourceLine,literal 1,
+      Segment.store (op := .sw) (by decide +kernel) line sourceLine (congrArg (· + 0x110) sp),
       Segment.store (op := .sb) (by decide +kernel) flag 6 (congrArg (· + 0x114) sp)
         (by change Store.sb.value (r.get 11) = _; rw [six]; rfl)]
     rfl
-  refine ((Writes.store m (physical (stack+0x110)) 4 0xed).widen ?_ ?_).trans
+  refine ((Writes.store m (physical (stack+0x110)) 4 sourceLine).widen ?_ ?_).trans
     ((Writes.store _ (physical (stack+0x114)) 1 6).widen ?_ ?_)
   all_goals decide +kernel
 
@@ -63,12 +67,12 @@ theorem bodyRun (space : Walk.StackSpace m) (sp : r.get 2 = stack) (one : r.get 
   unfold payload at slots
   apply Instruction.link bodyDecoded
   unfold bodyOps
-  erw [core 10 (msgPC+0x18000),Steps.addi fmt,literal len,core 13 (msgPC+12+0x16000),
+  erw [core 10 (PcRel.upper msgPC fmt),Steps.addi fmt,literal len,core 13 (PcRel.upper (msgPC+12) moduleAddr),
     Segment.save slots (congrArg (·+0xd0) sp) (by exact one),
     Segment.save slots.tail (congrArg (·+0xd8) sp),
     Segment.save slots.tail.tail (congrArg (·+0xe0) sp),
     Segment.save slots.tail.tail.tail (congrArg (·+0xe8) sp),
-    Steps.addi moduleAddr,literal 0x10,core 12 (msgPC+30+0x18000),Steps.addi fileAddr,
+    Steps.addi moduleAddr,literal 0x10,core 12 (PcRel.upper (msgPC+30) fileAddr),Steps.addi fileAddr,
     literal 0x38,
     Segment.save slots.tail.tail.tail.tail (congrArg (·+0xf0) sp),
     Segment.save slots.tail.tail.tail.tail.tail (congrArg (·+0xf8) sp),

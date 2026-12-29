@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Fill.Code
 import M0.Runtime.Metadata.ReturnSegment.Code
 
@@ -19,15 +20,11 @@ abbrev loopPC := loopPCAt .early
 abbrev advancePC := advancePCAt .early
 abbrev leavePC := leavePCAt .early
 
-def window : Binary.Snapshot :=
-  [⟨startPC.toNat,88,0xbf2f028e8f939ea600635e9307e37763d2673f0307e36b634e918e76ce67bf0355fd9eae6e89005583330603866301c3063399f6e076fff6039300598333961a02729e1362850062999300c3531300c036338e7540b60333⟩,
-   ⟨advancePC.toNat,18,0x55f9a829fa039fe38672005e0eb313fd9316⟩]
-
-def count := rv_sites% window [startPC,morePC]
-def more := rv_sites% window [morePC,loopPC]
-def visit := rv_sites% window [loopPC,Claim.entry .next]
-def advance := rv_sites% window [advancePC,leavePC]
-def leave := rv_sites% window [leavePC,leavePC+2]
+def count := rv_sites% KA.metadataSnapshot [startPC,morePC]
+def more := rv_sites% KA.metadataSnapshot [morePC,loopPC]
+def visit := rv_sites% KA.metadataSnapshot [loopPC,Claim.entry .next]
+def advance := rv_sites% KA.metadataSnapshot [advancePC,leavePC]
+def leave := rv_sites% KA.metadataSnapshot [leavePC,leavePC+2]
 
 def countAt (q : SegmentKind) := q.atKind count
 def moreAt (q : SegmentKind) := q.atKind more

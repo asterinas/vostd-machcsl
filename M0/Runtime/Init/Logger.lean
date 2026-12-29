@@ -13,7 +13,7 @@ set_option maxHeartbeats 5400000
 def Logger.allRows := Allocator.allRows ++ Logger.extraRows
 def loggerPCs := allocatorPCs ++ Logger.extraRows.map Prod.fst
 
-theorem logger_count : loggerPCs.length = 3816 ∧ loggerPCs.Nodup :=
+theorem logger_count : loggerPCs.length = 3857 ∧ loggerPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset
@@ -23,7 +23,8 @@ def withObject := afterAllocator.takeRange Logger.objectPA 16
 theorem object_free : afterAllocator.allows Logger.objectPA 16 = true := by decide +kernel
 
 theorem logger_free : ∀ a ∈ unread Logger.extraRows [], withObject.free a.toNat :=
-  withObject.freshBytes [(phys KA.ostdInit + 0x1a, 0x60), (phys KA.commandLine, 8),
+  withObject.freshBytes [(phys KA.ostdInit + 0x18, 0x52), (phys KA.ostdInit + 0x19a, 0x14),
+    (phys KA.cmdSlow, 0x8e), (phys KA.commandLine, 10),
     (phys KA.setLogger,0x38)] _ _ (by decide +kernel) (by decide +kernel)
 
 structure LoggerInput (img : Image) (data : Fdt.Header) : Prop extends AllocatorInput img data where

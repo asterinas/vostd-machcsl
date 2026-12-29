@@ -46,7 +46,7 @@ structure Post (s t : State) (d : Region) : Prop where
   sp : t.regs.get 2 = metaSP
   allocator : t.regs.get 10 = KA.allocator
   one : t.regs.get 11 = 1
-  info : t.regs.get 9 = Borrow.returnPC + 6 + 0x21000
+  info : t.regs.get 9 = Track.startBase
   keeps : ∀ (k : BitVec 5), k ∉ [9,10,11,12] → t.regs.get k = s.regs.get k
   published : Published d t.mem
   bounds : Bounds d t.mem

@@ -23,15 +23,15 @@ variable {a : Pass} {i n lo : Nat} {r : RegMap} {m : Memory} {bank : RamBank}
 
 theorem cursorRange (fits : i + xs.length ≤ 512) :
     (cursor i).toNat + 24*xs.length < 2^64 := by
-  have start : (KA.earlyInfo+0x48).toNat = 0xffffffff8028c588 := by decide +kernel
-  rw [cursor,offset,BitVec.toNat_add,start,BitVec.toNat_ofNat]
+  have start : (KA.earlyInfo+0x48).toNat + 24 * 512 < 2^64 := by decide +kernel
+  rw [cursor,offset,BitVec.toNat_add,BitVec.toNat_ofNat]
   omega
 
 
 def Pass.search : Pass → PAddr | .low => KA.frameMeta+0x56 | .high => KA.frameMeta+0x9a
 def Pass.exhausted : Pass → PAddr | .low => KA.frameMeta+0x76 | .high => KA.frameMeta+0xba
 def Pass.found : Pass → PAddr | .low => KA.frameMeta+0x86 | .high => KA.frameMeta+0xca
-def Pass.initPC : Pass → PAddr | .low => KA.frameMeta+0x3f4 | .high => KA.frameMeta+0x458
+def Pass.initPC : Pass → PAddr | .low => KA.frameMeta+0x3f2 | .high => KA.frameMeta+0x456
 def Pass.fetch : Pass → List Site | .low => testMin | .high => testMax
 def Pass.skip : Pass → List Site | .low => skipMin | .high => skipMax
 def Pass.first : Pass → List Site | .low => firstMin | .high => firstMax

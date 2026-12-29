@@ -9,8 +9,8 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 32768
 
-def resume := KA.ostdInit + 0x98
-def slow := KA.copyBsp + 0x1b4
+def resume := KA.ostdInit + 0x88
+def slow := KA.copyBsp + 0x1b6
 
 namespace Stack
 
@@ -82,16 +82,16 @@ theorem single {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerS
   exact eq.trans ((restored p sp _ _ _ ok slots).trans endStep)
 
 def onceRegs (b : BootConfig) (r : RegMap) :=
-  (((r.set 10 (slow + 0x21000)).set 10 cpuLocalStorages).set 11
+  (((r.set 10 (PcRel.upper slow cpuLocalStorages)).set 10 cpuLocalStorages).set 11
     (direct (table b))).set 12 (apCount b)
 
 def tailCall (b : BootConfig) (old r : RegMap) :=
-  (pop old (onceRegs b r)).set 6 (slow + 0x22 - 0x11000)
+  (pop old (onceRegs b r)).set 6 (PcRel.upper (slow + 0x22) KA.apOnce)
 
 theorem multi {allowHigh : Bool} (p : Plan b allowHigh) (h : LoopRegs b (b.harts-1) r) (slots : Restores old m) :
     program.step b.ram slow ⟨r,m⟩ = some (apOnceStart,⟨tailCall b old r,m⟩) := by
   have eq : program.step b.ram slow ⟨r,m⟩ =
-      let s := (((r.set 10 (slow + 0x21000)).set 10 cpuLocalStorages).set 11
+      let s := (((r.set 10 (PcRel.upper slow cpuLocalStorages)).set 10 cpuLocalStorages).set 11
         (applyWord (· + ·) 0#64 (r.get 9))).set 12 (applyWord (· + ·) 0#64 (r.get 8))
       loads b.ram (suffixRun b355 14 b.ram) (slow+12) stackRegs (slow+12, ⟨s,m⟩) := by
     kernel_rfl

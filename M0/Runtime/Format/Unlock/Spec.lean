@@ -12,12 +12,8 @@ set_option maxRecDepth 32768
 def entry := KA.writeLog + 0xe4
 def popPC := KA.writeLog + 0xf6
 
-def snapshot : Binary.Snapshot :=
-  [⟨entry.toNat,14,0x4509c481000400a30310000fed11⟩,
-   ⟨popPC.toNat,12,0xd5178082616564e6740670a6⟩]
-
-def unlockSites : List Site := rv_sites% snapshot [entry,KA.writeLog+0xf0]
-def popSites : List Site := rv_sites% snapshot [popPC,KA.writeLog+0x100]
+def unlockSites : List Site := rv_sites% KA.formatSnapshot [entry,KA.writeLog+0xf0]
+def popSites : List Site := rv_sites% KA.formatSnapshot [popPC,KA.writeLog+0x100]
 def sites := unlockSites ++ popSites
 
 def lockByte := Rust.serialPA + 1

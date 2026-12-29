@@ -70,7 +70,7 @@ theorem Invariant.step (h : Invariant b j m) {allowHigh : Bool} (p : Plan b allo
   intro i hi
   by_cases eq : i = j
   · subst i
-    have data := source.copied w (old.whole j more)
+    have data := source.copied w page old.sep
     refine ⟨same (old.cells j more) _, data.keep page ?_⟩
     intro a n v lo _ hv
     exact store.keep hv (Or.inl (Nat.le_trans (p.slot_end more) (Nat.le_trans (p.dstLow h.bound) lo)))

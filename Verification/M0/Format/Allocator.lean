@@ -9,8 +9,16 @@ open M0.Runtime M0.Runtime.Format
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3800000
 
+/-- Only the terminating tag of the nested range varies with the caller. -/
+theorem formatEnding (d : LogSite) : Console.EndBytes image d := by
+  refine ⟨?_,?_,?_,?_⟩
+  · cases d <;> unfold Literal <;> constructor <;> kernel_rfl
+  all_goals
+    unfold Literal
+    constructor <;> kernel_rfl
+
 theorem accountImage : FrameAllocator.Account.ImageOK image := by
-  refine ⟨⟨⟨?_,?_⟩,?_,?_⟩,dots,?_,?_⟩
+  refine ⟨⟨⟨?_,?_⟩,?_,formatEnding .allocator⟩,dots,?_,?_⟩
   · unfold Literal
     constructor <;> kernel_rfl
   · decide +kernel

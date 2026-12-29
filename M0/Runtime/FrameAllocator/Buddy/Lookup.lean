@@ -1,4 +1,6 @@
+import M0.Layout.DecodedAddress
 import M0.Runtime.FrameAllocator.Buddy.Address
+import M0.Runtime.FrameAllocator.Choose.Code
 import M0.Runtime.Format.Rules
 import M0.Runtime.PadIntegral.Steps
 
@@ -13,8 +15,10 @@ open Format (Literal)
 set_option maxHeartbeats 2600000
 set_option maxRecDepth 65536
 
-def factorVA := KA.roStart + 0x240
-def tableVA := KA.roStart + 0x2713
+/-- LD uses the same signed I-type displacement as ADDI. The execution
+proof checks the load and the caller supplies the multiplier word. -/
+def factorVA := rv_addr% KA.allocatorSnapshot [Split.readPC-8,Split.readPC]
+def tableVA := rv_addr% KA.allocatorSnapshot [Choose.hashPC+10,Choose.hashPC+16]
 def factor : PAddr := 0x0218a392cd3d5dbf
 def tableBytes : BitVec (8*64) :=
   0x3a3b2a3c332b163d37342c2420170b3e3831351e2f2d251027211b18120c063f3929321536231f0a301d2e0f261a1105281422091c0e190413080d0307020100

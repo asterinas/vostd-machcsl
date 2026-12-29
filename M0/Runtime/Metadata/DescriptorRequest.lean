@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Allocation.Issue
 import M0.Runtime.Geometry.Bounds
 
@@ -17,8 +18,8 @@ variable {b : BootConfig} {m : Memory} {r : RegMap}
 def frames (b : BootConfig) := BitVec.ofNat 64 (frameCount b.ram)
 def pages (b : BootConfig) := BitVec.ofNat 64 (pageCount b.ram)
 def amount (b : BootConfig) := BitVec.ofNat 64 (bytesFor b.ram)
-def returnPC := KA.frameMeta + 0x16e
-def loopPC := KA.frameMeta + 0x18a
+def returnPC := KA.frameMeta + 0x16c
+def loopPC := KA.frameMeta + 0x188
 
 theorem sizes (v : b.Valid) :
     0 < (frames b).toNat ∧ (frames b).toNat = frameCount b.ram ∧
@@ -57,15 +58,15 @@ theorem rounded (v : b.Valid) :
   exact Nat.mod_eq_of_lt (by have := (sizes v).2.2.2.2; unfold bytesFor at this; omega)
 
 def loaded (r : RegMap) (b : BootConfig) :=
-  ((r.set 11 (trackedStart b)).set 10 1).set 11 (b.limit - trackedStart b)
+  ((r.set 11 (trackedStart b)).set 10 (b.limit - trackedStart b)).set 11 0
 
 def counted (r : RegMap) (b : BootConfig) :=
-  ((((loaded r b).set 11 (frames b)).set 10 (-1)).set 19 (frames b)).set 9
+  ((((loaded r b).set 11 (-1)).set 10 (b.limit - trackedStart b)).set 19 (frames b)).set 9
     (frames b + 63) |>.set 9 (pages b)
 
 def request (r : RegMap) (b : BootConfig) :=
   ((((counted r b).set 11 (amount b)).set 10 4096).set 1
-    (KA.frameMeta + 0x166 - 0x2000)).set 1 returnPC
+    (PcRel.upper (KA.frameMeta + 0x164) KA.earlyAlloc)).set 1 returnPC
 
 theorem reload (p : Plan b) (sp : r.get 2 = metaSP) (endMem : r.get 18 = b.limit)
     (start : Report.Word m (Report.metaPA + 16) 8 (trackedStart b)) :
@@ -79,28 +80,34 @@ theorem reload (p : Plan b) (sp : r.get 2 = metaSP) (endMem : r.get 18 = b.limit
     (p.legal (metaSP + 16) 8) start (by decide),Option.bind_some]
   have rest : suffixRun b694 1 b.ram (resumePC+2,⟨r.set 11 (trackedStart b),m⟩) =
       some (KA.frameMeta+0x150,⟨((r.set 11 (trackedStart b)).set 10
-        (if (trackedStart b).ult (r.get 18) then 1 else 0)).set 11
-        (applyWord (· - ·) (r.get 18) (trackedStart b)),m⟩) := by kernel_rfl
-  rw [endMem,(span p.valid).1,applyWord_eq] at rest
+        (applyWord (· - ·) (r.get 18) (trackedStart b))).set 11
+        (if (r.get 18).ult (applyWord (· - ·) (r.get 18) (trackedStart b)) then 1 else 0),m⟩) := by
+    kernel_rfl
+  have noBorrow : b.limit.ult (b.limit - trackedStart b) = false := by
+    have lt : (trackedStart b).toNat < b.limit.toNat := of_decide_eq_true (span p.valid).1
+    change decide (b.limit.toNat < (b.limit - trackedStart b).toNat) = false
+    rw [BitVec.toNat_sub_of_le (Nat.le_of_lt lt)]
+    exact decide_eq_false (by omega)
+  rw [endMem,applyWord_eq,noBorrow] at rest
   exact rest
 
 theorem count (v : b.Valid) :
     program.step b.ram (KA.frameMeta + 0x150) ⟨loaded r b,m⟩ =
-      some (KA.frameMeta + 0x160,⟨counted r b,m⟩) := by
-  let a := withWord (b.limit - trackedStart b) fun x => x >>> 12
-  let c := applyWord (· &&& ·) (-1) a
+      some (KA.frameMeta + 0x15e,⟨counted r b,m⟩) := by
+  let a := applyWord (· &&& ·) (b.limit - trackedStart b) (-1)
+  let c := withWord a fun x => x >>> 12
   let n := applyWord (· + ·) c 63
   have eq : program.step b.ram (KA.frameMeta + 0x150) ⟨loaded r b,m⟩ =
-      some (KA.frameMeta + 0x160,⟨(((((loaded r b).set 11 a).set 10 (-1)).set 19 c).set 9 n).set 9
+      some (KA.frameMeta + 0x15e,⟨(((((loaded r b).set 11 (-1)).set 10 a).set 19 c).set 9 n).set 9
         (withWord n fun x => x >>> 6),m⟩) := by
     unfold n c a loaded
     kernel_rfl
-  have all (x : PAddr) : (-1 : PAddr) &&& x = x := BitVec.allOnes_and
+  have all (x : PAddr) : x &&& (-1 : PAddr) = x := BitVec.and_allOnes
   simp only [n,c,a,withWord_eq,applyWord_eq,(span v).2,all,(rounded v).1] at eq
   exact eq
 
 theorem invoke (v : b.Valid) :
-    program.step b.ram (KA.frameMeta + 0x160) ⟨counted r b,m⟩ =
+    program.step b.ram (KA.frameMeta + 0x15e) ⟨counted r b,m⟩ =
       some (KA.earlyAlloc,⟨request r b,m⟩) := by
   unfold request
   rw [← (rounded v).2,← withWord_eq (pages b) (fun x => x <<< 12)]

@@ -43,7 +43,8 @@ theorem savedFrames (h : RangeResultAt d base limit r (childBytes r w xs d) u ys
   constructor
   · intro j hj
     refine Eq.trans (Allocation.read_ext ys (childBytes r w xs d) _ _ ?_)
-      (Spill.restore (top := d.top) _ _ saved 14 j (by cases d <;> decide +kernel) hj)
+      (Spill.restore (top := d.top) (childRegs r w xs d) (childStack r w xs d)
+        saved Layer.inner.first j (by cases d <;> decide +kernel) hj)
     intro a ha
     change j < 11 at hj
     apply h.stack
@@ -88,14 +89,6 @@ def newlineCall (q : RegMap) :=
   let s := (((q.set 23 3).set 20 1).set 12 (formatString+6))
   let s := ((s.set 10 0x0100000000000000).set 19 (formatString+7)).set 10 (KA.serialPort+2)
   ((s.set 11 (formatString+7)).set 12 1).set 1 literalPC
-
-structure LineBytes (img : Image) : Prop where
-  length : Literal img (formatString+6) 1 1
-  byte : Literal img (formatString+7) 1 10
-  outer : Literal img (formatString+8) 1 0
-
-theorem EndBytes.line (h : EndBytes img d) : LineBytes img :=
-  ⟨h.length,h.byte,h.outer⟩
 
 theorem literalRun {d : LogFrame} {q : RegMap}
     (ret : Returned (childRegs r w xs d) q (localSP d))

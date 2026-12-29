@@ -52,12 +52,12 @@ private theorem compare (row : Row bank m p x) (n : lo < hi) (le : hi ≤ x.star
   | low =>
     refine ⟨r.set 17 x.start,saved (by decide) _ _,v,?_⟩
     unfold Pass.cmp compareLo
-    rw [readAt .ld 17 13 0xff0 (p-16) (KA.frameMeta+0x450) row.start
+    rw [readAt .ld 17 13 0xff0 (p-16) (KA.frameMeta+0x44e) row.start
       (by rw [effective,v.2.1,BitVec.sub_eq_add_neg]; rfl)]
     have test : bcond .BLTU ((r.set 17 x.start).get 10) ((r.set 17 x.start).get 17) = true := by
       change bcond .BLTU (r.get 10) x.start = true
       rw [v.1]; exact before n le
-    exact branch .BLTU 10 17 0x1fe2 Pass.low.advancePC (KA.frameMeta+0x454) true test
+    exact branch .BLTU 10 17 0x1fe2 Pass.low.advancePC (KA.frameMeta+0x452) true test
   | high =>
     let s := (r.set 15 x.start).set 16 x.size
     let q := s.set 15 (BitVec.ofNat 64 x.stop)
@@ -68,22 +68,22 @@ private theorem compare (row : Row bank m p x) (n : lo < hi) (le : hi ≤ x.star
     · simp only [Pass.result,upper,yes,ite_true]
       exact ⟨v.1,v.2.1,v.2.2.1,v.2.2.2.1,v.2.2.2.2.1,rfl⟩
     unfold Pass.cmp compareHi
-    rw [readAt .ld 15 11 0xff0 (p-16) (KA.frameMeta+0x4ae) row.start
+    rw [readAt .ld 15 11 0xff0 (p-16) (KA.frameMeta+0x4ac) row.start
       (by rw [effective,v.2.1,BitVec.sub_eq_add_neg]; rfl)]
     have addr : effective (r.set 15 (Load.ld.extend x.start)) 11 0xff8 = p-8 := by
       change r.get 11 + _ = _
       rw [v.2.1,BitVec.sub_eq_add_neg]; rfl
-    rw [readAt .ld 16 11 0xff8 (p-8) (KA.frameMeta+0x4b2) row.size addr]
-    change Early.run (KA.frameMeta+0x4b4)
+    rw [readAt .ld 16 11 0xff8 (p-8) (KA.frameMeta+0x4b0) row.size addr]
+    change Early.run (KA.frameMeta+0x4b2)
       ⟨s.set 15 (applyWord (· + ·) x.start x.size),m⟩ (compareHi.drop 3) bank = _
     rw [sum x]
     have test : bcond .BLTU (q.get 15) (q.get 18) = false := by
       change bcond .BLTU (BitVec.ofNat 64 x.stop) (r.get 18) = false
       rw [v.2.2.2.2.2]; exact after e le
-    have skip : Early.run (KA.frameMeta+0x4b4) ⟨q,m⟩ [(compareHi[3])] bank =
-        some (KA.frameMeta+0x4b8,⟨q,m⟩) :=
-      branch .BLTU 15 18 0x1fe0 Pass.high.advancePC (KA.frameMeta+0x4b8) false test
-    have update : Early.run (KA.frameMeta+0x4b8) ⟨q,m⟩ (compareHi.drop 4) bank =
+    have skip : Early.run (KA.frameMeta+0x4b2) ⟨q,m⟩ [(compareHi[3])] bank =
+        some (KA.frameMeta+0x4b6,⟨q,m⟩) :=
+      branch .BLTU 15 18 0x1fe0 Pass.high.advancePC (KA.frameMeta+0x4b6) false test
+    have update : Early.run (KA.frameMeta+0x4b6) ⟨q,m⟩ (compareHi.drop 4) bank =
         some (Pass.high.advancePC,⟨out,m⟩) := by
       change some (Pass.high.advancePC,Early.State.mk
         (q.set 18 (applyWord (· + ·) 0 (BitVec.ofNat 64 x.stop))) m) = _
@@ -101,7 +101,7 @@ private theorem advance (v : Live a r p endPtr lo hi) (m : Memory) (bank : RamBa
   cases a with
   | low =>
     refine ⟨r.set 13 (p+24),saved (by decide) _ _,⟨v.1,rfl,v.2.2⟩,?_⟩
-    change Early.run (KA.frameMeta+0x434) ⟨r.set 13 (applyWord (· + ·) (r.get 13) 24),m⟩
+    change Early.run (KA.frameMeta+0x432) ⟨r.set 13 (applyWord (· + ·) (r.get 13) 24),m⟩
       (nextLo.drop 1) bank = _
     rw [applyWord_eq,v.2.1]
     have test : bcond .BEQ ((r.set 13 (p+24)).get 13) ((r.set 13 (p+24)).get 14) =
@@ -109,10 +109,10 @@ private theorem advance (v : Live a r p endPtr lo hi) (m : Memory) (bank : RamBa
       change ((p+24) == r.get 14) = _
       rw [v.2.2.1]
     rw [eq]
-    exact branch .BEQ 13 14 0x1c5c _ _ _ test
+    exact branch .BEQ 13 14 0x1c5e _ _ _ test
   | high =>
     refine ⟨r.set 11 (p+24),saved (by decide) _ _,⟨v.1,rfl,v.2.2⟩,?_⟩
-    change Early.run (KA.frameMeta+0x496) ⟨r.set 11 (applyWord (· + ·) (r.get 11) 24),m⟩
+    change Early.run (KA.frameMeta+0x494) ⟨r.set 11 (applyWord (· + ·) (r.get 11) 24),m⟩
       (nextHi.drop 1) bank = _
     rw [applyWord_eq,v.2.1]
     have test : bcond .BEQ ((r.set 11 (p+24)).get 11) ((r.set 11 (p+24)).get 12) =
@@ -120,7 +120,7 @@ private theorem advance (v : Live a r p endPtr lo hi) (m : Memory) (bank : RamBa
       change ((p+24) == r.get 12) = _
       rw [v.2.2.1]
     rw [eq]
-    exact branch .BEQ 11 12 0x1c42 _ _ _ test
+    exact branch .BEQ 11 12 0x1c44 _ _ _ test
 
 theorem linked (a : Pass) : Step a a.code := by
   intro bank m p endPtr lo hi x r row n le e v

@@ -11,15 +11,15 @@ set_option maxHeartbeats 5400000
 
 def processorsPCs := loggerPCs ++ Processors.extraRows.map Prod.fst
 
-theorem processors_count : processorsPCs.length = 4149 ∧ processorsPCs.Nodup :=
+theorem processors_count : processorsPCs.length = 4190 ∧ processorsPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset
 
 theorem processors_free : ∀ a ∈ unread Processors.extraRows [], afterLogger.free a.toNat :=
-  afterLogger.freshBytes [(phys KA.ostdInit + 0x7a, 0x1e), (phys KA.processorCount,0x234),
+  afterLogger.freshBytes [(phys KA.ostdInit + 0x6a, 0x1e), (phys KA.processorCount,0x234),
     (phys KA.fdtChild,0x136), (phys KA.nodeUsize,0x56),
-    (phys KA.copyBsp,0x1e), (phys KA.copyBsp+0xf8,0x1a)]
+    (phys KA.copyBsp,0x1e), (phys KA.copyBsp+0xfa,0x1a)]
     _ _ (by decide +kernel) (by decide +kernel)
 
 structure ProcessorsInput (img : Image) (data : Fdt.Header) : Prop extends LoggerInput img data where

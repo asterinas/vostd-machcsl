@@ -1,3 +1,5 @@
+import M0.Layout.DecodedAddress
+import M0.Layout.PcRel
 import M0.Runtime.PadIntegral.Return
 
 /-! The successful first LowerHex return sends the literal two periods
@@ -10,7 +12,7 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def dotsText := KA.roStart + 0x5d97
+def dotsText := rv_addr% KA.formatSnapshot [rangePC+0x4a,rangePC+0x4e]
 def dotsReturn := rangePC + 0x56
 
 structure Dots (img : Image) : Prop where
@@ -19,7 +21,7 @@ structure Dots (img : Image) : Prop where
 
 def dotsRegs (u : RegMap) :=
   let t := ((u.set 11 vtable).set 10 (KA.serialPort+2)).set 13 writerPC
-  (((t.set 11 (rangePC+0x4a+0x18000)).set 11 dotsText).set 12 2).set 1 dotsReturn
+  (((t.set 11 (PcRel.upper (rangePC+0x4a) dotsText)).set 11 dotsText).set 12 2).set 1 dotsReturn
 
 def afterDots (u : RegMap) (w : PAddr) :=
   sent (WriteStr.requestAt (dotsRegs u) dotsText 2 0x2e) (dotsText+2) w

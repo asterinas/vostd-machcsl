@@ -49,7 +49,7 @@ private theorem findParts (cpu : CPU) (img : Image) (pa : PAddr) (dt : File) (r 
 
 variable {dt : File} {pa : PAddr} {fw : Nat} (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-private def slots (f : RegFile) (old : RegMap) : IProp GF :=
+private def slots (img : Image) (f : RegFile) (old : RegMap) : IProp GF :=
   let q := Rust.Fdt.returnRegs (Rust.fdtRegsAt pa old) (Dtb.byte dt)
   iprop(Rust.port 2 ∗ bytesPointsTo (KA.highPA KA.loadedOffset) 8 (DFrac.own 1) 0xffffffff00000000 ∗
       block savePA 72 (Tail.fromWords (Rust.PostFdt.saved q)) ∗
@@ -58,17 +58,20 @@ private def slots (f : RegFile) (old : RegMap) : IProp GF :=
       block copyPA 56 (Tail.fromWords (record pa dt)) ∗
       block Rust.Fdt.resultPA 56 (Tail.fromWords (record pa dt)) ∗
       bytesPointsTo (KA.stackTop - 8) 8 (DFrac.own 1) (f .x1) ∗
+      block Tail.countersPA Tail.countersSize (Tail.fromImage img Tail.countersPA) ∗
       Rust.hartSlot (BitVec.extractLsb' 0 32 (bootHid (i.hart k))) ∗ emp)
 
 private def residual (f : RegFile) (rest : IProp GF) : IProp GF := iprop%
   Bare.cells Bare.after [(KA.fallbackL3 + 0xff0, kPtr KA.l2PPN)] ∗
   bytesPointsTo KA.rootPageTable 8 (DFrac.own 1) (bootLeaf 0) ∗ Sbi.trap (i.hart k) (f .mtvec) ∗ rest
 
-private theorem savedSlots (f : RegFile) (old : RegMap) (rest : IProp GF) :
-    i.onceFrame k f old rest ⊢ Bss.afterGlobals ∗ i.slots k f old ∗ i.residual k f rest := by
+private theorem savedSlots (img : Image) (f : RegFile) (old : RegMap) (rest : IProp GF) :
+    i.onceFrame k f old rest ∗
+      block Tail.countersPA Tail.countersSize (Tail.fromImage img Tail.countersPA) ⊢
+      Bss.afterGlobals ∗ i.slots k img f old ∗ i.residual k f rest := by
   unfold onceFrame
   dsimp only
-  iintro ⟨Hresult, Hcopy, Hsave, Houter, Hbss, Hhart, Hstack, Hport, Hbare, Hroot, Htrap, Hrest⟩
+  iintro ⟨⟨Hresult, Hcopy, Hsave, Houter, Hbss, Hhart, Hstack, Hport, Hbare, Hroot, Htrap, Hrest⟩, Hc⟩
   iframe Hbss
   unfold Rust.stack
   icases Hstack with ⟨Hra, Hdtb⟩
@@ -91,7 +94,7 @@ private theorem savedSlots (f : RegFile) (old : RegMap) (rest : IProp GF) :
   isplitr [Hfallback Hroot Htrap Hrest]
   · unfold slots
     dsimp only
-    iframe Hport Hoff Hhart Hsave Houter Hdtb Hcopy Hresult Hra
+    iframe Hport Hoff Hc Hhart Hsave Houter Hdtb Hcopy Hresult Hra
   simp only [residual, Bare.cells, Bare.after]
   iframe Hfallback Hroot Htrap Hrest
 
@@ -105,7 +108,7 @@ private theorem shape (img : Image) (f : RegFile) (r old : RegMap) :
       status earlyPA 1 ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA ∗ Bss.zeroRange Bss.startPA globalPA ∗
       block Tail.dataPA Tail.dataSize (Tail.fromImage img Tail.dataPA) ∗
       block Tail.apPA (Tail.apSize i.config) (Tail.fromImage img Tail.apPA) ∗
-      i.slots k f old) := by rfl
+      i.slots k img f old) := by rfl
 
 theorem tailMemory (img : Image) (hc : Parser img) (fits : img.fits i.config = true)
     (ok : i.tailOK img = true) (f : RegFile) (firmware : BootImage) (rest : IProp GF) :
@@ -120,9 +123,10 @@ theorem tailMemory (img : Image) (hc : Parser img) (fits : img.fits i.config = t
   unfold afterFind at pool
   unfold findState
   iintro ⟨%r, %hr, Hstate, He, Hpool, Hprev, Hcall, Hcode, %old, %hold, Hframe⟩
-  icases pool $$ Hpool with ⟨Hdeep, Hdata, Hap, Hpool⟩
+  icases pool $$ Hpool with ⟨Hdeep, Hdata, Hc, Hap, Hpool⟩
   icases findParts _ img pa dt r $$ Hstate with ⟨Hr, Hs, Hstatus, Hg, Hro, Hd⟩
-  icases i.savedSlots k f old rest $$ Hframe with ⟨Hbss, Hslots, Hrest⟩
+  icases i.savedSlots k img f old rest $$ [Hframe Hc] with ⟨Hbss, Hslots, Hrest⟩
+  · iframe Hframe Hc
   unfold Bss.afterGlobals
   icases Hbss with ⟨Hfirst, Hbetween, Hafter⟩
   icases joinStatus $$ [Hstatus Hbetween] with ⟨Honce, Hmore⟩

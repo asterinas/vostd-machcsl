@@ -15,6 +15,7 @@ def program : Replay.Program := Blocks.table {
   cpuStatus := Atomic.cpuStatus
   logStatus := Atomic.logStatus
   serial := Atomic.serial
+  commandOnce := Atomic.commandOnce
 }
 
 end M0.Runtime

@@ -73,7 +73,7 @@ theorem rootShape_ok {dt : File} (ok : rootShape dt = true) :
   exact ⟨by unfold NoLeadingNop; omega, toChild_ok ok.2⟩
 
 def accepts (img : Image) (key : Fdt.Name) : Bool :=
-  key.all (· < 128) && (key.length < 16 || read (roBytes img) 0x190 8 == Ascii.mask)
+  key.all (· < 128) && (key.length < 16 || read (roBytes img) Ascii.maskOffset 8 == Ascii.mask)
 
 def supportedRoot (img : Image) (dt : File) : Bool :=
   Fdt.word dt (Fdt.word dt 8) == 1 && scanKeys (accepts img) dt 8 (Fdt.word dt 36 / 4)

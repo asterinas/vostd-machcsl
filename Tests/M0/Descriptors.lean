@@ -82,7 +82,9 @@ private def referencePCs : Option (List PAddr × Nat) := do
     borrow.length + repeated + unwind)
 
 example : (referencePCs.map fun (pcs,steps) =>
-    (pcs.length, Early.fresh 0 pcs, steps)) = some (5016,true,304106) := by decide +kernel
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (formatPCs.length + 625,true,304106) := by
+  rw [format_count.2.1]
+  kernel_rfl
 
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do
@@ -107,12 +109,12 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
 
 -- The prologue, static formatter, indirect call and cache miss share
 -- existing logger code. Count each new instruction address only once.
-example : Format.Console.kspaceCode.length = 121 ∧
+example : Format.Console.kspaceCode.length = 119 ∧
     (Format.Console.kspaceCode.map Prod.fst).Nodup := by decide +kernel
 
-example : Input.kspacePC bootConfig = 0xffffffff802536e0 ∧
-    Input.kspacePC big = 0xffffffff802536e0 ∧
-    Input.kspacePC giant = 0xffffffff802536e0 ∧
+example : Input.kspacePC bootConfig = KA.poolAlloc ∧
+    Input.kspacePC big = KA.poolAlloc ∧
+    Input.kspacePC giant = KA.poolAlloc ∧
     Metadata.Borrow.Mapping.Enough bootConfig ∧
     Metadata.Borrow.Mapping.demand bootConfig = 3 := by decide +kernel
 

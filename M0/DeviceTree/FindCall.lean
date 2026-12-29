@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.DeviceTree.Structure
 
 /-! Validate the first two basic blocks of Fdt::chosen without assuming
@@ -9,6 +10,8 @@ open Iris Iris.BI Iris.ProofMode
 
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 8192
+
+def keyVA := FdtKeys.chosen
 
 def sites := Sites.b0 ++ Sites.b1
 def code := Early.code sites
@@ -126,9 +129,9 @@ def stack (img : Image) (pa : PAddr) (dt : File) (r : RegMap) : Bytes :=
 
 def regs (pa : PAddr) (dt : File) (r : RegMap) : RegMap :=
   let r := (((before pa dt r).set 8 (KA.sp - 0x110)).set 10 (base pa dt)).set 10 (ptr pa dt)
-  let r := ((r.set 12 (KA.chosen + 0x24 + 0xf000)).set 10 (KA.sp - 0x31e8)).set 11 (KA.sp - 0x31b0)
-  let r := ((r.set 12 (KA.chosen + 0x24 + 0xf000 + 0x3bc)).set 13 7).set 15 0
-  (r.set 1 (KA.chosen + 0x34 + 0x1000)).set 1 (KA.chosen + 0x3c)
+  let r := ((r.set 12 (PcRel.upper (KA.chosen + 0x24) keyVA)).set 10 (KA.sp - 0x31e8)).set 11 (KA.sp - 0x31b0)
+  let r := ((r.set 12 (keyVA)).set 13 7).set 15 0
+  (r.set 1 (PcRel.upper (KA.chosen + 0x34) KA.nodeFind)).set 1 (KA.chosen + 0x3c)
 
 def result (img : Image) (pa : PAddr) (dt : File) (r : RegMap) : Early.State :=
   ⟨regs pa dt r, withStack img pa dt (stack img pa dt r)⟩

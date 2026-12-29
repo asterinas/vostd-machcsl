@@ -11,12 +11,12 @@ set_option maxRecDepth 16384
 
 def objectA (m : Memory) := put Logger.objectPA 8 Logger.object m
 def objectB (m : Memory) := put (Logger.objectPA + 8) 8 Logger.vtable (objectA m)
-def initialized (m : Memory) :=
+def installed (m : Memory) :=
   put Logger.statePA 8 2 (objectB (put Logger.statePA 8 1 (levels m)))
 
 def taken (r : RegMap) := (Logger.acquired (Logger.ready r)).set 13 1
 def publishing (r : RegMap) :=
-  (((taken r).set 14 (KA.setLogger+0x1c+0x1d000)).set 15 2).set 14 KA.logObject
+  (((taken r).set 14 (PcRel.upper (KA.setLogger+0x1c) KA.logObject)).set 15 2).set 14 KA.logObject
 def result (r : RegMap) := (publishing r).set 10 0
 
 variable {b : BootConfig} {m : Memory}

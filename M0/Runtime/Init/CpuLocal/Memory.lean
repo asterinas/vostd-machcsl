@@ -25,7 +25,7 @@ theorem id_shared : SharedCode CpuLocal.allRows (overlapBytes idPairs) :=
   overlap_known _ _ (by decide +kernel)
 
 theorem id_free : ∀ a ∈ unread publishRows (overlapBytes idPairs), withIds.free a.toNat :=
-  withIds.freshBytes [(phys storePC + 2, 6), (phys KA.ostdInit + 0xe0,0x16)]
+  withIds.freshBytes [(phys storePC + 2, 6), (phys KA.ostdInit + 0xd0,0x16)]
     _ _ (by decide +kernel) (by decide +kernel)
 
 structure IdInput (img : Image) (data : Fdt.Header) : Prop extends CpuLocalInput img data where

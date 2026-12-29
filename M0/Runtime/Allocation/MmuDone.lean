@@ -23,8 +23,8 @@ def lengthTest (r : RegMap) (matchesWidth : Bool) :=
   q.set 11 (decision matchesWidth)
 
 def compared (r : RegMap) :=
-  let s := (r.set 11 (diffCall+0x1f000)).set 11 noneKey
-  ((s.set 12 10).set 1 (diffCall+10+0x1a000)).set 1 diffRet
+  let s := (r.set 11 HartKeys.noneKey.upper).set 11 noneKey
+  ((s.set 12 10).set 1 (PcRel.upper (diffCall+10) KA.memcmp)).set 1 diffRet
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 

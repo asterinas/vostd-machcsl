@@ -11,7 +11,6 @@ set_option maxRecDepth 65536
 def pcs := Chosen.pcs ++ code.map Prod.fst
 theorem count : pcs.length = 478 ∧ pcs.Nodup := by decide +kernel
 
-def keyVA := KA.chosen + 0x24 + 0xf000 + 0x3bc
 def keyOff := keyVA.toNat - KA.roStart.toNat
 
 def key (img : Image) := (List.range 7).map fun j => (roBytes img (keyOff + j)).toNat

@@ -19,7 +19,7 @@ structure Result (s t : State) : Prop where
   gp : bootGP t.regs
   low : Word t.mem (initStackPA+0x3cf0) 8 0xfffffffffc2111ad
   high : Word t.mem (initStackPA+0x3cf8) 8 0x3ffffffffff
-  saved : Word t.mem (initStackPA+0x3f48) 8 (KA.ostdInit+0x12)
+  saved : Word t.mem (initStackPA+0x3f48) 8 (KA.ostdInit+0x10)
   shape : t.mem.map View.area = s.mem.map View.area
   keep : ∀ {a n v}, Word s.mem a n v → initStackPA.toNat+0x3f50 ≤ a.toNat → Word t.mem a n v
   away : ∀ {a n v}, Word s.mem a n v → apart (initStackPA+0x3cf0) 16 a n →

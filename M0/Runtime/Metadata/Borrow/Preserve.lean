@@ -19,9 +19,9 @@ namespace Metadata.Borrow
 
 open private slots location from M0.Runtime.Metadata.Borrow.Entry
 
-def preemptPA : PAddr := physical (KA.cpuLocal + 0x578)
+def preemptPA : PAddr := physical KA.preemptInfo
 
-theorem preemptAddr : preemptPA = 0x8028b980 := by decide +kernel
+theorem preemptAddr : preemptPA = (KA.highPA KA.preemptInfo) := by decide +kernel
 
 variable {b : BootConfig} {s t u : State} {xs : Bytes} {n : Nat} {x : BitVec 32}
 

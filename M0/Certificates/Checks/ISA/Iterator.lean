@@ -1,3 +1,4 @@
+import M0.Certificates.LinkedKeys
 import M0.Certificates.Checks.ISA.Segment
 
 /-! Join the disabled path and the enabled return path at the next
@@ -25,11 +26,11 @@ private def relocatedIndex : Arg → Nat
   | _ => 0
 
 private def keys : List Probe :=
-  [ro 0xffffffff8027d830 .lbu 115,ro 0xffffffff8027d831 .lbu 116,
-   ro 0xffffffff8027d832 .lbu 97,ro 0xffffffff8027d833 .lbu 116,
-   ro 0xffffffff8027d834 .lbu 117,ro 0xffffffff8027d835 .lbu 115,
-   ro 0xffffffff8027e9d0 .lbu 99,ro 0xffffffff8027e9d1 .lbu 112,
-   ro 0xffffffff8027e9d2 .lbu 117]
+  [ro LinkedKeys.status .lbu 115,ro (LinkedKeys.status + 0x1) .lbu 116,
+   ro (LinkedKeys.status + 0x2) .lbu 97,ro (LinkedKeys.status + 0x3) .lbu 116,
+   ro (LinkedKeys.status + 0x4) .lbu 117,ro (LinkedKeys.status + 0x5) .lbu 115,
+   ro LinkedKeys.cpu .lbu 99,ro (LinkedKeys.cpu + 0x1) .lbu 112,
+   ro (LinkedKeys.cpu + 0x2) .lbu 117]
 
 private def disabled : List Probe :=
   let read (i : PAddr) (op : Load) (x : PAddr) : Probe := ⟨.ptr ⟨.prior,i⟩,op,.literal x⟩
@@ -49,13 +50,13 @@ def iteratorReads (skip : Bool) (form : Form) : Footprint :=
 /-- The counter increment and mask update precede the enabled path.
 They have their own proof for both old mask states. -/
 def resume : Snapshot :=
-  let regs := (((((output.regs.set 1 (.literal 0xffffffff802677e2)).set 10
-    (.literal 0xffffffff80244d38)).set 11 (.lit ⟨.tailRoom,followingRoom⟩)).set 12 (.literal 4)).set
+  let regs := (((((output.regs.set 1 (.literal (KA.extensionInit + 0xd0))).set 10
+    (.literal (KA.sp - 0x2c8))).set 11 (.lit ⟨.tailRoom,followingRoom⟩)).set 12 (.literal 4)).set
     19 (.literal 0x27e5c80011ad)).set 25 (.literal 0x20250090)
   let cells := [⟨0x3d80,1,.literal 0⟩,⟨0x3d40,8,.lit ⟨.tailRoom,followingRoom⟩⟩,
     ⟨0x3e68,8,.literal 116⟩,⟨0x3e48,8,.literal 111⟩] ++
     output.cells.take 10 ++ output.cells.drop 12
-  ⟨0xffffffff80274a22,regs,cells⟩
+  ⟨(KA.peekU32 + 0x8),regs,cells⟩
 
 def nextEntry (form : Form) : Snapshot :=
   let rename : Arg → Arg := fun v => match v with

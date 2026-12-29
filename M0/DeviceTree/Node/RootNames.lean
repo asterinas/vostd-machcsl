@@ -11,7 +11,7 @@ set_option maxHeartbeats 5000000
 set_option maxRecDepth 65536
 
 def SupportedName (img : Image) (key : Fdt.Name) : Prop :=
-  (∀ x ∈ key, x < 128) ∧ (16 ≤ key.length → read (roBytes img) 0x190 8 = Ascii.mask)
+  (∀ x ∈ key, x < 128) ∧ (16 ≤ key.length → read (roBytes img) Ascii.maskOffset 8 = Ascii.mask)
 
 def SupportedKeys (img : Image) (dt : File) : Prop :=
   ∀ pos key, Reaches dt 8 pos → Item dt pos key → SupportedName img key

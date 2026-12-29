@@ -37,7 +37,7 @@ structure Post (s t q : State) : Prop where
   space : Walk.StackSpace q.mem
   stack : q.regs.get 2 = childSP
   ret : q.regs.get 1 = Dive.returnPC
-  cursor : q.regs.get 19 = 0xffff800080201ff8
+  cursor : q.regs.get 19 = Walk.cursorAt KA.rootPageTable 511
   rootReady : Finish.Ready s.regs q
   child : q.regs.get 18 = KA.bootL3
   tag : q.regs.get 21 = 1

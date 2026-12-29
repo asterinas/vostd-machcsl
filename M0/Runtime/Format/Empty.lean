@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Format.Arguments
 
 /-! The empty second argument still dispatches through Formatter::pad.
@@ -18,8 +19,8 @@ def secondCall (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
 
 def strArg (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   let s := (((secondCall r v d).set 12 1).set 13 0).set 14 (localSP d)
-  let s := (((s.set 10 1).set 11 0).set 12 (localSP d)).set 6 (strPC+12+0xf000)
-  ((((s.set 13 0).set 11 1).set 10 (localSP d)).set 12 0).set 6 (strDisplay+8-0x1000)
+  let s := (((s.set 10 1).set 11 0).set 12 (localSP d)).set 6 (PcRel.upper (strPC+12) strDisplay)
+  ((((s.set 13 0).set 11 1).set 10 (localSP d)).set 12 0).set 6 (PcRel.upper (strDisplay+8) padPC)
 
 def stored (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) := pushed (strArg r v d) (buffer r st d) d
 def afterEmpty (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) := (writerRegs (strArg r v d) d).set 10 0
@@ -27,8 +28,8 @@ def afterEmpty (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) := (writerRe
 /-- Address of the two-word fmt::Arguments stored by the caller. -/
 def payload : LogFrame → PAddr
   | .metadata => metaSP+0x68
-  | .allocator => KernelInit.linked.second + (-576) + 0x190
-  | .kspace => KernelInit.linked.second + (-432) + 0xe0
+  | .allocator => KernelInit.linked.second + FrameAllocator.Take.frameShift + 0x190
+  | .kspace => KernelInit.linked.second + Kspace.Record.frameShift + 0xe0
 
 def payloadOff (d : LogFrame) := (physical (payload d)).toNat - initStackPA.toNat
 

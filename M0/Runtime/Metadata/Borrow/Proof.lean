@@ -22,13 +22,13 @@ def ops : List Instruction :=
     ⟨p+8,p+10,.core (.simple (.addi 12 2 16))⟩ ::
     (storeOps (p+10) captures ++
      (⟨p+16,p+18,.core (.simple (.addi 10 2 88))⟩ ::
-      ⟨p+18,p+22,.core (.simple (.auipc 1 0xfffea))⟩ ::
-      ⟨p+22,p+26,.core (.jalr 1 1 0x628)⟩ ::
+      ⟨p+18,p+22,.core (.simple (.auipc 1 (PcRel.hi20 (p+18) entry)))⟩ ::
+      ⟨p+22,p+26,.core (.jalr 1 1 (PcRel.lo12 (p+18) entry))⟩ ::
       ⟨e,e+2,.core (.simple (.addi 2 2 0xf20))⟩ ::
       (storeOps (e+2) callee ++
        [⟨e+28,e+30,.core (.simple (.add 8 0 10))⟩,
-        ⟨e+30,e+34,.core (.simple (.auipc 1 0x12))⟩,
-        ⟨e+34,e+38,.core (.jalr 1 1 0x522)⟩]))))
+        ⟨e+30,e+34,.core (.simple (.auipc 1 (PcRel.hi20 (e+30) guardPC)))⟩,
+        ⟨e+34,e+38,.core (.jalr 1 1 (PcRel.lo12 (e+30) guardPC))⟩]))))
 
 theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 

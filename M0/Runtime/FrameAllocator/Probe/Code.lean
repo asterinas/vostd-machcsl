@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Enlist.Code
 import M0.Runtime.FrameAllocator.ListId.Code
 import M0.Runtime.FrameAllocator.Resolve.Spec
@@ -19,20 +20,15 @@ def checkPC := entry + 40
 def storePC := ListId.exitPC .probe
 def exitPC := Insert.entry + 0x120
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,46,0x8163c6016c107d0c6562e15901014503770080e7000180970808013545b3955205321a4e0064d5134a051e091f63⟩,
-   ⟨rankPC.toNat,22,0x4603bbd5018d843300591c13eaa902e3eb2564e3457d⟩,
-   ⟨storePC.toNat,8,0x650c04c59f63ec10⟩]
-
-def test := rv_sites% window [entry,locatePC]
-def rank := rv_sites% window [rankPC,rankPC+10]
-def selectPool := rv_sites% window [rankPC+10,rankPC+20]
-def locate := rv_sites% window [locatePC,resumePC]
-def status := rv_sites% window [resumePC,ptrPC]
-def ptr := rv_sites% window [ptrPC,readPC]
-def tag := rv_row% window [readPC]
-def check := rv_sites% window [checkPC,entry+44]
-def store := rv_sites% window [storePC,storePC+6]
+def test := rv_sites% KA.allocatorSnapshot [entry,locatePC]
+def rank := rv_sites% KA.allocatorSnapshot [rankPC,rankPC+10]
+def selectPool := rv_sites% KA.allocatorSnapshot [rankPC+10,rankPC+20]
+def locate := rv_sites% KA.allocatorSnapshot [locatePC,resumePC]
+def status := rv_sites% KA.allocatorSnapshot [resumePC,ptrPC]
+def ptr := rv_sites% KA.allocatorSnapshot [ptrPC,readPC]
+def tag := rv_row% KA.allocatorSnapshot [readPC]
+def check := rv_sites% KA.allocatorSnapshot [checkPC,entry+44]
+def store := rv_sites% KA.allocatorSnapshot [storePC,storePC+6]
 
 def selectSites (k : Nat) := if k = 0 then test else test ++ rank ++ selectPool
 def maximal := test ++ rank

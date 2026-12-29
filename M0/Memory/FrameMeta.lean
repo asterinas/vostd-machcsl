@@ -12,7 +12,7 @@ set_option maxHeartbeats 6000000
 
 def formatPCs := metaPCs ++ FrameMeta.extraRows.map Prod.fst
 
-theorem format_count : FrameMeta.logRows.length = 21 ∧ formatPCs.length = 4391 ∧
+theorem format_count : FrameMeta.logRows.length = 21 ∧ formatPCs.length = 4432 ∧
     formatPCs.Nodup :=
   ⟨by decide +kernel, by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
@@ -23,7 +23,7 @@ def formatRows := idRows ++ FrameMeta.extraRows
 def afterFormat := afterIds.takeRows FrameMeta.extraRows
 
 theorem format_free : ∀ a ∈ unread FrameMeta.extraRows [], afterIds.free a.toNat :=
-  afterIds.freshBytes [(phys KA.frameMeta,0x146), (phys KA.frameMeta + 0x3f4,0xca),
+  afterIds.freshBytes [(phys KA.frameMeta,0x146), (phys KA.frameMeta + 0x3f2,0xca),
     (phys KA.writeLog,0xe4)] _ _ (by decide +kernel) (by decide +kernel)
 
 structure FormatInput (img : Image) (data : Fdt.Header) : Prop extends IdInput img data where

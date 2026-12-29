@@ -89,7 +89,8 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 theorem spaceRestricted (img : Image) (xs : Pieces)
     (sep : View.separated (restrict xs (i.commonStart img)).mem) :
     Allocation.Space i.config (restrict xs (i.commonStart img)).mem := by
-  refine ⟨sep,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  constructor
+  · exact sep
   all_goals rw [i.commonStart_eq img 0]
   · refine View.available_cons.mpr (.inl ?_)
     simp only [Interval.inside,area]

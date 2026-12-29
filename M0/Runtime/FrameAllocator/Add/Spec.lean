@@ -10,7 +10,7 @@ open Report (Word)
 open Borrow.Walk (StackSpace)
 
 def sp := Take.stack + (-128)
-def counterVA := KA.cpuLocal + 0xa0
+def counterVA := KA.freeCounter
 
 structure Ready (s : State) (lo bytes : PAddr) : Prop where
   spAt : s.regs.get 2 = Take.stack

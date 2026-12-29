@@ -10,6 +10,7 @@ open MachCSL.Binary
 private inductive Selector where
   | exact (name : String)
   | rust (parts : List String)
+  | switchTable (parts : List String)
 
 /-- Rust crate hashes can change on relinking. Require a unique match,
 then pin the entire mangled name, index and value in the checked bindings. -/
@@ -144,23 +145,67 @@ private def initNames : List (String × Selector) := [
   ("writeLog", .rust ["4ostd3log6logger18___write_log_record"]),
   ("fmtWrite", .rust ["4core3fmt5write"]),
   ("frameMeta", .rust ["4ostd2mm5frame4meta4init"]),
-  ("isaExtensions", .rust ["4ostd4arch3cpu9extension21GLOBAL_ISA_EXTENSIONS"])]
+  ("isaExtensions", .rust ["4ostd4arch3cpu9extension21GLOBAL_ISA_EXTENSIONS"]),
+  ("cmdSlow", .rust ["12EarlyCmdlineE18try_call_once_slow"]),
+  ("cmdOnce", .rust ["13early_cmdline13EARLY_CMDLINE"]),
+  ("apOnce", .rust ["15copy_bsp_for_ap0", "18try_call_once_slow"]),
+  ("memset", .exact "memset"),
+  ("frameAllocatorInit", .rust ["4ostd2mm5frame9allocator4init"]),
+  ("addFreeMemory", .rust ["20GlobalFrameAllocator15add_free_memory"]),
+  ("frameAlloc", .rust ["20GlobalFrameAllocator5alloc"]),
+  ("currentRacy", .rust ["5CpuId12current_racy"]),
+  ("getSlot", .rust ["4ostd2mm5frame4meta8get_slot"]),
+  ("fmtRange", .rust ["5RangejENtNtB8_3fmt5Debug3fmt", "4ostd"]),
+  ("insertChunk", .rust ["20osdk_frame_allocator3set", "8BuddySetKj20_E12insert_chunk"]),
+  ("poolAlloc", .rust ["20osdk_frame_allocator5pools5alloc"]),
+  ("initKernelTable", .rust ["4ostd2mm6kspace22init_kernel_page_table"]),
+  ("newKernelTable", .rust ["6kspace14KernelPtConfigE21new_kernel_page_table"]),
+  ("frameAllocatorRef", .exact "__GLOBAL_FRAME_ALLOCATOR_REF"),
+  ("apHartId", .rust ["18AP_CURRENT_HART_ID"]),
+  ("flushOps", .rust ["4ostd2mm3tlb9FLUSH_OPS"]),
+  ("frameCache", .rust ["20osdk_frame_allocator5cache5CACHE"]),
+  ("freeCounter", .rust ["20osdk_frame_allocator31___LOCAL_COUNTER_TOTAL_FREE_SIZE"]),
+  ("fmtLevel", .rust ["4ostd3log5level", "5Level", "7Display3fmt"]),
+  ("fmtName", .rust ["4core3fmtReNtB6_7Display3fmt", "4ostd"]),
+  ("fmtArgs", .rust ["4core3fmtRNtB6_9Arguments", "7Display3fmt", "4ostd"]),
+  ("globalPool", .rust ["20osdk_frame_allocator5pools11GLOBAL_POOL"]),
+  ("globalPoolSize", .rust ["20osdk_frame_allocator5pools16GLOBAL_POOL_SIZE"]),
+  ("bootBorrow", .rust ["7boot_pt11with_borrow", "5frame4meta4init"]),
+  ("bootDfs", .rust ["7boot_pt17dfs_walk_on_leave", "15from_current_pt"]),
+  ("pteFromRepr", .rust ["14PageTableEntry", "8PteTrait9from_repr"]),
+  ("bootTable", .rust ["7boot_pt15BOOT_PAGE_TABLE"]),
+  ("bootDismissed", .rust ["7boot_pt12IS_DISMISSED"]),
+  ("preemptInfo", .rust ["9cpu_local12PREEMPT_INFO"]),
+  ("incGuard", .rust ["9cpu_local15inc_guard_count"]),
+  ("decGuard", .rust ["9cpu_local15dec_guard_count"]),
+  ("maxPaddr", .rust ["4ostd2mm5frame9MAX_PADDR"]),
+  ("minPaddr", .rust ["4ostd2mm5frame9MIN_PADDR"]),
+  ("listId", .rust ["17LIST_ID_ALLOCATOR"]),
+  ("unwrapFailed", .rust ["4core6option13unwrap_failed"]),
+  ("segmentKernel", .rust ["10KernelMetaE11from_unused", "20mark_unusable_ranges"]),
+  ("segmentPage", .rust ["12MetaPageMetaE11from_unused"]),
+  ("segmentReserved", .rust ["18ReservedMemoryMetaE11from_unused", "20mark_unusable_rangess1_0"]),
+  ("segmentUnusable", .rust ["18UnusableMemoryMetaE11from_unused", "20mark_unusable_rangess0_0"]),
+  ("segmentEarly", .rust ["23EarlyAllocatedFrameMetaE11from_unused"]),
+  ("writeStr", .rust ["9SbiSerial", "5Write9write_str"])]
 
 private def initSpans : List (String × Nat × Nat) := [
   ("riscv_boot", 0x182, 0x18a),
   ("startKernel", 0, 0xc),
-  ("ostdInit", 0, 0xf6),
-  ("commandLine", 0, 8),
+  ("ostdInit", 0, 0xe6),
+  ("ostdInit", 0x19a, 0x1ae),
+  ("cmdSlow", 0, 0x8e),
+  ("commandLine", 0, 0xa),
   ("setLogger", 0, 0x38),
   ("processorCount", 0, 0x254),
   ("fdtChild", 0, 0x136),
   ("nodeUsize", 0, 0x56),
   ("copyBsp", 0, 0x5a),
-  ("copyBsp", 0xf8, 0x112),
+  ("copyBsp", 0xfa, 0x114),
   ("allocatorInit", 0, 0x256),
   ("writeLog", 0, 0xe4),
   ("frameMeta", 0, 0x146),
-  ("frameMeta", 0x3f4, 0x4be),
+  ("frameMeta", 0x3f2, 0x4bc),
   ("extensionInit", 0, 0x7c8),
   ("cpus", 0, 0x152),
   ("nodeString", 0, 0x3e),
@@ -173,6 +218,73 @@ private def initSpans : List (String × Nat × Nat) := [
   ("cpuProperty", 0, 0xfe),
   ("peekU32", 0, 0x36),
   ("memchrAligned", 0xc0, 0xca)]
+
+/- Additional verified callers live in separate snapshots so changes to their
+   internal ranges do not invalidate the boot parser. -/
+private def metadataSpans : List (String × Nat × Nat) :=
+  [("frameMeta", 0x1ac, 0x27e),
+   ("frameMeta", 0x2a6, 0x2f8),
+   ("frameMeta", 0x366, 0x3f4),
+   ("frameMeta", 0x4ba, 0x4d4),
+   ("frameMeta", 0x4f6, 0x528),
+   ("frameMeta", 0x542, 0x54c),
+   ("frameMeta", 0x55c, 0x572),
+   ("frameMeta", 0x580, 0x59c),
+   ("frameMeta", 0x5d4, 0x60c),
+   ("frameMeta", 0x64a, 0x682),
+   ("bootBorrow", 0x0, 0xe2),
+   ("bootBorrow", 0x10a, 0x1e2),
+   ("bootBorrow", 0x24e, 0x31a),
+   ("bootBorrow", 0x386, 0x3fc),
+   ("bootBorrow", 0x468, 0x52c),
+   ("bootBorrow", 0x546, 0x594),
+   ("bootDfs", 0x0, 0xa6),
+   ("pteFromRepr", 0x0, 0xc8),
+   ("pteFromRepr", 0xfc, 0x11e),
+   ("incGuard", 0x0, 0x28),
+   ("decGuard", 0x0, 0x28),
+   ("segmentEarly", 0x0, 0x142),
+   ("segmentEarly", 0x156, 0x168),
+   ("segmentKernel", 0x28, 0x30),
+   ("segmentKernel", 0x70, 0x82),
+   ("segmentKernel", 0xa6, 0xb0),
+   ("segmentKernel", 0xf8, 0x108),
+   ("segmentPage", 0x28, 0x30),
+   ("segmentPage", 0x70, 0x82),
+   ("segmentPage", 0xa6, 0xb0),
+   ("segmentPage", 0xf8, 0x108),
+   ("segmentReserved", 0x28, 0x30),
+   ("segmentReserved", 0x70, 0x82),
+   ("segmentReserved", 0xa6, 0xb0),
+   ("segmentReserved", 0xf8, 0x108),
+   ("segmentUnusable", 0x28, 0x30),
+   ("segmentUnusable", 0x70, 0x82),
+   ("segmentUnusable", 0xa6, 0xb0),
+   ("segmentUnusable", 0xf8, 0x108)]
+
+private def allocatorSpans : List (String × Nat × Nat) := [
+  ("ostdInit", 0xe6, 0x100),
+  ("frameAllocatorInit", 0x0, 0x46),
+  ("frameAllocatorInit", 0x50, 0x158),
+  ("frameAllocatorInit", 0x160, 0x210),
+  ("frameAllocatorInit", 0x224, 0x24e),
+  ("frameAllocatorInit", 0x252, 0x358),
+  ("currentRacy", 0x0, 0x24),
+  ("addFreeMemory", 0x0, 0x42),
+  ("addFreeMemory", 0x7c, 0x1d4),
+  ("addFreeMemory", 0x1d8, 0x1de),
+  ("addFreeMemory", 0x1e2, 0x216),
+  ("getSlot", 0x0, 0x4c),
+  ("insertChunk", 0x0, 0xc8),
+  ("insertChunk", 0x120, 0x1a6),
+  ("insertChunk", 0x276, 0x28c),
+  ("initKernelTable", 0x0, 0x7c),
+  ("newKernelTable", 0x0, 0x2a),
+  ("frameAlloc", 0x0, 0x18),
+  ("frameAlloc", 0x1c, 0x22),
+  ("frameAlloc", 0x36, 0x6a),
+  ("frameAlloc", 0xd2, 0xda),
+  ("frameAlloc", 0x1ee, 0x1fc)]
 
 private def readName (t : Symbols) (i : Nat) : Option String := do
   let atStr := readLE t.file.byte (t.start + 24 * i) 4
@@ -188,6 +300,7 @@ private def matchesName (s : Selector) (n : String) : Bool :=
   match s with
   | .exact key => key == n
   | .rust parts => n.startsWith "_R" && parts.all fun part => n.contains part
+    | .switchTable parts => n.startsWith ".Lswitch.table._R" && parts.all fun part => n.contains part
 
 private def resolveAll (t : Symbols) (keys : List (String × Selector)) : IO (List (String × Binding)) := do
   let mut found := []
@@ -204,15 +317,52 @@ private def resolveAll (t : Symbols) (keys : List (String × Selector)) : IO (Li
 
 private def hex (n : Nat) : String := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
+private def blockNames : List (String × Selector) :=
+  [("cpuLocalStorages", .rust ["4ostd3cpu5local18CPU_LOCAL_STORAGES"]),
+   ("fdtU32", .rust ["7FdtData3u32"])]
+
+private def spillSpans : List (String × Nat × Nat) :=
+  [("copyBsp", 0x112, 0x122), ("copyBsp", 0x17a, 0x18a)]
+
+private def formatNames : List (String × Selector) :=
+  [("fmtNames", .switchTable ["4ostd3log5level", "7Display3fmt"]),
+   ("fmtPad", .rust ["4core3fmt", "9Formatter3pad"]),
+   ("fmtStrDisplay", .rust ["4core3fmteNtB5_7Display3fmt"]),
+   ("fmtArgsDisplay", .rust ["4core3fmtNtB5_9ArgumentsNtB5_7Display3fmt"]),
+   ("fmtIntegral", .rust ["4core3fmtNtB5_9Formatter12pad_integral"]),
+   ("fmtPrefix", .rust ["4core3fmt", "9Formatter12pad_integral12write_prefix"]),
+   ("fmtLowerHex", .rust ["4core3fmt3numjNtB7_8LowerHex3fmt"])]
+
+private def formatSpans : List (String × Nat × Nat) :=
+  [("fmtWrite", 0, 0xc8), ("fmtWrite", 0x110, 0x15e), ("fmtWrite", 0x16e, 0x1b6),
+   ("fmtLevel", 0, 0x2e), ("fmtPad", 0, 0x2a), ("fmtPad", 0xda, 0x100),
+   ("writeStr", 0, 0x28), ("fmtArgs", 0, 0xa), ("fmtName", 0, 0x14),
+   ("fmtArgsDisplay", 0, 0x12), ("fmtStrDisplay", 0, 0x10),
+   ("fmtRange", 0, 0x16), ("fmtRange", 0x2a, 0x38), ("fmtRange", 0x44, 0x5a),
+   ("fmtRange", 0x64, 0x72), ("fmtRange", 0x8a, 0x9c), ("fmtLowerHex", 0, 0x52),
+   ("fmtIntegral", 0, 0x46), ("fmtIntegral", 0xc0, 0xe8), ("fmtIntegral", 0x188, 0x1b2),
+   ("fmtPrefix", 0, 0x1a), ("fmtPrefix", 0x2a, 0x2e), ("fmtPrefix", 0x44, 0x56),
+   ("writeLog", 0xe4, 0xf2), ("writeLog", 0xf6, 0x102)]
+
 private def generate (img : Image) (bindings : List (String × Binding))
     (keys : List (String × Selector)) (ranges : List (String × Nat × Nat))
-    (bindingName snapshotName : String) : IO String := do
+    (bindingName snapshotName : String) (ns := "M0.KA")
+    (pointers : List (String × String × Nat) := []) : IO String := do
   let mut decls := ""
   let mut checks := #[]
   for (id, _) in keys do
     let some ⟨name, i, a⟩ := bindings.lookup id | throw (IO.userError s!"unknown symbol {id}")
     decls := decls ++ s!"def {id} : BitVec 64 := {hex a.toNat}\n"
     checks := checks.push s!"⟨{reprStr name}, {i}, {id}⟩"
+  -- Indirect data pointers are hints. The load proof rechecks the slot and its
+  -- contents in the original image, even if the generator resolves it incorrectly.
+  for (id, table, index) in pointers do
+    let some b := bindings.lookup table | throw (IO.userError s!"unknown table {table}")
+    let va := b.addr.toNat + 8 * index
+    let some seg := img.segments.find? (fun s => s.va ≤ va && va + 8 ≤ s.va + s.filesz)
+      | throw (IO.userError s!"missing {table}[{index}] in the ELF")
+    let ptr := readLE img.file.byte (seg.offset + (va - seg.va)) 8
+    decls := decls ++ s!"def {id} : BitVec 64 := {hex ptr}\n"
   let mut parts := #[]
   for (id, start, stop) in ranges do
     let some sym := bindings.lookup id | throw (IO.userError s!"unknown symbol {id}")
@@ -228,12 +378,17 @@ private def generate (img : Image) (bindings : List (String × Binding))
     for j in [:hi-lo] do
       v := (v <<< 8) + (img.boot.byte (pa + (hi-lo) - j - 1)).toNat
     parts := parts.push s!"⟨{hex lo}, {hi-lo}, {hex v}⟩"
-  return "import MachCSL.Tactic.Code\nimport MachCSL.Binary.Symbols\n\n" ++
+  let imports := if ranges.isEmpty then "import MachCSL.Binary.Symbols\n\n"
+    else if keys.isEmpty then "import M0.Code.InitImage\n\n"
+    else "import MachCSL.Tactic.Code\nimport MachCSL.Binary.Symbols\n\n"
+  let header := if keys.isEmpty then "" else
+    decls ++ "\ndef " ++ bindingName ++ " : List MachCSL.Binary.Binding :=\n  [" ++
+    String.intercalate ",\n   " checks.toList ++ "]\n\n"
+  return imports ++
     "/-! Generated by tools/m0_snapshot.lean. The actual ELF is checked separately. -/\n\n" ++
-    "namespace M0.KA\n\n" ++ decls ++ "\ndef " ++ bindingName ++ " : List MachCSL.Binary.Binding :=\n  [" ++
-    String.intercalate ",\n   " checks.toList ++ "]\n\n" ++
-    "def " ++ snapshotName ++ " : MachCSL.Binary.Snapshot :=\n  [" ++
-    String.intercalate ",\n   " parts.toList ++ "]\n\nend M0.KA\n"
+    "namespace " ++ ns ++ "\n\n" ++ header ++
+    (if ranges.isEmpty then "" else "def " ++ snapshotName ++ " : MachCSL.Binary.Snapshot :=\n  [" ++
+    String.intercalate ",\n   " parts.toList ++ "]\n\n") ++ "end " ++ ns ++ "\n"
 
 private def outputFile (args : List String) (dst output : String) : IO Unit := do
   match args with
@@ -250,7 +405,7 @@ def main (args : List String) : IO Unit := do
   let input := File.pack (← IO.FS.readBinFile ".lake/m0/m0.elf")
   let some img := M0.File.load input | throw (IO.userError "invalid M0 ELF")
   let some syms := img.file.symbols? | throw (IO.userError "invalid or missing .symtab")
-  let keys := names ++ initNames
+  let keys := names ++ initNames ++ blockNames ++ formatNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -259,4 +414,13 @@ def main (args : List String) : IO Unit := do
   let kernel ← generate img bindings initNames initSpans "initBindings" "initSnapshot"
   outputFile args "M0/Code/Image.lean" boot
   outputFile args "M0/Code/InitImage.lean" kernel
-  IO.println s!"Checked {keys.length} ELF symbols and {spans.length + initSpans.length} code ranges."
+  let formatImage ← generate img bindings formatNames formatSpans "formatBindings" "formatSnapshot"
+    (pointers := [("fmtInfoText", "fmtNames", 6)])
+  outputFile args "M0/Code/FormatImage.lean" formatImage
+  let blocks ← generate img bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
+  outputFile args "M0/Code/Blocks/Bindings.lean" blocks
+  for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans), ("allocator", "Allocator", allocatorSpans)] do
+    let snap ← generate img bindings [] ranges "" (name ++ "Snapshot")
+    outputFile args ("M0/Code/" ++ file ++ "Image.lean") snap
+  let count := spans.length + initSpans.length + metadataSpans.length + allocatorSpans.length + spillSpans.length + formatSpans.length
+  IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

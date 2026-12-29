@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Mark.Start.Code
 import M0.Runtime.Metadata.Construct.Code
 import M0.Runtime.Metadata.SegmentCall
@@ -12,11 +13,8 @@ abbrev entry := Start.exitPC
 def callPC := entry + 4
 def exitPC := callPC + 10
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,16,0x4503668080e7fffe909708a8764275a2⟩]
-
-def loads := rv_sites% window [entry,callPC]
-def invoke := rv_sites% window [callPC,exitPC]
+def loads := rv_sites% KA.metadataSnapshot [entry,callPC]
+def invoke := rv_sites% KA.metadataSnapshot [callPC,exitPC]
 def sites := loads ++ invoke
 def rows := Early.code sites ++ Construct.rowsAt .metaPage
 

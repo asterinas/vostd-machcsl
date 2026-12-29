@@ -24,7 +24,7 @@ theorem body_clear (img : Image) (ra : PAddr) (r q : RegMap)
     exact Nat.lt_trans ap layout.gap
   intro s hs
   simp only [tailBody, List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  repeat' first | subst s | rcases hs with hs | hs
   all_goals simp only [Span.covers, ne_eq, Bool.and_eq_true, decide_eq_true_eq]
   all_goals try decide +kernel
   · exact fun h => (Nat.not_le.mpr addr) h.1

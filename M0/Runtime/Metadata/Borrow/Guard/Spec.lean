@@ -7,13 +7,13 @@ The update is modulo 2^32, including when the high bit is set. -/
 namespace M0.Runtime.Metadata.Borrow.Guard
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation
 
-def counter (r : RegMap) := r.get 3 + 0x578
+def counter (r : RegMap) := r.get 3 + (KA.preemptInfo - KA.cpuLocal)
 
 def addressRegsAt (d : Direction) (r : RegMap) :=
-  let t := ((r.set 10 0).set 10 (r.get 3)).set 11 (pc d+10+0x23000)
-  let u := ((t.set 12 (pc d+14+0x24000)).set 11 (KA.cpuLocal)).set
-    12 (KA.cpuLocal+0x578)
-  (u.set 12 0x578).set 10 (counter r)
+  let t := ((r.set 10 0).set 10 (r.get 3)).set 11 (PcRel.upper (pc d+10) KA.cpuLocal)
+  let u := ((t.set 12 (PcRel.upper (pc d+14) KA.preemptInfo)).set 11 (KA.cpuLocal)).set
+    12 KA.preemptInfo
+  (u.set 12 (KA.preemptInfo - KA.cpuLocal)).set 10 (counter r)
 
 def resultAt (d : Direction) (r : RegMap) (x : BitVec 32) :=
   ((addressRegsAt d r).set 11 (x.signExtend 64)).set 11 (x.signExtend 64 + (delta d).signExtend 64)

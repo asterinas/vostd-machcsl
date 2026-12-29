@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Split.Code
 
 /-! One iteration's order calculation, including both the zero-address
@@ -15,17 +16,14 @@ def branchPC := entry + 0x84
 def movePC := entry + 0x88
 def exitPC := entry + 0x8a
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,140,0xf513862a00a6636303f6c5138e6900ba8613038656939556032606330196763396360046569396360186f6b301867633002656938e150176f6b300165693fff646138e55020656938e55010656938e55008656938e55004656938e55002656938e5500d4569300c4561304000513a0190005450395325156061391690002761703b505338d6d40b00533cd99⟩]
-
-def check := rv_sites% window [entry,hashPC]
-def hash := rv_sites% window [hashPC,zeroPC]
-def zero := rv_sites% window [zeroPC,spreadPC]
-def spread := rv_sites% window [spreadPC,countPC]
-def count := rv_sites% window [countPC,orderPC]
-def orders := rv_sites% window [orderPC,branchPC]
-def test := rv_sites% window [branchPC,movePC]
-def move := rv_sites% window [movePC,exitPC]
+def check := rv_sites% KA.allocatorSnapshot [entry,hashPC]
+def hash := rv_sites% KA.allocatorSnapshot [hashPC,zeroPC]
+def zero := rv_sites% KA.allocatorSnapshot [zeroPC,spreadPC]
+def spread := rv_sites% KA.allocatorSnapshot [spreadPC,countPC]
+def count := rv_sites% KA.allocatorSnapshot [countPC,orderPC]
+def orders := rv_sites% KA.allocatorSnapshot [orderPC,branchPC]
+def test := rv_sites% KA.allocatorSnapshot [branchPC,movePC]
+def move := rv_sites% KA.allocatorSnapshot [movePC,exitPC]
 def address := check ++ (hash ++ zero)
 def sites := address ++ spread ++ count ++ orders ++ (test ++ move)
 def rows := code sites

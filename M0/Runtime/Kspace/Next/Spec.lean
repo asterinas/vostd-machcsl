@@ -1,4 +1,6 @@
+import M0.Layout.PcRel
 import M0.Runtime.Kspace.Next.Code
+import M0.Runtime.FrameAllocator.WriteLog.Spec
 import M0.Runtime.FrameAllocator.Feed.Globals
 import M0.Runtime.FrameAllocator.Stack
 import M0.Runtime.Init.CpuLocal.Address
@@ -13,15 +15,15 @@ open Format (Literal)
 
 set_option maxRecDepth 65536
 
-def sp := KernelInit.linked.second + (-432)
+def sp := WriteLog.Place.caller .kspace
 def tableSP := sp + (-112)
 def allocSP := tableSP + (-48)
-def cacheSlot := KA.cpuLocal + 0xa8
+def cacheSlot := KA.frameCache
 def cache (r : RegMap) := CpuLocal.address (r.get 3) KA.cpuLocal cacheSlot
 
 structure ImageOK (img : Image) : Prop where
-  object : Literal img (KA.roStart+0x30) 8 KA.roStart
-  vtable : Literal img (KA.roStart+0x38) 8 KA.roStart
+  object : Literal img KA.frameAllocatorRef 8 KA.roStart
+  vtable : Literal img (KA.frameAllocatorRef+8) 8 KA.roStart
   method : Literal img (KA.roStart+0x18) 8 allocator
 
 theorem ImageOK.ofFeed {img : Image} (h : Feed.ImageOK img)
@@ -39,7 +41,7 @@ def allocSave : Saves := [(1,40),(8,32),(9,24),(18,16),(19,8)]
 
 def tableRegs (r : RegMap) := (r.set 1 (entry+8)).set 2 tableSP
 def called (r : RegMap) :=
-  let q := ((tableRegs r).set 10 (dispatchPC+0x18000)).set 10 (KA.roStart+0x30)
+  let q := ((tableRegs r).set 10 (PcRel.upper dispatchPC KA.frameAllocatorRef)).set 10 KA.frameAllocatorRef
   let q := ((q.set 11 KA.roStart).set 10 KA.roStart).set 13 allocator
   ((q.set 11 4096).set 12 4096).set 1 (newTable+40)
 

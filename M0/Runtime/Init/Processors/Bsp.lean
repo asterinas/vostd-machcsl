@@ -11,14 +11,14 @@ set_option maxRecDepth 16384
 
 open KernelInit
 
-def startPC := KA.ostdInit + 0x82
-def retPC := KA.ostdInit + 0x98
+def startPC := KA.ostdInit + 0x72
+def retPC := KA.ostdInit + 0x88
 
 def program : List Site := rv_sites% KA.initSnapshot
-  [KA.ostdInit + 0x82, KA.ostdInit + 0x88,
-   KA.ostdInit + 0x8a, KA.ostdInit + 0x98,
+  [KA.ostdInit + 0x72, KA.ostdInit + 0x78,
+   KA.ostdInit + 0x7a, KA.ostdInit + 0x88,
    KA.copyBsp, KA.copyBsp + 0x1c,
-   KA.copyBsp + 0xf8, KA.copyBsp + 0x110]
+   KA.copyBsp + 0xfa, KA.copyBsp + 0x112]
 
 def rows := code program
 

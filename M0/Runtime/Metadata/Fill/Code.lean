@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Claim.Code
 import M0.Runtime.Metadata.Unused.Code
 
@@ -22,25 +23,21 @@ def baseReg : Kind → Reg
   | .first => 5
   | .next => 29
 
-def window : Binary.Snapshot :=
-  [⟨firstPC.toNat,28,0x03330302b4230310000f0312b82303381e93f888889348050002b897⟩,
-   ⟨againPC.toNat,14,0x9316030eb4230310000f031eb823⟩]
-
 def prepare : Kind → List Site
-  | .first => rv_sites% window [firstPC,dataPC .first]
+  | .first => rv_sites% KA.metadataSnapshot [firstPC,dataPC .first]
   | .next => []
 
 def table : Kind → Row
-  | .first => rv_row% window [dataPC .first]
-  | .next => rv_row% window [dataPC .next]
+  | .first => rv_row% KA.metadataSnapshot [dataPC .first]
+  | .next => rv_row% KA.metadataSnapshot [dataPC .next]
 
 def fence : Kind → List Site
-  | .first => rv_sites% window [dataPC .first+4,dataPC .first+8]
-  | .next => rv_sites% window [dataPC .next+4,dataPC .next+8]
+  | .first => rv_sites% KA.metadataSnapshot [dataPC .first+4,dataPC .first+8]
+  | .next => rv_sites% KA.metadataSnapshot [dataPC .next+4,dataPC .next+8]
 
 def publish : Kind → Row
-  | .first => rv_row% window [dataPC .first+8]
-  | .next => rv_row% window [dataPC .next+8]
+  | .first => rv_row% KA.metadataSnapshot [dataPC .first+8]
+  | .next => rv_row% KA.metadataSnapshot [dataPC .next+8]
 
 def prepareAt (q : SegmentKind) : Kind → List Site
   | .first => q.patch (q.atKind (prepare .first))

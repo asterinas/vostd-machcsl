@@ -8,7 +8,7 @@ lower tracking bound the walk may terminate without a table jump. -/
 namespace M0.Runtime.Metadata.Mark.Select
 open MachCSL M0.Early M0.Regions.Normalize Borrow PadIntegral Allocation
 
-def point := Borrow.returnPC + 6 + 0x21000
+def point := Track.startBase
 def stop (x : Region) := x.start + x.size
 def dest (a : PAddr) (x : Region) := if a < stop x then target x.tag else Start.exitPC
 def flag (first : Bool) : PAddr := if first then 0 else 1
@@ -24,7 +24,7 @@ structure Ready (j : Nat) (a : PAddr) (x : Region) (first : Bool) (s : State)
   flag : s.regs.get 10 = Select.flag first
   info : s.regs.get 9 = point
   record : Record s.mem j x
-  lower : Read imageBank s.mem (point - 0x134) 8 a
+  lower : Read imageBank s.mem (point + Track.startOffset.signExtend 64) 8 a
   jump : Jump s.mem
   known : x.tag ∈ [1,4,5,8]
 

@@ -1,3 +1,4 @@
+import M0.Layout.DecodedAddress
 import M0.Memory.FrameMeta.Sizing
 import M0.Memory.Regions.Normalize.Visited
 import M0.Memory.FrameMeta.Sites
@@ -34,19 +35,26 @@ def tail (vs ro dt : Bytes) : Memory :=
   ⟨Logger.logPA + 1, globalPA.toNat - (Logger.logPA + 1).toNat, fun _ => 0⟩ ::
   ⟨Rust.serialPA, 4, Publish.bytes 2⟩ :: Logger.levels ro dt
 
+/-- Anonymous read-only arguments of the range log and its formatter. -/
+def rangeMessage := rv_addr% KA.initSnapshot [KA.frameMeta + 0x10c, KA.frameMeta + 0x110]
+def rangeTarget := rv_addr% KA.initSnapshot [KA.frameMeta + 0x116, KA.frameMeta + 0x122]
+def rangeFile := rv_addr% KA.initSnapshot [KA.frameMeta + 0x128, KA.frameMeta + 0x12c]
+def logWriter := rv_addr% KA.initSnapshot [KA.writeLog + 0xca, KA.writeLog + 0xd2]
+def logFormat := rv_addr% KA.initSnapshot [KA.writeLog + 0xce, KA.writeLog + 0xd6]
+
 /-- Preserve the three (argument, formatter) pairs and their backing
 values. Each pointer is relative to the corresponding stack or symbol.
 Unwritten padding and the caller's other saved registers stay arbitrary. -/
 def formatRecord (xs : Bytes) : Bool :=
   xs 0x2f0f == 6 &&
   Cpus.present xs 0x2f10 [1, 0, metaSP + 0x68,
-    logSP + 0xf, KA.writeLog + 0x46 - 0x1000 - 0x338,
-    logSP + 0x10, KA.writeLog + 0x54 + 0x7000 + 0x226,
-    logSP + 0x20, KA.writeLog + 0x64 + 0x7000 + 0x20c] &&
-  Cpus.present xs 0x2fa8 [metaSP, KA.frameMeta + 0xf4 - 0x5000 + 0x606] &&
-  Cpus.present xs 0x2fc8 [1, 0, KA.frameMeta + 0x10c + 0x15000 + 0x756,
-    metaSP + 0x38, KA.frameMeta + 0x116 + 0x15000 + 0x783, 0x15,
-    KA.frameMeta + 0x128 + 0x15000 + 0x786, 0x38] &&
+    logSP + 0xf, KA.fmtLevel,
+    logSP + 0x10, KA.fmtName,
+    logSP + 0x20, KA.fmtArgs] &&
+  Cpus.present xs 0x2fa8 [metaSP, KA.fmtRange] &&
+  Cpus.present xs 0x2fc8 [1, 0, rangeMessage,
+    metaSP + 0x38, rangeTarget, 0x15,
+    rangeFile, 0x38] &&
   checkWord (read xs 0x3008 4) 0x1d0 && xs 0x300c == 6
 
 /-- Offsets from the bottom of the owned boot stack. The caller's
@@ -59,7 +67,7 @@ def checkFor (b : BootConfig) (r : RegMap) (xs : Bytes) :=
   checkWord (read xs 0x2f70 8) (trackedStart b) &&
   checkWord (read xs 0x2f78 8) b.limit &&
   checkWord (read xs 0x2f80 8) (trackedStart b) &&
-  checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xf6) && formatRecord xs
+  checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xe6) && formatRecord xs
 
 def check := checkFor bootConfig
 
@@ -68,12 +76,12 @@ independent of padding, untouched registers and the caller's memory. -/
 def ScanOK (b : BootConfig) (rs : List Region) : Prop :=
   ∀ (r : RegMap) (xs vs ro dt : Bytes),
     observe KA.frameMeta
-      ⟨(r.set 1 (KA.ostdInit + 0xf6)).set 2 KernelInit.linked.second,
+      ⟨(r.set 1 (KA.ostdInit + 0xe6)).set 2 KernelInit.linked.second,
         work xs (tail (Allocator.seedFor rs vs) ro dt)⟩ program csrPC
       (observeFrame (checkFor b)) = some (tail (Allocator.seedFor rs vs) ro dt)
 
 theorem ScanOK.certificate {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
-    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xf6)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xe6)
     (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
     observe KA.frameMeta ⟨r, work xs (tail vs ro dt)⟩ program csrPC
       (observeFrame (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) = some (tail vs ro dt) := by
@@ -93,7 +101,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem ScanOK.execute {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
     (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xf6)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xe6)
     (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
     path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
       scanRows csrPC (stopped cpu (tail vs ro dt) (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) :=

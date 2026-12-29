@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Scan.Code
 
 /-! After a constructor call the success path jumps back to the
@@ -9,13 +10,9 @@ open MachCSL M0.Early
 def pendingPC := Scan.headerPC+24
 def reloadPC := Scan.savePC+16
 
-def window : Binary.Snapshot :=
-  [⟨Scan.returnPC.toNat,18,0xe5eeb56d86ea856645852e0514630e014503⟩,
-   ⟨pendingPC.toNat,26,0xf56302bb8763458910c5e9630b856610620c00b98633004b9593⟩]
-
-def unpack := rv_sites% window [Scan.returnPC,Scan.returnPC+16]
-def fetch := rv_sites% window [pendingPC,pendingPC+18]
-def miss := rv_sites% window [pendingPC+18,pendingPC+24]
+def unpack := rv_sites% KA.metadataSnapshot [Scan.returnPC,Scan.returnPC+16]
+def fetch := rv_sites% KA.metadataSnapshot [pendingPC,pendingPC+18]
+def miss := rv_sites% KA.metadataSnapshot [pendingPC+18,pendingPC+24]
 def added := unpack ++ fetch ++ miss
 def extra := Early.code added
 def sites := Scan.sites ++ added

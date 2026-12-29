@@ -25,8 +25,7 @@ variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFuncto
     [MachGS hlc GF] [CurCtx] {dt : File}
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
-theorem endBytes : Runtime.Format.Console.EndBytes image := by
-  constructor <;> unfold Runtime.Format.Literal <;> constructor <;> kernel_rfl
+theorem endBytes : Runtime.Format.Console.EndBytes image := formatEnding .metadata
 
 omit [Board] [Reset.StubWindow] [CurCtx] in
 theorem emptyEntries : Input.tablesClear image = true := by decide +kernel

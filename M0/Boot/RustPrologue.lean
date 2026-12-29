@@ -11,10 +11,10 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode
 open M0.Bare M0.Mapped
 
 set_option maxHeartbeats 4000000
-set_option maxRecDepth 8192
+set_option maxRecDepth 65536
 
 def prologueRegs (r : RegMap) : RegMap :=
-  ((((r.set 2 stackVA).set 12 (r.get 11)).set 13 (r.get 10)).set 10 (KA.riscv_boot + 0x2b008)).set 14 serialVA
+  ((((r.set 2 stackVA).set 12 (r.get 11)).set 13 (r.get 10)).set 10 (PcRel.upper (KA.riscv_boot + 8) serialVA)).set 14 serialVA
 
 def serialRegs (r : RegMap) : RegMap := ((r.set 10 2).set 11 2).set 15 0
 
@@ -36,7 +36,7 @@ theorem prologuePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
   let r1 := r.set 2 stackVA
   let r2 := r1.set 12 (r.get 11)
   let r3 := r2.set 13 (r.get 10)
-  let r4 := r3.set 10 (KA.riscv_boot + 0x2b008)
+  let r4 := r3.set 10 (PcRel.upper (KA.riscv_boot + 8) serialVA)
   have s1 : r1.get 2 + BitVec.signExtend 64 120#12 = (KA.sp - 0x8) := by
     simp +decide [r1, stackVA, RegMap.get]
   have s2 : r4.get 2 + BitVec.signExtend 64 0#12 = stackVA := by
@@ -69,7 +69,7 @@ theorem prologuePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (regWrite (execSpecF_add cpu _ c _ _ 13 0#5 10 (by decide) r2) (r.get 10)
       (by rw [RegMap.get_zero, BitVec.zero_add]; rfl)) ?_
   refine step (pc' := (KA.riscv_boot + 0xc)) hc
-    (regWrite (execSpecF_auipc cpu _ c _ _ 0x2b 10 (by decide) r3) (KA.riscv_boot + 0x2b008)
+    (regWrite (execSpecF_auipc cpu _ c _ _ (PcRel.hi20 (KA.riscv_boot + 8) serialVA) 10 (by decide) r3) (PcRel.upper (KA.riscv_boot + 8) serialVA)
       (by decide +kernel)) ?_
   refine step (pc' := (KA.riscv_boot + 0xe))
     (P' := iprop(gprFile cpu r4 ∗ stack (r.get 1) (r.get 11) ∗ F)) hc (store2.memAccess ?_) ?_
@@ -78,9 +78,13 @@ theorem prologuePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     iframe Hdtb
     iintro Hdtb
     iframe Hra Hdtb HF
-  refine step (pc' := (KA.riscv_boot + 0x12)) hc
-    (regWrite (execSpecF_addi cpu _ c _ _ 0xd92 14 10 (by decide) r4) serialVA
-      (by simp +decide [r4, RegMap.get, serialVA])) ?_
+  have add := execSpecF_addi (GF := GF) cpu (DFrac.own 1) c (KA.riscv_boot + 0xe)
+    (KA.riscv_boot + 0x12) (PcRel.lo12 (KA.riscv_boot + 8) serialVA) 14 10 (by decide) r4
+  have hit : r4.get 10 + BitVec.signExtend 64 (PcRel.lo12 (KA.riscv_boot + 8) serialVA) = serialVA := by
+    change PcRel.upper (KA.riscv_boot+8) serialVA + BitVec.signExtend 64
+      (PcRel.lo12 (KA.riscv_boot+8) serialVA) = serialVA
+    decide +kernel
+  refine step (pc' := (KA.riscv_boot + 0x12)) hc (regWrite add serialVA hit) ?_
   exact done cpu _ _ _
 
 omit [BootWindow] in

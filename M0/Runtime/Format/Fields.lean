@@ -11,7 +11,7 @@ set_option maxHeartbeats 5600000
 
 def rangeAddr : LogSite → PAddr
   | .metadata => metaSP
-  | .allocator => KernelInit.linked.second + (-576) + 0x170
+  | .allocator => KernelInit.linked.second + FrameAllocator.Take.frameShift + 0x170
 
 structure RangeArg (d : LogSite) (m : Memory) : Prop where
   ptr : Report.Word m (physical d.array) 8 (rangeAddr d)

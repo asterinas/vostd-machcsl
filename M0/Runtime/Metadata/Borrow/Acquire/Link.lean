@@ -50,12 +50,13 @@ theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 theorem fromGuard (cpu : CPU) (hc : Config (GF := GF) cfg)
     (bank : imageBank.Within machine.ram) (gp : bootGP s.regs)
-    (lock : Report.Word s.mem 0x8028c158 4 0) (dismiss : Report.Word s.mem 0x8028b820 1 0)
-    (empty : Report.Word s.mem 0x8028c160 8 0) :
+    (lock : Report.Word s.mem (KA.highPA KA.bootTable) 4 0) (dismiss : Report.Word s.mem (KA.highPA KA.bootDismissed) 1 0)
+    (empty : Report.Word s.mem (KA.highPA KA.bootTable + 8) 8 0) :
     path (GF := GF) cpu cfg guardReturn (s.own cpu) rows initPC
       iprop(∃ t : State, ⌜Post s t⌝ ∗ t.own cpu) := by
-  have addr : dismissed s.regs = KA.cpuLocal+0x418 := by
+  have addr : dismissed s.regs = KA.bootDismissed := by
     rw [dismissed,show s.regs.get 3 = KA.cpuLocal from gp]
+    decide +kernel
   refine valid cpu hc bank ⟨lock,?_,?_,?_,empty⟩
   · rw [addr]
     decide +kernel

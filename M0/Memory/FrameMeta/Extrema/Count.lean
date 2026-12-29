@@ -10,7 +10,7 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 def guardPC := KA.frameMeta + 0x3a
-def oversizedPC := KA.frameMeta + 0x6a2
+def oversizedPC := KA.frameMeta + 0x6a0
 def guardSites := enter.drop 23
 
 variable {r : RegMap} {n : Nat} {m : Memory} {bank : RamBank}
@@ -21,7 +21,7 @@ private theorem check (r : RegMap) (m : Memory) (bank : RamBank) :
         ⟨r.set 10 513,m⟩) := by
   have init : Early.run guardPC ⟨r,m⟩ [guardSites[0]] bank =
       some (KA.frameMeta+0x3e,⟨r.set 10 513,m⟩) := by kernel_rfl
-  exact run_chain init (branch (i := guardSites[1]) .BGEU 11 10 0x664 _ _ _ rfl)
+  exact run_chain init (branch (i := guardSites[1]) .BGEU 11 10 0x662 _ _ _ rfl)
 
 theorem oversized (big : 513 ≤ (r.get 11).toNat) (m : Memory) (bank : RamBank) :
     Early.run guardPC ⟨r,m⟩ (guardSites.take 2) bank =

@@ -24,7 +24,7 @@ private def stack (below : Nat) : Span :=
   ⟨physical sp - BitVec.ofNat 64 below,below+112,fun _ => 0xcc⟩
 
 private def localSpan (x : BitVec 32) : Span :=
-  ⟨physical (gp+0x578),8,write (fun _ => 0xab) 0 4 x⟩
+  ⟨physical (gp + (KA.preemptInfo - KA.cpuLocal)),8,write (fun _ => 0xab) 0 4 x⟩
 
 private def replay (m : Memory) := do
   let (pc,s) ← Early.run Descriptor.exitPC ⟨args,m⟩ sites Allocation.imageBank
@@ -41,14 +41,14 @@ example :
        (load s (sp+88),load s (sp+96),load s (sp+104)),
        (load s (sp+24),load s (sp+32),load s (sp+16)),
        (load s (sp-8),load s (sp-16),load s (sp-104)),
-       load s (gp+0x578))) =
+       load s (gp + (KA.preemptInfo - KA.cpuLocal)))) =
       some ((guardReturn,guardReturn,sp-224,sp+88),
         (some (sp+24),some (sp+32),some (sp+16)),
         (some 0x401,some 0x81000000,some 0xcccccccccccccccc),
         (some returnPC,some 108,some 127),some 0xabababab80000001) := by kernel_rfl
 
 example :
-    (replay [stack 104,localSpan 0xffffffff]).bind (fun (_,s) => load s (gp+0x578) 4) =
+    (replay [stack 104,localSpan 0xffffffff]).bind (fun (_,s) => load s (gp + (KA.preemptInfo - KA.cpuLocal)) 4) =
       some 0 := by kernel_rfl
 
 example : (replay [stack 96,localSpan 0]).isNone = true := by kernel_rfl
@@ -56,8 +56,8 @@ example : (replay [stack 104]).isNone = true := by kernel_rfl
 
 private def first (word : BitVec 32) (dismiss : BitVec 8) (tag : BitVec 64) := do
   let m := [stack 104,localSpan 0x80000000,
-    ⟨physical (gp+0x418),1,fun _ => dismiss⟩,
-    ⟨0x8028c158,16,write (write (fun _ => 0xcc) 0 4 word) 8 8 tag⟩]
+    ⟨physical (gp + (KA.bootDismissed - KA.cpuLocal)),1,fun _ => dismiss⟩,
+    ⟨KA.highPA KA.bootTable,16,write (write (fun _ => 0xcc) 0 4 word) 8 8 tag⟩]
   let (pc,s) ← replay m
   let (pc,s) ← Early.run pc s Acquire.setup Allocation.imageBank
   guard (pc == Acquire.amoPC)
@@ -74,7 +74,7 @@ example :
     (first 0 0 0).map (fun (pc,s) =>
       ((pc,s.regs.get 1,s.regs.get 10,s.regs.get 11),
        (s.regs.get 8,s.regs.get 18,load s (Acquire.table+8),load s (Acquire.table+16)))) =
-      some ((0xffffffff80256328,0xffffffff80255ba6,KA.rootPageTable,4),
+      some ((KA.bootDfs,KA.bootBorrow + 0x120,KA.rootPageTable,4),
         (sp+88,Acquire.table,some 0xcccccccc00000001,some 0)) := by kernel_rfl
 
 -- Contention, a dismissed CPU and an already initialized table all

@@ -15,7 +15,7 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
 def testAt (pc : Addr) : Switch.Code :=
-  rv_reloc% KA.initSnapshot (KA.ostdInit + 0x98 => pc) [0, 8]
+  rv_reloc% KA.initSnapshot (KA.ostdInit + 0x88 => pc) [0, 8]
 
 theorem disabled (v : Addr) (h : BitVec.extractLsb' 1 1 v = 0#1) :
     v &&& 2#64 = 0#64 := by

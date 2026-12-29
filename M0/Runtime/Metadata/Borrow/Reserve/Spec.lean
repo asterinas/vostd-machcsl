@@ -7,7 +7,7 @@ namespace M0.Runtime.Metadata.Borrow.Reserve
 open MachCSL M0.Early Allocation Iris Iris.BI
 open Report (Word alloc)
 
-def tracking := physical (Setup.info + 0x7f0)
+def tracking := physical (KA.maxPaddr)
 
 structure Ready (s : State) : Prop where
   info : s.regs.get 9 = Setup.info

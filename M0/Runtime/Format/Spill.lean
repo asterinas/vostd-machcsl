@@ -30,7 +30,9 @@ theorem saved_word (r : RegMap) (xs : Bytes) (j : Nat) (hj : j < saved.length)
 
 theorem untouchedAt (d : LogFrame) (r : RegMap) (xs : Bytes) (k : Nat)
     (h : k < d.top - 88 ∨ d.top ≤ k) : spill r xs d k = xs k :=
-  Spill.outside (top := d.top) r xs saved 0 k (by cases d <;> decide +kernel) h
+  Spill.outside (top := d.top) r xs saved 0 k (by cases d <;> decide +kernel) (by
+    rw [show 8 * (0 + saved.length) = 88 by decide, Nat.mul_zero, Nat.sub_zero]
+    exact h)
 
 theorem untouched (r : RegMap) (xs : Bytes) (k : Nat) (h : k < 0x3d28 ∨ 0x3d80 ≤ k) :
     (spill r xs) k = xs k :=

@@ -49,7 +49,7 @@ def ret := KA.processorCount+0x1a2
 def after := KA.processorCount+0x1b2
 def call (r : RegMap) :=
   let q := (((r.set 10 slot).set 11 Pack.ptr).set 13 11).set 12 device
-  (q.set 1 (KA.processorCount+0x19a+0x14000)).set 1 ret
+  (q.set 1 (PcRel.upper (KA.processorCount+0x19a) KA.cpuProperty)).set 1 ret
 
 theorem enter (h : Live r i) (ok : r.get 10 = 1) (bank : RamBank) (m : Memory) :
     program.run bank Pack.ret ⟨r,m⟩ 2 = some (KA.cpuProperty,⟨call r,m⟩) ∧
@@ -65,7 +65,7 @@ theorem enter (h : Live r i) (ok : r.get 10 = 1) (bank : RamBank) (m : Memory) :
 
 def string (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3ea8 8)).set 10 slot
-  (q.set 1 (ret+8+0x13000)).set 1 after
+  (q.set 1 (PcRel.upper (ret+8) KA.nodeString)).set 1 after
 
 theorem found {size : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Found st 0x3ea8 a size) (m : Memory) :
     program.run b.ram ret (frame r st m) 2 = some (KA.nodeString,frame (string r st) st m) ∧

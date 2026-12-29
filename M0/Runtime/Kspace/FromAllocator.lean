@@ -25,8 +25,13 @@ theorem Trace.kspace {b : BootConfig} {img : Image} {c : Cursors} {r : RegMap}
   induction h with
   | last step =>
     have live := ready.serviceAfter step
-    exact ⟨⟨(step.done rfl 2 (by decide)).trans step.stack,fun x hx => ⟨_,step.saved x hx⟩,
+    refine ⟨⟨(step.done rfl 2 (by decide)).trans step.stack,fun x hx => ⟨_,step.saved x hx⟩,?_,
       step.input.space,live.level⟩,live,step.gp⟩
+    intro x hx _
+    have regs : Caller.callee.all (fun y =>
+        decide (y.1 ∈ [1,2,8,9,18,19,20,21,22,23,24,25,26,27])) = true := by decide +kernel
+    rw [step.done rfl _ (of_decide_eq_true (List.all_eq_true.mp regs x hx))]
+    exact step.saved x hx
   | more step charge _ ih =>
     exact ih (again p supply suffix ready step charge) ((List.suffix_cons ..).trans suffix)
 

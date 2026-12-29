@@ -15,7 +15,7 @@ variable {s t u : State} {bank : RamBank} {pte : PAddr}
 
 theorem identity (root : Root.Post u s) (walk : Walk.Post s t) :
     Ready imageBank t (bootLeaf 0) ∧ address t = KA.rootPageTable ∧
-    (advance t (bootLeaf 0)).regs.get 19 = 0xffff800080201008 := by
+    (advance t (bootLeaf 0)).regs.get 19 = Walk.cursorAt KA.rootPageTable 1 := by
   have pos := walk.beginPage
   have limit := walk.endPage
   rw [Walk.start,root.root] at pos limit

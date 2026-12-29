@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Feed.Spec
 import M0.Runtime.Metadata.StackStores
 
@@ -24,11 +26,7 @@ def spills (r : RegMap) (lo hi : PAddr) : Stores :=
 
 theorem saveDecoded : save.map Site.instruction = storeOps entry fields := by kernel_rfl
 
-def testOps : List Instruction :=
-  [⟨level,level+4,.core (.simple (.auipc 10 0x22))⟩,
-   ⟨level+4,level+8,.load .lb 10 10 0x548⟩,
-   ⟨level+8,level+10,.core (.simple (.addi 12 0 6))⟩,
-   ⟨level+10,make,.core (.simple (.branch .BGEU 1 10 0x5e))⟩]
+def testOps : List Instruction := rv_ops% test
 
 theorem testDecoded : test.map Site.instruction = testOps := by kernel_rfl
 
@@ -77,7 +75,7 @@ theorem saveRun (h : Ready s lo hi) :
   · exact below w
   exact below w
 
-def checked (r : RegMap) := ((r.set 10 (level+0x22000)).set 10 8).set 12 6
+def checked (r : RegMap) := ((r.set 10 (PcRel.upper level KA.logLevel)).set 10 8).set 12 6
 
 theorem testRun (h : Ready s lo hi) (saved : Spilled s m lo hi) :
     Early.run level ⟨s.regs,m⟩ test imageBank = some (make,⟨checked s.regs,m⟩) := by
@@ -86,8 +84,9 @@ theorem testRun (h : Ready s lo hi) (saved : Spilled s m lo hi) :
       (by decide +kernel) (by decide +kernel)⟩
   apply Instruction.link testDecoded
   unfold testOps
-  erw [PadIntegral.core 10 (level+0x22000),PadIntegral.load (op := .lb) word
-      (by change level+0x22000+BitVec.signExtend 64 (0x548#12) = _; decide +kernel),
+  erw [PadIntegral.core 10 (PcRel.upper level KA.logLevel),PadIntegral.load (op := .lb) word
+      (by change PcRel.upper level KA.logLevel +
+        BitVec.signExtend 64 (PcRel.lo12 level KA.logLevel) = _; decide +kernel),
     PadIntegral.literal 6,
     PadIntegral.branch (dest := dispatch) false (by decide +kernel)
       (by change bcond .BGEU (s.regs.get 1) 8 = false; rw [h.ra]; rfl)

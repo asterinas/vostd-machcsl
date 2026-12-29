@@ -24,15 +24,23 @@ theorem TableAt.head {vs : Bytes} {rest : Memory} {len : Nat} (enough : 0x3040 �
   rw [Report.Word,Early.access,ite_eq_left hit]
   simp only [Span.read,Span.set,Span.offset,addr,Nat.add_sub_cancel_left]
 
+/-- A disjoint span can precede the table in the memory list in either
+physical order. Adjacent half-open intervals share no bytes. A zero-length
+read at their common endpoint returns the empty bitvector in either span. -/
 theorem TableAt.push {vs : Bytes} {rest : Memory} {base : PAddr} {len : Nat} {xs : Bytes}
-    (below : base.toNat + len < (KA.highPA KA.earlyInfo).toNat) (table : TableAt vs rest) :
-    TableAt vs (⟨base,len,xs⟩ :: rest) := by
+    (sep : base.toNat + len ≤ (KA.highPA KA.earlyInfo).toNat ∨
+           (KA.highPA KA.earlyInfo).toNat + 0x3040 ≤ base.toNat)
+    (table : TableAt vs rest) : TableAt vs (⟨base,len,xs⟩ :: rest) := by
   intro a n off addr bound
-  have miss : ¬ (Span.mk base len xs).covers a n = true := by
-    simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq]; omega
   have h := table a n off addr bound
   rw [Report.Word] at h ⊢
-  rw [Early.access,ite_eq_right miss,h]; rfl
+  rw [Early.access]
+  split
+  · rename_i hit
+    simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq] at hit
+    obtain rfl : n = 0 := by omega
+    rfl
+  · rw [h]; rfl
 
 private def covers (p : PAddr) (n off : Nat) :=
   Early.legal p n = true ∧ (physical p).toNat = (KA.highPA KA.earlyInfo).toNat + off ∧

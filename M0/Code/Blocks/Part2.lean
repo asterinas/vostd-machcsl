@@ -279,37 +279,37 @@ def b344 : Replay.Piece :=
   Replay.basic (KA.copyBsp + 0x60) (rv_sites% extraSnapshot [KA.copyBsp + 0x60, KA.copyBsp + 0x76])
 
 def b345 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0x76) (rv_sites% extraSnapshot [KA.copyBsp + 0x76, KA.copyBsp + 0x8e])
+  Replay.basic (KA.copyBsp + 0x76) (rv_sites% extraSnapshot [KA.copyBsp + 0x76, KA.copyBsp + 0x92])
 
 def b346 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0x8e) (rv_sites% extraSnapshot [KA.copyBsp + 0x8e, KA.copyBsp + 0x9e])
+  Replay.basic (KA.copyBsp + 0x92) (rv_sites% extraSnapshot [KA.copyBsp + 0x92, KA.copyBsp + 0xa0])
 
 def b347 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0x9e) (rv_sites% extraSnapshot [KA.copyBsp + 0x9e, KA.copyBsp + 0xa8])
+  Replay.basic (KA.copyBsp + 0xa0) (rv_sites% extraSnapshot [KA.copyBsp + 0xa0, KA.copyBsp + 0xaa])
 
 def b348 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xa8) (rv_sites% extraSnapshot [KA.copyBsp + 0xa8, KA.copyBsp + 0xb4])
+  Replay.basic (KA.copyBsp + 0xaa) (rv_sites% extraSnapshot [KA.copyBsp + 0xaa, KA.copyBsp + 0xb6])
 
 def b349 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xb4) (rv_sites% extraSnapshot [KA.copyBsp + 0xb4, KA.copyBsp + 0xb8])
+  Replay.basic (KA.copyBsp + 0xb6) (rv_sites% extraSnapshot [KA.copyBsp + 0xb6, KA.copyBsp + 0xba])
 
 def b350 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xb8) (rv_sites% extraSnapshot [KA.copyBsp + 0xb8, KA.copyBsp + 0xce])
+  Replay.basic (KA.copyBsp + 0xba) (rv_sites% extraSnapshot [KA.copyBsp + 0xba, KA.copyBsp + 0xd0])
 
 def b351 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xce) (rv_sites% extraSnapshot [KA.copyBsp + 0xce, KA.copyBsp + 0xda])
+  Replay.basic (KA.copyBsp + 0xd0) (rv_sites% extraSnapshot [KA.copyBsp + 0xd0, KA.copyBsp + 0xdc])
 
 def b352 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xda) (rv_sites% extraSnapshot [KA.copyBsp + 0xda, KA.copyBsp + 0xec])
+  Replay.basic (KA.copyBsp + 0xdc) (rv_sites% extraSnapshot [KA.copyBsp + 0xdc, KA.copyBsp + 0xee])
 
 def b353 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xec) (rv_sites% extraSnapshot [KA.copyBsp + 0xec, KA.copyBsp + 0xf8])
+  Replay.basic (KA.copyBsp + 0xee) (rv_sites% extraSnapshot [KA.copyBsp + 0xee, KA.copyBsp + 0xfa])
 
 def b354 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0xf8) (rv_sites% KA.initSnapshot [KA.copyBsp + 0xf8, KA.copyBsp + 0x110])
+  Replay.basic (KA.copyBsp + 0xfa) (rv_sites% KA.initSnapshot [KA.copyBsp + 0xfa, KA.copyBsp + 0x112])
 
 def b355 : Replay.Piece :=
-  Replay.basic (KA.copyBsp + 0x1b4) (rv_sites% extraSnapshot [KA.copyBsp + 0x1b4, KA.copyBsp + 0x1de])
+  Replay.basic (KA.copyBsp + 0x1b6) (rv_sites% extraSnapshot [KA.copyBsp + 0x1b6, KA.copyBsp + 0x1e0])
 
 def b356 : Replay.Piece :=
   Replay.basic (KA.frameMeta) (rv_sites% KA.initSnapshot [KA.frameMeta, KA.frameMeta + 0x38])
@@ -357,42 +357,42 @@ def b370 : Replay.Piece :=
   Replay.basic (KA.frameMeta + 0xf2) (rv_sites% KA.initSnapshot [KA.frameMeta + 0xf2, KA.frameMeta + 0x146])
 
 def b371 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x3f4) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x3f4, KA.frameMeta + 0x432])
+  Replay.basic (KA.frameMeta + 0x3f2) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x3f2, KA.frameMeta + 0x430])
 
 def b372 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x432) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x432, KA.frameMeta + 0x438])
+  Replay.basic (KA.frameMeta + 0x430) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x430, KA.frameMeta + 0x436])
 
 def b373 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x438) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x438, KA.frameMeta + 0x440])
+  Replay.basic (KA.frameMeta + 0x436) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x436, KA.frameMeta + 0x43e])
 
 def b374 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x440) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x440, KA.frameMeta + 0x44c])
+  Replay.basic (KA.frameMeta + 0x43e) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x43e, KA.frameMeta + 0x44a])
 
 def b375 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x44c) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x44c, KA.frameMeta + 0x454])
+  Replay.basic (KA.frameMeta + 0x44a) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x44a, KA.frameMeta + 0x452])
 
 def b376 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x458) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x458, KA.frameMeta + 0x494])
+  Replay.basic (KA.frameMeta + 0x456) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x456, KA.frameMeta + 0x492])
 
 def b377 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x494) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x494, KA.frameMeta + 0x49a])
+  Replay.basic (KA.frameMeta + 0x492) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x492, KA.frameMeta + 0x498])
 
 def b378 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x49a) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x49a, KA.frameMeta + 0x4a2])
+  Replay.basic (KA.frameMeta + 0x498) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x498, KA.frameMeta + 0x4a0])
 
 def b379 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x4a2) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a2, KA.frameMeta + 0x4aa])
+  Replay.basic (KA.frameMeta + 0x4a0) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a0, KA.frameMeta + 0x4a8])
 
 def b380 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x4aa) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4aa, KA.frameMeta + 0x4b8])
+  Replay.basic (KA.frameMeta + 0x4a8) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4a8, KA.frameMeta + 0x4b6])
 
 def b381 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x4b8) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4b8, KA.frameMeta + 0x4bc])
+  Replay.basic (KA.frameMeta + 0x4b6) (rv_sites% KA.initSnapshot [KA.frameMeta + 0x4b6, KA.frameMeta + 0x4ba])
 
 def b382 : Replay.Piece :=
   Replay.basic (KA.startKernel) (rv_sites% KA.initSnapshot [KA.startKernel, KA.startKernel + 0xc])
 
 def b383 : Replay.Piece :=
-  Replay.basic (KA.commandLine) (rv_sites% KA.initSnapshot [KA.commandLine, KA.commandLine + 0x6])
+  Replay.basic (KA.commandLine) (rv_sites% KA.initSnapshot [KA.commandLine, KA.commandLine + 0x8])
 
 end M0.Runtime.Blocks

@@ -66,10 +66,10 @@ theorem entry_iff (hm : View.separated m) (has : View.hasSpan m (table vs))
     (i : Nat) (hi : i < capacity) (r : Region) :
     Entry m i r ↔ r.atOffset (Early.slice vs 0x38) (i*24) := by
   change i < 512 at hi
-  have hi' : Report.info.toNat = 0x8028c540 := by decide +kernel
+  have hi' : Report.info.toNat + 0x3070 < 2^64 := by decide +kernel
   let a := Report.info + 0x38 + BitVec.ofNat 64 (24 * i)
   have h0 : a.toNat = Report.info.toNat + (0x38 + i*24) := by
-    simp only [a,BitVec.toNat_add,BitVec.toNat_ofNat,hi',show (0x38 : PAddr).toNat = 56 by rfl]
+    simp only [a,BitVec.toNat_add,BitVec.toNat_ofNat,show (0x38 : PAddr).toNat = 56 by rfl]
     omega
   have h1 : (a+8).toNat = Report.info.toNat + (0x38 + (i*24+8)) := by
     rw [BitVec.toNat_add,h0]

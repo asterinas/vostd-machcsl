@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Update.Code
 
 /-! The compressed jump immediately following the parent PTE store.
@@ -7,9 +8,7 @@ open MachCSL M0.Early
 
 def jumpPC := Update.returnPC + 4
 
-def snapshot : Binary.Snapshot := [⟨jumpPC.toNat,4,0x60e6bf5d⟩]
-
-def jumpSites : List Site := rv_sites% snapshot [jumpPC,jumpPC+2]
+def jumpSites : List Site := rv_sites% KA.metadataSnapshot [jumpPC,jumpPC+2]
 def rows := Early.code jumpSites
 def edgeSites := jumpSites ++ Skip.sites.drop 3
 

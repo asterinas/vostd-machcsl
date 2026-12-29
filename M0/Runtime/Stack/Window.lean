@@ -51,7 +51,7 @@ theorem bounds :
   have span := w.bound
   have align := w.aligned
   have fixed : KA.stackTop.toNat = 0x80245000 ∧ KA.sp.toNat = 0xffffffff80245000 ∧
-      initRoPA.toNat + initRoSize = 0x802835fb := by decide +kernel
+      KA.stackTop.toNat ≤ initRoPA.toNat + initRoSize := by decide +kernel
   have len : (BitVec.ofNat 64 w.depth).toNat = w.depth := by
     rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
   have physBase : base.toNat = 0x80245000 - w.depth := by

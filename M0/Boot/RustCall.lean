@@ -79,11 +79,11 @@ theorem callPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Co
     path cpu c (KA.riscv_boot + 0x124) iprop(gprFile cpu r ∗ hartSlot id ∗ F) callRows fdtEntry
       iprop(gprFile cpu (fdtRegsAt blob r) ∗ hartSlot (BitVec.extractLsb' 0 32 hid) ∗ F) := by
   let r1 := r.set 10 0xffffffffffffffff
-  let r2 := r1.set 11 (KA.riscv_boot + 0x2b126)
+  let r2 := r1.set 11 (PcRel.upper (KA.riscv_boot + 0x126) KA.hartId)
   let r3 := r2.set 10 0xffff800000000000
   let r4 := r3.set 11 (linearVA blob)
   let r5 := r4.set 10 resultVA
-  let r6 := r5.set 1 (KA.riscv_boot + 0x12136)
+  let r6 := r5.set 1 (PcRel.upper (KA.riscv_boot + 0x136) fdtEntry)
   have heq : r6.set 1 fdtReturn = fdtRegsAt blob r := by
     funext i
     by_cases h1 : i = 1#5
@@ -93,17 +93,18 @@ theorem callPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Co
     by_cases h11 : i = 11#5
     · subst i; rfl
     simp [fdtRegsAt, r6, r5, r4, r3, r2, r1, RegMap.set, h1, h10, h11]
-  have hs : r3.get 11 + BitVec.signExtend 64 0xc9c#12 = KA.hartId := by
-    simp [r3, r2, RegMap.set, RegMap.get, KA.hartId, KA.riscv_boot]
+  have hs : r3.get 11 + BitVec.signExtend 64 (PcRel.lo12 (KA.riscv_boot + 0x126) KA.hartId) = KA.hartId := by
+    change (PcRel.upper (KA.riscv_boot + 0x126) KA.hartId) + BitVec.signExtend 64 (PcRel.lo12 (KA.riscv_boot + 0x126) KA.hartId) = KA.hartId
+    decide +kernel
   have store := execSpecF_swMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-    (KA.riscv_boot + 0x12c) (KA.riscv_boot + 0x130) 0xc9c#12 11 13 r3 hartPA id
+    (KA.riscv_boot + 0x12c) (KA.riscv_boot + 0x130) (PcRel.lo12 (KA.riscv_boot + 0x126) KA.hartId) 11 13 r3 hartPA id
     (by rw [hs]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [hs]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [show r3.get 13 = hid from hh] at store
   have hj := execSpecF_jalrImm cpu (DFrac.own 1) c false hc.hok.1
-    (KA.riscv_boot + 0x13a) fdtReturn 0x38e 1 1 (by decide) r6
-  rw [show r6.get 1 = (KA.riscv_boot + 0x12136) by rfl] at hj
-  have target : jumpPc ((KA.riscv_boot + 0x12136) + BitVec.signExtend 64 (0x38e : BitVec 12)) =
+    (KA.riscv_boot + 0x13a) fdtReturn (PcRel.lo12 (KA.riscv_boot + 0x136) fdtEntry) 1 1 (by decide) r6
+  rw [show r6.get 1 = (PcRel.upper (KA.riscv_boot + 0x136) fdtEntry) by rfl] at hj
+  have target : jumpPc ((PcRel.upper (KA.riscv_boot + 0x136) fdtEntry) + BitVec.signExtend 64 (PcRel.lo12 (KA.riscv_boot + 0x136) fdtEntry)) =
       fdtEntry := by decide +kernel
   rw [target] at hj
   rw [← heq]
@@ -112,7 +113,7 @@ theorem callPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Co
     (regWrite (execSpecF_addi cpu _ c _ _ 0xfff 10 0 (by decide) r) 0xffffffffffffffff
       (by simp +decide [RegMap.get])) ?_
   refine step (pc' := (KA.riscv_boot + 0x12a)) hc
-    (regWrite (execSpecF_auipc cpu _ c _ _ 0x2b 11 (by decide) r1) (KA.riscv_boot + 0x2b126)
+    (regWrite (execSpecF_auipc cpu _ c _ _ (PcRel.hi20 (KA.riscv_boot + 0x126) KA.hartId) 11 (by decide) r1) (PcRel.upper (KA.riscv_boot + 0x126) KA.hartId)
       (by decide +kernel)) ?_
   refine step (pc' := (KA.riscv_boot + 0x12c)) hc
     (regWrite (execSpecF_slli cpu _ c _ _ 47 10 10 (by decide) r2) 0xffff800000000000
@@ -131,7 +132,7 @@ theorem callPath [BootWindow] {hid blob : Addr} (cpu : CPU) (c : MConf) (hc : Co
     (regWrite (execSpecF_addi cpu _ c _ _ 64 10 2 (by decide) r4) resultVA
       (by rw [show r4.get 2 = stackVA from hsp]; exact result_addr)) ?_
   refine step (pc' := (KA.riscv_boot + 0x13a)) hc
-    (regWrite (execSpecF_auipc cpu _ c _ _ 0x12 1 (by decide) r5) (KA.riscv_boot + 0x12136)
+    (regWrite (execSpecF_auipc cpu _ c _ _ (PcRel.hi20 (KA.riscv_boot + 0x136) fdtEntry) 1 (by decide) r5) (PcRel.upper (KA.riscv_boot + 0x136) fdtEntry)
       (by decide +kernel)) ?_
   refine step (pc' := fdtEntry) hc ((hj.frame _).frameL _) ?_
   exact done cpu _ _ _

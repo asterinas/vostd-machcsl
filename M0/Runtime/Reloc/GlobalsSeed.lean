@@ -2,7 +2,7 @@ import M0.Runtime.Reloc.Globals
 import M0.DeviceTree.Arguments.ArgMemory
 
 /-! Separate the untouched BSS and data words from the read-only view
-used by the parser. Only five linked data fields have prescribed ELF
+used by the parser. Only the selected linked data fields have prescribed ELF
 values. Everything else follows from BSS clearing or earlier stores. -/
 
 variable {allowHigh : Bool}
@@ -18,14 +18,16 @@ namespace Globals
 open Input.Tail
 
 def data (img : Image) : Span := ⟨dataPA,dataSize,fromImage img dataPA⟩
+def counters (img : Image) : Span := ⟨countersPA,countersSize,fromImage img countersPA⟩
 def ro (img : Image) : Span := ⟨initRoPA,initRoSize,roBytes img⟩
 
 def imageOK (img : Image) : Bool :=
   (ro img).read Log.lookup 1 == 5 &&
-  (data img).read (wordAt sourcePA 131) 8 == 0xffffffff00000000 &&
-  (data img).read (wordAt sourcePA 134) 8 == 8 &&
+  (data img).read (wordAt sourcePA apHartWord) 8 == 0xffffffff00000000 &&
+  (data img).read (wordAt sourcePA flushWord) 8 == 8 &&
   (data img).read current 4 == 0 &&
-  (data img).read (Input.Tail.dataPA+8) 8 == 1
+  (counters img).read (KA.highPA KA.listId) 8 == 1 &&
+  (data img).read (KA.highPA KA.bootDismissed) 1 == 0
 
 structure Saved (m : Memory) : Prop where
   lock : Report.Word m Report.alloc 4 0
@@ -38,9 +40,10 @@ structure Saved (m : Memory) : Prop where
   ptr : Report.Word m Report.storages 8 0
   length : Report.Word m (Report.storages+8) 8 0
   empty : Report.Word m flag 4 0
-  offset : Report.Word m (wordAt sourcePA 131) 8 0xffffffff00000000
-  mode : Report.Word m (wordAt sourcePA 134) 8 8
+  offset : Report.Word m (wordAt sourcePA apHartWord) 8 0xffffffff00000000
+  mode : Report.Word m (wordAt sourcePA flushWord) 8 8
   id : Report.Word m current 4 0
+  cmd : Report.Word m (KA.highPA KA.cmdOnce) 4 0
 
 private theorem imageWord {m : Memory} {img : Image} {a : PAddr} {n : Nat} {x : BitVec (8*n)}
     (sep : View.separated m) (sp : hasSpan m (data img)) (v : (data img).read a n = x)
@@ -54,9 +57,9 @@ private theorem seed {m : Memory} {img : Image} (sep : View.separated m)
     (serial : hasSpan m ⟨Rust.serialPA,4,nthByte (n := 4) 2⟩)
     (elf : hasSpan m (data img)) (ok : imageOK img = true) : Saved m := by
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨_,offset⟩,mode⟩,id⟩,_⟩ := ok
+  obtain ⟨⟨⟨⟨⟨_,offset⟩,mode⟩,id⟩,_⟩,_⟩ := ok
   refine ⟨?_,?_,?_,?_,?_,?_,⟨0,?_⟩,?_,?_,?_,imageWord sep elf offset,
-    imageWord sep elf mode,imageWord sep elf id⟩
+    imageWord sep elf mode,imageWord sep elf id,?_⟩
   all_goals
     first
     | rw [View.field sep mid (by decide +kernel)]

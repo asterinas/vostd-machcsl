@@ -177,22 +177,22 @@ def b694 : Replay.Piece :=
   Replay.basic (KA.frameMeta + 0x146) (rv_sites% extraSnapshot [KA.frameMeta + 0x146, KA.frameMeta + 0x150])
 
 def b695 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x150) (rv_sites% extraSnapshot [KA.frameMeta + 0x150, KA.frameMeta + 0x160])
+  Replay.basic (KA.frameMeta + 0x150) (rv_sites% extraSnapshot [KA.frameMeta + 0x150, KA.frameMeta + 0x15e])
 
 def b696 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x160) (rv_sites% extraSnapshot [KA.frameMeta + 0x160, KA.frameMeta + 0x16e])
+  Replay.basic (KA.frameMeta + 0x15e) (rv_sites% extraSnapshot [KA.frameMeta + 0x15e, KA.frameMeta + 0x16c])
 
 def b697 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x16e) (rv_sites% extraSnapshot [KA.frameMeta + 0x16e, KA.frameMeta + 0x174])
+  Replay.basic (KA.frameMeta + 0x16c) (rv_sites% extraSnapshot [KA.frameMeta + 0x16c, KA.frameMeta + 0x172])
 
 def b698 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x174) (rv_sites% extraSnapshot [KA.frameMeta + 0x174, KA.frameMeta + 0x178])
+  Replay.basic (KA.frameMeta + 0x172) (rv_sites% extraSnapshot [KA.frameMeta + 0x172, KA.frameMeta + 0x176])
 
 def b699 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x178) (rv_sites% extraSnapshot [KA.frameMeta + 0x178, KA.frameMeta + 0x18a])
+  Replay.basic (KA.frameMeta + 0x176) (rv_sites% extraSnapshot [KA.frameMeta + 0x176, KA.frameMeta + 0x188])
 
 def b700 : Replay.Piece :=
-  Replay.basic (KA.frameMeta + 0x18a) (rv_sites% extraSnapshot [KA.frameMeta + 0x18a, KA.frameMeta + 0x1ae])
+  Replay.basic (KA.frameMeta + 0x188) (rv_sites% extraSnapshot [KA.frameMeta + 0x188, KA.frameMeta + 0x1ac])
 
 def b701 : Replay.Piece :=
   Replay.basic (KA.usableHarts + 0x34) (rv_sites% KA.initSnapshot [KA.usableHarts + 0x34, KA.usableHarts + 0x3a])

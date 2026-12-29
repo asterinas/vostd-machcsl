@@ -13,7 +13,7 @@ set_option maxHeartbeats 2000000
 private def cfg := { bootConfig with ram := ⟨0x80000000,0x100000000⟩, dtbReserve := 0x200000 }
 private def start := Pools.Cursors.ofTails cfg 0xfffff000 0x100000000
 private def sizes := [4096,2^32,4096,2^32]
-private def addr : PAddr := KA.ostdInit + 0xf6
+private def addr : PAddr := CpuLocal.returnPC
 
 private def slot (a : PAddr) (n : Nat) (v : BitVec (8*n)) : Span := ⟨a,n,nthByte v⟩
 private def memory : Memory :=

@@ -15,14 +15,20 @@ namespace Tail
 def deepPA := KA.stackTop - 0x10000
 def deepSize := initStackPA.toNat - deepPA.toNat
 
-def dataPA := KA.highPA KA.numCpus
+/-- The two counters can precede the bootstrap hart slot and serial port.
+Reserve their own range to avoid claiming any already-written bytes. -/
+def countersPA := KA.highPA KA.numCpus
+def countersSize := (KA.highPA KA.listId).toNat + 8 - countersPA.toNat
+
+def dataPA := KA.highPA KA.logObject
 def dataSize := Bss.startPA.toNat - dataPA.toNat
 
 /-- The CPU-local template is copied in page units. The last partial
 doubleword in the ELF and the following padding occupy one span. -/
 def layout (img : Image) :=
   img.dataLayout deepPA deepSize true &&
-  img.dataLayout dataPA (KA.cpuLocal.toNat - KA.numCpus.toNat) true &&
+  img.dataLayout countersPA countersSize true &&
+  img.dataLayout dataPA (KA.cpuLocal.toNat - KA.logObject.toNat) true &&
   img.dataLayout (KA.highPA KA.cpuLocal) (KA.cpuLocalEnd.toNat - KA.cpuLocal.toNat) true
 
 def apPA := BitVec.ofNat 64 (KA.linked.physBase.toNat +
@@ -37,7 +43,8 @@ def beforeOnce := globalPA.toNat - Bss.startPA.toNat
 def afterOnce := earlyPA.toNat - (oncePA + 8).toNat
 def afterEarly := Bss.endPA.toNat - (earlyPA + 4).toNat
 
-def takeData (r : FreeRAM) := (r.takeRange deepPA deepSize).takeRange dataPA dataSize
+def takeData (r : FreeRAM) :=
+  ((r.takeRange deepPA deepSize).takeRange dataPA dataSize).takeRange countersPA countersSize
 
 end Tail
 
@@ -80,7 +87,8 @@ def tailBody (img : Image) (ra : PAddr) (r q : RegMap) : Memory :=
    ⟨KA.stackTop - 0x80, 8, nthByte (n := 8) pa⟩,
    ⟨copyPA, 56, Tail.fromWords (record pa dt)⟩,
    ⟨Rust.Fdt.resultPA, 56, Tail.fromWords (record pa dt)⟩,
-   ⟨KA.stackTop - 8, 8, nthByte (n := 8) ra⟩]
+   ⟨KA.stackTop - 8, 8, nthByte (n := 8) ra⟩,
+   ⟨Tail.countersPA, Tail.countersSize, Tail.fromImage img Tail.countersPA⟩]
 
 /-- Keep the saved hart ID as the final span. Successful accesses to
 the preceding memory then lift to every value of this slot. -/

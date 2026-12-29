@@ -25,7 +25,7 @@ private def fixture (key : Fdt.Name) (gap : List Nat := []) : M0.File :=
   ⟨size,[bytes.reverse.foldl (fun w b => (w <<< 8) + b) 0]⟩
 
 private def image (mask : Nat) : M0.Image :=
-  let addr := initRoPA.toNat + 0x190
+  let addr := initRoPA.toNat + M0.Runtime.Ascii.maskOffset
   ⟨⟨8,[mask]⟩,0,[⟨0,addr,addr,8,8,4,8⟩]⟩
 
 private def correct := image 0x8080808080808080

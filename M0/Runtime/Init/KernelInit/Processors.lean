@@ -12,8 +12,8 @@ set_option maxHeartbeats 15000000
 
 def table := Isa.table ++ Sites.all
 def program := replay table indices
-def startPC := KA.ostdInit + 0x7a
-def retPC := KA.ostdInit + 0x82
+def startPC := KA.ostdInit + 0x6a
+def retPC := KA.ostdInit + 0x72
 
 private def samples : Samples := ⟨roTable,roNames,dtStruct,dtStrings⟩
 def projectRO := samples.projectRO

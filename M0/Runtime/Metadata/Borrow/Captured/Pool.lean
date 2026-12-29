@@ -21,16 +21,6 @@ namespace Pool
 
 variable {b : BootConfig} {m o : Memory} {a : PAddr} {n : Nat}
 
-def Away (a : PAddr) (n : Nat) : Prop :=
-  a.toNat + n ≤ trackingPA.toNat ∨ alloc.toNat + 64 ≤ a.toNat
-
-instance (a : PAddr) (n : Nat) : Decidable (Away a n) := by unfold Away; infer_instance
-
-theorem Away.apartAt (sep : Away a n) (q : PAddr) (k : Nat)
-    (lo : trackingPA.toNat ≤ q.toNat := by decide +kernel)
-    (hi : q.toNat + k ≤ alloc.toNat + 64 := by decide +kernel) : apart a n q k :=
-  sep.imp (fun h => Nat.le_trans h lo) (fun h => Nat.le_trans hi h)
-
 theorem transport {arena : Pools.Arena} {tail high : PAddr} {lock : BitVec 32} {f : CallFrame}
     (fields : Fields arena m tail lock high f) (shape : Shape m o)
     (keep : ∀ {q k v}, Word m q k v → alloc.toNat ≤ q.toNat →
@@ -50,9 +40,12 @@ theorem moveFields {arena : Pools.Arena} {tail high : PAddr} {lock : BitVec 32}
   intro q k v old lo hi
   exact w.keep old (sep.imp (fun h => Nat.le_trans h lo) (fun h => Nat.le_trans hi h))
 
+/-- The boot page-table lock and tag may lie between these two
+objects. Prove separation from each object individually. -/
 theorem keep (h : Pool b m) (w : Writes m o a n)
-    (sep : Away a n := by decide +kernel) : Pool b o :=
-  ⟨w.keep h.tracking (sep.apartAt _ _),moveFields h.fields w (sep.apartAt _ _)⟩
+    (tracking : apart a n trackingPA 8 := by decide +kernel)
+    (fields : apart a n alloc 64 := by decide +kernel) : Pool b o :=
+  ⟨w.keep h.tracking tracking, moveFields h.fields w fields⟩
 
 variable {s u v y x t r : State} {count : BitVec 32} {xs : Bytes}
 

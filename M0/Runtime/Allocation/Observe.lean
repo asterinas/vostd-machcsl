@@ -9,27 +9,29 @@ open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime.Blocks
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 32768
 
-def observe (r : RegMap) := (((r.set 10 (exitPC + 0x21000)).set 12 0).set 11 2).set 10 0
+def observe (r : RegMap) := (((r.set 10 (PcRel.upper exitPC Atomic.apFlag)).set 12 0).set 11 2).set 10 0
 
 variable {b : BootConfig} {r old : RegMap} {m : Memory}
 
 theorem observeEmpty {allowHigh : Bool} (p : Plan b allowHigh) (h : Empty m) (r : RegMap) :
     program.run b.ram exitPC ⟨r,m⟩ 2 = some (slow,⟨observe r,m⟩) := by
-  let s := r.set 10 (exitPC + 0x21000)
+  let s := r.set 10 (PcRel.upper exitPC Atomic.apFlag)
   let t := (s.set 12 0).set 11 2
+  have dest : PcRel.upper exitPC Atomic.apFlag +
+      BitVec.signExtend 64 (PcRel.lo12 exitPC Atomic.apFlag) = Atomic.apFlag := by decide +kernel
   have eq : program.step b.ram exitPC ⟨r,m⟩ =
       (Act.run (exitPC+4) (exitPC+8) ⟨s,m⟩
-        (.load .lb 12 10 0x3a2) b.ram).bind (suffixRun b352 2 b.ram) := by unfold s; kernel_rfl
-  rw [load (op := .lb) (r := s) (d := 12) (rs := 10) (k := 0x3a2)
-    (va := Atomic.apFlag) (a := flag) (by rfl) (by rfl)
+        (.load .lb 12 10 (PcRel.lo12 exitPC Atomic.apFlag)) b.ram).bind (suffixRun b352 2 b.ram) := by unfold s; kernel_rfl
+  rw [load (op := .lb) (r := s) (d := 12) (rs := 10) (k := (PcRel.lo12 exitPC Atomic.apFlag))
+    (va := Atomic.apFlag) (a := flag) dest rfl
     (p.legal Atomic.apFlag 1) h.byte (by decide), Option.bind_some] at eq
-  have check : program.step b.ram exitPC ⟨r,m⟩ = some (KA.copyBsp + 0xec, ⟨t,m⟩) :=
+  have check : program.step b.ram exitPC ⟨r,m⟩ = some (KA.copyBsp + 0xee, ⟨t,m⟩) :=
     eq.trans (by rfl)
-  have eq' : program.step b.ram (KA.copyBsp + 0xec) ⟨t,m⟩ =
-      (Act.run (KA.copyBsp + 0xec) (KA.copyBsp + 0xf0) ⟨t,m⟩
-        (.load .lb 10 10 0x3a2) b.ram).bind (suffixRun b353 1 b.ram) := by kernel_rfl
-  rw [load (op := .lb) (r := t) (d := 10) (rs := 10) (k := 0x3a2)
-    (va := Atomic.apFlag) (a := flag) (by rfl) (by rfl)
+  have eq' : program.step b.ram (KA.copyBsp + 0xee) ⟨t,m⟩ =
+      (Act.run (KA.copyBsp + 0xee) (KA.copyBsp + 0xf2) ⟨t,m⟩
+        (.load .lb 10 10 (PcRel.lo12 exitPC Atomic.apFlag)) b.ram).bind (suffixRun b353 1 b.ram) := by kernel_rfl
+  rw [load (op := .lb) (r := t) (d := 10) (rs := 10) (k := (PcRel.lo12 exitPC Atomic.apFlag))
+    (va := Atomic.apFlag) (a := flag) dest rfl
     (p.legal Atomic.apFlag 1) h.byte (by decide), Option.bind_some] at eq'
   refine first check ?_
   rw [Replay.Program.run,eq']

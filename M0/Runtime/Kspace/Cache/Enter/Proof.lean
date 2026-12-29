@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Kspace.Cache.Enter.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Steps
 
@@ -14,7 +15,7 @@ set_option maxHeartbeats 2200000
 def result (r : RegMap) :=
   let q := ((((r.set 10 0).set 10 1).set 12 (-1)).set 13 2).set 12 1
   let q := (((q.set 11 0).set 10 4096).set 11 32768).set 19 4096
-  (q.set 1 (refillPC+6+(-0x1000))).set 1 returnPC
+  (q.set 1 (PcRel.upper (refillPC+6) exitPC)).set 1 returnPC
 
 def claimed (m : Memory) := put borrowPA 8 (-1) m
 

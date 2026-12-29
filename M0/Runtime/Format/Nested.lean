@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Format.Empty
 
 /-! Recover the argument pair for the nested formatting call from the
@@ -16,7 +17,7 @@ def thirdCall (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   callArg (third r v d) 32 (d.caller+0x20) nestedPC d
 
 def childRegs (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) :=
-  let s := ((thirdCall r v d).set 10 (payload d)).set 6 (nestedPC+2+0xf000)
+  let s := ((thirdCall r v d).set 10 (payload d)).set 6 (PcRel.upper (nestedPC+2) argsDisplay)
   let s := ((s.set 14 (KA.serialPort+2)).set 11 vtable).set 12 (read st (payloadOff d) 8)
   ((s.set 13 (read st (payloadOff d+8) 8)).set 10 (KA.serialPort+2)).set 6 (argsDisplay+10)
 
@@ -88,7 +89,7 @@ theorem nestedRun (d : LogFrame) (r : RegMap) (v : PAddr)
     stackWord (payloadOff d+8) rfl
   have enter : Early.run nestedPC (frame (thirdCall r v d) (childStack r v st d) rest)
         (nested.take 3) Allocation.imageBank =
-      some (argsDisplay,frame (((thirdCall r v d).set 10 (payload d)).set 6 (nestedPC+2+0xf000))
+      some (argsDisplay,frame (((thirdCall r v d).set 10 (payload d)).set 6 (PcRel.upper (nestedPC+2) argsDisplay))
         (childStack r v st d) rest) := by
     dsimp only [nested,List.cons_append,List.nil_append,List.take]
     rw [load .ld 10 10 0 (d.caller+0x20) (nestedPC+2) (keepStackAt d ptr hi)]

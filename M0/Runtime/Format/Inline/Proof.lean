@@ -31,10 +31,10 @@ theorem dispatch (ptr : r.get 12 = textAt) (data : Tables img)
       Allocation.imageBank = some (writerPC,frame (call q) (stack r xs) m) := by
     dsimp only [sites,q]
     rw [load .ld 6 9 24 (vtable+24) (start+4) (data.writer.word ro),
-        Node.core (start+6) 8 34,
+        Node.core (start+6) 8 byteCount,
         Node.core (start+8) 10 (KA.serialPort+2),
         Node.core (start+10) 11 textAt,
-        Node.core (start+12) 12 34,
+        Node.core (start+12) 12 byteCount,
         load .ld 1 2 104 (sp+104) (start+14) (slotWord r xs 0 104),
         load .ld 8 2 96 (sp+96) (start+16) (slotWord r xs 1 96),
         load .ld 9 2 88 (sp+88) (start+18) (slotWord r xs 2 88),
@@ -57,11 +57,11 @@ theorem writerArgs (r : RegMap) (data : Text img) (ro : ReadOnly img m) :
   unfold Text at data
   rw [first] at data
   refine ⟨?_,?_⟩
-  · rw [show (call r).get 12 = 34 by kernel_rfl]
+  · rw [show (call r).get 12 = byteCount by kernel_rfl]
     decide +kernel
   · unfold WriteStr.limit
     rw [show (call r).get 11 = textAt by kernel_rfl,
-      show (call r).get 12 = 34 by kernel_rfl,BitVec.add_comm (34 : PAddr)]
+      show (call r).get 12 = byteCount by kernel_rfl,BitVec.add_comm (byteCount : PAddr)]
     exact readable_of_checked data ro
 
 theorem returned (r : RegMap) (xs : Bytes) (v : PAddr) :

@@ -12,7 +12,7 @@ set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
 def b0 : List Site :=
-  rv_sites% KA.initSnapshot [KA.ostdInit + 0x7a, KA.ostdInit + 0x82]
+  rv_sites% KA.initSnapshot [KA.ostdInit + 0x6a, KA.ostdInit + 0x72]
 
 def b1 : List Site :=
   rv_sites% KA.initSnapshot [KA.processorCount, KA.processorCount + 0x40]

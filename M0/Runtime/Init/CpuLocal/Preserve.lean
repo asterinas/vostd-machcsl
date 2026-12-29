@@ -62,7 +62,7 @@ set_option maxHeartbeats 5400000
 /-- Distinct instruction starts through the call to frame::meta::init. -/
 def metaPCs := cpuLocalPCs ++ CpuLocal.publishRows.map Prod.fst
 
-theorem meta_count : metaPCs.length = 4167 ∧ metaPCs.Nodup :=
+theorem meta_count : metaPCs.length = 4208 ∧ metaPCs.Nodup :=
   ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
 end M0

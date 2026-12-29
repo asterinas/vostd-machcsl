@@ -1,3 +1,4 @@
+import M0.Layout.DecodedAddress
 import M0.Runtime.Metadata.Claim.Code
 
 /-! The five segment constructors used by early frame metadata
@@ -17,18 +18,18 @@ inductive SegmentKind where
 namespace SegmentKind
 
 def base : SegmentKind → PAddr
-  | .kernel => 0xffffffff80254d2a
-  | .metaPage => 0xffffffff80254f58
-  | .reserved => 0xffffffff80255186
-  | .unusable => 0xffffffff802553b4
+  | .kernel => KA.segmentKernel
+  | .metaPage => KA.segmentPage
+  | .reserved => KA.segmentReserved
+  | .unusable => KA.segmentUnusable
   | .early => Claim.fromUnused
 
 def vtable : SegmentKind → PAddr
-  | .kernel => 0xffffffff80280550
-  | .metaPage => 0xffffffff80280580
-  | .reserved => 0xffffffff802805b0
-  | .unusable => 0xffffffff802805e0
-  | .early => 0xffffffff80280610
+  | .kernel => rv_addr% KA.metadataSnapshot [base .kernel + 166, base .kernel + 172]
+  | .metaPage => rv_addr% KA.metadataSnapshot [base .metaPage + 166, base .metaPage + 172]
+  | .reserved => rv_addr% KA.metadataSnapshot [base .reserved + 166, base .reserved + 172]
+  | .unusable => rv_addr% KA.metadataSnapshot [base .unusable + 166, base .unusable + 172]
+  | .early => rv_addr% KA.metadataSnapshot [base .early + 166, base .early + 172]
 
 end SegmentKind
 end M0.Runtime.Metadata

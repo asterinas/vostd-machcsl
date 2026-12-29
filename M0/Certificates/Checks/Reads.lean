@@ -1,3 +1,4 @@
+import M0.Certificates.LinkedKeys
 import M0.Certificates.Checks.Core
 
 /-! Reference read footprint for the CPU subtree iterator. Each
@@ -36,7 +37,7 @@ private def suffixReads : Form → List Probe
 /-- Positions in the strings block include the four-byte alignment residue. -/
 def table (form : Form) : List (List Probe) :=
   [[⟨.literal KA.deviceTree,.ld,.ptr (Word.val 0)⟩, ⟨.literal (KA.deviceTree+8),.ld,.lit ⟨.fileSize,438⟩⟩, ⟨.literal (KA.deviceTree+28),.lwu,.lit ⟨.names,4⟩⟩, ⟨.literal (KA.deviceTree+48),.lwu,.lit ⟨.stringBytes,434⟩⟩,
-     ⟨.literal (-2144891744),.ld,.literal 0x8080808080808080⟩],
+     ⟨.literal LinkedKeys.asciiMask,.ld,.literal 0x8080808080808080⟩],
    suffixReads form ++ [body 0 .lbu 0, body 1 .lbu 0, body 2 .lbu 0, body 3 .lb 1,
      body 4 .lb 99, body 4 .lbu 99, body 5 .lb 112, body 5 .lbu 112,
      body 6 .lb 117, body 6 .lbu 117, body 7 .lb 64, body 7 .lbu 64,

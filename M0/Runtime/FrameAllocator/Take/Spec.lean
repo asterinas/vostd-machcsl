@@ -10,7 +10,7 @@ open MachCSL M0.Early Allocation Metadata Metadata.Borrow Pools
 open Report (Word alloc)
 open Iris Iris.BI
 
-def stack := KernelInit.linked.second + (-576)
+def stack := KernelInit.linked.second + frameShift
 
 def called (r : RegMap) := ((r.set 8 (r.get 10)).set 9 (r.get 11)).set 1 returnPC
 

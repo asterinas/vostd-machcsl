@@ -1,3 +1,4 @@
+import M0.Layout.FdtKeys
 import M0.Runtime.Reloc.Run
 import M0.Runtime.Init.KernelInit.Isa
 
@@ -29,7 +30,7 @@ def input (ro : Bytes) : Data := ⟨text,size,KernelInit.Isa.projectRO ro,writab
 def entry := KA.extensionInit + 0x3ba
 def exitPC := KA.extensionInit + 0x6c2
 def count := 2822
-def table := KA.roStart + 0x6240
+def table := FdtKeys.table
 
 def regs := (((Regs.init.set 2 (.lit KernelInit.frameSP)).set 9 (.lit 1)).set
   22 (.lit table)).set 27 (.lit 4)

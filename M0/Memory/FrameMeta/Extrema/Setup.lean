@@ -54,7 +54,7 @@ theorem first (v : Seek a r i n x.start.toNat) (pos : r.get 15 = KA.earlyInfo + 
     change Early.run (KA.frameMeta+0x8c)
       ⟨(r.set 10 x.start).set 12 (applyWord (· + ·) (r.get 11) (-24)),m⟩ [firstMin[2]] bank = _
     rw [applyWord_eq,v.2.1,← BitVec.sub_eq_add_neg]
-    exact branch .BNE 12 14 0x368 _ _ _ (by change bcond .BNE _ (r.get 14) = _; rw [v.2.2.2.1]; exact test)
+    exact branch .BNE 12 14 0x366 _ _ _ (by change bcond .BNE _ (r.get 14) = _; rw [v.2.2.2.1]; exact test)
   | high =>
     let t := (r.set 18 x.start).set 16 x.size
     refine ⟨t.set 18 (BitVec.ofNat 64 x.stop),⟨v.1,v.2.1,v.2.2.1,v.2.2.2.1,pos,?_,rfl⟩,?_⟩
@@ -74,7 +74,7 @@ theorem first (v : Seek a r i n x.start.toNat) (pos : r.get 15 = KA.earlyInfo + 
     have sum : applyWord (· + ·) x.start x.size = BitVec.ofNat 64 x.stop := by
       rw [applyWord_eq,Region.stop,BitVec.ofNat_add]; simp
     rw [sum]
-    exact branch .BNE 12 14 0x384 _ _ _ (by
+    exact branch .BNE 12 14 0x382 _ _ _ (by
       change bcond .BNE (r.get 12) (r.get 14) = _
       rw [v.2.2.2.2.2.1,v.2.2.2.1]; exact test)
 
@@ -95,7 +95,7 @@ private def scaled (z : Addr) :=
   plus (applyWord (· &&& ·) z (-16)) (withWord (withWord z (· >>> 4)) (· <<< 3))
 
 private def mid (a : Pass) : PAddr :=
-  match a with | .low => KA.frameMeta + 0x40c | .high => KA.frameMeta + 0x46e
+  match a with | .low => KA.frameMeta + 0x40a | .high => KA.frameMeta + 0x46c
 
 private def partialRegs (a : Pass) (r : RegMap) :=
   ((Early.run a.initPC ⟨r,[]⟩ (a.setup.take 7)).getD (0,⟨r,[]⟩)).2.regs

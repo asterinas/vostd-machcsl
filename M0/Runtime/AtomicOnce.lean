@@ -3,8 +3,9 @@ import M0.Code.Blocks.Extra
 import M0.Code.Blocks.Bindings
 import M0.Runtime.Init.KernelInit.Acquire
 import M0.Runtime.Init.Logger.Exchange
+import M0.Runtime.Init.Logger.Command.Exchange
 
-/-! The ISA, logger and AP-copy Once initializers are guarded by
+/-! The ISA, command-line, logger and AP-copy Once initializers are guarded by
 retrying LR/SC loops. The checker predicts the state at successful exit.
 The underlying execution proof admits every failed store-conditional. -/
 
@@ -58,30 +59,21 @@ private def ap : Exchange where
   va := apFlag
   pa := KA.highPA apFlag
 
-private theorem apMask (r : RegMap) : ap.midOK ((r.set 14 255).set 15 1) := by
-  intro x y
-  let q := (r.set 14 255).set 15 1
-  let a := ((q.set 16 x).set 17 y).set 16 0
-  have h : Mapped.run (ap.lr.npc ap.start) ⟨a, []⟩ ap.middle =
-      some (ap.store, ⟨(((a.set 17 0).set 17 1).set 17 1).set 17 1, []⟩) := by
-    rfl
-  simp only [RegMap.set_set_same] at h
-  have hq : a.set 17 1 = (q.set 16 0).set 17 1 := by
-    unfold a
-    rw [RegMap.set_comm _ 17 16 _ _ (by decide), RegMap.set_set_same, RegMap.set_set_same]
-  rw [hq] at h
-  exact h
+private theorem apMask (r : RegMap) : ap.midOK ((r.set 14 255).set 15 1) :=
+  ap.masked _ (by intros; rfl)
 
-private def masked (e : Exchange) (payload : e.payload = e.tmp)
-    (mask : ∀ r : RegMap, e.midOK ((r.set 14 255).set 15 1)) : Replay.Piece :=
-  exchange e (fun r => r.get 14 == 255 && r.get 15 == 1) (by
+private def masked (e : Exchange) (a b : Reg) (payload : e.payload = e.tmp)
+    (mask : ∀ r : RegMap, e.midOK ((r.set a 255).set b 1))
+    (ha : a ≠ 0 := by decide) (hb : b ≠ 0 := by decide) : Replay.Piece :=
+  exchange e (fun r => r.get a == 255 && r.get b == 1) (by
     intro r h
     simp only [Bool.and_eq_true, beq_iff_eq] at h
     have hm := mask r
-    rw [Early.set_known r _ _ h.1, Early.set_known r _ _ h.2] at hm
+    rw [Early.set_known r _ _ h.1 ha, Early.set_known r _ _ h.2 hb] at hm
     exact ⟨hm, .inl payload⟩)
 
-def isa : Replay.Piece := masked KernelInit.Isa.ex rfl KernelInit.Isa.mask
-def apOnce : Replay.Piece := masked ap rfl apMask
+def isa : Replay.Piece := masked KernelInit.Isa.ex 14 15 rfl KernelInit.Isa.mask
+def apOnce : Replay.Piece := masked ap 14 15 rfl apMask
+def commandOnce : Replay.Piece := masked Logger.Command.ex 13 14 rfl Logger.Command.mask
 
 end M0.Runtime.Atomic

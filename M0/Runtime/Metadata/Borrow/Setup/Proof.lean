@@ -14,14 +14,14 @@ set_option maxHeartbeats 1800000
 def refOps : List Instruction :=
   let p := setupPC
   [⟨p+48,p+52,.core (.simple (.addi 27 10 0xff8))⟩,
-   ⟨p+52,p+56,.core (.simple (.auipc 10 0x37))⟩,
-   ⟨p+56,p+60,.core (.simple (.auipc 9 0x36))⟩,
-   ⟨p+60,p+64,.core (.simple (.addi 21 10 0x88c))⟩,
-   ⟨p+64,p+68,.core (.simple (.auipc 10 0x23))⟩,
-   ⟨p+68,p+72,.core (.simple (.addi 10 10 0xff8))⟩,
+   ⟨p+52,p+56,.core (.simple (.auipc 10 (PcRel.hi20 (p+52) allocator)))⟩,
+   ⟨p+56,p+60,.core (.simple (.auipc 9 (PcRel.hi20 (p+56) KA.maxPaddr)))⟩,
+   ⟨p+60,p+64,.core (.simple (.addi 21 10 (PcRel.lo12 (p+52) allocator)))⟩,
+   ⟨p+64,p+68,.core (.simple (.auipc 10 (PcRel.hi20 (p+64) allocRef)))⟩,
+   ⟨p+68,p+72,.core (.simple (.addi 10 10 (PcRel.lo12 (p+64) allocRef)))⟩,
    ⟨p+72,p+74,.store .sd 2 10 40⟩,
    ⟨p+74,p+78,.core (.simple (.lui 10 0x2030))⟩,
-   ⟨p+78,p+82,.core (.simple (.auipc 11 0x36))⟩,
+   ⟨p+78,p+82,.core (.simple (.auipc 11 (PcRel.hi20 (p+78) KA.maxPaddr)))⟩,
    ⟨p+82,p+84,.store .sd 2 11 32⟩,
    ⟨p+84,p+88,.core (.simple (.addi 10 10 0x402))⟩,
    ⟨p+88,p+90,.store .sd 2 10 16⟩,
@@ -33,8 +33,8 @@ theorem decoded : sites.map Site.instruction = initOps ++ (argOps ++ refOps) := 
 variable {s : State} {base start : PAddr}
 
 private theorem finalRegs (r : RegMap) (a b : PAddr) :
-    let t := ((loaded r a b).set 27 indexMask).set 10 (setupPC+52+0x37000)
-    let u := ((t.set 9 info).set 21 allocator).set 10 (setupPC+64+0x23000)
+    let t := ((loaded r a b).set 27 indexMask).set 10 (PcRel.upper (setupPC+52) allocator)
+    let u := ((t.set 9 info).set 21 allocator).set 10 (PcRel.upper (setupPC+64) allocRef)
     (((u.set 10 allocRef).set 10 0x2030000).set 11 limitRef).set 10 leafFlags = result r := by
   simp only [loaded,initialized,result,RegMap.set_set_same,
     RegMap.set_comm _ 23 22 _ _ (by decide),
@@ -54,8 +54,8 @@ private theorem finish {m : Memory} {r : RegMap}
       some (loopPC,⟨result r,install m ((remaining r base start).drop 3)⟩) := by
   simp only [remaining,List.drop_succ_cons,List.drop_zero] at slots
   unfold refOps
-  erw [core 27 indexMask,core 10 (setupPC+52+0x37000),core 9 info,core 21 allocator,
-    core 10 (setupPC+64+0x23000),core 10 allocRef,Segment.save slots,
+  erw [core 27 indexMask,core 10 (PcRel.upper (setupPC+52) allocator),core 9 info,core 21 allocator,
+    core 10 (PcRel.upper (setupPC+64) allocRef),core 10 allocRef,Segment.save slots,
     core 10 0x2030000,core 11 limitRef,Segment.save slots.tail,
     core 10 leafFlags,Segment.save slots.tail.tail,Segment.save slots.tail.tail.tail]
   rw [← finalRegs r base start]

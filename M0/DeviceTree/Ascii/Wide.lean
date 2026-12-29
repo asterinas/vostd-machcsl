@@ -16,7 +16,7 @@ def bumpPC := KA.fromUtf8 + 0xba
 
 def loaded (r : RegMap) (v x y : PAddr) :=
   let t := ((r.set 18 v).set 25 x).set 18 y
-  let t := (t.set 26 (KA.fromUtf8 + 0xa6 + 0x2000)).set 26 mask
+  let t := (t.set 26 (PcRel.upper (KA.fromUtf8 + 0xa6) maskVA)).set 26 mask
   (t.set 18 (y ||| x)).set 18 0
 
 variable {bank : RamBank} {r : RegMap} {m : Memory} {p : PAddr} {i n : Nat}
@@ -33,8 +33,8 @@ theorem wideStep (text : Text bank m p n) (h : Cursor r p n i) (hi : i + 16 ≤ 
     rw [BitVec.add_zero]
   have following : effective ((r.set 18 v).set 25 x) 18 8 = v+8 := rfl
   have am : effective ((((r.set 18 v).set 25 x).set 18 y).set 26
-      (KA.fromUtf8 + 0xa6 + 0x2000)) 26 (-0x77a) = maskVA := by
-    change (KA.fromUtf8 + 0xa6 + 0x2000) + BitVec.signExtend 64 (-(0x77a#12)) = maskVA
+      (PcRel.upper (KA.fromUtf8 + 0xa6) maskVA)) 26 (PcRel.lo12 (KA.fromUtf8 + 0xa6) maskVA) = maskVA := by
+    change (PcRel.upper (KA.fromUtf8 + 0xa6) maskVA) + BitVec.signExtend 64 (PcRel.lo12 (KA.fromUtf8 + 0xa6) maskVA) = maskVA
     decide +kernel
   refine ⟨t,?_,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,h.ptr,h.size,h.pos,h.start,h.stop,h.last⟩
   rw [one Blocks.b634]
@@ -44,8 +44,8 @@ theorem wideStep (text : Text bank m p n) (h : Cursor r p n i) (hi : i + 16 ≤ 
   change Early.run _ (frame (r.set 18 v) st m) _ _ = _
   rw [longLoad 25 18 0 (KA.fromUtf8+0xa2) a addr,
     longLoad 18 18 8 (KA.fromUtf8+0xa6) b following,
-    core (KA.fromUtf8+0xaa) 26 (KA.fromUtf8+0xa6+0x2000),
-    longLoad 26 26 (-0x77a) (KA.fromUtf8+0xae) c am,
+    core (KA.fromUtf8+0xaa) 26 (PcRel.upper (KA.fromUtf8 + 0xa6) maskVA),
+    longLoad 26 26 (PcRel.lo12 (KA.fromUtf8 + 0xa6) maskVA) (KA.fromUtf8+0xae) c am,
     core (KA.fromUtf8+0xb2) 18 (applyWord (· ||| ·) y x),applyWord_eq,
     core (KA.fromUtf8+0xb6) 18 (applyWord (· &&& ·) (y ||| x) mask),applyWord_eq,e]
   rfl

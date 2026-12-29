@@ -9,23 +9,7 @@ namespace M0.Runtime.FrameAllocator.WriteLog
 open MachCSL M0.Early Allocation Metadata Metadata.Borrow Iris
 open Report (Word)
 
-/-- Logger ABI at a range-formatting and a static-string call site.
-Both callers use the same 112-byte logger frame. -/
-inductive Place where
-  | allocator
-  | kspace
-
 namespace Place
-
-def caller : Place → PAddr
-  | .allocator => Take.stack
-  | .kspace => KernelInit.linked.second + (-432)
-
-def stack (d : Place) := d.caller + (-112)
-
-def top : Place → Nat
-  | .allocator => 0x3ca0
-  | .kspace => 0x3d30
 
 def record : Place → PAddr
   | .allocator => Take.stack + 0x180
@@ -33,10 +17,7 @@ def record : Place → PAddr
 
 def ra : Place → PAddr
   | .allocator => Feed.entry
-  | .kspace => Take.returnPC + 4 + 0x10000 + 0x4da + 0x78
-
-theorem address (d : Place) : initStackPA.toNat + d.top = (physical d.stack).toNat := by
-  cases d <;> decide +kernel
+  | .kspace => Kspace.Record.exitPC
 
 structure Static (m : Memory) (fmt len : PAddr) : Prop where
   enabled : Word m (physical (record .kspace)) 8 1
@@ -54,10 +35,6 @@ end Place
 
 abbrev stack := Place.stack .allocator
 abbrev record := Place.record .allocator
-def argLevel := KA.writeLog+0x46+(-0x1000)+(-0x338)
-def argName := KA.writeLog+0x54+0x7000+0x226
-def argData := KA.writeLog+0x64+0x7000+0x20c
-
 structure Ready (s : State) (lo hi : PAddr) (d : Place := .allocator) : Prop where
   sp : s.regs.get 2 = d.caller
   ptr : s.regs.get 10 = d.record
@@ -77,11 +54,11 @@ structure Args (m : Memory) (d : Place := .allocator) : Prop where
   empty : Word m (physical (d.stack+24)) 8 0
   payload : Word m (physical (d.stack+32)) 8 (d.record+16)
   first : Word m (physical (d.stack+40)) 8 (d.stack+15)
-  levelFmt : Word m (physical (d.stack+48)) 8 argLevel
+  levelFmt : Word m (physical (d.stack+48)) 8 KA.fmtLevel
   second : Word m (physical (d.stack+56)) 8 (d.stack+16)
-  nameFmt : Word m (physical (d.stack+64)) 8 argName
+  nameFmt : Word m (physical (d.stack+64)) 8 KA.fmtName
   third : Word m (physical (d.stack+72)) 8 (d.stack+32)
-  dataFmt : Word m (physical (d.stack+80)) 8 argData
+  dataFmt : Word m (physical (d.stack+80)) 8 KA.fmtArgs
 
 structure Entered (r : RegMap) (d : Place := .allocator) : Prop where
   ra : r.get 1 = KA.writeLog+0xe4
@@ -89,8 +66,8 @@ structure Entered (r : RegMap) (d : Place := .allocator) : Prop where
   serial : r.get 8 = KA.serialPort
   disabled : r.get 9 = 0
   out : r.get 10 = KA.serialPort+2
-  vtable : r.get 11 = KA.roStart+0x3798
-  fmt : r.get 12 = KA.roStart+0xaec
+  vtable : r.get 11 = FrameMeta.logWriter
+  fmt : r.get 12 = FrameMeta.logFormat
   args : r.get 13 = d.stack+40
 
 structure Post (s t : State) (lo hi : PAddr) (d : Place := .allocator) : Prop where

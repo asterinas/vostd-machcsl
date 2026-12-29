@@ -25,11 +25,16 @@ DEFAULT_DTB = 0x87E00000
 # Use the exact same anchors as the offline Lean code. The final proof
 # checks each of them independently against the selected ELF.
 IMAGE = Path(__file__).resolve().parents[1] / "M0" / "Code" / "Image.lean"
-BOOT_KA = {name: int(value, 16) for name, value in re.findall(
-    r"^def (\w+) : BitVec 64 := (0x[0-9a-f]+)$", IMAGE.read_text(encoding="utf-8"), re.M)}
-INIT_KA = {name: int(value, 16) for name, value in re.findall(
-    r"^def (\w+) : BitVec 64 := (0x[0-9a-f]+)$", IMAGE.with_name(
-        "InitImage.lean").read_text(encoding="utf-8"), re.M)}
+
+
+def linked_symbols(path: Path) -> dict[str, int]:
+    """Read literal addresses emitted by m0_snapshot.lean in one namespace."""
+    return {name: int(value, 16) for name, value in re.findall(
+        r"^def (\w+) : BitVec 64 := (0x[0-9a-f]+)$", path.read_text(encoding="utf-8"), re.M)}
+
+
+BOOT_KA = linked_symbols(IMAGE)
+INIT_KA = linked_symbols(IMAGE.with_name("InitImage.lean"))
 KA = BOOT_KA | INIT_KA
 START = KA["infoSlow"] + 0x96
 CHOSEN_RETURN = KA["infoSlow"] + 0xd0
@@ -113,6 +118,16 @@ class Candidate:
     def __init__(self, elf: Path, dtb: Path, exe: Path, dtb_address: int = DEFAULT_DTB):
         data = elf.read_bytes()
         self.mem: dict[int, int] = {}
+        # Use the section at the checked read-only anchor. Its length is
+        # independent of the address of the following unwind table.
+        shoff = struct.unpack_from("<Q", data, 40)[0]
+        shsize, shnum = struct.unpack_from("<HH", data, 58)
+        sections = (struct.unpack_from("<QQQ", data, shoff + i * shsize + 16)
+                    for i in range(shnum))
+        ro_sizes = [size for va, _, size in sections if va == KA["roStart"] and size]
+        if len(ro_sizes) != 1:
+            raise ValueError("expected a unique nonempty section at roStart")
+        self.ro_end = RO + ro_sizes[0]
         phoff = struct.unpack_from("<Q", data, 32)[0]
         for idx in range(struct.unpack_from("<H", data, 56)[0]):
             kind, _, off, _, pa, sz, memsz, _ = struct.unpack_from("<IIQQQQQQ", data, phoff + 56*idx)
@@ -343,7 +358,7 @@ def render_route(machine: Candidate) -> str:
         call,
         render_schedule(chosen, "route"),
         render_sample("roTable", machine, RO, RO + 0x74f0),
-        render_sample("roName", machine, RO + 0x74f0, RO + 0xaaeb, RO),
+        render_sample("roName", machine, RO + 0x74f0, machine.ro_end, RO),
         render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
         render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
         "end M0.Early",
@@ -381,7 +396,7 @@ def render_args(machine: Candidate, first: int, limit: int, regions: bool) -> di
             "",
             render_indices(route, "indices"),
             render_sample("argTable", machine, RO, RO + 0x14f0),
-            render_sample("argName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("argName", machine, RO + 0x14f0, machine.ro_end, RO),
             render_sample("argStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
             render_sample("argStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Args",
@@ -423,7 +438,7 @@ def render_regions(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: 
             "",
             render_indices(route, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
-            render_sample("roName", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("roName", machine, RO + 0x14f0, machine.ro_end, RO),
             render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
             render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Regions.Search",
@@ -493,7 +508,9 @@ def anchor(machine: Candidate, value: int) -> str:
     if KA["deviceTree"] - 32 <= value < KA["deviceTree"]:
         return f"(KA.deviceTree - {KA['deviceTree'] - value:#x})"
     if KA["kernelBase"] <= value <= KA["bssEnd"]:
-        pc, key = max((a, k) for k, a in KA.items() if a <= value)
+        # Reserved.Data imports the boot image alone. A nearby symbol
+        # from InitImage may be absent from its environment after a relink.
+        pc, key = max((a, k) for k, a in BOOT_KA.items() if a <= value)
         return f"(KA.{key} + {value - pc:#x})" if pc != value else f"KA.{key}"
     return f"{value:#x}"
 
@@ -593,7 +610,7 @@ def render_reserved(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit:
         "set_option maxHeartbeats 4000000",
         "",
         render_sample("roTable", machine, RO, RO + 0x14f0),
-        render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+        render_sample("roNames", machine, RO + 0x14f0, machine.ro_end, RO),
         render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
         render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
     ]
@@ -640,7 +657,7 @@ def render_collect(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: 
             "",
             render_indices(route, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
-            render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("roNames", machine, RO + 0x14f0, machine.ro_end, RO),
             render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
             render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             "end M0.Regions.Collect",
@@ -674,7 +691,7 @@ def render_allocator(machine: Candidate, limit: int) -> dict[str, str]:
     machine.rows = []
     machine.trace(KA["infoSlow"] + 0x180, limit)
     machine.mem[KA["earlyInfo"] - KERNEL + 0x3070] = 2
-    machine.pc = KA["ostdInit"] + 0x12
+    machine.pc = KA["ostdInit"] + 0x10
     machine.regs = [0] * 32
     machine.regs[2] = KERNEL + KA["stackTop"] - 0xb0
     machine.rows = []
@@ -683,7 +700,7 @@ def render_allocator(machine: Candidate, limit: int) -> dict[str, str]:
     machine.regs[11] = 0
     machine.mem[KA["allocator"] - KERNEL] = 1
     machine.rows = []
-    machine.trace(KA["ostdInit"] + 0x1a, limit)
+    machine.trace(KA["ostdInit"] + 0x18, limit)
     table, route = blocks(machine.rows)
     ns = "M0.Allocator"
     sites = render_blocks(table, "Sites", ns).replace(
@@ -703,11 +720,11 @@ def render_kernel(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: i
     machine.regs[2] = KERNEL + KA["stackTop"] - 0x390
     for name, stop in (("Cpus", KA["extensionInit"] + 0x6c),
                        ("Isa", KA["isaSlow"] + 0xe),
-                       ("Processors", KA["ostdInit"] + 0x82)):
+                       ("Processors", KA["ostdInit"] + 0x72)):
         if name == "Processors":
             # The return from set_logger has its own path proof. Only SP and
             # the shared FDT/rodata are inputs to this read-only traversal.
-            machine.pc = KA["ostdInit"] + 0x7a
+            machine.pc = KA["ostdInit"] + 0x6a
             machine.regs = [0] * 32
             machine.regs[2] = KERNEL + KA["stackTop"] - 0xb0
         machine.rows = []
@@ -730,7 +747,7 @@ def render_kernel(machine: Candidate, ids: dict[tuple[Insn, ...], int], limit: i
             "",
             render_indices(indices, "indices"),
             render_sample("roTable", machine, RO, RO + 0x14f0),
-            render_sample("roNames", machine, RO + 0x14f0, RO + 0xaaeb, RO),
+            render_sample("roNames", machine, RO + 0x14f0, machine.ro_end, RO),
             render_sample("dtStruct", machine, machine.dtb + 40, machine.dtb + machine.strings),
             render_sample("dtStrings", machine, machine.dtb + machine.strings, machine.dtb + machine.dtb_size, machine.dtb + 40),
             f"end {ns}",

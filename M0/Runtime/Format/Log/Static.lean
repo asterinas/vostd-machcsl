@@ -14,13 +14,13 @@ variable {r q : RegMap} {xs ys : Bytes} {m : Memory} {w : PAddr}
 
 structure Static (r : RegMap) (xs : Bytes) (m : Memory) : Prop extends Header .kspace r xs m where
   ptr : read xs (payloadOff .kspace) 8 = Inline.textAt
-  len : read xs (payloadOff .kspace+8) 8 = 0x45
+  len : read xs (payloadOff .kspace+8) 8 = Kspace.Record.len
 
 theorem staticArgs {head : Span} {s : State}
     (hi : initStackPA.toNat + initStackSize < head.base.toNat)
-    (log : WriteLog.Post s ⟨r,head :: stackArea xs :: m⟩ Inline.textAt 0x45 .kspace) :
+    (log : WriteLog.Post s ⟨r,head :: stackArea xs :: m⟩ Inline.textAt Kspace.Record.len .kspace) :
     Static r xs (head :: m) := by
-  have f : WriteLog.Place.Static (head :: stackArea xs :: m) Inline.textAt 0x45 := log.fields
+  have f : WriteLog.Place.Static (head :: stackArea xs :: m) Inline.textAt Kspace.Record.len := log.fields
   refine ⟨header hi log,?_,?_⟩
   · exact (Allocation.head_word (s := stackArea xs)
       (a := physical (WriteLog.Place.kspace.record+16)) (n := 8)
@@ -85,7 +85,7 @@ theorem staticCall (h : Session cpu c K vec F img) (a : Static r xs m)
   exact post
 
 theorem kspace {s t : State} (h : Session cpu c K vec F img)
-    (log : WriteLog.Post s t Inline.textAt 0x45 .kspace) (stack : Framed t.mem)
+    (log : WriteLog.Post s t Inline.textAt Kspace.Record.len .kspace) (stack : Framed t.mem)
     (text : Inline.Text img) (line : LineBytes img) (ro : ReadOnly img t.mem) :
     windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu KA.fmtWrite ∗ K ∗
       t.own cpu ∗ Sbi.trap cpu vec ∗ F ∗

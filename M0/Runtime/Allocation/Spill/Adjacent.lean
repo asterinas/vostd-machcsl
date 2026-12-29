@@ -93,9 +93,7 @@ theorem adjacent (space : Space b m) (contents : Contents b m)
   · intro j hj
     rw [bootTarget p cross first]
     exact backing.dest j hj
-  intro j hj
-  rw [bootTarget p cross first]
-  exact backing.whole j hj
+  exact backing.sep
 
 /-- At frameMeta the low cursor is exhausted and the high cursor
 contains the first address after the AP pages. -/

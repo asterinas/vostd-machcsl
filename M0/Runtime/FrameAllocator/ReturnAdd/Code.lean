@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Add.Code
 import M0.Code.Project
 
@@ -12,15 +13,10 @@ def testPC := entry + 30
 def popPC := entry + 40
 def exitPC := Feed.returnPC
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,26,0x4509c5816942000604230310000fe2080019f593410635036622⟩,
-   ⟨testPC.toNat,6,0x450900090563⟩,
-   ⟨popPC.toNat,32,0x7517808261096de27d027ca27c427be26b066aa66a4669e6790674a6744670e6⟩]
-
-def publish := rv_sites% window [entry,releasePC]
-def release := rv_sites% window [releasePC,releasePC+8]
-def checks := rv_sites% window [releasePC+8,entry+24] ++ rv_sites% window [testPC,testPC+4]
-def pop := rv_sites% window [popPC,popPC+30]
+def publish := rv_sites% KA.allocatorSnapshot [entry,releasePC]
+def release := rv_sites% KA.allocatorSnapshot [releasePC,releasePC+8]
+def checks := rv_sites% KA.allocatorSnapshot [releasePC+8,entry+24] ++ rv_sites% KA.allocatorSnapshot [testPC,testPC+4]
+def pop := rv_sites% KA.allocatorSnapshot [popPC,popPC+30]
 def sites := (publish ++ release ++ checks) ++ pop
 def rows := Early.code sites
 

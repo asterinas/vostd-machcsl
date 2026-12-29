@@ -69,7 +69,7 @@ theorem ptr (c : Context) (m : Memory) (layout : Layout sp out cursor)
 
 def call (r : RegMap) (len : PAddr) :=
   let u := (((r.set 12 len).set 10 0).set 10 (-1)).set 10 len
-  ((u.set 10 (u.get 9)).set 1 (KA.fdtChild+0x42+0x16000)).set 1 (KA.fdtChild+0x4a)
+  ((u.set 10 (u.get 9)).set 1 (PcRel.upper (KA.fdtChild+0x42) KA.peekU32)).set 1 (KA.fdtChild+0x4a)
 
 private theorem simple {bank : RamBank} {i : Site} {ops : List Site} {pc : PAddr}
     (npc : PAddr) (d : Reg) (v : RegMap → PAddr)

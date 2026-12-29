@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Kspace.Next.Spec
 import M0.Runtime.Metadata.Steps
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
@@ -18,7 +19,7 @@ def atCsr (s : State) : State :=
 
 def result (r : RegMap) :=
   let q := (((allocRegs r).set 8 4096).set 9 0).set 10 4096
-  let q := ((q.set 18 (r.get 3)).set 10 (locatePC+2+0x37000)).set 12 (locatePC+6+0x37000)
+  let q := ((q.set 18 (r.get 3)).set 10 (PcRel.upper (locatePC+2) KA.cpuLocal)).set 12 (PcRel.upper (locatePC+6) cacheSlot)
   let q := ((q.set 10 KA.cpuLocal).set 12 cacheSlot).set 12 (cacheSlot-KA.cpuLocal)
   q.set 18 (cache r)
 
@@ -36,7 +37,7 @@ private theorem saveTable (h : Ready s img) :
     Early.run entry s (caller ++ prologue) imageBank =
       some (dispatchPC,⟨tableRegs s.regs,tableMem s⟩) := by
   have first : Early.run entry s caller imageBank =
-      some (newTable,⟨(s.regs.set 1 (entry+(-0x6000))).set 1 (entry+8),s.mem⟩) := by kernel_rfl
+      some (newTable,⟨(s.regs.set 1 (PcRel.upper entry newTable)).set 1 (entry+8),s.mem⟩) := by kernel_rfl
   rw [RegMap.set_set_same] at first
   have ok := StackStores.ready (assignments (tableRegs s.regs) tableSave) h.space
   apply run_chain first
@@ -51,15 +52,15 @@ private theorem dispatchRun (h : Ready s img) :
       some (allocator,⟨called s.regs,tableMem s⟩) := by
   have wrote := StackStores.footprint s.mem (assignments (tableRegs s.regs) tableSave)
     (physical tableSP) 112
-  have object : Read imageBank (tableMem s) (KA.roStart+0x30) 8 KA.roStart :=
+  have object : Read imageBank (tableMem s) KA.frameAllocatorRef 8 KA.roStart :=
     ⟨by decide +kernel,wrote.keep (h.data.object.word h.ro) (by decide +kernel)⟩
-  have vt : Read imageBank (tableMem s) (KA.roStart+0x38) 8 KA.roStart :=
+  have vt : Read imageBank (tableMem s) (KA.frameAllocatorRef+8) 8 KA.roStart :=
     ⟨by decide +kernel,wrote.keep (h.data.vtable.word h.ro) (by decide +kernel)⟩
   have slot : Read imageBank (tableMem s) (KA.roStart+0x18) 8 allocator :=
     ⟨by decide +kernel,wrote.keep (h.data.method.word h.ro) (by decide +kernel)⟩
   apply Instruction.link (ops := callOps) (by kernel_rfl)
   unfold callOps
-  erw [core 10 (dispatchPC+0x18000),core 10 (KA.roStart+0x30),
+  erw [core 10 (PcRel.upper dispatchPC KA.frameAllocatorRef),core 10 KA.frameAllocatorRef,
     load (op := .ld) vt (by kernel_rfl),load (op := .ld) object (by kernel_rfl),
     load (op := .ld) slot (by kernel_rfl),core 11 4096,core 12 4096]
   kernel_rfl
@@ -81,8 +82,8 @@ theorem afterRun (s : State) :
   apply Instruction.link (ops := afterOps) (by kernel_rfl)
   unfold afterOps
   erw [core 10 4096,branch (dest := locatePC) true (by decide +kernel) (by kernel_rfl)
-      (by kernel_rfl),move (s.regs.get 3),core 10 (locatePC+2+0x37000),
-    core 12 (locatePC+6+0x37000),core 10 KA.cpuLocal,core 12 cacheSlot,
+      (by kernel_rfl),move (s.regs.get 3),core 10 (PcRel.upper (locatePC+2) KA.cpuLocal),
+    core 12 (PcRel.upper (locatePC+6) cacheSlot),core 10 KA.cpuLocal,core 12 cacheSlot,
     Steps.sub (cacheSlot-KA.cpuLocal),Segment.add (cache s.regs)]
   kernel_rfl
 

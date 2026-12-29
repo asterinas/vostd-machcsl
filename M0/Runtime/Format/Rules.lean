@@ -1,3 +1,4 @@
+import M0.Layout.DecodedAddress
 import M0.Runtime.Format.Path
 import M0.Code.Block
 
@@ -10,11 +11,11 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-def formatString := KA.roStart + 0xaec
-def vtable := KA.roStart + 0x3798
-def levelSizes := KA.roStart + 0x108
-def levelNames := KA.roStart + 0x49b8
-def infoText := KA.roStart + 0x3cbc
+def formatString := FrameMeta.logFormat
+def vtable := FrameMeta.logWriter
+def levelSizes := rv_addr% KA.formatSnapshot [levelPC+4,levelPC+8]
+def levelNames := KA.fmtNames
+def infoText := KA.fmtInfoText
 
 def Literal (img : Image) (va : PAddr) (n : Nat) (x : BitVec (8*n)) : Prop :=
   (constants img).covers (physical va) n = true ∧ (constants img).read (physical va) n = x

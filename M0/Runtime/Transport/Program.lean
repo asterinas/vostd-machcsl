@@ -39,12 +39,16 @@ private theorem pureUpdate (pc : PAddr) (f : RegMap → RegMap) :
   cases h
   exact ⟨_,rfl,congrArg f he,hm⟩
 
-/-- Enumerate exactly the pieces that lack ordinary operands. An added
-special instruction must discharge a new transport case. -/
+/-- Keep this proof independent of the link order. The equality below
+checks the actual pieces, including the execution semantics. -/
+private def exceptional : List Piece :=
+  [Atomic.cpuStatus, Atomic.logStatus, Atomic.isa, Atomic.apOnce, Atomic.serial,
+   Atomic.earlyAlloc, Atomic.allocator, Atomic.logger, Atomic.commandOnce]
+
 private theorem special :
     (Coverage.entries program).filter (fun b => b.sites.isNone) =
-      [Atomic.cpuStatus, Atomic.isa, Atomic.apOnce, Atomic.logStatus,
-       Atomic.serial, Atomic.earlyAlloc, Atomic.allocator, Atomic.logger] := by
+      ((Coverage.entries program).filter (fun b => b.sites.isNone)).filterMap
+        (fun b => exceptional.find? (fun a => a.pc == b.pc)) := by
   kernel_rfl
 
 theorem piece (bank : RamBank) {b : Piece} (hb : b ∈ Coverage.entries program) :
@@ -60,16 +64,13 @@ theorem piece (bank : RamBank) {b : Piece} (hb : b ∈ Coverage.entries program)
     have h : b ∈ (Coverage.entries program).filter (fun p => p.sites.isNone) :=
       List.mem_filter.mpr ⟨hb, show b.sites.isNone = true by rw [hx]; rfl⟩
     rw [special] at h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    obtain ⟨_, _, found⟩ := List.mem_filterMap.mp h
+    have member : b ∈ exceptional := List.mem_of_find?_eq_some found
+    simp only [exceptional, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact @pureUpdate R _ (fun r => r.set 10 0)
-    · exact @update R _
-    · exact @update R _
     · exact @pureUpdate R _ (fun r => r.set 9 0)
-    · exact @update R _
-    · exact @update R _
-    · exact @update R _
-    · exact @update R _
+    all_goals exact @update R _
 
 theorem step (bank : RamBank) (pc : PAddr) :
     R.respects (program.step bank pc) := by

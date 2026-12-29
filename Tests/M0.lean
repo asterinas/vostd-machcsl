@@ -40,6 +40,20 @@ The real linked ELF is checked separately by tools/verify_m0.lean. -/
 namespace Tests.M0
 open _root_.M0
 
+-- Ziccif fetches an aligned word in one operation. At the other
+-- halfword alignment the two halves must occur in address order.
+example :
+    let entry := KA.kernelBase + 0x1000
+    let pa := KA.highPA entry
+    let jump := KA._start + 0x10c
+    let word : BootTrace := {prevFetch := (jump, 4), lastFetch := (pa, 4)}
+    let halves : BootTrace := {prevFetch := (pa + 2, 2), lastFetch := (pa + 4, 2)}
+    word.highFetch jump entry = true ∧
+    halves.highFetch jump (entry + 2) = true ∧
+    ({word with lastFetch := (pa, 2)} : BootTrace).highFetch jump entry = false ∧
+    ({halves with prevFetch := (pa, 2)} : BootTrace).highFetch jump (entry + 2) = false := by
+  decide +kernel
+
 private def field (offset value : Nat) := value <<< (8 * offset)
 
 private def tiny (size := 260) (pa := 0x80200000) (flags := 5) (count := 1)
@@ -306,7 +320,8 @@ example : Bare.checks (KA._start + 0x3a) (zeroRegs.set 28 (KA.highPA KA.loadedOf
 /-- The symbolic exit preserves both SBI arguments for any input file. -/
 example (r : RegMap) :
     (finalRegs r).get 10 = r.get 10 ∧ (finalRegs r).get 11 = r.get 11 ∧
-    (finalRegs r).get 2 = KA.sp ∧ (finalRegs r).get 5 = highPC + 0x2e000 := by
+    (finalRegs r).get 2 = KA.sp ∧
+    (finalRegs r).get 5 + BitVec.signExtend 64 (PcRel.lo12 highPC KA.bssStart) = KA.bssStart := by
   simp +decide [finalRegs, Switch.jumpRegs, Bare.fenceRegs, RegMap.get, RegMap.set, highPC, KA.bsp_boot_virt]
 
 end BootBlock
@@ -460,14 +475,14 @@ example : 133729 + Regions.Dram.program.length = 134065 := by decide +kernel
 example : collectPCs.length = 2368 ∧ collectPCs.Nodup := collect_count
 example : normalizedPCs.length = 2684 ∧ normalizedPCs.Nodup := normalized_count
 example : publishedPCs.length = 2724 ∧ publishedPCs.Nodup := published_count
-example : isaPCs.length = 3622 ∧ isaPCs.Nodup := isa_count
-example : extensionsPCs.length = 3656 ∧ extensionsPCs.Nodup := extensions_count
-example : allocatorPCs.length = 3768 ∧ allocatorPCs.Nodup := allocator_count
-example : loggerPCs.length = 3816 ∧ loggerPCs.Nodup := logger_count
-example : processorsPCs.length = 4149 ∧ processorsPCs.Nodup := processors_count
-example : cpuLocalPCs.length = 4159 ∧ cpuLocalPCs.Nodup := cpuLocal_count
-example : metaPCs.length = 4167 ∧ metaPCs.Nodup := meta_count
-example : formatPCs.length = 4391 ∧ formatPCs.Nodup := format_count.2
+example : isaPCs.length = 3621 ∧ isaPCs.Nodup := isa_count
+example : extensionsPCs.length = 3655 ∧ extensionsPCs.Nodup := extensions_count
+example : allocatorPCs.length = 3767 ∧ allocatorPCs.Nodup := allocator_count
+example : loggerPCs.length = 3857 ∧ loggerPCs.Nodup := logger_count
+example : processorsPCs.length = 4190 ∧ processorsPCs.Nodup := processors_count
+example : cpuLocalPCs.length = 4200 ∧ cpuLocalPCs.Nodup := cpuLocal_count
+example : metaPCs.length = 4208 ∧ metaPCs.Nodup := meta_count
+example : formatPCs.length = 4432 ∧ formatPCs.Nodup := format_count.2
 
 example : FrameMeta.formatRecord (fun _ => 0) = false := by decide +kernel
 
@@ -504,19 +519,19 @@ example : 286217 + Publish.extraRows.length + copyVisits Copy.infoSize = 294031 
   decide +kernel
 
 example : 294031 + (KernelInit.rows KernelInit.linked).length + KernelInit.Cpus.program.length +
-    KernelInit.Isa.program.length + Extensions.extraRows.length = 331614 := by
+    KernelInit.Isa.program.length + Extensions.extraRows.length = 331613 := by
   rw [KernelInit.counts.1, KernelInit.Cpus.counts.1, KernelInit.Isa.count]
   decide +kernel
 
-example : 331614 + Allocator.enterRows.length + Allocator.program.length +
+example : 331613 + Allocator.enterRows.length + Allocator.program.length +
     Logger.extraRows.length + KernelInit.Processors.program.length +
-    Processors.Bsp.rows.length + CpuLocal.extraRows.length = 357431 := by
+    Processors.Bsp.rows.length + CpuLocal.extraRows.length = 357472 := by
   rw [Allocator.counts.1, Allocator.counts.2.2, Logger.count, KernelInit.Processors.count.1,
     Processors.Bsp.count]
   decide +kernel
 
-example : 357431 + CpuLocal.publishRows.length + FrameMeta.program.length +
-    FrameMeta.logRows.length = 357723 := by
+example : 357472 + CpuLocal.publishRows.length + FrameMeta.program.length +
+    FrameMeta.logRows.length = 357764 := by
   rw [CpuLocal.publish_count.1, FrameMeta.counts.2, format_count.1]
 
 example : Allocator.chosen.start = 0x80290000 ∧
@@ -639,7 +654,7 @@ example : ¬ KernelInit.Placement {relocated with startKernel := relocated.start
   revert ht
   decide +kernel
 
-private def cpuPC := relocated.ostdInit + 0xa0
+private def cpuPC := relocated.ostdInit + 0x90
 private def cpuSlot := KA.currentCpu + 0x1000
 
 private theorem cpuPlaced : CpuLocal.Placement cpuPC rebased.cpuLocal cpuSlot :=

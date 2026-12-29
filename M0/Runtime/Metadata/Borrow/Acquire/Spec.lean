@@ -7,18 +7,18 @@ is exclusive. There is no progress claim for contenders. -/
 namespace M0.Runtime.Metadata.Borrow.Acquire
 open MachCSL LeanRV64D M0.Early Allocation
 
-def dismissed (r : RegMap) := r.get 3 + 0x418
+def dismissed (r : RegMap) := r.get 3 + (KA.bootDismissed - KA.cpuLocal)
 
 def prepared (r : RegMap) :=
-  (((r.set 10 (guardReturn+0x36000)).set 18 table).set 10 (table+8)).set 11 1
+  (((r.set 10 (PcRel.upper guardReturn table)).set 18 table).set 10 (table+8)).set 11 1
 
 def checked (r : RegMap) :=
   (((prepared r).set 12 0).set 12 0).set 10 0
 
 def addressed (r : RegMap) :=
-  let t := ((r.set 10 (r.get 3)).set 11 (checkPC+10+0x36000)).set 12 (checkPC+14+0x36000)
-  let u := (t.set 11 KA.cpuLocal).set 12 (KA.cpuLocal+0x418)
-  (u.set 12 0x418).set 10 (dismissed r)
+  let t := ((r.set 10 (r.get 3)).set 11 (PcRel.upper (checkPC+10) KA.cpuLocal)).set 12 (PcRel.upper (checkPC+14) KA.bootDismissed)
+  let u := (t.set 11 KA.cpuLocal).set 12 KA.bootDismissed
+  (u.set 12 (KA.bootDismissed - KA.cpuLocal)).set 10 (dismissed r)
 
 def result (r : RegMap) := ((addressed (checked r)).set 10 0).set 10 0
 

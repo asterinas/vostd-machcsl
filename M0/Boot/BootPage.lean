@@ -203,7 +203,7 @@ def Image.highStep (img : Image) (cpu : CPU) (dq : DFrac) (c : MConf) (R : RegMa
     confCells cpu (DFrac.own 1) .Supervisor c ∗ clockCells cpu ∗ pcIs cpu highPC ∗
     highPage cpu dq ∗ gprFile cpu R ∗
     ▷ (confCells cpu (DFrac.own 1) .Supervisor c -∗ clockCells cpu -∗ pcIs cpu (highPC + 4) -∗
-       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (highPC + 0x2e000))) -∗ wpLoop cpu)
+       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (PcRel.upper highPC KA.bssStart))) -∗ wpLoop cpu)
     ⊢ wpLoop (GF := GF) cpu
 
 /-- A symbolic machine step under the post-jump configuration. -/
@@ -212,11 +212,10 @@ theorem high_step (img : Image) (hw : img.word highPA.toNat = highRow.word)
     (hok : PagingMode.sv48.SConfKpt (GF := GF) c KA.rootPPN false)
     (hmie : c.mie &&& ~~~c.mideleg = 0#64) (hm : c.menvcfg = menvcfgS) :
     img.highStep (GF := GF) cpu dq c R := by
-  unfold Image.highStep
+  unfold Image.highStep PcRel.upper
   obtain ⟨ht, ht2⟩ := high_translations cpu dq c hok
   have hexec := execSpecF_auipc (GF := GF) cpu (DFrac.own 1) c highPC (highPC + 4)
-    0x2e#20 5#5 (by decide) R
-  rw [show BitVec.signExtend 64 (0x2e#20 ++ 0#12) = (0x2e000 : BitVec 64) from rfl] at hexec
+    (PcRel.hi20 highPC KA.bssStart) 5#5 (by decide) R
   iintro ⟨#Himg, Hc, Hclk, Hpc, Ht, HR, HΦ⟩
   iapply (wpLoop_sT_instr cpu c c hok.1 hmie hm .Supervisor (Or.inl rfl)
     highPC highPA (highPC + 4) highRow.rvc highRow.op.ast (highPage cpu dq) (gprFile cpu R) _
@@ -239,7 +238,7 @@ def Image.jumpStep (img : Image) (t : BootTrace) (f : RegFile)
     bytesPointsTo (KA.bootL2 + 8) 8 dq (img.pte t.stores (KA.bootL2 + 8)) ∗
     Register.tlb ↦ᵣ[cpu] (f .tlb) ∗ gprFile cpu R ∗
     ▷ (confCells cpu (DFrac.own 1) .Supervisor c -∗ clockCells cpu -∗ pcIs cpu (highPC + 4) -∗
-       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (highPC + 0x2e000))) -∗ wpLoop cpu)
+       (highPage cpu dq ∗ gprFile cpu (R.set 5#5 (PcRel.upper highPC KA.bssStart))) -∗ wpLoop cpu)
     ⊢ wpLoop (GF := GF) cpu
 
 theorem high_step_from_jump (img : Image) (hw : img.word highPA.toNat = highRow.word)

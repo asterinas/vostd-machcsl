@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.WriteLog.Spec
 import M0.Runtime.Metadata.StackStores
 import M0.Runtime.Metadata.Steps
@@ -14,19 +16,7 @@ open M0.Early.Instruction (execute)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1300000
 
-def dispatchOps : List Instruction :=
-  let p := KA.writeLog
-  [⟨p,p+2,.core (.simple (.addi 2 2 0xf90))⟩,
-   ⟨p+2,p+4,.store .sd 2 1 0x68⟩,
-   ⟨p+4,p+6,.store .sd 2 8 0x60⟩,
-   ⟨p+6,p+8,.store .sd 2 9 0x58⟩,
-   ⟨p+8,p+10,.core (.simple (.add 11 0 10))⟩,
-   ⟨p+10,p+14,.core (.simple (.auipc 12 0x2d))⟩,
-   ⟨p+14,p+18,.core (.simple (.addi 12 12 0xd60))⟩,
-   ⟨p+18,p+22,.load .lb 13 12 0x18⟩,
-   ⟨p+22,p+24,.core (.simple (.addi 10 0 2))⟩,
-   ⟨p+24,p+28,.core (.fence 0 2 3 0 0)⟩,
-   ⟨p+28,p+32,.core (.simple (.branch .BNE 13 10 0x16))⟩]
+def dispatchOps : List Instruction := rv_ops% FrameMeta.Sites.dispatch
 
 theorem dispatchDecoded : FrameMeta.Sites.dispatch.map Site.instruction = dispatchOps := by kernel_rfl
 
@@ -34,7 +24,7 @@ def spills (d : Place) (r : RegMap) : Stores :=
   [(d.stack+104,r.get 1),(d.stack+96,r.get 8),(d.stack+88,r.get 9)]
 
 def setup (d : Place) (r : RegMap) :=
-  let q := ((r.set 2 d.stack).set 11 d.record).set 12 (KA.writeLog+10+0x2d000)
+  let q := ((r.set 2 d.stack).set 11 d.record).set 12 (PcRel.upper (KA.writeLog+10) KA.logLevel)
   ((q.set 12 KA.logLevel).set 13 0).set 10 2
 
 structure Dispatched (d : Place) (s : State) (m : Memory) : Prop where
@@ -63,9 +53,10 @@ theorem dispatch (h : Ready s lo hi d) : ∃ m,
   erw [PadIntegral.adjust d.stack (by rw [h.sp]; cases d <;> decide +kernel),
     Segment.save slots,Segment.save slots.tail,Segment.save slots.tail.tail,
     PadIntegral.move d.record (by exact h.ptr),
-    PadIntegral.core 12 (KA.writeLog+10+0x2d000),
+    PadIntegral.core 12 (PcRel.upper (KA.writeLog+10) KA.logLevel),
     Steps.addi KA.logLevel
-      (by change KA.writeLog+10+0x2d000+BitVec.signExtend 64 (0xd60#12) = _; cases d <;> decide +kernel),
+      (by change PcRel.upper (KA.writeLog+10) KA.logLevel +
+        BitVec.signExtend 64 (PcRel.lo12 (KA.writeLog+10) KA.logLevel) = _; decide +kernel),
     PadIntegral.load (op := .lb) custom,PadIntegral.literal 2]
   rw [execute,ite_eq_left rfl]
   rfl

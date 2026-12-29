@@ -59,20 +59,26 @@ private theorem closed : Down Input.tailStatic := by
   have r₄ : Down Input.parserRAM.takeSbi.takeParser.takePostFdt := (r₃.rows _).slots _
   have r₅ : Down (Input.afterFind Input.parserRAM.takeSbi.takeParser) :=
     (((r₄.rows _).range _ _).range _ _).rows _
-  exact (r₅.range _ _).range _ _
+  exact ((r₅.range _ _).range _ _).range _ _
 
-private def interval (lo hi : PAddr) : PAddr × Nat := (phys lo, hi.toNat - lo.toNat)
+/- Propose a compact cover from the actual fetch addresses. Merge across
+a gap only when the previous reservations permit it. The two kernel
+checks below validate the proposal independently of this elaborator. -/
+open Lean Elab Term in
+elab "m0_fetch_cover%" : term => do
+  let mut cover : Slots := []
+  for pc in (pcs program.rows).mergeSort (fun a b => a.toNat ≤ b.toNat) do
+    let n := if pc == phys KA.infoSlow - 2 then 2 else 4
+    if let (base, len) :: rest := cover then
+      let offset := pc.toNat - base.toNat
+      let size := max len (offset + n)
+      if offset ≤ len || Input.tailStatic.allows base size then
+        cover := (base, size) :: rest
+        continue
+    cover := (pc, n) :: cover
+  return toExpr cover.reverse
 
-/-- Maximal groups of new fetches separated by previously claimed windows.
-The second interval stops exactly where the shared bytes at infoSlow begin. -/
-private def spans : Slots :=
-  [interval KA.ostdInit (KA.normalizeRegions + 0x3b6),
-   interval (KA.infoOnce + 0x26) KA.infoSlow,
-   interval (KA.infoSlow + 0xd0) (Blocks.apOnceStart + 0x84),
-   interval KA.fdtChild (KA.processorCount + 0x234),
-   interval (KA.riscv_boot + 0x182) (KA.cpus + 0x128),
-   interval (KA.chosen + 0x3c) (KA.fdtMemory + 0x48),
-   interval KA.findNode (KA.memcpy + 0x8)]
+private def spans : Slots := m0_fetch_cover%
 
 private theorem reserved : spans.all (fun s => Input.tailStatic.allows s.1 s.2) = true := by
   decide +kernel

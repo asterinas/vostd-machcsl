@@ -14,8 +14,8 @@ namespace KernelInit
 def extraRows := rows linked ++ (Cpus.extraRows ++ Isa.extraRows)
 def allRows := Publish.allRows ++ extraRows
 
-theorem counts : (rows linked).length = 27 ∧ Isa.extraRows.length = 753 ∧
-    extraRows.length = 898 := by decide +kernel
+theorem counts : (rows linked).length = 26 ∧ Isa.extraRows.length = 753 ∧
+    extraRows.length = 897 := by decide +kernel
 
 theorem used (old more : Blocks) (idx : List Nat)
     (h : ((List.range more.length).map (old.length + ·)).isSublist idx = true) :
@@ -67,7 +67,7 @@ end KernelInit
 
 def isaPCs := publishedPCs ++ KernelInit.extraRows.map Prod.fst
 
-theorem isa_count : isaPCs.length = 3622 ∧ isaPCs.Nodup :=
+theorem isa_count : isaPCs.length = 3621 ∧ isaPCs.Nodup :=
   ⟨by decide +kernel, (fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace Reset
@@ -80,7 +80,7 @@ theorem isa_shared : SharedCode Publish.allRows (overlapBytes isaPairs) :=
   overlap_known _ _ (by decide +kernel)
 
 def isaRanges : Slots := [
-  (phys KA.riscv_boot + 0x182, 8), (phys KA.startKernel, 0xc), (phys KA.ostdInit, 0x12),
+  (phys KA.riscv_boot + 0x182, 8), (phys KA.startKernel, 0xc), (phys KA.ostdInit, 0x10),
   (phys KA.extensionInit, 0x7c8), (phys KA.cpus, 0x128), (phys KA.isaSlow, 0x10),
   (phys KA.usableHarts, 0xe8), (phys KA.isaNext, 0x11c), (phys KA.nodeString, 0x3c),
   (phys KA.cstrNew, 0x1a), (phys KA.cstrAsStr, 0x24), (phys KA.cpuProperty, 0xfe),

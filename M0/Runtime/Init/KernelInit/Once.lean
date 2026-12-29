@@ -30,9 +30,9 @@ theorem initializeOnce (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   iframe Hr Hs Hd Hf
 
 def restBss : IProp GF := iprop%
-  Bss.zeroRange Bss.startPA logPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
-  Bss.zeroRange (oncePA + 4) isaPA ∗
-  Bss.zeroRange (flagPA + 4) (KA.highPA KA.earlyInfo) ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA
+  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
+  Bss.zeroRange (flagPA + 4) logPA ∗
+  Bss.zeroRange (oncePA + 4) (KA.highPA KA.earlyInfo) ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA
 
 def initialized (P : Addr → Bool) (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (xs : Bytes), ⌜r.get 2 = linked.second ∧ P (r.get 3) = true⌝ ∗

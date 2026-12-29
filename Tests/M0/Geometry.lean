@@ -83,7 +83,8 @@ set_option maxHeartbeats 3600000
 
 -- Run the actual dispatcher from the caller through the lock release.
 -- The independent expected endpoints also catch mistakes in the selection
--- formula. All fixtures use the same two-page DTB reservation in the table.
+-- formula. The expected count covers the allocator itself, independently
+-- of the later logger and processor calls. All fixtures use a two-page DTB.
 private def check (limit dtb low first last count : Nat) : Bool :=
   let b := { bootConfig with ram := ⟨0x80000000,limit-0x80000000⟩, dtbReserve := limit-dtb }
   let l := layoutFor b
@@ -91,8 +92,8 @@ private def check (limit dtb low first last count : Nat) : Bool :=
   let m := Geometry.Selection.work (fun _ => 0) (fun _ => 0xff) table
   let r : RegMap := fun _ => 0
   let s : State := ⟨r.set 2 KernelInit.linked.second,m⟩
-  decide (Suitable b) && Geometry.Selection.toCpus b == count &&
-    match program.run b.ram Allocator.callPC s (Geometry.Selection.callBlocks b) with
+  decide (Suitable b) && Geometry.Selection.callBlocks b == count &&
+    match program.run b.ram Allocator.callPC s count with
     | some (pc,t) =>
       pc == Allocator.retPC && (Geometry.Selection.inspect l t).isSome &&
         (Runtime.Pools.lowEnd l).toNat == low &&
@@ -100,17 +101,17 @@ private def check (limit dtb low first last count : Nat) : Bool :=
     | none => false
 
 -- The RAM limit is below, equal to, or above the cut.
-example : check 0xfffff000 0xffe00000 0xffe00000 0 0 53 = true := by kernel_rfl
-example : check 0x100000000 0xffe00000 0xffe00000 0 0 57 = true := by kernel_rfl
-example : check 0x180000000 0xffe00000 0xffe00000 0x100000000 0x180000000 59 = true := by kernel_rfl
+example : check 0xfffff000 0xffe00000 0xffe00000 0 0 42 = true := by kernel_rfl
+example : check 0x100000000 0xffe00000 0xffe00000 0 0 46 = true := by kernel_rfl
+example : check 0x180000000 0xffe00000 0xffe00000 0x100000000 0x180000000 48 = true := by kernel_rfl
 -- The DTB ends at, straddles or starts at the cut.
-example : check 0x180000000 0xffffe000 0xffffe000 0x100000000 0x180000000 55 = true := by kernel_rfl
-example : check 0x180000000 0xfffff000 0xfffff000 0x100001000 0x180000000 54 = true := by kernel_rfl
-example : check 0x180000000 0x100000000 0x100000000 0x100002000 0x180000000 58 = true := by kernel_rfl
+example : check 0x180000000 0xffffe000 0xffffe000 0x100000000 0x180000000 44 = true := by kernel_rfl
+example : check 0x180000000 0xfffff000 0xfffff000 0x100001000 0x180000000 43 = true := by kernel_rfl
+example : check 0x180000000 0x100000000 0x100000000 0x100002000 0x180000000 47 = true := by kernel_rfl
 -- The high range before the DTB wins ties. One more page flips the decision.
-example : check 0x180002000 0x140000000 0x100000000 0x100000000 0x140000000 58 = true := by kernel_rfl
-example : check 0x180003000 0x140000000 0x100000000 0x140002000 0x180003000 59 = true := by kernel_rfl
-example : check 0x280000000 0x27fe00000 0x100000000 0x100000000 0x27fe00000 58 = true := by kernel_rfl
+example : check 0x180002000 0x140000000 0x100000000 0x100000000 0x140000000 47 = true := by kernel_rfl
+example : check 0x180003000 0x140000000 0x100000000 0x140002000 0x180003000 48 = true := by kernel_rfl
+example : check 0x280000000 0x27fe00000 0x100000000 0x100000000 0x27fe00000 47 = true := by kernel_rfl
 
 end Pools
 

@@ -9,6 +9,8 @@ open MachCSL M0.Runtime M0.Mapped
 set_option maxRecDepth 65536
 set_option maxHeartbeats 24000000
 
+theorem format_symbols : image.checkSymbols KA.formatBindings = true := by decide +kernel
+
 theorem call_instructions : codeOK image Runtime.Format.route.rows = true := by decide +kernel
 theorem call_layout : image.codeLayout Runtime.Format.route.rows = true := by decide +kernel
 

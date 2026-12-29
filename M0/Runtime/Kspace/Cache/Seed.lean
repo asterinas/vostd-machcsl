@@ -15,8 +15,8 @@ inductive Cell where
   | count
 
 def Cell.addr : Cell → PAddr
-  | .borrow => physical (KA.cpuLocal + 0xa8)
-  | .count => physical (KA.cpuLocal + 0x110)
+  | .borrow => physical KA.frameCache
+  | .count => physical (KA.frameCache+0x68)
 
 def Cell.initial (c : Cell) (img : Image) := (Globals.data img).read c.addr 8
 
@@ -31,14 +31,14 @@ namespace Seed
 variable {img : Image} {m t : Memory} {b : BootConfig}
 
 theorem borrow (h : Seed img m) (ok : imageOK img = true) :
-    Word m (physical (KA.cpuLocal + 0xa8)) 8 0 := by
+    Word m (physical KA.frameCache) 8 0 := by
   have initial := h .borrow
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
   rw [ok.1] at initial
   exact initial
 
 theorem count (h : Seed img m) (ok : imageOK img = true) :
-    Word m (physical (KA.cpuLocal + 0x110)) 8 0 := by
+    Word m (physical (KA.frameCache+0x68)) 8 0 := by
   have initial := h .count
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
   rw [ok.2] at initial

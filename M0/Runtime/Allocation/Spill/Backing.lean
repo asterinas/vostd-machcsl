@@ -37,6 +37,6 @@ theorem backed {stop : Nat} (v : l.Valid stop) (sep : View.separated m) (src : R
     apply hasInside upper
     simp only [Interval.inside]
     omega
-  exact ⟨src,cell,dest,fun j hj => wholeWord sep (dest j hj 183 (by decide))⟩
+  exact ⟨src,cell,dest,sep⟩
 
 end M0.Runtime.Allocation.Spill

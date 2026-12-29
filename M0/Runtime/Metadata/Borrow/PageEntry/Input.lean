@@ -16,8 +16,8 @@ set_option maxHeartbeats 1450000
 
 def inputOps : List Instruction :=
   let p := start
-  [⟨p,p+4,.core (.simple (.auipc 11 0x2b))⟩,
-   ⟨p+4,p+8,.core (.simple (.addi 11 11 0x63e))⟩,
+  [⟨p,p+4,.core (.simple (.auipc 11 (PcRel.hi20 p KA.isaExtensions)))⟩,
+   ⟨p+4,p+8,.core (.simple (.addi 11 11 (PcRel.lo12 p KA.isaExtensions)))⟩,
    ⟨p+8,p+12,.load .lbu 12 10 0x1⟩,
    ⟨p+12,p+16,.load .lbu 14 10 0x2⟩,
    ⟨p+16,p+20,.load .lbu 13 10 0x3⟩,
@@ -57,7 +57,7 @@ theorem readInputs (h : Ready s a ext) :
       some (compute,⟨loaded s.regs a,Encode.saved s⟩) := by
   apply Instruction.link inputDecoded
   unfold inputOps
-  erw [core 11 (start+0x2b000),core 11 KA.isaExtensions,RegMap.set_set_same,
+  erw [core 11 (PcRel.upper start KA.isaExtensions),core 11 KA.isaExtensions,RegMap.set_set_same,
     PadIntegral.load (op := .lbu) (x := 4) h.cache,
     PadIntegral.load (op := .lbu) (x := 3) h.perms,
     PadIntegral.load (op := .lbu) (x := 2) h.extra,

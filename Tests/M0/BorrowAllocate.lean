@@ -39,16 +39,16 @@ private def empty : Cursors := ⟨high.low,⟨0x100001000,0x100001000⟩⟩
 
 -- Exact fits are accepted. A full low pool falls through to the high one.
 example (l : Level) : replay l low =
-    some ((0xffffffff802784ce,Commit.returnPC l,0xffff800080460000),0,0x80461000,0x100000000) :=
+    some ((KA.memset,Commit.returnPC l,0xffff800080460000),0,0x80461000,0x100000000) :=
   by cases l <;> kernel_rfl
 
 example (l : Level) : replay l high =
-    some ((0xffffffff802784ce,Commit.returnPC l,0xffff800100000000),0,0x80461000,0x100001000) :=
+    some ((KA.memset,Commit.returnPC l,0xffff800100000000),0,0x80461000,0x100001000) :=
   by cases l <;> kernel_rfl
 
 -- Failed requests release the lock without advancing either cursor.
 example (l : Level) : replay l empty =
-    some ((0xffffffff802779b4,0xffffffff80255fe4,Commit.location),0,0x80461000,0x100001000) :=
+    some ((KA.unwrapFailed,KA.bootBorrow + 0x55e,Commit.location),0,0x80461000,0x100001000) :=
   by cases l <;> kernel_rfl
 
 -- This entry rule does not model winning a contended lock.
@@ -59,6 +59,6 @@ example : replay .root low 1 = none := by kernel_rfl
 private def far : Cursors := ⟨high.low,⟨0x8000000000,0x8000001000⟩⟩
 
 example : (replay .last far).map (fun result => (result.1.1,mapped result.1.2.2)) =
-    some (0xffffffff802784ce,false) := by kernel_rfl
+    some (KA.memset,false) := by kernel_rfl
 
 end Tests.M0.BorrowAllocate

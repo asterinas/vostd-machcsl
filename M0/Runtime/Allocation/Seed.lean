@@ -13,11 +13,11 @@ set_option maxRecDepth 32768
 namespace Seed
 
 def prepare (x : PAddr) (r : RegMap) :=
-  let s := (r.set 10 (fillLink + 0x20000)).set 11 (fillLink + 4 + 0x21000)
+  let s := (r.set 10 (PcRel.upper fillLink KA.cpuLocal)).set 11 (PcRel.upper (fillLink + 4) KA.cpuLocalEnd)
   let t := ((s.set 10 KA.cpuLocal).set 11 KA.cpuLocalEnd).set 11 (KA.cpuLocalEnd - KA.cpuLocal)
-  let u := ((t.set 10 mask).set 19 4095).set 11 (KA.cpuLocalEnd - KA.cpuLocal + 4095)
+  let u := ((t.set 10 4095).set 10 (4095 + (KA.cpuLocalEnd - KA.cpuLocal))).set 11 mask
   let v := ((u.set 12 0xffffffffffffe000).set 18 4096).set 12 0x7ffffffffffff000
-  ((v.set 19 (KA.copyBsp + 0x9e + 0x20000)).set 19 KA.cpuLocal).set 23 (direct x)
+  ((v.set 19 (PcRel.upper (KA.copyBsp + 0xa0) KA.cpuLocal)).set 19 KA.cpuLocal).set 23 (direct x)
 
 variable {b : BootConfig} {r : RegMap}
 

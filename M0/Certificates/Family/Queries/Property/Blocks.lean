@@ -150,7 +150,7 @@ def sizeSteps (z : Header) : List Effect :=
    .core 15 (.lit (u x.c <<< 8)), .core 5 (.lit (x.raw <<< 24)), .core 16 (.lit (x.raw &&& 65280)),
    .core 15 (.lit ((u x.c <<< 8) ||| (sx x.d &&& 255))), .core 16 (.lit ((x.raw &&& 65280) <<< 8)),
    .core 15 (.lit x.partialWord), .core 15 (.lit x.assembled), .core 15 (.lit (x.assembled <<< 32)),
-   .core 14 (.lit z.remaining), .core 9 (.lit z.len), .branch (z.remaining.ult z.len) 0xffffffff80272eca]
+   .core 14 (.lit z.remaining), .core 9 (.lit z.len), .branch (z.remaining.ult z.len) (KA.nodeProperty + 0x130)]
 
 def nameSteps (z : Header) : List Effect :=
   let y := z.name
@@ -164,7 +164,7 @@ def nameSteps (z : Header) : List Effect :=
    .core 5 (.lit ((y.raw &&& 65280) <<< 8)), .core 13 (.lit (z.len+3)),
    .core 6 (.lit 8589934588), .core 16 (.lit y.partialWord),
    .core 13 (.lit z.padded), .core 18 (.ptr (z.pos+12)), .core 10 (.lit y.assembled),
-   .branch (z.remaining.ult z.padded) 0xffffffff80272e94]
+   .branch (z.remaining.ult z.padded) (KA.nodeProperty + 0xfa)]
 
 def cursorSteps (z : Header) : List Effect :=
   let pos := z.pos + 12 + z.padded
@@ -174,13 +174,13 @@ def cursorSteps (z : Header) : List Effect :=
   [.core 15 (.ptr pos), .core 13 (.lit rest), .direct 14 (.lit underflow),
    .core 14 (.lit mask), .core 13 (.lit (rest &&& mask)), .core 10 (.lit (z.name.assembled <<< 32)),
    .store (z.cursor+0) (.ptr pos), .store (z.cursor+8) (.lit (rest &&& mask)),
-   .core 11 (.lit z.nameOffset), .core 10 (.lit (0+z.tree)), .core 1 (.lit 0xffffffff80272eac),
-   .direct 1 (.lit 0xffffffff80272eb4)]
+   .core 11 (.lit z.nameOffset), .core 10 (.lit (0+z.tree)), .core 1 (.lit (KA.nodeProperty + 0x112)),
+   .direct 1 (.lit (KA.nodeProperty + 0x11a))]
 
-def pc : PAddr := 0xffffffff80272de2
-def pcName : PAddr := 0xffffffff80272e36
-def pcCursor : PAddr := 0xffffffff80272e90
-def resume : PAddr := 0xffffffff80272774
+def pc : PAddr := (KA.nodeProperty + 0x48)
+def pcName : PAddr := (KA.nodeProperty + 0x9c)
+def pcCursor : PAddr := (KA.nodeProperty + 0xf6)
+def resume : PAddr := KA.strAtOffset
 
 def afterSize (z : Header) (s : Model) := output (z.seed s) z.sizeSteps
 def afterName (z : Header) (s : Model) := output (z.afterSize s) z.nameSteps

@@ -3,7 +3,7 @@ import M0.Safety.Certified
 
 /-! The first borrower receives an unlocked, empty page-table cell.
 The lock, tag and unpublished bounds come from the cleared BSS. The dismiss flag is
-the low byte of the CPU-local template word already checked in the ELF.
+checked directly in the ELF CPU-local template.
 The allocator's free lists remain zero throughout the same certified run. -/
 namespace M0.Runtime
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation
@@ -27,9 +27,12 @@ theorem project (h : FirstCells t) (space : Space b m) (rel : View.simulation.re
   intro a k value cell old
   have read : Has m a k := by
     cases cell with
-    | dismiss | listId => exact hasInside space.data (by unfold View.Interval.inside; decide +kernel)
-    | tracking | lower => exact hasInside space.after (by unfold View.Interval.inside; decide +kernel)
-    | _ => exact hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
+    | listId => exact hasInside space.counters (by unfold View.Interval.inside; decide +kernel)
+    | dismiss => exact hasInside space.data (by unfold View.Interval.inside; decide +kernel)
+    | _ =>
+      first
+      | exact hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
+      | exact hasInside space.after (by unfold View.Interval.inside; decide +kernel)
   obtain ⟨x,word⟩ := read
   have eq : x = value := (Prod.mk.inj (Option.some.inj ((View.simulation.word rel word).symm.trans old))).1
   exact eq ▸ word
@@ -63,35 +66,24 @@ private theorem firstSeed (h : Suitable i.config) (image : Globals.imageOK img =
     (List.mem_of_getElem? (i := 6) rfl)
   have elf := Args.span i img (st := st) (Globals.data img) (List.mem_of_getElem? (i := 10) rfl)
   constructor
-  · rw [View.field sep bss (by decide +kernel)]
-    decide +kernel
-  · have hit : (Span.mk Tail.dataPA Tail.dataSize (fun _ => 0)).covers 0x8028b820 1 = true :=
-      by decide +kernel
-    rw [View.field sep elf hit]
-    simp only [Globals.imageOK,Bool.and_eq_true,beq_iff_eq] at image
-    have offset := image.1.1.1.2
-    rw [show wordAt sourcePA 131 = 0x8028b820 by decide +kernel] at offset
-    unfold Span.read at offset ⊢
-    apply read_word
-    intro j hj
-    have : j = 0 := by omega
-    subst j
-    rw [← nth_read (Globals.data img).bytes ((Globals.data img).offset 0x8028b820) 8 0
-      (by decide),offset]
-    rfl
-  · rw [View.field sep bss (by decide +kernel)]
-    decide +kernel
-  · rw [View.field sep after (by decide +kernel)]
-    decide +kernel
-  · rw [View.field sep after (by decide +kernel)]
-    decide +kernel
-  · rw [View.field sep bss (by decide +kernel)]
-    decide +kernel
-  · have hit : (Span.mk Tail.dataPA Tail.dataSize (fun _ => 0)).covers listIdPA 8 = true :=
+  -- Relinking can move these zero-initialized words across the Once cell.
+  all_goals
+    first
+    | rw [View.field sep bss (by decide +kernel)]; decide +kernel
+    | rw [View.field sep after (by decide +kernel)]; decide +kernel
+    | skip
+  · have hit : (Span.mk Tail.dataPA Tail.dataSize (fun _ => 0)).covers (KA.highPA KA.bootDismissed) 1 = true :=
       by decide +kernel
     rw [View.field sep elf hit]
     simp only [Globals.imageOK,Bool.and_eq_true,beq_iff_eq] at image
     exact image.2
+  · have counters := Args.span i img (st := st) (Globals.counters img)
+      (List.mem_of_getElem? (i := 20) rfl)
+    have hit : (Span.mk Tail.countersPA Tail.countersSize (fun _ => 0)).covers listIdPA 8 = true :=
+      by decide +kernel
+    rw [View.field sep counters hit]
+    simp only [Globals.imageOK,Bool.and_eq_true,beq_iff_eq] at image
+    exact image.1.2
 
 theorem firstAtExtension (c : Certificate img dt i.config.harts)
     (h : Suitable i.config) (ok : i.tailOK img = true)

@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Take.Spec
 import M0.Runtime.Metadata.Borrow.Proof
 import M0.Runtime.Metadata.Borrow.Captured.Pool
@@ -27,7 +28,7 @@ def setup (s : State) : State :=
 def prefixOps : List Instruction := rv_ops% callerCode
 def baseOps : List Instruction := rv_ops% base
 def ops : List Instruction :=
-  prefixOps ++ (⟨callee,callee+4,.core (.simple (.addi 2 2 0xdc0))⟩ ::
+  prefixOps ++ (⟨callee,callee+4,.core (.simple (.addi 2 2 frameShift))⟩ ::
     (storeOpsAt 4 (callee+4) (slots.take 8) ++
       (storeOps (callee+36) (slots.drop 8) ++ baseOps)))
 
@@ -66,10 +67,10 @@ theorem setupRun (h : Ready s a low high) :
   rw [split,install_append]
   simp only [ops,prefixOps,List.cons_append,List.nil_append]
   erw [move (s.regs.get 10),move (s.regs.get 11),M0.Runtime.Metadata.Borrow.call callee,
-    RegMap.set_set_same,adjust stack (by exact congrArg (· + (-576)) h.sp),
+    RegMap.set_set_same,adjust stack (by exact congrArg (· + frameShift) h.sp),
     pushAt 4 pair.1,push pair.2]
   unfold baseOps
-  erw [core 10 (basePC+0x23000),core 10 KA.allocator,RegMap.set_set_same,literal 1]
+  erw [core 10 (PcRel.upper basePC KA.allocator),core 10 KA.allocator,RegMap.set_set_same,literal 1]
   rfl
 
 theorem setupWrites (s : State) : Writes s.mem (setup s).mem Caller.first 104 :=

@@ -5,7 +5,7 @@ import M0.Runtime.Metadata.Borrow.Proof
 import Batteries.Tactic.OpenPrivate
 
 /-! The same sequence is inlined at three depths. Only the depth literal
-and the low part of the PC-relative call change. -/
+and the PC-relative call displacement change. -/
 namespace M0.Runtime.Metadata.Borrow
 open MachCSL LeanRV64D M0.Early M0.Mapped M0.Bare Allocation
 open Reserve (Level)
@@ -29,19 +29,14 @@ theorem Segment.pair {m : Memory} {x y a : PAddr} {n : Nat} {v : BitVec (8*n)}
 namespace Pack
 open private M0.Runtime.Metadata.Borrow.call from M0.Runtime.Metadata.Borrow.Proof
 
-def lower : Level → BitVec 12
-  | .root => 0xfa2
-  | .middle => 0xd86
-  | .last => 0x100
-
 def ops (l : Level) : List Instruction :=
   let p := Commit.returnPC l
   [⟨p,p+4,.store .sh 2 25 104⟩,
    ⟨p+4,p+6,.store .sd 2 27 112⟩,
    ⟨p+6,p+8,.core (.simple (.addi 10 2 104))⟩,
    ⟨p+8,p+10,.core (.simple (.addi 11 0 (depth l)))⟩,
-   ⟨p+10,p+14,.core (.simple (.auipc 1 0xb))⟩,
-   ⟨p+14,storePC l,.core (.jalr 1 1 (lower l))⟩]
+   ⟨p+10,p+14,.core (.simple (.auipc 1 (PcRel.hi20 (p+10) KA.pteFromRepr)))⟩,
+   ⟨p+14,storePC l,.core (.jalr 1 1 (PcRel.lo12 (p+10) KA.pteFromRepr))⟩]
 
 theorem decoded (l : Level) : (sites l).map Site.instruction = ops l := by
   cases l <;> kernel_rfl

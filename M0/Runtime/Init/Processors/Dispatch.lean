@@ -13,8 +13,8 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 32768
 
 def enter : List Site := rv_sites% KA.initSnapshot
-  [KA.ostdInit + 0x82, KA.ostdInit + 0x88,
-   KA.ostdInit + 0x8a, KA.ostdInit + 0x98,
+  [KA.ostdInit + 0x72, KA.ostdInit + 0x78,
+   KA.ostdInit + 0x7a, KA.ostdInit + 0x88,
    KA.copyBsp, KA.copyBsp + 0x16]
 
 def rows := code enter ++ Request.rows

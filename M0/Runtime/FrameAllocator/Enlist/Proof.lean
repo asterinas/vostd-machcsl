@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Enlist.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -15,7 +16,7 @@ def write (b : BootConfig) (lo : PAddr) (j : Nat) (x : PAddr) (s : State) : Stat
 def claimed (b : BootConfig) (s : State) (lo : PAddr) : State :=
   write b lo 5 0 ((s.set 10 (-1)).set 13 0)
 
-def prepared (s : State) := ((s.set 24 0).set 10 (preparePC+2+0x28000)).set 10 table
+def prepared (s : State) := ((s.set 24 0).set 10 (PcRel.upper (preparePC+2) table)).set 10 table
 
 def linked (b : BootConfig) (s : State) (lo : PAddr) (k : Nat) : State :=
   let t := prepared (claimed b s lo)

@@ -14,11 +14,11 @@ set_option maxRecDepth 32768
 
 def opsAt (d : Direction) : List Instruction :=
   let p := pc d
-  let fromPC : BitVec 12 := match d with | .enter => 0x438 | .leave => 0x4d4
-  let toPC : BitVec 12 := match d with | .enter => 0x9ac | .leave => 0xa48
+  let fromPC : BitVec 12 := PcRel.lo12 (p+10) KA.cpuLocal
+  let toPC : BitVec 12 := PcRel.lo12 (p+14) KA.preemptInfo
   [⟨p+8,p+10,.core (.simple (.add 10 0 3))⟩,
-   ⟨p+10,p+14,.core (.simple (.auipc 11 0x23))⟩,
-   ⟨p+14,p+18,.core (.simple (.auipc 12 0x24))⟩,
+   ⟨p+10,p+14,.core (.simple (.auipc 11 (PcRel.hi20 (p+10) KA.cpuLocal)))⟩,
+   ⟨p+14,p+18,.core (.simple (.auipc 12 (PcRel.hi20 (p+14) KA.preemptInfo)))⟩,
    ⟨p+18,p+22,.core (.simple (.addi 11 11 fromPC))⟩,
    ⟨p+22,p+26,.core (.simple (.addi 12 12 toPC))⟩,
    ⟨p+26,p+28,.core (.simple (.sub 12 12 11))⟩,
@@ -56,10 +56,10 @@ private theorem executeAll (d : Direction) (h : Ready x s) :
       some (jumpPc (s.regs.get 1),
         ⟨resultAt d s.regs x, put (physical (counter s.regs)) 4 (changed d x) s.mem⟩) := by
   unfold opsAt
-  erw [move (s.regs.get 3),core 11 (pc d+10+0x23000) (by cases d <;> kernel_rfl),
-    core 12 (pc d+14+0x24000) (by cases d <;> kernel_rfl),
+  erw [move (s.regs.get 3),core 11 (PcRel.upper (pc d+10) KA.cpuLocal) (by cases d <;> kernel_rfl),
+    core 12 (PcRel.upper (pc d+14) KA.preemptInfo) (by cases d <;> kernel_rfl),
     core 11 KA.cpuLocal (by cases d <;> kernel_rfl),
-    core 12 (KA.cpuLocal+0x578) (by cases d <;> kernel_rfl),core 12 0x578,
+    core 12 KA.preemptInfo (by cases d <;> kernel_rfl),core 12 (KA.preemptInfo - KA.cpuLocal),
     Segment.add (counter s.regs)]
   have addr : (addressRegsAt d s.regs).get 10 + BitVec.signExtend 64 0#12 = counter s.regs := by
     change counter s.regs + 0 = _

@@ -277,12 +277,12 @@ def indices : List Nat :=
    185, 242, 243, 244]
 
 def roTable : Sample :=
-  ⟨0x190, 0x18,
+  ⟨0x178, 0x18,
    0xff00ff,
    0x10101010101010000000000000000008080808080808080⟩
 
 def roNames : Sample :=
-  ⟨0x4c60, 0x7,
+  ⟨0x6e28, 0x7,
    0x7f,
    0x6e65736f68632f⟩
 

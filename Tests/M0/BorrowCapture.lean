@@ -17,7 +17,7 @@ private def entry := Metadata.Borrow.Publish.exitPC
 
 private def args (n : PAddr) : State :=
   let r : RegMap := fun _ => 0
-  let r := (((r.set 2 sp).set 8 env).set 9 KA.rootPageTable).set 18 0xffffffff80282108
+  let r := (((r.set 2 sp).set 8 env).set 9 KA.rootPageTable).set 18 Acquire.table
   let stack : Span := ⟨physical sp,104,fun _ => 0x69⟩
   let words := [(env,env+24),(env+8,env+32),(env+16,env+40),
     (env+24,n),(env+32,0x1a2345000),(env+40,0x80200000)]
@@ -26,7 +26,7 @@ private def args (n : PAddr) : State :=
 example : (do
     let (pc,t) ← Early.run entry (args 0) Capture.sites imageBank
     let (saved,_) ← access (physical (sp+48)) 8 none t.mem
-    return (pc,saved)) = some (0xffffffff80255bb8,0) := by kernel_rfl
+    return (pc,saved)) = some (KA.bootBorrow + 0x132,0) := by kernel_rfl
 
 private def findRoot (i : PAddr) := do
   let (pc,s) ← Early.run entry (args 200) (Capture.sites ++ Setup.sites) imageBank
@@ -39,11 +39,11 @@ private def probe (i pte : PAddr) := do
   return (dest,v.regs.get 26,v.regs.get 18,v.regs.get 24,v.regs.get 10)
 
 example : probe 0 0 =
-    some (0xffffffff80255c60,0xffff800080201e00,0xffffe00002008000,0x1a2345000,0) :=
+    some (KA.bootBorrow + 0x1da,0xffff800080201e00,0xffffe00002008000,0x1a2345000,0) :=
   by kernel_rfl
 
 example : probe 17 0x123401 =
-    some (0xffffffff80255e54,0xffff800080201e00,0xffffe00002019000,0x1a2345000,0x123401) :=
+    some (KA.bootBorrow + 0x3ce,0xffff800080201e00,0xffffe00002019000,0x1a2345000,0x123401) :=
   by kernel_rfl
 
 -- A root word in the wrong slot cannot satisfy the load.

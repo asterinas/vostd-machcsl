@@ -46,8 +46,8 @@ private def contents (pool : Pools.Arena) (i : Nat) : BitVec 8 :=
     else if p = (alloc+0x18).toNat then pool.lowLimit
     else if p = (alloc+0x20).toNat ∨ p = (alloc+0x38).toNat then pool.highBase
     else if p = (alloc+0x28).toNat then pool.highLimit
-    else if p = (wordAt sourcePA 131).toNat then 0xffffffff00000000
-    else if p = (wordAt sourcePA 134).toNat then 8
+    else if p = (wordAt sourcePA apHartWord).toNat then 0xffffffff00000000
+    else if p = (wordAt sourcePA flushWord).toNat then 8
     else 0
   nthByte (n := 8) v (i%8)
 
@@ -96,7 +96,7 @@ example : ∃ (k : Nat) (t : State), program.run board.ram invoke input k = some
     Word t.mem 0x80290000 8 0x80291000 ∧ Word t.mem 0x80290008 8 0x100001000 ∧
     Word t.mem 0x80290010 8 0x100002000 ∧
     Word t.mem bump 8 0x80292000 ∧ Word t.mem (alloc+0x38) 8 0x100003000 ∧
-    Word t.mem 0x100002430 8 8 := by
+    Word t.mem (wordAt 0x100002000 flushWord) 8 8 := by
   obtain ⟨k,t,_,_,run,post⟩ := Spill.fromCaller (s := input) valid rfl rfl rfl before
   obtain ⟨_,_,done⟩ := post.copies
   exact ⟨k,t,run,post.base,post.flag,(done 0 (by decide)).cell,(done 1 (by decide)).cell,
@@ -117,12 +117,12 @@ example : ∃ (k : Nat) (t out : State),
     let r := ((input.regs.set 8 5).set 10 5).set 1 resume
     program.run five.ram KA.copyBsp ⟨r,mem⟩ k = some (Spill.Demand.page.failure,t) ∧
     Early.run Spill.Demand.page.failure t Spill.Demand.page.sites five.ram =
-      some (0xffffffff802779b4,out) ∧
-    out.regs.get 10 = 0xffffffff80280870 ∧ Word out.mem flag 4 0 ∧
+      some (KA.unwrapFailed,out) ∧
+    out.regs.get 10 = Spill.Demand.page.location ∧ Word out.mem flag 4 0 ∧
     Word out.mem (alloc+0x38) 8 0x100003000 ∧ Word out.mem 0x80290010 8 0x100002000 := by
   have h : Spill.Before partialLayout mem partialLayout.availablePages :=
     ⟨before.stack,before.fields,before.empty,before.id,before.count,before.template,
-      before.backed.src,before.backed.table,before.backed.dest,before.backed.whole⟩
+      before.backed.src,before.backed.table,before.backed.dest,before.backed.sep⟩
   let r := ((input.regs.set 8 5).set 10 5).set 1 resume
   have args : Args five r := ⟨rfl,rfl,rfl,rfl,rfl⟩
   obtain ⟨k,t,out,run,jump,post⟩ := Spill.outOfPages partialValid (by decide +kernel) args h
@@ -137,8 +137,8 @@ private def large : State := ⟨(input.regs.set 2 callerSP).set 18 12288,mem⟩
 example : ∃ (k : Nat) (t out : State),
     program.run many.ram (KA.copyBsp+0x4c) large k = some (Spill.Demand.table.failure,t) ∧
     Early.run Spill.Demand.table.failure t Spill.Demand.table.sites many.ram =
-      some (0xffffffff802779b4,out) ∧
-    out.regs.get 10 = 0xffffffff80280840 ∧ Word out.mem bump 8 0x80290000 ∧
+      some (KA.unwrapFailed,out) ∧
+    out.regs.get 10 = Spill.Demand.table.location ∧ Word out.mem bump 8 0x80290000 ∧
     Word out.mem (alloc+0x38) 8 0x100001000 := by
   have ready : Spill.Demand.table.ready many large.regs := ⟨rfl,rfl⟩
   have short : Spill.Exhausted layout.arena (table board) layout.upper 12288 :=

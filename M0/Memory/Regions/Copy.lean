@@ -22,7 +22,7 @@ def bufferRows := loopRows ++ (invokeRows ++ Copy.rows)
 def callRegs (r : RegMap) : RegMap :=
   let r := ((r.set 10 destination).set 11 0x3000).set 11 0x3108
   let r := ((r.set 11 source).set 12 0x3000).set 24 destination
-  let r := (r.set 20 0x3000).set 1 (entry + 0x64 + 0x19000)
+  let r := (r.set 20 0x3000).set 1 (PcRel.upper (entry + 0x64) KA.memcpy)
   r.set 1 returnPC
 
 private theorem invoke_check (r : RegMap) :

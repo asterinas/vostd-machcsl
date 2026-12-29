@@ -66,7 +66,7 @@ theorem beforeLog (keep : Preserved s.mem l)
     keep.regions start.regions⟩,keep init.base ?_,keep init.len ?_,keep init.tree ?_,flag,
     keep init.serial ?_,keep init.custom ?_,keep init.sample ?_,keep init.state ?_,
     ⟨x,keep mx ?_⟩,keep init.ptr ?_,keep init.length ?_,keep init.empty ?_,keep init.offset ?_,
-    keep init.mode ?_,keep init.id ?_⟩
+    keep init.mode ?_,keep init.id ?_,keep init.cmd ?_⟩
   all_goals decide +kernel
 
 variable [platform : Board] {fw : Nat} {i : Input machine dt pa fw} {k n : Nat}

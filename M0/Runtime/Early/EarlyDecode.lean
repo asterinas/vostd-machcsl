@@ -39,6 +39,7 @@ def selectAction (op : Bare.Op) : Option Act :=
   | .SHIFTIOP (k, .Regidx s, .Regidx d, .SRAI) => some (.alu d (.srai s k))
   | .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .ADDW) => some (.alu d (.addw s t))
   | .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .SUBW) => some (.alu d (.subw s t))
+  | .RTYPEW (.Regidx t, .Regidx s, .Regidx d, .SLLW) => some (.alu d (.sllw s t))
   | .MUL (.Regidx t, .Regidx s, .Regidx d, m) =>
     match m.result_part, m.signed_rs1, m.signed_rs2 with
     | .Low, .Signed, .Signed => some (.alu d (.mul s t))

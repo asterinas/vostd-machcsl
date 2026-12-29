@@ -68,7 +68,7 @@ theorem initialFields (h : Ready j a x true s) :
     PadIntegral.load (op := .ld) (x := x.start) h.record.start (by exact back j),
     PadIntegral.load (op := .ld) (x := x.size) h.record.size (by exact before j),
     PadIntegral.load (op := .ld) (x := a) h.lower (by
-      change s.regs.get 9 + (-0x134) = _; rw [h.info,BitVec.sub_eq_add_neg]),
+      exact congrArg (· + Track.startOffset.signExtend 64) h.info),
     Segment.add (stop x) (by exact BitVec.add_comm x.size x.start),
     branch (dest := dispatchPC) true (by decide +kernel) (by exact cond) (by kernel_rfl)]
   rfl
@@ -87,7 +87,7 @@ theorem regular (h : Ready j a x false s) :
     PadIntegral.load (op := .ld) (x := x.size) h.record.size (by
       change s.regs.get 21 + (-16) = _; rw [h.endp,before]),
     PadIntegral.load (op := .ld) (x := a) h.lower (by
-      change s.regs.get 9 + (-0x134) = _; rw [h.info,BitVec.sub_eq_add_neg]),
+      exact congrArg (· + Track.startOffset.signExtend 64) h.info),
     Segment.add (stop x) (by exact BitVec.add_comm x.size x.start),
     branch (dest := Start.exitPC) _ (by decide +kernel) cond (by kernel_rfl)]
   by_cases active : a < stop x

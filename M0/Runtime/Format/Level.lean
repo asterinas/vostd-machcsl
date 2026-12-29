@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Format.Argument
 
 /-! The OSTD display implementation indexes two ELF tables with the
@@ -11,10 +12,10 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
 def padInput (r : RegMap) (d : LogFrame := .metadata) :=
-  let s := (((argument r d).set 10 6).set 12 (levelPC+4+0x1b000)).set 12 levelSizes
-  let s := ((s.set 13 (levelPC+12+0x1f000)).set 14 48).set 13 levelNames
+  let s := (((argument r d).set 10 6).set 12 (PcRel.upper (levelPC+4) levelSizes)).set 12 levelSizes
+  let s := ((s.set 13 (PcRel.upper (levelPC+12) levelNames)).set 14 48).set 13 levelNames
   let s := ((s.set 10 (levelSizes+6)).set 13 (levelNames+48)).set 12 4
-  (((s.set 13 infoText).set 10 (localSP d)).set 11 infoText).set 6 (levelPC+0x26+0x17000)
+  (((s.set 13 infoText).set 10 (localSP d)).set 11 infoText).set 6 (PcRel.upper (levelPC+0x26) padPC)
 
 variable {r : RegMap} {st : Bytes} {rest : Memory} {img : Image} {b : BootConfig}
 
@@ -24,9 +25,9 @@ theorem levelRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpu
       some (padPC,frame (padInput r d) st rest) := by
   unfold level
   rw [load .lbu 10 10 0 (d.caller+15) (levelPC+4) byte,
-      Node.core (levelPC+8) 12 (levelPC+4+0x1b000),
+      Node.core (levelPC+8) 12 (PcRel.upper (levelPC+4) levelSizes),
       Node.core (levelPC+12) 12 levelSizes,
-      Node.core (levelPC+16) 13 (levelPC+12+0x1f000),
+      Node.core (levelPC+16) 13 (PcRel.upper (levelPC+12) levelNames),
       Node.core (levelPC+20) 14 48,
       Node.core (levelPC+24) 13 levelNames,
       Node.core (levelPC+26) 10 (levelSizes+6),

@@ -1,3 +1,4 @@
+import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Mark.Select.Code
 import M0.Runtime.Metadata.Mark.Geometry
 import M0.Runtime.Metadata.Mark.Jump
@@ -26,15 +27,10 @@ def Job.tag : Job → BitVec 8
 def pc (j : Job) := target j.tag
 def ret (j : Job) := pc j + 20
 
-def window : Binary.Snapshot :=
-  [⟨(pc .unknown).toNat,28,0xaa7ddd390581450395a080e7fffea09708a885aa00b56363ecc4b503⟩,
-   ⟨(pc .kernel).toNat,28,0xa2e9d509058145034aa080e7fffe909708a885aa00b56363ecc4b503⟩,
-   ⟨(pc .dtb).toNat,28,0xee0507e305814503b18080e7fffea09708a885aa00b56363ecc4b503⟩]
-
 def sites : Job → List Site
-  | .unknown => rv_sites% window [pc .unknown,pc .unknown + 26]
-  | .kernel => rv_sites% window [pc .kernel,pc .kernel + 26]
-  | .dtb => rv_sites% window [pc .dtb,pc .dtb + 28]
+  | .unknown => rv_sites% KA.metadataSnapshot [pc .unknown,pc .unknown + 26]
+  | .kernel => rv_sites% KA.metadataSnapshot [pc .kernel,pc .kernel + 26]
+  | .dtb => rv_sites% KA.metadataSnapshot [pc .dtb,pc .dtb + 28]
 
 def check (j : Job) := (sites j).take 2
 def update (j : Job) := ((sites j).drop 2).take 1

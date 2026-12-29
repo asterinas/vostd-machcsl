@@ -41,8 +41,8 @@ theorem Retains.copies (h : Retains m t) (p : Allocation.Plan b)
     apply afterTable (b := b)
     rw [p.slot_eq (Nat.le_of_lt i.isLt),p.base]
     omega
-  exact ⟨h ptr safe,h offset (copySafe p i (off := 0x418) (by decide)),
-    h level (copySafe p i (off := 0x430) (by decide)),
+  exact ⟨h ptr safe,h offset (copySafe p i (off := BitVec.ofNat 64 (8 * Allocation.apHartWord)) (by decide +kernel)),
+    h level (copySafe p i (off := BitVec.ofNat 64 (8 * Allocation.flushWord)) (by decide +kernel)),
     h id (copySafe p i (off := KA.currentCpu - KA.cpuLocal) (by decide +kernel))⟩
 
 theorem Retains.allocator (h : Retains m t) (v : Report.Allocator b m) :

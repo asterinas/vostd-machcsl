@@ -30,7 +30,7 @@ example :
     (replay 72 3).map (fun (pc,s) =>
       ((pc,s.regs.get 2,s.regs.get 9,s.regs.get 19,s.regs.get 20),
         spill s 8,spill s 72)) =
-      some ((0xffffffff80256370,sp-96,2,0xffff801031245000,0xffff801031246000),
+      some ((KA.bootDfs + 0x48,sp-96,2,0xffff801031245000,0xffff801031246000),
         some 0xabcdef02,some 123) := by kernel_rfl
 
 example : (replay 72 2).map (fun (_,s) => s.regs.get 9) = some 1 := by kernel_rfl
@@ -40,17 +40,17 @@ example : (replay 64 4).isNone = true := by kernel_rfl
 -- Check the two exits deliberately excluded by Skip.consecutive.
 -- A pointer recurses before the increment, even in the last slot.
 private def last (pte : PAddr) (n : Nat) :=
-  let a := 0xffff800080201ff8
+  let a := Walk.cursorAt KA.rootPageTable 511
   let r : RegMap := fun _ => 0
   let s : State := ⟨((r.set 19 a).set 20 (a+8)).set 21 1,[]⟩
-  let word := Skip.withEntry 0x80201ff8 pte s
+  let word := Skip.withEntry (pteAddr KA.rootPPN 511) pte s
   (Early.run Walk.loadPC word (Skip.sites.take n) Allocation.imageBank).map
     fun (pc,t) => (pc,t.regs.get 19)
 
 example : last (kPtr KA.l3PPN) 3 =
-    some (0xffffffff8025637c,0xffff800080201ff8) := by kernel_rfl
+    some (KA.bootDfs + 0x54,Walk.cursorAt KA.rootPageTable 511) := by kernel_rfl
 
-example : last 0 5 = some (0xffffffff802563b6,0xffff800080202000) := by kernel_rfl
+example : last 0 5 = some (KA.bootDfs + 0x8e,Walk.cursorAt KA.rootPageTable 512) := by kernel_rfl
 
 -- A non-root caller supplies its own child level and a page above 4 GiB.
 -- The PTE carries a software flag outside the low nibble.
@@ -61,7 +61,7 @@ example : (do
     let (pc,t) ← Early.run Walk.loadPC entry (Skip.sites.take 3 ++ Dive.sites)
       ⟨0x1031245000,4096⟩
     return (pc,t.regs.get 1,t.regs.get 10,t.regs.get 11,t.regs.get 23,t.regs.get 19 == a)) =
-      some (0xffffffff80256328,0xffffffff80256396,0x2156789000,2,0x80,true) := by kernel_rfl
+      some (KA.bootDfs,KA.bootDfs + 0x6e,0x2156789000,2,0x80,true) := by kernel_rfl
 
 -- The epilogue must reload the saved return address and the parent's
 -- cursor, even when both live registers were clobbered in the callee.
@@ -88,7 +88,7 @@ private def packed := do
   let (saved,_) ← access (physical base + 24) 8 none t.mem
   return (pc,t.regs.get 1,t.regs.get 10,t.regs.get 11,kind,pa,saved)
 
-example : packed = some (0xffffffff80260cf0,0xffffffff802563b0,0xffffffff80236048,3,
+example : packed = some (KA.pteFromRepr,KA.bootDfs + 0x88,base+8,3,
     0xfcfcfcfcfcfcc001,0x1234567000,0xfcfcfcfcfcfcfcfc) := by kernel_rfl
 
 private def convert (pa : PAddr) (tag : PAddr := 1) (depth : Nat := 16) := do
@@ -97,7 +97,7 @@ private def convert (pa : PAddr) (tag : PAddr := 1) (depth : Nat := 16) := do
   return (ret,t.regs.get 10,t.regs.get 2,t.regs.get 19)
 
 example : convert 0x1234567000 =
-    some (0xffffffff802563b0,0x48d159f01,base,19) := by kernel_rfl
+    some (KA.bootDfs + 0x88,0x48d159f01,base,19) := by kernel_rfl
 
 -- A misaligned child, an address outside the mask and a different
 -- tag all leave this path. The callee also needs a full 16-byte frame.
@@ -110,7 +110,7 @@ example : convert KA.bootL2 1 8 = none := by kernel_rfl
 -- Execute the actual SD with a separate copy of the selected PTE. The
 -- two returns have distinct child pages and take opposite BEQ branches.
 private def sd : List Site :=
-  rv_sites% Writeback.snapshot [Update.returnPC,Unwind.jumpPC]
+  rv_sites% KA.metadataSnapshot [Update.returnPC,Unwind.jumpPC]
 
 example : Early.code sd = Writeback.storeCode := by kernel_rfl
 
@@ -125,13 +125,13 @@ private def writeback (level addr limit : PAddr) (ppn : BitVec 44) := do
   let (word,_) ← access addr 8 none u.mem
   return (t.regs.get 19,t.regs.get 10,word,dest,u.regs.get 19)
 
-example : writeback 3 (pteAddr KA.l3PPN 510) 0xffff800080203000 KA.l2PPN =
-    some (0xffff800080202ff0,0x20081101,ptrWithRSW KA.l2PPN 1,
-      Walk.loadPC,0xffff800080202ff8) := by kernel_rfl
+example : writeback 3 (pteAddr KA.l3PPN 510) (Walk.cursorAt KA.bootL3 512) KA.l2PPN =
+    some (Walk.cursorAt KA.bootL3 510,kPtr KA.l2PPN ||| 0x100,ptrWithRSW KA.l2PPN 1,
+      Walk.loadPC,Walk.cursorAt KA.bootL3 511) := by kernel_rfl
 
-example : writeback 4 (pteAddr KA.rootPPN 511) 0xffff800080202000 KA.l3PPN =
-    some (0xffff800080201ff8,0x20080901,ptrWithRSW KA.l3PPN 1,
-      Skip.exitPC,0xffff800080202000) := by kernel_rfl
+example : writeback 4 (pteAddr KA.rootPPN 511) (Walk.cursorAt KA.rootPageTable 512) KA.l3PPN =
+    some (Walk.cursorAt KA.rootPageTable 511,kPtr KA.l3PPN ||| 0x100,ptrWithRSW KA.l3PPN 1,
+      Skip.exitPC,Walk.cursorAt KA.rootPageTable 512) := by kernel_rfl
 
 -- Relocate the table, poison the old payload and the four bytes between
 -- the lock and the tag. A truncated payload must fail on the second SD.
@@ -150,7 +150,7 @@ example : (do
     let (tag,_) ← access (a+8) 8 none t.mem
     let (root,_) ← access (a+16) 8 none t.mem
     return (pc,lock,tag,root)) =
-    some (0xffffffff80255bb0,0xa5a5a5a500000001,1,0x1234567000) := by kernel_rfl
+    some (KA.bootBorrow + 0x12a,0xa5a5a5a500000001,1,0x1234567000) := by kernel_rfl
 
 example : publish 23 = none := by kernel_rfl
 

@@ -16,15 +16,15 @@ def store {n : Nat} (f : Frame n) (r : RegMap) (pc d : Addr) :=
 
 def firstRegs (l : Layout) (r : RegMap) := push r l.caller l.first
 def secondRegs (l : Layout) (r : RegMap) := push (firstRegs l r) (l.startKernel+4) l.second
-def thirdRegs (l : Layout) (r : RegMap) := push (secondRegs l r) (l.ostdInit+10) l.third
+def thirdRegs (l : Layout) (r : RegMap) := push (secondRegs l r) l.extCall l.third
 
 def store1 (l : Layout) (r : RegMap) := store startFrame r l.caller l.first
 def store2 (l : Layout) (r : RegMap) := store initFrame (firstRegs l r) (l.startKernel+4) l.second
-def store3 (l : Layout) (r : RegMap) := store extFrame (secondRegs l r) (l.ostdInit+10) l.third
+def store3 (l : Layout) (r : RegMap) := store extFrame (secondRegs l r) l.extCall l.third
 
 def firstRows (l : Layout) := Call.rows bootCall l.caller ++ startFrame.rows l.startKernel
 def secondRows (l : Layout) := Call.rows startCall (l.startKernel+4) ++ initFrame.rows l.ostdInit
-def thirdRows (l : Layout) := Call.rows initCall (l.ostdInit+10) ++ extFrame.rows l.extensionInit
+def thirdRows (l : Layout) := Call.rows initCall l.extCall ++ extFrame.rows l.extensionInit
 
 def rows (l : Layout) := firstRows l ++ (secondRows l ++ thirdRows l)
 

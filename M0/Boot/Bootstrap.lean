@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Boot.Entry
 import MachCSL.Superpage
 
@@ -100,7 +101,17 @@ with the register map returned by the Iris proof. -/
 noncomputable def Image.afterSwitch (img : Image) : Option (BootTrace × RegFile) :=
   runBoot img 160 {} (start img 68)
 
-/-- Retire the first high-half AUIPC, including its two halfword fetches.
+/-- With Ziccif, a word-aligned AUIPC uses one fetch. At the other
+halfword alignment the two fetches cover consecutive halves of the word.
+The preceding aligned C.JR is fetched as a full word in this boot image. -/
+def BootTrace.highFetch (t : BootTrace) (jump entry : BitVec 64) : Bool :=
+  let pa := KA.highPA entry
+  if entry.toNat % 4 == 0 then
+    t.prevFetch == (jump, 4) && t.lastFetch == (pa, 4)
+  else
+    entry.toNat % 4 == 2 && t.prevFetch == (pa, 2) && t.lastFetch == (pa + 2, 2)
+
+/-- Retire the first high-half AUIPC using its actual fetch granularity.
 The five TTW reads comprise the identity walk before and after SFENCE.VMA
 and the three-level high-half walk. No other data accesses are accepted. -/
 noncomputable def Image.switchOK (img : Image) : Bool :=
@@ -110,10 +121,10 @@ noncomputable def Image.switchOK (img : Image) : Bool :=
     t.stores.reverse == bootStores &&
     t.reads.reverse == [pteAddr KA.rootPPN 0, pteAddr KA.rootPPN 0,
       pteAddr KA.rootPPN 511, pteAddr KA.l3PPN 510, pteAddr KA.l2PPN 1] &&
-    t.prevFetch == ((KA.highPA KA.bsp_boot_virt), 2) && t.lastFetch == ((KA.highPA KA.bsp_boot_virt + 2), 2) &&
+    t.highFetch (KA._start + 0x10c) highPC &&
     cached img t f (KA._start + 0xfc) && cached img t f highPC &&
     f .cur_privilege == Privilege.Supervisor && f .satp == PagingMode.sv48.satp KA.rootPPN &&
-    f .PC == highPC + 4 && f .x5 == highPC + 0x2e000 && f .x2 == KA.sp &&
+    f .PC == highPC + 4 && f .x5 == PcRel.upper highPC KA.bssStart && f .x2 == KA.sp &&
     f .x10 == 0#64 && f .x11 == dtb
 
 end M0

@@ -36,16 +36,16 @@ regression_board board
 def stub : Reset.Args := regression_stub 0 0x7fe00
 
 private def devices : List (Nat × PAddr × Nat × Nat) :=
-  [(2,0xffe00000,80243,4569),
-   (4,0xffffe000,80241,4576),    -- DTB ends at the split
-   (4,0xfffff000,80240,4575),    -- straddles
-   (4,0x100000000,80244,4577),   -- starts at the split
-   (4,0x13fffe000,80245,4577),   -- longer trailing high range
-   (4,0x13ffff000,80244,4577),   -- equal high ranges
-   (4,0x17fe00000,80244,4577),   -- longer leading high range
-   (8,0x27fe00000,80244,4577),
-   (128,0x207fe00000,80244,4577),  -- descriptors before the DTB
-   (512,0x100000000,80244,4577)]   -- descriptors after the DTB
+  [(2,0xffe00000,80249,4610),
+   (4,0xffffe000,80247,4617),    -- DTB ends at the split
+   (4,0xfffff000,80246,4616),    -- straddles
+   (4,0x100000000,80250,4618),   -- starts at the split
+   (4,0x13fffe000,80251,4618),   -- longer trailing high range
+   (4,0x13ffff000,80250,4618),   -- equal high ranges
+   (4,0x17fe00000,80250,4618),   -- longer leading high range
+   (8,0x27fe00000,80250,4618),
+   (128,0x207fe00000,80250,4618),  -- descriptors before the DTB
+   (512,0x100000000,80250,4618)]   -- descriptors after the DTB
 
 example : stub.blob = 0xffe00000 := by decide
 
@@ -88,7 +88,7 @@ end Boot
   for gib in [2,4,8,128,512] do
     let out := Runtime.checkStub image (sized gib) 0x200000 stub 200000
     IO.println s!"{gib} GiB, reset -> {out}"
-    unless out == some (if gib == 2 then (80243,4569) else (80245,4577)) do
+    unless out == some (if gib == 2 then (80249,4610) else (80251,4618)) do
       throw (IO.userError "unexpected reset result")
   for (gib,pa,blocks,pcs) in devices do
     let out := Runtime.checkDevice image (sized gib) pa 0x200000 1 200000

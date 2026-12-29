@@ -88,7 +88,7 @@ theorem project_eq_of_present (xs : Bytes) (off : Nat) (vs : List Addr)
     rw [present, Bool.and_eq_true, checkWord_eq] at h
     rw [project, Dram.unchanged _ h.1, ih _ _ h.2]
 
-def savedPC := KA.ostdInit + 0x12
+def savedPC := linked.extCall + 8
 
 def linkedSP (xs : Bytes) := write xs 0x30c8 8 savedPC
 

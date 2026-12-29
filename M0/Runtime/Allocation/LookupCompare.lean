@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.Allocation.LookupGate
 import M0.Runtime.Allocation.Compare.Link
 
@@ -17,7 +18,7 @@ abbrev Equal := Compare.Equal
 
 def compare (u : RegMap) :=
   let t := ((u.set 10 (u.get 19)).set 11 (u.get 18)).set 12 (u.get 9)
-  (t.set 1 (comparePC+6+0x4000)).set 1 matchPC
+  (t.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 matchPC
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -31,7 +32,7 @@ theorem invokeCompare (bank : RamBank) (m : Memory) (h : Regs r u off) :
     have e : program.step bank comparePC ⟨u,m⟩ =
         some (KA.memcmp,⟨((((u.set 10 (applyWord (· + ·) 0#64 (u.get 19))).set 11
           (applyWord (· + ·) 0#64 (u.get 18))).set 12 (applyWord (· + ·) 0#64 (u.get 9))).set 1
-          (comparePC+6+0x4000)).set 1 matchPC,m⟩) := by kernel_rfl
+          (PcRel.upper (comparePC+6) KA.memcmp)).set 1 matchPC,m⟩) := by kernel_rfl
     simp only [applyWord_eq,BitVec.zero_add] at e
     exact e
   exact ⟨eq,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩,rfl⟩

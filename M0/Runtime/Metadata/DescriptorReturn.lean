@@ -15,9 +15,9 @@ variable {b : BootConfig} {m : Memory} {r : RegMap} {a : PAddr}
 
 theorem unwrap (ok : r.get 10 = 1) (bank : RamBank) :
     program.step bank returnPC ⟨r,m⟩ =
-      some (KA.frameMeta + 0x174,⟨r.set 12 1,m⟩) := by
+      some (KA.frameMeta + 0x172,⟨r.set 12 1,m⟩) := by
   have eq : program.step bank returnPC ⟨r,m⟩ =
-      (Act.run (returnPC+2) (KA.frameMeta + 0x174) ⟨r.set 12 1,m⟩
+      (Act.run (returnPC+2) (KA.frameMeta + 0x172) ⟨r.set 12 1,m⟩
         (.core (.simple (.branch .BNE 10 12 0x56e))) bank).bind (suffixRun b697 2 bank) := by
     kernel_rfl
   have test : MachCSL.bcond .BNE ((r.set 12 1).get 10) ((r.set 12 1).get 12) = false := by
@@ -27,17 +27,17 @@ theorem unwrap (ok : r.get 10 = 1) (bank : RamBank) :
   rfl
 
 theorem nonempty (v : b.Valid) (size : r.get 19 = frames b) :
-    program.step b.ram (KA.frameMeta + 0x174) ⟨r,m⟩ =
-      some (KA.frameMeta + 0x178,⟨r,m⟩) := by
-  have eq : program.step b.ram (KA.frameMeta + 0x174) ⟨r,m⟩ =
-      (Act.run (KA.frameMeta + 0x174) (KA.frameMeta + 0x178) ⟨r,m⟩
+    program.step b.ram (KA.frameMeta + 0x172) ⟨r,m⟩ =
+      some (KA.frameMeta + 0x176,⟨r,m⟩) := by
+  have eq : program.step b.ram (KA.frameMeta + 0x172) ⟨r,m⟩ =
+      (Act.run (KA.frameMeta + 0x172) (KA.frameMeta + 0x176) ⟨r,m⟩
         (.core (.simple (.branch .BEQ 19 0 0x3a))) b.ram).bind (suffixRun b698 1 b.ram) := by
     kernel_rfl
   have test : MachCSL.bcond .BEQ (r.get 19) (r.get 0) = false := by
     change (r.get 19 == (0 : PAddr)) = false
     rw [size]
     exact beq_eq_false_iff_ne.mpr fun e => by have := (sizes v).1; rw [e] at this; contradiction
-  rw [eq,branch (pc := KA.frameMeta+0x174) (k := 0x3a) (s := 19) (t := 0) (r := r) test]
+  rw [eq,branch (pc := KA.frameMeta+0x172) (k := 0x3a) (s := 19) (t := 0) (r := r) test]
   rfl
 
 def headPtr (a : PAddr) := direct a + 56
@@ -47,12 +47,12 @@ def prepared (r : RegMap) (a : PAddr) (b : BootConfig) :=
     (headPtr a)).set 13 (frames b <<< 6)).set 13 (stopPtr a b))
 
 theorem pointers (data : r.get 11 = a) (size : r.get 19 = frames b) :
-    program.step b.ram (KA.frameMeta + 0x178) ⟨r,m⟩ =
+    program.step b.ram (KA.frameMeta + 0x176) ⟨r,m⟩ =
       some (loopPC,⟨prepared r a b,m⟩) := by
   let addr := applyWord (· + ·) 0xffff800000000000 (r.get 11)
   let ptr := applyWord (· + ·) addr 56
   let bytes := withWord (r.get 19) fun x => x <<< 6
-  have eq : program.step b.ram (KA.frameMeta + 0x178) ⟨r,m⟩ =
+  have eq : program.step b.ram (KA.frameMeta + 0x176) ⟨r,m⟩ =
       some (loopPC,⟨((((((r.set 10 (-1)).set 12 0xffff800000000000).set 12 addr).set 12 ptr).set 13
         bytes).set 13 (applyWord (· + ·) bytes ptr)),m⟩) := by
     unfold bytes ptr addr

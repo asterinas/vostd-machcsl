@@ -16,7 +16,7 @@ def regionBlocks (dt : File) (n search x y : Nat) := reservationPoint dt n searc
 
 structure PublishedRegions (b : BootConfig) (s : State) : Prop where
   stack : s.regs.get 2 = KernelInit.linked.second
-  link : s.regs.get 1 = KA.ostdInit + 0x12
+  link : s.regs.get 1 = KA.ostdInit + 0x10
   gp : bootGP s.regs
   info : s.regs.get 10 = Copy.infoDst
   caller : Report.Word s.mem (Extension.low+24) 8 (KA.startKernel+0xc)

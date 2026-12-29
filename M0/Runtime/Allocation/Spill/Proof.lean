@@ -65,7 +65,7 @@ theorem Invariant.advance (h : Invariant l initial m j stop) (v : l.Valid stop)
   intro i hi
   by_cases eq : i = j
   · subst i
-    have data := src.copied w (old.whole j more)
+    have data := src.copied w page old.sep
     have cell := old.table j (Nat.lt_of_lt_of_le (v.inLoop more) v.plan.words.2)
     refine ⟨same cell _,data.keep page ?_,t,delta,alloc.fields,fun k hk => ?_⟩
     · intro a n val lo _ word

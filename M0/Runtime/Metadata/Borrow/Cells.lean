@@ -8,21 +8,21 @@ open Report (Word)
 
 /-- The allocator dispatch reads the upper bound before the descriptor
 mapping is published. It is still zero on the first borrow. -/
-def trackingPA : PAddr := 0x8028c330
+def trackingPA : PAddr := KA.highPA KA.maxPaddr
 
 /-- The allocator's global size, lock, 32 lists and aggregate size
 occupy a contiguous interval of cleared BSS. -/
-def buddyPA : PAddr := 0x8028bd38
+def buddyPA : PAddr := KA.highPA KA.globalPoolSize
 def buddySize : Nat := 0x418
 
 /-- The nonzero list identifier source is in the initialized data
 immediately following the CPU count, outside the cleared BSS. -/
-def listIdPA : PAddr := KA.highPA KA.numCpus + 8
+def listIdPA : PAddr := KA.highPA KA.listId
 
 structure FirstCells (m : Memory) : Prop where
-  lock : Word m 0x8028c158 4 0
-  dismiss : Word m 0x8028b820 1 0
-  empty : Word m 0x8028c160 8 0
+  lock : Word m (KA.highPA KA.bootTable) 4 0
+  dismiss : Word m (KA.highPA KA.bootDismissed) 1 0
+  empty : Word m (KA.highPA KA.bootTable + 8) 8 0
   tracking : Word m trackingPA 8 0
   lower : Word m (trackingPA+8) 8 0
   buddy : Word m buddyPA buddySize 0
@@ -33,9 +33,9 @@ namespace FirstCells
 variable {m rest : Memory} {xs : Bytes}
 
 inductive field : PAddr → Nat → Prop where
-  | lock : field 0x8028c158 4
-  | dismiss : field 0x8028b820 1
-  | empty : field 0x8028c160 8
+  | lock : field (KA.highPA KA.bootTable) 4
+  | dismiss : field (KA.highPA KA.bootDismissed) 1
+  | empty : field (KA.highPA KA.bootTable + 8) 8
   | tracking : field trackingPA 8
   | lower : field (trackingPA+8) 8
   | buddy : field buddyPA buddySize

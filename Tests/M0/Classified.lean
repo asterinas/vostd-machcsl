@@ -28,7 +28,7 @@ example : [0x80000000,0x80001000,0x80200000,0x80290000,0x80294000,
 -- Apply the actual postcondition to one page on either side of a
 -- boundary. This also checks the public vtable and whole-page views.
 example {m : Memory} (h : Mark.Classified machine cursors m) :
-    Fill.OwnedAt machine m 0x80493000 0xffffffff80280580 ∧
+    Fill.OwnedAt machine m 0x80493000 SegmentKind.metaPage.vtable ∧
     Fill.Owned machine m 0x80494000 ∧ Mark.Unclaimed machine cursors 0x80497000 := by
   have atFrame : ∀ a ∈ [0x80493000,0x80494000,0x80497000], Slot.Frame machine a := by
     simp only [List.mem_cons,List.not_mem_nil,or_false]

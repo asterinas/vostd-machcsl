@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Resolve.Spec
 import M0.Runtime.Metadata.Unused.Check
 import Batteries.Tactic.OpenPrivate
@@ -27,12 +28,12 @@ theorem checkLower (h : Ready b s dst a ra) :
   have test : bcond .BLTU (s.regs.get 11) (trackedStart b) = below b a := by
     rw [h.arg]
     simp [bcond,BitVec.ult_eq_decide,below,BitVec.lt_def]
-  have data : Read imageBank s.mem (testPC + 0x21000 + (-0x794)) 8 (trackedStart b) :=
+  have data : Read imageBank s.mem KA.minPaddr 8 (trackedStart b) :=
     ⟨by decide +kernel,h.pub.beginAt⟩
   apply Instruction.link (ops := commonOps) (by kernel_rfl)
   unfold commonOps
   erw [Segment.shl 0 (by exact aligned),branch (dest := testPC) true (by decide +kernel) (by rfl)
-    (by kernel_rfl),core 12 (testPC+0x21000),load (op := .ld) (x := trackedStart b) data,
+    (by kernel_rfl),core 12 (PcRel.upper testPC KA.minPaddr),load (op := .ld) (x := trackedStart b) data,
     branch (dest := missPC) (below b a) (by decide +kernel) (by exact test) (by kernel_rfl)]
   erw [RegMap.set_set_same,RegMap.set_set_same]
   rfl
@@ -44,11 +45,11 @@ theorem checkUpper (h : Ready b s dst a ra) :
     rw [h.arg]
     apply Bool.eq_iff_iff.mpr
     simp [bcond,BitVec.ult_eq_decide,above,BitVec.le_def]
-  have data : Read imageBank s.mem (upperPC + 0x21000 + (-0x7a8)) 8 b.limit :=
+  have data : Read imageBank s.mem KA.maxPaddr 8 b.limit :=
     ⟨by decide +kernel,h.pub.endAt⟩
   apply Instruction.link (ops := upperOps) (by kernel_rfl)
   unfold upperOps checked Early.State.set
-  erw [core 12 (upperPC+0x21000),load (op := .ld) (x := b.limit) data,
+  erw [core 12 (PcRel.upper upperPC KA.maxPaddr),load (op := .ld) (x := b.limit) data,
     branch (dest := missPC) (above b a) (by decide +kernel) (by exact test) (by kernel_rfl)]
   erw [RegMap.set_set_same,RegMap.set_set_same]
   rfl

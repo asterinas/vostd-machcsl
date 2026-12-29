@@ -20,15 +20,15 @@ theorem increment (s : State) (done : Bool)
       (by kernel_rfl)]
   rfl
 
-theorem toLast {t : State} (pos : t.regs.get 19 = 0xffff800080202ff0)
-    (stop : t.regs.get 20 = 0xffff800080203000) (test : t.regs.get 21 = 1) :
+theorem toLast {t : State} (pos : t.regs.get 19 = Walk.cursorAt KA.bootL3 510)
+    (stop : t.regs.get 20 = Walk.cursorAt KA.bootL3 512) (test : t.regs.get 21 = 1) :
     Early.run jumpPC t edgeSites imageBank = some (Walk.loadPC,last t) ∧
     Skip.ReadyAt true imageBank (last t) 0 ∧ Skip.address (last t) = KA.bootL3 + 0xff8 := by
-  have addr : (last t).regs.get 19 = 0xffff800080202ff8 := by
+  have addr : (last t).regs.get 19 = Walk.cursorAt KA.bootL3 511 := by
     change t.regs.get 19 + 8 = _
     rw [pos]
     decide +kernel
-  have limit : (last t).regs.get 20 = 0xffff800080203000 := stop
+  have limit : (last t).regs.get 20 = Walk.cursorAt KA.bootL3 512 := stop
   refine ⟨increment t false (by rw [pos,stop]; decide +kernel),⟨?_,test,by decide +kernel,?_⟩,?_⟩
   · rw [addr]
     decide +kernel

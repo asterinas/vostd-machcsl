@@ -28,7 +28,7 @@ theorem prepareRun (q : SegmentKind) (k : Kind) (s : State) :
     Early.run (Claim.exitPCAt q k) s (prepareAt q k) imageBank =
       some (dataPCAt q k,⟨prepared q s.regs k,s.mem⟩) := by
   cases k
-  · let r := s.regs.set 17 (Claim.exitPCAt q .first+0x2b000)
+  · let r := s.regs.set 17 (PcRel.upper (Claim.exitPCAt q .first) q.vtable)
     have step : Early.run (Claim.exitPCAt q .first) s (prepareAt q .first) imageBank =
         some (dataPCAt q .first,⟨((r.set 16 1).set 17 q.vtable).set 29 increment,s.mem⟩) :=
       by unfold r; cases q <;> kernel_rfl

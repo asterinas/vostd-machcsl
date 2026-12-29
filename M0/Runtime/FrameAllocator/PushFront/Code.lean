@@ -1,3 +1,4 @@
+import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.ListId.Code
 
 /-! Insert the first element of a vacant list. Both paths write
@@ -16,25 +17,21 @@ def countPC := entry + 86
 def popPC := entry + 102
 def exitPC := Insert.returnPC
 
-def window : Binary.Snapshot :=
-  [⟨entry.toNat,42,0x8617a035e584c59de284e61d86aa6610e59d862afc90ca19610c6d10956e051616b57a63020005936888⟩,
-   ⟨(tagPC false).toNat,70,0xc13808261296de67d067ca67c467be66b0a6aaa6a4a69ea790a74aa744a70ea40cdb023e90c964e0585400db603690ce490e08ce504f9f9e204da7986aa6590d9f9862afc90⟩]
-
-def orderRow := rv_row% window [entry]
-def test := rv_sites% window [testPC,tagPC true]
-def install := rv_sites% ListId.window [ListId.exitPC .insert,tagPC false]
+def orderRow := rv_row% KA.allocatorSnapshot [entry]
+def test := rv_sites% KA.allocatorSnapshot [testPC,tagPC true]
+def install := rv_sites% KA.allocatorSnapshot [ListId.exitPC .insert,tagPC false]
 def tagRow : Bool → Row
-  | true => rv_row% window [tagPC true]
-  | false => rv_row% window [tagPC false]
+  | true => rv_row% KA.allocatorSnapshot [tagPC true]
+  | false => rv_row% KA.allocatorSnapshot [tagPC false]
 def go : Bool → List Site
-  | true => rv_sites% window [tagPC true+2,bodyPC]
-  | false => rv_sites% window [tagPC false+2,tagPC false+6]
-def empty := rv_sites% window [bodyPC,entry+36]
-def tail := rv_sites% window [tailPC,linksPC]
-def nextRow := rv_row% window [linksPC]
-def prevRow := rv_row% window [linksPC+2]
-def count := rv_sites% window [countPC,popPC]
-def pop := rv_sites% window [popPC,popPC+30]
+  | true => rv_sites% KA.allocatorSnapshot [tagPC true+2,bodyPC]
+  | false => rv_sites% KA.allocatorSnapshot [tagPC false+2,tagPC false+6]
+def empty := rv_sites% KA.allocatorSnapshot [bodyPC,entry+36]
+def tail := rv_sites% KA.allocatorSnapshot [tailPC,linksPC]
+def nextRow := rv_row% KA.allocatorSnapshot [linksPC]
+def prevRow := rv_row% KA.allocatorSnapshot [linksPC+2]
+def count := rv_sites% KA.allocatorSnapshot [countPC,popPC]
+def pop := rv_sites% KA.allocatorSnapshot [popPC,popPC+30]
 def headRows := [(entry,orderRow)] ++ code test
 def tagRows (assigned : Bool) := [(tagPC assigned,tagRow assigned)] ++ code (go assigned)
 def newRows := ListId.rows .insert ++ code install

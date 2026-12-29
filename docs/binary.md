@@ -26,9 +26,12 @@ def prefixRows : List Row := rv_rows% KA.snapshot [entryPC, fencePC]
 A snapshot is a list of virtual addresses, byte counts and packed
 little-endian bytes. The offline build decodes rows from these checked-in
 ranges. [The generator](../tools/m0_snapshot.lean) produces the
-[boot](../M0/Code/Image.lean) and [initialization](../M0/Code/InitImage.lean)
-snapshots from the same ELF. Some modules also keep short ranges next to
-a proof, such as the [root scan](../M0/Runtime/Metadata/Borrow/Skip/Code.lean).
+[boot](../M0/Code/Image.lean), [initialization](../M0/Code/InitImage.lean),
+[AP fallback](../M0/Code/SpillImage.lean), [allocator](../M0/Code/AllocatorImage.lean),
+[metadata](../M0/Code/MetadataImage.lean) and [formatting](../M0/Code/FormatImage.lean)
+snapshots from the same ELF. The [block bindings](../M0/Code/Blocks/Bindings.lean)
+also come from that ELF. The [replay generator](../tools/m0_boot_trace.py)
+packs additional fetches into [supplementary windows](../M0/Code/Blocks/Extra.lean).
 
 The [artifact check](../Verification/M0/Image.lean) embeds the ELF.
 [Reference](../Verification/M0/Reference.lean) reads the entry rows directly
@@ -62,6 +65,8 @@ Its window can overlap the next one.
 | `rv_rows% KA.snapshot [lo, hi]` | Consecutive rows | [Bare prefix](../M0/Boot/Prefix.lean) |
 | `rv_code% KA.snapshot [lo, hi, lo2, hi2]` | PC and row pairs in the specified range order | [Copy loop and thunk](../M0/Memory/Copy/Rows.lean) |
 | `rv_sites% KA.snapshot [lo, hi]` | M0 parser actions with proofs for the decoded rows | [Parser blocks](../M0/Runtime/Early/EarlySites.lean) |
+| `rv_addr% KA.initSnapshot [hi, lo]` | Address materialized by a PC-relative pair | [Device tree keys](../M0/Layout/FdtKeys.lean) |
+| `rv_addi% snapshot [pc]` | Decoded ADDI immediate, including compressed forms | [Frame allocator](../M0/Runtime/FrameAllocator/Immediate.lean) |
 
 Each range includes its lower bound and excludes its upper bound. The
 elaborator rejects a range ending partway through an instruction. Include
@@ -190,7 +195,7 @@ python -B tools/m0_rust_trace.py --regions --check
 lake lean tools/verify_m0.lean
 ```
 
-The snapshot check compares both generated files in full and reports
+The snapshot check compares all its generated files in full and reports
 symbol and range counts. The Python check reproduces parser ranges,
 schedules and input projections. The final command verifies the used
 instruction windows against the local ELF and instantiates the
@@ -206,11 +211,13 @@ instruction windows against the local ELF and instantiates the
    read signed displacements from decoded rows. Changes inside functions
    can require fresh local snapshots, schedules and proof steps.
 3. To locate changes in the [reference prefix](m0.md#verification-modules),
-   run `lake env lean --run tools/m0_coverage.lean` on each revision and
+   run `lake build +M0.Memory.FrameMeta` and then
+   `lake env lean --run tools/m0_coverage.lean` on each revision. Then
    save each `.lake/m0/verified-pcs.tsv` separately. When
    range order is stable, compare widths and fetch windows by `snapshot`,
    `range_index` and `range_offset`. A compressed fetch includes the next
-   halfword.
+   halfword. For a comparison by phase that accounts for this, see the
+   [M0 migration report](m0-migration-6764cd887.md#instructions-in-the-verified-prefix).
 
 To deliberately rewrite the generated inputs, build just the generator
 dependencies first. This also works while client proofs are out of date.
@@ -220,5 +227,11 @@ lake build M0.Code.Elf MachCSL.Binary.Symbols MachCSL.Binary.Text
 lake env lean --run tools/m0_snapshot.lean --emit
 python -B tools/m0_rust_trace.py --regions --emit
 ```
+
+With the [multi-hart fixtures](m0.md#multi-hart-and-ram-checks) in place,
+run `python -B tools/m0_boot_trace.py --write`, then repeat with `--check`.
+The generator assigns block numbers in a fixed function order and emits
+the lookup tree in linked address order. A new branch or a changed
+function body can still require a change to the block schedule.
 
 Review the resulting diff, rebuild the proofs and rerun the checks above.

@@ -1,3 +1,5 @@
+import M0.Code.Project
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Split.Spec
 import M0.Runtime.Metadata.Unused.Check
 import Batteries.Tactic.OpenPrivate
@@ -61,7 +63,7 @@ def constant (s : State) : State :=
   let v := ((((u.set 10 0x5555555500000000).set 12 0x33333000).set 23 Buddy.mask1).set 24 0x33333333)
   let w := ((((v.set 10 0x3333333300000000).set 12 0x0f0f1000).set 24 Buddy.mask2).set 25 0x0f0f0f0f)
   let x := ((((w.set 10 0x0f0f0f0f00000000).set 12 0x01010000).set 25 Buddy.mask4).set 18 0x01010101)
-  ((x.set 10 0x0101010100000000).set 12 (readPC-8+0x25000)).set 13 (readPC-4+0x38000)
+  ((x.set 10 0x0101010100000000).set 12 (PcRel.upper (readPC-8) Buddy.factorVA)).set 13 (PcRel.upper (readPC-4) Buddy.base)
 
 theorem setupRun (s : State) :
     Early.run setupPC s setup imageBank = some (readPC,constant s) := by kernel_rfl
@@ -75,12 +77,11 @@ theorem configRun (h : Ready s lo bytes) :
       some (basePC,configured s) := by
   have word : Read imageBank (spilled s).mem Buddy.factorVA 8 Buddy.factor :=
     ⟨by decide +kernel,other h.multiplier (by decide +kernel) 0⟩
-  apply Instruction.link (ops :=
-    [⟨readPC,readPC+4,.load .ld 27 12 0x8a⟩,
-     ⟨readPC+4,readPC+6,.core (.simple (.add 18 18 10))⟩,
-     ⟨readPC+6,readPC+10,.core (.simple (.addi 9 13 0x6e))⟩,
-     ⟨readPC+10,basePC,.core (.simple (.addi 22 9 8))⟩]) (by kernel_rfl)
-  erw [load (op := .ld) word,core 18 Buddy.sumBytes,core 9 Buddy.base,core 22 Buddy.lock]
+  apply Instruction.link (ops := rv_ops% configure) (by kernel_rfl)
+  erw [load (op := .ld) word
+      (by change PcRel.upper (readPC-8) Buddy.factorVA +
+        BitVec.signExtend 64 (PcRel.lo12 (readPC-8) Buddy.factorVA) = _; decide +kernel),
+    core 18 Buddy.sumBytes,core 9 Buddy.base,core 22 Buddy.lock]
   rfl
 
 def started (s : State) : State :=

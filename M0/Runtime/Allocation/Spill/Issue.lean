@@ -13,7 +13,7 @@ variable {b : BootConfig} {l : Layout b} {m t : Memory} {j stop : Nat} {r : RegM
 
 theorem Backed.keep (h : Backed l m stop) (w : Shape m t) : Backed l t stop :=
   ⟨w.readable h.src,fun _ hi => w.has (h.table _ hi),fun _ hi => w.readable (h.dest _ hi),
-    fun _ hi => w.whole (h.whole _ hi)⟩
+    w.separated h.sep⟩
 
 theorem widen (h : Changes m t) : Changes m t 16 := by
   refine ⟨h.toShape,fun word hi stack lk cur => h.keep word hi stack lk ?_⟩

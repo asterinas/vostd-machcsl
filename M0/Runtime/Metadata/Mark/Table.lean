@@ -27,16 +27,16 @@ private theorem slots (i : Nat) (hi : i < capacity) :
     let a := Report.info + 0x38 + BitVec.ofNat 64 (24 * i)
     field a 8 ∧ field (a+8) 8 ∧ field (a+16) 1 := by
   change i < 512 at hi
-  have lo : Report.info.toNat = 0x8028c540 := by decide +kernel
-  have up : earlyPA.toNat = 0x8028f5b0 := by decide +kernel
-  simp only [field,BitVec.toNat_add,BitVec.toNat_ofNat,lo,up,
+  have lo : Report.info.toNat + 0x3070 = earlyPA.toNat := by decide +kernel
+  have up : earlyPA.toNat + 1 < 2^64 := by decide +kernel
+  simp only [field,BitVec.toNat_add,BitVec.toNat_ofNat,
     show (0x38 : PAddr).toNat = 0x38 from rfl,show (8 : PAddr).toNat = 8 from rfl,
     show (16 : PAddr).toNat = 16 from rfl]
   rw [Nat.mod_eq_of_lt (show 24 * i < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 0x8028c540 + 0x38 < 2^64 by decide),
-    Nat.mod_eq_of_lt (show 0x8028c540 + 0x38 + 24 * i < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 0x8028c540 + 0x38 + 24 * i + 8 < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 0x8028c540 + 0x38 + 24 * i + 16 < 2^64 by omega)]
+    Nat.mod_eq_of_lt (show Report.info.toNat + 0x38 < 2^64 by omega),
+    Nat.mod_eq_of_lt (show Report.info.toNat + 0x38 + 24 * i < 2^64 by omega),
+    Nat.mod_eq_of_lt (show Report.info.toNat + 0x38 + 24 * i + 8 < 2^64 by omega),
+    Nat.mod_eq_of_lt (show Report.info.toNat + 0x38 + 24 * i + 16 < 2^64 by omega)]
   omega
 
 theorem Table.transport (h : Table rs m)

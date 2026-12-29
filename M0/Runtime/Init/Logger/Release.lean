@@ -18,15 +18,15 @@ def fields (xs ys : Bytes) : Prop :=
   read xs 0 8 = object ∧ read xs 8 8 = vtable ∧ read ys 0 8 = 2
 
 def readyRegs (r : RegMap) : Prop :=
-  r.get 2 = KernelInit.linked.second ∧ r.get 18 = KA.earlyInfo ∧ r.get 10 = 0
+  r.get 2 = KernelInit.linked.second ∧ r.get 10 = 0
 
-def input (r : RegMap) := parsed (r.set 1 afterCall)
+def input (r : RegMap) := r.set 10 8
 
 def inspect (s : State) : Option Unit :=
   match s.mem with
   | [a,b] =>
     if checkWord (s.regs.get 2) KernelInit.linked.second &&
-       checkWord (s.regs.get 18) KA.earlyInfo && checkWord (s.regs.get 10) 0 &&
+       checkWord (s.regs.get 10) 0 &&
        checkWord a.base objectPA && a.len == 16 &&
        checkWord b.base statePA && b.len == 8 &&
        checkWord (read a.bytes 0 8) object && checkWord (read a.bytes 8 8) vtable &&
@@ -35,20 +35,19 @@ def inspect (s : State) : Option Unit :=
   | _ => none
 
 theorem release_check (r : RegMap) (xs : Bytes)
-    (hs : r.get 2 = KernelInit.linked.second) (hi : r.get 18 = KA.earlyInfo) :
+    (hs : r.get 2 = KernelInit.linked.second) :
     observe storesPC ⟨acquired (ready (input r)),incoming xs⟩ release retPC inspect =
       some () := by
   have h : observe storesPC
-      ⟨acquired (ready (input ((r.set 2 KernelInit.linked.second).set 18 KA.earlyInfo))),
+      ⟨acquired (ready (input (r.set 2 KernelInit.linked.second))),
        incoming xs⟩ release retPC inspect = some () := by kernel_rfl
-  rw [set_known r _ _ hs, set_known r _ _ hi] at h
+  rw [set_known r _ _ hs] at h
   exact h
 
 def initRows := exchangeRows ++ releaseRows
-def preRows := code loadArgs ++ parseRows
-def extraRows := preRows ++ (code setup ++ initRows)
+def extraRows := Command.rows ++ (code setup ++ initRows)
 
-theorem count : extraRows.length = 48 := by decide +kernel
+theorem count : extraRows.length = 90 := by decide +kernel
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
   (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
@@ -67,23 +66,23 @@ theorem sound (gp : Addr) (s : State) (hg : s.regs.get 3 = gp) (h : inspect s = 
     case isFalse => contradiction
     rename_i hh
     simp only [Bool.and_eq_true, checkWord_eq, beq_iff_eq, and_assoc] at hh
-    obtain ⟨hs,hi,hv,rfl,rfl,rfl,rfl,hf⟩ := hh
+    obtain ⟨hs,hv,rfl,rfl,rfl,rfl,hf⟩ := hh
     simp only [State.own, owns, Span.own, result]
     iintro ⟨Hr,Hx,Hy,_⟩
     iexists r,xs,ys
     iframe Hr Hx Hy
-    ipureintro; exact ⟨⟨hs,hi,hv⟩,hf,hg⟩
+    ipureintro; exact ⟨⟨hs,hv⟩,hf,hg⟩
   | [] | [_] | _ :: _ :: _ :: _ => contradiction
 
 include hc
 
 theorem publish (r : RegMap) (xs : Bytes)
-    (hs : r.get 2 = KernelInit.linked.second) (hi : r.get 18 = KA.earlyInfo) :
+    (hs : r.get 2 = KernelInit.linked.second) :
     path (GF := GF) cpu c enterPC iprop((gprFile cpu (ready (input r)) ∗ flag 0) ∗ block objectPA 16 xs)
       initRows retPC (result (r.get 3) cpu) := by
   have h := acquire cpu hc (ready (input r)) rfl rfl
   have g := observe_path_live cpu hc (k := 3) (by decide +kernel)
-    (release_check r xs hs hi) (sound cpu (r.get 3))
+    (release_check r xs hs) (sound cpu (r.get 3))
   refine (h.frame _).append (g.consequence ?_ .rfl)
   simp only [State.own, incoming, owns, Span.own]
   rw [show block (GF := GF) statePA 8 (nthByte (n := 8) 1) = flag 1 from rfl]

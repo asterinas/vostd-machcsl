@@ -13,7 +13,7 @@ set_option maxRecDepth 32768
 namespace Usable
 
 def diffRet := KA.usableHarts + 0xd0
-def noneKey := KA.usableHarts+0xbe+0x1f000-0x73c
+def noneKey := HartKeys.noneKey.value
 
 inductive Mode (b : BootConfig) (m : Memory) (a : PAddr) : Nat → Bool → Prop where
   | compare {enabled : Bool}

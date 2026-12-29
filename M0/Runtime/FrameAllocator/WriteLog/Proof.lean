@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.WriteLog.Assemble
 
 /-! The CSR and atomic paths neither move the frame nor change the
@@ -40,16 +41,17 @@ private theorem changed (d : Place) (r : RegMap) (k : BitVec 5)
     (different : k ∉ [1,2,8,9,10,11,12,13,14]) :
     (fmtRegs (assembly d r)).get k = r.get k := by
   let a := FrameMeta.acquired (assembly d r)
-  let b := ((a.set 10 (KA.serialPort+2)).set 11 (formatPC+4+0x1d000)).set 12 (formatPC+8+0x1a000)
-  let c := ((b.set 11 (KA.roStart+0x3798)).set 12 (KA.roStart+0xaec)).set 13 (d.stack+40)
+  let w := (a.set 10 (KA.serialPort+2)).set 11 (PcRel.upper (formatPC+4) FrameMeta.logWriter)
+  let b := w.set 12 (PcRel.upper (formatPC+8) FrameMeta.logFormat)
+  let c := ((b.set 11 FrameMeta.logWriter).set 12 FrameMeta.logFormat).set 13 (d.stack+40)
   have eq : fmtRegs (assembly d r) =
-      (c.set 1 (formatPC+22+0x16000)).set 1 (KA.writeLog+0xe4) := by
-    dsimp only [a,b,c]
+      (c.set 1 (PcRel.upper (formatPC+22) KA.fmtWrite)).set 1 (KA.writeLog+0xe4) := by
+    dsimp only [a,w,b,c]
     cases d <;> kernel_rfl
   rw [eq]
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at different
   obtain ⟨i,j,k₀,l,m,n,o,p,q⟩ := different
-  simp only [a,b,c,FrameMeta.acquired,prepared,FrameMeta.locked,assembly,setup,selected,built,RegMap.get,RegMap.set,
+  simp only [a,w,b,c,FrameMeta.acquired,prepared,FrameMeta.locked,assembly,setup,selected,built,RegMap.get,RegMap.set,
     ite_eq_right i,ite_eq_right j,ite_eq_right k₀,ite_eq_right l,ite_eq_right m,ite_eq_right n,
     ite_eq_right o,ite_eq_right p,ite_eq_right q]
 

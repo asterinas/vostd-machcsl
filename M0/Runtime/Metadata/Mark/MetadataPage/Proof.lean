@@ -28,7 +28,7 @@ theorem prepare (bounds : Track.Bounds (Track.region b) s.mem) (sp : s.regs.get 
         bounds.last (by exact congrArg (·+48) sp)]
     rfl
   exact Early.run_chain load (SegmentCall.run callPC resultAddr exitPC .metaPage
-    0x58 0xfffe9 0x668 (sites := invoke) (s := args b s) sp)
+    0x58 (sites := invoke) (s := args b s) sp)
 
 theorem path [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2}

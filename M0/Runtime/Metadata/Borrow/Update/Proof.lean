@@ -21,8 +21,8 @@ def ops : List Instruction :=
    ⟨p+12,p+14,.store .sd 2 18 16⟩,
    ⟨p+14,p+16,.core (.simple (.addi 10 2 8))⟩,
    ⟨p+16,p+18,.core (.simple (.add 11 0 8))⟩,
-   ⟨p+18,p+22,.core (.simple (.auipc 1 0xb))⟩,
-   ⟨p+22,p+26,.core (.jalr 1 1 0x948)⟩]
+   ⟨p+18,p+22,.core (.simple (.auipc 1 (PcRel.hi20 (p+18) fromReprPC)))⟩,
+   ⟨p+22,p+26,.core (.jalr 1 1 (PcRel.lo12 (p+18) fromReprPC))⟩]
 
 theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 

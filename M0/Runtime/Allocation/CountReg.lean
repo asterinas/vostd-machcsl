@@ -28,7 +28,7 @@ structure Data (b : BootConfig) (m : Memory) (a : PAddr) (n : Nat) : Prop where
 
 variable {n : Nat} {b : BootConfig} {r : RegMap} {m : Memory} {i : Nat} {a : PAddr}
 
-def args (r : RegMap) := ((r.set 10 ptr).set 1 (startPC+8+0x13000)).set 1 ret
+def args (r : RegMap) := ((r.set 10 ptr).set 1 (PcRel.upper (startPC+8) KA.nodeUsize)).set 1 ret
 
 theorem call {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a n) :
     ∃ q, program.run b.ram startPC ⟨r,m⟩ 2 = some (KA.nodeUsize,⟨q,m⟩) ∧

@@ -12,7 +12,7 @@ set_option maxRecDepth 16384
 
 def sp := KernelInit.linked.second - 0x230
 def base := KA.highPA (sp+0x1c8)
-def link := KA.ostdInit + 0x82
+def link := Logger.retPC + 8
 def finish := KA.processorCount + 0x200
 
 abbrev Pair := Reg × BitVec 12

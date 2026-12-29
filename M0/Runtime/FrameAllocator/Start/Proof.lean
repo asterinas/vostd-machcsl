@@ -1,3 +1,4 @@
+import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Start.Spec
 import M0.Runtime.Metadata.Mark.Start.Proof
 import M0.Runtime.Metadata.StackStores
@@ -50,7 +51,7 @@ private theorem seed (h : Ready rs s) :
     StackStores.read slots sep 0 _ _,StackStores.read slots sep 1 _ _⟩
   unfold zeroOps
   unfold zeros at slots
-  erw [core 11 0x3000,core 10 (entry+2+0x23000),core 10 KA.earlyInfo,RegMap.set_set_same,
+  erw [core 11 0x3000,core 10 (PcRel.upper (entry+2) KA.earlyInfo),core 10 KA.earlyInfo,RegMap.set_set_same,
     Segment.save slots (congrArg (·+64) h.sp),Segment.save slots.tail (congrArg (·+72) h.sp)]
   rfl
 

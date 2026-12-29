@@ -28,9 +28,10 @@ theorem atResume (post : EarlyBootPost b r xs m)
   have cell : Word (Node.Cpus.memory xs m) (KA.highPA KA.isaExtensions + 16) 4 2 :=
     post.report.published.2.2.2.2.2.2.1
   refine ⟨released.writes.keep (offStack cell) (by decide +kernel),?_⟩
-  apply hasInside (post.space.transport (t := (frame q ys rest).mem) released.shape).after
-  unfold View.Interval.inside
-  decide +kernel
+  have space := post.space.transport (t := (frame q ys rest).mem) released.shape
+  first
+  | exact hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
+  | exact hasInside space.after (by unfold View.Interval.inside; decide +kernel)
 
 theorem afterPublish {s u v w y x t origin : State} {n : BitVec 32}
     (h : Extensions origin.mem) (p : Plan b) (gp : bootGP origin.regs)
