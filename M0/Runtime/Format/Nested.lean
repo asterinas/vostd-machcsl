@@ -9,22 +9,22 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def third (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def third (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   chooseTag ((afterEmpty r v d).set 23 2) (formatString+5)
 
-def thirdCall (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def thirdCall (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   callArg (third r v d) 32 (d.caller+0x20) nestedPC d
 
-def childRegs (r : RegMap) (v : PAddr) (st : Bytes) (d : LogSite := .metadata) :=
+def childRegs (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) :=
   let s := ((thirdCall r v d).set 10 (payload d)).set 6 (nestedPC+2+0xf000)
   let s := ((s.set 14 (KA.serialPort+2)).set 11 vtable).set 12 (read st (payloadOff d) 8)
   ((s.set 13 (read st (payloadOff d+8) 8)).set 10 (KA.serialPort+2)).set 6 (argsDisplay+10)
 
-def childStack (r : RegMap) (v : PAddr) (st : Bytes) (d : LogSite := .metadata) := formatter (stored r v st d) d
+def childStack (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) := formatter (stored r v st d) d
 
 variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 
-theorem toThird (d : LogSite) (r : RegMap) (v : PAddr) (tags : Tags img)
+theorem toThird (d : LogFrame) (r : RegMap) (v : PAddr) (tags : Tags img)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
     Early.run returnPC (frame (afterEmpty r v d) st rest) (afterArg ++ atTag) Allocation.imageBank =
       some (KA.fmtWrite+0x46,frame (third r v d) st rest) := by
@@ -36,11 +36,11 @@ theorem toThird (d : LogSite) (r : RegMap) (v : PAddr) (tags : Tags img)
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
-theorem stored_above (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
+theorem stored_above (d : LogFrame) (r : RegMap) (v : PAddr) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
     stored r v st d j = st j :=
   (pushed_above d _ _ _ hi).trans (buffer_above d _ _ _ hi)
 
-theorem invokeThird (d : LogSite) (r : RegMap) (v : PAddr)
+theorem invokeThird (d : LogFrame) (r : RegMap) (v : PAddr)
     (h : LogArgs d (Node.Cpus.memory st rest)) :
     Early.run (KA.fmtWrite+0x46) (frame (third r v d) (stored r v st d) rest) invoke Allocation.imageBank =
       some (nestedPC,frame (thirdCall r v d) (childStack r v st d) rest) := by
@@ -59,16 +59,16 @@ theorem invokeThird (d : LogSite) (r : RegMap) (v : PAddr)
 private theorem stackWord {a : PAddr} (k : Nat) {x : PAddr}
     (word : read st k 8 = x)
     (hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (physical a) 8 = true :=
-      by cases ‹LogSite› <;> decide +kernel)
+      by cases ‹LogFrame› <;> decide +kernel)
     (pos : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical a) = k :=
-      by cases ‹LogSite› <;> decide +kernel) :
+      by cases ‹LogFrame› <;> decide +kernel) :
     Report.Word (Node.Cpus.memory st rest) (physical a) 8 x := by
   apply (Allocation.head_word (s := Span.mk _ _ st) hit).mpr
   change read st ((Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical a)) 8 = x
   rw [pos]
   exact word
 
-theorem nestedRun (d : LogSite) (r : RegMap) (v : PAddr)
+theorem nestedRun (d : LogFrame) (r : RegMap) (v : PAddr)
     (h : LogArgs d (Node.Cpus.memory st rest)) :
     Early.run nestedPC (frame (thirdCall r v d) (childStack r v st d) rest) nested Allocation.imageBank =
       some (KA.fmtWrite,frame (childRegs r v st d) (childStack r v st d) rest) := by
@@ -104,7 +104,7 @@ theorem nestedRun (d : LogSite) (r : RegMap) (v : PAddr)
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
-theorem nextRun (d : LogSite) (r : RegMap) (v : PAddr) (data : Tables img) (tags : Tags img)
+theorem nextRun (d : LogFrame) (r : RegMap) (v : PAddr) (data : Tables img) (tags : Tags img)
     (h : LogArgs d (Node.Cpus.memory st rest))
     (ro : ReadOnly img (Node.Cpus.memory (buffer r st d) rest)) :
     Early.run literalPC (frame (afterLiteral r v d) (buffer r st d) rest) nextSites Allocation.imageBank =
@@ -114,7 +114,7 @@ theorem nextRun (d : LogSite) (r : RegMap) (v : PAddr) (data : Tables img) (tags
       (chain (invokeThird d r v h) (nestedRun d r v h))))
   simpa only [nextSites,List.append_assoc] using steps
 
-theorem childArgs (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) :
+theorem childArgs (d : LogFrame) (r : RegMap) (v : PAddr) (st : Bytes) :
     let out := childRegs r v st d
     out.get 2 = (localSP d) ∧ out.get 1 = returnPC ∧ out.get 10 = KA.serialPort+2 ∧
     out.get 11 = vtable ∧ out.get 12 = read st (payloadOff d) 8 ∧ out.get 13 = read st (payloadOff d+8) 8 := by

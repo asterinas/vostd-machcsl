@@ -11,9 +11,9 @@ set_option maxRecDepth 32768
 
 theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}
-    {s u : State} (cpu : CPU) (hc : Config (GF := GF) cfg)
-    (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K) (h : Ready s u) :
-    (contract (GF := GF) cpu s u).Valid phys K cpu cfg := by
+    {d : WriteLog.Place} {s u : State} (cpu : CPU) (hc : Config (GF := GF) cfg)
+    (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K) (h : Ready s u d) :
+    (contract (GF := GF) cpu s u d).Valid phys K cpu cfg := by
   intro img ok
   dsimp only [contract,Metadata.Borrow.Segment.contract] at ok ⊢
   unfold Binary.resumeAt State.own

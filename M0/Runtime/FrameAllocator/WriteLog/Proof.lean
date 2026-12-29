@@ -15,37 +15,37 @@ open FrameMeta (fmtRegs prepared formatSites setupSites)
 
 def target (s : State) : State := ⟨fmtRegs s.regs,Metadata.acquire s.mem⟩
 
-variable {s t : State} {lo hi : PAddr}
+variable {d : Place} {s t : State} {lo hi : PAddr}
 
-theorem Built.setupRun (h : Built s t) :
+theorem Built.setupRun (h : Built d s t) :
     Early.run setupPC (t.set 9 0) setupSites imageBank =
       some (shiftPC,⟨prepared (t.regs.set 9 0),t.mem⟩) := by
   unfold State.set
   rw [h.regs]
   kernel_rfl
 
-theorem Built.callRun (h : Built s t) :
+theorem Built.callRun (h : Built d s t) :
     Early.run formatPC ⟨FrameMeta.acquired t.regs,Metadata.acquire t.mem⟩ formatSites imageBank =
       some (KA.fmtWrite,target t) := by
   unfold target
   rw [h.regs]
   kernel_rfl
 
-theorem Built.enter (h : Built s t) : Entered (target t).regs := by
+theorem Built.enter (h : Built d s t) : Entered (target t).regs d := by
   unfold target
   rw [h.regs]
-  constructor <;> kernel_rfl
+  constructor <;> cases d <;> kernel_rfl
 
-private theorem changed (r : RegMap) (k : BitVec 5)
+private theorem changed (d : Place) (r : RegMap) (k : BitVec 5)
     (different : k ∉ [1,2,8,9,10,11,12,13,14]) :
-    (fmtRegs (assembly r)).get k = r.get k := by
-  let a := FrameMeta.acquired (assembly r)
+    (fmtRegs (assembly d r)).get k = r.get k := by
+  let a := FrameMeta.acquired (assembly d r)
   let b := ((a.set 10 (KA.serialPort+2)).set 11 (formatPC+4+0x1d000)).set 12 (formatPC+8+0x1a000)
-  let c := ((b.set 11 (KA.roStart+0x3798)).set 12 (KA.roStart+0xaec)).set 13 (stack+40)
-  have eq : fmtRegs (assembly r) =
+  let c := ((b.set 11 (KA.roStart+0x3798)).set 12 (KA.roStart+0xaec)).set 13 (d.stack+40)
+  have eq : fmtRegs (assembly d r) =
       (c.set 1 (formatPC+22+0x16000)).set 1 (KA.writeLog+0xe4) := by
     dsimp only [a,b,c]
-    kernel_rfl
+    cases d <;> kernel_rfl
   rw [eq]
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at different
   obtain ⟨i,j,k₀,l,m,n,o,p,q⟩ := different
@@ -57,24 +57,30 @@ private theorem after {p : PAddr} {k : Nat} {x : BitVec (8*k)}
     (old : Word t.mem p k x) (h : apart Rust.serialPA 4 p k := by decide +kernel) :
     Word (target t).mem p k x := other old h _
 
-theorem Built.post (h : Built s t) (ready : Ready s lo hi) : Post s (target t) lo hi := by
+theorem Built.post (h : Built d s t) (ready : Ready s lo hi d) : Post s (target t) lo hi d := by
+  have lift {a : PAddr} {n : Nat} {x : BitVec (8*n)} (old : Word t.mem a n x)
+      (sep : apart Rust.serialPA 4 a n := by cases d <;> decide +kernel) :
+      Word (target t).mem a n x := after old sep
   refine ⟨h.enter,?_,fun hit => (h.writes.has (ready.space hit)).put _ _ _,
-    ⟨after h.saved.link,after h.saved.s0,after h.saved.s1⟩,
-    ⟨after h.args.level,after h.args.present,after h.args.empty,after h.args.payload,
-      after h.args.first,after h.args.levelFmt,after h.args.second,after h.args.nameFmt,
-      after h.args.third,after h.args.dataFmt⟩,
+    ⟨lift h.saved.link,lift h.saved.s0,lift h.saved.s1⟩,
+    ⟨lift h.args.level,lift h.args.present,lift h.args.empty,lift h.args.payload,
+      lift h.args.first,lift h.args.levelFmt,lift h.args.second,lift h.args.nameFmt,
+      lift h.args.third,lift h.args.dataFmt⟩,
     ?_,same ⟨_,h.port⟩ _,t.mem,h.writes,rfl⟩
   · intro k diff
     unfold target
     rw [h.regs]
-    exact changed _ _ diff
+    exact changed d _ _ diff
   have clear {a : PAddr} {n : Nat} {x : BitVec (8*n)} (old : Word s.mem a n x)
-      (h₁ : apart (physical stack) 112 a n := by decide +kernel)
+      (h₁ : apart (physical d.stack) 112 a n := by decide +kernel)
       (h₂ : apart Rust.serialPA 4 a n := by decide +kernel) : Word (target t).mem a n x :=
     after (h.writes.keep old h₁) h₂
+  cases d
+  · have f := ready.fields
+    exact ⟨⟨clear f.lo,clear f.hi⟩,clear f.enabled,clear f.zero,clear f.format,clear f.args,
+      clear f.modulePtr,clear f.moduleLen,clear f.filePtr,clear f.fileLen,clear f.line,
+      clear f.level,clear f.value,clear f.display⟩
   have f := ready.fields
-  exact ⟨⟨clear f.lo,clear f.hi⟩,clear f.enabled,clear f.zero,clear f.format,clear f.args,
-    clear f.modulePtr,clear f.moduleLen,clear f.filePtr,clear f.fileLen,clear f.line,
-    clear f.level,clear f.value,clear f.display⟩
+  exact ⟨clear f.enabled,clear f.zero,clear f.format,clear f.args,clear f.level⟩
 
 end M0.Runtime.FrameAllocator.WriteLog

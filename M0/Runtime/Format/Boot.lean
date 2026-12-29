@@ -35,7 +35,7 @@ private theorem head {m : Memory} {xs : Bytes} {tail : Memory}
   exact ⟨st,rest,by rw [e,b]⟩
 
 def Reached (img : Image) (b : BootConfig) (s : State) (n : Nat) : Prop :=
-  ∃ r xs m, Origin b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (spill r xs) m) ∧
+  ∃ r xs m, Origin img b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (spill r xs) m) ∧
     extended.run b.ram KA.nodeFind s (n+1) =
       some (tagPC,Node.frame (regs r) (spill r xs) m)
 
@@ -64,8 +64,8 @@ theorem runToTag {ap count : Nat} (h : Geometry.Suitable i.config)
   have hit : extended.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) (n+1) =
       some (tagPC,Node.frame (regs r) (spill r xs) rest) :=
     Replay.Program.chain (Replay.Program.run_insert Format.fresh run) last
-  obtain ⟨post,data⟩ := i.earlyBootPost k h call copies (r := r) (st := xs) (m := rest) run
-  refine ⟨?_,r,xs,rest,⟨run,post⟩,ReadOnly.newStack data _,hit⟩
+  obtain ⟨post,data,cache⟩ := i.earlyBootPost k h call copies (r := r) (st := xs) (m := rest) run
+  refine ⟨?_,r,xs,rest,⟨run,post,cache⟩,ReadOnly.newStack data _,hit⟩
   unfold accepts
   rw [Replay.Program.executeCached_eq,show (goal n).blocks = n+1 by rfl,hit]
   exact Bool.and_eq_true_iff.mpr ⟨beq_self_eq_true _,observed n r _ _⟩

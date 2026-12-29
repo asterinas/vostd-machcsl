@@ -10,10 +10,10 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def request (r : RegMap) (d : LogSite := .metadata) :=
+def request (r : RegMap) (d : LogFrame := .metadata) :=
   WriteStr.requestAt (writerRegs (padInput r d) d) infoText 4 0x49
 
-def buffer (r : RegMap) (st : Bytes) (d : LogSite := .metadata) :=
+def buffer (r : RegMap) (st : Bytes) (d : LogFrame := .metadata) :=
   pushed (padInput r d) (spill r st d) d
 
 def requestGoal (n : Nat) : Goal :=
@@ -29,14 +29,14 @@ theorem request_observed (n : Nat) (r : RegMap) (xs : Bytes) (m : Memory) :
   apply decide_eq_true
   repeat' first | apply And.intro | kernel_rfl
 
-theorem writerRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
+theorem writerRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
     Early.run writerPC (frame (writerRegs (padInput r d) d) st rest) writer Allocation.imageBank =
       some (requestPC,frame (request r d) st rest) := by
   exact WriteStr.startAt (p := infoText) (n := 4) (r := writerRegs (padInput r d) d) (bank := Allocation.imageBank)
     (m := Node.Cpus.memory st rest) (x := 0x49)
     (by kernel_rfl) (by kernel_rfl) (by decide) (by decide +kernel) (data.first.word ro)
 
-theorem toRequest (d : LogSite) (data : Tables img) (h : LevelArgs d (Node.Cpus.memory st rest))
+theorem toRequest (d : LogFrame) (data : Tables img) (h : LevelArgs d (Node.Cpus.memory st rest))
     (arg : r.get 12 = formatString)
     (ro : ReadOnly img (Node.Cpus.memory (spill r st d) rest)) :
     Early.run tagPC (frame (regs r d) (spill r st d) rest) sites Allocation.imageBank =
@@ -58,7 +58,7 @@ theorem requestStep (sub : Allocation.imageBank.Within b.ram) (data : Tables img
   exact toRequest .metadata data ⟨level,first,target⟩ arg ro
 
 def AtRequest (img : Image) (b : BootConfig) (s : State) (n : Nat) : Prop :=
-  ∃ r xs m, Origin b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m) ∧
+  ∃ r xs m, Origin img b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m) ∧
     toWriter.run b.ram KA.nodeFind s (n+2) =
       some (requestPC,frame (request r) (buffer r xs) m)
 

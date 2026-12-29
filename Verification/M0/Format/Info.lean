@@ -63,9 +63,11 @@ private theorem allocator_fresh : Input.fresh Console.allocatorCode = true := by
 
 private theorem insertion_fresh : Input.fresh Console.insertionCode = true := by decide +kernel
 
+private theorem kspace_fresh : Input.fresh Console.kspaceCode = true := by decide +kernel
+
 theorem service_fresh : Input.fresh Console.reservedCode = true := by
   simp only [Console.reservedCode,fresh_append,borrow_fresh,inventory_fresh,allocator_fresh,
-    insertion_fresh,true_and,and_true]
+    insertion_fresh,kspace_fresh,true_and,and_true]
   refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   all_goals decide +kernel
 

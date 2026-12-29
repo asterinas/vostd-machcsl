@@ -45,7 +45,7 @@ theorem valid {fresh : Bool} (h : Console.Log.Session cpu cfg K vec F img) (code
   icases Replay.Program.subsetWindows (GF := GF) img available $$ Hw with Hfull
   icases windows_append img _ _ $$ Hfull with ⟨Hun,Hmore⟩
   have release := Release.valid cpu h.cfg bank access (Release.ready record.ra log back.toReturned) img ok.1
-  dsimp only [Release.contract,Segment.contract] at release
+  dsimp only [Release.contract,Segment.contract,WriteLog.Place.ra] at release
   rw [show Console.Unlock.entry = Console.loggedPC from rfl] at release
   unfold Binary.resumeAt at release
   iapply release

@@ -51,7 +51,7 @@ theorem innerEntry (d : LogSite) (sp : r.get 2 = localSP d) (a0 : r.get 10 = KA.
     (a1 : r.get 11 = vtable) (a3 : r.get 13 = d.array) :
     Early.run KA.fmtWrite (frame r st rest) entrySites Allocation.imageBank =
       some (tagPC,frame (innerRegs r d) (innerSaved r st d) rest) :=
-  Layer.run d .inner sp a0 a1 a3
+  by cases d <;> exact Layer.run _ .inner sp a0 a1 a3
 
 theorem innerSelect (d : LogSite) (arg : r.get 12 = messageAt d) (data : Tables img)
     (size : Literal img (messageAt d) 1 (BitVec.ofNat 8 (messageLen d))) (ro : ReadOnly img (Node.Cpus.memory st rest)) :

@@ -10,7 +10,7 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-def padInput (r : RegMap) (d : LogSite := .metadata) :=
+def padInput (r : RegMap) (d : LogFrame := .metadata) :=
   let s := (((argument r d).set 10 6).set 12 (levelPC+4+0x1b000)).set 12 levelSizes
   let s := ((s.set 13 (levelPC+12+0x1f000)).set 14 48).set 13 levelNames
   let s := ((s.set 10 (levelSizes+6)).set 13 (levelNames+48)).set 12 4
@@ -18,7 +18,7 @@ def padInput (r : RegMap) (d : LogSite := .metadata) :=
 
 variable {r : RegMap} {st : Bytes} {rest : Memory} {img : Image} {b : BootConfig}
 
-theorem levelRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
+theorem levelRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
     (byte : Report.Word (Node.Cpus.memory st rest) (physical (d.caller+15)) 1 6) :
     Early.run levelPC (frame (argument r d) st rest) level Allocation.imageBank =
       some (padPC,frame (padInput r d) st rest) := by
@@ -35,7 +35,7 @@ theorem levelRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus
       load .ld 13 13 0 (levelNames+48) (levelPC+34) (data.name.word ro)]
   cases d <;> kernel_rfl
 
-theorem display (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (spill r st d) rest))
+theorem display (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (spill r st d) rest))
     (report : LevelArgs d (Node.Cpus.memory st rest)) (arg : r.get 12 = formatString) :
     Early.run tagPC (frame (regs r d) (spill r st d) rest) (tags ++ (choose ++ (invoke ++ level)))
         Allocation.imageBank =

@@ -1,4 +1,4 @@
-import M0.Runtime.Format.Allocator
+import M0.Runtime.Format.Kspace
 
 /-! Compose the two formatter returns, serial release and descriptor
 allocation on the same live state. Enter the boot page table borrower
@@ -16,13 +16,13 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
-  pc := allocatorPC i.config
+  pc := kspacePC i.config
   state f real rest := iprop%
-    ∃ r xs m w u ys q out t pool tree, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
+    ∃ r xs m w u ys q out t pool tree, ⌜Origin img i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       Console.Unlock.Post i.config ys m q (release m) ∧
       Metadata.Descriptor.Resume i.config (frame q ys (release m)) ∧
-      descriptorPost i.config real (frame q ys (release m)) out ∧ allocatorPost img i.config out t pool tree⌝ ∗
+      descriptorPost i.config real (frame q ys (release m)) out ∧ kspacePost img i.config out t pool tree⌝ ∗
       t.own (i.hart k) ∗ i.metadataPool real pool tree ∗
       windows img Console.program.rows ∗ i.tailFrame k img f rest
 
@@ -35,7 +35,7 @@ private theorem postWindows (img : Image) {rows : Switch.Code}
   Replay.Program.subsetWindows img (fun _ h => Console.postRows (sub h))
 
 theorem toDescriptors
-    (code : Console.Linked img) (alloc : FrameAllocator.Account.ImageOK img)
+    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
     (clear : tablesClear img = true)
     {real : BootImage} (loaded : img.Loaded real) (extra : IProp GF) :
@@ -43,7 +43,7 @@ theorem toDescriptors
     let f := i.handoffFile k
     let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
     let c := Sbi.post (afterService f) requestPC
-    Binary.resumeAt (metadataToken i.config cpu) cpu c (allocatorPC i.config) ((i.descriptorPoint k img n).state f real rest) ⊢
+    Binary.resumeAt (metadataToken i.config cpu) cpu c (kspacePC i.config) ((i.descriptorPoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.loggedPC ((i.loggedPoint k img n).state f real rest) := by
   let cpu := i.hart k
   let f := i.handoffFile k
@@ -92,7 +92,12 @@ theorem toDescriptors
   iapply use
   iframe Huse Hc Hclk Hp HT Hq Hscan
   iintro Hc Hclk Hp HT ⟨%z,%submitted,Hz,Hscan⟩
-  have account := toAllocator (i.logSession (GF := GF) k code) alloc (i.plan geo) i.supported.bank submitted
+  have cache (all : mappedAll i.config) : Kspace.Cache.Seed img z.mem := by
+    have run := done
+    unfold descriptorPost at run
+    rw [(i.descriptorAll geo).mpr all.1] at run
+    exact (initial.cache.release released).metadata (i.plan geo) all ready.gp run submitted
+  have account := toKspace (i.logSession (GF := GF) k code) alloc (i.plan geo) i.supported.bank submitted cache
   unfold Binary.resumeAt at account
   icases Hrest with ⟨HF,Hextra⟩
   iapply account
@@ -111,7 +116,7 @@ def descriptorPrefix (img : Image) (n : Nat) (real : BootImage) (σ : MState) (s
     (Binary.resumeAt (metadataToken i.config (i.hart k)))
 
 theorem resumeDescriptors
-    (code : Console.Linked img) (alloc : FrameAllocator.Account.ImageOK img)
+    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
     (clear : tablesClear img = true)
     {real : BootImage} (loaded : img.Loaded real) {σ : MState} {start : RegFile}
@@ -139,7 +144,7 @@ def descriptorReset (img : Image) (a : Reset.Args) (n : Nat) : Prop :=
       i.descriptorPrefix (GF := GF) k img n real state.m (state.m.regs (i.hart k))
 
 theorem supervisorDescriptors
-    (code : Console.Linked img) (alloc : FrameAllocator.Account.ImageOK img)
+    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
     (clear : tablesClear img = true)
     (prev : i.reachesInfo (GF := GF) k img (i.supervisorTo k img) (i.loggedSupervisor (GF := GF) k img)) :
@@ -149,7 +154,7 @@ theorem supervisorDescriptors
     (i.loaded img (Reset.reference.overlay f) fits) (finish f σ facts)⟩
 
 theorem bootDescriptors
-    (code : Console.Linked img) (alloc : FrameAllocator.Account.ImageOK img)
+    (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config) (a : Reset.Args)
     (clear : tablesClear img = true)
     (prev : i.reachesInfo (GF := GF) k img (i.bootTo k a img) (i.loggedReset (GF := GF) k img a)) :

@@ -29,7 +29,7 @@ structure Literals (img : Image) (d : LogSite) : Prop where
   flags : FlagBytes img d
   ending : EndBytes img d
 
-structure Args (d : LogSite) (base limit : PAddr) (r : RegMap) (xs : Bytes) (m : Memory) : Prop where
+structure Header (d : LogFrame) (r : RegMap) (xs : Bytes) (m : Memory) : Prop where
   ra : r.get 1 = loggedPC
   sp : r.get 2 = d.caller
   out : r.get 10 = KA.serialPort+2
@@ -37,12 +37,15 @@ structure Args (d : LogSite) (base limit : PAddr) (r : RegMap) (xs : Bytes) (m :
   fmt : r.get 12 = formatString
   array : r.get 13 = d.caller+40
   args : LogArgs d (Node.Cpus.memory xs m)
+
+structure Args (d : LogSite) (base limit : PAddr) (r : RegMap) (xs : Bytes) (m : Memory) : Prop
+    extends Header d r xs m where
   pair : read xs (payloadOff d) 8 = messageAt d ∧ read xs (payloadOff d+8) 8 = d.array
   range : RangeArg d (Node.Cpus.memory xs m)
   start : Report.Word (Node.Cpus.memory xs m) (physical (rangeAddr d)) 8 base
   stop : Report.Word (Node.Cpus.memory xs m) (physical (rangeAddr d+8)) 8 limit
 
-structure Done (d : LogSite) (r : RegMap) (xs : Bytes) (u : RegMap) (ys : Bytes) :
+structure Done (d : LogFrame) (r : RegMap) (xs : Bytes) (u : RegMap) (ys : Bytes) :
     Prop extends Returned r u d.caller where
   gp : u.get 3 = r.get 3
   s10 : u.get 26 = r.get 26

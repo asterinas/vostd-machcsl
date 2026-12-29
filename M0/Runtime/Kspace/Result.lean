@@ -1,0 +1,22 @@
+import M0.Runtime.Kspace.Proof
+import M0.Runtime.FrameAllocator.Drain.Transport
+
+/-! The first batch request has not removed any frames from the
+global lists. Their full memory invariant still holds at pool entry. -/
+namespace M0.Runtime.Kspace.Post
+open MachCSL M0.Early Allocation Metadata Metadata.Borrow Pools FrameAllocator
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 1500000
+
+variable {img : Image} {b : BootConfig} {c : Cursors} {s t : State}
+
+theorem published (h : Post img s t) (p : Plan b) (old : Drain.Published b c s.mem) :
+    Drain.Published b c t.mem := by
+  obtain ⟨_,_,done,step,_,refill⟩ := h.trace
+  have shape := (done.shape.trans step.writes.toShape).trans refill.writes.toShape
+  exact ⟨old.descriptors.transport shape (fun _ frame => h.descriptor p frame),h.stored p old.stored,
+    h.keep old.total,h.keep old.count,old.exactSize,old.sum,h.keep old.unlocked,
+    old.covers,old.unique,old.distinct⟩
+
+end M0.Runtime.Kspace.Post

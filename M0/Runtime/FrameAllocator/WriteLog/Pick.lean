@@ -25,47 +25,50 @@ def pickOps : List Instruction :=
 
 theorem pickDecoded : pick.map Site.instruction = pickOps := by kernel_rfl
 
-def picked (m : Memory) :=
-  put (physical (stack+15)) 1 6 (put (physical (stack+32)) 8 (record+16) m)
+def picked (d : Place) (m : Memory) :=
+  put (physical (d.stack+15)) 1 6 (put (physical (d.stack+32)) 8 (d.record+16) m)
 
-def selected (r : RegMap) :=
+def selected (d : Place) (r : RegMap) :=
   let q := ((r.set 12 6).set 13 1).set 14 0
-  (q.set 11 (record+16)).set 11 (stack+15)
+  (q.set 11 (d.record+16)).set 11 (d.stack+15)
 
-structure Picked (m t : Memory) : Prop where
-  writes : Writes m t (physical stack) 88
-  level : Word t (physical (stack+15)) 1 6
-  ptr : Word t (physical (stack+32)) 8 (record+16)
+structure Picked (d : Place) (m t : Memory) : Prop where
+  writes : Writes m t (physical d.stack) 88
+  level : Word t (physical (d.stack+15)) 1 6
+  ptr : Word t (physical (d.stack+32)) 8 (d.record+16)
 
-variable {s : State} {lo hi : PAddr} {m : Memory}
+variable {d : Place} {s : State} {lo hi : PAddr} {m : Memory}
 
-theorem pickRun (h : Ready s lo hi) (saved : Dispatched s m) :
-    Early.run fallbackPC ⟨setup s.regs,m⟩ pick imageBank =
-      some (recordPC,⟨selected (setup s.regs),picked m⟩) ∧ Picked m (picked m) := by
-  have level : Read imageBank m (Take.stack+0x1c4) 1 6 :=
-    ⟨by decide +kernel,saved.writes.keep h.fields.level (by decide +kernel)⟩
-  have one : Read imageBank m record 8 1 :=
-    ⟨by decide +kernel,saved.writes.keep h.fields.enabled (by decide +kernel)⟩
-  have zero : Read imageBank m (Take.stack+0x188) 8 0 :=
-    ⟨by decide +kernel,saved.writes.keep h.fields.zero (by decide +kernel)⟩
-  have slot : Has m (physical (stack+32)) 8 := saved.writes.has (h.space (by decide +kernel))
-  have byte : Has m (physical (stack+15)) 1 :=
-    saved.writes.has (Segment.narrow (h.space (by decide +kernel)) (by decide))
-  have wrote := byte.put (physical (stack+32)) 8 (record+16)
+theorem pickRun (h : Ready s lo hi d) (saved : Dispatched d s m) :
+    Early.run fallbackPC ⟨setup d s.regs,m⟩ pick imageBank =
+      some (recordPC,⟨selected d (setup d s.regs),picked d m⟩) ∧ Picked d m (picked d m) := by
+  have fields : Word s.mem (physical d.record) 8 1 ∧ Word s.mem (physical (d.record+8)) 8 0 ∧
+      Word s.mem (physical (d.record+68)) 1 6 := by
+    cases d <;> exact ⟨h.fields.enabled,h.fields.zero,h.fields.level⟩
+  have level : Read imageBank m (d.record+68) 1 6 :=
+    ⟨by cases d <;> decide +kernel,saved.writes.keep fields.2.2 (by cases d <;> decide +kernel)⟩
+  have one : Read imageBank m d.record 8 1 :=
+    ⟨by cases d <;> decide +kernel,saved.writes.keep fields.1 (by cases d <;> decide +kernel)⟩
+  have zero : Read imageBank m (d.record+8) 8 0 :=
+    ⟨by cases d <;> decide +kernel,saved.writes.keep fields.2.1 (by cases d <;> decide +kernel)⟩
+  have slot : Has m (physical (d.stack+32)) 8 := saved.writes.has (h.space (by cases d <;> decide +kernel))
+  have byte : Has m (physical (d.stack+15)) 1 :=
+    saved.writes.has (Segment.narrow (h.space (by cases d <;> decide +kernel)) (by decide))
+  have wrote := byte.put (physical (d.stack+32)) 8 (d.record+16)
   constructor
   · apply Instruction.link pickDecoded
     unfold pickOps
     erw [PadIntegral.load (op := .lbu) level (by
-        change record + BitVec.signExtend 64 (0x44#12) = _; decide +kernel),
+        change d.record + BitVec.signExtend 64 (0x44#12) = _; cases d <;> decide +kernel),
       Segment.deref one,
-      PadIntegral.load (op := .ld) zero (by change record+8 = _; decide +kernel),
-      Steps.addi (record+16),
-      Segment.store (op := .sd) (by decide +kernel) slot (record+16),
-      Steps.addi (stack+15),
-      Segment.store (op := .sb) (by decide +kernel) wrote 6]
+      PadIntegral.load (op := .ld) zero (by change d.record+8 = _; cases d <;> decide +kernel),
+      Steps.addi (d.record+16),
+      Segment.store (op := .sd) (by cases d <;> decide +kernel) slot (d.record+16),
+      Steps.addi (d.stack+15),
+      Segment.store (op := .sb) (by cases d <;> decide +kernel) wrote 6]
     rfl
   refine ⟨((Writes.store _ _ _ _).widen ?_ ?_).trans ((Writes.store _ _ _ _).widen ?_ ?_),
     same wrote _,other (same slot _) ?_ _⟩
-  all_goals decide +kernel
+  all_goals cases d <;> decide +kernel
 
 end M0.Runtime.FrameAllocator.WriteLog

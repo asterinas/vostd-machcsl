@@ -11,7 +11,7 @@ set_option maxHeartbeats 7000000
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {cpu : CPU} {c : MConf} {vec : PAddr} {F K : IProp GF} {img : Image}
-    {r u : RegMap} {xs ys : Bytes} {m : Memory} {d : LogSite} {base limit w v : PAddr}
+    {r u : RegMap} {xs ys : Bytes} {m : Memory} {d : LogFrame} {base limit w v : PAddr}
 
 theorem separator (h : Session cpu c K vec F img) (v : PAddr)
     (args : LogArgs d (Node.Cpus.memory xs m))

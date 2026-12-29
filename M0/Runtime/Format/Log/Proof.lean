@@ -31,7 +31,7 @@ private theorem initialWindows (img : Image) :
   · exact part Format.entry (by kernel_rfl) h
   exact part route (by kernel_rfl) h
 
-theorem enter (h : Session cpu c K vec F img) (a : Args d base limit r xs m)
+theorem enter {d : LogFrame} (h : Session cpu c K vec F img) (a : Header d r xs m)
     (ro : ReadOnly img (Node.Cpus.memory xs m)) :
     windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu KA.fmtWrite ∗ K ∗
       (frame r xs m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
@@ -59,12 +59,12 @@ theorem enter (h : Session cpu c K vec F img) (a : Args d base limit r xs m)
   iapply loop
   iframe Hloop Hc Hclk Hp HT Hregs Htrap HF HΦ
 
-theorem valid (h : Session cpu c K vec F img) (a : Args d base limit r xs m)
-    (text : Literals img d) (dots : Dots img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
+theorem toChild {d : LogFrame} (h : Session cpu c K vec F img) (a : Header d r xs m)
+    (ro : ReadOnly img (Node.Cpus.memory xs m)) :
     windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu KA.fmtWrite ∗ K ∗
       (frame r xs m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
-      Binary.resumeAt K cpu c loggedPC
-        iprop(∃ t ys, ⌜Done d r xs t ys⌝ ∗ (frame t ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)
+      (∀ w, Binary.resumeAt K cpu c KA.fmtWrite
+        iprop((frame (childRegs r w xs d) (childStack r w xs d) m).own cpu ∗ Sbi.trap cpu vec ∗ F))
       ⊢ wpLoop cpu := by
   have first := enter h a ro
   unfold Binary.resumeAt at first ⊢
@@ -75,7 +75,20 @@ theorem valid (h : Session cpu c K vec F img) (a : Args d base limit r xs m)
   have sepPath := separator (r := r) h v a.args (ro.newStack _)
   unfold Binary.resumeAt at sepPath
   iapply sepPath
-  iframe Hw Hc Hclk Hp HT Ha Htrap HF
+  iframe Hw Hc Hclk Hp HT Ha Htrap HF HΦ
+
+theorem valid (h : Session cpu c K vec F img) (a : Args d base limit r xs m)
+    (text : Literals img d) (dots : Dots img) (ro : ReadOnly img (Node.Cpus.memory xs m)) :
+    windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu KA.fmtWrite ∗ K ∗
+      (frame r xs m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
+      Binary.resumeAt K cpu c loggedPC
+        iprop(∃ t ys, ⌜Done d r xs t ys⌝ ∗ (frame t ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)
+      ⊢ wpLoop cpu := by
+  have first := toChild h a.toHeader ro
+  unfold Binary.resumeAt at first ⊢
+  iintro ⟨#Hw,Hc,Hclk,Hp,HT,Hs,Htrap,HF,HΦ⟩
+  iapply first
+  iframe Hw Hc Hclk Hp HT Hs Htrap HF
   iintro %w Hc Hclk Hp HT ⟨Hb,Htrap,HF⟩
   have inner := body (r := r) (w := w) h text.body text.flags a.pair a.range a.start (ro.newStack _)
   unfold Binary.resumeAt at inner

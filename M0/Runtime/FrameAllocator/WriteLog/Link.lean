@@ -14,13 +14,13 @@ set_option maxHeartbeats 1600000
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}
-    {s t : State} {lo hi : PAddr}
+    {d : Place} {s t : State} {lo hi : PAddr}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
     (access : Mapped.Access cpu cfg K)
 
 include hc bank access
 
-theorem Built.path (h : Built s t) :
+theorem Built.path (h : Built d s t) :
     Binary.path phys K cpu cfg csrPC (t.own cpu) FrameMeta.logRows KA.fmtWrite ((target t).own cpu) := by
   have off : Binary.path phys K cpu cfg csrPC (t.own cpu) csrRows setupPC
       ((t.set 9 0).own cpu) :=
@@ -35,8 +35,8 @@ theorem Built.path (h : Built s t) :
   have call := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ h.callRun
   exact ((off.append setup).append enter).append call
 
-theorem valid (h : Ready s lo hi) :
-    (contract (GF := GF) cpu s lo hi).Valid phys K cpu cfg := by
+theorem valid (h : Ready s lo hi d) :
+    (contract (GF := GF) cpu s lo hi d).Valid phys K cpu cfg := by
   intro img ok
   dsimp only [contract] at ok ⊢
   unfold Binary.resumeAt State.own

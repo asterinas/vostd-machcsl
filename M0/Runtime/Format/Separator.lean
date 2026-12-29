@@ -19,20 +19,20 @@ structure Separator (img : Image) : Prop where
   colon : Literal img (formatString+2) 1 0x3a
   space : Literal img (formatString+3) 1 0x20
 
-def afterLevel (r : RegMap) (v : PAddr) (d : LogSite := .metadata) := sent (request r d) (infoText+4) v
+def afterLevel (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) := sent (request r d) (infoText+4) v
 
-def short (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def short (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   let s := (((afterLevel r v d).set 23 1).set 20 2).set 12 (formatString+1)
   let s := ((s.set 10 0x0200000000000000).set 19 (formatString+2)).set 10 (KA.serialPort+2)
   ((s.set 11 (formatString+2)).set 12 2).set 1 literalPC
 
-def colonRequest (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def colonRequest (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   WriteStr.requestAt (short r v d) (formatString+2) 2 0x3a
 
 variable {img : Image} {st : Bytes} {rest : Memory}
 
 theorem shortRun (r : RegMap) (v : PAddr) (data : Separator img)
-    (ro : ReadOnly img (Node.Cpus.memory st rest)) (d : LogSite := .metadata) :
+    (ro : ReadOnly img (Node.Cpus.memory st rest)) (d : LogFrame := .metadata) :
     Early.run returnPC (frame (afterLevel r v d) st rest) literalSites Allocation.imageBank =
       some (writerPC,frame (short r v d) st rest) := by
   have enter : Early.run returnPC (frame (afterLevel r v d) st rest) literalSites Allocation.imageBank =
@@ -45,7 +45,7 @@ theorem shortRun (r : RegMap) (v : PAddr) (data : Separator img)
   kernel_rfl
 
 theorem separatorArgs {m : Memory} (r : RegMap) (v : PAddr) (h : Separator img)
-    (ro : ReadOnly img m) (d : LogSite := .metadata) :
+    (ro : ReadOnly img m) (d : LogFrame := .metadata) :
     WriteStr.Args Allocation.imageBank m (short r v d) [0x3a,0x20] := by
   refine ⟨by kernel_rfl,?_⟩
   unfold WriteStr.limit

@@ -20,20 +20,24 @@ open Lists (Block)
 def finalModel (b : BootConfig) (c : Cursors) := finish b c (schedule b c) .initial
 def availableBytes (b : BootConfig) (c : Cursors) := size b c (schedule b c)
 
-structure Result (b : BootConfig) (c : Cursors) (r : RegMap) (t : State) : Prop where
-  descriptors : Final b c t.mem
-  stored : Lists.Stored b t.mem (finalModel b c)
-  total : Word t.mem buddyPA 8 (BitVec.ofNat 64 (availableBytes b c))
-  count : Word t.mem ReturnAdd.totalPA 8 (BitVec.ofNat 64 (availableBytes b c))
+/-- Facts about the live memory, independent of the caller's registers. -/
+structure Published (b : BootConfig) (c : Cursors) (m : Memory) : Prop where
+  descriptors : Final b c m
+  stored : Lists.Stored b m (finalModel b c)
+  total : Word m buddyPA 8 (BitVec.ofNat 64 (availableBytes b c))
+  count : Word m ReturnAdd.totalPA 8 (BitVec.ofNat 64 (availableBytes b c))
   exactSize : (BitVec.ofNat 64 (availableBytes b c)).toNat = availableBytes b c
   sum : ((blocks b c (schedule b c)).map (fun x => Buddy.chunkBytes x.order)).sum = availableBytes b c
-  unlocked : Word t.mem (buddyPA+8) 4 0
+  unlocked : Word m (buddyPA+8) 4 0
   covers : ∀ ⦃a⦄, Slot.Frame b a → (Mark.Unclaimed b c a ↔ ∃ x : Block,
     x.addr ∈ (finalModel b c).heads x.order ∧ x.contains a.toNat)
   unique : ∀ ⦃x y : Block⦄ ⦃pos⦄,
     x.addr ∈ (finalModel b c).heads x.order → y.addr ∈ (finalModel b c).heads y.order →
     x.contains pos → y.contains pos → x = y
   distinct : ((blocks b c (schedule b c)).map Block.addr).Nodup
+
+structure Result (b : BootConfig) (c : Cursors) (r : RegMap) (t : State) : Prop
+    extends Published b c t.mem where
   returned : ∀ k ∈ [1,2,8,9,18,19,20,21,22,23,24,25,26,27],
     t.regs.get k = (Take.called r).get k
 
@@ -43,8 +47,8 @@ variable {b : BootConfig} {img : Image} {r : RegMap} {c : Cursors} {pool : FreeR
 theorem result (p : Plan b) (supply : Captured.Supply b c pool) (cov : Descriptor.covered b)
     (h : Complete b img c r s t) (state : Mark.Classified b c s.mem) : Result b c r t := by
   obtain ⟨stored,totalAt,count⟩ := totals p supply h
-  refine ⟨finalState p supply cov h state,stored,totalAt,count,size_exact p supply,total p supply cov List.suffix_rfl,h.unlocked,
-    fun _ frame => allocated p supply cov frame,?_,distinct p supply cov,h.returned⟩
+  refine ⟨⟨finalState p supply cov h state,stored,totalAt,count,size_exact p supply,total p supply cov List.suffix_rfl,h.unlocked,
+    fun _ frame => allocated p supply cov frame,?_,distinct p supply cov⟩,h.returned⟩
   intro x y pos first second left right
   apply unique p supply cov _ _ left right
   · exact (member ..).mp first

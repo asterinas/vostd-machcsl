@@ -21,7 +21,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def messagePoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := Console.hexLayout.pad
   state f real rest := iprop%
-    ∃ r xs m w v q ds, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
+    ∃ r xs m w v q ds, ⌜Origin img i.config (i.tailStart k img f) n r xs m ∧
       LowerHex.Output Console.hexLayout Console.hexBuffer
         (Console.digitsRegs i.config (Console.childRegs r w xs) v)
         (FrameMeta.trackedStart i.config) q ds ∧
@@ -53,7 +53,7 @@ theorem toMessage (code : Console.Linked img)
   have eq (ds : List LowerHex.Byte) :
       (Console.startAt .metadata).digits (Console.rangeStack (Console.childBytes r w xs)) ds =
         LowerHex.deposit (Console.digitsStack (Console.childBytes r w xs)) Console.hexBuffer.top ds := rfl
-  simp only [eq] at run
+  simp only [eq,LogSite.frame] at run
   unfold Binary.resumeAt at run
   iapply run
   iframe Hw Hc Hclk Hp HT Hs Htrap HF

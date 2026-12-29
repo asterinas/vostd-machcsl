@@ -8,8 +8,9 @@ concurrent machine model and the rules for proving properties of its code.
 [**M0**](docs/m0.md) follows one boot hart through Sv48 setup, device tree
 parsing, early allocation and frame metadata initialization. When the
 descriptors and their page tables fit, the proof follows the boot page
-table walk and the insertion of every scheduled free interval into the
-buddy allocator. [Other outcomes and open obligations](docs/m0.md#proof-boundaries)
+table walk, populates the buddy allocator and reaches the first cache
+refill request for the permanent kernel page table.
+[Other outcomes and open obligations](docs/m0.md#proof-boundaries)
 include partial descriptor coverage and AP allocation across 4 GiB.
 Whole-kernel safety remains a [longer-term goal](docs/ostd-roadmap.md).
 

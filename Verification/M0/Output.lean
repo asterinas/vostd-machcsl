@@ -4,7 +4,7 @@ import M0.Runtime.Geometry.Selection.Calls
 import M0.Runtime.Allocation.Spill.Exhaustion
 import M0.Runtime.Geometry.Search.Overflow
 import M0.Runtime.Format.Descriptors
-import M0.Runtime.FrameAllocator.Drain.Result
+import M0.Runtime.Kspace.Result
 import M0.Runtime.Metadata.Claim.Link
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Geometry.Pipeline.Certified
@@ -12,8 +12,8 @@ import M0.Runtime.Format.Range
 import M0.Safety.HighHandoff
 
 /-! On the descriptor path both launch modes reach the first inaccessible
-store, a table allocation boundary, or the return from initializing the
-frame allocator. The supervisor entry also
+store, a table allocation boundary, or the first cache refill for the permanent
+kernel page table. The supervisor entry also
 handles AP pages straddling 4 GiB up to the frame metadata log call. -/
 namespace M0.FileChecks
 open MachCSL M0.Runtime M0.Artifact Iris Iris.BI
@@ -86,18 +86,22 @@ Every descriptor mapping has the ISA-dependent leaf flags. Each tracked
 frame has the expected descriptor. The caller gets its physical interval
 and both live early allocation cursors back. Every free interval is then logged and
 inserted. The final lists cover exactly the unclaimed tracked frames,
-both byte totals agree without overflow and the allocator has returned. -/
+both byte totals agree without overflow and these properties survive
+the page-table constructor's first request to the pool allocator. -/
 theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r tree}
     (p : Allocation.Plan b) (covered : Metadata.Descriptor.covered b)
-    (room : Mapping.Enough b) (post : Input.allocatorPost img b s t r tree) :
-    Input.allocatorPC b = FrameAllocator.Take.returnPC ∧
-    (∃ v w x z a, Input.Returned b v ∧ FrameAllocator.Begin.Post b (Mapping.remaining b) v w ∧
+    (room : Mapping.Enough b) (post : Input.kspacePost img b s t r tree) :
+    Input.kspacePC b = Kspace.Cache.Enter.exitPC ∧
+    (∃ v w x z a last, Input.Returned b v ∧ FrameAllocator.Begin.Post b (Mapping.remaining b) v w ∧
       FrameAllocator.Submit.Post b (Mapping.remaining b) img w x ∧
       FrameAllocator.FirstLog.Post b (Mapping.remaining b) img w z ∧
       FrameAllocator.Account.Post img x z a b.base KA.linked.physBase ∧
       Metadata.Mark.Classified b (Mapping.remaining b) a.mem ∧
-      FrameAllocator.Drain.Complete b img (Mapping.remaining b) v.regs a t ∧
-      FrameAllocator.Drain.Result b (Mapping.remaining b) v.regs t) ∧
+      FrameAllocator.Drain.Complete b img (Mapping.remaining b) v.regs a last ∧
+      FrameAllocator.Drain.Result b (Mapping.remaining b) v.regs last ∧ Kspace.Post img last t) ∧
+    FrameAllocator.Drain.Published b (Mapping.remaining b) t.mem ∧
+    t.regs.get 10 = 4096 ∧ t.regs.get 11 = 32768 ∧
+    Report.Word t.mem Kspace.Cache.Enter.borrowPA 8 (-1) ∧ Report.Word t.mem Kspace.Cache.Enter.countPA 8 0 ∧
     b.base < KA.linked.physBase ∧
     Report.Word t.mem Rust.serialPA 4 2 ∧ Report.Word t.mem (buddyPA+8) 4 0 ∧
     Report.Word t.mem Report.alloc 4 0 ∧ Report.Word t.mem (Report.alloc+8) 8 0 ∧
@@ -109,23 +113,26 @@ theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r 
     ∃ word, Tree.Uniform b (Captured.Demand.total b) tree (Tree.contents b word) ∧
       ∀ j < Metadata.Descriptor.pages b,
         Tree.lookup tree (Captured.target b j) = mkPte (Tree.ppn (Captured.pagePA b j)) (Tree.flags word) := by
-  obtain ⟨q,prior,used⟩ := post
+  obtain ⟨last,⟨q,prior,used⟩,pageTable⟩ := post
   obtain ⟨n,y,_,_,_,_,entry,_,_,_,_,_,mapping,_,tag,root,left⟩ := walkerReturned covered prior
   obtain ⟨done,word,_,uniform,all⟩ := mapping.mapped room p covered
   rw [Input.returnPost,ite_eq_left done] at left
   have active : Input.mappedAll b := ⟨covered,done⟩
-  rw [ite_eq_left active] at used
-  obtain ⟨v,w,x,z,a,used,init,iter,call,charge,complete⟩ := used
+  rw [ite_eq_left active] at used pageTable
+  obtain ⟨v,w,x,z,a,used,init,iter,call,charge,complete,_⟩ := used
   have frames := charge.classified p (call.classified p init.frames)
-  exact ⟨ite_eq_left active,⟨v,w,x,z,a,used.returned p,init,iter,call,charge,frames,complete,
-      FrameAllocator.Drain.result p used.supply covered complete frames⟩,
-    iter.ordered,complete.serial charge.unlocked,complete.unlocked,
-    complete.keep (charge.keep (call.keep init.unlocked)),
-    complete.keep (charge.keep (call.keep init.empty)),Input.hasInterval p used.supply used.pages,
-    complete.keep (charge.keep (call.keep (init.keep (used.keep p left.released)))),
-    complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep tag))))),
-    complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep root))))),
-    ⟨n,y,entry,complete.keep (charge.keep (call.keep (init.keep (used.keep p left.counter))))⟩,
+  have result := FrameAllocator.Drain.result p used.supply covered complete frames
+  have stock := pageTable.published p result.toPublished
+  obtain ⟨_,_,_,_,_,refill⟩ := pageTable.trace
+  exact ⟨ite_eq_left active,⟨v,w,x,z,a,last,used.returned p,init,iter,call,charge,frames,complete,
+      result,pageTable⟩,stock,refill.alignment,refill.bytes,refill.held,refill.empty,
+    iter.ordered,pageTable.serial,stock.unlocked,
+    pageTable.keep (complete.keep (charge.keep (call.keep init.unlocked))),
+    pageTable.keep (complete.keep (charge.keep (call.keep init.empty))),Input.hasInterval p used.supply used.pages,
+    pageTable.keep (complete.keep (charge.keep (call.keep (init.keep (used.keep p left.released))))),
+    pageTable.keep (complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep tag)))))),
+    pageTable.keep (complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep root)))))),
+    ⟨n,y,entry,pageTable.keep (complete.keep (charge.keep (call.keep (init.keep (used.keep p left.counter)))))⟩,
     word,uniform,all⟩
 
 structure LogSafety (dt : File) : Prop where
@@ -150,7 +157,7 @@ theorem BootFile.log (file : BootFile dt) : LogSafety (GF := GF) dt := by
     have text := s.input.supervisorMessage s.index consoleCode nested
     have range := s.input.supervisorRange s.index consoleCode dots text
     have finish := s.input.supervisorLogged s.index consoleCode endBytes range
-    exact ⟨s,s.input.supervisorDescriptors s.index consoleCode accountImage elf geo emptyEntries finish⟩
+    exact ⟨s,s.input.supervisorDescriptors s.index consoleCode kspaceImage elf geo emptyEntries finish⟩
   · intro pa fw hid s elf stub geo
     obtain ⟨c⟩ := file _ s.input.decoded (Nat.zero_lt_of_lt s.index.isLt)
     exact s.input.supervisorSpill s.index c M0.Artifact.code.onBoard elf stub geo
@@ -161,7 +168,7 @@ theorem BootFile.log (file : BootFile dt) : LogSafety (GF := GF) dt := by
   have text := s.input.bootMessage s.index consoleCode a nested
   have range := s.input.bootRange s.index consoleCode dots a text
   have finish := s.input.bootLogged s.index consoleCode endBytes a range
-  exact ⟨s,s.input.bootDescriptors s.index consoleCode accountImage elf geo a emptyEntries finish⟩
+  exact ⟨s,s.input.bootDescriptors s.index consoleCode kspaceImage elf geo a emptyEntries finish⟩
 
 omit [Reset.StubWindow] in
 /-- Dispatch on the geometry of the selected device. A crossing is
@@ -251,13 +258,13 @@ run_cmd do
   for name in [``EarlyBootPost.mk,``Runtime.Input.toNested,``Runtime.Input.toMessage,
       ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.toDescriptors,
       ``FrameAllocator.Account.valid,``FrameAllocator.Account.Post.counted,
-      ``Runtime.Input.toAllocator,``Runtime.Input.resumeDescriptors,``Runtime.Input.bootDescriptors,
+      ``Runtime.Input.toAllocator,``Runtime.Input.toKspace,``Kspace.valid,``Runtime.Input.resumeDescriptors,``Runtime.Input.bootDescriptors,
       ``Runtime.Input.supervisorDescriptors,``Runtime.Input.enterBorrow] do
     let deps := (← Lean.getConstInfo name).type.getUsedConstants
     if deps.contains ``Runtime.Reloc.Certificate then
       throwError "{name} requires the DTB certificate after the early boot boundary"
   let standard := [``propext,``Classical.choice,``Quot.sound]
-  for name in [``messageBody,``flagBytes,``hexBytes,``dots,``endBytes,``LowerHex.digit,``LowerHex.outside,
+  for name in [``kspaceImage,``messageBody,``flagBytes,``hexBytes,``dots,``endBytes,``LowerHex.digit,``LowerHex.outside,
       ``LowerHex.Output.writer,``FrameMeta.Extrema.Table.reserved,
       ``Geometry.Selection.Winners.maxima,``Geometry.Selection.excludesReserved,
       ``Geometry.Selection.payloadAtReturn,``Geometry.Selection.Backed.requests,
@@ -303,7 +310,9 @@ run_cmd do
       ``Metadata.Mark.Select.valid,``Metadata.Mark.Call.valid,``Metadata.Mark.Loop.complete,
       ``Metadata.Mark.Stock.complete,``Input.Used.returned,``FrameAllocator.Begin.valid,
       ``FrameAllocator.FirstLog.valid,``FrameAllocator.WriteLog.valid,``FrameAllocator.Submit.valid,
-      ``Metadata.Borrow.Mapping.valid,``Metadata.Borrow.Mapping.loop,``Metadata.Borrow.Mapping.Post.mapped,
+      ``Kspace.Record.enter,``Runtime.Format.Console.Inline.run,``Runtime.Format.Console.Log.kspace,
+      ``Kspace.Next.valid,``Kspace.Cache.Enter.valid,``Kspace.valid,``Kspace.Post.published,``Kspace.Post.service,
+      ``Runtime.Input.toKspace,``Metadata.Borrow.Mapping.valid,``Metadata.Borrow.Mapping.loop,``Metadata.Borrow.Mapping.Post.mapped,
       ``Metadata.Borrow.Mapping.Stopped.boundary,``Metadata.Borrow.Grow.valid,``Metadata.Borrow.Next.valid,
       ``Metadata.Borrow.Follow.valid,``Metadata.Borrow.Leaf.valid,``Metadata.Borrow.valid,``Metadata.Borrow.Guard.valid,``Metadata.Borrow.Acquire.valid,
       ``Metadata.Borrow.Root.valid,``Metadata.Borrow.Walk.valid,``Metadata.Borrow.Skip.valid,

@@ -25,22 +25,26 @@ private theorem finalWindows (img : Image) {sites : List Site} (h : sites ⊆ fi
   simp only [reservedCode,List.mem_append,true_or,or_true,mem]
 
 
-theorem finish (session : Session cpu c K vec F img)
-    (h : RangeResultAt d base limit r (childBytes r w xs d) u ys)
-    (ra : r.get 1 = loggedPC) (data : EndBytes img d) (ro : ReadOnly img (Node.Cpus.memory ys m)) :
+theorem close {d : LogFrame} {pc : PAddr} {q : RegMap} {sites : List Site}
+    (session : Session cpu c K vec F img)
+    (h : Outer d r xs q ys) (ra : r.get 1 = loggedPC) (data : LineBytes img)
+    (ro : ReadOnly img (Node.Cpus.memory ys m))
+    (path : Early.run pc (frame u ys m) sites Allocation.imageBank =
+      some (writerPC,frame (newlineCall q) ys m))
+    (checked : codeOK img (Early.code sites) = true)
+    (view : windows (GF := GF) img program.rows ⊢ windows img (Early.code sites)) :
     windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗
-      pcIs cpu (KA.fmtWrite+0x15a) ∗ K ∗ (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
-      (∀ z, ⌜Done d r xs (finalRegs r w xs u z d) ys⌝ -∗
+      pcIs cpu pc ∗ K ∗ (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
+      (∀ z, ⌜Done d r xs (closeRegs d r q z) ys⌝ -∗
         Binary.resumeAt K cpu c loggedPC
-          iprop((frame (finalRegs r w xs u z d) ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)) ⊢ wpLoop cpu := by
+          iprop((frame (closeRegs d r q z) ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)) ⊢ wpLoop cpu := by
   obtain ⟨access,svc,direct,cfg,ready,same,code⟩ := session
   unfold Binary.resumeAt
   iintro ⟨#Hw,Hc,Hclk,Hp,HT,Hs,Htrap,HF,HΦ⟩
   have ok := code.finalOK
   rw [finalPath,Early.code,List.map_append,codeOK_append,Bool.and_eq_true] at ok
   have enter := run_pathWith imageWithin cpu _ cfg (access _ cfg) _ _ _ _ _
-    (newline h data ro) img ok.1
-  let q := toLiteral r w xs u d
+    path img checked
   have loop := WriteStr.nonemptyWith (r := newlineCall q) (img := img)
     (m := Node.Cpus.memory ys m) (bank := Allocation.imageBank)
     (p := formatString+7) (n := 1) (dest := literalPC) (stop := formatString+8)
@@ -51,9 +55,8 @@ theorem finish (session : Session cpu c K vec F img)
       rw [show (newlineCall q).get 1 = literalPC by kernel_rfl]
       kernel_rfl)
   have stack (s : RegMap) : Early.State.mk s (Node.Cpus.memory ys m) = frame s ys m := rfl
-  simp only [stack,← writerCode.eq_def,← lineSent.eq_def,q] at loop
-  icases finalWindows (GF := GF) img (sites := toNewline)
-    (List.subset_append_left ..) $$ Hw with Hbefore
+  simp only [stack,← writerCode.eq_def,← lineSent.eq_def] at loop
+  icases view $$ Hw with Hbefore
   icases Input.writerWindows (GF := GF) img $$ Hw with Hloop
   icases finalWindows (GF := GF) img (sites := afterNewline)
     (List.subset_append_right ..) $$ Hw with Hafter
@@ -71,8 +74,21 @@ theorem finish (session : Session cpu c K vec F img)
   iapply finish
   iframe Hafter Hc Hclk Hp HT Hout
   iintro Hc Hclk Hp HT Hlogged
-  have result : Done d r xs (finalRegs r w xs u v d) ys := ⟨ret,gp,t,u₂,stackOk⟩
+  have result : Done d r xs (closeRegs d r q v) ys := ⟨ret,gp,t,u₂,stackOk⟩
   iapply HΦ $$ %v %result Hc Hclk Hp HT
   iframe Hlogged Htrap HF
+
+theorem finish (session : Session cpu c K vec F img)
+    (h : RangeResultAt d base limit r (childBytes r w xs d) u ys)
+    (ra : r.get 1 = loggedPC) (data : EndBytes img d) (ro : ReadOnly img (Node.Cpus.memory ys m)) :
+    windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗
+      pcIs cpu (KA.fmtWrite+0x15a) ∗ K ∗ (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
+      (∀ z, ⌜Done d r xs (finalRegs r w xs u z d) ys⌝ -∗
+        Binary.resumeAt K cpu c loggedPC
+          iprop((frame (finalRegs r w xs u z d) ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)) ⊢ wpLoop cpu := by
+  have ok := session.code.finalOK
+  rw [finalPath,Early.code,List.map_append,codeOK_append,Bool.and_eq_true] at ok
+  exact close session (rangeOuter h) ra data.line ro (newline h data ro) ok.1
+    (finalWindows (sites := toNewline) img (List.subset_append_left ..))
 
 end M0.Runtime.Format.Console.Log

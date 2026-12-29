@@ -11,21 +11,21 @@ set_option maxHeartbeats 9800000
 
 def returnAddr : Layer → PAddr | .inner => returnPC | .outer => loggedPC
 
-variable {d : LogSite} {l : Layer} {xs : Bytes} {r : RegMap} {m : Memory}
+variable {d : LogFrame} {l : Layer} {xs : Bytes} {r : RegMap} {m : Memory}
 
 private theorem savedAt (s : SavedAt xs r l.first d) (j : Nat) (off : PAddr)
     (hj : j < saved.length := by decide)
-    (hit : ∀ (p : LogSite) (a : Layer), (Span.mk initStackPA initStackSize (fun _ => 0)).covers
+    (hit : ∀ (p : LogFrame) (a : Layer), (Span.mk initStackPA initStackSize (fun _ => 0)).covers
       (physical (a.sp p+off)) 8 = true := by intro p a; cases p <;> cases a <;> decide +kernel)
-    (pos : ∀ (p : LogSite) (a : Layer), (physical (a.sp p+off)).toNat - initStackPA.toNat =
+    (pos : ∀ (p : LogFrame) (a : Layer), (physical (a.sp p+off)).toNat - initStackPA.toNat =
       Spill.slot p.top (a.first+j) := by intro p a; cases p <;> cases a <;> decide +kernel) :
     Report.Word (Node.Cpus.memory xs m) (physical (l.sp d+off)) 8 (r.get saved[j]) :=
   stackWord _ (s j hj) (hit d l) (pos d l)
 
-def popRegs (d : LogSite) (l : Layer) (r q : RegMap) :=
+def popRegs (d : LogFrame) (l : Layer) (r q : RegMap) :=
   (saved.foldl (fun s k => s.set k (r.get k)) (q.set 10 0)).set 2 (l.caller d)
 
-theorem restored (d : LogSite) (l : Layer) (r q : RegMap) : Returned r (popRegs d l r q) (l.caller d) := by
+theorem restored (d : LogFrame) (l : Layer) (r q : RegMap) : Returned r (popRegs d l r q) (l.caller d) := by
   refine ⟨rfl,rfl,?_⟩
   intro k hk
   simp only [saved,List.mem_cons,List.not_mem_nil,or_false] at hk

@@ -1,6 +1,6 @@
 import M0.Memory.FrameMeta
 import M0.Runtime.Format.Coverage
-import M0.Runtime.Format.Allocator
+import M0.Runtime.Format.Kspace
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
 
@@ -103,10 +103,16 @@ example : sample 0x100002000 = true := by kernel_rfl
 private def outside := config 2048 (2^39 - 8192)
 example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
-    Input.allocatorPC outside = loopPC := by decide +kernel
+    Input.kspacePC outside = loopPC := by decide +kernel
 
-example : Input.allocatorPC big = 0xffffffff80256a0c ∧
-    Input.allocatorPC giant = 0xffffffff80256a0c ∧
+-- The prologue, static formatter, indirect call and cache miss share
+-- existing logger code. Count each new instruction address only once.
+example : Format.Console.kspaceCode.length = 121 ∧
+    (Format.Console.kspaceCode.map Prod.fst).Nodup := by decide +kernel
+
+example : Input.kspacePC bootConfig = 0xffffffff802536e0 ∧
+    Input.kspacePC big = 0xffffffff802536e0 ∧
+    Input.kspacePC giant = 0xffffffff802536e0 ∧
     Metadata.Borrow.Mapping.Enough bootConfig ∧
     Metadata.Borrow.Mapping.demand bootConfig = 3 := by decide +kernel
 

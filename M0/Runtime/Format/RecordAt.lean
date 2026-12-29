@@ -18,8 +18,9 @@ theorem earlyBootPost {ap : Nat} {r : RegMap} {st : Bytes} {m : Memory}
     (copies : i.CopiesFrom k img ap)
     (run : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k))
       (ap + suffixBlocks i.config) = some (KA.fmtWrite,frame r st m)) :
-    EarlyBootPost i.config r st m ∧ ReadOnly img (frame r st m).mem := by
-  obtain ⟨ro,cells⟩ := i.retained k geo call run
+    EarlyBootPost i.config r st m ∧ ReadOnly img (frame r st m).mem ∧
+      Kspace.Cache.Seed img (frame r st m).mem := by
+  obtain ⟨ro,cells,cache⟩ := i.retained k geo call run
   obtain ⟨s,t,first,args,last,report,_⟩ := copies
   let p := i.plan geo
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
@@ -41,7 +42,7 @@ theorem earlyBootPost {ap : Nat} {r : RegMap} {st : Bytes} {m : Memory}
   have saved := (Allocation.head_word (hit (Report.metaPA-16) (by decide +kernel))
     (m := m)).mp pair.2
   have c : (Report.metaPA-16).toNat - initStackPA.toNat = 0x3de0 := by decide +kernel
-  refine ⟨⟨report,space.transport (Allocation.runShape run),cells,⟨left,right⟩,?_,caller,flags⟩,ro⟩
+  refine ⟨⟨report,space.transport (Allocation.runShape run),cells,⟨left,right⟩,?_,caller,flags⟩,ro,cache⟩
   simpa only [Span.read,Span.offset,c] using saved
 
 end M0.Runtime.Input

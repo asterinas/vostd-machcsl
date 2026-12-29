@@ -9,29 +9,30 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def callArg (r : RegMap) (off x pc : PAddr) (d : LogSite := .metadata) :=
+def callArg (r : RegMap) (off x pc : PAddr) (d : LogFrame := .metadata) :=
   let s := (r.set 10 off).set 11 (d.caller+0x28+off)
   (((s.set 10 x).set 12 pc).set 11 (localSP d)).set 1 returnPC
 
-def secondCall (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def secondCall (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   callArg (second r v d) 16 (d.caller+0x10) strPC d
 
-def strArg (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+def strArg (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   let s := (((secondCall r v d).set 12 1).set 13 0).set 14 (localSP d)
   let s := (((s.set 10 1).set 11 0).set 12 (localSP d)).set 6 (strPC+12+0xf000)
   ((((s.set 13 0).set 11 1).set 10 (localSP d)).set 12 0).set 6 (strDisplay+8-0x1000)
 
-def stored (r : RegMap) (v : PAddr) (st : Bytes) (d : LogSite := .metadata) := pushed (strArg r v d) (buffer r st d) d
-def afterEmpty (r : RegMap) (v : PAddr) (d : LogSite := .metadata) := (writerRegs (strArg r v d) d).set 10 0
+def stored (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) := pushed (strArg r v d) (buffer r st d) d
+def afterEmpty (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) := (writerRegs (strArg r v d) d).set 10 0
 
 /-- Address of the two-word fmt::Arguments stored by the caller. -/
-def payload : LogSite → PAddr
+def payload : LogFrame → PAddr
   | .metadata => metaSP+0x68
   | .allocator => KernelInit.linked.second + (-576) + 0x190
+  | .kspace => KernelInit.linked.second + (-432) + 0xe0
 
-def payloadOff (d : LogSite) := (physical (payload d)).toNat - initStackPA.toNat
+def payloadOff (d : LogFrame) := (physical (payload d)).toNat - initStackPA.toNat
 
-structure LogArgs (d : LogSite) (m : Memory) : Prop extends LevelArgs d m where
+structure LogArgs (d : LogFrame) (m : Memory) : Prop extends LevelArgs d m where
   present : Report.Word m (physical (d.caller+16)) 8 1
   empty : Report.Word m (physical (d.caller+24)) 8 0
   payloadPtr : Report.Word m (physical (d.caller+32)) 8 (payload d)
@@ -47,7 +48,7 @@ theorem LogArgs.report {b : BootConfig} {m : Memory} (h : Report.Stack b m) :
 
 variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 
-theorem invokeSecond (d : LogSite) (r : RegMap) (v : PAddr)
+theorem invokeSecond (d : LogFrame) (r : RegMap) (v : PAddr)
     (h : LogArgs d (Node.Cpus.memory st rest)) :
     Early.run (KA.fmtWrite+0x46) (frame (second r v d) (buffer r st d) rest) invoke Allocation.imageBank =
       some (strPC,frame (secondCall r v d) (formatter (buffer r st d) d) rest) := by
@@ -63,12 +64,12 @@ theorem invokeSecond (d : LogSite) (r : RegMap) (v : PAddr)
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
-theorem above (d : LogSite) (st : Bytes) (j : Nat) (hj : d.top ≤ j) : formatter st d j = st j := by
+theorem above (d : LogFrame) (st : Bytes) (j : Nat) (hj : d.top ≤ j) : formatter st d j = st j := by
   have ample : 112 ≤ d.top := by cases d <;> decide +kernel
   unfold formatter
   rw [write,ite_eq_right (by omega),write,ite_eq_right (by omega),write,ite_eq_right (by omega)]
 
-theorem strRun (d : LogSite) (r : RegMap) (v : PAddr)
+theorem strRun (d : LogFrame) (r : RegMap) (v : PAddr)
     (h : LogArgs d (Node.Cpus.memory st rest)) :
     Early.run strPC (frame (secondCall r v d) (formatter (buffer r st d) d) rest) str Allocation.imageBank =
       some (padPC,frame (strArg r v d) (formatter (buffer r st d) d) rest) := by
@@ -82,7 +83,7 @@ theorem strRun (d : LogSite) (r : RegMap) (v : PAddr)
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
-theorem emptyRun (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) (rest : Memory) :
+theorem emptyRun (d : LogFrame) (r : RegMap) (v : PAddr) (st : Bytes) (rest : Memory) :
     Early.run writerPC (frame (writerRegs (strArg r v d) d) st rest) empty Allocation.imageBank =
       some (returnPC,frame (afterEmpty r v d) st rest) := by
   refine (WriteStr.zero (r := writerRegs (strArg r v d) d) (Node.Cpus.memory st rest)
@@ -91,7 +92,7 @@ theorem emptyRun (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) (rest : Mem
   rw [show (writerRegs (strArg r v d) d).get 1 = returnPC by kernel_rfl]
   cases d <;> kernel_rfl
 
-theorem emptyDisplay (d : LogSite) (r : RegMap) (v : PAddr) (data : Tables img)
+theorem emptyDisplay (d : LogFrame) (r : RegMap) (v : PAddr) (data : Tables img)
     (h : LogArgs d (Node.Cpus.memory st rest))
     (ro : ReadOnly img (Node.Cpus.memory (buffer r st d) rest)) :
     Early.run (KA.fmtWrite+0x46) (frame (second r v d) (buffer r st d) rest)

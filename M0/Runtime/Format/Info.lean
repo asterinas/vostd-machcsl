@@ -8,6 +8,8 @@ import M0.Runtime.Metadata.Borrow.Mapping.Code
 import M0.Runtime.Metadata.Borrow.Leave.Code
 import M0.Runtime.Metadata.Inventory.Code
 import M0.Runtime.Metadata.Mark.Loop.Code
+import M0.Runtime.Kspace.Cache.Enter.Code
+import M0.Runtime.Format.Inline.Code
 import M0.Runtime.FrameAllocator.Begin.Code
 import M0.Runtime.FrameAllocator.FirstLog.Code
 import M0.Runtime.FrameAllocator.Chunk.Code
@@ -43,9 +45,10 @@ def allocatorCode := (accountCode ++ Early.code (FrameAllocator.Split.sites ++ F
   (FrameAllocator.Lock.rows ++ FrameAllocator.Chunk.rows)
 def insertionCode := (FrameAllocator.PushChunk.More.rows ++ Early.code FrameAllocator.Chunk.resume) ++
   FrameAllocator.ReturnAdd.rows ++ FrameAllocator.Advance.extraRows
+def kspaceCode := Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++ Kspace.Cache.Enter.rows
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
-    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ (borrowCode ++ (Metadata.Borrow.Mapping.extra ++ (Metadata.Borrow.Leave.rows ++ (inventoryCode ++ (allocatorCode ++ insertionCode)))))))))))))
+    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ (borrowCode ++ (Metadata.Borrow.Mapping.extra ++ (Metadata.Borrow.Leave.rows ++ (inventoryCode ++ (allocatorCode ++ (insertionCode ++ kspaceCode))))))))))))))
 def program := toWriter.reserve reservedCode
 
 structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
@@ -66,7 +69,7 @@ theorem Linked.checked [Board] {img : Image} (h : Linked img) :
     codeOK img (Early.code Unlock.sites) = true ∧ codeOK img borrowCode = true ∧
     codeOK img Metadata.Borrow.Mapping.extra = true ∧ codeOK img Metadata.Borrow.Leave.rows = true ∧
     codeOK img inventoryCode = true ∧ codeOK img allocatorCode = true ∧
-    codeOK img insertionCode = true := by
+    codeOK img insertionCode = true ∧ codeOK img kspaceCode = true := by
   have ok := h.loop.instructions
   simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
 
@@ -98,7 +101,7 @@ theorem message {img : Image} {m : Memory} (h : Message img) (ro : ReadOnly img 
     by decide +kernel,by decide +kernel,h.third.word ro,
     by decide +kernel,by decide +kernel,h.fourth.word ro,by decide +kernel⟩
 
-theorem requestLive (r : RegMap) (d : LogSite := .metadata) : Live returnPC (request r d) infoText (infoText+4) 0x49 := by
+theorem requestLive (r : RegMap) (d : LogFrame := .metadata) : Live returnPC (request r d) infoText (infoText+4) 0x49 := by
   constructor <;> kernel_rfl
 
 theorem imageWithin [platform : Board] [BootWindow] : Allocation.imageBank.Within machine.ram :=

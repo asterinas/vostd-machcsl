@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Cache.Seed
 import M0.Runtime.Metadata.Caller
 import M0.Runtime.Metadata.Borrow.Cells
 import M0.Runtime.Metadata.Scan
@@ -25,10 +26,11 @@ structure EarlyBootPost (b : BootConfig) (r : RegMap) (xs : Bytes) (m : Memory) 
   flags : Metadata.LogFlags (frame r xs m).mem
 
 /-- Keep the exact prefix for users of the full boot theorem. A continuation
-can reason about the call using only `post`, independently of the parser. -/
-structure Format.Origin (b : BootConfig) (s : State) (n : Nat)
+can reason about the call using `post` and `cache`, independently of the parser. -/
+structure Format.Origin (img : Image) (b : BootConfig) (s : State) (n : Nat)
     (r : RegMap) (xs : Bytes) (m : Memory) : Prop where
   reached : program.run b.ram KA.nodeFind s n = some (KA.fmtWrite,frame r xs m)
   post : EarlyBootPost b r xs m
+  cache : Kspace.Cache.Seed img (frame r xs m).mem
 
 end M0.Runtime

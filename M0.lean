@@ -4,7 +4,7 @@ import M0.Certificates.Checks.ISA.Advance
 import M0.Certificates.Family.Choices.Launch
 import M0.Certificates.Family.Queries.Property.Sweep
 import M0.Certificates.Family.Mixed.Rebase
-import M0.Certificates.Family.PayloadProfile
+import M0.Certificates.Family.Observed
 import M0.Certificates.Family.Reuse
 import M0.Certificates.Family.Traversal
 import M0.Certificates.Rejected
@@ -15,6 +15,7 @@ import M0.Runtime.Allocation.Spill.Exhaustion
 import M0.Runtime.Allocation.Ignored
 import M0.Runtime.Geometry.Search.Overflow
 import M0.Runtime.Format.Descriptors
+import M0.Runtime.Kspace.Result
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range
 import M0.Runtime.Geometry.PoolBoot

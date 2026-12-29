@@ -50,7 +50,8 @@ private theorem fieldStore {i : Site} {ops : List Site} {pc : PAddr} (op : Store
 theorem child_above (d : LogSite) (r : RegMap) (w : PAddr) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
     childBytes r w st d j = st j := by
   unfold childBytes innerSaved Layer.spill childStack
-  have ample : 0xe0 ≤ d.top := by cases d <;> decide +kernel
+  have ample : 0xe0 ≤ d.frame.top := by cases d <;> decide +kernel
+  change d.frame.top ≤ j at hi
   rw [Spill.outside _ _ _ _ _ (by cases d <;> decide +kernel) (Or.inr (by omega)),above d _ _ hi,stored_above d _ _ _ _ hi]
 
 theorem fieldRun (d : LogSite) (r : RegMap) (w v : PAddr)

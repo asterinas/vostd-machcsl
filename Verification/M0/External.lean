@@ -86,18 +86,22 @@ elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
     emitPlan src plan eq
   emitResult src name file plan eq
 
-/-- Reuse all checked CPU branches, even for initially disabled slots. Reject unsupported
-changes without generating another parser certificate. -/
-elab "verify_input " target:ident " using_restricted " src:ident ", " profile:ident
-    " as " name:ident : command => do
+/-- A cache that supplies a file proof can share the ordinary launch planner.
+Always compute the placement from the target, even on a cache hit. -/
+def emitCachedInput (target name : Ident) (proof : Term) : CommandElabM Unit := do
   let decl := fun (suffix : String) => mkIdent (name.getId.appendAfter suffix)
   let file := decl "File"
   let plan := decl "Plan"
   let eq := decl "Plan_eq"
-  elabCommand (← `(theorem $file : BootFile $target :=
-    BootFile.of_mixed (src := $src) $profile (by kernel_rfl)))
+  elabCommand (← `(theorem $file : BootFile $target := $proof))
   emitPlan target plan eq
   emitResult target name file plan eq
+
+/-- Reuse all checked CPU branches, even for initially disabled slots. Reject unsupported
+changes without generating another parser certificate. -/
+elab "verify_input " target:ident " using_restricted " src:ident ", " profile:ident
+    " as " name:ident : command => do
+  emitCachedInput target name (← `(BootFile.of_mixed (src := $src) $profile (by kernel_rfl)))
 
 /-- A different boot hart or firmware reservation does not change
 the resource decode. Reuse the certified resources of the first plan. -/

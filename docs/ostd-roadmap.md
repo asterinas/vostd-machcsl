@@ -9,10 +9,12 @@ that a standalone `.rlib` may leave to the downstream build.
 
 [M0](m0.md#proof-boundaries) follows one boot hart. With the ordinary AP
 layout and enough mapped pages, it releases the boot page table borrow
-and returns from frame allocator setup at `0xffffffff80256a0c`.
+and follows the first page-table allocation request to `pools::alloc`
+at `0xffffffff802536e0`.
 
-1. Follow `kspace::init_kernel_page_table`, including the static log
-   message and the construction of the permanent kernel page table.
+1. Prove the 32 KiB cache refill, including allocation failure. Return
+   the requested page to `new_kernel_page_table` and follow construction
+   of the permanent kernel page table.
 2. Extend the logging and descriptor proofs to AP allocations across
    4 GiB. Account for descriptor stores beyond the bootstrap mapping.
 3. Transfer ownership from the [temporary mappings](../MachCSL/WpBootPage.lean)

@@ -10,21 +10,21 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def padSP (d : LogSite := .metadata) := localSP d - 0x60
+def padSP (d : LogFrame := .metadata) := localSP d - 0x60
 def padSaved : List (BitVec 5) := saved ++ [26]
-def pushed (r : RegMap) (xs : Bytes) (d : LogSite := .metadata) := Spill.pushAll d.top r (formatter xs d) padSaved 14
-def fast (r : RegMap) (d : LogSite := .metadata) :=
+def pushed (r : RegMap) (xs : Bytes) (d : LogFrame := .metadata) := Spill.pushAll d.top r (formatter xs d) padSaved 14
+def fast (r : RegMap) (d : LogFrame := .metadata) :=
   (((r.set 2 (padSP d)).set 18 0x60000020).set 13 0x18000000).set 13 0
 
 variable {r : RegMap} {st : Bytes} {rest : Memory} {img : Image}
 
-private theorem field (d : LogSite) {va : PAddr} {n : Nat} {v : BitVec (8*n)} (off : Nat)
+private theorem field (d : LogFrame) {va : PAddr} {n : Nat} {v : BitVec (8*n)} (off : Nat)
     (word : read (formatter st d) off n = v)
-    (lo : (d.top - 0x70) ≤ off := by cases ‹LogSite› <;> decide +kernel)
+    (lo : (d.top - 0x70) ≤ off := by cases ‹LogFrame› <;> decide +kernel)
     (hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (physical va) n = true :=
-      by cases ‹LogSite› <;> decide +kernel)
+      by cases ‹LogFrame› <;> decide +kernel)
     (pos : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical va) = off :=
-      by cases ‹LogSite› <;> decide +kernel) :
+      by cases ‹LogFrame› <;> decide +kernel) :
     Report.Word (Node.Cpus.memory (pushed r st d) rest) (physical va) n v := by
   apply (Allocation.head_word (s := Span.mk _ _ (pushed r st d)) hit).mpr
   change read (pushed r st d) ((Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical va)) n = v
@@ -35,9 +35,9 @@ private theorem field (d : LogSite) {va : PAddr} {n : Nat} {v : BitVec (8*n)} (o
   have enough : 0xd0 ≤ d.top := by cases d <;> decide +kernel
   exact Spill.outside (top := d.top) _ _ padSaved 14 (off+j) (by cases d <;> decide +kernel) (Or.inr (by omega))
 
-private def normalized (r : RegMap) (d : LogSite := .metadata) := (r.set 2 (localSP d)).set 10 (localSP d)
+private def normalized (r : RegMap) (d : LogFrame := .metadata) := (r.set 2 (localSP d)).set 10 (localSP d)
 
-private theorem padRunSet (d : LogSite) (orig : RegMap) (st : Bytes) (rest : Memory) :
+private theorem padRunSet (d : LogFrame) (orig : RegMap) (st : Bytes) (rest : Memory) :
     Early.run padPC (frame (normalized orig d) (formatter st d) rest) padding Allocation.imageBank =
       some (padPC+0xda,frame (fast (normalized orig d) d) (pushed (normalized orig d) st d) rest) := by
   have flags : Report.Word (Node.Cpus.memory (pushed (normalized orig d) st d) rest) (physical ((localSP d)+16)) 4 0x60000020 :=
@@ -67,18 +67,18 @@ private theorem padRunSet (d : LogSite) (orig : RegMap) (st : Bytes) (rest : Mem
   rw [load .lwu 18 10 16 ((localSP d)+16) (padPC+30) flags]
   cases d <;> kernel_rfl
 
-def dispatch (r : RegMap) (d : LogSite := .metadata) :=
+def dispatch (r : RegMap) (d : LogFrame := .metadata) :=
   (((fast r d).set 13 vtable).set 10 (KA.serialPort+2)).set 6 writerPC
 
-def writerRegs (r : RegMap) (d : LogSite := .metadata) :=
+def writerRegs (r : RegMap) (d : LogFrame := .metadata) :=
   (padSaved.foldl (fun s d => s.set d (r.get d)) (dispatch r d)).set 2 (localSP d)
 
-private theorem savedAt (d : LogSite) (j : Nat) (off : PAddr)
+private theorem savedAt (d : LogFrame) (j : Nat) (off : PAddr)
     (hj : j < padSaved.length := by decide)
     (hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (physical ((padSP d)+off)) 8 = true :=
-      by cases ‹LogSite› <;> decide +kernel)
+      by cases ‹LogFrame› <;> decide +kernel)
     (pos : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical ((padSP d)+off)) =
-      Spill.slot d.top (14+j) := by cases ‹LogSite› <;> decide +kernel) :
+      Spill.slot d.top (14+j) := by cases ‹LogFrame› <;> decide +kernel) :
     Report.Word (Node.Cpus.memory (pushed r st d) rest) (physical ((padSP d)+off)) 8
       (r.get padSaved[j]) := by
   apply (Allocation.head_word (s := Span.mk _ _ (pushed r st d)) hit).mpr
@@ -87,7 +87,7 @@ private theorem savedAt (d : LogSite) (j : Nat) (off : PAddr)
   rw [pos]
   exact Spill.restore (top := d.top) _ _ padSaved 14 j (by cases d <;> decide +kernel) hj
 
-private theorem emitRunSet (d : LogSite) {orig : RegMap} (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (pushed (normalized orig d) st d) rest)) :
+private theorem emitRunSet (d : LogFrame) {orig : RegMap} (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (pushed (normalized orig d) st d) rest)) :
     Early.run (padPC+0xda) (frame (fast (normalized orig d) d) (pushed (normalized orig d) st d) rest) emit Allocation.imageBank =
       some (writerPC,frame (writerRegs (normalized orig d) d) (pushed (normalized orig d) st d) rest) := by
   have table : Report.Word (Node.Cpus.memory (pushed (normalized orig d) st d) rest) (physical ((localSP d)+8)) 8 vtable :=
@@ -118,14 +118,14 @@ private theorem emitRunSet (d : LogSite) {orig : RegMap} (data : Tables img) (ro
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
-theorem padRun (d : LogSite) (r : RegMap) (st : Bytes) (rest : Memory)
+theorem padRun (d : LogFrame) (r : RegMap) (st : Bytes) (rest : Memory)
     (sp : r.get 2 = (localSP d)) (fmt : r.get 10 = (localSP d)) :
     Early.run padPC (frame r (formatter st d) rest) padding Allocation.imageBank =
       some (padPC+0xda,frame (fast r d) (pushed r st d) rest) := by
   have step := padRunSet d r st rest
   rwa [normalized,set_known _ _ _ sp,set_known _ _ _ fmt] at step
 
-theorem emitRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (pushed r st d) rest))
+theorem emitRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory (pushed r st d) rest))
     (sp : r.get 2 = (localSP d)) (fmt : r.get 10 = (localSP d)) :
     Early.run (padPC+0xda) (frame (fast r d) (pushed r st d) rest) emit Allocation.imageBank =
       some (writerPC,frame (writerRegs r d) (pushed r st d) rest) := by

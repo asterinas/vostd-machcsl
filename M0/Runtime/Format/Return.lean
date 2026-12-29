@@ -15,9 +15,9 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 /-- Keep the exact prefix and request for both formatter checkpoints.
-All access to the parser-independent state goes through `Origin.post`. -/
+All access to the parser-independent state uses `Origin.post` and `Origin.cache`. -/
 def writerOrigin (img : Image) (f : RegFile) (n : Nat) (r : RegMap) (xs : Bytes) (m : Memory) : Prop :=
-  Origin i.config (i.tailStart k img f) n r xs m ∧
+  Origin img i.config (i.tailStart k img f) n r xs m ∧
     toWriter.run i.config.ram KA.nodeFind (i.tailStart k img f) (n+2) =
       some (requestPC,frame (request r) (buffer r xs) m)
 

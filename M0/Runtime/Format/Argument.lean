@@ -9,18 +9,18 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-def tagged (r : RegMap) (d : LogSite := .metadata) :=
+def tagged (r : RegMap) (d : LogFrame := .metadata) :=
   let s := (((regs r d).set 20 0xc0).set 23 0).set 21 writerPC
   (((s.set 22 0x80).set 10 0x60000000).set 24 0xc0).set 25 0x60000020
 
-def chosen (r : RegMap) (d : LogSite := .metadata) :=
+def chosen (r : RegMap) (d : LogFrame := .metadata) :=
   ((tagged r d).set 10 0xc000000000000000).set 19 (formatString + 1)
 
-def argument (r : RegMap) (d : LogSite := .metadata) :=
+def argument (r : RegMap) (d : LogFrame := .metadata) :=
   let s := ((chosen r d).set 10 0).set 11 (d.caller + 0x28)
   (((s.set 10 (d.caller+15)).set 12 levelPC).set 11 (localSP d)).set 1 (KA.fmtWrite+0x5c)
 
-def formatter (xs : Bytes) (d : LogSite := .metadata) :=
+def formatter (xs : Bytes) (d : LogFrame := .metadata) :=
   write (write (write xs (d.top - 0x70) 8 (KA.serialPort+2)) (d.top - 0x68) 8 vtable) (d.top - 0x60) 8 0x60000020
 
 variable {r : RegMap} {st : Bytes} {rest : Memory} {img : Image} {b : BootConfig}
@@ -35,7 +35,7 @@ private theorem skip {i : Site} {ops : List Site} {pc : PAddr} (npc : PAddr)
   unfold frame
   rw [ok,Option.bind_some]
 
-theorem tagRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
+theorem tagRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
     (arg : r.get 12 = formatString) :
     Early.run tagPC (frame (regs r d) st rest) tags Allocation.imageBank =
       some (KA.fmtWrite + 0x6c,frame (tagged r d) st rest) := by
@@ -49,7 +49,7 @@ theorem tagRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.m
   rw [set_known _ _ _ arg] at step
   exact step
 
-theorem chooseRun (d : LogSite) (arg : r.get 12 = formatString) :
+theorem chooseRun (d : LogFrame) (arg : r.get 12 = formatString) :
     Early.run (KA.fmtWrite + 0x6c) (frame (tagged r d) st rest) choose Allocation.imageBank =
       some (KA.fmtWrite + 0x46,frame (chosen r d) st rest) := by
   have step : Early.run (KA.fmtWrite + 0x6c) (frame (tagged (r.set 12 formatString) d) st rest)
@@ -58,7 +58,7 @@ theorem chooseRun (d : LogSite) (arg : r.get 12 = formatString) :
   rw [set_known _ _ _ arg] at step
   exact step
 
-theorem invokeRun (d : LogSite)
+theorem invokeRun (d : LogFrame)
     (first : Report.Word (Node.Cpus.memory st rest) (physical (d.caller+0x28)) 8 (d.caller+15))
     (target : Report.Word (Node.Cpus.memory st rest) (physical (d.caller+0x30)) 8 levelPC) :
     Early.run (KA.fmtWrite+0x46) (frame (chosen r d) st rest) invoke Allocation.imageBank =
@@ -72,10 +72,10 @@ theorem invokeRun (d : LogSite)
       save (localSP d) 25 16 (KA.fmtWrite+0x58) (d.top - 0x60)]
   cases d <;> kernel_rfl
 
-theorem keepStackAt (d : LogSite) {a : PAddr} {n : Nat} {v : BitVec (8*n)} {xs : Bytes}
+theorem keepStackAt (d : LogFrame) {a : PAddr} {n : Nat} {v : BitVec (8*n)} {xs : Bytes}
     (h : Report.Word (Node.Cpus.memory st rest) a n v)
     (eq : ∀ j, d.top ≤ j → xs j = st j)
-    (lo : initStackPA.toNat + d.top ≤ a.toNat := by cases ‹LogSite› <;> decide +kernel) :
+    (lo : initStackPA.toNat + d.top ≤ a.toNat := by first | cases ‹LogFrame› <;> decide +kernel | cases ‹LogSite› <;> decide +kernel) :
     Report.Word (Node.Cpus.memory xs rest) a n v := by
   let old := Span.mk initStackPA initStackSize st
   let new := Span.mk initStackPA initStackSize xs
@@ -97,12 +97,12 @@ theorem keepStack {a : PAddr} {n : Nat} {v : BitVec (8*n)} {xs : Bytes}
     Report.Word (Node.Cpus.memory xs rest) a n v :=
   keepStackAt .metadata h eq lo
 
-structure LevelArgs (d : LogSite) (m : Memory) : Prop where
+structure LevelArgs (d : LogFrame) (m : Memory) : Prop where
   level : Report.Word m (physical (d.caller+15)) 1 6
   first : Report.Word m (physical (d.caller+0x28)) 8 (d.caller+15)
   target : Report.Word m (physical (d.caller+0x30)) 8 levelPC
 
-theorem invokeFromStack (d : LogSite) (r : RegMap) (h : LevelArgs d (Node.Cpus.memory st rest)) :
+theorem invokeFromStack (d : LogFrame) (r : RegMap) (h : LevelArgs d (Node.Cpus.memory st rest)) :
     Early.run (KA.fmtWrite+0x46) (frame (chosen r d) (spill r st d) rest) invoke Allocation.imageBank =
       some (levelPC,frame (argument r d) (formatter (spill r st d) d) rest) := by
   have eq : ∀ j, d.top ≤ j → spill r st d j = st j := fun j hi => untouchedAt d r st j (.inr hi)

@@ -32,14 +32,19 @@ lean_lib Tests where roots :=
 target m0Elf pkg : Unit := do
   return (← inputBinFile (pkg.dir / ".lake" / "m0" / "m0.elf")).map fun _ => ()
 
-target m0Tree pkg : Unit := do
-  let selected ← IO.getEnv "M0_ARGS_DTB"
-  let path := pkg.dir / selected.getD ".lake/m0/virt.dtb"
+private def treeInput (dir : FilePath) (name : String) (fallback : Option String := none) :
+    FetchM (Job Unit) := do
+  let selected ← IO.getEnv name
   let choice ← Job.async do
-    addTrace (.ofHash (Hash.ofHashable selected) "M0_ARGS_DTB")
+    addTrace (.ofHash (Hash.ofHashable selected) name)
+  let some filename := selected <|> fallback | return choice
+  let path := dir / filename
   -- The reference ELF checks can run without the default tree.
   if selected.isNone && !(← path.pathExists) then return choice
   return choice.mix (← inputBinFile path)
+
+target m0Tree pkg : Unit := treeInput pkg.dir "M0_ARGS_DTB" (some ".lake/m0/virt.dtb")
+target m0ObservedTree pkg : Unit := treeInput pkg.dir "M0_OBSERVED_DTB"
 
 target m0Fixtures pkg : Unit := do
   let mut files := Job.nil "M0 configuration fixtures"
@@ -72,6 +77,11 @@ lean_lib VerificationImage where
 lean_lib VerificationDeviceTree where
   roots := #[`Verification.M0.DeviceTree]
   needs := #[m0Tree]
+  moreLeanArgs := verificationArgs
+
+lean_lib VerificationObservedSource where
+  roots := #[`Verification.M0.ObservedSource]
+  needs := #[m0ObservedTree]
   moreLeanArgs := verificationArgs
 
 lean_lib VerificationConfigs where

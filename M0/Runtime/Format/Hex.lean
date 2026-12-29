@@ -119,8 +119,8 @@ theorem toDigitsAt {d : LogSite} {lo : PAddr} (r : RegMap) (w v : PAddr) (data :
     Early.run literalPC (frame (returned (childRegs r w st d) v d) (childBytes r w st d) rest)
       rangePath Allocation.imageBank =
     some (digitsPC,frame (startDigits d lo (childRegs r w st d) v) (digitsStack (childBytes r w st d) d) rest) := by
-  have run := chain (longRun (childRegs r w st d) v data ro) (chain (flagRun _ _ data ro)
-    (chain (fieldRun d r w v arg) (chain (rangeRun d _ _ _ _) (hexRun d r w v h))))
+  have run := chain (longRun (childRegs r w st d) v data ro) (chain (flagRun (childRegs r w st d) v data ro)
+    (chain (fieldRun d r w v arg) (chain (rangeRun d (childRegs r w st d) v (childBytes r w st d) rest) (hexRun d r w v h))))
   simpa only [rangePath,List.append_assoc] using run
 
 def digitsRegs (b : BootConfig) (r : RegMap) (v : PAddr) :=
@@ -133,6 +133,6 @@ theorem toDigits (r : RegMap) (w v : PAddr) (data : FlagBytes img)
       rangePath Allocation.imageBank =
     some (digitsPC,frame (digitsRegs b (childRegs r w st) v) (digitsStack (childBytes r w st)) rest) := by
   obtain ⟨base,_,_,_,_,_,_,_,_,_,_,_,_,_,_,ptr,fn⟩ := h
-  exact toDigitsAt r w v data ⟨ptr,fn⟩ base ro
+  exact toDigitsAt (d := .metadata) (w := w) (st := st) (rest := rest) r (v := v) data ⟨ptr,fn⟩ base ro
 
 end M0.Runtime.Format.Console

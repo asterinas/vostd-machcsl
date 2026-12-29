@@ -1,9 +1,9 @@
 import M0.Runtime.Format.ReadOnly
-import M0.Runtime.Metadata.Borrow.Initial
+import M0.Runtime.Kspace.Cache.Seed
 
-/-! The formatter constants and the first borrower's mutable cells
+/-! The formatter constants and the borrower's mutable cells
 are recovered from one CPU enumeration. The same simulation and
-allocator frame carry both sets of words to the formatting call. -/
+allocator frame carry these words to the formatting call. -/
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D M0.Early Reloc Metadata Metadata.Borrow
 
@@ -15,7 +15,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 
 def callWithConstants (img : Image) (ap : Nat) : Prop :=
   ∃ t, program.run i.config.ram KA.nodeFind (i.commonStart img) ap =
-    some (Allocation.invoke,t) ∧ Arguments i.config t ∧ ReadOnly img t.mem ∧ FirstCells t.mem
+    some (Allocation.invoke,t) ∧ Arguments i.config t ∧ ReadOnly img t.mem ∧ FirstCells t.mem ∧ Kspace.Cache.Seed img t.mem
 
 theorem callWithConstants.atCall {ap : Nat} (h : i.callWithConstants img ap) :
     AtCall i.config (i.commonStart img) ap := by
@@ -30,6 +30,7 @@ theorem certifiedConstants (c : Certificate img dt i.config.harts)
   obtain ⟨v,last,done⟩ := IsaExit.run (i.plan h) src
   have path := Replay.Program.chain run last
   have keep : Feature.Preserved s.mem v.mem := Feature.preserved beginning loop done
+  have cache := (Kspace.Cache.Seed.atExtension i c h ok old).probe keep
   have cells := (i.firstAtExtension c h ok old).probe keep
   obtain ⟨v',r,st,rest,run',ready,rel⟩ :=
     Feature.reached old init pub (Reserve.top ok) path keep done
@@ -38,12 +39,13 @@ theorem certifiedConstants (c : Certificate img dt i.config.harts)
   have before := cells.project ready.source.space rel.2
   obtain ⟨u,head,live,kept⟩ := Allocation.Processors.fromSelectionKeep (i.plan h) h.prefer ready
   obtain ⟨xs,tail,entry,view⟩ := Select.rebuild live kept ready.source.space.sep (Reserve.top ok)
+  have template := ((cache.project ready.source.space rel.2).selection kept).project entry.data.space view
   have atCpus := (before.selection kept).project entry.data.space view
   have published : Node.PublishedFrom pa dt (Snapshot.data pa dt img tail) img := ⟨tail,rfl⟩
   obtain ⟨_,t,exec,args,ys,mem⟩ := c.route.run (i.plan h) ok mapped published entry c.cpus
-  have data : ReadOnly img t.mem ∧ FirstCells t.mem := by
+  have data : ReadOnly img t.mem ∧ FirstCells t.mem ∧ Kspace.Cache.Seed img t.mem := by
     rw [mem]
-    exact ⟨ReadOnly.published (Reserve.top ok) published ys,atCpus.newStack ys⟩
+    exact ⟨ReadOnly.published (Reserve.top ok) published ys,atCpus.newStack ys,template.newStack ys⟩
   have localView : View.simulation.holds
       ⟨u.regs,Select.mem xs pa dt img tail⟩ u := ⟨rfl,view⟩
   obtain ⟨_,body,rel₁⟩ := View.simulation.run localView exec
@@ -51,13 +53,14 @@ theorem certifiedConstants (c : Certificate img dt i.config.harts)
   exact ⟨_,_,Replay.Program.chain old.reached (Replay.Program.chain path suffix),
     (args.simulate View.simulation rel₁).simulate View.simulation rel₂,
     ReadOnly.simulate (ReadOnly.simulate data.1 View.simulation rel₁.2) View.simulation rel₂.2,
-    (data.2.simulate View.simulation rel₁.2).simulate View.simulation rel₂.2⟩
+    (data.2.1.simulate View.simulation rel₁.2).simulate View.simulation rel₂.2,
+    (data.2.2.simulate View.simulation rel₁.2).simulate View.simulation rel₂.2⟩
 
 theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
     (call : i.callWithConstants img ap)
     (run : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k))
       (ap + suffixBlocks i.config) = some (KA.fmtWrite,t)) :
-    ReadOnly img t.mem ∧ FirstCells t.mem := by
+    ReadOnly img t.mem ∧ FirstCells t.mem ∧ Kspace.Cache.Seed img t.mem := by
   let p := i.plan h
   let R := Simulation.suffix Rust.hartPA 4 [hartSpan (i.hart k).val]
   have start : R.holds (i.commonStart img) (i.tailStart k img (i.handoffFile k)) := by
@@ -65,7 +68,7 @@ theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
     refine ⟨rfl,?_,rfl⟩
     rw [i.commonStart_eq img 0]
     exact i.body_clear img _ _ _ p.layout
-  obtain ⟨u,exec,args,ro,cells⟩ := call
+  obtain ⟨u,exec,args,ro,cells,cache⟩ := call
   obtain ⟨v,first,rel⟩ := R.run start exec
   have space : Allocation.Space i.config (i.tailStart k img (i.handoffFile k)).mem :=
     Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
@@ -79,9 +82,13 @@ theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
   · intro a n hit
     have safe := ReadOnly.stable hit
     exact keep ((ro.simulate R rel.2) hit) safe.1 safe.2
-  apply (cells.simulate R rel.2).move
-  intro a j value cell word
-  apply keep word
-  all_goals cases cell <;> decide +kernel
+  constructor
+  · apply (cells.simulate R rel.2).move
+    intro a j value cell word
+    apply keep word
+    all_goals cases cell <;> decide +kernel
+  intro cell
+  exact keep ((cache.simulate R rel.2) cell) (by cases cell <;> decide +kernel)
+    (by cases cell <;> decide +kernel)
 
 end M0.Runtime.Input

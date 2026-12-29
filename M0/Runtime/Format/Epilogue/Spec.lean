@@ -38,7 +38,7 @@ structure EndBytes (img : Image) (d : LogSite := .metadata) : Prop where
 
 /-- The frame contains the values saved by this invocation. The
 offset is measured in doublewords below the outer caller's stack. -/
-def SavedAt (xs : Bytes) (r : RegMap) (off : Nat) (d : LogSite := .metadata) :=
+def SavedAt (xs : Bytes) (r : RegMap) (off : Nat) (d : LogFrame := .metadata) :=
   ∀ j (hj : j < saved.length), read xs (Spill.slot d.top (off+j)) 8 = r.get saved[j]
 
 structure Returned (r q : RegMap) (sp : PAddr) : Prop where

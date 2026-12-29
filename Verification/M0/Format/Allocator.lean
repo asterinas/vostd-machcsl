@@ -1,5 +1,5 @@
 import Verification.M0.Format.Dots
-import M0.Runtime.FrameAllocator.Account.Spec
+import M0.Runtime.Kspace.Spec
 
 /-! Check the allocator's log record, its method pointer and the
 De Bruijn constant and lookup table against the same loaded ELF. -/
@@ -15,5 +15,15 @@ theorem accountImage : FrameAllocator.Account.ImageOK image := by
     constructor <;> kernel_rfl
   · decide +kernel
   all_goals constructor <;> unfold Literal <;> constructor <;> kernel_rfl
+
+/-- Check the page-table log, the indirect allocation target and both
+CPU-local cache words against this same image. -/
+theorem kspaceImage : Kspace.ImageOK image := by
+  refine ⟨accountImage,?_,Kspace.Next.ImageOK.ofFeed accountImage.method ?_,?_⟩
+  · unfold Console.Inline.Text
+    kernel_rfl
+  · unfold Literal
+    constructor <;> kernel_rfl
+  · kernel_rfl
 
 end M0.Artifact

@@ -1,9 +1,10 @@
-import Verification.M0.External
+import Verification.M0.ObservedSource
 import Verification.M0
 
 /-! Run `lake lean tools/verify_m0.lean` from the repository root.
-Lake builds the imported proofs. Check the files again here so that a
-direct Lean invocation cannot silently report an old artifact. -/
+Lake builds the imported proofs. Set M0_OBSERVED_DTB to cache the selected
+CPU path of an additional source for subsequent M0_TARGET_DTB inputs.
+Check the files again here so a direct invocation detects stale artifacts. -/
 open Lean M0
 
 set_option maxHeartbeats 128000000
@@ -53,14 +54,14 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let stop := if n < total then "before the first inaccessible store"
-      else if Input.allocatorPC b == FrameAllocator.Take.returnPC then
-        "after inserting all scheduled free intervals and returning from frame allocator setup"
-      else if Input.allocatorPC b == Runtime.Metadata.Borrow.Commit.panicPC then
+      else if Input.kspacePC b == Kspace.Cache.Enter.exitPC then
+        "at pools::alloc for the kernel page table's 32 KiB cache refill"
+      else if Input.kspacePC b == Runtime.Metadata.Borrow.Commit.panicPC then
         "at unwrap_failed after exhausting the early pools"
       else "at memset before clearing an unmapped table page"
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
-      s!"and stops {stop} (PC {hex (Input.allocatorPC b).toNat})."
+      s!"and stops {stop} (PC {hex (Input.kspacePC b).toNat})."
 
 private def report (path : System.FilePath) (tree : M0.File) (plan : Option FileChecks.Proposal) :
     Elab.Command.CommandElabM Unit := do
@@ -109,7 +110,16 @@ elab "check_m0_target" : command => do
   let selected := mkIdent `externalRequested
   let logged := mkIdent `externalLog
   Elab.Command.elabCommand (← `(def $tree : M0.File := binary_file% $literal))
-  Elab.Command.elabCommand (← `(verify_input $tree using [FileChecks.dt] FileChecks.layouts as $result))
+  if let some input ← IO.getEnv "M0_OBSERVED_DTB" then
+    let src := mkIdent `M0.ObservedSource.tree
+    let proof := mkIdent `M0.ObservedSource.profile
+    unless (← getEnv).contains proof.getId do
+      throwError "Missing observed proof for {input}. Run lake lean tools/verify_m0.lean"
+    checkInput input (← Elab.Command.liftTermElabM (embedded src))
+    Elab.Command.elabCommand (← `(verify_input $tree using_observed [$src => $proof]
+      otherwise [FileChecks.dt] FileChecks.layouts as $result))
+  else
+    Elab.Command.elabCommand (← `(verify_input $tree using [FileChecks.dt] FileChecks.layouts as $result))
   Elab.Command.elabCommand (← `(theorem $selected [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
       FileChecks.Result (GF := GF) $tree hart reserved (replan $tree $plan hart reserved) :=

@@ -17,7 +17,7 @@ variable [platform : Board] [Reset.StubWindow] {dt : File} {pa : PAddr} {fw : Na
 def loggedPoint (img : Image) (n : Nat) : Checkpoint GF where
   pc := Console.loggedPC
   state f real rest := iprop%
-    ∃ r xs m w u ys v, ⌜Origin i.config (i.tailStart k img f) n r xs m ∧
+    ∃ r xs m w u ys v, ⌜Origin img i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       ReadOnly img (Node.Cpus.memory ys m) ∧
       Console.Returned r (Console.finalRegs r w xs u v) FrameMeta.logSP ∧
