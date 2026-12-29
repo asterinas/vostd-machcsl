@@ -11,12 +11,12 @@ open MachCSL LeanRV64D M0.Bare
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def call := rv_row% KA.snapshot [KA.riscv_boot + 0x72]
+def call := rv_row% KA.snapshot [(rv_pc% KA.riscv_boot [35])]
 
-def setFunction := rv_row% KA.snapshot [KA.riscv_boot + 0x76]
-def setFunctionLast := rv_row% KA.snapshot [KA.riscv_boot + 0x10c]
+def setFunction := rv_row% KA.snapshot [(rv_pc% KA.riscv_boot [36])]
+def setFunctionLast := rv_row% KA.snapshot [(rv_pc% KA.riscv_boot [81])]
 
-def newline := rv_row% KA.snapshot [KA.riscv_boot + 0x10e]
+def newline := rv_row% KA.snapshot [(rv_pc% KA.riscv_boot [82])]
 
 structure Arg where
   pc : Addr
@@ -40,15 +40,15 @@ private def decodeArgs : Switch.Code → Option (List Arg)
   | _ => none
 
 private def decoded := decodeArgs
-  (rv_code% KA.snapshot [KA.riscv_boot + 0x76, KA.riscv_boot + 0x10c])
+  (rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [36]), (rv_pc% KA.riscv_boot [81])])
 
 def args : List Arg := decoded.get (by decide +kernel)
 
 def Arg.code (a : Arg) : Switch.Code := [(a.pc, setFunction), (a.pc + 2, a.row), (a.pc + 6, call)]
 
 def lastRows : Switch.Code :=
-  [((KA.riscv_boot + 0x10c), setFunctionLast), ((KA.riscv_boot + 0x10e), newline),
-   ((KA.riscv_boot + 0x110), call)]
+  [((rv_pc% KA.riscv_boot [81]), setFunctionLast), ((rv_pc% KA.riscv_boot [82]), newline),
+   ((rv_pc% KA.riscv_boot [83]), call)]
 
 def rows : Switch.Code := (Rust.firstCall, call) :: (args.flatMap Arg.code ++ lastRows)
 

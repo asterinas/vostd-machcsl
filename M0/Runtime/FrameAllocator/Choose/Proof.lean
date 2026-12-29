@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Choose.Count
 
 /-! Compare the two bounds exactly as the unsigned branch does.
@@ -24,11 +25,11 @@ theorem ordersRun (loop : Split.Loop s first lo bytes) (ctz : s.regs.get 10 = lo
   have high : s.regs.get 12 >>> 56 = countBytes bytes >>> 56 := by rw [counted]
   have low : s.regs.get 21 + 11 = Buddy.bias + 11 := by rw [loop.bias]
   apply Instruction.link (ops :=
-    [⟨orderPC,orderPC+2,.core (.simple (.add 10 10 21))⟩,
-     ⟨orderPC+2,orderPC+6,.core (.simple (.srli 13 12 56))⟩,
-     ⟨orderPC+6,orderPC+10,.core (.simple (.addi 12 21 11))⟩,
-     ⟨orderPC+10,orderPC+12,.core (.simple (.and 12 12 10))⟩,
-     ⟨orderPC+12,branchPC,.alu 10 (.xori 13 63)⟩]) (by kernel_rfl)
+    [⟨orderPC,(rv_next% orderPC [1]),.core (.simple (.add 10 10 21))⟩,
+     ⟨(rv_next% orderPC [1]),(rv_next% orderPC [2]),.core (.simple (.srli 13 12 56))⟩,
+     ⟨(rv_next% orderPC [2]),(rv_next% orderPC [3]),.core (.simple (.addi 12 21 11))⟩,
+     ⟨(rv_next% orderPC [3]),(rv_next% orderPC [4]),.core (.simple (.and 12 12 10))⟩,
+     ⟨(rv_next% orderPC [4]),branchPC,.alu 10 (.xori 13 63)⟩]) (by kernel_rfl)
   erw [Segment.add (lo.ctz + Buddy.bias) (by exact bias),
     Segment.shr (countBytes bytes >>> 56) (by exact high),
     Steps.addi (Buddy.bias + 11) (by exact low),Segment.mask (Buddy.addressOrder lo),

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Take.Code
 
@@ -6,11 +7,11 @@ namespace M0.Runtime.FrameAllocator.Start
 open MachCSL M0.Early
 
 def entry := Take.exitPC
-def flagPC := entry + 14
-def countPC := entry + 30
-def initPC := entry + 40
-def resumePC := entry + 82
-def loopPC := entry + 84
+def flagPC := rv_next% entry [5]
+def countPC := rv_next% entry [10]
+def initPC := rv_next% entry [13]
+def resumePC := rv_next% entry [26]
+def loopPC := rv_next% entry [27]
 
 def zero := rv_sites% KA.allocatorSnapshot [entry,flagPC]
 def flag := rv_sites% KA.allocatorSnapshot [flagPC,countPC]

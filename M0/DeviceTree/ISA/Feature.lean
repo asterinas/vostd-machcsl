@@ -24,12 +24,12 @@ def data (img : Image) (dt : File) : Data :=
   { Enter.data dt (roBytes img) with writable := fun k => k < 0x3ee8, extra := featureExtra dt }
 
 def initial : Model :=
-  ⟨(((Regs.init.set 1 (.lit (KA.extensionInit+0x6c))).set 2 (.lit KernelInit.frameSP)).set
+  ⟨(((Regs.init.set 1 (.lit (rv_pc% KA.extensionInit [30]))).set 2 (.lit KernelInit.frameSP)).set
     10 (.lit (KernelInit.frameSP+0x90))).set 11 (.lit KA.deviceTree),
     [⟨0x3cf0,8,.lit 0xfffffffffc2111ad⟩,⟨0x3cf8,8,.lit 0x3ffffffffff⟩]⟩
 
 def start := Cut.freeze KA.cpus initial
-def stop := KA.extensionInit+0x6f2
+def stop := rv_pc% KA.extensionInit [610]
 
 /-- The two words are the exact values computed by the linked extension
 loop. In particular the high word is later read by the PTE encoder. -/
@@ -95,7 +95,7 @@ variable {e : Env} {m : Memory} {st : Bytes} {s t : State} {dt : File} {img : Im
 
 theorem entered (h : IsaBegin.Result s t) (eq : e.regs = t.regs) :
     initial.state e st m = Stack.frame t.regs st m := by
-  have ra : t.regs.get 1 = KA.extensionInit+0x6c := h.link
+  have ra : t.regs.get 1 = (rv_pc% KA.extensionInit [30]) := h.link
   have ptr : t.regs.get 2 = KernelInit.frameSP := h.stack
   have out : t.regs.get 10 = KernelInit.frameSP+0x90 := h.out
   have tree : t.regs.get 11 = KA.deviceTree := h.tree

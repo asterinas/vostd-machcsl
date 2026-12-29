@@ -13,8 +13,8 @@ set_option maxRecDepth 16384
 def tableBytes (b : BootConfig) := Processors.Request.bytesFor b.harts
 def tableSize (b : BootConfig) := BitVec.ofNat 64 (tableBytes b)
 def wordCount (b : BootConfig) := tableBytes b / 8
-def tableLink := KA.copyBsp + 0x5a
-def fillLink := KA.copyBsp + 0x76
+def tableLink := rv_pc% KA.copyBsp [33]
+def fillLink := rv_pc% KA.copyBsp [43]
 def TableSpace (b : BootConfig) (m : Memory) := ∀ i < wordCount b, Has m (slot b i) 8
 
 variable {b : BootConfig} {i : Nat}

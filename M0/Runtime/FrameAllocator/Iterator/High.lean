@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Stable
 import M0.Runtime.FrameAllocator.Boundary
 
@@ -17,8 +18,8 @@ private def beforeOps := rv_ops% highBefore
 private def afterOps := rv_ops% highAfter
 private def emptyOps := rv_ops% highEmpty
 
-def highPC (used : Bool) := if used then cutPC+12 else cutPC+38
-def afterRead (d : Interval) := if d.nonempty then highPC true else cutPC+34
+def highPC (used : Bool) := if used then (rv_next% cutPC [4]) else (rv_next% cutPC [14])
+def afterRead (d : Interval) := if d.nonempty then highPC true else (rv_next% cutPC [12])
 
 def uncapped (r : RegMap) (x d : Interval) :=
   (r.set 26 (if d.hi.ult x.lo then x.lo else d.hi)).set 27 x.hi
@@ -37,10 +38,10 @@ private theorem upperRun (h : Chosen n j p d k s) :
     rw [h.tail,h.start]; rfl
   let u := State.mk (s.regs.set 26 (p.get k).lo) s.mem
   have head : Early.run cutPC s highHead imageBank =
-      some (if d.hi.ult (p.get k).lo then cutPC+6 else cutPC+26,u) := by
+      some (if d.hi.ult (p.get k).lo then (rv_next% cutPC [2]) else (rv_next% cutPC [9]),u) := by
     apply Instruction.link (ops := headOps) (by kernel_rfl)
     unfold headOps
-    erw [move (p.get k).lo h.start,branch (dest := cutPC+26) _ (by decide +kernel)
+    erw [move (p.get k).lo h.start,branch (dest := (rv_next% cutPC [9])) _ (by decide +kernel)
       (by exact cond) (by kernel_rfl)]
     cases d.hi.ult (p.get k).lo <;> rfl
   cases eq : d.hi.ult (p.get k).lo
@@ -65,7 +66,7 @@ private theorem upperRun (h : Chosen n j p d k s) :
   apply Instruction.link (ops := beforeOps) (by kernel_rfl)
   unfold beforeOps
   erw [move (p.get k).hi (by exact h.stop),
-    branch (dest := cutPC+34) _ (by decide +kernel) (by exact cmp) (by kernel_rfl)]
+    branch (dest := (rv_next% cutPC [12])) _ (by decide +kernel) (by exact cmp) (by kernel_rfl)]
   unfold uncapped afterRead
   rw [eq]
   cases d.nonempty <;> rfl
@@ -78,7 +79,7 @@ theorem bounds (h : Chosen n j p d k s) :
   cases eq : d.nonempty
   · rw [afterRead,eq] at head
     let t := State.mk ((u.regs.set 27 d.hi).set 26 d.lo) s.mem
-    have empty : Early.run (cutPC+34) u highEmpty imageBank = some (highPC false,t) := by
+    have empty : Early.run (rv_next% cutPC [12]) u highEmpty imageBank = some (highPC false,t) := by
       apply Instruction.link (ops := emptyOps) (by kernel_rfl)
       unfold emptyOps
       erw [move d.hi (by exact h.tail),move d.lo (by exact h.base)]

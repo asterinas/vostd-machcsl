@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Insert.Spec
 import M0.Runtime.Metadata.Borrow.Proof
 import M0.Runtime.Metadata.Borrow.Segment.Subword
@@ -76,7 +77,7 @@ theorem setupRun (h : Ready s lo k) :
   unfold checkOps shifted Early.State.set
   erw [Steps.addi (Buddy.size k + (-1)),Segment.mask 0 (by exact mask),
     Segment.store (op := .sd) (va := dst) (by decide +kernel) slot 0,
-    branch (dest := entry+0x258) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% entry [225])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     move (BitVec.ofNat 64 k) (by exact h.order),Steps.addi dst,
     M0.Runtime.Metadata.Borrow.call Resolve.entry]
   erw [RegMap.set_set_same,RegMap.set_set_same]
@@ -105,7 +106,7 @@ theorem resumeRun (spAt : t.regs.get 2 = sp) (hit : Resolve.Found t.mem dst lo) 
   apply Instruction.link (ops := resumeOps) (by kernel_rfl)
   unfold resumeOps
   erw [load (op := .lbu) (x := 0) hit.1 (congrArg (·+16) spAt),
-    branch (dest := entry+0x28a) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% entry [240])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     load (op := .ld) (x := Unused.cursor lo) hit.2 (congrArg (·+24) spAt),
     Steps.addi (Slot.va lo 5),literal (-1)]
   rfl

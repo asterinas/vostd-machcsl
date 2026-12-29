@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Scan.Clamp
 import M0.Runtime.Metadata.Scan.Stage
 
@@ -20,7 +21,7 @@ def checkOps : List Instruction :=
 theorem checkDecoded : check.map Site.instruction = checkOps := by kernel_rfl
 
 def spillOps : List Instruction :=
-  let p := freshPC+26
+  let p := rv_next% freshPC [9]
   stageOps p ++
   [⟨p+8,p+12,.core (.simple (.sub 16 21 24))⟩,
    ⟨p+12,p+14,.jump 0 0x6⟩]
@@ -28,7 +29,7 @@ def spillOps : List Instruction :=
 theorem spillDecoded : spill.map Site.instruction = spillOps := by kernel_rfl
 
 def bumpOps : List Instruction :=
-  let p := freshPC+40
+  let p := rv_next% freshPC [15]
   [⟨p,p+2,.core (.simple (.addi 14 14 0x10))⟩,
    ⟨p+2,p+4,.core (.simple (.addi 16 16 0xff0))⟩]
 
@@ -44,7 +45,7 @@ variable {s : State} {m : Model} {k : Pool}
 
 theorem checkRun {v : PAddr} (h : Constants s.regs) (offset : s.regs.get 24 = v) :
     Early.run freshPC s check imageBank =
-      some (if v == 32 then donePC else freshPC+4,s) := by
+      some (if v == 32 then donePC else (rv_next% freshPC [1]),s) := by
   have cond : bcond .BEQ (s.regs.get 24) (s.regs.get 20) = (v == 32) := by
     rw [offset,h.cap]
     rfl
@@ -54,13 +55,13 @@ theorem checkRun {v : PAddr} (h : Constants s.regs) (offset : s.regs.get 24 = v)
   rfl
 
 private theorem spillRun (h : Header m k s) (inputs : Inputs m s.mem) :
-    Early.run (freshPC+26) ⟨Clamp.result m k s.regs,s.mem⟩ spill imageBank =
+    Early.run (rv_next% freshPC [9]) ⟨Clamp.result m k s.regs,s.mem⟩ spill imageBank =
       some (testPC,splitPool m k s) := by
   have count : s.regs.get 21 - s.regs.get 24 = k.countdown := by
     rw [h.first,h.offset]; rfl
   apply Instruction.link spillDecoded
   unfold spillOps
-  erw [stage (s := ⟨Clamp.result m k s.regs,s.mem⟩) (k := k) (freshPC+26)
+  erw [stage (s := ⟨Clamp.result m k s.regs,s.mem⟩) (k := k) (rv_next% freshPC [9])
       inputs h.sp rfl rfl rfl rfl,sub k.countdown (by exact count),Steps.jump testPC]
   rfl
 
@@ -75,11 +76,11 @@ theorem difference (h : Header m k s) (inputs : Inputs m s.mem) :
     ⟨h.sp,h.pools,h.buffer,h.cap,h.first,h.last⟩,h.base,h.stop,rfl,rfl,rfl,rfl,h.ptr,rfl⟩
 
 theorem retry (h : Pair m .low s) (inputs : Inputs m s.mem) :
-    Route nextPool (againPC+4) s testPC (highPair m s) ∧
+    Route nextPool (rv_next% againPC [1]) s testPC (highPair m s) ∧
     Progress s (highPair m s) ∧ Pair m .high (highPair m s) := by
   have mid := Clamp.run (again := true) (k := .high) inputs h.base h.stop
     (by rw [h.ptr]; decide +kernel) (by rw [h.ptr]; decide +kernel)
-  have step : Early.run (freshPC+40) ⟨Clamp.result m .high s.regs,s.mem⟩ bump imageBank =
+  have step : Early.run (rv_next% freshPC [15]) ⟨Clamp.result m .high s.regs,s.mem⟩ bump imageBank =
       some (testPC,highPair m s) := by
     have ptr : s.regs.get 14 + 16 = Pool.high.index := by rw [h.ptr]; decide +kernel
     have count : s.regs.get 16 + (-16) = Pool.high.countdown := by rw [h.count]; decide +kernel

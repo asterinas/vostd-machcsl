@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Dive.Proof
 import M0.Runtime.Metadata.Borrow.Walk.Child
 
@@ -30,9 +31,9 @@ theorem load (cpu : CPU) (hc : Config (GF := GF) cfg)
     path (GF := GF) cpu cfg loadPC (s.own cpu) Skip.rows startPC
       ((tested s k.word).own cpu) := by
   let head := (Skip.sites.head (by decide +kernel)).row
-  have first := readPointer cpu hc k loadPC (loadPC+4) 10 19 (by decide) s.regs pos (owns s.mem)
+  have first := readPointer cpu hc k loadPC (rv_next% loadPC [1]) 10 19 (by decide) s.regs pos (owns s.mem)
   have branch := Early.run_pathIn covered cpu cfg hc _ _ _ _ _ (afterLoad mask ptr)
-  exact step (i := head) (pc' := loadPC+4) hc first
+  exact step (i := head) (pc' := (rv_next% loadPC [1])) hc first
     (branch.skipSuffix (Early.code (Skip.sites.drop 3)))
 
 theorem recurse (cpu : CPU) (hc : Config (GF := GF) cfg)

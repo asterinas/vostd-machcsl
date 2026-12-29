@@ -18,7 +18,7 @@ set_option maxRecDepth 32768
 variable {b : BootConfig} {s : State}
 
 theorem fromRegisters (p : Plan b allowHigh) (space : Space b s.mem)
-    (stack : s.regs.get 2 = KernelInit.linked.second) (link : s.regs.get 1 = KA.ostdInit + 0x10)
+    (stack : s.regs.get 2 = KernelInit.linked.second) (link : s.regs.get 1 = (rv_pc% KA.ostdInit [6]))
     (gp : bootGP s.regs)
     (status : Word s.mem oncePA 4 2) (a : Has s.mem lo 8) (z : Has s.mem hi 8) :
     ∃ t, program.run b.ram KA.extensionInit s 2 = some (KA.cpus,t) ∧ Result s t := by

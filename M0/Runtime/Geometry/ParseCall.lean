@@ -28,7 +28,7 @@ structure Source (b : BootConfig) (s : State) : Prop where
   args : Report.Word s.mem nonePA 8 0
 
 private theorem flat :
-    program.flatten [Args.returnPC,KA.infoSlow+0x13a] = some Regions.sites := by kernel_rfl
+    program.flatten [Args.returnPC,(rv_pc% KA.infoSlow [99])] = some Regions.sites := by kernel_rfl
 
 private def finished (r : RegMap) (s : State) : Prop :=
   if Reserved.known s.regs Parse.initial then

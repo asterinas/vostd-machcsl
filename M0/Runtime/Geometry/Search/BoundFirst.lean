@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Search.First
 import M0.Runtime.Geometry.Search.BoundMin
 
@@ -20,12 +21,12 @@ def seekBound (q : Context) (tag : BitVec 8) (i : Nat) (s : Early.State) : Prop 
     s.regs.get 30 = word i ∧ s.regs.get 31 = left q.k i
 
 def probeBound (x : Addr) (a : Region) :=
-  b7.drop 4 ++ (if x.ult a.start then [] else b21)
+  normalizeRegions_at193.drop 4 ++ (if x.ult a.start then [] else normalizeRegions_at202)
 
 /-- In the boot instance the RAM row always has a future endpoint.
 Unordered inputs can instead take the backward branch at +0x25a. -/
 def skipBound : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x254, KA.normalizeRegions + 0x25e]
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [203]), (rv_pc% KA.normalizeRegions [207])]
 
 private def tested (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (s : Early.State) : Prop :=
   tagged q tag s ∧ s.regs.get 21 = ptr (i+1) ∧ s.regs.get 28 = ptr i + 32 ∧
@@ -35,7 +36,7 @@ private def tested (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (s : Ea
 private theorem probe (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (hi : i < 512)
     (ha : a.atOffset q.dst (i*24)) {s : Early.State} (hs : seekBound q tag i s) :
     ∃ t, Early.run boundScanPC s (probeBound q.x a) =
-      some ((if future q.x a then base+0x260 else base+0x254),t) ∧ tested q tag i a t := by
+      some ((if future q.x a then (rv_next% base [208]) else (rv_next% base [203])),t) ∧ tested q tag i a t := by
   obtain ⟨r,m⟩ := s
   obtain ⟨fr,h21,h28,h30,h31⟩ := hs
   have hx := fr.1.2.2.1
@@ -44,16 +45,16 @@ private theorem probe (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (hi 
   subst m
   obtain ⟨fa,fb,_⟩ := fields i hi
   have move (u : RegMap) (m : Memory) (tail : List Site) :
-      Early.run (base+0x248) ⟨u,m⟩ (b7[6] :: b7[7] :: b7[8] :: tail) =
-      Early.run (base+0x24c)
+      Early.run (rv_next% base [199]) ⟨u,m⟩ (normalizeRegions_at193[6] :: normalizeRegions_at193[7] :: normalizeRegions_at193[8] :: tail) =
+      Early.run (rv_next% base [201])
         ⟨(u.set 21 (plus (u.get 21) 24)).set 22 (plus (u.get 22) (u.get 29)),m⟩
-        (b7[8] :: tail) := by kernel_rfl
+        (normalizeRegions_at193[8] :: tail) := by kernel_rfl
   unfold Context.mem
-  rw [probeBound,show b7.drop 4 = [b7[4],b7[5],b7[6],b7[7],b7[8]] from rfl]
+  rw [probeBound,show normalizeRegions_at193.drop 4 = [normalizeRegions_at193[4],normalizeRegions_at193[5],normalizeRegions_at193[6],normalizeRegions_at193[7],normalizeRegions_at193[8]] from rfl]
   simp only [List.cons_append,List.nil_append]
-  rw [load .ld 29 21 0 (ptr i) (base+0x244) fa ha.1 (by
+  rw [load .ld 29 21 0 (ptr i) (rv_next% base [198]) fa ha.1 (by
     rw [effective,h21]; exact BitVec.add_zero _)]
-  rw [load .ld 22 21 8 (ptr i + 8) (base+0x248) fb ha.2.1 (by
+  rw [load .ld 22 21 8 (ptr i + 8) (rv_next% base [199]) fb ha.2.1 (by
     change r.get 21 + _ = _
     rw [h21]; rfl)]
   let u := (r.set 29 (Load.ld.extend a.start)).set 22 (Load.ld.extend a.size)
@@ -63,7 +64,7 @@ private theorem probe (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (hi 
     show plus (u.get 22) (u.get 29) = a.start + a.size by
       change plus a.size a.start = _
       rw [plus_eq,BitVec.add_comm]]
-  rw [branch .BLTU 15 29 0x14 (base+0x260) (base+0x250) (q.x.ult a.start)
+  rw [branch .BLTU 15 29 0x14 (rv_next% base [208]) (rv_next% base [202]) (q.x.ult a.start)
     (by change (r.get 15).ult a.start = _; rw [hx])]
   cases h : q.x.ult a.start with
   | true =>
@@ -71,19 +72,19 @@ private theorem probe (q : Context) (tag : BitVec 8) (i : Nat) (a : Region) (hi 
     exact ⟨_,rfl,fr,rfl,h28,h30,h31,rfl,rfl⟩
   | false =>
     simp only [future,h,ite_false,Bool.false_or,Bool.false_eq_true]
-    rw [show b21 = [b21[0]] from rfl,
-      branch .BLTU 15 22 0x10 (base+0x260) (base+0x254) (q.x.ult (a.start + a.size))
+    rw [show normalizeRegions_at202 = [normalizeRegions_at202[0]] from rfl,
+      branch .BLTU 15 22 0x10 (rv_next% base [208]) (rv_next% base [203]) (q.x.ult (a.start + a.size))
         (by change (r.get 15).ult (a.start + a.size) = _; rw [hx])]
     exact ⟨_,rfl,fr,rfl,h28,h30,h31,rfl,rfl⟩
 
 private theorem skip {q : Context} {tag : BitVec 8} {i : Nat} {a : Region} {s : Early.State}
     (hs : tested q tag i a s) (hi : i+1 < q.k) (cap : q.k ≤ 512) :
-    ∃ t, Early.run (base+0x254) s skipBound = some (boundScanPC,t) ∧ seekBound q tag (i+1) t := by
+    ∃ t, Early.run (rv_next% base [203]) s skipBound = some (boundScanPC,t) ∧ seekBound q tag (i+1) t := by
   obtain ⟨r,m⟩ := s
   obtain ⟨fr,h21,h28,h30,h31,_⟩ := hs
   have h10 : r.get 10 = ptr q.k := fr.1.1.2.2.2.2.2.1
   dsimp only at h21 h28 h30 h31
-  have step : Early.run (base+0x254) ⟨r,m⟩ skipBound = Early.run (base+0x25a)
+  have step : Early.run (rv_next% base [203]) ⟨r,m⟩ skipBound = Early.run (rv_next% base [206])
       ⟨((r.set 31 (plus (r.get 31) 0xffffffffffffffe8)).set 28 (plus (r.get 28) 24)).set 30
         (plus (r.get 30) 1),m⟩ [skipBound[3]] := by kernel_rfl
   rw [step,h28,h30,h31,left_succ,ptr_add,inc]
@@ -91,25 +92,25 @@ private theorem skip {q : Context} {tag : BitVec 8} {i : Nat} {a : Region} {s : 
     rw [h21,h10]
     change (!(bcond .BEQ (ptr (i+1)) (ptr q.k))) = true
     rw [ptr_eq _ _ (Nat.le_of_lt hi) cap,decide_eq_false (by omega)]; rfl
-  rw [branch .BNE 21 10 0x1fe6 boundScanPC (base+0x25e) true (by exact diff)]
+  rw [branch .BNE 21 10 0x1fe6 boundScanPC (rv_next% base [207]) true (by exact diff)]
   exact ⟨_,rfl,fr,h21,rfl,rfl,rfl⟩
 
 private def selected (q : Context) (tag : BitVec 8) (i : Nat) (z : Addr) (s : Early.State) :=
   tagged q tag s ∧ s.regs.get 21 = ptr (i+1) ∧ s.regs.get 28 = ptr i + 32 ∧
     s.regs.get 30 = word i ∧ s.regs.get 31 = left q.k i ∧ s.regs.get 29 = z
 
-def selectBound (x : Addr) (a : Region) := b8 ++ (if x.ult a.start then [] else b22)
+def selectBound (x : Addr) (a : Region) := normalizeRegions_at208 ++ (if x.ult a.start then [] else normalizeRegions_at209)
 
 private theorem choose {q : Context} {tag : BitVec 8} {i : Nat} {a : Region} {s : Early.State}
     (hs : tested q tag i a s) (ha : future q.x a = true) :
-    ∃ t, Early.run (base+0x260) s (selectBound q.x a) =
-      some (base+0x266,t) ∧ selected q tag i (endpoint q.x a) t := by
+    ∃ t, Early.run (rv_next% base [208]) s (selectBound q.x a) =
+      some ((rv_next% base [210]),t) ∧ selected q tag i (endpoint q.x a) t := by
   obtain ⟨r,m⟩ := s
   obtain ⟨fr,h21,h28,h30,h31,h29,h22⟩ := hs
   have hx := fr.1.2.2.1
   dsimp only at hx h29 h22
-  rw [selectBound,show b8 = [b8[0]] from rfl,List.cons_append,List.nil_append,
-    branch .BLTU 15 29 6 (base+0x266) (base+0x264) (q.x.ult a.start)
+  rw [selectBound,show normalizeRegions_at208 = [normalizeRegions_at208[0]] from rfl,List.cons_append,List.nil_append,
+    branch .BLTU 15 29 6 (rv_next% base [210]) (rv_next% base [209]) (q.x.ult a.start)
       (by rw [bcond,hx,h29])]
   cases h : q.x.ult a.start with
   | true =>
@@ -118,26 +119,26 @@ private theorem choose {q : Context} {tag : BitVec 8} {i : Nat} {a : Region} {s 
   | false =>
     have endGt : q.x.ult (a.start + a.size) = true := by simpa only [future,h,Bool.false_or] using ha
     simp only [endpoint,h,endGt,ite_true,ite_false,Bool.false_eq_true]
-    have move : Early.run (base+0x264) ⟨r,m⟩ b22 =
-        some (base+0x266,⟨r.set 29 (mv (r.get 22)),m⟩) := by kernel_rfl
+    have move : Early.run (rv_next% base [209]) ⟨r,m⟩ normalizeRegions_at209 =
+        some ((rv_next% base [210]),⟨r.set 29 (mv (r.get 22)),m⟩) := by kernel_rfl
     rw [move,mv_word,h22]
     exact ⟨_,rfl,fr,h21,h28,h30,h31,rfl⟩
 
 private theorem scaleBound {q : Context} {tag : BitVec 8} {i : Nat} {z : Addr} {s : Early.State}
     (hs : selected q tag i z s) (hi : i < q.k) (cap : q.k ≤ 512) :
-    ∃ t, Early.run (base+0x26a) s b10 = some (boundMinPC,t) ∧ boundInv tag q (i+1) z t := by
+    ∃ t, Early.run (rv_next% base [211]) s normalizeRegions_at211 = some (boundMinPC,t) ∧ boundInv tag q (i+1) z t := by
   obtain ⟨r,m⟩ := s
   obtain ⟨fr,_,h28,h30,h31,h29⟩ := hs
   have ⟨hr,hm⟩ := Context.frame_eq fr.1
   have h7 := fr.2
   dsimp only at hr hm h7 h28 h29 h30 h31
   have h5 : r.get 5 = 0xaaaaaaaaaaaaaaab := fr.1.1.2.1
-  have first : Early.run (base+0x26a) ⟨r,m⟩ b10 =
-      Early.run (base+0x26e) ⟨r.set 31 (mulHi (r.get 31) (r.get 5)),m⟩ (b10.drop 1) := by kernel_rfl
+  have first : Early.run (rv_next% base [211]) ⟨r,m⟩ normalizeRegions_at211 =
+      Early.run (rv_next% base [212]) ⟨r.set 31 (mulHi (r.get 31) (r.get 5)),m⟩ (normalizeRegions_at211.drop 1) := by kernel_rfl
   have eq (y : Addr) :
       let v := (((((q.regs r).set 7 (wide tag)).set 28 (ptr i + 32)).set 29 z).set 30 (word i)).set 31 y
-      obligations (fun _ => true) boundMinPC (boundInv tag q (i+1) z) (base+0x26e)
-        ⟨v,q.mem⟩ (b10.drop 1) =
+      obligations (fun _ => true) boundMinPC (boundInv tag q (i+1) z) (rv_next% base [212])
+        ⟨v,q.mem⟩ (normalizeRegions_at211.drop 1) =
         (q.kept ∧ wide tag = wide tag ∧ ptr i + 32 = ptr (i+1) + 8 ∧ z = z ∧
           plus (plus (plus (widen (word i)) destination) (scaledHi y)) (24+8)
             = ptr q.k + 8) := by dsimp only; kernel_rfl
@@ -158,14 +159,14 @@ private theorem done {q : Context} {tag : BitVec 8} {z : Addr} {s : Early.State}
 private theorem hit {q : Context} {i : Nat} {tag : BitVec 8} {z : Addr} {s : Early.State}
     (hs : selected q tag i z s) (hi : i < q.k) (cap : q.k ≤ 512)
     (tail : List Region) (rows : Rows q.dst (i+1) tail) (len : i + 1 + tail.length = q.k) :
-    ∃ t, Early.run (base+0x266) s
-        (b9 ++ ((if tail.isEmpty then [] else b10) ++ (boundFold q.x tag).trace z tail)) =
+    ∃ t, Early.run (rv_next% base [210]) s
+        (normalizeRegions_at210 ++ ((if tail.isEmpty then [] else normalizeRegions_at211) ++ (boundFold q.x tag).trace z tail)) =
         some (emit,t) ∧ ready q tag (tail.foldl (boundFold q.x tag).update z) t := by
   obtain ⟨r,m⟩ := s
   have h10 : r.get 10 = ptr q.k := hs.1.1.1.2.2.2.2.2.1
   have h21 : r.get 21 = ptr (i+1) := hs.2.1
-  rw [show b9 = [b9[0]] from rfl,List.cons_append,List.nil_append,
-    branch .BEQ 21 10 0x70 emit (base+0x26a) (decide (i+1=q.k))
+  rw [show normalizeRegions_at210 = [normalizeRegions_at210[0]] from rfl,List.cons_append,List.nil_append,
+    branch .BEQ 21 10 0x70 emit (rv_next% base [211]) (decide (i+1=q.k))
       (by rw [h21,h10,ptr_eq _ _ hi cap])]
   simp only [decide_eq_true_eq]
   cases tail with
@@ -188,7 +189,7 @@ def boundTrace (x : Addr) (tag : BitVec 8) : List Region → List Site
     probeBound x a ++
       if future x a then
         selectBound x a ++
-          (b9 ++ ((if rest.isEmpty then [] else b10) ++ (boundFold x tag).trace (endpoint x a) rest))
+          (normalizeRegions_at210 ++ ((if rest.isEmpty then [] else normalizeRegions_at211) ++ (boundFold x tag).trace (endpoint x a) rest))
       else skipBound ++ boundTrace x tag rest
 
 def boundResult (x : Addr) : List Region → Addr
@@ -226,7 +227,7 @@ private theorem seek {q : Context} {tag : BitVec 8} {i : Nat} {rs : List Region}
       obtain ⟨v,hv,st⟩ := skip hu (by omega) cap
       exact chain hv (ih st hr (by omega) has)
 
-def boundCode (x : Addr) (tag : BitVec 8) (rs : List Region) := b7.take 4 ++ boundTrace x tag rs
+def boundCode (x : Addr) (tag : BitVec 8) (rs : List Region) := normalizeRegions_at193.take 4 ++ boundTrace x tag rs
 
 theorem boundSearch (q : Context) (tag : BitVec 8) (rs : List Region) (rows : Rows q.dst 0 rs)
     (len : rs.length = q.k) (cap : q.k ≤ 512) (has : rs.any (future q.x) = true)
@@ -238,7 +239,7 @@ theorem boundSearch (q : Context) (tag : BitVec 8) (rs : List Region) (rows : Ro
   have h7 := hs.2
   dsimp only at hr hm h7
   have e : obligations (fun _ => true) boundScanPC (seekBound q tag 0) boundPC
-      ⟨(q.regs r).set 7 (wide tag),q.mem⟩ (b7.take 4) =
+      ⟨(q.regs r).set 7 (wide tag),q.mem⟩ (normalizeRegions_at193.take 4) =
       ((q.kept ∧ wide tag = wide tag) ∧ mv destination = ptr 0 ∧
         mv (destination + 32) = ptr 0 + 32 ∧ (0 : Addr) = word 0 ∧
         mv (word ((q.k-1)*24)) = left q.k 0) := by kernel_rfl

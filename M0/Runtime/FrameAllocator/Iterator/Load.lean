@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Stable
 import M0.Runtime.Metadata.Steps
 
@@ -48,7 +49,7 @@ theorem pullRun (mode : Bool) (sp : s.regs.get 2 = stack) (h : Exclusions s.mem 
 
 theorem pickRun (mode : Bool) (flag : s.regs.get 22 = bit mode) :
     Early.run secondPC s pick imageBank =
-      some (if mode then secondPC+6 else skipPC,⟨s.regs.set 15 (bit mode),s.mem⟩) := by
+      some (if mode then (rv_next% secondPC [2]) else skipPC,⟨s.regs.set 15 (bit mode),s.mem⟩) := by
   have cmp : bcond .BEQ (bit mode) 0 = !mode := by cases mode <;> rfl
   have masked : s.regs.get 22 &&& 1 = bit mode := by rw [flag]; cases mode <;> rfl
   apply Instruction.link (ops := pickOps) (by kernel_rfl)

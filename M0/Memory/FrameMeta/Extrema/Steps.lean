@@ -13,10 +13,10 @@ def Pass.test : Pass → List Site | .low => testLo | .high => testHi
 def Pass.mask : Pass → List Site | .low => maskLo | .high => maskHi
 def Pass.cmp : Pass → List Site | .low => compareLo | .high => compareHi
 def Pass.advance : Pass → List Site | .low => nextLo | .high => nextHi
-def Pass.entry : Pass → PAddr | .low => KA.frameMeta+0x436 | .high => KA.frameMeta+0x498
-def Pass.checkPC : Pass → PAddr | .low => KA.frameMeta+0x44a | .high => KA.frameMeta+0x4a8
-def Pass.advancePC : Pass → PAddr | .low => KA.frameMeta+0x430 | .high => KA.frameMeta+0x492
-def Pass.finish : Pass → PAddr | .low => KA.frameMeta+0x90 | .high => KA.frameMeta+0xd8
+def Pass.entry : Pass → PAddr | .low => (rv_pc% KA.frameMeta [377]) | .high => (rv_pc% KA.frameMeta [409])
+def Pass.checkPC : Pass → PAddr | .low => (rv_pc% KA.frameMeta [382]) | .high => (rv_pc% KA.frameMeta [414])
+def Pass.advancePC : Pass → PAddr | .low => (rv_pc% KA.frameMeta [375]) | .high => (rv_pc% KA.frameMeta [407])
+def Pass.finish : Pass → PAddr | .low => (rv_pc% KA.frameMeta [49]) | .high => (rv_pc% KA.frameMeta [70])
 def Pass.tmp : Pass → Reg | .low => 17 | .high => 15
 variable {bank : RamBank} {m : Memory} {r : RegMap} {i : Site} {ops : List Site}
     {pc p endPtr : PAddr} {a : Pass} {lo hi : Nat} {x : Region}
@@ -73,13 +73,13 @@ theorem test (row : Row bank m p x) (v : Live a r p endPtr lo hi) :
   | low =>
     obtain ⟨_,cur,_,cap,_⟩ := v
     unfold Pass.test testLo
-    rw [readAt .lbu 17 13 0 p (KA.frameMeta+0x43a) row.tag
+    rw [readAt .lbu 17 13 0 p (rv_pc% KA.frameMeta [378]) row.tag
       (by rw [effective,cur]; exact BitVec.add_zero _)]
     exact branch .BLTU 15 17 16 _ _ _ (by change bcond .BLTU (r.get 15) _ = _; rw [cap]; rfl)
   | high =>
     obtain ⟨_,cur,_,cap,_,_⟩ := v
     unfold Pass.test testHi
-    rw [readAt .lbu 15 11 0 p (KA.frameMeta+0x49c) row.tag
+    rw [readAt .lbu 15 11 0 p (rv_pc% KA.frameMeta [410]) row.tag
       (by rw [effective,cur]; exact BitVec.add_zero _)]
     exact branch .BLTU 13 15 12 _ _ _ (by change bcond .BLTU (r.get 13) _ = _; rw [cap]; rfl)
 
@@ -90,7 +90,7 @@ theorem maskStep (v : Live a r p endPtr lo hi) (t : BitVec 8) (m : Memory) (bank
   | low =>
     have sel : r.get 16 = 0x4b := v.2.2.2.2
     let u := r.get 16 >>> Sail.BitVec.extractLsb (BitVec.setWidth 64 t) 5 0
-    change Early.run (KA.frameMeta+0x446)
+    change Early.run (rv_pc% KA.frameMeta [381])
       ⟨((tagged .low r t).set 17 u).set 17 (applyWord (· &&& ·) u 1),m⟩ (maskLo.drop 2) bank = _
     unfold u
     rw [sel]
@@ -98,7 +98,7 @@ theorem maskStep (v : Live a r p endPtr lo hi) (t : BitVec 8) (m : Memory) (bank
   | high =>
     have sel : r.get 14 = 0x4b := v.2.2.2.2.1
     let u := r.get 14 >>> Sail.BitVec.extractLsb (BitVec.setWidth 64 t) 5 0
-    change Early.run (KA.frameMeta+0x4a6)
+    change Early.run (rv_pc% KA.frameMeta [413])
       ⟨((tagged .high r t).set 15 u).set 15 (applyWord (· &&& ·) u 1),m⟩ (maskHi.drop 2) bank = _
     unfold u
     rw [sel]

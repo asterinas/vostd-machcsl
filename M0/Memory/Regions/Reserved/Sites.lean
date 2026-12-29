@@ -10,31 +10,32 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x220, KA.parse_memory_regions + 0x23c]
+def parse_memory_regions_at184 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [184], rv_pc% KA.parse_memory_regions [193]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.memchrAligned + 0xa, KA.memchrAligned + 0x12]
+def memchrAligned_at3 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memchrAligned [3], rv_pc% KA.memchrAligned [6]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeFind + 0x3d6, KA.nodeFind + 0x3de]
+def nodeFind_at358 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeFind [358], rv_pc% KA.nodeFind [360]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeFind + 0x414, KA.nodeFind + 0x41a]
+def nodeFind_at379 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeFind [379], rv_pc% KA.nodeFind [382]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeFind + 0x41c, KA.nodeFind + 0x420]
+def nodeFind_at383 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeFind [383], rv_pc% KA.nodeFind [385]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeFind + 0x112, KA.nodeFind + 0x116]
+def nodeFind_at95 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeFind [95], rv_pc% KA.nodeFind [97]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode + 0x5a, KA.findNode + 0x78]
+def findNode_at38 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.findNode [38], rv_pc% KA.findNode [49]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode + 0x78, KA.findNode + 0x7c]
+def findNode_at49 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.findNode [49], rv_pc% KA.findNode [51]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7]
+  [parse_memory_regions_at184, memchrAligned_at3, nodeFind_at358, nodeFind_at379,
+   nodeFind_at383, nodeFind_at95, findNode_at38, findNode_at49]
 
 end M0.Regions.Reserved.Sites

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Frame
 import M0.Memory.Regions.Loop
 import M0.Memory.Copy
@@ -11,9 +12,9 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
 def callSites : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x52, KA.parse_memory_regions + 0x6c]
+  rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [32]), (rv_pc% KA.parse_memory_regions [41])]
 
-def returnPC : Addr := entry + 0x6c
+def returnPC : Addr := rv_next% entry [41]
 
 def loopRows := Fill.rowsAt entry
 def invokeRows := code callSites
@@ -22,12 +23,12 @@ def bufferRows := loopRows ++ (invokeRows ++ Copy.rows)
 def callRegs (r : RegMap) : RegMap :=
   let r := ((r.set 10 destination).set 11 0x3000).set 11 0x3108
   let r := ((r.set 11 source).set 12 0x3000).set 24 destination
-  let r := (r.set 20 0x3000).set 1 (PcRel.upper (entry + 0x64) KA.memcpy)
+  let r := (r.set 20 0x3000).set 1 (PcRel.upper (rv_next% entry [39]) KA.memcpy)
   r.set 1 returnPC
 
 private theorem invoke_check (r : RegMap) :
     let q := r.set 2 (link_addr% (frameSP))
-    Early.run (entry + 0x52) ⟨q, []⟩ callSites = some (Copy.entry, ⟨callRegs q, []⟩) := by
+    Early.run (rv_next% entry [32]) ⟨q, []⟩ callSites = some (Copy.entry, ⟨callRegs q, []⟩) := by
   dsimp only
   kernel_rfl
 
@@ -39,7 +40,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 include hc
 
 theorem invoke (r : RegMap) (h : r.get 2 = frameSP) :
-    path (GF := GF) cpu c (entry + 0x52) (gprFile cpu r)
+    path (GF := GF) cpu c (rv_next% entry [32]) (gprFile cpu r)
       invokeRows Copy.entry (gprFile cpu (callRegs r)) := by
   have hit := invoke_check r
   dsimp only at hit

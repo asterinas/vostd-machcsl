@@ -11,466 +11,491 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6c, KA.extensionInit + 0x72]
+def extensionInit_at30 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [30], rv_pc% KA.extensionInit [32]]
 
-def b1 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x72, KA.extensionInit + 0x7c]
+def extensionInit_at32 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [32], rv_pc% KA.extensionInit [35]]
 
-def b2 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x7c, KA.extensionInit + 0xb4]
+def extensionInit_at35 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [35], rv_pc% KA.extensionInit [56]]
 
-def b3 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xc6, KA.extensionInit + 0xd0]
+def extensionInit_at63 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [63], rv_pc% KA.extensionInit [66]]
 
-def b4 : List Site :=
-  rv_sites% KA.initSnapshot [KA.peekU32, KA.peekU32 + 0x8]
+def peekU32_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.peekU32, rv_pc% KA.peekU32 [3]]
 
-def b5 : List Site :=
-  rv_sites% KA.initSnapshot [KA.peekU32 + 0x8, KA.peekU32 + 0x30]
+def peekU32_at3 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.peekU32 [3], rv_pc% KA.peekU32 [17]]
 
-def b6 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xd0, KA.extensionInit + 0xd6]
+def extensionInit_at66 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [66], rv_pc% KA.extensionInit [68]]
 
-def b7 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xd6, KA.extensionInit + 0xdc]
+def extensionInit_at68 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [68], rv_pc% KA.extensionInit [70]]
 
-def b8 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xe8, KA.extensionInit + 0xf2]
+def extensionInit_at75 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [75], rv_pc% KA.extensionInit [78]]
 
-def b9 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xf2, KA.extensionInit + 0xf8]
+def extensionInit_at78 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [78], rv_pc% KA.extensionInit [80]]
 
-def b10 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xf8, KA.extensionInit + 0xfe]
+def extensionInit_at80 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [80], rv_pc% KA.extensionInit [82]]
 
-def b11 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0xfe, KA.extensionInit + 0x106]
+def extensionInit_at82 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [82], rv_pc% KA.extensionInit [85]]
 
-def b12 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x10a, KA.extensionInit + 0x126]
+def extensionInit_at87 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [87], rv_pc% KA.extensionInit [96]]
 
-def b13 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrNew, KA.cstrNew + 0x2]
+def cstrNew_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.cstrNew, rv_pc% KA.cstrNew [1]]
 
-def b14 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrNew + 0x2, KA.cstrNew + 0x6]
+def cstrNew_at1 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cstrNew [1], rv_pc% KA.cstrNew [3]]
 
-def b15 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrNew + 0x6, KA.cstrNew + 0x10]
+def cstrNew_at3 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cstrNew [3], rv_pc% KA.cstrNew [6]]
 
-def b16 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrNew + 0x10, KA.cstrNew + 0x16]
+def cstrNew_at6 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cstrNew [6], rv_pc% KA.cstrNew [8]]
 
-def b17 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrNew + 0x18, KA.cstrNew + 0x1a]
+def cstrNew_at9 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cstrNew [9], rv_pc% KA.cstrNew [10]]
 
-def b18 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x126, KA.extensionInit + 0x12a]
+def extensionInit_at96 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [96], rv_pc% KA.extensionInit [97]]
 
-def b19 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x12a, KA.extensionInit + 0x138]
+def extensionInit_at97 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [97], rv_pc% KA.extensionInit [102]]
 
-def b20 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrAsStr, KA.cstrAsStr + 0x12]
+def cstrAsStr_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.cstrAsStr, rv_pc% KA.cstrAsStr [7]]
 
-def b21 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cstrAsStr + 0x12, KA.cstrAsStr + 0x22]
+def cstrAsStr_at7 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cstrAsStr [7], rv_pc% KA.cstrAsStr [15]]
 
-def b22 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x138, KA.extensionInit + 0x13c]
+def extensionInit_at102 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [102], rv_pc% KA.extensionInit [103]]
 
-def b23 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x13c, KA.extensionInit + 0x14a]
+def extensionInit_at103 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [103], rv_pc% KA.extensionInit [108]]
 
-def b24 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x160, KA.extensionInit + 0x176]
+def extensionInit_at116 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [116], rv_pc% KA.extensionInit [124]]
 
-def b25 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x176, KA.extensionInit + 0x17e]
+def extensionInit_at124 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [124], rv_pc% KA.extensionInit [126]]
 
-def b26 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x182, KA.extensionInit + 0x192]
+def extensionInit_at128 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [128], rv_pc% KA.extensionInit [133]]
 
-def b27 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x192, KA.extensionInit + 0x1a8]
+def extensionInit_at133 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [133], rv_pc% KA.extensionInit [142]]
 
-def b28 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1a8, KA.extensionInit + 0x1d4]
+def extensionInit_at142 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [142], rv_pc% KA.extensionInit [156]]
 
-def b29 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext, KA.isaNext + 0x22]
+def isaNext_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.isaNext, rv_pc% KA.isaNext [16]]
 
-def b30 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x26, KA.isaNext + 0x42]
+def isaNext_at18 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [18], rv_pc% KA.isaNext [26]]
 
-def b31 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x42, KA.isaNext + 0x5a]
+def isaNext_at26 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [26], rv_pc% KA.isaNext [33]]
 
-def b32 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x5e, KA.isaNext + 0x6a]
+def isaNext_at34 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [34], rv_pc% KA.isaNext [37]]
 
-def b33 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x6a, KA.isaNext + 0x6e]
+def isaNext_at37 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [37], rv_pc% KA.isaNext [38]]
 
-def b34 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x6e, KA.isaNext + 0x74]
+def isaNext_at38 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [38], rv_pc% KA.isaNext [40]]
 
-def b35 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x74, KA.isaNext + 0x7c]
+def isaNext_at40 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [40], rv_pc% KA.isaNext [42]]
 
-def b36 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x7c, KA.isaNext + 0x84]
+def isaNext_at42 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [42], rv_pc% KA.isaNext [45]]
 
-def b37 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x96, KA.isaNext + 0x9a]
+def isaNext_at52 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [52], rv_pc% KA.isaNext [53]]
 
-def b38 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x9a, KA.isaNext + 0xb0]
+def isaNext_at53 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [53], rv_pc% KA.isaNext [60]]
 
-def b39 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0xb0, KA.isaNext + 0xc4]
+def isaNext_at60 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [60], rv_pc% KA.isaNext [66]]
 
-def b40 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0xc4, KA.isaNext + 0xc8]
+def isaNext_at66 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [66], rv_pc% KA.isaNext [68]]
 
-def b41 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0xc8, KA.isaNext + 0xd6]
+def isaNext_at68 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [68], rv_pc% KA.isaNext [73]]
 
-def b42 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0xfe, KA.isaNext + 0x11a]
+def isaNext_at87 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [87], rv_pc% KA.isaNext [101]]
 
-def b43 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1d4, KA.extensionInit + 0x1d8]
+def extensionInit_at156 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [156], rv_pc% KA.extensionInit [157]]
 
-def b44 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1d8, KA.extensionInit + 0x1de]
+def extensionInit_at157 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [157], rv_pc% KA.extensionInit [159]]
 
-def b45 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1de, KA.extensionInit + 0x1f0]
+def extensionInit_at159 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [159], rv_pc% KA.extensionInit [164]]
 
-def b46 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1f0, KA.extensionInit + 0x1f4]
+def extensionInit_at164 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [164], rv_pc% KA.extensionInit [166]]
 
-def b47 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x1f4, KA.extensionInit + 0x260]
+def extensionInit_at166 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [166], rv_pc% KA.extensionInit [198]]
 
-def b48 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts, KA.usableHarts + 0x1e]
+def usableHarts_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.usableHarts, rv_pc% KA.usableHarts [11]]
 
-def b49 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty, KA.cpuProperty + 0x44]
+def cpuProperty_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.cpuProperty, rv_pc% KA.cpuProperty [32]]
 
-def b50 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0x44, KA.cpuProperty + 0x54]
+def cpuProperty_at32 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [32], rv_pc% KA.cpuProperty [37]]
 
-def b51 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0x54, KA.cpuProperty + 0x58]
+def cpuProperty_at37 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [37], rv_pc% KA.cpuProperty [38]]
 
-def b52 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0x58, KA.cpuProperty + 0x7e]
+def cpuProperty_at38 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [38], rv_pc% KA.cpuProperty [52]]
 
-def b53 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0x90, KA.cpuProperty + 0x94]
+def cpuProperty_at59 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [59], rv_pc% KA.cpuProperty [60]]
 
-def b54 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0x94, KA.cpuProperty + 0xa2]
+def cpuProperty_at60 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [60], rv_pc% KA.cpuProperty [65]]
 
-def b55 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xa2, KA.cpuProperty + 0xa8]
+def cpuProperty_at65 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [65], rv_pc% KA.cpuProperty [67]]
 
-def b56 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xa8, KA.cpuProperty + 0xae]
+def cpuProperty_at67 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [67], rv_pc% KA.cpuProperty [69]]
 
-def b57 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xc0, KA.cpuProperty + 0xc4]
+def cpuProperty_at76 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [76], rv_pc% KA.cpuProperty [78]]
 
-def b58 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xc4, KA.cpuProperty + 0xcc]
+def cpuProperty_at78 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [78], rv_pc% KA.cpuProperty [81]]
 
-def b59 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xae, KA.cpuProperty + 0xbc]
+def cpuProperty_at69 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [69], rv_pc% KA.cpuProperty [74]]
 
-def b60 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xbc, KA.cpuProperty + 0xc0]
+def cpuProperty_at74 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [74], rv_pc% KA.cpuProperty [76]]
 
-def b61 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xe8, KA.cpuProperty + 0xfc]
+def cpuProperty_at94 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [94], rv_pc% KA.cpuProperty [101]]
 
-def b62 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xd0, KA.cpuProperty + 0xe8]
+def cpuProperty_at82 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [82], rv_pc% KA.cpuProperty [94]]
 
-def b63 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x1e, KA.usableHarts + 0x22]
+def usableHarts_at11 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [11], rv_pc% KA.usableHarts [13]]
 
-def b64 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x22, KA.usableHarts + 0x2c]
+def usableHarts_at13 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [13], rv_pc% KA.usableHarts [16]]
 
-def b65 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString, KA.nodeString + 0x12]
+def nodeString_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.nodeString, rv_pc% KA.nodeString [7]]
 
-def b66 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x12, KA.nodeString + 0x16]
+def nodeString_at7 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [7], rv_pc% KA.nodeString [9]]
 
-def b67 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x1e, KA.nodeString + 0x28]
+def nodeString_at13 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [13], rv_pc% KA.nodeString [17]]
 
-def b68 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x2e, KA.nodeString + 0x30]
+def nodeString_at20 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [20], rv_pc% KA.nodeString [21]]
 
-def b69 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x30, KA.nodeString + 0x3c]
+def nodeString_at21 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [21], rv_pc% KA.nodeString [25]]
 
-def b70 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x28, KA.nodeString + 0x2e]
+def nodeString_at17 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [17], rv_pc% KA.nodeString [20]]
 
-def b71 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeString + 0x18, KA.nodeString + 0x1e]
+def nodeString_at10 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [10], rv_pc% KA.nodeString [13]]
 
-def b72 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x2c, KA.usableHarts + 0x2e]
+def usableHarts_at16 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [16], rv_pc% KA.usableHarts [17]]
 
-def b73 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x2e, KA.usableHarts + 0x34]
+def usableHarts_at17 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [17], rv_pc% KA.usableHarts [19]]
 
-def b74 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x5a, KA.usableHarts + 0x82]
+def usableHarts_at33 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [33], rv_pc% KA.usableHarts [46]]
 
-def b75 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0x8c, KA.usableHarts + 0xa2]
+def usableHarts_at51 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [51], rv_pc% KA.usableHarts [58]]
 
-def b76 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0xa2, KA.usableHarts + 0xa6]
+def usableHarts_at58 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [58], rv_pc% KA.usableHarts [60]]
 
-def b77 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0xa6, KA.usableHarts + 0xb0]
+def usableHarts_at60 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [60], rv_pc% KA.usableHarts [63]]
 
-def b78 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0xb0, KA.usableHarts + 0xbe]
+def usableHarts_at63 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [63], rv_pc% KA.usableHarts [68]]
 
-def b79 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0xbe, KA.usableHarts + 0xd0]
+def usableHarts_at68 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [68], rv_pc% KA.usableHarts [73]]
 
-def b80 : List Site :=
-  rv_sites% KA.initSnapshot [KA.usableHarts + 0xd0, KA.usableHarts + 0xde]
+def usableHarts_at73 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.usableHarts [73], rv_pc% KA.usableHarts [79]]
 
-def b81 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x260, KA.extensionInit + 0x262]
+def extensionInit_at198 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [198], rv_pc% KA.extensionInit [199]]
 
-def b82 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x262, KA.extensionInit + 0x28a]
+def extensionInit_at199 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [199], rv_pc% KA.extensionInit [212]]
 
-def b83 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x29c, KA.extensionInit + 0x2ea]
+def extensionInit_at218 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [218], rv_pc% KA.extensionInit [246]]
 
-def b84 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpuProperty + 0xcc, KA.cpuProperty + 0xd0]
+def cpuProperty_at81 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpuProperty [81], rv_pc% KA.cpuProperty [82]]
 
-def b85 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x2ea, KA.extensionInit + 0x2f6]
+def extensionInit_at246 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [246], rv_pc% KA.extensionInit [250]]
 
-def b86 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x3a0, KA.extensionInit + 0x3b6]
+def extensionInit_at311 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [311], rv_pc% KA.extensionInit [318]]
 
-def b87 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x3b6, KA.extensionInit + 0x3ba]
+def extensionInit_at318 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [318], rv_pc% KA.extensionInit [320]]
 
-def b88 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x3ba, KA.extensionInit + 0x3c4]
+def extensionInit_at320 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [320], rv_pc% KA.extensionInit [323]]
 
-def b89 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x3c4, KA.extensionInit + 0x3c8]
+def extensionInit_at323 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [323], rv_pc% KA.extensionInit [324]]
 
-def b90 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x3c8, KA.extensionInit + 0x3d0]
+def extensionInit_at324 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [324], rv_pc% KA.extensionInit [327]]
 
-def b91 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x448, KA.extensionInit + 0x46a]
+def extensionInit_at364 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [364], rv_pc% KA.extensionInit [376]]
 
-def b92 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x46a, KA.extensionInit + 0x47e]
+def extensionInit_at376 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [376], rv_pc% KA.extensionInit [382]]
 
-def b93 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x47e, KA.extensionInit + 0x48a]
+def extensionInit_at382 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [382], rv_pc% KA.extensionInit [386]]
 
-def b94 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x48a, KA.extensionInit + 0x48c]
+def extensionInit_at386 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [386], rv_pc% KA.extensionInit [387]]
 
-def b95 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x49a, KA.extensionInit + 0x4a6]
+def extensionInit_at393 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [393], rv_pc% KA.extensionInit [396]]
 
-def b96 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4a6, KA.extensionInit + 0x4d4]
+def extensionInit_at396 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [396], rv_pc% KA.extensionInit [412]]
 
-def b97 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x86, KA.isaNext + 0x90]
+def isaNext_at46 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [46], rv_pc% KA.isaNext [49]]
 
-def b98 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x90, KA.isaNext + 0x94]
+def isaNext_at49 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [49], rv_pc% KA.isaNext [51]]
 
-def b99 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4d4, KA.extensionInit + 0x4d8]
+def extensionInit_at412 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [412], rv_pc% KA.extensionInit [414]]
 
-def b100 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4d8, KA.extensionInit + 0x4da]
+def extensionInit_at414 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [414], rv_pc% KA.extensionInit [415]]
 
-def b101 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4da, KA.extensionInit + 0x4f0]
+def extensionInit_at415 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [415], rv_pc% KA.extensionInit [423]]
 
-def b102 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4f4, KA.extensionInit + 0x500]
+def extensionInit_at424 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [424], rv_pc% KA.extensionInit [427]]
 
-def b103 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x500, KA.extensionInit + 0x504]
+def extensionInit_at427 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [427], rv_pc% KA.extensionInit [429]]
 
-def b104 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x550, KA.extensionInit + 0x554]
+def extensionInit_at454 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [454], rv_pc% KA.extensionInit [455]]
 
-def b105 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x554, KA.extensionInit + 0x55e]
+def extensionInit_at455 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [455], rv_pc% KA.extensionInit [459]]
 
-def b106 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x566, KA.extensionInit + 0x56e]
+def extensionInit_at462 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [462], rv_pc% KA.extensionInit [464]]
 
-def b107 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x56e, KA.extensionInit + 0x57a]
+def extensionInit_at464 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [464], rv_pc% KA.extensionInit [467]]
 
-def b108 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x55e, KA.extensionInit + 0x566]
+def extensionInit_at459 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [459], rv_pc% KA.extensionInit [462]]
 
-def b109 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x57a, KA.extensionInit + 0x588]
+def extensionInit_at467 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [467], rv_pc% KA.extensionInit [472]]
 
-def b110 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x4f0, KA.extensionInit + 0x4f4]
+def extensionInit_at423 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [423], rv_pc% KA.extensionInit [424]]
 
-def b111 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x58c, KA.extensionInit + 0x59c]
+def extensionInit_at474 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [474], rv_pc% KA.extensionInit [481]]
 
-def b112 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5a0, KA.extensionInit + 0x5ca]
+def extensionInit_at483 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [483], rv_pc% KA.extensionInit [500]]
 
-def b113 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5d2, KA.extensionInit + 0x5da]
+def extensionInit_at503 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [503], rv_pc% KA.extensionInit [506]]
 
-def b114 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5da, KA.extensionInit + 0x5de]
+def extensionInit_at506 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [506], rv_pc% KA.extensionInit [507]]
 
-def b115 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5de, KA.extensionInit + 0x5e6]
+def extensionInit_at507 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [507], rv_pc% KA.extensionInit [510]]
 
-def b116 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5ea, KA.extensionInit + 0x5f8]
+def extensionInit_at511 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [511], rv_pc% KA.extensionInit [515]]
 
-def b117 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x614, KA.extensionInit + 0x61e]
+def extensionInit_at525 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [525], rv_pc% KA.extensionInit [528]]
 
-def b118 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x61e, KA.extensionInit + 0x622]
+def extensionInit_at528 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [528], rv_pc% KA.extensionInit [530]]
 
-def b119 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x628, KA.extensionInit + 0x63a]
+def extensionInit_at532 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [532], rv_pc% KA.extensionInit [538]]
 
-def b120 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x63a, KA.extensionInit + 0x64e]
+def extensionInit_at538 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [538], rv_pc% KA.extensionInit [544]]
 
-def b121 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x64e, KA.extensionInit + 0x652]
+def extensionInit_at544 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [544], rv_pc% KA.extensionInit [546]]
 
-def b122 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x652, KA.extensionInit + 0x658]
+def extensionInit_at546 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [546], rv_pc% KA.extensionInit [549]]
 
-def b123 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x674, KA.extensionInit + 0x684]
+def extensionInit_at561 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [561], rv_pc% KA.extensionInit [568]]
 
-def b124 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x68e, KA.extensionInit + 0x696]
+def extensionInit_at571 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [571], rv_pc% KA.extensionInit [573]]
 
-def b125 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x684, KA.extensionInit + 0x68e]
+def extensionInit_at568 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [568], rv_pc% KA.extensionInit [571]]
 
-def b126 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x696, KA.extensionInit + 0x6a6]
+def extensionInit_at573 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [573], rv_pc% KA.extensionInit [578]]
 
-def b127 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6a6, KA.extensionInit + 0x6aa]
+def extensionInit_at578 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [578], rv_pc% KA.extensionInit [580]]
 
-def b128 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6aa, KA.extensionInit + 0x6c0]
+def extensionInit_at580 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [580], rv_pc% KA.extensionInit [589]]
 
-def b129 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5ca, KA.extensionInit + 0x5d2]
+def extensionInit_at500 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [500], rv_pc% KA.extensionInit [503]]
 
-def b130 : List Site :=
-  rv_sites% KA.initSnapshot [KA.memchrAligned + 0xc0, KA.memchrAligned + 0xc8]
+def memchrAligned_at57 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.memchrAligned [57], rv_pc% KA.memchrAligned [60]]
 
-def b131 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5f8, KA.extensionInit + 0x5fc]
+def extensionInit_at515 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [515], rv_pc% KA.extensionInit [516]]
 
-def b132 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5fc, KA.extensionInit + 0x602]
+def extensionInit_at516 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [516], rv_pc% KA.extensionInit [519]]
 
-def b133 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x602, KA.extensionInit + 0x60a]
+def extensionInit_at519 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [519], rv_pc% KA.extensionInit [521]]
 
-def b134 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x60a, KA.extensionInit + 0x612]
+def extensionInit_at521 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [521], rv_pc% KA.extensionInit [524]]
 
-def b135 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x624, KA.extensionInit + 0x628]
+def extensionInit_at531 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [531], rv_pc% KA.extensionInit [532]]
 
-def b136 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x612, KA.extensionInit + 0x614]
+def extensionInit_at524 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [524], rv_pc% KA.extensionInit [525]]
 
-def b137 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x658, KA.extensionInit + 0x664]
+def extensionInit_at549 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [549], rv_pc% KA.extensionInit [554]]
 
-def b138 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x670, KA.extensionInit + 0x674]
+def extensionInit_at559 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [559], rv_pc% KA.extensionInit [561]]
 
-def b139 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6c2, KA.extensionInit + 0x6e2]
+def extensionInit_at590 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [590], rv_pc% KA.extensionInit [604]]
 
-def b140 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6e2, KA.extensionInit + 0x6f2]
+def extensionInit_at604 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [604], rv_pc% KA.extensionInit [610]]
 
-def b141 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0x84, KA.isaNext + 0x86]
+def isaNext_at45 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [45], rv_pc% KA.isaNext [46]]
 
-def b142 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaNext + 0xd6, KA.isaNext + 0xfe]
+def isaNext_at73 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.isaNext [73], rv_pc% KA.isaNext [87]]
 
-def b143 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x28a, KA.extensionInit + 0x290]
+def extensionInit_at212 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [212], rv_pc% KA.extensionInit [214]]
 
-def b144 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x290, KA.extensionInit + 0x29a]
+def extensionInit_at214 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [214], rv_pc% KA.extensionInit [217]]
 
-def b145 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x6f2, KA.extensionInit + 0x700]
+def extensionInit_at610 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [610], rv_pc% KA.extensionInit [614]]
 
-def b146 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x754, KA.extensionInit + 0x766]
+def extensionInit_at643 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [643], rv_pc% KA.extensionInit [648]]
 
-def b147 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x7b0, KA.extensionInit + 0x7c4]
+def extensionInit_at667 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [667], rv_pc% KA.extensionInit [673]]
 
-def b148 : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaSlow, KA.isaSlow + 0xe]
+def isaSlow_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.isaSlow, rv_pc% KA.isaSlow [5]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26, b27, b28, b29, b30, b31, b32, b33, b34, b35,
-   b36, b37, b38, b39, b40, b41, b42, b43, b44, b45, b46, b47,
-   b48, b49, b50, b51, b52, b53, b54, b55, b56, b57, b58, b59,
-   b60, b61, b62, b63, b64, b65, b66, b67, b68, b69, b70, b71,
-   b72, b73, b74, b75, b76, b77, b78, b79, b80, b81, b82, b83,
-   b84, b85, b86, b87, b88, b89, b90, b91, b92, b93, b94, b95,
-   b96, b97, b98, b99, b100, b101, b102, b103, b104, b105, b106, b107,
-   b108, b109, b110, b111, b112, b113, b114, b115, b116, b117, b118, b119,
-   b120, b121, b122, b123, b124, b125, b126, b127, b128, b129, b130, b131,
-   b132, b133, b134, b135, b136, b137, b138, b139, b140, b141, b142, b143,
-   b144, b145, b146, b147, b148]
+  [extensionInit_at30, extensionInit_at32, extensionInit_at35, extensionInit_at63,
+   peekU32_at0, peekU32_at3, extensionInit_at66, extensionInit_at68,
+   extensionInit_at75, extensionInit_at78, extensionInit_at80, extensionInit_at82,
+   extensionInit_at87, cstrNew_at0, cstrNew_at1, cstrNew_at3,
+   cstrNew_at6, cstrNew_at9, extensionInit_at96, extensionInit_at97,
+   cstrAsStr_at0, cstrAsStr_at7, extensionInit_at102, extensionInit_at103,
+   extensionInit_at116, extensionInit_at124, extensionInit_at128, extensionInit_at133,
+   extensionInit_at142, isaNext_at0, isaNext_at18, isaNext_at26,
+   isaNext_at34, isaNext_at37, isaNext_at38, isaNext_at40,
+   isaNext_at42, isaNext_at52, isaNext_at53, isaNext_at60,
+   isaNext_at66, isaNext_at68, isaNext_at87, extensionInit_at156,
+   extensionInit_at157, extensionInit_at159, extensionInit_at164, extensionInit_at166,
+   usableHarts_at0, cpuProperty_at0, cpuProperty_at32, cpuProperty_at37,
+   cpuProperty_at38, cpuProperty_at59, cpuProperty_at60, cpuProperty_at65,
+   cpuProperty_at67, cpuProperty_at76, cpuProperty_at78, cpuProperty_at69,
+   cpuProperty_at74, cpuProperty_at94, cpuProperty_at82, usableHarts_at11,
+   usableHarts_at13, nodeString_at0, nodeString_at7, nodeString_at13,
+   nodeString_at20, nodeString_at21, nodeString_at17, nodeString_at10,
+   usableHarts_at16, usableHarts_at17, usableHarts_at33, usableHarts_at51,
+   usableHarts_at58, usableHarts_at60, usableHarts_at63, usableHarts_at68,
+   usableHarts_at73, extensionInit_at198, extensionInit_at199, extensionInit_at218,
+   cpuProperty_at81, extensionInit_at246, extensionInit_at311, extensionInit_at318,
+   extensionInit_at320, extensionInit_at323, extensionInit_at324, extensionInit_at364,
+   extensionInit_at376, extensionInit_at382, extensionInit_at386, extensionInit_at393,
+   extensionInit_at396, isaNext_at46, isaNext_at49, extensionInit_at412,
+   extensionInit_at414, extensionInit_at415, extensionInit_at424, extensionInit_at427,
+   extensionInit_at454, extensionInit_at455, extensionInit_at462, extensionInit_at464,
+   extensionInit_at459, extensionInit_at467, extensionInit_at423, extensionInit_at474,
+   extensionInit_at483, extensionInit_at503, extensionInit_at506, extensionInit_at507,
+   extensionInit_at511, extensionInit_at525, extensionInit_at528, extensionInit_at532,
+   extensionInit_at538, extensionInit_at544, extensionInit_at546, extensionInit_at561,
+   extensionInit_at571, extensionInit_at568, extensionInit_at573, extensionInit_at578,
+   extensionInit_at580, extensionInit_at500, memchrAligned_at57, extensionInit_at515,
+   extensionInit_at516, extensionInit_at519, extensionInit_at521, extensionInit_at531,
+   extensionInit_at524, extensionInit_at549, extensionInit_at559, extensionInit_at590,
+   extensionInit_at604, isaNext_at45, isaNext_at73, extensionInit_at212,
+   extensionInit_at214, extensionInit_at610, extensionInit_at643, extensionInit_at667,
+   isaSlow_at0]
 
 end M0.KernelInit.Isa.Sites

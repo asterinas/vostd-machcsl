@@ -12,13 +12,13 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16000
 
 private def fast : List Early.Site :=
-  rv_sites% KA.snapshot [KA.fdtOnce, (KA.fdtOnce + 0xe)]
+  rv_sites% KA.snapshot [KA.fdtOnce, (rv_pc% KA.fdtOnce [4])]
 
 private def fast2 : List Early.Site :=
-  rv_sites% KA.snapshot [KA.infoOnce, (KA.infoOnce + 0x12)]
+  rv_sites% KA.snapshot [KA.infoOnce, (rv_pc% KA.infoOnce [6])]
 
 private def release : List Early.Site :=
-  rv_sites% KA.snapshot [(KA.fdtSlow + 0x8e), (KA.fdtSlow + 0x98)]
+  rv_sites% KA.snapshot [(rv_pc% KA.fdtSlow [45]), (rv_pc% KA.fdtSlow [48])]
 
 private def bytes (w : BitVec 32) : Early.Bytes := nthByte (n := 4) w
 
@@ -26,17 +26,17 @@ private def single (r : RegMap) (a : Addr) (xs : Early.Bytes) : Early.State := �
 
 private theorem fastCheck (r : RegMap) (w : WordArray) :
     Early.run KA.fdtOnce (single (copyRegs r w) oncePA (bytes 0)) fast kernelWindow =
-    some ((KA.fdtOnce + 0x10), single (fastRegs r w) oncePA (bytes 0)) := by
+    some ((rv_pc% KA.fdtOnce [5]), single (fastRegs r w) oncePA (bytes 0)) := by
   kernel_rfl
 
 private theorem fast2Check (r : RegMap) (w : WordArray) :
     Early.run KA.infoOnce (single (earlyRegs r w) earlyPA (bytes 0)) fast2 kernelWindow =
-    some ((KA.infoOnce + 0x14), single (fast2Regs r w) earlyPA (bytes 0)) := by
+    some ((rv_pc% KA.infoOnce [7]), single (fast2Regs r w) earlyPA (bytes 0)) := by
   kernel_rfl
 
 private theorem releaseCheck (r : RegMap) (w : WordArray) :
-    Early.run (KA.fdtSlow + 0x8e) (single (publishRegs r w) oncePA (bytes 1)) release kernelWindow =
-    some ((KA.fdtSlow + 0x98), single (releaseRegs r w) oncePA (Early.write (bytes 1) 0 1 2)) := by
+    Early.run (rv_pc% KA.fdtSlow [45]) (single (publishRegs r w) oncePA (bytes 1)) release kernelWindow =
+    some ((rv_pc% KA.fdtSlow [48]), single (releaseRegs r w) oncePA (Early.write (bytes 1) 0 1 2)) := by
   kernel_rfl
 
 private theorem update (i : Nat) (hi : i < 4) :
@@ -62,19 +62,19 @@ include hc
 
 theorem fastPath (r : RegMap) (w : WordArray) :
     path (GF := GF) cpu c KA.fdtOnce iprop(gprFile cpu (copyRegs r w) ∗ status oncePA 0)
-      fastRows (KA.fdtOnce + 0x10) iprop(gprFile cpu (fastRegs r w) ∗ status oncePA 0) :=
+      fastRows (rv_pc% KA.fdtOnce [5]) iprop(gprFile cpu (fastRegs r w) ∗ status oncePA 0) :=
   (Early.run_pathIn BootWindow.covered cpu c hc _ _ _ _ _ (fastCheck r w)).consequence
     (singleOwn ..).2 (singleOwn ..).1
 
 theorem fast2Path (r : RegMap) (w : WordArray) :
     path (GF := GF) cpu c KA.infoOnce iprop(gprFile cpu (earlyRegs r w) ∗ status earlyPA 0)
-      fast2Rows (KA.infoOnce + 0x14) iprop(gprFile cpu (fast2Regs r w) ∗ status earlyPA 0) :=
+      fast2Rows (rv_pc% KA.infoOnce [7]) iprop(gprFile cpu (fast2Regs r w) ∗ status earlyPA 0) :=
   (Early.run_pathIn BootWindow.covered cpu c hc _ _ _ _ _ (fast2Check r w)).consequence
     (singleOwn ..).2 (singleOwn ..).1
 
 theorem releasePath (r : RegMap) (w : WordArray) :
-    path (GF := GF) cpu c (KA.fdtSlow + 0x8e) iprop(gprFile cpu (publishRegs r w) ∗ status oncePA 1)
-      releaseRows (KA.fdtSlow + 0x98) iprop(gprFile cpu (releaseRegs r w) ∗ status oncePA 2) := by
+    path (GF := GF) cpu c (rv_pc% KA.fdtSlow [45]) iprop(gprFile cpu (publishRegs r w) ∗ status oncePA 1)
+      releaseRows (rv_pc% KA.fdtSlow [48]) iprop(gprFile cpu (releaseRegs r w) ∗ status oncePA 2) := by
   have h := Early.run_pathIn BootWindow.covered cpu c hc _ _ _ _ _ (releaseCheck r w)
   refine h.consequence (singleOwn ..).2 ?_
   exact (singleOwn ..).1.trans (sep_mono .rfl (Early.block_congr update))

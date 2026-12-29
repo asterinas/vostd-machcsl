@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Low.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -36,7 +37,7 @@ variable {n j : Nat} {x : Region} {d : Interval} {s : State}
 
 private theorem first (h : Ready n j x d s) :
     Early.run entry s read imageBank =
-      some (if fromStart x d then entry+12 else laterPC,⟨header s.regs x d,s.mem⟩) := by
+      some (if fromStart x d then (rv_next% entry [4]) else laterPC,⟨header s.regs x d,s.mem⟩) := by
   have cond : bcond .BGEU d.hi x.start = !(fromStart x d) := rfl
   apply Instruction.link (ops := readOps) (by kernel_rfl)
   unfold readOps
@@ -48,7 +49,7 @@ private theorem first (h : Ready n j x d s) :
   cases fromStart x d <;> rfl
 
 private theorem fields (h : Ready n j x d s) (useStart : Bool) :
-    Early.run (if useStart then entry+12 else laterPC) ⟨header s.regs x d,s.mem⟩
+    Early.run (if useStart then (rv_next% entry [4]) else laterPC) ⟨header s.regs x d,s.mem⟩
       (if useStart then direct else later) imageBank =
       some (rightPC d,⟨values s.regs x d useStart,s.mem⟩) := by
   have place : s.regs.get 25 + (-16) = Mark.cursor j + 8 := by

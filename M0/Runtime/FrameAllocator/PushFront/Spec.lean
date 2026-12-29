@@ -11,7 +11,7 @@ open MachCSL M0.Early Allocation Metadata Metadata.Borrow Iris
 open Report (Word)
 
 def slot (k : Nat) := physical (Buddy.buddyVA k)
-def totalPA := physical (Buddy.set+0x400)
+abbrev totalPA := Buddy.totalPA
 def field (k : Nat) (off : PAddr) := physical (Buddy.buddyVA k+off)
 
 structure Ready (b : BootConfig) (r : RegMap) (s : State) (lo : PAddr) (k : Nat)

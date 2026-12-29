@@ -1,4 +1,5 @@
 import M0.Code.Elf
+import M0.Code.Instruction
 import MachCSL.Binary.Symbols
 import MachCSL.Binary.Text
 
@@ -66,50 +67,60 @@ private def names : List (String × Selector) := [
   ("earlyInfo", .rust ["4ostd4boot10EARLY_INFO"]),
   ("bssEnd", .exact "__bss_end")]
 
-/-- Each interval is relative to the *owning* linker symbol. Windows
-may overlap by two bytes for the final compressed instruction. -/
-private def spans : List (String × Nat × Nat) := [
-  ("_start", 0x0, 0x110),
-  ("normalizeRegions", 0x0, 0x3b6),
-  ("fdtOnce", 0x0, 0x2c),
-  ("fdtSlow", 0x0, 0x36),
-  ("fdtSlow", 0x6a, 0xa0),
-  ("infoOnce", 0x0, 0x32),
-  ("infoSlow", 0x0, 0x4e),
-  ("infoSlow", 0x96, 0x106),
-  ("infoSlow", 0x13a, 0x1ac),
-  ("bsp_boot_virt", 0x0, 0x30),
-  ("parse_memory_regions", 0x0, 0x486),
-  ("initramfs", 0x0, 0x74),
-  ("initramfs", 0xd0, 0xde),
-  ("riscv_boot", 0x0, 0x182),
-  ("strAtOffset", 0x0, 0x78),
-  ("reservations", 0x0, 0x1e),
-  ("chosen", 0x0, 0x68),
-  ("fdtMemory", 0x0, 0x48),
-  ("fromPtr", 0x0, 0x1f8),
-  ("findNode", 0x0, 0x7e),
-  ("nodeProperty", 0x0, 0x132),
-  ("reservationFromBytes", 0x0, 0x17e),
-  ("cellSizes", 0x0, 0x1a8),
-  ("nodeReg", 0x0, 0x148),
-  ("property", 0x0, 0xf4),
-  ("splitNext", 0x0, 0x11c),
-  ("skipNode", 0x0, 0x19e),
-  ("skipNode", 0x1d4, 0x236),
-  ("nodeFind", 0x0, 0x422),
-  ("bootargs", 0x0, 0xd6),
-  ("fdtU64", 0x0, 0xba),
-  ("memoryRegions", 0x0, 0x30),
-  ("fromUtf8", 0x0, 0xde),
-  ("fromUtf8", 0x156, 0x15e),
-  ("fromUtf8", 0x1dc, 0x21e),
-  ("memchrAligned", 0x0, 0xc2),
-  ("memcpyImpl", 0x0, 0x40),
-  ("memcpyImpl", 0x8a, 0xa4),
-  ("memcpyImpl", 0x160, 0x182),
-  ("memcmp", 0x0, 0x22),
-  ("memcpy", 0x0, 0x8)]
+/-- Inclusive instruction indices. A fetch always needs four bytes, even
+for a compressed instruction. Some snapshots also supply a trailing halfword
+to an adjacent code range. Neither endpoint is a byte displacement. -/
+private structure Window where
+  id : String
+  first : Nat
+  last : Nat
+  extra : Nat
+
+private def window (id : String) (first last : Nat) : Window := ⟨id, first, last, 0⟩
+private def padded (id : String) (first last : Nat) : Window := ⟨id, first, last, 2⟩
+
+private def spans : List Window := [
+  window "_start" 0 76,
+  window "normalizeRegions" 0 318,
+  window "fdtOnce" 0 15,
+  window "fdtSlow" 0 14,
+  window "fdtSlow" 31 50,
+  window "infoOnce" 0 18,
+  window "infoSlow" 0 28,
+  window "infoSlow" 49 82,
+  window "infoSlow" 99 138,
+  window "bsp_boot_virt" 0 12,
+  window "parse_memory_regions" 0 387,
+  window "initramfs" 0 42,
+  window "initramfs" 82 87,
+  window "riscv_boot" 0 122,
+  window "strAtOffset" 0 39,
+  window "reservations" 0 10,
+  window "chosen" 0 41,
+  window "fdtMemory" 0 29,
+  window "fromPtr" 0 151,
+  window "findNode" 0 50,
+  window "nodeProperty" 0 95,
+  window "reservationFromBytes" 0 117,
+  window "cellSizes" 0 158,
+  window "nodeReg" 0 123,
+  window "property" 0 96,
+  window "splitNext" 0 100,
+  window "skipNode" 0 142,
+  window "skipNode" 162 195,
+  window "nodeFind" 0 384,
+  window "bootargs" 0 85,
+  window "fdtU64" 0 58,
+  window "memoryRegions" 0 20,
+  window "fromUtf8" 0 68,
+  window "fromUtf8" 104 105,
+  window "fromUtf8" 140 169,
+  window "memchrAligned" 0 56,
+  window "memcpyImpl" 0 21,
+  window "memcpyImpl" 44 51,
+  window "memcpyImpl" 106 117,
+  window "memcmp" 0 11,
+  window "memcpy" 0 1]
 
 /-- Keep later code ranges in a separate generated module. Adding a
 function below ostd::init should not invalidate the parser certificates. -/
@@ -189,102 +200,102 @@ private def initNames : List (String × Selector) := [
   ("segmentEarly", .rust ["23EarlyAllocatedFrameMetaE11from_unused"]),
   ("writeStr", .rust ["9SbiSerial", "5Write9write_str"])]
 
-private def initSpans : List (String × Nat × Nat) := [
-  ("riscv_boot", 0x182, 0x18a),
-  ("startKernel", 0, 0xc),
-  ("ostdInit", 0, 0xe6),
-  ("ostdInit", 0x19a, 0x1ae),
-  ("cmdSlow", 0, 0x8e),
-  ("commandLine", 0, 0xa),
-  ("setLogger", 0, 0x38),
-  ("processorCount", 0, 0x254),
-  ("fdtChild", 0, 0x136),
-  ("nodeUsize", 0, 0x56),
-  ("copyBsp", 0, 0x5a),
-  ("copyBsp", 0xfa, 0x114),
-  ("allocatorInit", 0, 0x256),
-  ("writeLog", 0, 0xe4),
-  ("frameMeta", 0, 0x146),
-  ("frameMeta", 0x3f2, 0x4bc),
-  ("extensionInit", 0, 0x7c8),
-  ("cpus", 0, 0x152),
-  ("nodeString", 0, 0x3e),
-  ("isaSlow", 0, 0x36),
-  ("isaSlow", 0x6e, 0x84),
-  ("usableHarts", 0, 0xea),
-  ("isaNext", 0, 0x11c),
-  ("cstrNew", 0, 0x1c),
-  ("cstrAsStr", 0, 0x24),
-  ("cpuProperty", 0, 0xfe),
-  ("peekU32", 0, 0x36),
-  ("memchrAligned", 0xc0, 0xca)]
+private def initSpans : List Window := [
+  window "riscv_boot" 123 124,
+  window "startKernel" 0 3,
+  window "ostdInit" 0 68,
+  window "ostdInit" 123 127,
+  window "cmdSlow" 0 42,
+  window "commandLine" 0 2,
+  window "setLogger" 0 17,
+  padded "processorCount" 0 192,
+  window "fdtChild" 0 115,
+  window "nodeUsize" 0 29,
+  window "copyBsp" 0 32,
+  window "copyBsp" 84 95,
+  padded "allocatorInit" 0 206,
+  window "writeLog" 0 74,
+  window "frameMeta" 0 107,
+  window "frameMeta" 354 419,
+  window "extensionInit" 0 673,
+  padded "cpus" 0 121,
+  padded "nodeString" 0 24,
+  window "isaSlow" 0 14,
+  window "isaSlow" 31 38,
+  window "usableHarts" 0 83,
+  window "isaNext" 0 100,
+  window "cstrNew" 0 9,
+  window "cstrAsStr" 0 14,
+  window "cpuProperty" 0 100,
+  window "peekU32" 0 18,
+  window "memchrAligned" 57 59]
 
 /- Additional verified callers live in separate snapshots so changes to their
    internal ranges do not invalidate the boot parser. -/
-private def metadataSpans : List (String × Nat × Nat) :=
-  [("frameMeta", 0x1ac, 0x27e),
-   ("frameMeta", 0x2a6, 0x2f8),
-   ("frameMeta", 0x366, 0x3f4),
-   ("frameMeta", 0x4ba, 0x4d4),
-   ("frameMeta", 0x4f6, 0x528),
-   ("frameMeta", 0x542, 0x54c),
-   ("frameMeta", 0x55c, 0x572),
-   ("frameMeta", 0x580, 0x59c),
-   ("frameMeta", 0x5d4, 0x60c),
-   ("frameMeta", 0x64a, 0x682),
-   ("bootBorrow", 0x0, 0xe2),
-   ("bootBorrow", 0x10a, 0x1e2),
-   ("bootBorrow", 0x24e, 0x31a),
-   ("bootBorrow", 0x386, 0x3fc),
-   ("bootBorrow", 0x468, 0x52c),
-   ("bootBorrow", 0x546, 0x594),
-   ("bootDfs", 0x0, 0xa6),
-   ("pteFromRepr", 0x0, 0xc8),
-   ("pteFromRepr", 0xfc, 0x11e),
-   ("incGuard", 0x0, 0x28),
-   ("decGuard", 0x0, 0x28),
-   ("segmentEarly", 0x0, 0x142),
-   ("segmentEarly", 0x156, 0x168),
-   ("segmentKernel", 0x28, 0x30),
-   ("segmentKernel", 0x70, 0x82),
-   ("segmentKernel", 0xa6, 0xb0),
-   ("segmentKernel", 0xf8, 0x108),
-   ("segmentPage", 0x28, 0x30),
-   ("segmentPage", 0x70, 0x82),
-   ("segmentPage", 0xa6, 0xb0),
-   ("segmentPage", 0xf8, 0x108),
-   ("segmentReserved", 0x28, 0x30),
-   ("segmentReserved", 0x70, 0x82),
-   ("segmentReserved", 0xa6, 0xb0),
-   ("segmentReserved", 0xf8, 0x108),
-   ("segmentUnusable", 0x28, 0x30),
-   ("segmentUnusable", 0x70, 0x82),
-   ("segmentUnusable", 0xa6, 0xb0),
-   ("segmentUnusable", 0xf8, 0x108)]
+private def metadataSpans : List Window :=
+  [padded "frameMeta" 138 213,
+   window "frameMeta" 230 258,
+   window "frameMeta" 302 353,
+   window "frameMeta" 420 429,
+   window "frameMeta" 439 455,
+   window "frameMeta" 465 467,
+   window "frameMeta" 474 479,
+   window "frameMeta" 485 492,
+   window "frameMeta" 512 528,
+   window "frameMeta" 546 569,
+   window "bootBorrow" 0 80,
+   window "bootBorrow" 95 168,
+   window "bootBorrow" 206 269,
+   window "bootBorrow" 307 343,
+   padded "bootBorrow" 381 443,
+   window "bootBorrow" 451 478,
+   window "bootDfs" 0 58,
+   padded "pteFromRepr" 0 64,
+   window "pteFromRepr" 82 95,
+   window "incGuard" 0 13,
+   window "decGuard" 0 13,
+   window "segmentEarly" 0 109,
+   window "segmentEarly" 118 122,
+   window "segmentKernel" 19 20,
+   window "segmentKernel" 48 52,
+   window "segmentKernel" 63 65,
+   window "segmentKernel" 88 92,
+   window "segmentPage" 19 20,
+   window "segmentPage" 48 52,
+   window "segmentPage" 63 65,
+   window "segmentPage" 88 92,
+   window "segmentReserved" 19 20,
+   window "segmentReserved" 48 52,
+   window "segmentReserved" 63 65,
+   window "segmentReserved" 88 92,
+   window "segmentUnusable" 19 20,
+   window "segmentUnusable" 48 52,
+   window "segmentUnusable" 63 65,
+   window "segmentUnusable" 88 92]
 
-private def allocatorSpans : List (String × Nat × Nat) := [
-  ("ostdInit", 0xe6, 0x100),
-  ("frameAllocatorInit", 0x0, 0x46),
-  ("frameAllocatorInit", 0x50, 0x158),
-  ("frameAllocatorInit", 0x160, 0x210),
-  ("frameAllocatorInit", 0x224, 0x24e),
-  ("frameAllocatorInit", 0x252, 0x358),
-  ("currentRacy", 0x0, 0x24),
-  ("addFreeMemory", 0x0, 0x42),
-  ("addFreeMemory", 0x7c, 0x1d4),
-  ("addFreeMemory", 0x1d8, 0x1de),
-  ("addFreeMemory", 0x1e2, 0x216),
-  ("getSlot", 0x0, 0x4c),
-  ("insertChunk", 0x0, 0xc8),
-  ("insertChunk", 0x120, 0x1a6),
-  ("insertChunk", 0x276, 0x28c),
-  ("initKernelTable", 0x0, 0x7c),
-  ("newKernelTable", 0x0, 0x2a),
-  ("frameAlloc", 0x0, 0x18),
-  ("frameAlloc", 0x1c, 0x22),
-  ("frameAlloc", 0x36, 0x6a),
-  ("frameAlloc", 0xd2, 0xda),
-  ("frameAlloc", 0x1ee, 0x1fc)]
+private def allocatorSpans : List Window := [
+  padded "ostdInit" 69 76,
+  window "frameAllocatorInit" 0 20,
+  padded "frameAllocatorInit" 25 117,
+  padded "frameAllocatorInit" 122 184,
+  window "frameAllocatorInit" 194 211,
+  window "frameAllocatorInit" 215 305,
+  window "currentRacy" 0 11,
+  window "addFreeMemory" 0 24,
+  window "addFreeMemory" 44 152,
+  padded "addFreeMemory" 155 155,
+  window "addFreeMemory" 158 178,
+  window "getSlot" 0 24,
+  padded "insertChunk" 0 70,
+  window "insertChunk" 103 160,
+  window "insertChunk" 234 239,
+  window "initKernelTable" 0 43,
+  window "newKernelTable" 0 17,
+  window "frameAlloc" 0 9,
+  window "frameAlloc" 12 13,
+  window "frameAlloc" 21 36,
+  window "frameAlloc" 72 73,
+  window "frameAlloc" 171 175]
 
 private def readName (t : Symbols) (i : Nat) : Option String := do
   let atStr := readLE t.file.byte (t.start + 24 * i) 4
@@ -317,12 +328,22 @@ private def resolveAll (t : Symbols) (keys : List (String × Selector)) : IO (Li
 
 private def hex (n : Nat) : String := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
+private def poolNames : List (String × Selector) :=
+  [("localPool", .rust ["20osdk_frame_allocator5pools10LOCAL_POOL"]),
+   ("localAllocChunk", .rust ["20osdk_frame_allocator3set", "8BuddySetKj12_E11alloc_chunk"])]
+
+private def poolSpans : List Window :=
+  [window "poolAlloc" 0 74, window "poolAlloc" 116 118, window "poolAlloc" 120 128]
+
+private def poolMissSpans : List Window :=
+  [window "localAllocChunk" 0 15, window "localAllocChunk" 141 175, window "poolAlloc" 129 130]
+
 private def blockNames : List (String × Selector) :=
   [("cpuLocalStorages", .rust ["4ostd3cpu5local18CPU_LOCAL_STORAGES"]),
    ("fdtU32", .rust ["7FdtData3u32"])]
 
-private def spillSpans : List (String × Nat × Nat) :=
-  [("copyBsp", 0x112, 0x122), ("copyBsp", 0x17a, 0x18a)]
+private def spillSpans : List Window :=
+  [window "copyBsp" 96 99, window "copyBsp" 122 125]
 
 private def formatNames : List (String × Selector) :=
   [("fmtNames", .switchTable ["4ostd3log5level", "7Display3fmt"]),
@@ -333,19 +354,52 @@ private def formatNames : List (String × Selector) :=
    ("fmtPrefix", .rust ["4core3fmt", "9Formatter12pad_integral12write_prefix"]),
    ("fmtLowerHex", .rust ["4core3fmt3numjNtB7_8LowerHex3fmt"])]
 
-private def formatSpans : List (String × Nat × Nat) :=
-  [("fmtWrite", 0, 0xc8), ("fmtWrite", 0x110, 0x15e), ("fmtWrite", 0x16e, 0x1b6),
-   ("fmtLevel", 0, 0x2e), ("fmtPad", 0, 0x2a), ("fmtPad", 0xda, 0x100),
-   ("writeStr", 0, 0x28), ("fmtArgs", 0, 0xa), ("fmtName", 0, 0x14),
-   ("fmtArgsDisplay", 0, 0x12), ("fmtStrDisplay", 0, 0x10),
-   ("fmtRange", 0, 0x16), ("fmtRange", 0x2a, 0x38), ("fmtRange", 0x44, 0x5a),
-   ("fmtRange", 0x64, 0x72), ("fmtRange", 0x8a, 0x9c), ("fmtLowerHex", 0, 0x52),
-   ("fmtIntegral", 0, 0x46), ("fmtIntegral", 0xc0, 0xe8), ("fmtIntegral", 0x188, 0x1b2),
-   ("fmtPrefix", 0, 0x1a), ("fmtPrefix", 0x2a, 0x2e), ("fmtPrefix", 0x44, 0x56),
-   ("writeLog", 0xe4, 0xf2), ("writeLog", 0xf6, 0x102)]
+private def formatSpans : List Window :=
+  [window "fmtWrite" 0 70, window "fmtWrite" 98 124, window "fmtWrite" 132 165,
+   window "fmtLevel" 0 13, window "fmtPad" 0 16, window "fmtPad" 76 92,
+   window "writeStr" 0 12, window "fmtArgs" 0 2, window "fmtName" 0 7,
+   window "fmtArgsDisplay" 0 6, window "fmtStrDisplay" 0 5,
+   window "fmtRange" 0 8, window "fmtRange" 16 19, window "fmtRange" 25 32,
+   window "fmtRange" 39 42, window "fmtRange" 52 58, window "fmtLowerHex" 0 28,
+   window "fmtIntegral" 0 27, window "fmtIntegral" 64 76, window "fmtIntegral" 133 151,
+   window "fmtPrefix" 0 11, window "fmtPrefix" 19 19, window "fmtPrefix" 31 38,
+   window "writeLog" 75 78, window "writeLog" 81 85]
 
-private def generate (img : Image) (bindings : List (String × Binding))
-    (keys : List (String × Selector)) (ranges : List (String × Nat × Nat))
+/-- Assembly labels have no ELF size. For them scan only the instruction
+prefix requested by the boot proof. For functions use the ELF symbol size.
+Widths are hints for both the Lean elaborator and the replay generators. -/
+private def instructionWidths (img : Image) (t : Symbols) (id : String) (sym : Binding) :
+    IO (Option String) := do
+  let count := match id with
+    | "_start" => 77
+    | "bsp_boot_virt" => 14
+    | "bsp_zero_bss_loop" => 4
+    | "bsp_zero_bss_end" => 5
+    | _ => 0
+  let entry := t.start + sym.index * 24
+  let size := readLE t.file.byte (entry + 16) 8
+  if count == 0 && (t.file.byte (entry + 4)).toNat % 16 != 2 then return none
+  let a := sym.addr.toNat
+  let some seg := img.segments.find? (fun s => s.flags &&& 1 == 1 && s.va ≤ a && a < s.va + s.filesz)
+    | throw (IO.userError s!"missing executable symbol {id}")
+  let limit := if count == 0 then size else seg.va + seg.filesz - a
+  unless a % 2 == 0 && limit > 0 && a + limit ≤ seg.va + seg.filesz do
+    throw (IO.userError s!"invalid executable extent for {id}")
+  let mut off := 0
+  let mut widths := ""
+  while off < limit && (count == 0 || widths.length < count) do
+    let byte := (t.file.byte (seg.offset + (a - seg.va) + off)).toNat
+    let width := if byte % 4 == 3 then 4 else 2
+    if byte % 32 == 31 || off + width > limit then
+      throw (IO.userError s!"invalid RV64IMAC instruction width at {id}+{hex off}")
+    widths := widths.push (if width == 4 then '4' else '2')
+    off := off + width
+  unless count == 0 || widths.length == count do
+    throw (IO.userError s!"truncated assembly symbol {id}")
+  return some widths
+
+private def generate (img : Image) (tables : List (String × String)) (bindings : List (String × Binding))
+    (keys : List (String × Selector)) (ranges : List Window)
     (bindingName snapshotName : String) (ns := "M0.KA")
     (pointers : List (String × String × Nat) := []) : IO String := do
   let mut decls := ""
@@ -353,6 +407,8 @@ private def generate (img : Image) (bindings : List (String × Binding))
   for (id, _) in keys do
     let some ⟨name, i, a⟩ := bindings.lookup id | throw (IO.userError s!"unknown symbol {id}")
     decls := decls ++ s!"def {id} : BitVec 64 := {hex a.toNat}\n"
+    if let some widths := tables.lookup id then
+      decls := decls ++ s!"def {id}.widths : String := {reprStr widths}\n"
     checks := checks.push s!"⟨{reprStr name}, {i}, {id}⟩"
   -- Indirect data pointers are hints. The load proof rechecks the slot and its
   -- contents in the original image, even if the generator resolves it incorrectly.
@@ -364,7 +420,13 @@ private def generate (img : Image) (bindings : List (String × Binding))
     let ptr := readLE img.file.byte (seg.offset + (va - seg.va)) 8
     decls := decls ++ s!"def {id} : BitVec 64 := {hex ptr}\n"
   let mut parts := #[]
-  for (id, start, stop) in ranges do
+  for ⟨id, first, last, extra⟩ in ranges do
+    let some widths := tables.lookup id | throw (IO.userError s!"missing code symbol {id}")
+    let some offsets := M0.Instruction.offsets widths | throw (IO.userError s!"bad widths for {id}")
+    unless first ≤ last && last < widths.length do
+      throw (IO.userError s!"invalid fetch indices {id}[{first}..{last}]")
+    let start := offsets[first]!
+    let stop := offsets[last]! + 4 + extra
     let some sym := bindings.lookup id | throw (IO.userError s!"unknown symbol {id}")
     let lo := sym.addr.toNat + start
     let hi := sym.addr.toNat + stop
@@ -384,7 +446,7 @@ private def generate (img : Image) (bindings : List (String × Binding))
   let header := if keys.isEmpty then "" else
     decls ++ "\ndef " ++ bindingName ++ " : List MachCSL.Binary.Binding :=\n  [" ++
     String.intercalate ",\n   " checks.toList ++ "]\n\n"
-  return imports ++
+  return "import M0.Code.Instruction\n" ++ imports ++
     "/-! Generated by tools/m0_snapshot.lean. The actual ELF is checked separately. -/\n\n" ++
     "namespace " ++ ns ++ "\n\n" ++ header ++
     (if ranges.isEmpty then "" else "def " ++ snapshotName ++ " : MachCSL.Binary.Snapshot :=\n  [" ++
@@ -405,22 +467,30 @@ def main (args : List String) : IO Unit := do
   let input := File.pack (← IO.FS.readBinFile ".lake/m0/m0.elf")
   let some img := M0.File.load input | throw (IO.userError "invalid M0 ELF")
   let some syms := img.file.symbols? | throw (IO.userError "invalid or missing .symtab")
-  let keys := names ++ initNames ++ blockNames ++ formatNames
+  let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
   let bindings ← resolveAll syms keys
-  let boot ← generate img bindings names spans "bindings" "snapshot"
-  let kernel ← generate img bindings initNames initSpans "initBindings" "initSnapshot"
+  let mut tables := []
+  for (id, sym) in bindings do
+    if let some widths ← instructionWidths img syms id sym then
+      tables := (id, widths) :: tables
+  let boot ← generate img tables bindings names spans "bindings" "snapshot"
+  let kernel ← generate img tables bindings initNames initSpans "initBindings" "initSnapshot"
   outputFile args "M0/Code/Image.lean" boot
   outputFile args "M0/Code/InitImage.lean" kernel
-  let formatImage ← generate img bindings formatNames formatSpans "formatBindings" "formatSnapshot"
+  let formatImage ← generate img tables bindings formatNames formatSpans "formatBindings" "formatSnapshot"
     (pointers := [("fmtInfoText", "fmtNames", 6)])
   outputFile args "M0/Code/FormatImage.lean" formatImage
-  let blocks ← generate img bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
+  let pool ← generate img tables bindings poolNames poolSpans "poolBindings" "poolSnapshot"
+  outputFile args "M0/Code/PoolImage.lean" pool
+  let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
   outputFile args "M0/Code/Blocks/Bindings.lean" blocks
-  for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans), ("allocator", "Allocator", allocatorSpans)] do
-    let snap ← generate img bindings [] ranges "" (name ++ "Snapshot")
+  for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans),
+      ("allocator", "Allocator", allocatorSpans), ("poolMiss", "PoolMiss", poolMissSpans)] do
+    let snap ← generate img tables bindings [] ranges "" (name ++ "Snapshot")
     outputFile args ("M0/Code/" ++ file ++ "Image.lean") snap
-  let count := spans.length + initSpans.length + metadataSpans.length + allocatorSpans.length + spillSpans.length + formatSpans.length
+  let count := spans.length + initSpans.length + metadataSpans.length + allocatorSpans.length +
+    spillSpans.length + formatSpans.length + poolSpans.length + poolMissSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

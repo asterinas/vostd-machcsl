@@ -77,7 +77,7 @@ def Image.mappingsOK (img : Image) : Bool :=
     | some l => l.level == level && l.addr == addr && l.physical va == pa &&
         (l.pte &&& 0xff#64) == 0xcf
     | none => false
-  let lo := (KA._start + 0xce)
+  let lo := (rv_pc% KA._start [59])
   check .sv48 KA.rootPPN lo lo 3 (pteAddr KA.rootPPN 0) &&
   check .sv39 KA.fallbackPPN lo lo 2 (pteAddr KA.fallbackPPN 2) &&
   check .sv48 KA.rootPPN highPC (KA.highPA KA.bsp_boot_virt) 1 (pteAddr KA.l2PPN 1) &&
@@ -121,8 +121,8 @@ noncomputable def Image.switchOK (img : Image) : Bool :=
     t.stores.reverse == bootStores &&
     t.reads.reverse == [pteAddr KA.rootPPN 0, pteAddr KA.rootPPN 0,
       pteAddr KA.rootPPN 511, pteAddr KA.l3PPN 510, pteAddr KA.l2PPN 1] &&
-    t.highFetch (KA._start + 0x10c) highPC &&
-    cached img t f (KA._start + 0xfc) && cached img t f highPC &&
+    t.highFetch (rv_pc% KA._start [76]) highPC &&
+    cached img t f (rv_pc% KA._start [72]) && cached img t f highPC &&
     f .cur_privilege == Privilege.Supervisor && f .satp == PagingMode.sv48.satp KA.rootPPN &&
     f .PC == highPC + 4 && f .x5 == PcRel.upper highPC KA.bssStart && f .x2 == KA.sp &&
     f .x10 == 0#64 && f .x11 == dtb

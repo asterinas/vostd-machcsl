@@ -36,7 +36,7 @@ theorem toLogged (s : i.Firmware k GF) (code : Console.Linked img) (data : Conso
     let rest := iprop(s.resource ∗ extra)
     let c := Sbi.post (afterService f) requestPC
     resumeAt cpu c Console.loggedPC ((i.loggedPoint k img n).state f real rest) ⊢
-    resumeAt cpu c (KA.fmtWrite+0x15a) ((i.rangePoint k img n).state f real rest) := by
+    resumeAt cpu c (rv_pc% KA.fmtWrite [124]) ((i.rangePoint k img n).state f real rest) := by
   dsimp only [loggedPoint,rangePoint]
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %u, %ys, %facts, Hs, Hpool, #Hw, Hbase, Hchosen,

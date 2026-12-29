@@ -14,31 +14,40 @@ inductive Lane where
   deriving DecidableEq
 
 def highPC : Level → PAddr
-  | .root => lowPC .root + 28
-  | .middle => lowPC .middle + 24
-  | .last => lowPC .last + 24
+  | .root => rv_pc% KA.bootBorrow [220]
+  | .middle => rv_pc% KA.bootBorrow [394]
+  | .last => rv_pc% KA.bootBorrow [320]
 
 def commitPC : Level → PAddr
-  | .root => lowPC .root + 56
-  | .middle => lowPC .middle + 58
-  | .last => Capture.setupPC + 0xb8
+  | .root => rv_pc% KA.bootBorrow [229]
+  | .middle => rv_pc% KA.bootBorrow [405]
+  | .last => rv_pc% KA.bootBorrow [112]
 
-def failurePC := Lookup.missPC + 0x36c
+def failurePC := rv_pc% KA.bootBorrow [451]
+
+/-- At the root the selected address is ready on both edges. The two
+other allocation sites have distinct continuations for the two pools. -/
+def selectedPC : Level → Lane → PAddr
+  | .root, _ => commitPC .root
+  | .middle, .low => rv_pc% KA.bootBorrow [404]
+  | .middle, .high => rv_pc% KA.bootBorrow [402]
+  | .last, .low => rv_pc% KA.bootBorrow [111]
+  | .last, .high => rv_pc% KA.bootBorrow [328]
 
 def checks : Level → Lane → List Site
   | .root, .low => rv_sites% KA.metadataSnapshot [lowPC .root,highPC .root]
-  | .root, .high => rv_sites% KA.metadataSnapshot [highPC .root,highPC .root+28]
+  | .root, .high => rv_sites% KA.metadataSnapshot [highPC .root,commitPC .root]
   | .middle, .low => rv_sites% KA.metadataSnapshot [lowPC .middle,highPC .middle]
-  | .middle, .high => rv_sites% KA.metadataSnapshot [highPC .middle,highPC .middle+24]
+  | .middle, .high => rv_sites% KA.metadataSnapshot [highPC .middle,selectedPC .middle .high]
   | .last, .low => rv_sites% KA.metadataSnapshot [lowPC .last,highPC .last]
-  | .last, .high => rv_sites% KA.metadataSnapshot [highPC .last,highPC .last+24]
+  | .last, .high => rv_sites% KA.metadataSnapshot [highPC .last,selectedPC .last .high]
 
 def finish : Level → Lane → List Site
   | .root, _ => []
-  | .middle, .low => rv_sites% KA.metadataSnapshot [commitPC .middle-4,commitPC .middle]
-  | .middle, .high => rv_sites% KA.metadataSnapshot [highPC .middle+24,highPC .middle+30]
-  | .last, .low => rv_sites% KA.metadataSnapshot [commitPC .last-4,commitPC .last]
-  | .last, .high => rv_sites% KA.metadataSnapshot [highPC .last+24,highPC .last+30]
+  | .middle, .low => rv_sites% KA.metadataSnapshot [selectedPC .middle .low,commitPC .middle]
+  | .middle, .high => rv_sites% KA.metadataSnapshot [selectedPC .middle .high,selectedPC .middle .low]
+  | .last, .low => rv_sites% KA.metadataSnapshot [selectedPC .last .low,commitPC .last]
+  | .last, .high => rv_sites% KA.metadataSnapshot [selectedPC .last .high,rv_pc% KA.bootBorrow [330]]
 
 def rowsAt (l : Level) :=
   Early.code (checks l .low) ++ Early.code (checks l .high) ++

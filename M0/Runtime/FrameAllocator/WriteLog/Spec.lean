@@ -39,7 +39,7 @@ structure Ready (s : State) (lo hi : PAddr) (d : Place := .allocator) : Prop whe
   sp : s.regs.get 2 = d.caller
   ptr : s.regs.get 10 = d.record
   space : Walk.StackSpace s.mem
-  custom : Word s.mem (Logger.logPA+24) 1 0
+  custom : Word s.mem Logger.customPA 1 0
   serial : Word s.mem Rust.serialPA 4 2
   fields : d.Fields s.mem lo hi
 
@@ -61,7 +61,7 @@ structure Args (m : Memory) (d : Place := .allocator) : Prop where
   dataFmt : Word m (physical (d.stack+80)) 8 KA.fmtArgs
 
 structure Entered (r : RegMap) (d : Place := .allocator) : Prop where
-  ra : r.get 1 = KA.writeLog+0xe4
+  ra : r.get 1 = (rv_pc% KA.writeLog [75])
   sp : r.get 2 = d.stack
   serial : r.get 8 = KA.serialPort
   disabled : r.get 9 = 0

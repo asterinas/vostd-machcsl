@@ -22,7 +22,7 @@ def program := replay Sites.all Sites.indices
 def scanRows := code Sites.all.flatten
 def metaSP := KernelInit.linked.second - 0x160
 def logSP := metaSP - 0x70
-def resumePC := KA.frameMeta + 0x146
+def resumePC := rv_pc% KA.frameMeta [108]
 
 theorem counts : scanRows.length = 203 ∧ program.length = 263 := by decide +kernel
 
@@ -32,15 +32,15 @@ theorem visited : ∀ x ∈ scanRows, x ∈ code program :=
 def tail (vs ro dt : Bytes) : Memory :=
   ⟨KA.highPA KA.earlyInfo, Copy.infoSize, vs⟩ ::
   ⟨earlyPA, 4, Publish.bytes 2⟩ ::
-  ⟨Logger.logPA + 1, globalPA.toNat - (Logger.logPA + 1).toNat, fun _ => 0⟩ ::
+  ⟨Logger.customPA, 1, fun _ => 0⟩ ::
   ⟨Rust.serialPA, 4, Publish.bytes 2⟩ :: Logger.levels ro dt
 
 /-- Anonymous read-only arguments of the range log and its formatter. -/
-def rangeMessage := rv_addr% KA.initSnapshot [KA.frameMeta + 0x10c, KA.frameMeta + 0x110]
-def rangeTarget := rv_addr% KA.initSnapshot [KA.frameMeta + 0x116, KA.frameMeta + 0x122]
-def rangeFile := rv_addr% KA.initSnapshot [KA.frameMeta + 0x128, KA.frameMeta + 0x12c]
-def logWriter := rv_addr% KA.initSnapshot [KA.writeLog + 0xca, KA.writeLog + 0xd2]
-def logFormat := rv_addr% KA.initSnapshot [KA.writeLog + 0xce, KA.writeLog + 0xd6]
+def rangeMessage := rv_addr% KA.initSnapshot [(rv_pc% KA.frameMeta [88]), (rv_pc% KA.frameMeta [89])]
+def rangeTarget := rv_addr% KA.initSnapshot [(rv_pc% KA.frameMeta [91]), (rv_pc% KA.frameMeta [96])]
+def rangeFile := rv_addr% KA.initSnapshot [(rv_pc% KA.frameMeta [98]), (rv_pc% KA.frameMeta [99])]
+def logWriter := rv_addr% KA.initSnapshot [(rv_pc% KA.writeLog [68]), (rv_pc% KA.writeLog [70])]
+def logFormat := rv_addr% KA.initSnapshot [(rv_pc% KA.writeLog [69]), (rv_pc% KA.writeLog [71])]
 
 /-- Preserve the three (argument, formatter) pairs and their backing
 values. Each pointer is relative to the corresponding stack or symbol.
@@ -67,7 +67,7 @@ def checkFor (b : BootConfig) (r : RegMap) (xs : Bytes) :=
   checkWord (read xs 0x2f70 8) (trackedStart b) &&
   checkWord (read xs 0x2f78 8) b.limit &&
   checkWord (read xs 0x2f80 8) (trackedStart b) &&
-  checkWord (read xs 0x30c8 8) (KA.ostdInit + 0xe6) && formatRecord xs
+  checkWord (read xs 0x30c8 8) (rv_pc% KA.ostdInit [69]) && formatRecord xs
 
 def check := checkFor bootConfig
 
@@ -76,12 +76,12 @@ independent of padding, untouched registers and the caller's memory. -/
 def ScanOK (b : BootConfig) (rs : List Region) : Prop :=
   ∀ (r : RegMap) (xs vs ro dt : Bytes),
     observe KA.frameMeta
-      ⟨(r.set 1 (KA.ostdInit + 0xe6)).set 2 KernelInit.linked.second,
+      ⟨(r.set 1 (rv_pc% KA.ostdInit [69])).set 2 KernelInit.linked.second,
         work xs (tail (Allocator.seedFor rs vs) ro dt)⟩ program csrPC
       (observeFrame (checkFor b)) = some (tail (Allocator.seedFor rs vs) ro dt)
 
 theorem ScanOK.certificate {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
-    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xe6)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = (rv_pc% KA.ostdInit [69]))
     (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
     observe KA.frameMeta ⟨r, work xs (tail vs ro dt)⟩ program csrPC
       (observeFrame (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) = some (tail vs ro dt) := by
@@ -101,7 +101,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem ScanOK.execute {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
     (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
-    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = KA.ostdInit + 0xe6)
+    (r : RegMap) (xs vs ro dt : Bytes) (ha : r.get 1 = (rv_pc% KA.ostdInit [69]))
     (hs : r.get 2 = KernelInit.linked.second) (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
     path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
       scanRows csrPC (stopped cpu (tail vs ro dt) (withReg 3 (fun v => v == KA.cpuLocal) (checkFor b))) :=

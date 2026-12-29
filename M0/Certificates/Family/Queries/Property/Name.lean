@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Certificates.Family.Queries.Property
 
 /-! The NUL scan in Fdt::str_at_offset. The negative length counter and
@@ -34,12 +35,12 @@ private theorem load (s : Model) (j used total : Nat) (last : Value)
   have eq : Family.step h d loop r =
       if loop = loop ∧ decide (h.outside a.toNat 1) = true then
         ((fetch d s.cells .lbu (.ptr a)).bind fun x =>
-          some (loop+4,Model.mk (r.regs.set 14 x) s.cells)).bind fun q =>
-            Family.sites h d q.1 q.2 ((Blocks.b391.sites.getD []).drop 1)
+          some ((rv_next% loop [1]),Model.mk (r.regs.set 14 x) s.cells)).bind fun q =>
+            Family.sites h d q.1 q.2 ((Blocks.strAtOffset_at17.sites.getD []).drop 1)
       else none := by dsimp +zetaDelta only; kernel_rfl
   rw [eq,ite_eq_left ⟨rfl,allow⟩,fetchByte,Option.bind_some,Option.bind_some]
-  have branch : Family.sites h d (loop+4)
-      ⟨r.regs.set 14 (.lit ((d.text j).setWidth 64)),s.cells⟩ ((Blocks.b391.sites.getD []).drop 1) =
+  have branch : Family.sites h d (rv_next% loop [1])
+      ⟨r.regs.set 14 (.lit ((d.text j).setWidth 64)),s.cells⟩ ((Blocks.strAtOffset_at17.sites.getD []).drop 1) =
       some (if ((d.text j).setWidth 64 == (0 : PAddr)) then found else Node.Name.step,
         Model.mk (r.regs.set 14 (.lit ((d.text j).setWidth 64))) s.cells) := by kernel_rfl
   rw [branch]
@@ -74,10 +75,10 @@ private theorem tick (s : Model) (h : Mask) (d : Data)
   let n := Node.Name.count used + (-1)
   let p := BitVec.ofNat 64 j + (1 : PAddr)
   let es := [Effect.core 12 (.lit n),Effect.core 13 (.ptr p)]
-  let xs := Blocks.b392.sites.getD []
+  let xs := Blocks.strAtOffset_at19.sites.getD []
   let u := frame s j used total last
   have adds : Family.sites h d Node.Name.step u (xs.take 2) =
-      some (Node.Name.step+4,output u es) := by
+      some ((rv_next% Node.Name.step [2]),output u es) := by
     apply observed (es := es)
     · dsimp +zetaDelta only; kernel_rfl
     · rfl
@@ -85,11 +86,11 @@ private theorem tick (s : Model) (h : Mask) (d : Data)
     dsimp +zetaDelta only; kernel_rfl
   rw [atPC,← List.take_append_drop 2 xs,append,adds,Option.bind_some]
   let t := Model.mk ((r.set 12 (.lit n)).set 13 (.ptr p)) s.cells
-  have branch : Family.sites h d (Node.Name.step+4) t ((Blocks.b392.sites.getD []).drop 2) =
-      some (if Node.Name.count total != n then loop else Node.Name.step+8,t) := by
+  have branch : Family.sites h d (rv_next% Node.Name.step [2]) t ((Blocks.strAtOffset_at19.sites.getD []).drop 2) =
+      some (if Node.Name.count total != n then loop else (rv_next% Node.Name.step [3]),t) := by
     dsimp +zetaDelta only
     kernel_rfl
-  change Family.sites h d (Node.Name.step+4) t _ = _
+  change Family.sites h d (rv_next% Node.Name.step [2]) t _ = _
   have decr : n = Node.Name.count (used+1) := by
     simp only [n,Node.Name.count,BitVec.ofNat_add,BitVec.neg_add,BitVec.sub_eq_add_neg]
     rfl

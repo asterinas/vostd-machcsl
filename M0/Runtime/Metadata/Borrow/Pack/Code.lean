@@ -8,8 +8,15 @@ namespace M0.Runtime.Metadata.Borrow.Pack
 open MachCSL M0.Early
 open Reserve (Level)
 
-def storePC (l : Level) := Commit.returnPC l + 18
-def nextPC (l : Level) := storePC l + 4
+def storePC : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [248]
+  | .middle => rv_pc% KA.bootBorrow [424]
+  | .last => rv_pc% KA.bootBorrow [131]
+
+def nextPC : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [249]
+  | .middle => rv_pc% KA.bootBorrow [425]
+  | .last => rv_pc% KA.bootBorrow [132]
 
 def sites : Level → List Site
   | .root => rv_sites% KA.metadataSnapshot [Commit.returnPC .root,storePC .root]

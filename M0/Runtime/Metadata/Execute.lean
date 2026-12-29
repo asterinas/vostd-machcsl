@@ -33,7 +33,7 @@ theorem End.simulate (R : Simulation) (rel : R.holds s t) (h : End b s) : End b 
   rw [← rel.1]
   exact h.args
 
-theorem finish (valid : (layoutFor b).Valid) (link : r.get 1 = KA.ostdInit + 0xe6)
+theorem finish (valid : (layoutFor b).Valid) (link : r.get 1 = (rv_pc% KA.ostdInit [69]))
     (sp : r.get 2 = KernelInit.linked.second) (gp : bootGP r) (source : Source b m) :
     ∃ t, program.run b.ram KA.frameMeta ⟨r,m⟩ 57 = some (KA.fmtWrite,t) ∧
       End b t ∧ Retains m t.mem := by

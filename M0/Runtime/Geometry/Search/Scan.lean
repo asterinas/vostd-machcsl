@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Search.Access
 import M0.Runtime.Geometry.Emit.Proof
 
@@ -40,11 +41,11 @@ theorem frame_eq {q : Context} {s : Early.State} (h : q.frame s) :
 
 end Context
 
-def tagScanPC := base + 0x1be
-def tagMinPC := base + 0x204
-def boundPC := base + 0x238
-def boundScanPC := base + 0x240
-def boundMinPC := base + 0x292
+def tagScanPC := rv_next% base [155]
+def tagMinPC := rv_next% base [178]
+def boundPC := rv_next% base [193]
+def boundScanPC := rv_next% base [197]
+def boundMinPC := rv_next% base [225]
 
 def wide (t : BitVec 8) : Addr := BitVec.setWidth 64 t
 def byte (x : Addr) := applyWord (· &&& ·) x 0xff

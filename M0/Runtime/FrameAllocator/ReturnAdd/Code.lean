@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Add.Code
 import M0.Code.Project
@@ -7,16 +8,16 @@ restore blocks are skipped only after checking the saved bits. -/
 namespace M0.Runtime.FrameAllocator.ReturnAdd
 open MachCSL M0.Early
 
-def entry := Add.entry + 0x1ba
-def releasePC := entry + 12
-def testPC := entry + 30
-def popPC := entry + 40
+def entry := rv_next% Add.entry [145]
+def releasePC := rv_next% entry [4]
+def testPC := rv_next% entry [10]
+def popPC := rv_next% entry [13]
 def exitPC := Feed.returnPC
 
 def publish := rv_sites% KA.allocatorSnapshot [entry,releasePC]
-def release := rv_sites% KA.allocatorSnapshot [releasePC,releasePC+8]
-def checks := rv_sites% KA.allocatorSnapshot [releasePC+8,entry+24] ++ rv_sites% KA.allocatorSnapshot [testPC,testPC+4]
-def pop := rv_sites% KA.allocatorSnapshot [popPC,popPC+30]
+def release := rv_sites% KA.allocatorSnapshot [releasePC,rv_next% releasePC [2]]
+def checks := rv_sites% KA.allocatorSnapshot [rv_next% releasePC [2],rv_next% entry [8]] ++ rv_sites% KA.allocatorSnapshot [testPC,rv_next% testPC [1]]
+def pop := rv_sites% KA.allocatorSnapshot [popPC,rv_next% popPC [15]]
 def sites := (publish ++ release ++ checks) ++ pop
 def rows := Early.code sites
 

@@ -49,11 +49,6 @@ private theorem smaller (has : hasSpan m ⟨Report.info,Copy.infoSize,vs⟩) :
     decide +kernel
   · change 0x3040 ≤ Copy.infoSize; decide +kernel
 
-private theorem part {x y : Interval} (h : View.available m x) (inc : y.inside x) :
-    View.available m y := by
-  obtain ⟨p,hp,q⟩ := h
-  exact ⟨p,hp,Interval.trans inc q⟩
-
 /-- Memory projection at the allocator call is independent of the
 number, values and ordering of the published rows. -/
 theorem projectMemory (space : Allocation.Space b m)
@@ -61,10 +56,8 @@ theorem projectMemory (space : Allocation.Space b m)
     ∃ xs d vs : Bytes, Aligned.Rel (work xs d vs) m ∧
       hasSpan m ⟨Report.info,Copy.infoSize,vs⟩ := by
   obtain ⟨f,hf⟩ := exists_bytes space.sep
-  obtain ⟨d,hd⟩ := View.take (base := alloc + 8) (n := 56)
-    (part space.after (by unfold Interval.inside; decide +kernel))
-  obtain ⟨vs,hv⟩ := View.take (base := Report.info) (n := Copy.infoSize)
-    (part space.after (by unfold Interval.inside; decide +kernel))
+  obtain ⟨d,hd⟩ := View.take (base := alloc + 8) (n := 56) space.bssRange
+  obtain ⟨vs,hv⟩ := View.take (base := Report.info) (n := Copy.infoSize) space.bssRange
   have tail : Submem (body d vs) m := by
     intro s hs
     simp only [body,Allocator.tableMem,List.mem_cons,List.not_mem_nil,or_false] at hs

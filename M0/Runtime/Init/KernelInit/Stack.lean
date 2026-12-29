@@ -22,7 +22,7 @@ def third (vs up : Bytes) (w : Nat → Addr) :=
 def savedStack (r : RegMap) (vs up : Bytes) (w : Nat → Addr) :=
   cat 0x2df0 vs (store3 linked r (third vs up w))
 
-def prologueEnd := KA.extensionInit + 0x38
+def prologueEnd := linked.prologueEnd
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

@@ -74,7 +74,7 @@ theorem consume (c : Runtime.Stack.Context) (reader : Reader c.bank m pa dt)
   have := layout.outFits
   obtain ⟨w, second, called⟩ := Name.atUtf c u s m layout.aligned (by omega) (by omega)
     pass (reader.data _) (reader.file _) reader.endOk reader.small inside valid
-  have ra : u.get 1 = KA.nodeProperty + 0x11a := rfl
+  have ra : u.get 1 = (rv_pc% KA.nodeProperty [86]) := rfl
   have even : (u.get 1).toNat % 2 = 0 := by rw [ra]; decide +kernel
   obtain ⟨_,z,q,third,h⟩ := Name.finish c (st := s) layout.aligned layout.low
     (by omega) even called text

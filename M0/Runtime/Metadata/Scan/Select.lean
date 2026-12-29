@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Scan.Frame
 
 /-! Both visits use the same tests. A nonempty left difference wins
@@ -16,7 +17,7 @@ def leftTestOps : List Instruction :=
 theorem leftTestDecoded : leftTest.map Site.instruction = leftTestOps := by kernel_rfl
 
 def rightTestOps : List Instruction :=
-  let p := testPC+4
+  let p := rv_next% testPC [1]
   [⟨p,p+4,.core (.simple (.branch .BLTU 13 10 0x98))⟩]
 
 theorem rightTestDecoded : rightTest.map Site.instruction = rightTestOps := by kernel_rfl
@@ -37,7 +38,7 @@ def chooseLeftOps : List Instruction :=
 theorem chooseLeftDecoded : chooseLeft.map Site.instruction = chooseLeftOps := by kernel_rfl
 
 def chooseRightOps : List Instruction :=
-  let p := choosePC+8
+  let p := rv_next% choosePC [4]
   [⟨p,p+2,.core (.simple (.addi 23 0 0x2))⟩,
    ⟨p+2,p+4,.core (.simple (.add 11 0 13))⟩,
    ⟨p+4,p+6,.core (.simple (.add 12 0 10))⟩]
@@ -51,7 +52,7 @@ variable {m : Model} {s : State} {k : Pool} {i : Item}
 
 theorem leftRun (h : Pair m k s) :
     Early.run testPC s leftTest imageBank =
-      some (if (m.left k).nonempty then choosePC else testPC+4,s) := by
+      some (if (m.left k).nonempty then choosePC else (rv_next% testPC [1]),s) := by
   have cond : bcond .BLTU (s.regs.get 17) (s.regs.get 15) = (m.left k).nonempty := by
     rw [h.firstStart,h.firstStop]
     rfl
@@ -61,19 +62,19 @@ theorem leftRun (h : Pair m k s) :
   rfl
 
 theorem rightRun (h : Pair m k s) :
-    Early.run (testPC+4) s rightTest imageBank =
-      some (if (m.right k).nonempty then choosePC+8 else againPC,s) := by
+    Early.run (rv_next% testPC [1]) s rightTest imageBank =
+      some (if (m.right k).nonempty then (rv_next% choosePC [4]) else againPC,s) := by
   have cond : bcond .BLTU (s.regs.get 13) (s.regs.get 10) = (m.right k).nonempty := by
     rw [h.lastStart,h.lastStop]
     rfl
   apply Instruction.link rightTestDecoded
   unfold rightTestOps
-  erw [branch (dest := choosePC+8) _ (by decide +kernel) cond (by kernel_rfl)]
+  erw [branch (dest := (rv_next% choosePC [4])) _ (by decide +kernel) cond (by kernel_rfl)]
   rfl
 
 theorem endRun (h : Pair m k s) :
     Early.run againPC s endTest imageBank =
-      some (if k = .high then exhaustedPC else againPC+4,s) := by
+      some (if k = .high then exhaustedPC else (rv_next% againPC [1]),s) := by
   have cond : bcond .BEQ (s.regs.get 16) (s.regs.get 22) = decide (k = .high) := by
     rw [h.count,h.last]
     cases k <;> decide +kernel
@@ -91,7 +92,7 @@ private theorem left (h : Pair m k s) :
   rfl
 
 private theorem right (h : Pair m k s) :
-    Early.run (choosePC+8) s chooseRight imageBank = some (savePC,selected m ⟨k,.right⟩ s) := by
+    Early.run (rv_next% choosePC [4]) s chooseRight imageBank = some (savePC,selected m ⟨k,.right⟩ s) := by
   apply Instruction.link chooseRightDecoded
   unfold chooseRightOps
   erw [literal 2,move (m.right k).lo (by exact h.lastStart),
@@ -128,7 +129,7 @@ theorem choose (h : Pair m k s) (hit : m.select k = some i) :
     contradiction
 
 theorem skip (h : Pair m k s) (miss : m.select k = none) :
-    Route (tests ++ endTest) testPC s (if k = .high then exhaustedPC else againPC+4) s := by
+    Route (tests ++ endTest) testPC s (if k = .high then exhaustedPC else (rv_next% againPC [1])) s := by
   have l := leftRun h
   have r := rightRun h
   unfold Model.select at miss

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Pipeline.Scan
 import M0.Runtime.Geometry.Pipeline.Allocator
 import M0.Runtime.Geometry.Bridge
@@ -20,7 +21,7 @@ open private M0.Runtime.Geometry.Selection.smaller from M0.Runtime.Geometry.Sour
 
 variable {rs : List Region} {top : Nat} {b : BootConfig} {s : State}
 
-def start := base + 0x140
+def start := rv_next% base [114]
 def code := program.rows ++ Early.code Search.allSites
 
 structure Trace (b : BootConfig) (rs : List Region) (top : Nat) (s t : State) : Prop where

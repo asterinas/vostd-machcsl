@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Mark.Start.Code
 import M0.Runtime.Metadata.Construct.Code
@@ -10,8 +11,8 @@ namespace M0.Runtime.Metadata.Mark.MetadataPage
 open MachCSL M0.Early
 
 abbrev entry := Start.exitPC
-def callPC := entry + 4
-def exitPC := callPC + 10
+def callPC := rv_next% entry [2]
+def exitPC := rv_next% callPC [3]
 
 def loads := rv_sites% KA.metadataSnapshot [entry,callPC]
 def invoke := rv_sites% KA.metadataSnapshot [callPC,exitPC]

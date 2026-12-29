@@ -135,7 +135,7 @@ private def many := { board with harts := 1026 }
 private def large : State := ⟨(input.regs.set 2 callerSP).set 18 12288,mem⟩
 
 example : ∃ (k : Nat) (t out : State),
-    program.run many.ram (KA.copyBsp+0x4c) large k = some (Spill.Demand.table.failure,t) ∧
+    program.run many.ram (rv_pc% KA.copyBsp [28]) large k = some (Spill.Demand.table.failure,t) ∧
     Early.run Spill.Demand.table.failure t Spill.Demand.table.sites many.ram =
       some (KA.unwrapFailed,out) ∧
     out.regs.get 10 = Spill.Demand.table.location ∧ Word out.mem bump 8 0x80290000 ∧
@@ -157,6 +157,11 @@ private def span : Span := ⟨0x80200000,0x80490000,contents (.ofBoot crossing)�
 private theorem arena : Space crossing [span] := by
   constructor
   · simp [View.separated]
+  case gaps =>
+    have fits : ∀ i, (View.area (Input.Tail.bssGap i)).inside (View.area span) := by
+      unfold View.Interval.inside
+      decide +kernel
+    exact fun i => ⟨_, List.mem_cons_self, fits i⟩
   all_goals
     exact ⟨View.area span,List.mem_cons_self,by unfold View.Interval.inside; decide +kernel⟩
 

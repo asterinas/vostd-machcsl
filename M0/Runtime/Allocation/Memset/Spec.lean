@@ -8,13 +8,13 @@ namespace M0.Runtime.Allocation.Memset
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks
 open Iris Iris.BI
 
-def loopPC := fillStart + 0x48
-def exitPC := fillStart + 0x50
+def loopPC := rv_pc% KA.memset [23]
+def exitPC := rv_pc% KA.memset [26]
 def stop (a : PAddr) (n : Nat) := wordAt (direct a) (n / 8)
 
 def rows : Switch.Code :=
-  b660.rows ++ b661.rows ++ b662.rows ++ b663.rows ++
-  b664.rows ++ b665.rows ++ b666.rows ++ b667.rows
+  memset_at0.rows ++ memset_at2.rows ++ memset_at12.rows ++ memset_at16.rows ++
+  memset_at23.rows ++ memset_at26.rows ++ memset_at29.rows ++ memset_at37.rows
 
 structure Region (bank : RamBank) (a : PAddr) (n : Nat) : Prop where
   inside : bank.contains a n

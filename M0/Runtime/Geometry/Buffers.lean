@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Fill
 import M0.Memory.Regions.Normalize.Buffers
 
@@ -81,7 +82,7 @@ structure Initialized (s t : State) : Prop where
 
 theorem runFor {s : State} {b : BootConfig} {size : PAddr} (plan : Plan b allowHigh)
     (space : View.available s.mem deep) (sep : View.separated s.mem) (p : Regs s.regs size) :
-    ∃ t, program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) ∧ Initialized s t := by
+    ∃ t, program.run b.ram (rv_next% base [114]) s 2058 = some (afterCopy,t) ∧ Initialized s t := by
   have mem := moveSpace space
   obtain ⟨u,fill,w⟩ := Fill.Loop.normalize.complete plan
     (Fill.Loop.normalize.contiguous mem.1) p.start p.stop
@@ -91,7 +92,7 @@ theorem runFor {s : State} {b : BootConfig} {size : PAddr} (plan : Plan b allowH
   have src : task.Space u := by unfold Move.Call.Space View.available; rw [shape]; exact mem
   obtain ⟨t,copy,stack,keeps,moved⟩ := Move.Site.initialize.run plan
     (src.cells Move.Site.initialize.valid) args
-  have trace : program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) :=
+  have trace : program.run b.ram (rv_next% base [114]) s 2058 = some (afterCopy,t) :=
     transfer fill (transfer call copy)
   have shape' := runShape trace
   have bufWrite : Writes s.mem u (phys buf) 0x3000 := w
@@ -108,7 +109,7 @@ theorem runFor {s : State} {b : BootConfig} {size : PAddr} (plan : Plan b allowH
 
 theorem run {m : Memory} {s : State} {b : BootConfig} (plan : Plan b allowHigh)
     (space : View.available s.mem deep) (sep : View.separated s.mem) (h : Alignment.Result b m s) :
-    ∃ t, program.run b.ram (base+0x140) s 2058 = some (afterCopy,t) ∧ Done b s.mem t := by
+    ∃ t, program.run b.ram (rv_next% base [114]) s 2058 = some (afterCopy,t) ∧ Done b s.mem t := by
   have p := regs h.ready
   obtain ⟨t,trace,x⟩ := runFor plan space sep p
   refine ⟨t,trace,⟨?_,?_,ready p h.limit x.stack x.kept,?_,?_⟩,x.shape,x.keep⟩

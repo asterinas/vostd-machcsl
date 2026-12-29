@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Load
 
 /-! Select the first nonempty low-pool piece. The second candidate
@@ -30,7 +31,7 @@ variable {n j : Nat} {s : State} {p : Pair} {d : Interval} {i : Option Side} {k 
 
 private theorem finished (h : First n j p d i s) :
     Early.run firstPC s lowDone imageBank =
-      some (if position i == 2 then Start.resumePC else firstPC+4,s) := by
+      some (if position i == 2 then Start.resumePC else (rv_next% firstPC [1]),s) := by
   have cmp : bcond .BEQ (s.regs.get 23) (s.regs.get 30) = (position i == 2) := by
     rw [h.index,h.regs.two]
     rfl
@@ -41,7 +42,7 @@ private theorem finished (h : First n j p d i s) :
 
 private theorem read (h : First n j p d (prev k) s) :
     Early.run firstPC s (lowDone ++ readLow) imageBank =
-      some (if (p.get k).nonempty then firstPC+26 else firstPC+30,scanned s p k) := by
+      some (if (p.get k).nonempty then (rv_next% firstPC [7]) else (rv_next% firstPC [9]),scanned s p k) := by
   have start := finished h
   rw [show (position (prev k) == 2) = false by cases k <;> rfl] at start
   obtain ⟨a,b⟩ := reads _ h.stored k
@@ -58,7 +59,7 @@ private theorem read (h : First n j p d (prev k) s) :
     Segment.add (addr (stack+328) k) (by exact add),Segment.deref a,
     load (op := .ld) (x := (p.get k).hi) b,
     Steps.addi k.index (by exact step),
-    branch (dest := firstPC+30) _ (by decide +kernel) (by exact cmp) (by kernel_rfl)]
+    branch (dest := (rv_next% firstPC [9])) _ (by decide +kernel) (by exact cmp) (by kernel_rfl)]
   cases (p.get k).nonempty <;> rfl
 
 private theorem picked (h : First n j p d (prev k) s)
@@ -69,7 +70,7 @@ private theorem picked (h : First n j p d (prev k) s)
   rw [ite_eq_left ok] at input
   let u := scanned s p k
   let t := State.mk (u.regs.set 19 k.index) s.mem
-  have step : Early.run (firstPC+26) u chooseLoaded imageBank = some (cutPC,t) := by
+  have step : Early.run (rv_next% firstPC [7]) u chooseLoaded imageBank = some (cutPC,t) := by
     apply Instruction.link (ops := selectOps) (by kernel_rfl)
     unfold selectOps
     erw [move k.index,Steps.jump cutPC]
@@ -82,7 +83,7 @@ def skippedState (s : State) (p : Pair) (k : Side) : State :=
 
 private theorem skip (h : First n j p d (prev k) s)
     (empty : ¬(p.get k).nonempty = true) :
-    Route first firstPC s (if k.index == 2 then Start.resumePC else firstPC+36)
+    Route first firstPC s (if k.index == 2 then Start.resumePC else (rv_next% firstPC [11]))
       (skippedState s p k) := by
   have input := read h
   rw [ite_eq_right empty] at input
@@ -117,7 +118,7 @@ private theorem firstRead (h : First n j p d (prev k) s) :
   cases k
   · let u := skippedState s p .left
     let t := State.mk ((u.regs.set 16 p.right.lo).set 17 p.right.hi) s.mem
-    have more : Early.run (firstPC+36) u lowRight imageBank =
+    have more : Early.run (rv_next% firstPC [11]) u lowRight imageBank =
         some (firstDest (p.poll (some .left)),t) := by
       have cmp : bcond .BGEU (s.regs.get 18) (s.regs.get 24) = !p.right.nonempty := by
         rw [h.lo,h.hi]; rfl

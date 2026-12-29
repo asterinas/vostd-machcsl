@@ -10,7 +10,7 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4500000
 
-def literalPC := KA.fmtWrite + 0x80
+def literalPC := rv_pc% KA.fmtWrite [47]
 def literalSites : List Site := rv_sites% KA.formatSnapshot [returnPC,literalPC]
 def literalPath := literalSites ++ writer
 
@@ -36,11 +36,11 @@ theorem shortRun (r : RegMap) (v : PAddr) (data : Separator img)
     Early.run returnPC (frame (afterLevel r v d) st rest) literalSites Allocation.imageBank =
       some (writerPC,frame (short r v d) st rest) := by
   have enter : Early.run returnPC (frame (afterLevel r v d) st rest) literalSites Allocation.imageBank =
-      Early.run (KA.fmtWrite+0x62) (frame ((afterLevel r v d).set 23 1) st rest)
+      Early.run (rv_pc% KA.fmtWrite [37]) (frame ((afterLevel r v d).set 23 1) st rest)
         (literalSites.drop 2) Allocation.imageBank := by kernel_rfl
   rw [enter]
   dsimp only [literalSites,List.drop]
-  rw [load .lbu 20 19 0 (formatString+1) (KA.fmtWrite+0x66) (data.size.word ro)]
+  rw [load .lbu 20 19 0 (formatString+1) (rv_pc% KA.fmtWrite [38]) (data.size.word ro)]
   show Early.run _ _ _ _ = some _
   kernel_rfl
 

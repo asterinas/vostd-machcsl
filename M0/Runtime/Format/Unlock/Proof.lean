@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Unlock.Spec
 import M0.Runtime.PadIntegral.Steps
 
@@ -90,30 +91,30 @@ private theorem unlock (port : r.get 8 = KA.serialPort) (disabled : r.get 9 = 0)
       some (popPC,⟨r,release m⟩) := by
   have guard :
       Early.run entry ⟨r.set 10 0,m⟩ unlockSites Allocation.imageBank =
-        (Act.run (KA.writeLog+0xea) (KA.writeLog+0xee) ⟨r.set 10 0,m⟩
+        (Act.run (rv_pc% KA.writeLog [77]) (rv_pc% KA.writeLog [78]) ⟨r.set 10 0,m⟩
           (.store .sb 8 0 1) Allocation.imageBank).bind
           (fun q => Early.run q.1 q.2 (unlockSites.drop 3) Allocation.imageBank) := by
     kernel_rfl
   rw [set_known _ _ _ status] at guard
-  have stored := Allocation.store (bank := Allocation.imageBank) (op := .sb) (pc := KA.writeLog+0xea)
-    (npc := KA.writeLog+0xee) (r := r) (rs := 8) (rt := 0) (k := 1)
+  have stored := Allocation.store (bank := Allocation.imageBank) (op := .sb) (pc := (rv_pc% KA.writeLog [77]))
+    (npc := (rv_pc% KA.writeLog [78])) (r := r) (rs := 8) (rt := 0) (k := 1)
     (va := KA.serialPort+1) (by rw [port];rfl) (by rfl) (by decide +kernel) byte
-  change Act.run _ _ ⟨r,m⟩ _ _ = some (KA.writeLog+0xee,
+  change Act.run _ _ ⟨r,m⟩ _ _ = some ((rv_pc% KA.writeLog [78]),
     ⟨r,release m⟩) at stored
   rw [guard,stored,Option.bind_some]
   have skip :
-      Early.run (KA.writeLog+0xee) ⟨r.set 9 0,release m⟩
+      Early.run (rv_pc% KA.writeLog [78]) ⟨r.set 9 0,release m⟩
         (unlockSites.drop 3) Allocation.imageBank =
         some (popPC,⟨r.set 9 0,release m⟩) := by kernel_rfl
   rw [set_known _ _ _ disabled] at skip
   exact skip
 
 private def popOps : List Instruction :=
-  [⟨popPC,popPC+2,.load .ld 1 2 104⟩,
-   ⟨popPC+2,popPC+4,.load .ld 8 2 96⟩,
-   ⟨popPC+4,popPC+6,.load .ld 9 2 88⟩,
-   ⟨popPC+6,popPC+8,.core (.simple (.addi 2 2 112))⟩,
-   ⟨popPC+8,popPC+10,.core (.jalr 0 1 0)⟩]
+  [⟨popPC,(rv_next% popPC [1]),.load .ld 1 2 104⟩,
+   ⟨(rv_next% popPC [1]),(rv_next% popPC [2]),.load .ld 8 2 96⟩,
+   ⟨(rv_next% popPC [2]),(rv_next% popPC [3]),.load .ld 9 2 88⟩,
+   ⟨(rv_next% popPC [3]),(rv_next% popPC [4]),.core (.simple (.addi 2 2 112))⟩,
+   ⟨(rv_next% popPC [4]),(rv_next% popPC [5]),.core (.jalr 0 1 0)⟩]
 
 private theorem popDecoded : popSites.map Site.instruction = popOps := by kernel_rfl
 

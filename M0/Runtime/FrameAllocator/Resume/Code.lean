@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Iterator.Code
 import M0.Runtime.FrameAllocator.Feed.Code
@@ -9,7 +10,7 @@ open MachCSL M0.Early
 
 def entry := Feed.returnPC
 
-def reset := rv_sites% KA.allocatorSnapshot [entry,entry+32]
+def reset := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [11]]
 def added := reset ++ Iterator.exhausted
 def extraRows := Early.code added
 def sites := added ++ Iterator.sites

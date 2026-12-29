@@ -25,8 +25,8 @@ def pack (r : RegMap) (st : Bytes) (off : Nat) :=
   let st := write st (off+64) 8 (r.get 11)
   write st (off+72) 1 0
 
-def entryPC := KA.cpuProperty+0x44
-def loopPC := KA.cpuProperty+0x54
+def entryPC := rv_pc% KA.cpuProperty [32]
+def loopPC := rv_pc% KA.cpuProperty [37]
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -39,7 +39,7 @@ theorem byteSlot {a : Nat} (s : Runtime.Stack.Slot a) :
 
 theorem saveNode (c : Runtime.Stack.Context) (layout : Layout off out)
     (st : Bytes) (m : Memory) (sp : r.get 2 = addr off) (len : r.get 10 ≠ 0) :
-    Early.run (KA.cpuProperty+44) (frame r st m) (nextSites 21) c.bank =
+    Early.run (rv_pc% KA.cpuProperty [21]) (frame r st m) (nextSites 21) c.bank =
       some (entryPC,frame r (pack r st off) m) := by
   have before := layout.before
   have al := layout.aligned
@@ -50,17 +50,17 @@ theorem saveNode (c : Runtime.Stack.Context) (layout : Layout off out)
     rw [effective,sp]
     exact Runtime.Stack.plus off 72
   have cond : bcond .BEQ (r.get 10) (r.get 0) = false := beq_eq_false_iff_ne.mpr len
-  simp only [nextSites,sites,Blocks.b605,basic,Option.getD_some,List.drop_succ_cons,List.drop_zero]
-  rw [Ascii.saveAt c 2 12 off 0 (KA.cpuProperty+46) sp al (by omega),
-      Ascii.saveAt c 2 10 off 8 (KA.cpuProperty+48) sp al (by omega),
-      Ascii.saveAt c 2 13 off 16 (KA.cpuProperty+50) sp al (by omega),
-      Ascii.saveAt c 2 14 off 24 (KA.cpuProperty+52) sp al (by omega),
-      Ascii.saveAt c 2 15 off 32 (KA.cpuProperty+54) sp al (by omega),
-      Ascii.saveAt c 2 12 off 40 (KA.cpuProperty+56) sp al (by omega),
-      Ascii.saveAt c 2 10 off 48 (KA.cpuProperty+58) sp al (by omega),
-      Ascii.saveAt c 2 16 off 56 (KA.cpuProperty+60) sp al (by omega),
-      Ascii.saveAt c 2 11 off 64 (KA.cpuProperty+62) sp al (by omega),
-      Runtime.Stack.stackStore c .sb 2 0 72 (addr (off+72)) (KA.cpuProperty+66) (off+72) e
+  simp only [nextSites,sites,Blocks.cpuProperty_at0,basic,Option.getD_some,List.drop_succ_cons,List.drop_zero]
+  rw [Ascii.saveAt c 2 12 off 0 (rv_pc% KA.cpuProperty [22]) sp al (by omega),
+      Ascii.saveAt c 2 10 off 8 (rv_pc% KA.cpuProperty [23]) sp al (by omega),
+      Ascii.saveAt c 2 13 off 16 (rv_pc% KA.cpuProperty [24]) sp al (by omega),
+      Ascii.saveAt c 2 14 off 24 (rv_pc% KA.cpuProperty [25]) sp al (by omega),
+      Ascii.saveAt c 2 15 off 32 (rv_pc% KA.cpuProperty [26]) sp al (by omega),
+      Ascii.saveAt c 2 12 off 40 (rv_pc% KA.cpuProperty [27]) sp al (by omega),
+      Ascii.saveAt c 2 10 off 48 (rv_pc% KA.cpuProperty [28]) sp al (by omega),
+      Ascii.saveAt c 2 16 off 56 (rv_pc% KA.cpuProperty [29]) sp al (by omega),
+      Ascii.saveAt c 2 11 off 64 (rv_pc% KA.cpuProperty [30]) sp al (by omega),
+      Runtime.Stack.stackStore c .sb 2 0 72 (addr (off+72)) (rv_pc% KA.cpuProperty [31]) (off+72) e
         (hl := sb.1) (hc := sb.2) (ho := slot.index),
       Runtime.Stack.branch .BEQ 10 0 0x8a false entryPC cond]
   rfl

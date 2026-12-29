@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Compact.Proof
 import M0.Runtime.Geometry.Search.Link
 
@@ -13,7 +14,7 @@ set_option maxRecDepth 65536
 
 namespace Normalize
 
-def init := b0 ++ b1 ++ b2
+def init := normalizeRegions_at128 ++ normalizeRegions_at131 ++ normalizeRegions_at132
 def liveRegs (k : Nat) (r : RegMap) (h : Addr) :=
   Reserved.update r [(2, sp), (8, Collect.output), (9, destination), (18, h), (19, 0x3000),
     (20, word (k*24)), (21, 0), (22, tmp)]
@@ -36,7 +37,7 @@ theorem beginScan {k : Nat} (r : RegMap) (xs dst : Bytes) (h : Addr)
       stageFor k (work (count xs 0) dst) 0 0 h s := by
   let m := counted xs dst 0
   let n := word (k*24)
-  have eq : obligations (fun pc => pc == base + 0x172) cursor (stageFor k m 0 0 h) afterCopy
+  have eq : obligations (fun pc => pc == (rv_next% base [130])) cursor (stageFor k m 0 0 h) afterCopy
       ⟨liveRegs k r h,work xs dst⟩ init =
       (bcond .BEQ h 0 = false ∧ ((sp : Addr) = sp ∧ (0xaaaaaaaaaaaaaaab : Addr) = 0xaaaaaaaaaaaaaaab ∧
        (tmp : Addr) = tmp ∧ (Collect.output : Addr) = Collect.output ∧

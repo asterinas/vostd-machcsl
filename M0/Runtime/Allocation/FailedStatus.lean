@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountNode
 
 /-! The false return sites for two- and four-byte status mismatches
@@ -20,12 +21,12 @@ theorem rawReject (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (x : PAdd
   rw [show 0x3d18 = 0x3cf0+0x28 from (rfl : (0x3d18 : Nat) = _)] at link
   rw [show 0x3d10 = 0x3cf0+0x20 from (rfl : (0x3d10 : Nat) = _)] at count
   dsimp only
-  rw [one Blocks.b111]
-  simp only [sites,Blocks.b111,basic,Option.getD_some]
-  rw [core (rejectPC+2) 10 0,
-      Ascii.restore c 1 0x3cf0 0x28 (rejectPC+4) Pack.ret (by rfl)
+  rw [one Blocks.usableHarts_at46]
+  simp only [sites,Blocks.usableHarts_at46,basic,Option.getD_some]
+  rw [core (rv_next% rejectPC [1]) 10 0,
+      Ascii.restore c 1 0x3cf0 0x28 (rv_next% rejectPC [2]) Pack.ret (by rfl)
         (by decide) (by decide +kernel) link,
-      Ascii.restore c 8 0x3cf0 0x20 (rejectPC+6) x
+      Ascii.restore c 8 0x3cf0 0x20 (rv_next% rejectPC [3]) x
         (by rfl) (by decide) (by decide +kernel) count]
   kernel_rfl
 
@@ -45,7 +46,7 @@ theorem earlyReturn {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st 
       some (Pack.ret,frame (back r (read st 0x3d10 8) 0) st m) ∧
       Live (back r (read st 0x3d10 8) 0) i := by
   have z : program.run b.ram shortRejectPC (frame r st m) 1 =
-      some (shortRejectPC+2,frame (r.set 10 0) st m) := by kernel_rfl
+      some ((rv_next% shortRejectPC [1]),frame (r.set 10 0) st m) := by kernel_rfl
   exact ⟨transfer z (popZero p h),liveBack _ _ h.live⟩
 
 theorem rejectStatus {n : Nat} {allowHigh : Bool} (p : Plan b allowHigh)

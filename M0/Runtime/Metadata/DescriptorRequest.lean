@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Allocation.Issue
 import M0.Runtime.Geometry.Bounds
@@ -18,8 +19,8 @@ variable {b : BootConfig} {m : Memory} {r : RegMap}
 def frames (b : BootConfig) := BitVec.ofNat 64 (frameCount b.ram)
 def pages (b : BootConfig) := BitVec.ofNat 64 (pageCount b.ram)
 def amount (b : BootConfig) := BitVec.ofNat 64 (bytesFor b.ram)
-def returnPC := KA.frameMeta + 0x16c
-def loopPC := KA.frameMeta + 0x188
+def returnPC := rv_pc% KA.frameMeta [120]
+def loopPC := rv_pc% KA.frameMeta [129]
 
 theorem sizes (v : b.Valid) :
     0 < (frames b).toNat ∧ (frames b).toNat = frameCount b.ram ∧
@@ -66,20 +67,20 @@ def counted (r : RegMap) (b : BootConfig) :=
 
 def request (r : RegMap) (b : BootConfig) :=
   ((((counted r b).set 11 (amount b)).set 10 4096).set 1
-    (PcRel.upper (KA.frameMeta + 0x164) KA.earlyAlloc)).set 1 returnPC
+    (PcRel.upper (rv_pc% KA.frameMeta [118]) KA.earlyAlloc)).set 1 returnPC
 
 theorem reload (p : Plan b) (sp : r.get 2 = metaSP) (endMem : r.get 18 = b.limit)
     (start : Report.Word m (Report.metaPA + 16) 8 (trackedStart b)) :
     program.step b.ram resumePC ⟨r,m⟩ =
-      some (KA.frameMeta + 0x150,⟨loaded r b,m⟩) := by
+      some ((rv_pc% KA.frameMeta [111]),⟨loaded r b,m⟩) := by
   have eq : program.step b.ram resumePC ⟨r,m⟩ =
-      (Act.run resumePC (resumePC+2) ⟨r,m⟩ (.load .ld 11 2 16) b.ram).bind
-        (suffixRun b694 1 b.ram) := by kernel_rfl
+      (Act.run resumePC (rv_next% resumePC [1]) ⟨r,m⟩ (.load .ld 11 2 16) b.ram).bind
+        (suffixRun frameMeta_at108 1 b.ram) := by kernel_rfl
   rw [eq, load (op := .ld) (r := r) (d := 11) (rs := 2) (k := 16)
     (va := metaSP + 16) (a := Report.metaPA + 16) (by rw [sp]; rfl) (by rfl)
     (p.legal (metaSP + 16) 8) start (by decide),Option.bind_some]
-  have rest : suffixRun b694 1 b.ram (resumePC+2,⟨r.set 11 (trackedStart b),m⟩) =
-      some (KA.frameMeta+0x150,⟨((r.set 11 (trackedStart b)).set 10
+  have rest : suffixRun frameMeta_at108 1 b.ram ((rv_next% resumePC [1]),⟨r.set 11 (trackedStart b),m⟩) =
+      some ((rv_pc% KA.frameMeta [111]),⟨((r.set 11 (trackedStart b)).set 10
         (applyWord (· - ·) (r.get 18) (trackedStart b))).set 11
         (if (r.get 18).ult (applyWord (· - ·) (r.get 18) (trackedStart b)) then 1 else 0),m⟩) := by
     kernel_rfl
@@ -92,13 +93,13 @@ theorem reload (p : Plan b) (sp : r.get 2 = metaSP) (endMem : r.get 18 = b.limit
   exact rest
 
 theorem count (v : b.Valid) :
-    program.step b.ram (KA.frameMeta + 0x150) ⟨loaded r b,m⟩ =
-      some (KA.frameMeta + 0x15e,⟨counted r b,m⟩) := by
+    program.step b.ram (rv_pc% KA.frameMeta [111]) ⟨loaded r b,m⟩ =
+      some ((rv_pc% KA.frameMeta [116]),⟨counted r b,m⟩) := by
   let a := applyWord (· &&& ·) (b.limit - trackedStart b) (-1)
   let c := withWord a fun x => x >>> 12
   let n := applyWord (· + ·) c 63
-  have eq : program.step b.ram (KA.frameMeta + 0x150) ⟨loaded r b,m⟩ =
-      some (KA.frameMeta + 0x15e,⟨(((((loaded r b).set 11 (-1)).set 10 a).set 19 c).set 9 n).set 9
+  have eq : program.step b.ram (rv_pc% KA.frameMeta [111]) ⟨loaded r b,m⟩ =
+      some ((rv_pc% KA.frameMeta [116]),⟨(((((loaded r b).set 11 (-1)).set 10 a).set 19 c).set 9 n).set 9
         (withWord n fun x => x >>> 6),m⟩) := by
     unfold n c a loaded
     kernel_rfl
@@ -107,7 +108,7 @@ theorem count (v : b.Valid) :
   exact eq
 
 theorem invoke (v : b.Valid) :
-    program.step b.ram (KA.frameMeta + 0x15e) ⟨counted r b,m⟩ =
+    program.step b.ram (rv_pc% KA.frameMeta [116]) ⟨counted r b,m⟩ =
       some (KA.earlyAlloc,⟨request r b,m⟩) := by
   unfold request
   rw [← (rounded v).2,← withWord_eq (pages b) (fun x => x <<< 12)]

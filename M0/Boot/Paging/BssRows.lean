@@ -20,7 +20,7 @@ def exitPC : Addr := KA.bsp_zero_bss_end
 def rustPC : Addr := KA.riscv_boot
 
 def setupRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_boot_virt + 0x4, KA.bsp_boot_virt + 0x10]
+  rv_code% KA.snapshot [(rv_pc% KA.bsp_boot_virt [1]), (rv_pc% KA.bsp_boot_virt [4])]
 
 /-- The four instructions contain only relative control transfers.
 The very same Sail certificates work at any suitable placement. -/
@@ -28,11 +28,11 @@ def testAt (pc : Addr) : Switch.Code :=
   [(pc, rv_row% KA.snapshot [KA.bsp_zero_bss_loop])]
 
 def storeAt (pc : Addr) : Switch.Code :=
-  [(pc + 4, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 4])]
+  [(pc + 4, rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_loop [1])])]
 
 def nextAt (pc : Addr) : Switch.Code :=
-  [(pc + 8, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 8]),
-   (pc + 10, rv_row% KA.snapshot [KA.bsp_zero_bss_loop + 10])]
+  [(pc + 8, rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_loop [2])]),
+   (pc + 10, rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_loop [3])])]
 
 def loopAt (pc : Addr) := testAt pc ++ (storeAt pc ++ nextAt pc)
 
@@ -42,7 +42,7 @@ def nextRows := nextAt loopPC
 def loopRows := loopAt loopPC
 
 def exitRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.bsp_zero_bss_end, KA.bsp_zero_bss_end + 0x12]
+  rv_code% KA.snapshot [KA.bsp_zero_bss_end, (rv_pc% KA.bsp_zero_bss_end [5])]
 
 def rows := setupRows ++ loopRows ++ exitRows
 

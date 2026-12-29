@@ -18,10 +18,10 @@ private theorem collapse (r : RegMap) (d t : Reg) (x y : Addr) (ht : d ≠ t) :
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def fdtExchange : Exchange where
-  start := (KA.fdtSlow + 0xe)
+  start := (rv_pc% KA.fdtSlow [5])
   lr := exchangeRows[0].2
   middle := (exchangeRows.drop 1).take 5
-  store := (KA.fdtSlow + 0x26)
+  store := (rv_pc% KA.fdtSlow [11])
   sc := exchangeRows[6].2
   back := exchangeRows[7].2
   src := 13
@@ -38,7 +38,7 @@ private theorem fdtMask (r : RegMap) :
   let q := (r.set 12 255).set 14 1
   let a := ((q.set 15 x).set 16 y).set 15 0
   have h : run (fdtExchange.lr.npc fdtExchange.start) ⟨a, []⟩ fdtExchange.middle =
-      some ((KA.fdtSlow + 0x26), ⟨(((a.set 16 0).set 16 1).set 16 1).set 16 1, []⟩) := by
+      some ((rv_pc% KA.fdtSlow [11]), ⟨(((a.set 16 0).set 16 1).set 16 1).set 16 1, []⟩) := by
     rfl
   simp only [RegMap.set_set_same] at h
   unfold a at h
@@ -47,8 +47,8 @@ private theorem fdtMask (r : RegMap) :
 
 theorem fdtAcquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hp : r.get 13 = (KA.deviceTree + 0x38)) (hm : r.get 12 = 255) (ho : r.get 14 = 1) :
-    path (GF := GF) cpu c (KA.fdtSlow + 0xe) iprop(gprFile cpu r ∗ status oncePA 0)
-      exchangeRows (KA.fdtSlow + 0x2e)
+    path (GF := GF) cpu c (rv_pc% KA.fdtSlow [5]) iprop(gprFile cpu r ∗ status oncePA 0)
+      exchangeRows (rv_pc% KA.fdtSlow [13])
       iprop(gprFile cpu ((r.set 15 0).set 16 0) ∗ status oncePA 1) := by
   have h := fdtMask r
   have heq : (r.set 12 255).set 14 1 = r := by
@@ -58,10 +58,10 @@ theorem fdtAcquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) 
   exact fdtExchange.acquire r cpu c hc hp h
 
 def earlyExchange : Exchange where
-  start := (KA.infoSlow + 0x2e)
+  start := (rv_pc% KA.infoSlow [19])
   lr := exchange2Rows[0].2
   middle := (exchange2Rows.drop 1).take 5
-  store := (KA.infoSlow + 0x40)
+  store := (rv_pc% KA.infoSlow [25])
   sc := exchange2Rows[6].2
   back := exchange2Rows[7].2
   src := 9
@@ -78,7 +78,7 @@ private theorem earlyMask (r : RegMap) :
   let q := (r.set 10 255).set 12 1
   let a := ((q.set 13 x).set 14 y).set 13 0
   have h : run (earlyExchange.lr.npc earlyExchange.start) ⟨a, []⟩ earlyExchange.middle =
-      some ((KA.infoSlow + 0x40), ⟨(((a.set 14 0).set 14 1).set 14 1).set 14 1, []⟩) := by
+      some ((rv_pc% KA.infoSlow [25]), ⟨(((a.set 14 0).set 14 1).set 14 1).set 14 1, []⟩) := by
     rfl
   simp only [RegMap.set_set_same] at h
   unfold a at h
@@ -87,8 +87,8 @@ private theorem earlyMask (r : RegMap) :
 
 theorem earlyAcquire [BootWindow] (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hp : r.get 9 = (KA.earlyInfo + 0x3070)) (hm : r.get 10 = 255) (ho : r.get 12 = 1) :
-    path (GF := GF) cpu c (KA.infoSlow + 0x2e) iprop(gprFile cpu r ∗ status earlyPA 0)
-      exchange2Rows (KA.infoSlow + 0x46)
+    path (GF := GF) cpu c (rv_pc% KA.infoSlow [19]) iprop(gprFile cpu r ∗ status earlyPA 0)
+      exchange2Rows (rv_pc% KA.infoSlow [27])
       iprop(gprFile cpu ((r.set 13 0).set 14 0) ∗ status earlyPA 1) := by
   have h := earlyMask r
   have heq : (r.set 10 255).set 12 1 = r := by

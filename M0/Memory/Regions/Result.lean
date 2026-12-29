@@ -40,7 +40,7 @@ def iterator (r : RegMap) (gap : Bytes) : Prop :=
   r.get 18 = KA.deviceTree ∧
   r.get 19 = dtb ∧
   r.get 20 = (destination + 0x3000) ∧
-  r.get 21 = (KA.deviceTree - 0x20) ∧
+  r.get 21 = fdtAnchor ∧
   r.get 22 = (frameSP + 0x3020) ∧
   r.get 24 = destination ∧
   r.get 25 = 2 ∧
@@ -58,7 +58,7 @@ def checkIterator (r : RegMap) (gap : Bytes) : Bool :=
   checkWord (r.get 18) KA.deviceTree &&
   checkWord (r.get 19) dtb &&
   checkWord (r.get 20) (destination + 0x3000) &&
-  checkWord (r.get 21) (KA.deviceTree - 0x20) &&
+  checkWord (r.get 21) fdtAnchor &&
   checkWord (r.get 22) (frameSP + 0x3020) &&
   checkWord (r.get 24) destination &&
   checkWord (r.get 25) 2 &&

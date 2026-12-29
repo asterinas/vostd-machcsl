@@ -30,7 +30,7 @@ theorem restoredSlots (mem : Space b m) (r : RegMap) : Slots r (completed r m) :
     w.keep h.s1 (by decide +kernel)⟩
 
 theorem cachedLevel (space : Space b m) (r : RegMap) : Word (completed r m) (pa+3) 1 8 := by
-  have h : Has m (pa+3) 1 := hasInside space.after (by unfold View.Interval.inside; decide +kernel)
+  have h : Has m (pa+3) 1 := space.bssWord
   have h' := (stackWrites r m).has h
   exact other (same (((h'.put _ _ _).put _ _ _).put _ _ _) _) (by decide +kernel) _
 
@@ -38,23 +38,23 @@ def values (r : RegMap) (a n : PAddr) := publishing (command r a n)
 
 theorem publishCache (p : Plan b allowHigh) (space : Space b m) (r : RegMap) (a n : PAddr) :
     program.step b.ram Logger.afterCall ⟨command r a n,m⟩ =
-      suffixRun b841 9 b.ram (KA.cmdSlow+0x82,⟨values r a n,put pa 1 2 (payload m)⟩) := by
-  have h0 : Has m (pa+1) 1 := hasInside space.after (by unfold View.Interval.inside; decide +kernel)
+      suffixRun cmdSlow_at29 9 b.ram ((rv_pc% KA.cmdSlow [38]),⟨values r a n,put pa 1 2 (payload m)⟩) := by
+  have h0 : Has m (pa+1) 1 := space.bssWord
   have e0 : program.step b.ram Logger.afterCall ⟨command r a n,m⟩ =
-      (Act.run (KA.cmdSlow+0x6e) (KA.cmdSlow+0x72) ⟨values r a n,m⟩
-        (.store .sb 8 11 1) b.ram).bind (suffixRun b841 5 b.ram) := by kernel_rfl
-  have h1 : Has m (pa+2) 1 := hasInside space.after (by unfold View.Interval.inside; decide +kernel)
-  have e1 (u : Memory) : suffixRun b841 5 b.ram (KA.cmdSlow+0x72,⟨values r a n,u⟩) =
-      (Act.run (KA.cmdSlow+0x72) (KA.cmdSlow+0x76) ⟨values r a n,u⟩
-        (.store .sb 8 12 2) b.ram).bind (suffixRun b841 6 b.ram) := by kernel_rfl
-  have h2 : Has m (pa+3) 1 := hasInside space.after (by unfold View.Interval.inside; decide +kernel)
-  have e2 (u : Memory) : suffixRun b841 6 b.ram (KA.cmdSlow+0x76,⟨values r a n,u⟩) =
-      (Act.run (KA.cmdSlow+0x76) (KA.cmdSlow+0x7a) ⟨values r a n,u⟩
-        (.store .sb 8 13 3) b.ram).bind (suffixRun b841 7 b.ram) := by kernel_rfl
-  have h3 : Has m (pa) 1 := hasInside space.after (by unfold View.Interval.inside; decide +kernel)
-  have e3 (u : Memory) : suffixRun b841 7 b.ram (KA.cmdSlow+0x7a,⟨values r a n,u⟩) =
-      (Act.run (KA.cmdSlow+0x7e) (KA.cmdSlow+0x82) ⟨values r a n,u⟩
-        (.store .sb 8 9 0) b.ram).bind (suffixRun b841 9 b.ram) := by kernel_rfl
+      (Act.run (rv_pc% KA.cmdSlow [33]) (rv_pc% KA.cmdSlow [34]) ⟨values r a n,m⟩
+        (.store .sb 8 11 1) b.ram).bind (suffixRun cmdSlow_at29 5 b.ram) := by kernel_rfl
+  have h1 : Has m (pa+2) 1 := space.bssWord
+  have e1 (u : Memory) : suffixRun cmdSlow_at29 5 b.ram ((rv_pc% KA.cmdSlow [34]),⟨values r a n,u⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [34]) (rv_pc% KA.cmdSlow [35]) ⟨values r a n,u⟩
+        (.store .sb 8 12 2) b.ram).bind (suffixRun cmdSlow_at29 6 b.ram) := by kernel_rfl
+  have h2 : Has m (pa+3) 1 := space.bssWord
+  have e2 (u : Memory) : suffixRun cmdSlow_at29 6 b.ram ((rv_pc% KA.cmdSlow [35]),⟨values r a n,u⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [35]) (rv_pc% KA.cmdSlow [36]) ⟨values r a n,u⟩
+        (.store .sb 8 13 3) b.ram).bind (suffixRun cmdSlow_at29 7 b.ram) := by kernel_rfl
+  have h3 : Has m (pa) 1 := space.bssWord
+  have e3 (u : Memory) : suffixRun cmdSlow_at29 7 b.ram ((rv_pc% KA.cmdSlow [36]),⟨values r a n,u⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [37]) (rv_pc% KA.cmdSlow [38]) ⟨values r a n,u⟩
+        (.store .sb 8 9 0) b.ram).bind (suffixRun cmdSlow_at29 9 b.ram) := by kernel_rfl
   rw [e0,store (op := .sb) (r := values r a n) (rs := 8) (rt := 11) (k := 1)
     (va := KA.cmdOnce+1) (a := pa+1) rfl rfl (p.legal (KA.cmdOnce+1) 1) h0,Option.bind_some]
   rw [e1,store (op := .sb) (r := values r a n) (rs := 8) (rt := 12) (k := 2)
@@ -68,31 +68,31 @@ theorem publishCache (p : Plan b allowHigh) (space : Space b m) (r : RegMap) (a 
         (put (pa+2) 1 (Store.sb.value ((values r a n).get 12))
           (put (pa+1) 1 (Store.sb.value ((values r a n).get 11)) m))) =
       put pa 1 2 (payload m) := by kernel_rfl
-  exact congrArg (fun u => suffixRun b841 9 b.ram (KA.cmdSlow+0x82,⟨values r a n,u⟩)) h
+  exact congrArg (fun u => suffixRun cmdSlow_at29 9 b.ram ((rv_pc% KA.cmdSlow [38]),⟨values r a n,u⟩)) h
 
 def returned (r : RegMap) (a n : PAddr) := restored (command r a n) (r.get 8) (r.get 9)
 
 theorem restore (p : Plan b allowHigh) (h : Slots r m) (a n : PAddr) :
-    suffixRun b841 9 b.ram (KA.cmdSlow+0x82,⟨values r a n,m⟩) =
+    suffixRun cmdSlow_at29 9 b.ram ((rv_pc% KA.cmdSlow [38]),⟨values r a n,m⟩) =
       some (slowRet,⟨returned r a n,m⟩) := by
-  have e0 (q : RegMap) : suffixRun b841 9 b.ram (KA.cmdSlow+0x82,⟨q,m⟩) =
-      (Act.run (KA.cmdSlow+0x82) (KA.cmdSlow+0x84) ⟨q,m⟩
-        (.load .ld 1 2 24) b.ram).bind (suffixRun b841 10 b.ram) := by kernel_rfl
+  have e0 (q : RegMap) : suffixRun cmdSlow_at29 9 b.ram ((rv_pc% KA.cmdSlow [38]),⟨q,m⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [38]) (rv_pc% KA.cmdSlow [39]) ⟨q,m⟩
+        (.load .ld 1 2 24) b.ram).bind (suffixRun cmdSlow_at29 10 b.ram) := by kernel_rfl
   rw [e0,load (op := .ld) (r := values r a n) (d := 1) (rs := 2) (k := 24)
     (va := sp+24) (a := stackPA+24) rfl rfl (p.legal (sp+24) 8) h.ra (by decide),Option.bind_some]
-  change suffixRun b841 10 b.ram (KA.cmdSlow+0x84,⟨(values r a n).set 1 slowRet,m⟩) = _
-  have e1 (q : RegMap) : suffixRun b841 10 b.ram (KA.cmdSlow+0x84,⟨q,m⟩) =
-      (Act.run (KA.cmdSlow+0x84) (KA.cmdSlow+0x86) ⟨q,m⟩
-        (.load .ld 8 2 16) b.ram).bind (suffixRun b841 11 b.ram) := by kernel_rfl
+  change suffixRun cmdSlow_at29 10 b.ram ((rv_pc% KA.cmdSlow [39]),⟨(values r a n).set 1 slowRet,m⟩) = _
+  have e1 (q : RegMap) : suffixRun cmdSlow_at29 10 b.ram ((rv_pc% KA.cmdSlow [39]),⟨q,m⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [39]) (rv_pc% KA.cmdSlow [40]) ⟨q,m⟩
+        (.load .ld 8 2 16) b.ram).bind (suffixRun cmdSlow_at29 11 b.ram) := by kernel_rfl
   rw [e1,load (op := .ld) (r := (values r a n).set 1 slowRet) (d := 8) (rs := 2) (k := 16)
     (va := sp+16) (a := stackPA+16) rfl rfl (p.legal (sp+16) 8) h.s0 (by decide),Option.bind_some]
-  change suffixRun b841 11 b.ram (KA.cmdSlow+0x86,⟨((values r a n).set 1 slowRet).set 8 (r.get 8),m⟩) = _
-  have e2 (q : RegMap) : suffixRun b841 11 b.ram (KA.cmdSlow+0x86,⟨q,m⟩) =
-      (Act.run (KA.cmdSlow+0x86) (KA.cmdSlow+0x88) ⟨q,m⟩
-        (.load .ld 9 2 8) b.ram).bind (suffixRun b841 12 b.ram) := by kernel_rfl
+  change suffixRun cmdSlow_at29 11 b.ram ((rv_pc% KA.cmdSlow [40]),⟨((values r a n).set 1 slowRet).set 8 (r.get 8),m⟩) = _
+  have e2 (q : RegMap) : suffixRun cmdSlow_at29 11 b.ram ((rv_pc% KA.cmdSlow [40]),⟨q,m⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [40]) (rv_pc% KA.cmdSlow [41]) ⟨q,m⟩
+        (.load .ld 9 2 8) b.ram).bind (suffixRun cmdSlow_at29 12 b.ram) := by kernel_rfl
   rw [e2,load (op := .ld) (r := ((values r a n).set 1 slowRet).set 8 (r.get 8)) (d := 9) (rs := 2) (k := 8)
     (va := sp+8) (a := stackPA+8) rfl rfl (p.legal (sp+8) 8) h.s1 (by decide),Option.bind_some]
-  have done : suffixRun b841 12 b.ram (KA.cmdSlow+0x88,
+  have done : suffixRun cmdSlow_at29 12 b.ram ((rv_pc% KA.cmdSlow [41]),
       ⟨(((values r a n).set 1 slowRet).set 8 (r.get 8)).set 9 (r.get 9),m⟩) =
       some (slowRet,⟨returned r a n,m⟩) := by kernel_rfl
   exact done

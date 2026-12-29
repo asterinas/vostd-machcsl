@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.RangeResult
 
 /-! Return from both lower-hex calls with the two actual digit strings
@@ -24,7 +25,7 @@ theorem writeRange [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
       pcIs cpu hexLayout.pad ∗ K ∗
       (frame q ((startAt d).digits (rangeStack (childBytes r w xs d) d) ds) m).own cpu ∗
       Sbi.trap cpu vec ∗ F ∗
-      Binary.resumeAt K cpu c (KA.fmtWrite+0x15a)
+      Binary.resumeAt K cpu c (rv_pc% KA.fmtWrite [124])
         (iprop(∃ u ys, ⌜RangeResultAt d base limit r (childBytes r w xs d) u ys⌝ ∗
           (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)) ⊢ wpLoop cpu := by
   unfold Binary.resumeAt
@@ -33,7 +34,7 @@ theorem writeRange [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
   let written := (startAt d).output q (rangeStack st d) ds
   have first := Endpoint.emitWith access svc direct cfg ready code ro (startValidAt d)
     (startReady d base (childRegs r w xs d) v st) out
-  rw [same,show (startAt d).ret = rangePC+0x34 by rfl] at first
+  rw [same,show (startAt d).ret = (rv_next% rangePC [19]) by rfl] at first
   unfold Binary.resumeAt at first
   iapply first
   iframe Hw Hc Hclk Hp HT Hs Htrap HF
@@ -69,7 +70,7 @@ theorem writeRange [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
   iintro %z Hc Hclk Hp HT ⟨Hz,Htrap,HF⟩
   have finish := writeLimitAt access svc direct cfg ready code live
     (afterDots_caller caller z) saved limitWord (startAbove out)
-  rw [same,show (endAt d).ret = KA.fmtWrite+0x15a by rfl] at finish
+  rw [same,show (endAt d).ret = (rv_pc% KA.fmtWrite [124]) by rfl] at finish
   unfold Binary.resumeAt at finish
   iapply finish
   iframe Hw Hc Hclk Hp HT Hz Htrap HF

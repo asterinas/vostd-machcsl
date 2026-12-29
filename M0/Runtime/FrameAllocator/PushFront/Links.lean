@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.PushFront.Publish
 
 /-! Store the forward and backward links through the descriptor mapping. The
@@ -48,7 +49,7 @@ theorem linkAt {u : State} {target : PAddr} [Board] [BootWindow] {hlc : HasLC} {
   let v : State := ⟨u.regs,put (Slot.pa b lo 0) 8 target u.mem⟩
   have first := Fill.store cpu hc access (s := u) (dyn 0 (by decide)) linksPC nextRow 9 11 0 target
     (by rw [cursor]; rfl) head a
-  have second := Fill.store cpu hc access (s := v) (dyn 1 (by decide)) (linksPC+2) prevRow 9 12 8 0
+  have second := Fill.store cpu hc access (s := v) (dyn 1 (by decide)) (rv_next% linksPC [1]) prevRow 9 12 8 0
     (by exact congrArg (· + 8) cursor) prev (z.put _ _ _)
   exact first.append second
 

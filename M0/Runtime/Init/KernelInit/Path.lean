@@ -15,15 +15,15 @@ def store {n : Nat} (f : Frame n) (r : RegMap) (pc d : Addr) :=
   f.saved (r.set 1 (pc+8)) d
 
 def firstRegs (l : Layout) (r : RegMap) := push r l.caller l.first
-def secondRegs (l : Layout) (r : RegMap) := push (firstRegs l r) (l.startKernel+4) l.second
+def secondRegs (l : Layout) (r : RegMap) := push (firstRegs l r) l.startCallPC l.second
 def thirdRegs (l : Layout) (r : RegMap) := push (secondRegs l r) l.extCall l.third
 
 def store1 (l : Layout) (r : RegMap) := store startFrame r l.caller l.first
-def store2 (l : Layout) (r : RegMap) := store initFrame (firstRegs l r) (l.startKernel+4) l.second
+def store2 (l : Layout) (r : RegMap) := store initFrame (firstRegs l r) l.startCallPC l.second
 def store3 (l : Layout) (r : RegMap) := store extFrame (secondRegs l r) l.extCall l.third
 
 def firstRows (l : Layout) := Call.rows bootCall l.caller ++ startFrame.rows l.startKernel
-def secondRows (l : Layout) := Call.rows startCall (l.startKernel+4) ++ initFrame.rows l.ostdInit
+def secondRows (l : Layout) := Call.rows startCall l.startCallPC ++ initFrame.rows l.ostdInit
 def thirdRows (l : Layout) := Call.rows initCall l.extCall ++ extFrame.rows l.extensionInit
 
 def rows (l : Layout) := firstRows l ++ (secondRows l ++ thirdRows l)
@@ -49,7 +49,7 @@ theorem pushFrame {n : Nat} {p : Call.Pair} {pc dest : Addr} {f : Frame n}
 theorem enterAt {l : Layout} (loc : Placement l) (r : RegMap)
     (hs : r.get 2 = l.kernel.highStack - 0x80) (x y z : Bytes) :
     path (GF := GF) cpu c l.caller iprop(gprFile cpu r ∗ stack l x y z)
-      (rows l) (l.extensionInit + 0x38)
+      (rows l) l.prologueEnd
       iprop(gprFile cpu (thirdRegs l r) ∗ stack l (store1 l r x) (store2 l r y) (store3 l r z)) := by
   have h1 := pushFrame cpu hc (f := startFrame) r l.first x bootCall_valid loc.boot
     loc.firstStack (by rw [hs, Layout.first, BitVec.sub_eq_add_neg,

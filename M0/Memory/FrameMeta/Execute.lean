@@ -16,7 +16,7 @@ def extraRows := scanRows ++ logRows
 def fmtRegs (r : RegMap) := (finish formatPC ⟨acquired r,[]⟩ formatSites).regs
 
 def arguments (r : RegMap) (b : BootConfig := bootConfig) : Prop :=
-  r.get 1 = KA.writeLog + 0xe4 ∧ r.get 2 = logSP ∧ bootGP r ∧
+  r.get 1 = (rv_pc% KA.writeLog [75]) ∧ r.get 2 = logSP ∧ bootGP r ∧
   r.get 8 = KA.serialPort ∧ r.get 9 = 0 ∧ r.get 18 = b.limit ∧
   r.get 10 = KA.serialPort + 2 ∧ r.get 11 = logWriter ∧
   r.get 12 = logFormat ∧ r.get 13 = logSP + 0x28
@@ -38,7 +38,7 @@ theorem format (b : BootConfig) (r : RegMap) (ha : r.get 8 = KA.serialPort) (hs 
 def stackFacts (xs : Bytes) (b : BootConfig := bootConfig) : Prop :=
   read xs 0x2f70 8 = trackedStart b ∧ read xs 0x2f78 8 = b.limit ∧
   read xs 0x2f80 8 = trackedStart b ∧
-  read xs 0x2f68 8 = resumePC ∧ read xs 0x30c8 8 = KA.ostdInit + 0xe6 ∧
+  read xs 0x2f68 8 = resumePC ∧ read xs 0x30c8 8 = (rv_pc% KA.ostdInit [69]) ∧
   formatRecord xs = true
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -50,12 +50,12 @@ def atFmt (cpu : CPU) (ro dt : Bytes) (b : BootConfig := bootConfig) : IProp GF 
 
 def borrowed (vs : Bytes) : IProp GF := iprop%
   block (KA.highPA KA.earlyInfo) Copy.infoSize vs ∗ status earlyPA 2 ∗
-    Bss.zeroRange (Logger.logPA + 1) globalPA
+    block Logger.customPA 1 (fun _ => 0)
 
 theorem ownership (vs ro dt : Bytes) :
     owns (GF := GF) (tail vs ro dt) =
       iprop(block (KA.highPA KA.earlyInfo) Copy.infoSize vs ∗ status earlyPA 2 ∗
-        Bss.zeroRange (Logger.logPA + 1) globalPA ∗ Rust.port 2 ∗ owns (Logger.levels ro dt)) := rfl
+        block Logger.customPA 1 (fun _ => 0) ∗ Rust.port 2 ∗ owns (Logger.levels ro dt)) := rfl
 
 include hc
 
@@ -106,7 +106,7 @@ theorem report (b : BootConfig) (vs ro dt : Bytes) :
 reporting path. Neither the log lock nor the call uses the bank size. -/
 theorem ScanOK.toFormat {b : BootConfig} {rs : List Region} (ok : ScanOK b rs)
     (r : RegMap) (xs vs ro dt : Bytes)
-    (ha : r.get 1 = KA.ostdInit + 0xe6) (hs : r.get 2 = KernelInit.linked.second)
+    (ha : r.get 1 = (rv_pc% KA.ostdInit [69])) (hs : r.get 2 = KernelInit.linked.second)
     (hg : bootGP r) (hv : encodes (slice vs 0x38) rs) :
     path (GF := GF) cpu c KA.frameMeta (State.own cpu ⟨r,work xs (tail vs ro dt)⟩)
       extraRows KA.fmtWrite iprop(atFmt cpu ro dt b ∗ borrowed vs) :=

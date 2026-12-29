@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Emit.Proof
 
 /-! Branches at the entry of the in-place compaction pass. Empty and
@@ -11,16 +12,16 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
 def one : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x316, KA.normalizeRegions + 0x31a]
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [265]), (rv_pc% KA.normalizeRegions [267])]
 
 def short (singleton : Bool) :=
-  b27 ++ b28 ++ if singleton then b29 ++ one ++ b36 else b36.drop 1
+  normalizeRegions_at260 ++ normalizeRegions_at262 ++ if singleton then normalizeRegions_at263 ++ one ++ normalizeRegions_at299 else normalizeRegions_at299.drop 1
 
-def invalid := base + 0x41c
+def invalid := rv_next% base [346]
 
 theorem oversize {s : Early.State} (h : 513 ≤ (s.regs.get 11).toNat) (bank : RamBank) :
-    ∃ t, Early.run exit s b27 bank = some (invalid,t) ∧ t.mem = s.mem := by
-  have eq : obligationsIn bank (fun _ => true) invalid (fun t => t.mem = s.mem) exit s b27 =
+    ∃ t, Early.run exit s normalizeRegions_at260 bank = some (invalid,t) ∧ t.mem = s.mem := by
+  have eq : obligationsIn bank (fun _ => true) invalid (fun t => t.mem = s.mem) exit s normalizeRegions_at260 =
       (bcond .BGEU (s.regs.get 11) 513 = true ∧ s.mem = s.mem) := by kernel_rfl
   have cmp : bcond .BGEU (s.regs.get 11) 513 = true := by
     rw [bcond,Bool.not_eq_true']

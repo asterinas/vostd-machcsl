@@ -16,7 +16,7 @@ def recorded (r : RegMap) (lo dst gap : Bytes) : Prop :=
   r.get 18 = KA.deviceTree ∧
   r.get 19 = destination ∧
   r.get 20 = (destination + 0x3000) ∧
-  r.get 21 = (KA.deviceTree - 0x20) ∧
+  r.get 21 = fdtAnchor ∧
   r.get 22 = (frameSP + 0x3020) ∧
   r.get 23 = 1 ∧
   r.get 24 = 3 ∧
@@ -37,7 +37,7 @@ def check (r : RegMap) (lo dst gap : Bytes) : Bool :=
   checkWord (r.get 18) KA.deviceTree &&
   checkWord (r.get 19) destination &&
   checkWord (r.get 20) (destination + 0x3000) &&
-  checkWord (r.get 21) (KA.deviceTree - 0x20) &&
+  checkWord (r.get 21) fdtAnchor &&
   checkWord (r.get 22) (frameSP + 0x3020) &&
   checkWord (r.get 23) 1 &&
   checkWord (r.get 24) 3 &&

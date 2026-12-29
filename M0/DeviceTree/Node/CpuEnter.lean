@@ -29,9 +29,9 @@ def spill (r : RegMap) (st : Bytes) :=
   write st 0x3ce8 8 ((push r).get 21)
 
 def findRegs (r : RegMap) :=
-  let r := ((push r).set 8 (Stack.addr 0x3d28)).set 12 (PcRel.upper (KA.cpus + 0x12) path)
+  let r := ((push r).set 8 (Stack.addr 0x3d28)).set 12 (PcRel.upper (rv_pc% KA.cpus [9]) path)
   let r := ((r.set 12 path).set 10 (Stack.addr 0x3c80)).set 13 5
-  (r.set 1 (KA.cpus + 0x1e)).set 1 (KA.cpus + 0x26)
+  (r.set 1 (rv_pc% KA.cpus [13])).set 1 (rv_pc% KA.cpus [15])
 
 private theorem atSlot (r : RegMap) (k : BitVec 12) (off sp : Nat)
     (h : r.get 2 = Stack.addr sp)
@@ -41,23 +41,23 @@ private theorem atSlot (r : RegMap) (k : BitVec 12) (off sp : Nat)
 theorem enter (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
     program.run c.bank KA.cpus (frame (args r) st m) 1 =
       some (KA.findNode, frame (findRegs r) (spill r st) m) := by
-  rw [one Blocks.b398]
-  simp only [sites, Blocks.b398, basic, Option.getD_some]
-  rw [core (KA.cpus + 2) 2 (Stack.addr 0x3c80)]
+  rw [one Blocks.cpus_at0]
+  simp only [sites, Blocks.cpus_at0, basic, Option.getD_some]
+  rw [core (rv_pc% KA.cpus [1]) 2 (Stack.addr 0x3c80)]
   change Early.run _ (frame (push r) _ m) _ _ = _
-  rw [stackStore c .sd 2 1 0x98 (Stack.addr 0x3d18) (KA.cpus + 0x4) 0x3d18
+  rw [stackStore c .sd 2 1 0x98 (Stack.addr 0x3d18) (rv_pc% KA.cpus [2]) 0x3d18
         (atSlot (push r) 0x98 0x3d18 0x3c80 rfl),
-      stackStore c .sd 2 8 0x90 (Stack.addr 0x3d10) (KA.cpus + 0x6) 0x3d10
+      stackStore c .sd 2 8 0x90 (Stack.addr 0x3d10) (rv_pc% KA.cpus [3]) 0x3d10
         (atSlot (push r) 0x90 0x3d10 0x3c80 rfl),
-      stackStore c .sd 2 9 0x88 (Stack.addr 0x3d08) (KA.cpus + 0x8) 0x3d08
+      stackStore c .sd 2 9 0x88 (Stack.addr 0x3d08) (rv_pc% KA.cpus [4]) 0x3d08
         (atSlot (push r) 0x88 0x3d08 0x3c80 rfl),
-      stackStore c .sd 2 18 0x80 (Stack.addr 0x3d00) (KA.cpus + 0xa) 0x3d00
+      stackStore c .sd 2 18 0x80 (Stack.addr 0x3d00) (rv_pc% KA.cpus [5]) 0x3d00
         (atSlot (push r) 0x80 0x3d00 0x3c80 rfl),
-      stackStore c .sd 2 19 0x78 (Stack.addr 0x3cf8) (KA.cpus + 0xc) 0x3cf8
+      stackStore c .sd 2 19 0x78 (Stack.addr 0x3cf8) (rv_pc% KA.cpus [6]) 0x3cf8
         (atSlot (push r) 0x78 0x3cf8 0x3c80 rfl),
-      stackStore c .sd 2 20 0x70 (Stack.addr 0x3cf0) (KA.cpus + 0xe) 0x3cf0
+      stackStore c .sd 2 20 0x70 (Stack.addr 0x3cf0) (rv_pc% KA.cpus [7]) 0x3cf0
         (atSlot (push r) 0x70 0x3cf0 0x3c80 rfl),
-      stackStore c .sd 2 21 0x68 (Stack.addr 0x3ce8) (KA.cpus + 0x10) 0x3ce8
+      stackStore c .sd 2 21 0x68 (Stack.addr 0x3ce8) (rv_pc% KA.cpus [8]) 0x3ce8
         (atSlot (push r) 0x68 0x3ce8 0x3c80 rfl)]
   rfl
 
@@ -88,7 +88,7 @@ theorem check (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (data : Fields b (memory (spillFind r st) m) pa dt)
     (bound : Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size) (small : dt.size < 2^64) :
     program.run c.bank KA.findNode (frame (findRegs r) st m) 1 =
-      some (KA.findNode + 0x26, frame (loaded r dt) (spillFind r st) m) := by
+      some ((rv_pc% KA.findNode [15]), frame (loaded r dt) (spillFind r st) m) := by
   have start := data.start
   have len := data.len
   have total := data.tree.size
@@ -102,34 +102,34 @@ theorem check (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     change bcond .BLTU (Name.index dt.size) (Name.index (Fdt.word dt 36) + Name.index (Fdt.word dt 8)) = false
     simp [Name.index, bcond, BitVec.ult]
     omega
-  rw [one Blocks.b413]
-  simp only [sites, Blocks.b413, basic, Option.getD_some]
-  rw [core (KA.findNode + 2) 2 (Stack.addr 0x3bc0)]
+  rw [one Blocks.findNode_at0]
+  simp only [sites, Blocks.findNode_at0, basic, Option.getD_some]
+  rw [core (rv_pc% KA.findNode [1]) 2 (Stack.addr 0x3bc0)]
   change Early.run _ (frame (pushFind r) _ m) _ _ = _
-  rw [stackStore c .sd 2 1 0xb8 (Stack.addr 0x3c78) (KA.findNode + 0x4) 0x3c78
+  rw [stackStore c .sd 2 1 0xb8 (Stack.addr 0x3c78) (rv_pc% KA.findNode [2]) 0x3c78
         (atSlot (pushFind r) 0xb8 0x3c78 0x3bc0 rfl),
-      stackStore c .sd 2 8 0xb0 (Stack.addr 0x3c70) (KA.findNode + 0x6) 0x3c70
+      stackStore c .sd 2 8 0xb0 (Stack.addr 0x3c70) (rv_pc% KA.findNode [3]) 0x3c70
         (atSlot (pushFind r) 0xb0 0x3c70 0x3bc0 rfl),
-      stackStore c .sd 2 9 0xa8 (Stack.addr 0x3c68) (KA.findNode + 0x8) 0x3c68
+      stackStore c .sd 2 9 0xa8 (Stack.addr 0x3c68) (rv_pc% KA.findNode [4]) 0x3c68
         (atSlot (pushFind r) 0xa8 0x3c68 0x3bc0 rfl),
-      stackStore c .sd 2 18 0xa0 (Stack.addr 0x3c60) (KA.findNode + 0xa) 0x3c60
+      stackStore c .sd 2 18 0xa0 (Stack.addr 0x3c60) (rv_pc% KA.findNode [5]) 0x3c60
         (atSlot (pushFind r) 0xa0 0x3c60 0x3bc0 rfl),
-      stackStore c .sd 2 19 0x98 (Stack.addr 0x3c58) (KA.findNode + 0xc) 0x3c58
+      stackStore c .sd 2 19 0x98 (Stack.addr 0x3c58) (rv_pc% KA.findNode [6]) 0x3c58
         (atSlot (pushFind r) 0x98 0x3c58 0x3bc0 rfl),
-      stackStore c .sd 2 20 0x90 (Stack.addr 0x3c50) (KA.findNode + 0xe) 0x3c50
+      stackStore c .sd 2 20 0x90 (Stack.addr 0x3c50) (rv_pc% KA.findNode [7]) 0x3c50
         (atSlot (pushFind r) 0x90 0x3c50 0x3bc0 rfl),
-      stackStore c .sd 2 21 0x88 (Stack.addr 0x3c48) (KA.findNode + 0x10) 0x3c48
+      stackStore c .sd 2 21 0x88 (Stack.addr 0x3c48) (rv_pc% KA.findNode [8]) 0x3c48
         (atSlot (pushFind r) 0x88 0x3c48 0x3bc0 rfl)]
   change Early.run _ (frame _ (spillFind r st) m) _ _ = _
-  rw [core (KA.findNode + 0x12) 19 path, core (KA.findNode + 0x14) 8 KA.deviceTree]
-  erw [Name.fieldLoad .lwu 14 11 24 (KA.findNode + 0x18) start,
-      Name.fieldLoad .lwu 20 11 52 (KA.findNode + 0x1c) len,
-      Name.fieldLoad .ld 12 11 8 (KA.findNode + 0x1e) total]
+  rw [core (rv_pc% KA.findNode [9]) 19 path, core (rv_pc% KA.findNode [10]) 8 KA.deviceTree]
+  erw [Name.fieldLoad .lwu 14 11 24 (rv_pc% KA.findNode [11]) start,
+      Name.fieldLoad .lwu 20 11 52 (rv_pc% KA.findNode [12]) len,
+      Name.fieldLoad .ld 12 11 8 (rv_pc% KA.findNode [13]) total]
   simp only [Load.width, Load.extend, a, d]
-  rw [Runtime.Stack.core (KA.findNode + 0x22) 11
+  rw [Runtime.Stack.core (rv_pc% KA.findNode [14]) 11
         (applyWord (· + ·) (Name.index (Fdt.word dt 36)) (Name.index (Fdt.word dt 8))), applyWord_eq]
   change Early.run _ (frame (loaded r dt) _ m) _ _ = _
-  rw [branch .BLTU 12 11 0x9a false (KA.findNode + 0x26) cond]
+  rw [branch .BLTU 12 11 0x9a false (rv_pc% KA.findNode [15]) cond]
   rfl
 
 end M0.Runtime.Node.Cpus

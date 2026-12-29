@@ -38,18 +38,18 @@ variable {d : PAddr} {b : BootConfig} {r : RegMap}
 
 theorem setup (d : PAddr) (bank : RamBank) (r : RegMap) (m : Memory) :
     program.run bank KA.memcpy ⟨entry d r,m⟩ 2 =
-      some (KA.memcpyImpl + 8, ⟨pushed d r,m⟩) := by kernel_rfl
+      some ((rv_pc% KA.memcpyImpl [3]), ⟨pushed d r,m⟩) := by kernel_rfl
 
 theorem check (q : Page b d) (r : RegMap) (m : Memory) :
-    program.step b.ram (KA.memcpyImpl + 8) ⟨pushed d r,m⟩ =
-      some (KA.memcpyImpl + 0x2c, ⟨aligned d r,m⟩) := by
+    program.step b.ram (rv_pc% KA.memcpyImpl [3]) ⟨pushed d r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [16]), ⟨aligned d r,m⟩) := by
   let neg := applyWord (· - ·) 0 (direct d)
   let bits := applyWord (· &&& ·) neg 7
   let addr := applyWord (· + ·) (direct d) bits
-  have eq : program.step b.ram (KA.memcpyImpl + 8) ⟨pushed d r,m⟩ =
-      (Act.run (KA.memcpyImpl + 0x12) (KA.memcpyImpl + 0x16)
+  have eq : program.step b.ram (rv_pc% KA.memcpyImpl [3]) ⟨pushed d r,m⟩ =
+      (Act.run (rv_pc% KA.memcpyImpl [6]) (rv_pc% KA.memcpyImpl [7])
         ⟨(((pushed d r).set 13 neg).set 13 bits).set 14 addr,m⟩
-        (.core (.simple (.branch .BGEU 10 14 0x1a))) b.ram).bind (suffixRun b669 4 b.ram) := by
+        (.core (.simple (.branch .BGEU 10 14 0x1a))) b.ram).bind (suffixRun memcpyImpl_at3 4 b.ram) := by
     unfold addr bits neg
     kernel_rfl
   have hz : bits = 0 := by
@@ -63,9 +63,9 @@ theorem check (q : Page b d) (r : RegMap) (m : Memory) :
   rw [he, hz] at eq
   unfold neg at eq
   rw [applyWord_eq] at eq
-  have branch : Act.run (KA.memcpyImpl + 0x12) (KA.memcpyImpl + 0x16)
+  have branch : Act.run (rv_pc% KA.memcpyImpl [6]) (rv_pc% KA.memcpyImpl [7])
       ⟨aligned d r,m⟩ (.core (.simple (.branch .BGEU 10 14 0x1a))) b.ram =
-      some (KA.memcpyImpl + 0x2c, ⟨aligned d r,m⟩) := by
+      some ((rv_pc% KA.memcpyImpl [16]), ⟨aligned d r,m⟩) := by
     simp only [Act.run, Action.compute, computeSimple]
     rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
     have test : bcond .BGEU ((aligned d r).get 10) ((aligned d r).get 14) = true := by
@@ -78,21 +78,21 @@ theorem check (q : Page b d) (r : RegMap) (m : Memory) :
   exact eq
 
 theorem advance (d : PAddr) (bank : RamBank) (r : RegMap) (m : Memory) :
-    program.step bank (KA.memcpyImpl + 0x2c) ⟨aligned d r,m⟩ =
-      some (KA.memcpyImpl + 0x8a, ⟨pointers d r,m⟩) := by
-  have eq : program.step bank (KA.memcpyImpl + 0x2c) ⟨aligned d r,m⟩ =
-      some (KA.memcpyImpl + 0x8a,
+    program.step bank (rv_pc% KA.memcpyImpl [16]) ⟨aligned d r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [44]), ⟨pointers d r,m⟩) := by
+  have eq : program.step bank (rv_pc% KA.memcpyImpl [16]) ⟨aligned d r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [44]),
         ⟨((((((aligned d r).set 11 KA.cpuLocal).set 12 4096).set 15 4096).set 16 0).set 13
           (applyWord (· + ·) (direct d) 4096)),m⟩) := by kernel_rfl
   rw [eq, applyWord_eq]
   rfl
 
 theorem bound (q : Page b d) (r : RegMap) (m : Memory) :
-    program.step b.ram (KA.memcpyImpl + 0x8a) ⟨pointers d r,m⟩ =
-      some (KA.memcpyImpl + 0x8e, ⟨pointers d r,m⟩) := by
-  have eq : program.step b.ram (KA.memcpyImpl + 0x8a) ⟨pointers d r,m⟩ =
-      (Act.run (KA.memcpyImpl + 0x8a) (KA.memcpyImpl + 0x8e) ⟨pointers d r,m⟩
-        (.core (.simple (.branch .BGEU 14 13 0xd6))) b.ram).bind (suffixRun b671 1 b.ram) :=
+    program.step b.ram (rv_pc% KA.memcpyImpl [44]) ⟨pointers d r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [45]), ⟨pointers d r,m⟩) := by
+  have eq : program.step b.ram (rv_pc% KA.memcpyImpl [44]) ⟨pointers d r,m⟩ =
+      (Act.run (rv_pc% KA.memcpyImpl [44]) (rv_pc% KA.memcpyImpl [45]) ⟨pointers d r,m⟩
+        (.core (.simple (.branch .BGEU 14 13 0xd6))) b.ram).bind (suffixRun memcpyImpl_at44 1 b.ram) :=
     by kernel_rfl
   have ok : bcond .BGEU ((pointers d r).get 14) ((pointers d r).get 13) = false := by
     change (!(direct d).ult (endPtr d)) = false
@@ -100,11 +100,11 @@ theorem bound (q : Page b d) (r : RegMap) (m : Memory) :
     rw [show wordAt (direct d) 0 = direct d by simp [wordAt]] at hb
     rw [hb]
     rfl
-  rw [eq, branch (pc := KA.memcpyImpl+0x8a) (k := 0xd6) ok]
+  rw [eq, branch (pc := (rv_pc% KA.memcpyImpl [44])) (k := 0xd6) ok]
   rfl
 
 theorem beginLoop (d : PAddr) (bank : RamBank) (r : RegMap) (m : Memory) :
-    program.step bank (KA.memcpyImpl + 0x8e) ⟨pointers d r,m⟩ =
+    program.step bank (rv_pc% KA.memcpyImpl [45]) ⟨pointers d r,m⟩ =
       some (copyPC, ⟨start d r,m⟩) := by kernel_rfl
 
 theorem prepared (r : RegMap) (d : PAddr) : CopyRegs d 0 (start d r) := by

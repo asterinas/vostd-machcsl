@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Feed.Spec
@@ -23,7 +24,7 @@ theorem decoded : sites.map Site.instruction = ops := by kernel_rfl
 variable {s : State} {lo hi data table pc : PAddr}
 
 private theorem jump {r : RegMap} {m : Memory} (target : jumpPc (r.get 14) = pc) :
-    execute imageBank (dispatch+26) ⟨r,m⟩ [⟨dispatch+26,returnPC,.core (.jalr 1 14 0)⟩] =
+    execute imageBank (rv_next% dispatch [9]) ⟨r,m⟩ [⟨(rv_next% dispatch [9]),returnPC,.core (.jalr 1 14 0)⟩] =
       some (pc,⟨r.set 1 returnPC,m⟩) := by
   simp only [execute,ite_true,Act.run,Action.compute,withWord_eq]
   change some (jumpPc (r.get 14 + 0#64),Early.State.mk (r.set 1 returnPC) m) = _

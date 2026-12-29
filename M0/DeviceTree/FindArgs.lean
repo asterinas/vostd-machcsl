@@ -45,7 +45,7 @@ structure Args (img : Image) (pa : PAddr) (dt : File) (r : RegMap) : Prop where
   path : key img = Fdt.ascii "/chosen"
   tree : (regs pa dt r).get 14 = KA.deviceTree
   saved : (regs pa dt r).get 19 = pa
-  link : (regs pa dt r).get 1 = KA.chosen + 0x3c
+  link : (regs pa dt r).get 1 = (rv_pc% KA.chosen [22])
   gp : bootGP (regs pa dt r)
 
 theorem args {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}

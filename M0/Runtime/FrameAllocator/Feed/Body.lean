@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Feed.Head
@@ -31,19 +32,19 @@ def payload : Stores :=
 
 def result (r : RegMap) : RegMap :=
   let q := ((r.set 10 Log.formatPtr).set 11 1).set 10 (stack+Log.argOffset)
-  let a := (q.set 10 (PcRel.upper (body+16) moduleAddr)).set 11 (PcRel.upper (body+20) fileAddr)
+  let a := (q.set 10 (PcRel.upper (rv_next% body [7]) moduleAddr)).set 11 (PcRel.upper (rv_next% body [8]) fileAddr)
   let b := (a.set 10 Log.moduleAddr).set 11 Log.fileAddr
   let c := ((b.set 10 0x1a).set 10 0x3d).set 10 (stack+0x180)
-  (c.set 1 (PcRel.upper (body+48) KA.writeLog)).set 1 Feed.entry
+  (c.set 1 (PcRel.upper (rv_next% body [18]) KA.writeLog)).set 1 Feed.entry
 
 variable {m : Memory} {r : RegMap}
 
 theorem bodyRun (space : Walk.StackSpace m) (sp : r.get 2 = stack)
-    (base : r.get 11 = PcRel.upper (make+4) formatPtr) :
+    (base : r.get 11 = PcRel.upper (rv_next% make [1]) formatPtr) :
     Early.run body ⟨r,m⟩ data imageBank = some (exitPC,⟨result r,install m payload⟩) := by
   have slots := StackStores.ready payload space
   unfold payload at slots
-  have fmt : r.get 11 + BitVec.signExtend 64 (PcRel.lo12 (make+4) formatPtr) = Log.formatPtr := by
+  have fmt : r.get 11 + BitVec.signExtend 64 (PcRel.lo12 (rv_next% make [1]) formatPtr) = Log.formatPtr := by
     rw [base]
     decide +kernel
   apply Instruction.link bodyDecoded
@@ -54,13 +55,13 @@ theorem bodyRun (space : Walk.StackSpace m) (sp : r.get 2 = stack)
     Segment.save slots.tail.tail (congrArg (·+0x190) sp),
     Steps.addi (stack+Log.argOffset) (congrArg (·+Log.argOffset) sp),
     Segment.save slots.tail.tail.tail (congrArg (·+0x198) sp),
-    PadIntegral.core 10 (PcRel.upper (body+16) moduleAddr),PadIntegral.core 11 (PcRel.upper (body+20) fileAddr),
+    PadIntegral.core 10 (PcRel.upper (rv_next% body [7]) moduleAddr),PadIntegral.core 11 (PcRel.upper (rv_next% body [8]) fileAddr),
     Steps.addi Log.moduleAddr
-      (by change PcRel.upper (body+16) moduleAddr +
-        BitVec.signExtend 64 (PcRel.lo12 (body+16) moduleAddr) = _; decide +kernel),
+      (by change PcRel.upper (rv_next% body [7]) moduleAddr +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_next% body [7]) moduleAddr) = _; decide +kernel),
     Steps.addi Log.fileAddr
-      (by change PcRel.upper (body+20) fileAddr +
-        BitVec.signExtend 64 (PcRel.lo12 (body+20) fileAddr) = _; decide +kernel),
+      (by change PcRel.upper (rv_next% body [8]) fileAddr +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_next% body [8]) fileAddr) = _; decide +kernel),
     Segment.save slots.tail.tail.tail.tail (congrArg (·+0x1a0) sp),
     PadIntegral.literal 0x1a,
     Segment.save slots.tail.tail.tail.tail.tail (congrArg (·+0x1a8) sp),

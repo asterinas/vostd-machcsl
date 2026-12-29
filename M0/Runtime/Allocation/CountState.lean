@@ -24,7 +24,7 @@ structure Held (b : BootConfig) (m : Memory) : Prop extends Globals b m where
 structure AtCpus (b : BootConfig) (t : State) : Prop where
   stack : t.regs.get 2 = sp
   gp : bootGP t.regs
-  link : t.regs.get 1 = KA.processorCount+0x50
+  link : t.regs.get 1 = (rv_pc% KA.processorCount [25])
   src : t.regs.get 8 = sp + 0x40
   out : t.regs.get 10 = sp + 8
   tree : t.regs.get 11 = KA.deviceTree

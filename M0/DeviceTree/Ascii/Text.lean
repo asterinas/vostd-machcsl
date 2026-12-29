@@ -18,7 +18,7 @@ def atByte (p : PAddr) (i : Nat) := p + idx i
 def mask : PAddr := 0x8080808080808080
 def maskVA := FdtKeys.mask
 def maskOffset : Nat := maskVA.toNat - KA.roStart.toNat
-def resultPC := KA.fromUtf8 + 0x1dc
+def resultPC := rv_pc% KA.fromUtf8 [140]
 
 def LongAt (bank : RamBank) (st : Bytes) (m : Memory) (va v : PAddr) : Prop :=
   let full := (⟨Stack.base, Stack.size, st⟩ : Span) :: m

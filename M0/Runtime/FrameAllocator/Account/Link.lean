@@ -62,7 +62,7 @@ theorem valid {fresh : Bool} (h : Console.Log.Session cpu cfg K vec F img) (code
   obtain ⟨z,route,order⟩ := Choose.execute
     (Choose.ready splitStep.loop range code.buddy (splitStep.ro (add.ro ro)))
   have setup := Route.path cpu h.cfg bank access ((Route.exactRun (Split.run ready)).append route)
-  have idle : Report.Word z.mem (buddyPA+8) 4 0 := by
+  have idle : Report.Word z.mem buddyLockPA 4 0 := by
     rw [order.mem]
     apply splitStep.writes.keep _ (by decide +kernel)
     apply add.keep

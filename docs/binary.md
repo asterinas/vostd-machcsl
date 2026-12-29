@@ -18,7 +18,7 @@ without spelling out any instruction words.
 
 ```lean
 def entryPC : Addr := KA._start
-def fencePC : Addr := KA._start + 0xb2
+def fencePC : Addr := rv_pc% KA._start [51]
 
 def prefixRows : List Row := rv_rows% KA.snapshot [entryPC, fencePC]
 ```
@@ -28,6 +28,7 @@ little-endian bytes. The offline build decodes rows from these checked-in
 ranges. [The generator](../tools/m0_snapshot.lean) produces the
 [boot](../M0/Code/Image.lean), [initialization](../M0/Code/InitImage.lean),
 [AP fallback](../M0/Code/SpillImage.lean), [allocator](../M0/Code/AllocatorImage.lean),
+[refill](../M0/Code/PoolImage.lean), [local pool search](../M0/Code/PoolMissImage.lean),
 [metadata](../M0/Code/MetadataImage.lean) and [formatting](../M0/Code/FormatImage.lean)
 snapshots from the same ELF. The [block bindings](../M0/Code/Blocks/Bindings.lean)
 also come from that ELF. The [replay generator](../tools/m0_boot_trace.py)
@@ -60,6 +61,9 @@ Its window can overlap the next one.
 
 | Input | Result | Example |
 | --- | --- | --- |
+| `rv_pc% KA._start [51]` | Boundary after the first 51 instructions of the symbol | [Prefix](../M0/Boot/Prefix.lean) |
+| `rv_next% countPC [2]` | Advance a named checkpoint by two instructions | [Page cache](../M0/Runtime/Kspace/Cache/Enter/Code.lean) |
+| `rv_move% KA.snapshot (KA.memcpyImpl [0] => dst) [46, 47]` | Decode instruction 46 and relocate it relative to `dst` | [Copy loop](../M0/Memory/Copy/Rows.lean) |
 | `elf_rows% image [lo, hi]` | Rows directly from a loaded image | [Entry check](../Verification/M0/Reference.lean) |
 | `rv_row% KA.snapshot [pc]` | One row | [First high-half instruction](../M0/Boot/BootPage.lean) |
 | `rv_rows% KA.snapshot [lo, hi]` | Consecutive rows | [Bare prefix](../M0/Boot/Prefix.lean) |
@@ -72,6 +76,31 @@ Each range includes its lower bound and excludes its upper bound. The
 elaborator rejects a range ending partway through an instruction. Include
 two extra bytes in the snapshot after a final compressed instruction
 so the last four-byte lookup succeeds.
+
+The [snapshot tool](../tools/m0_snapshot.lean) reads instruction widths
+from executable segments. Its `window` arguments specify the **first and
+last fetch**, inclusive. It saves four bytes at the last fetch and any
+explicit trailing halfword requested by `padded`. The generated width
+strings give both Python and Lean the same zero-based instruction indices.
+For example, `"244"` gives boundaries at bytes 0, 2, 6 and 10.
+[Lean](../M0/Code/Instruction.lean) expands each index to a PC during
+elaboration. No width table or Python computation proves a decode,
+a branch target or a memory access.
+
+An RVC instruction can share half of its four-byte fetch with another
+instruction, even across a function boundary. [FetchCover](../M0/Memory/FetchCover.lean)
+uses the PCs in the two stages to propose which bytes to reuse and which
+intervals to reserve. The kernel checks ownership in the earlier windows,
+availability of the new intervals and coverage of all remaining bytes.
+The [linked program](../M0/Code/ProgramLayout.lean) uses the same proposal
+and checks its fetches against the earlier post-FDT windows.
+
+Data addresses also come from the image. For example, the
+[ISA probes](../M0/Certificates/Checks/ISA/Reads.lean) use the decoded
+address of the extension table and [individual name pointers](../M0/Code/IsaNames.lean).
+The [frame allocator](../M0/Runtime/FrameAllocator/Feed/Globals.lean)
+reads both words of its trait object and checks the selected vtable
+slot. These rules still depend on the compiled table and object formats.
 
 ## From instructions to an Iris proof
 
@@ -135,18 +164,27 @@ conditions on its fetch windows, data ranges and register inputs.
 Iris separating conjunction keeps simultaneously owned writable
 ranges disjoint.
 
+The two BSS slots for the device tree and early information may occur
+in either order. [The split proof](../M0/Memory/Init/InitMemZero.lean)
+retains the gaps. The page-frame bounds, global pool and size counter,
+CPU count, list ID and logger use their own symbols and checked intervals.
+The [cache fields](../M0/Runtime/Kspace/Cache/Fields.lean) use displacements
+from decoded loads. The [read-only range](../M0/Code/Rodata.lean) uses
+the ELF section size and is checked by `Image.earlyLayoutOK`.
+
 [`KA.linked`](../M0/Code/Linked.lean) supplies the layout from the recorded
-ELF symbols. For example, the aligned copy loop is selected by offsets
+ELF symbols. For example, the aligned copy loop is selected by indices
 inside the implementation of `memcpy`. The thunk can have its own
 address.
 
 ```lean
 def loadAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x90, 0x94]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [46, 47]
 ```
 
 The left side selects bytes to decode. The right side supplies the PC
-used in the proof. The first row is placed at `l.memcpyImpl + 0x90`.
+used in the proof. The selected instruction keeps its distance from
+instruction zero in this build.
 The instantiated proof still needs matching bytes and ownership at the
 destination. The tactic cannot turn stale code into a valid proof for
 a new ELF.
@@ -192,6 +230,7 @@ in place. The Python check needs the matching DTB and `llvm-objdump`.
 lake build M0
 lake env lean --run tools/m0_snapshot.lean --check
 python -B tools/m0_rust_trace.py --regions --check
+python -B tools/test_m0_layout.py
 lake lean tools/verify_m0.lean
 ```
 
@@ -223,15 +262,38 @@ To deliberately rewrite the generated inputs, build just the generator
 dependencies first. This also works while client proofs are out of date.
 
 ```sh
-lake build M0.Code.Elf MachCSL.Binary.Symbols MachCSL.Binary.Text
+lake build M0.Code.Elf M0.Code.Instruction MachCSL.Binary.Symbols MachCSL.Binary.Text
 lake env lean --run tools/m0_snapshot.lean --emit
 python -B tools/m0_rust_trace.py --regions --emit
 ```
 
 With the [multi-hart fixtures](m0.md#multi-hart-and-ram-checks) in place,
 run `python -B tools/m0_boot_trace.py --write`, then repeat with `--check`.
-The generator assigns block numbers in a fixed function order and emits
-the lookup tree in linked address order. A new branch or a changed
-function body can still require a change to the block schedule.
+Each block name combines its symbol and the instruction index of its
+first row. Adding a block or moving a function across another function
+preserves unrelated names. The dispatch tree still uses linked PC order.
+Reference replay schedules use local indices into their own generated
+tables. The [generator tests](../tools/test_m0_layout.py) cover reordering
+and changes in block count. The [Lean regression](../Tests/M0/Instruction.lean)
+selects the same ADDI after a compressed and an ordinary NOP.
+
+Changing an instruction's width moves later PCs automatically. The
+proof can still depend on its operands, length or exact fetch trace.
+Inserting instructions before a selected index, changing control flow or
+changing a data structure's ABI can require new indices and proof steps.
 
 Review the resulting diff, rebuild the proofs and rerun the checks above.
+
+### Relinking experiment
+
+For the [6764cd887 migration](m0-migration-6764cd887.md), the same object
+files were linked with two separate changes to the linker script.
+One placed `start_kernel` early in `.text`, moving it from
+`0xffffffff802677fe` to `0xffffffff80246010`. The other placed
+`EARLY_INFO` before `DEVICE_TREE` in `.bss`. Each variant passed the
+loader, layout and symbol checks. Direct ELF decoding matched the
+entry's first 51 instructions and the six new local-pool windows
+(140 distinct PCs) in both variants. Regeneration preserved all 842 block names and all seven
+`Blocks/Part*.lean` files byte for byte. The dispatch trees and linked
+data are image-specific. The end-to-end boot proof uses the regular
+OSDK image. The two variants were checked only at the boundaries above.

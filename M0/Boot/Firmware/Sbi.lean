@@ -11,7 +11,7 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def lastCall : Addr := (KA.riscv_boot + 0x110)
+def lastCall : Addr := (rv_pc% KA.riscv_boot [83])
 
 def liRegs (r : RegMap) (imm : BitVec 12) : RegMap :=
   (r.set 16 2).set 10 (BitVec.signExtend 64 imm)
@@ -23,7 +23,7 @@ def argOK (a : Arg) : Prop :=
 instance (a : Arg) : Decidable (argOK a) := by unfold argOK; infer_instance
 
 def linked (pc : Addr) : List Arg → Bool
-  | [] => pc == (KA.riscv_boot + 0x10c)
+  | [] => pc == (rv_pc% KA.riscv_boot [81])
   | a :: xs => pc == a.pc && decide (argOK a) && linked (a.pc + 6 + 4) xs
 
 variable [platform : Board] [BootWindow] {hid blob : Addr} {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -86,12 +86,12 @@ theorem arg_block (a : Arg) (ha : argOK a) : block hid blob cpu vec F a.pc (a.pc
   exact (li_step cpu hc r a.pc (a.pc + 2) setFunction 16 2 (by decide) rfl rfl h1).append
     (li_step cpu hc _ _ _ a.row 10 a.imm (by decide) a.ast hn h2)
 
-theorem last_block : block hid blob cpu vec F (KA.riscv_boot + 0x10c) lastCall lastRows := by
+theorem last_block : block hid blob cpu vec F (rv_pc% KA.riscv_boot [81]) lastCall lastRows := by
   have hy := single (hid := hid) (blob := blob) hs hd lastCall (CodeRange.start (by constructor <;> decide +kernel) (bytes := 4) (by decide))
-  refine hy.prepare (xs := [((KA.riscv_boot + 0x10c), setFunctionLast), ((KA.riscv_boot + 0x10e), newline)])
+  refine hy.prepare (xs := [((rv_pc% KA.riscv_boot [81]), setFunctionLast), ((rv_pc% KA.riscv_boot [82]), newline)])
     10 (by decide +kernel) ?_
   intro c r hc
-  exact (li_step cpu hc r (KA.riscv_boot + 0x10c) (KA.riscv_boot + 0x10e) setFunctionLast 16 2
+  exact (li_step cpu hc r (rv_pc% KA.riscv_boot [81]) (rv_pc% KA.riscv_boot [82]) setFunctionLast 16 2
     (by decide) rfl rfl (CodeRange.start (bytes := 4) (by constructor <;> decide +kernel) (by decide))).append
     (li_step cpu hc _ _ _ newline 10 10 (by decide) rfl rfl (CodeRange.start (bytes := 4) (by constructor <;> decide +kernel) (by decide)))
 

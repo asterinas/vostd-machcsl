@@ -8,7 +8,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay Iris
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 65536
 
-def dispatchPc (t : Nat) := if t = 3 then KA.nodeFind + 0x376 else KA.nodeFind + 0x38c
+def dispatchPc (t : Nat) := if t = 3 then (rv_pc% KA.nodeFind [322]) else (rv_pc% KA.nodeFind [330])
 
 def dispatched (r : RegMap) (v : PAddr) (t : Nat) :=
   let r := (r.set 10 v).set 11 0
@@ -27,14 +27,14 @@ theorem classify (c : Context) {r : RegMap} {st : Bytes} {m : Memory} {v : PAddr
   have addr : effective u 9 0 = KA.sp - 0x31b0 := by
     rw [h, effective, slice]
     decide +kernel
-  rw [← h, one Blocks.b573]
-  simp only [sites, Blocks.b573, basic, Option.getD_some]
-  rw [stackLoad c .ld 10 9 0 (KA.sp - 0x31b0) (KA.nodeFind + 0x356) 0xe50 addr]
+  rw [← h, one Blocks.nodeFind_at310]
+  simp only [sites, Blocks.nodeFind_at310, basic, Option.getD_some]
+  rw [stackLoad c .ld 10 9 0 (KA.sp - 0x31b0) (rv_pc% KA.nodeFind [311]) 0xe50 addr]
   simp only [Load.extend, Load.width, ptr]
-  rw [byteLoad false 11 10 1 (KA.nodeFind + 0x35a) tag.b1,
-      byteLoad false 12 10 2 (KA.nodeFind + 0x35e) tag.b2,
-      byteLoad true 13 10 3 (KA.nodeFind + 0x362) tag.lo,
-      byteLoad false 10 10 0 (KA.nodeFind + 0x366) tag.hi]
+  rw [byteLoad false 11 10 1 (rv_pc% KA.nodeFind [312]) tag.b1,
+      byteLoad false 12 10 2 (rv_pc% KA.nodeFind [313]) tag.b2,
+      byteLoad true 13 10 3 (rv_pc% KA.nodeFind [314]) tag.lo,
+      byteLoad false 10 10 0 (rv_pc% KA.nodeFind [315]) tag.hi]
   dsimp only [u]
   rcases tok with rfl | rfl | rfl <;> rfl
 

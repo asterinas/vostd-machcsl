@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Output
 
 /-! Copy the checked array into the Rust return slot. The source and
@@ -29,7 +30,7 @@ def returnRows := Copy.rows ++ Restore.rows
 
 theorem returnPath (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r old : RegMap) (xs save lo hi : Bytes) (hr : Merge.ready r)
-    (ho : ready old) (hs : read save 0x40 8 = entry + 0x45e) :
+    (ho : ready old) (hs : read save 0x40 8 = (rv_next% entry [370])) :
     let up := Restore.upper old lo hi
     let fr := Restore.ownsFrames (GF := GF) save up
     let u := Restore.state (copied r xs) old save lo hi

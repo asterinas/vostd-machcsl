@@ -37,46 +37,46 @@ def lengthRead (r : RegMap) (v len : PAddr) (x : Four) :=
 theorem readSize (c : Runtime.Stack.Context) (r : RegMap) {st : Bytes} {m : Memory} {v len : PAddr}
     {x : Four} (atX : Located c.bank st m v 4 x) (bound : 12 + x.value.toNat ≤ len.toNat) :
     program.run c.bank header (Runtime.Stack.frame (fullRegs r v len) st m) 1 =
-      some (KA.nodeProperty + 0x9c, Runtime.Stack.frame (lengthRead r v len x) st m) := by
+      some ((rv_pc% KA.nodeProperty [49]), Runtime.Stack.frame (lengthRead r v len x) st m) := by
   have cond : bcond .BLTU ((lengthRead r v len x).get 14) ((lengthRead r v len x).get 9) = false := by
     change bcond .BLTU (len-12) (BitVec.setWidth 64 x.value) = false
     simp only [bcond, BitVec.ult, decide_eq_false_iff_not, BitVec.toNat_sub, BitVec.toNat_setWidth]
     change ¬ (2^64 - 12 + len.toNat)%(2^64) < x.value.toNat % (2^64)
     omega
-  rw [one Blocks.b422]
-  simp only [sites, Blocks.b422, basic, Option.getD_some]
-  rw [Runtime.Stack.byteLoad false 13 10 5 (KA.nodeProperty + 0x4c) atX.b,
-      Runtime.Stack.byteLoad false 15 10 6 (KA.nodeProperty + 0x50) atX.c,
-      Runtime.Stack.byteLoad false 16 10 4 (KA.nodeProperty + 0x54) atX.a,
-      Runtime.Stack.byteLoad true 17 10 7 (KA.nodeProperty + 0x58) atX.d]
-  rw [Runtime.Stack.core (KA.nodeProperty + 0x5a) 5 0x10000,
-      Runtime.Stack.core (KA.nodeProperty + 0x5c) 13 (withWord (u x.b) (· <<< 8)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x60) 6 (withWord (u x.c) (· <<< 16)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x64) 16 (applyWord (· ||| ·) (u x.b <<< 8) (u x.a)), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x68) 13 (withWord (sx x.d) (· <<< 24)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x6c) 6 (applyWord (· ||| ·) (sx x.d <<< 24) (u x.c <<< 16)), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x70) 13 0xff00,
-      Runtime.Stack.core (KA.nodeProperty + 0x74) 17 (applyWord (· &&& ·) (sx x.d) 0xff), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x78) 16 (applyWord (· ||| ·) x.high x.low), applyWord_eq]
+  rw [one Blocks.nodeProperty_at25]
+  simp only [sites, Blocks.nodeProperty_at25, basic, Option.getD_some]
+  rw [Runtime.Stack.byteLoad false 13 10 5 (rv_pc% KA.nodeProperty [26]) atX.b,
+      Runtime.Stack.byteLoad false 15 10 6 (rv_pc% KA.nodeProperty [27]) atX.c,
+      Runtime.Stack.byteLoad false 16 10 4 (rv_pc% KA.nodeProperty [28]) atX.a,
+      Runtime.Stack.byteLoad true 17 10 7 (rv_pc% KA.nodeProperty [29]) atX.d]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [30]) 5 0x10000,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [31]) 13 (withWord (u x.b) (· <<< 8)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [32]) 6 (withWord (u x.c) (· <<< 16)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [33]) 16 (applyWord (· ||| ·) (u x.b <<< 8) (u x.a)), applyWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [34]) 13 (withWord (sx x.d) (· <<< 24)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [35]) 6 (applyWord (· ||| ·) (sx x.d <<< 24) (u x.c <<< 16)), applyWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [36]) 13 0xff00,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [37]) 17 (applyWord (· &&& ·) (sx x.d) 0xff), applyWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [38]) 16 (applyWord (· ||| ·) x.high x.low), applyWord_eq]
   change Early.run _ (Runtime.Stack.frame (beginSize r v len x) _ m) _ _ = _
-  rw [Runtime.Stack.core (KA.nodeProperty + 0x7a) 15 (withWord (u x.c) (· <<< 8)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x7e) 5 (withWord x.raw (· <<< 24)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x82) 16 (applyWord (· &&& ·) x.raw 0xff00), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x86) 15
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [39]) 15 (withWord (u x.c) (· <<< 8)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [40]) 5 (withWord x.raw (· <<< 24)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [41]) 16 (applyWord (· &&& ·) x.raw 0xff00), applyWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [42]) 15
         (applyWord (· ||| ·) (u x.c <<< 8) (sx x.d &&& 0xff)), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x88) 16 (withWord (x.raw &&& 0xff00) (· <<< 8)), withWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x8c) 15 (applyWord (· ||| ·) (x.raw <<< 24)
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [43]) 16 (withWord (x.raw &&& 0xff00) (· <<< 8)), withWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [44]) 15 (applyWord (· ||| ·) (x.raw <<< 24)
         ((u x.c <<< 8) ||| (sx x.d &&& 0xff))), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x90) 15 (applyWord (· ||| ·) x.partialWord
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [45]) 15 (applyWord (· ||| ·) x.partialWord
         ((x.raw &&& 0xff00) <<< 8)), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x92) 15 (withWord x.assembled (· <<< 32)), withWord_eq]
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [46]) 15 (withWord x.assembled (· <<< 32)), withWord_eq]
   change Early.run _ (Runtime.Stack.frame (valueSize r v len x) _ m) _ _ = _
-  rw [Runtime.Stack.core (KA.nodeProperty + 0x94) 14 (applyWord (· + ·) len (-12)),
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [47]) 14 (applyWord (· + ·) len (-12)),
       show applyWord (· + ·) len (-12) = len-12 by rw [applyWord_eq, BitVec.sub_eq_add_neg],
-      Runtime.Stack.core (KA.nodeProperty + 0x98) 9 (withWord (x.assembled <<< 32) (· >>> 32)),
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [48]) 9 (withWord (x.assembled <<< 32) (· >>> 32)),
       withWord_eq, Four.decoded]
   change Early.run _ (Runtime.Stack.frame (lengthRead r v len x) _ m) _ _ = _
-  rw [Runtime.Stack.branch .BLTU 14 9 0x98 false (KA.nodeProperty + 0x9c) cond]
+  rw [Runtime.Stack.branch .BLTU 14 9 0x98 false (rv_pc% KA.nodeProperty [49]) cond]
   rfl
 end
 

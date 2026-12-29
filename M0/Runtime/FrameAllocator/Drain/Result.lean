@@ -24,11 +24,11 @@ def availableBytes (b : BootConfig) (c : Cursors) := size b c (schedule b c)
 structure Published (b : BootConfig) (c : Cursors) (m : Memory) : Prop where
   descriptors : Final b c m
   stored : Lists.Stored b m (finalModel b c)
-  total : Word m buddyPA 8 (BitVec.ofNat 64 (availableBytes b c))
+  total : Word m buddySizePA 8 (BitVec.ofNat 64 (availableBytes b c))
   count : Word m ReturnAdd.totalPA 8 (BitVec.ofNat 64 (availableBytes b c))
   exactSize : (BitVec.ofNat 64 (availableBytes b c)).toNat = availableBytes b c
   sum : ((blocks b c (schedule b c)).map (fun x => Buddy.chunkBytes x.order)).sum = availableBytes b c
-  unlocked : Word m (buddyPA+8) 4 0
+  unlocked : Word m buddyLockPA 4 0
   covers : ∀ ⦃a⦄, Slot.Frame b a → (Mark.Unclaimed b c a ↔ ∃ x : Block,
     x.addr ∈ (finalModel b c).heads x.order ∧ x.contains a.toNat)
   unique : ∀ ⦃x y : Block⦄ ⦃pos⦄,

@@ -58,6 +58,28 @@ theorem sep (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
 theorem span {st : Bytes} (s : Span) (h : s ∈ memory i img st) :
     View.hasSpan (memory i img st) s := ⟨s,h,Subspan.refl s⟩
 
+/-- The memory list orders BSS gaps by their role in the replay.
+Keep that list convention private to the initial decomposition. -/
+theorem gapSpan {st : Bytes} (idx : Fin 3) :
+    View.hasSpan (memory i img st) (Input.Tail.bssGap idx) := by
+  apply span
+  have choices : idx = 0 ∨ idx = 1 ∨ idx = 2 := by omega
+  rcases choices with rfl|rfl|rfl
+  · exact List.mem_of_getElem? (i := 9) rfl
+  · exact List.mem_of_getElem? (i := 6) rfl
+  · exact List.mem_of_getElem? (i := 8) rfl
+
+omit platform in
+theorem zeroField {m : Memory} {a : PAddr} {n : Nat}
+    (sm : View.separated m) (gaps : ∀ idx, View.hasSpan m (Input.Tail.bssGap idx))
+    (hit : Allocation.inGap ⟨a.toNat,n⟩ := by decide +kernel) : Word m a n 0 := by
+  obtain ⟨idx,inside⟩ := hit
+  rw [View.field sm (gaps idx) (View.inside_iff.mp inside)]
+  apply Allocation.read_word
+  intro j _
+  change 0 = nthByte (n := n) 0 j
+  simp [nthByte]
+
 theorem onceByte (h : Geometry.Suitable i.config allowHigh) (lo st : Bytes) :
     Word (parts i img lo st) oncePA 1 2 := by
   refine (View.field (sepParts i img h lo st)
@@ -119,8 +141,10 @@ theorem source (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
       by unfold Buffers.deep Interval.inside; decide +kernel⟩
   · exact ⟨⟨initStackPA.toNat,initStackSize⟩,List.mem_cons_self,
       by unfold Geometry.Normalize.high Interval.inside; decide +kernel⟩
-  · exact ⟨⟨(oncePA+8).toNat,Input.Tail.afterOnce⟩,List.mem_of_getElem? (i := 6) rfl,
-      by unfold Interval.inside; decide +kernel⟩
+  · have dest : Allocation.inGap ⟨Report.info.toNat,Copy.infoSize⟩ := by decide +kernel
+    obtain ⟨idx,inside⟩ := dest
+    obtain ⟨s,mem,inc,_⟩ := gapSpan i img (st := st) idx
+    exact ⟨_,List.mem_map_of_mem mem,Interval.trans inside inc⟩
   · exact ⟨⟨savePA.toNat,72⟩,List.mem_of_getElem? (i := 14) rfl,by unfold Interval.inside; decide +kernel⟩
   · exact ⟨⟨(savePA+72).toNat,16⟩,List.mem_of_getElem? (i := 15) rfl,by unfold Interval.inside; decide +kernel⟩
   · exact span i img _ (List.mem_of_getElem? (i := 7) rfl)

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Setup.Init
 
 /-! Two further closure fields supply the pointer to the allocation and
@@ -46,9 +47,9 @@ private theorem startAfter (h : Ready s base start) :
   simp [locations]
 
 theorem args (h : Ready s base start) (rest : List Instruction) :
-    execute imageBank (setupPC+36) ⟨initialized s.regs,install s.mem (first s.regs)⟩
+    execute imageBank (rv_next% setupPC [14]) ⟨initialized s.regs,install s.mem (first s.regs)⟩
       (argOps ++ rest) =
-    execute imageBank (setupPC+48) ⟨loaded s.regs base start,
+    execute imageBank (rv_next% setupPC [20]) ⟨loaded s.regs base start,
       install (install s.mem (first s.regs)) ((remaining s.regs base start).take 3)⟩ rest := by
   have used := (CanStore.split (us := first s.regs) h.slots).2
   unfold remaining at used

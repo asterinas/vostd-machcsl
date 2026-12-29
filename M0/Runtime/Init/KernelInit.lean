@@ -20,18 +20,6 @@ theorem extensions_count : extensionsPCs.length = 3655 ∧ extensionsPCs.Nodup :
 
 namespace Reset
 
-def extensionPairs : List (PAddr × PAddr) :=
-  [(phys KA.isaSlow + 0xc, phys KA.isaSlow + 0xe)]
-
-theorem extensions_shared : SharedCode KernelInit.allRows (overlapBytes extensionPairs) :=
-  overlap_known _ _ (by decide +kernel)
-
-theorem extensions_free : ∀ a ∈ unread Extensions.extraRows (overlapBytes extensionPairs),
-    afterIsa.free a.toNat :=
-  afterIsa.freshBytes [(phys KA.isaSlow + 0x10, 0x26), (phys KA.isaSlow + 0x6e, 0x16),
-    (phys KA.extensionInit + 0x766, 0x3c), (phys KA.extensionInit + 0x7c4, 4)]
-    _ _ (by decide +kernel) (by decide +kernel)
-
 structure ExtensionsInput (img : Image) (data : Fdt.Header) : Prop extends IsaInput img data where
   storeCode : codeOK img Extensions.extraRows = true
   storeLayout : img.codeLayout Extensions.extraRows = true
@@ -39,7 +27,7 @@ structure ExtensionsInput (img : Image) (data : Fdt.Header) : Prop extends IsaIn
 theorem ExtensionsInput.extension {img : Image} {data : Fdt.Header} (h : ExtensionsInput img data) :
     Extension img afterIsa KernelInit.allRows Extensions.extraRows :=
   ⟨h.toIsaInput.extension.checked, h.storeCode, h.storeLayout,
-    ⟨_, extensions_shared, extensions_free⟩⟩
+    fetch_coverage% afterIsa KernelInit.allRows Extensions.extraRows⟩
 
 def afterExtensions := afterIsa.takeRows Extensions.extraRows
 

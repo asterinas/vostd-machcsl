@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Allocation.CountCopyLoop
 
@@ -11,10 +12,10 @@ open MachCSL LeanRV64D M0.Early M0.Mapped
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def startPC := KA.processorCount + 0x50
+def startPC := rv_pc% KA.processorCount [25]
 
 def initial (r : RegMap) :=
-  let a := (((r.set 10 dst).set 12 80).set 11 src).set 1 (PcRel.upper (startPC + 8) KA.memcpy)
+  let a := (((r.set 10 dst).set 12 80).set 11 src).set 1 (PcRel.upper (rv_next% startPC [3]) KA.memcpy)
   let b := (((a.set 1 ret).set 6 KA.memcpy).set 2 (sp-16)).set 13 16
   let c := (((b.set 13 (0-dst)).set 13 0).set 14 dst).set 11 src
   let d := (((c.set 12 80).set 15 80).set 16 0).set 13 copyEnd
@@ -25,7 +26,7 @@ def returned (r : RegMap) :=
 
 def child (r : RegMap) :=
   let a := ((returned r).set 10 (sp+0xe0)).set 11 dst
-  (a.set 1 (PcRel.upper (ret+4) KA.fdtChild)).set 1 (KA.processorCount+0x6c)
+  (a.set 1 (PcRel.upper (rv_next% ret [2]) KA.fdtChild)).set 1 (rv_pc% KA.processorCount [34])
 
 variable {b : BootConfig} {m : Memory} {r : RegMap}
 
@@ -50,7 +51,7 @@ theorem exit (bank : RamBank) (h : Regs r 10) (m : Memory) :
 structure Child (r : RegMap) : Prop where
   sp : r.get 2 = Processors.sp
   gp : bootGP r
-  link : r.get 1 = KA.processorCount + 0x6c
+  link : r.get 1 = (rv_pc% KA.processorCount [34])
   out : r.get 10 = Processors.sp + 0xe0
   ptr : r.get 11 = dst
 

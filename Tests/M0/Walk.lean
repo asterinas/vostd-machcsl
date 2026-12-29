@@ -30,7 +30,7 @@ example :
     (replay 72 3).map (fun (pc,s) =>
       ((pc,s.regs.get 2,s.regs.get 9,s.regs.get 19,s.regs.get 20),
         spill s 8,spill s 72)) =
-      some ((KA.bootDfs + 0x48,sp-96,2,0xffff801031245000,0xffff801031246000),
+      some (((rv_pc% KA.bootDfs [27]),sp-96,2,0xffff801031245000,0xffff801031246000),
         some 0xabcdef02,some 123) := by kernel_rfl
 
 example : (replay 72 2).map (fun (_,s) => s.regs.get 9) = some 1 := by kernel_rfl
@@ -48,9 +48,9 @@ private def last (pte : PAddr) (n : Nat) :=
     fun (pc,t) => (pc,t.regs.get 19)
 
 example : last (kPtr KA.l3PPN) 3 =
-    some (KA.bootDfs + 0x54,Walk.cursorAt KA.rootPageTable 511) := by kernel_rfl
+    some ((rv_pc% KA.bootDfs [30]),Walk.cursorAt KA.rootPageTable 511) := by kernel_rfl
 
-example : last 0 5 = some (KA.bootDfs + 0x8e,Walk.cursorAt KA.rootPageTable 512) := by kernel_rfl
+example : last 0 5 = some ((rv_pc% KA.bootDfs [48]),Walk.cursorAt KA.rootPageTable 512) := by kernel_rfl
 
 -- A non-root caller supplies its own child level and a page above 4 GiB.
 -- The PTE carries a software flag outside the low nibble.
@@ -61,7 +61,7 @@ example : (do
     let (pc,t) ← Early.run Walk.loadPC entry (Skip.sites.take 3 ++ Dive.sites)
       ⟨0x1031245000,4096⟩
     return (pc,t.regs.get 1,t.regs.get 10,t.regs.get 11,t.regs.get 23,t.regs.get 19 == a)) =
-      some (KA.bootDfs,KA.bootDfs + 0x6e,0x2156789000,2,0x80,true) := by kernel_rfl
+      some (KA.bootDfs,(rv_pc% KA.bootDfs [38]),0x2156789000,2,0x80,true) := by kernel_rfl
 
 -- The epilogue must reload the saved return address and the parent's
 -- cursor, even when both live registers were clobbered in the callee.
@@ -88,7 +88,7 @@ private def packed := do
   let (saved,_) ← access (physical base + 24) 8 none t.mem
   return (pc,t.regs.get 1,t.regs.get 10,t.regs.get 11,kind,pa,saved)
 
-example : packed = some (KA.pteFromRepr,KA.bootDfs + 0x88,base+8,3,
+example : packed = some (KA.pteFromRepr,(rv_pc% KA.bootDfs [46]),base+8,3,
     0xfcfcfcfcfcfcc001,0x1234567000,0xfcfcfcfcfcfcfcfc) := by kernel_rfl
 
 private def convert (pa : PAddr) (tag : PAddr := 1) (depth : Nat := 16) := do
@@ -97,7 +97,7 @@ private def convert (pa : PAddr) (tag : PAddr := 1) (depth : Nat := 16) := do
   return (ret,t.regs.get 10,t.regs.get 2,t.regs.get 19)
 
 example : convert 0x1234567000 =
-    some (KA.bootDfs + 0x88,0x48d159f01,base,19) := by kernel_rfl
+    some ((rv_pc% KA.bootDfs [46]),0x48d159f01,base,19) := by kernel_rfl
 
 -- A misaligned child, an address outside the mask and a different
 -- tag all leave this path. The callee also needs a full 16-byte frame.
@@ -150,7 +150,7 @@ example : (do
     let (tag,_) ← access (a+8) 8 none t.mem
     let (root,_) ← access (a+16) 8 none t.mem
     return (pc,lock,tag,root)) =
-    some (KA.bootBorrow + 0x12a,0xa5a5a5a500000001,1,0x1234567000) := by kernel_rfl
+    some ((rv_pc% KA.bootBorrow [105]),0xa5a5a5a500000001,1,0x1234567000) := by kernel_rfl
 
 example : publish 23 = none := by kernel_rfl
 

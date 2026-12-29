@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Find.Code
 
@@ -8,21 +9,21 @@ namespace M0.Runtime.FrameAllocator.Low
 open MachCSL M0.Early
 
 def entry := Find.hit
-def laterPC := entry + 0x22a
-def emptyPC := laterPC + 16
-def maskPC (used : Bool) := if used then entry + 26 else emptyPC + 4
-def trimPC := entry + 38
-def savePC := entry + 40
-def exitPC := entry + 76
+def laterPC := rv_next% entry [208]
+def emptyPC := rv_next% laterPC [6]
+def maskPC (used : Bool) := if used then (rv_next% entry [9]) else (rv_next% emptyPC [2])
+def trimPC := rv_next% entry [13]
+def savePC := rv_next% entry [14]
+def exitPC := rv_next% entry [32]
 
-def read := rv_sites% KA.allocatorSnapshot [entry,entry+12]
-def direct := rv_sites% KA.allocatorSnapshot [entry+12,entry+26]
+def read := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [4]]
+def direct := rv_sites% KA.allocatorSnapshot [rv_next% entry [4],rv_next% entry [9]]
 def later := rv_sites% KA.allocatorSnapshot [laterPC,emptyPC]
-def empty := rv_sites% KA.allocatorSnapshot [emptyPC,emptyPC+4]
-def active := rv_sites% KA.allocatorSnapshot [entry+26,trimPC]
-def inactive := rv_sites% KA.allocatorSnapshot [emptyPC+4,emptyPC+16]
+def empty := rv_sites% KA.allocatorSnapshot [emptyPC,rv_next% emptyPC [2]]
+def active := rv_sites% KA.allocatorSnapshot [rv_next% entry [9],trimPC]
+def inactive := rv_sites% KA.allocatorSnapshot [rv_next% emptyPC [2],rv_next% emptyPC [6]]
 def trim := rv_sites% KA.allocatorSnapshot [trimPC,savePC]
-def keep := rv_sites% KA.allocatorSnapshot [emptyPC+16,emptyPC+18]
+def keep := rv_sites% KA.allocatorSnapshot [rv_next% emptyPC [6],rv_next% emptyPC [7]]
 def save := rv_sites% KA.allocatorSnapshot [savePC,exitPC]
 
 def gather := read ++ (direct ++ later)

@@ -10,122 +10,128 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x16a, KA.normalizeRegions + 0x176]
+def normalizeRegions_at128 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [128], rv_pc% KA.normalizeRegions [131]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x176, KA.normalizeRegions + 0x17a]
+def normalizeRegions_at131 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [131], rv_pc% KA.normalizeRegions [132]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x17a, KA.normalizeRegions + 0x1a4]
+def normalizeRegions_at132 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [132], rv_pc% KA.normalizeRegions [144]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1a4, KA.normalizeRegions + 0x1aa]
+def normalizeRegions_at144 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [144], rv_pc% KA.normalizeRegions [146]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1aa, KA.normalizeRegions + 0x1b4]
+def normalizeRegions_at146 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [146], rv_pc% KA.normalizeRegions [151]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1be, KA.normalizeRegions + 0x1ca]
+def normalizeRegions_at155 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [155], rv_pc% KA.normalizeRegions [159]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1b4, KA.normalizeRegions + 0x1be]
+def normalizeRegions_at151 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [151], rv_pc% KA.normalizeRegions [155]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x238, KA.normalizeRegions + 0x250]
+def normalizeRegions_at193 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [193], rv_pc% KA.normalizeRegions [202]]
 
-def b8 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x260, KA.normalizeRegions + 0x264]
+def normalizeRegions_at208 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [208], rv_pc% KA.normalizeRegions [209]]
 
-def b9 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x266, KA.normalizeRegions + 0x26a]
+def normalizeRegions_at210 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [210], rv_pc% KA.normalizeRegions [211]]
 
-def b10 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x26a, KA.normalizeRegions + 0x28c]
+def normalizeRegions_at211 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [211], rv_pc% KA.normalizeRegions [223]]
 
-def b11 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x292, KA.normalizeRegions + 0x2a2]
+def normalizeRegions_at225 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [225], rv_pc% KA.normalizeRegions [230]]
 
-def b12 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2a2, KA.normalizeRegions + 0x2b8]
+def normalizeRegions_at230 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [230], rv_pc% KA.normalizeRegions [236]]
 
-def b13 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x28c, KA.normalizeRegions + 0x292]
+def normalizeRegions_at223 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [223], rv_pc% KA.normalizeRegions [225]]
 
-def b14 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2d6, KA.normalizeRegions + 0x2da]
+def normalizeRegions_at246 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [246], rv_pc% KA.normalizeRegions [247]]
 
-def b15 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2da, KA.normalizeRegions + 0x306]
+def normalizeRegions_at247 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [247], rv_pc% KA.normalizeRegions [260]]
 
-def b16 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1ca, KA.normalizeRegions + 0x1d4]
+def normalizeRegions_at159 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [159], rv_pc% KA.normalizeRegions [162]]
 
-def b17 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1d4, KA.normalizeRegions + 0x1dc]
+def normalizeRegions_at162 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [162], rv_pc% KA.normalizeRegions [164]]
 
-def b18 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1dc, KA.normalizeRegions + 0x1fe]
+def normalizeRegions_at164 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [164], rv_pc% KA.normalizeRegions [176]]
 
-def b19 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x204, KA.normalizeRegions + 0x234]
+def normalizeRegions_at178 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [178], rv_pc% KA.normalizeRegions [191]]
 
-def b20 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x1fe, KA.normalizeRegions + 0x204]
+def normalizeRegions_at176 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [176], rv_pc% KA.normalizeRegions [178]]
 
-def b21 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x250, KA.normalizeRegions + 0x254]
+def normalizeRegions_at202 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [202], rv_pc% KA.normalizeRegions [203]]
 
-def b22 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x264, KA.normalizeRegions + 0x266]
+def normalizeRegions_at209 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [209], rv_pc% KA.normalizeRegions [210]]
 
-def b23 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2b8, KA.normalizeRegions + 0x2ba]
+def normalizeRegions_at236 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [236], rv_pc% KA.normalizeRegions [237]]
 
-def b24 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2d2, KA.normalizeRegions + 0x2d6]
+def normalizeRegions_at244 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [244], rv_pc% KA.normalizeRegions [246]]
 
-def b25 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x234, KA.normalizeRegions + 0x238]
+def normalizeRegions_at191 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [191], rv_pc% KA.normalizeRegions [193]]
 
-def b26 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x2ba, KA.normalizeRegions + 0x2d2]
+def normalizeRegions_at237 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [237], rv_pc% KA.normalizeRegions [244]]
 
-def b27 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x306, KA.normalizeRegions + 0x30e]
+def normalizeRegions_at260 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [260], rv_pc% KA.normalizeRegions [262]]
 
-def b28 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x30e, KA.normalizeRegions + 0x310]
+def normalizeRegions_at262 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [262], rv_pc% KA.normalizeRegions [263]]
 
-def b29 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x310, KA.normalizeRegions + 0x316]
+def normalizeRegions_at263 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [263], rv_pc% KA.normalizeRegions [265]]
 
-def b30 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x31a, KA.normalizeRegions + 0x32a]
+def normalizeRegions_at267 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [267], rv_pc% KA.normalizeRegions [273]]
 
-def b31 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x346, KA.normalizeRegions + 0x34a]
+def normalizeRegions_at282 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [282], rv_pc% KA.normalizeRegions [283]]
 
-def b32 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x34a, KA.normalizeRegions + 0x362]
+def normalizeRegions_at283 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [283], rv_pc% KA.normalizeRegions [290]]
 
-def b33 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x362, KA.normalizeRegions + 0x366]
+def normalizeRegions_at290 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [290], rv_pc% KA.normalizeRegions [291]]
 
-def b34 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x366, KA.normalizeRegions + 0x384]
+def normalizeRegions_at291 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [291], rv_pc% KA.normalizeRegions [299]]
 
-def b35 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x33c, KA.normalizeRegions + 0x346]
+def normalizeRegions_at278 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [278], rv_pc% KA.normalizeRegions [282]]
 
-def b36 : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x384, KA.normalizeRegions + 0x396]
+def normalizeRegions_at299 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [299], rv_pc% KA.normalizeRegions [305]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26, b27, b28, b29, b30, b31, b32, b33, b34, b35,
-   b36]
+  [normalizeRegions_at128, normalizeRegions_at131, normalizeRegions_at132, normalizeRegions_at144,
+   normalizeRegions_at146, normalizeRegions_at155, normalizeRegions_at151, normalizeRegions_at193,
+   normalizeRegions_at208, normalizeRegions_at210, normalizeRegions_at211, normalizeRegions_at225,
+   normalizeRegions_at230, normalizeRegions_at223, normalizeRegions_at246, normalizeRegions_at247,
+   normalizeRegions_at159, normalizeRegions_at162, normalizeRegions_at164, normalizeRegions_at178,
+   normalizeRegions_at176, normalizeRegions_at202, normalizeRegions_at209, normalizeRegions_at236,
+   normalizeRegions_at244, normalizeRegions_at191, normalizeRegions_at237, normalizeRegions_at260,
+   normalizeRegions_at262, normalizeRegions_at263, normalizeRegions_at267, normalizeRegions_at282,
+   normalizeRegions_at283, normalizeRegions_at290, normalizeRegions_at291, normalizeRegions_at278,
+   normalizeRegions_at299]
 
 def indices : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 5, 6, 5, 6, 7, 8, 9, 10, 11, 12, 13, 11, 12,

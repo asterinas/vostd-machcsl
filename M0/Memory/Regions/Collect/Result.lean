@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Collect.Input
 
 /-! The three records before normalization describe RAM, the loaded
@@ -16,17 +17,17 @@ def fields (dst : Bytes) : Prop :=
   read dst 48 8 = dtb ∧ read dst 56 8 = M0.bootConfig.blobBytes ∧ dst 64 = 5
 
 def recorded (r : RegMap) (dst gap : Bytes) : Prop :=
-  r.get 1 = entry + 0x45e ∧ r.get 2 = frameSP ∧ r.get 8 = 32 ∧ r.get 9 = output ∧
+  r.get 1 = (rv_next% entry [370]) ∧ r.get 2 = frameSP ∧ r.get 8 = 32 ∧ r.get 9 = output ∧
   r.get 10 = output ∧ r.get 11 = destination ∧ r.get 18 = KA.deviceTree ∧
-  r.get 19 = destination ∧ r.get 20 = destination + 0x3000 ∧ r.get 21 = KA.deviceTree - 0x20 ∧
+  r.get 19 = destination ∧ r.get 20 = destination + 0x3000 ∧ r.get 21 = fdtAnchor ∧
   r.get 22 = frameSP + 0x3020 ∧ r.get 23 = 16 ∧ read gap 0 8 = 3 ∧ fields dst
 
 def check (r : RegMap) (dst gap : Bytes) : Bool :=
-  checkWord (r.get 1) (entry + 0x45e) && checkWord (r.get 2) frameSP &&
+  checkWord (r.get 1) (rv_next% entry [370]) && checkWord (r.get 2) frameSP &&
   checkWord (r.get 8) 32 && checkWord (r.get 9) output && checkWord (r.get 10) output &&
   checkWord (r.get 11) destination && checkWord (r.get 18) KA.deviceTree &&
   checkWord (r.get 19) destination && checkWord (r.get 20) (destination + 0x3000) &&
-  checkWord (r.get 21) (KA.deviceTree - 0x20) && checkWord (r.get 22) (frameSP + 0x3020) &&
+  checkWord (r.get 21) fdtAnchor && checkWord (r.get 22) (frameSP + 0x3020) &&
   checkWord (r.get 23) 16 && checkWord (read gap 0 8) 3 &&
   checkWord (read dst 0 8) M0.bootConfig.base && checkWord (read dst 8 8) M0.bootConfig.bytes && dst 16 == 8 &&
   checkWord (read dst 24 8) KA.linked.physBase &&

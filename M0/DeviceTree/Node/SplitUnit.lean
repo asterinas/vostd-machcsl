@@ -41,44 +41,44 @@ def stack (r : RegMap) (st : Bytes) (p n : PAddr) :=
 
 theorem save (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
     program.run c.bank KA.splitNext (frame (splitRegs r p n) (splitFrame st p n) m) 1 =
-      some (KA.splitNext + 0x26, frame (entry r p n) (stack r st p n) m) := by
+      some ((rv_pc% KA.splitNext [18]), frame (entry r p n) (stack r st p n) m) := by
   have e : effective (enter r p n) 10 0x41 = KA.sp - 0x325f := by
     change KA.sp - 0x32a0 + BitVec.signExtend 64 (0x41#12) = _
     decide +kernel
   have first : applyWord (· + ·) (KA.sp - 0x3340) (-0x60) = KA.sp - 0x33a0 := by decide +kernel
-  rw [one Blocks.b486]
-  simp only [sites, Blocks.b486, basic, Option.getD_some]
-  rw [core (KA.splitNext + 2) 2 (applyWord (· + ·) (KA.sp - 0x3340) (-0x60)), first]
+  rw [one Blocks.splitNext_at0]
+  simp only [sites, Blocks.splitNext_at0, basic, Option.getD_some]
+  rw [core (rv_pc% KA.splitNext [1]) 2 (applyWord (· + ·) (KA.sp - 0x3340) (-0x60)), first]
   change Early.run _ (frame (push (splitRegs r p n)) _ m) _ _ = _
-  rw [stackStore c .sd 2 1 0x58 (KA.sp - 0x3348) (KA.splitNext + 0x4) 0xcb8
+  rw [stackStore c .sd 2 1 0x58 (KA.sp - 0x3348) (rv_pc% KA.splitNext [2]) 0xcb8
         (stackEA (splitRegs r p n) 0x58 (KA.sp - 0x3348)),
-      stackStore c .sd 2 8 0x50 (KA.sp - 0x3350) (KA.splitNext + 0x6) 0xcb0
+      stackStore c .sd 2 8 0x50 (KA.sp - 0x3350) (rv_pc% KA.splitNext [3]) 0xcb0
         (stackEA (splitRegs r p n) 0x50 (KA.sp - 0x3350)),
-      stackStore c .sd 2 9 0x48 (KA.sp - 0x3358) (KA.splitNext + 0x8) 0xca8
+      stackStore c .sd 2 9 0x48 (KA.sp - 0x3358) (rv_pc% KA.splitNext [4]) 0xca8
         (stackEA (splitRegs r p n) 0x48 (KA.sp - 0x3358)),
-      stackStore c .sd 2 18 0x40 (KA.sp - 0x3360) (KA.splitNext + 0xa) 0xca0
+      stackStore c .sd 2 18 0x40 (KA.sp - 0x3360) (rv_pc% KA.splitNext [5]) 0xca0
         (stackEA (splitRegs r p n) 0x40 (KA.sp - 0x3360)),
-      stackStore c .sd 2 19 0x38 (KA.sp - 0x3368) (KA.splitNext + 0xc) 0xc98
+      stackStore c .sd 2 19 0x38 (KA.sp - 0x3368) (rv_pc% KA.splitNext [6]) 0xc98
         (stackEA (splitRegs r p n) 0x38 (KA.sp - 0x3368)),
-      stackStore c .sd 2 20 0x30 (KA.sp - 0x3370) (KA.splitNext + 0xe) 0xc90
+      stackStore c .sd 2 20 0x30 (KA.sp - 0x3370) (rv_pc% KA.splitNext [7]) 0xc90
         (stackEA (splitRegs r p n) 0x30 (KA.sp - 0x3370)),
-      stackStore c .sd 2 21 0x28 (KA.sp - 0x3378) (KA.splitNext + 0x10) 0xc88
+      stackStore c .sd 2 21 0x28 (KA.sp - 0x3378) (rv_pc% KA.splitNext [8]) 0xc88
         (stackEA (splitRegs r p n) 0x28 (KA.sp - 0x3378)),
-      stackStore c .sd 2 22 0x20 (KA.sp - 0x3380) (KA.splitNext + 0x12) 0xc80
+      stackStore c .sd 2 22 0x20 (KA.sp - 0x3380) (rv_pc% KA.splitNext [9]) 0xc80
         (stackEA (splitRegs r p n) 0x20 (KA.sp - 0x3380)),
-      stackStore c .sd 2 23 0x18 (KA.sp - 0x3388) (KA.splitNext + 0x14) 0xc78
+      stackStore c .sd 2 23 0x18 (KA.sp - 0x3388) (rv_pc% KA.splitNext [10]) 0xc78
         (stackEA (splitRegs r p n) 0x18 (KA.sp - 0x3388)),
-      stackStore c .sd 2 24 0x10 (KA.sp - 0x3390) (KA.splitNext + 0x16) 0xc70
+      stackStore c .sd 2 24 0x10 (KA.sp - 0x3390) (rv_pc% KA.splitNext [11]) 0xc70
         (stackEA (splitRegs r p n) 0x10 (KA.sp - 0x3390)),
-      stackStore c .sd 2 25 0x8 (KA.sp - 0x3398) (KA.splitNext + 0x18) 0xc68
+      stackStore c .sd 2 25 0x8 (KA.sp - 0x3398) (rv_pc% KA.splitNext [12]) 0xc68
         (stackEA (splitRegs r p n) 0x8 (KA.sp - 0x3398)),
-      stackStore c .sd 2 26 0x0 (KA.sp - 0x33a0) (KA.splitNext + 0x1a) 0xc60
+      stackStore c .sd 2 26 0x0 (KA.sp - 0x33a0) (rv_pc% KA.splitNext [13]) 0xc60
         (stackEA (splitRegs r p n) 0x0 (KA.sp - 0x33a0))]
-  rw [core (KA.splitNext + 0x1c) 8 (applyWord (· + ·) 0 (KA.sp - 0x32a0)),
+  rw [core (rv_pc% KA.splitNext [14]) 8 (applyWord (· + ·) 0 (KA.sp - 0x32a0)),
       show applyWord (· + ·) 0 (KA.sp - 0x32a0) = KA.sp - 0x32a0 by simp [applyWord_eq]]
   simp only [Store.width, Store.value]
   change Early.run _ (frame (enter r p n) (stack r st p n) m) _ _ = _
-  rw [stackLoad c .lbu 10 10 0x41 (KA.sp - 0x325f) (KA.splitNext + 0x20) 0xda1 e]
+  rw [stackLoad c .lbu 10 10 0x41 (KA.sp - 0x325f) (rv_pc% KA.splitNext [15]) 0xda1 e]
   have z : Load.lbu.extend (read (stack r st p n) 0xda1 Load.lbu.width) = 0 := by kernel_rfl
   rw [z]
   rfl
@@ -92,8 +92,8 @@ def beginSearch (r : RegMap) (p n : PAddr) :=
   ((r.set 10 0).set 11 0).set 10 0
 
 theorem loadView (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.splitNext + 0x26) (frame (entry r p n) (stack r st p n) m) 1 =
-      some (KA.splitNext + 0x42, frame (beginSearch r p n) (stack r st p n) m) := by
+    program.run c.bank (rv_pc% KA.splitNext [18]) (frame (entry r p n) (stack r st p n) m) 1 =
+      some ((rv_pc% KA.splitNext [26]), frame (beginSearch r p n) (stack r st p n) m) := by
   have e0 : effective (entry r p n) 8 0x18 = KA.sp - 0x3288 := by
     change KA.sp - 0x32a0 + BitVec.signExtend 64 (0x18#12) = _
     decide +kernel
@@ -114,18 +114,18 @@ theorem loadView (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAd
     decide +kernel
   have v3 : read (stack r st p n) 0xd70 8 = p+4 := by
     simp (disch := decide +kernel) only [stack, spill, splitFrame, read_write, read_away]
-  rw [one Blocks.b487]
-  simp only [sites, Blocks.b487, basic, Option.getD_some]
-  rw [stackLoad c .ld 21 8 0x18 (KA.sp - 0x3288) (KA.splitNext + 0x2a) 0xd78 e0]
+  rw [one Blocks.splitNext_at18]
+  simp only [sites, Blocks.splitNext_at18, basic, Option.getD_some]
+  rw [stackLoad c .ld 21 8 0x18 (KA.sp - 0x3288) (rv_pc% KA.splitNext [19]) 0xd78 e0]
   simp only [Load.width, Load.extend, v0]
   change Early.run _ (frame (a1 r p n) _ m) _ _ = _
-  rw [stackLoad c .ld 22 8 0x20 (KA.sp - 0x3280) (KA.splitNext + 0x2e) 0xd80 e1]
+  rw [stackLoad c .ld 22 8 0x20 (KA.sp - 0x3280) (rv_pc% KA.splitNext [20]) 0xd80 e1]
   simp only [Load.width, Load.extend, v1]
   change Early.run _ (frame (a2 r p n) _ m) _ _ = _
-  rw [stackLoad c .ld 23 8 0x28 (KA.sp - 0x3278) (KA.splitNext + 0x32) 0xd88 e2]
+  rw [stackLoad c .ld 23 8 0x28 (KA.sp - 0x3278) (rv_pc% KA.splitNext [21]) 0xd88 e2]
   simp only [Load.width, Load.extend, v2]
   change Early.run _ (frame (a3 r p n) _ m) _ _ = _
-  rw [stackLoad c .ld 20 8 0x10 (KA.sp - 0x3290) (KA.splitNext + 0x36) 0xd70 e3]
+  rw [stackLoad c .ld 20 8 0x10 (KA.sp - 0x3290) (rv_pc% KA.splitNext [22]) 0xd70 e3]
   simp only [Load.width, Load.extend, v3]
   rfl
 
@@ -140,34 +140,34 @@ def skip (r : RegMap) (p n : PAddr) :=
   ((search r p n).set 12 0).set 11 (p+4)
 
 theorem skipLoop (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.splitNext + 0x42) (frame (beginSearch r p n) (stack r st p n) m) 3 =
-      some (KA.splitNext + 0xd6, frame (skip r p n) (stack r st p n) m) := by
+    program.run c.bank (rv_pc% KA.splitNext [26]) (frame (beginSearch r p n) (stack r st p n) m) 3 =
+      some ((rv_pc% KA.splitNext [73]), frame (skip r p n) (stack r st p n) m) := by
   have e : effective (beginSearch r p n) 8 0x38 = KA.sp - 0x3268 := by
     change KA.sp - 0x32a0 + BitVec.signExtend 64 (0x38#12) = _
     decide +kernel
   have f : effective (loaded r p n) 10 (-1) = KA.sp - 0x3270 := by
     change KA.sp - 0x326f + BitVec.signExtend 64 (-1#12) = _
     decide +kernel
-  have h : program.run c.bank (KA.splitNext + 0x42)
+  have h : program.run c.bank (rv_pc% KA.splitNext [26])
       (frame (beginSearch r p n) (stack r st p n) m) 1 =
-      some (KA.splitNext + 0x5e, frame (search r p n) (stack r st p n) m) := by
-    rw [one Blocks.b488]
-    simp only [sites, Blocks.b488, basic, Option.getD_some]
+      some ((rv_pc% KA.splitNext [34]), frame (search r p n) (stack r st p n) m) := by
+    rw [one Blocks.splitNext_at26]
+    simp only [sites, Blocks.splitNext_at26, basic, Option.getD_some]
     have len : Load.lbu.extend (read (stack r st p n) 0xd98 Load.lbu.width) = 1 := by kernel_rfl
-    rw [stackLoad c .lbu 9 8 0x38 (KA.sp - 0x3268) (KA.splitNext + 0x46) 0xd98 e, len,
-        core (KA.splitNext + 0x4a) 18 (KA.sp - 0x3270),
-        core (KA.splitNext + 0x4e) 10 (KA.sp - 0x326f)]
+    rw [stackLoad c .lbu 9 8 0x38 (KA.sp - 0x3268) (rv_pc% KA.splitNext [27]) 0xd98 e, len,
+        core (rv_pc% KA.splitNext [28]) 18 (KA.sp - 0x3270),
+        core (rv_pc% KA.splitNext [29]) 10 (KA.sp - 0x326f)]
     change Early.run _ (frame (loaded r p n) _ m) _ _ = _
     have byte : Load.lbu.extend (read (stack r st p n) 0xd90 Load.lbu.width) = 64 := by kernel_rfl
-    rw [stackLoad c .lbu 19 10 (-1) (KA.sp - 0x3270) (KA.splitNext + 0x52) 0xd90 f, byte]
+    rw [stackLoad c .lbu 19 10 (-1) (KA.sp - 0x3270) (rv_pc% KA.splitNext [30]) 0xd90 f, byte]
     rfl
   refine Program.chain (n := 2) h ?_
-  have b : program.run c.bank (KA.splitNext + 0x5e)
+  have b : program.run c.bank (rv_pc% KA.splitNext [34])
       (frame (search r p n) (stack r st p n) m) 1 =
-      some (KA.splitNext + 0x6a, frame (skip r p n) (stack r st p n) m) := by
-    rw [one Blocks.b489]
-    simp only [sites, Blocks.b489, basic, Option.getD_some]
-    rw [core (KA.splitNext + 0x62) 12 0, core (KA.splitNext + 0x66) 11 (applyWord (· + ·) (p+4) 0),
+      some ((rv_pc% KA.splitNext [37]), frame (skip r p n) (stack r st p n) m) := by
+    rw [one Blocks.splitNext_at34]
+    simp only [sites, Blocks.splitNext_at34, basic, Option.getD_some]
+    rw [core (rv_pc% KA.splitNext [35]) 12 0, core (rv_pc% KA.splitNext [36]) 11 (applyWord (· + ·) (p+4) 0),
         show applyWord (· + ·) (p+4) 0 = p+4 by simp [applyWord_eq]]
     rfl
   refine Program.chain (n := 1) b ?_

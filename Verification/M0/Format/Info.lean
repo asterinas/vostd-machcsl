@@ -9,6 +9,8 @@ open MachCSL M0.Runtime M0.Mapped M0.Runtime.Format
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6400000
 
+theorem pool_symbols : image.checkSymbols KA.poolBindings = true := by decide +kernel
+
 theorem service_instructions : codeOK image Console.reservedCode = true := by decide +kernel
 theorem writer_instructions (xs : List (BitVec 8)) :
     codeOK image (WriteStr.writerLayout.rows xs) = true := by

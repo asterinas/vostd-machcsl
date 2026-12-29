@@ -15,16 +15,23 @@ inductive Level where
 
 def request : Level → PAddr
   | .root => Lookup.missPC
-  | .middle => Lookup.missPC + 0x21a
-  | .last => Lookup.missPC + 0x138
+  | .middle => rv_pc% KA.bootBorrow [342]
+  | .last => rv_pc% KA.bootBorrow [268]
 
-def amoPC (l : Level) := request l + 0x74
-def lowPC (l : Level) := request l + 0x86
+def amoPC : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [206]
+  | .middle => rv_pc% KA.bootBorrow [381]
+  | .last => rv_pc% KA.bootBorrow [307]
+
+def lowPC : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [211]
+  | .middle => rv_pc% KA.bootBorrow [386]
+  | .last => rv_pc% KA.bootBorrow [312]
 
 def test : Level → List Site
-  | .root => rv_sites% KA.metadataSnapshot [request .root,request .root+6]
-  | .middle => rv_sites% KA.metadataSnapshot [request .middle,request .middle+6]
-  | .last => rv_sites% KA.metadataSnapshot [request .last,request .last+6]
+  | .root => rv_sites% KA.metadataSnapshot [request .root,rv_pc% KA.bootBorrow [169]]
+  | .middle => rv_sites% KA.metadataSnapshot [request .middle,rv_pc% KA.bootBorrow [344]]
+  | .last => rv_sites% KA.metadataSnapshot [request .last,rv_pc% KA.bootBorrow [270]]
 
 def amoRow : Level → Row
   | .root => rv_row% KA.metadataSnapshot [amoPC .root]
@@ -32,9 +39,9 @@ def amoRow : Level → Row
   | .last => rv_row% KA.metadataSnapshot [amoPC .last]
 
 def check : Level → List Site
-  | .root => rv_sites% KA.metadataSnapshot [amoPC .root+4,lowPC .root]
-  | .middle => rv_sites% KA.metadataSnapshot [amoPC .middle+4,lowPC .middle]
-  | .last => rv_sites% KA.metadataSnapshot [amoPC .last+4,lowPC .last]
+  | .root => rv_sites% KA.metadataSnapshot [rv_pc% KA.bootBorrow [207],lowPC .root]
+  | .middle => rv_sites% KA.metadataSnapshot [rv_pc% KA.bootBorrow [382],lowPC .middle]
+  | .last => rv_sites% KA.metadataSnapshot [rv_pc% KA.bootBorrow [308],lowPC .last]
 
 def lock (l : Level) := Atomic.allocatorUpdate (amoPC l) (amoRow l) 10 21 25
 def rowsAt (l : Level) := Early.code (test l) ++ (lock l).rows ++ Early.code (check l)

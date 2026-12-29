@@ -10,7 +10,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay Iris
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-def afterRoot := KA.nodeFind + 0x174
+def afterRoot := rv_pc% KA.nodeFind [131]
 
 def Positioned (pa : PAddr) (dt : File) (s : Early.State) : Prop :=
   s.regs.get 9 = KA.sp - 0x31b0 ∧

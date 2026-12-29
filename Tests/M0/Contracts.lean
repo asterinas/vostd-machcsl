@@ -57,7 +57,7 @@ tracked record should update the high accumulator. -/
 example (r : RegMap) (ready : Seek .low r 0 3 0x1000) :
     ∃ q, q.get 10 = 0x1000 ∧ q.get 18 = 0x6000 ∧
       Early.run Pass.low.search ⟨r,mem⟩ (path [] head[0] tail) Allocation.imageBank =
-        some (KA.frameMeta+0xd8,⟨q,mem⟩) := by
+        some ((rv_pc% KA.frameMeta [70]),⟨q,mem⟩) := by
   have rows := suffix (head := []) (xs := head ++ tail) (by decide) table
   exact full (head := []) (x := head[0]) (xs := tail) ready (by simp) rfl (by decide) rows bounds
 
@@ -69,12 +69,12 @@ private def runTo (n : Nat) (m : Memory) (ops : List Site) :=
     fun (pc,s) => (pc,s.regs.get 10,s.regs.get 18)
 
 /-- The guards must branch before any access, even with no table memory. -/
-example : (runTo 0 [] (guardSites.take 3)).map Prod.fst = some (KA.frameMeta + 0x76) ∧
+example : (runTo 0 [] (guardSites.take 3)).map Prod.fst = some (rv_pc% KA.frameMeta [42]) ∧
     (runTo 513 [] (guardSites.take 2)).map Prod.fst = some oversizedPC := by
   decide +kernel
 
 example : (runTo 2 (memory [⟨0,4096,0⟩,⟨4096,4096,3⟩])
-    (guardSites ++ Pass.low.skips 2)).map Prod.fst = some (KA.frameMeta + 0x76) := by
+    (guardSites ++ Pass.low.skips 2)).map Prod.fst = some (rv_pc% KA.frameMeta [42]) := by
   decide +kernel
 
 /-- A single contributing record after a masked prefix skips both loop bodies.
@@ -83,7 +83,7 @@ example :
     let skip : List Region := [⟨0,4096,1⟩,⟨4096,4096,6⟩]
     let last : Region := ⟨0x4000,0x3000,4⟩
     runTo 3 (memory (skip ++ [last])) (guardSites ++ path skip last []) =
-      some (KA.frameMeta + 0xd8,0x4000,0x7000) := by decide +kernel
+      some ((rv_pc% KA.frameMeta [70]),0x4000,0x7000) := by decide +kernel
 
 namespace Relink
 open M0.Runtime.Format.Console

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupStep
 
 /-! The CPU property iterator skips FDT_NOP inside its tag-loading loop.
@@ -66,14 +67,14 @@ theorem advanceNop (initial : Bool) (c : Runtime.Stack.Context) (reader : Reader
     have hi : 0x3d20 ≤ Runtime.Stack.size := by decide +kernel
     have before := l.before
     have sp : ((w.set 12 left).set 10 prev).get 2 = addr off := h.sp
-    rw [one Blocks.b740]
-    simp only [sites,Blocks.b740,basic,Option.getD_some]
-    rw [Runtime.Stack.core (nopPC+4) 12 (applyWord (· + ·) (w.get 10) (-8)),applyWord_eq,shrink,
-      Runtime.Stack.core (nopPC+6) 10 (applyWord (· + ·) ((w.set 12 left).get 10) (-4)),
+    rw [one Blocks.cpuProperty_at52]
+    simp only [sites,Blocks.cpuProperty_at52,basic,Option.getD_some]
+    rw [Runtime.Stack.core (rv_next% nopPC [1]) 12 (applyWord (· + ·) (w.get 10) (-8)),applyWord_eq,shrink,
+      Runtime.Stack.core (rv_next% nopPC [2]) 10 (applyWord (· + ·) ((w.set 12 left).get 10) (-4)),
       applyWord_eq,old,reset,
-      Ascii.saveAt c 2 11 off 0 (nopPC+8) sp l.aligned (by omega),
-      Ascii.saveAt c 2 12 off 8 (nopPC+10) sp l.aligned (by omega),
-      Runtime.Stack.core (nopPC+12) 11 (applyWord (· + ·) (((w.set 12 left).set 10 prev).get 11) 4),
+      Ascii.saveAt c 2 11 off 0 (rv_next% nopPC [3]) sp l.aligned (by omega),
+      Ascii.saveAt c 2 12 off 8 (rv_next% nopPC [4]) sp l.aligned (by omega),
+      Runtime.Stack.core (rv_next% nopPC [5]) 11 (applyWord (· + ·) (((w.set 12 left).set 10 prev).get 11) 4),
       applyWord_eq,ptr,eq,
       Runtime.Stack.branch .BLT 23 10 0x1fd4 true resumePC cond]
     rfl

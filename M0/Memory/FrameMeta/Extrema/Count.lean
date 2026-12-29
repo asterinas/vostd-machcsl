@@ -9,18 +9,18 @@ open M0.FrameMeta.Sites M0.Regions.Normalize
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
-def guardPC := KA.frameMeta + 0x3a
-def oversizedPC := KA.frameMeta + 0x6a0
+def guardPC := rv_pc% KA.frameMeta [23]
+def oversizedPC := rv_pc% KA.frameMeta [578]
 def guardSites := enter.drop 23
 
 variable {r : RegMap} {n : Nat} {m : Memory} {bank : RamBank}
 
 private theorem check (r : RegMap) (m : Memory) (bank : RamBank) :
     Early.run guardPC ⟨r,m⟩ (guardSites.take 2) bank =
-      some ((if bcond .BGEU (r.get 11) 513 then oversizedPC else KA.frameMeta + 0x42),
+      some ((if bcond .BGEU (r.get 11) 513 then oversizedPC else (rv_pc% KA.frameMeta [25])),
         ⟨r.set 10 513,m⟩) := by
   have init : Early.run guardPC ⟨r,m⟩ [guardSites[0]] bank =
-      some (KA.frameMeta+0x3e,⟨r.set 10 513,m⟩) := by kernel_rfl
+      some ((rv_pc% KA.frameMeta [24]),⟨r.set 10 513,m⟩) := by kernel_rfl
   exact run_chain init (branch (i := guardSites[1]) .BGEU 11 10 0x662 _ _ _ rfl)
 
 theorem oversized (big : 513 ≤ (r.get 11).toNat) (m : Memory) (bank : RamBank) :
@@ -30,7 +30,7 @@ theorem oversized (big : 513 ≤ (r.get 11).toNat) (m : Memory) (bank : RamBank)
 
 private theorem nonzero (fits : (r.get 11).toNat < 513) (m : Memory) (bank : RamBank) :
     Early.run guardPC ⟨r,m⟩ (guardSites.take 3) bank =
-      some ((if r.get 11 == 0 then Pass.low.exhausted else KA.frameMeta + 0x44),
+      some ((if r.get 11 == 0 then Pass.low.exhausted else (rv_pc% KA.frameMeta [26])),
         ⟨r.set 10 513,m⟩) := by
   have step := check r m bank
   rw [bcond,ite_eq_right (by simp [BitVec.ult_iff_toNat_lt]; exact fits)] at step
@@ -51,7 +51,7 @@ theorem count (base : r.get 8 = KA.earlyInfo) (size : r.get 11 = BitVec.ofNat 64
   rw [ite_eq_right (by intro h; rw [beq_iff_eq.mp h] at val; simp at val; omega)] at step
   let q := (((((((r.set 10 513).set 14 0).set 13 0).set 10 (withWord (r.get 11) (· <<< 3))).set
     11 (withWord (r.get 11) (· <<< 4))).set 11 (widen .low (r.get 11))).set 10 6).set 12 0x4b
-  have tail : Early.run (KA.frameMeta+0x44) ⟨r.set 10 513,m⟩ (guardSites.drop 3) bank =
+  have tail : Early.run (rv_pc% KA.frameMeta [26]) ⟨r.set 10 513,m⟩ (guardSites.drop 3) bank =
       some (Pass.low.search,⟨q,m⟩) := by unfold q; kernel_rfl
   refine ⟨q,⟨base,?_,rfl,rfl,rfl,rfl⟩,run_chain step tail⟩
   change widen .low (r.get 11) = _

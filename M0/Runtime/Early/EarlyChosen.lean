@@ -27,8 +27,8 @@ theorem sampled_eq (ro dt : Bytes) (h : inputOK ro dt = true) :
     sampledRO ro = ro ∧ sampledDT dt = dt :=
   samples.project_eq ro dt h
 
-def callerPC : Addr := (KA.infoSlow + 0x96)
-def chosenReturn : Addr := (KA.infoSlow + 0xd0)
+def callerPC : Addr := (rv_pc% KA.infoSlow [49])
+def chosenReturn : Addr := (rv_pc% KA.infoSlow [67])
 
 def chosenSites : List Site := callSites ++ replay Sites.all route
 

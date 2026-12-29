@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Format.Fields
 
@@ -12,17 +13,17 @@ set_option maxHeartbeats 6200000
 
 def rangeSP (d : LogSite := .metadata) := (innerSP d) - 32
 def hexSP (d : LogSite := .metadata) := (rangeSP d) - 32
-def digitsPC := hexPC + 10
+def digitsPC := rv_next% hexPC [5]
 def rangeStack (st : Bytes) (d : LogSite := .metadata) :=
-  let s := write (fieldStack st d) (d.top - 0xe8) 8 (KA.fmtWrite+0x15a)
+  let s := write (fieldStack st d) (d.top - 0xe8) 8 (rv_pc% KA.fmtWrite [124])
   write (write s (d.top - 0xf0) 8 d.array) (d.top - 0xf8) 8 vtable
 
 def hexRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
   let s := (((rangeRegs r v d).set 2 (rangeSP d)).set 8 (innerSP d)).set 11 0x62000020
   let s := ((s.set 12 (0x62000020#64 <<< 38)).set 9 (rangeAddr d)).set 11 (innerSP d)
-  (s.set 1 (PcRel.upper (rangePC+0x2c) hexPC)).set 1 (rangePC+0x34)
+  (s.set 1 (PcRel.upper (rv_next% rangePC [17]) hexPC)).set 1 (rv_next% rangePC [19])
 
-def digitsStack (st : Bytes) (d : LogSite := .metadata) := write (rangeStack st d) (d.top - 0x108) 8 (rangePC+0x34)
+def digitsStack (st : Bytes) (d : LogSite := .metadata) := write (rangeStack st d) (d.top - 0x108) 8 (rv_next% rangePC [19])
 
 def startDigits (d : LogSite) (lo : PAddr) (r : RegMap) (v : PAddr) :=
   (((((hexRegs r v d).set 2 (hexSP d)).set 16 (innerSP d)).set 15 0).set 10 (lo))
@@ -68,12 +69,12 @@ theorem rangeRun (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) (rest : Mem
     Early.run rangePC (frame (rangeRegs r v d) (fieldStack st d) rest) rangeEntry Allocation.imageBank =
       some (hexPC,frame (hexRegs r v d) (rangeStack st d) rest) := by
   dsimp only [rangeEntry,List.cons_append,List.nil_append]
-  rw [Node.core (rangePC+2) 2 (rangeSP d) (ok := by intro; cases d <;> kernel_rfl),
-    save (rangeSP d) 1 24 (rangePC+4) (d.top - 0xe8),save (rangeSP d) 8 16 (rangePC+6) (d.top - 0xf0),
-    save (rangeSP d) 9 8 (rangePC+8) (d.top - 0xf8),Node.core (rangePC+10) 8 (innerSP d) (ok := by intro; cases d <;> kernel_rfl)]
-  change Early.run (rangePC+10) (frame (((rangeRegs r v d).set 2 (rangeSP d)).set 8 (innerSP d))
+  rw [Node.core (rv_next% rangePC [1]) 2 (rangeSP d) (ok := by intro; cases d <;> kernel_rfl),
+    save (rangeSP d) 1 24 (rv_next% rangePC [2]) (d.top - 0xe8),save (rangeSP d) 8 16 (rv_next% rangePC [3]) (d.top - 0xf0),
+    save (rangeSP d) 9 8 (rv_next% rangePC [4]) (d.top - 0xf8),Node.core (rv_next% rangePC [5]) 8 (innerSP d) (ok := by intro; cases d <;> kernel_rfl)]
+  change Early.run (rv_next% rangePC [5]) (frame (((rangeRegs r v d).set 2 (rangeSP d)).set 8 (innerSP d))
     (rangeStack st d) rest) _ _ = _
-  rw [load .lw 11 11 16 ((innerSP d)+16) (rangePC+12)
+  rw [load .lw 11 11 16 ((innerSP d)+16) (rv_next% rangePC [6])
       (stackWord _ (rangeFields d st).flags)]
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
@@ -91,7 +92,7 @@ theorem digits_above (d : LogSite) (st : Bytes) (j : Nat) (hi : (d.top - 0xc8) �
 
 private theorem hexLoad (d : LogSite) {t : RegMap} {lo : PAddr} (ha : t.get 10 = (rangeAddr d))
     (word : Report.Word (Node.Cpus.memory st rest) (physical (rangeAddr d)) 8 lo) :
-    Early.run (hexPC+8) (frame t st rest) (hexEntry.drop 4) Allocation.imageBank =
+    Early.run (rv_next% hexPC [4]) (frame t st rest) (hexEntry.drop 4) Allocation.imageBank =
       some (digitsPC,frame (t.set 10 lo) st rest) := by
   dsimp only [hexEntry,List.drop]
   rw [load .ld 10 10 0 (rangeAddr d) digitsPC word (by rw [effective,ha];exact BitVec.add_zero _)]
@@ -104,9 +105,9 @@ theorem hexRun (d : LogSite) {lo : PAddr} (r : RegMap) (w v : PAddr) (h : Report
   have hi : ∀ j, d.top ≤ j → digitsStack (childBytes r w st d) d j = st j :=
     fun j hj => (digits_above d _ _ (by omega)).trans (child_above d _ _ _ _ hj)
   unfold hexEntry
-  rw [Node.core (hexPC+2) 2 (hexSP d) (ok := by intro; cases d <;> kernel_rfl),save (hexSP d) 1 24 (hexPC+4) (d.top - 0x108),
-      Node.core (hexPC+6) 16 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),Node.core (hexPC+8) 15 0]
-  change Early.run (hexPC+8) (frame (((((hexRegs (childRegs r w st d) v d).set 2 (hexSP d)).set 16
+  rw [Node.core (rv_next% hexPC [1]) 2 (hexSP d) (ok := by intro; cases d <;> kernel_rfl),save (hexSP d) 1 24 (rv_next% hexPC [2]) (d.top - 0x108),
+      Node.core (rv_next% hexPC [3]) 16 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),Node.core (rv_next% hexPC [4]) 15 0]
+  change Early.run (rv_next% hexPC [4]) (frame (((((hexRegs (childRegs r w st d) v d).set 2 (hexSP d)).set 16
     (innerSP d)).set 15 0)) (digitsStack (childBytes r w st d) d) rest) _ _ = _
   have base : Report.Word (Node.Cpus.memory (digitsStack (childBytes r w st d) d) rest)
       (physical (rangeAddr d)) 8 (lo) := keepStackAt d h hi

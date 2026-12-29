@@ -1,20 +1,30 @@
 import M0.Runtime.Metadata.Borrow.Cells
 import M0.Runtime.Allocation.Space
 
-/-! The linked global pool initially lies in cleared BSS. Extract its
-individual fields from one checked contiguous interval. -/
+/-! The linked size and global pool initially lie in cleared BSS.
+No field may span the gap between two distinct ELF objects. -/
 namespace M0.Runtime.FrameAllocator.Buddy
 open MachCSL M0.Early Allocation Metadata.Borrow
 open Report (Word)
 
-def inside (a : PAddr) (n : Nat) :=
-  0 < n ∧ buddyPA.toNat ≤ a.toNat ∧ a.toNat+n ≤ buddyPA.toNat + buddySize
+def inside (a : PAddr) (n : Nat) (size : PAddr := buddySizePA) (pool : PAddr := buddyLockPA) :=
+  0 < n ∧ ((size.toNat ≤ a.toNat ∧ a.toNat+n ≤ size.toNat+8) ∨
+    (pool.toNat ≤ a.toNat ∧ a.toNat+n ≤ pool.toNat + buddyPoolBytes))
 
-instance (a : PAddr) (n : Nat) : Decidable (inside a n) := by unfold inside; infer_instance
+instance (a size pool : PAddr) (n : Nat) : Decidable (inside a n size pool) := by
+  unfold inside; infer_instance
 
 def Clear (m : Memory) : Prop := ∀ {a n}, inside a n → Word m a n 0
 
 variable {m t : Memory} {a p : PAddr} {n k : Nat}
+
+theorem inside.apart {size pool : PAddr} (hit : inside a n size pool)
+    (count : M0.apart p k size 8 := by decide +kernel)
+    (lock : M0.apart p k pool buddyPoolBytes := by decide +kernel) :
+    M0.apart p k a n := by
+  unfold inside at hit
+  unfold M0.apart at *
+  omega
 
 theorem Clear.move (h : Clear m)
     (keep : ∀ {a k}, inside a k → Word m a k 0 → Word t a k 0) : Clear t :=
@@ -58,7 +68,14 @@ theorem zero (sep : View.separated m) (old : Word m a n 0)
       omega
     exact (cons_word miss).mpr (ih within tail)
 
+theorem clearAt {size pool : PAddr} (sep : View.separated m)
+    (count : Word m size 8 0) (lists : Word m pool buddyPoolBytes 0) :
+    ∀ {a n}, inside a n size pool → Word m a n 0 := by
+  rintro a n ⟨pos,⟨lo,hi⟩ | ⟨lo,hi⟩⟩
+  · exact zero sep count pos lo hi
+  exact zero sep lists pos lo hi
+
 theorem initial (sep : View.separated m) (cells : FirstCells m) : Clear m :=
-  fun hit => zero sep cells.buddy hit.1 hit.2.1 hit.2.2
+  fun hit => clearAt sep cells.size cells.buddy hit
 
 end M0.Runtime.FrameAllocator.Buddy

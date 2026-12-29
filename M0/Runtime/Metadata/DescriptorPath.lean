@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Tail
 import M0.Runtime.Metadata.DescriptorComplete
 import M0.Runtime.Metadata.DescriptorAccess
@@ -42,8 +43,8 @@ theorem descriptorBlocked (h : Suitable i.config) (short : ¬ covered i.config)
   obtain ⟨hk,_,illegal⟩ := i.descriptorBoundary h short
   refine ⟨ite_eq_left hk,?_⟩
   have head : program.step i.config.ram Metadata.Descriptor.loopPC out =
-      (Act.run Metadata.Descriptor.loopPC (Metadata.Descriptor.loopPC+4) out (.store .sd 12 0 0xfc8) i.config.ram).bind
-        (suffixRun b700 1 i.config.ram) := by kernel_rfl
+      (Act.run Metadata.Descriptor.loopPC (rv_next% Metadata.Descriptor.loopPC [1]) out (.store .sd 12 0 0xfc8) i.config.ram).bind
+        (suffixRun frameMeta_at129 1 i.config.ram) := by kernel_rfl
   rw [head]
   have addr := cellAddr (selectedCursor i.config).tail (descriptorCount i.config) 0
     0xfc8 (by decide)

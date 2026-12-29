@@ -33,7 +33,8 @@ theorem finish : (value b c x).lo.toNat + (bytes b c x).toNat = (value b c x).hi
 
 theorem lists (p : Plan b) : Lists.Stored b t.mem (result b c x model) := by
   obtain ⟨_,_,_,_,loop,release,it⟩ := step.trace
-  exact (loop.lists.keep p release.writes).keep p it.edit.broad
+  obtain ⟨_,publish,unlock⟩ := release.writes
+  exact ((loop.lists.keep p publish).keep p unlock).keep p it.edit.broad
 
 theorem prior : Prefix (result b c x model) (value b c x).hi (value b c x).hi := by
   obtain ⟨_,_,_,_,loop,_⟩ := step.trace
@@ -47,13 +48,15 @@ theorem cell (p : Plan b) {a : PAddr} (frame : Slot.Frame b a)
     (old : Slot.Cell b s.mem a) (later : (value b c x).hi ≤ a) : Slot.Cell b t.mem a := by
   obtain ⟨_,_,_,_,loop,release,it⟩ := step.trace
   have kept := loop.cell frame old (Nat.le_trans (Nat.le_of_eq step.finish) later)
-  exact (kept.keep release.writes (frame.below p)).keep it.edit.broad (frame.below p)
+  obtain ⟨_,publish,unlock⟩ := release.writes
+  have saved := kept.keep publish (frame.below p)
+  exact (saved.keep unlock (frame.below p)).keep it.edit.broad (frame.below p)
 
-theorem published : Word t.mem buddyPA 8 (model.amount + bytes b c x) := by
+theorem published : Word t.mem buddySizePA 8 (model.amount + bytes b c x) := by
   obtain ⟨_,_,_,_,_,release,it⟩ := step.trace
   exact it.edit.keep release.published
 
-theorem unlocked : Word t.mem (buddyPA+8) 4 0 := by
+theorem unlocked : Word t.mem buddyLockPA 4 0 := by
   obtain ⟨_,_,_,_,_,release,it⟩ := step.trace
   exact it.edit.keep release.unlocked
 
@@ -64,7 +67,7 @@ theorem amount : Word t.mem ReturnAdd.totalPA 8 (model.amount + bytes b c x) := 
 theorem keep {a k z} (old : Word s.mem a k z)
     (stack : apart initStackPA initStackSize a k := by decide +kernel)
     (counter : apart ListId.counter 8 a k := by decide +kernel)
-    (pool : apart buddyPA buddySize a k := by decide +kernel)
+    (pool : apart buddyLockPA buddyPoolBytes a k ∧ apart buddySizePA 8 a k := by decide +kernel)
     (below : a.toNat+k ≤ Input.Tail.apPA.toNat := by decide +kernel) :
     Word t.mem a k z := by
   obtain ⟨_,_,_,_,loop,release,it⟩ := step.trace
@@ -72,19 +75,19 @@ theorem keep {a k z} (old : Word s.mem a k z)
       (sub : initStackPA.toNat ≤ v.toNat ∧ v.toNat+n ≤ initStackPA.toNat + initStackSize := by decide +kernel) :
       apart v n a k := by unfold apart at *; omega
   have bundle {v : PAddr} {n : Nat}
-      (sub : buddyPA.toNat ≤ v.toNat ∧ v.toNat+n ≤ buddyPA.toNat + buddySize := by decide +kernel) :
+      (sub : buddyLockPA.toNat ≤ v.toNat ∧ v.toNat+n ≤ buddyLockPA.toNat + buddyPoolBytes := by decide +kernel) :
       apart v n a k := by unfold apart at *; omega
-  exact it.edit.keep (release.keep (loop.keep old live live counter bundle below) bundle) live live
+  exact it.edit.keep (release.keep (loop.keep old live live counter bundle below) pool.2 bundle) live live
 
 theorem ro {img : Image} (old : ReadOnly img s.mem) : ReadOnly img t.mem := by
   intro a k hit
   have span : initRoPA.toNat ≤ a.toNat ∧ a.toNat + k ≤ initRoPA.toNat + initRoSize :=
     View.inside_iff.mpr hit
   have sep : apart initStackPA initStackSize initRoPA initRoSize ∧
-      apart ListId.counter 8 initRoPA initRoSize ∧ apart buddyPA buddySize initRoPA initRoSize ∧
-      initRoPA.toNat + initRoSize ≤ Input.Tail.apPA.toNat := by decide +kernel
+      apart ListId.counter 8 initRoPA initRoSize ∧ apart buddyLockPA buddyPoolBytes initRoPA initRoSize ∧
+      apart buddySizePA 8 initRoPA initRoSize ∧ initRoPA.toNat + initRoSize ≤ Input.Tail.apPA.toNat := by decide +kernel
   unfold apart at sep
-  refine step.keep (old hit) ?_ ?_ ?_ ?_ <;> (try unfold apart) <;> omega
+  refine step.keep (old hit) ?_ ?_ ⟨?_,?_⟩ ?_ <;> (try unfold apart) <;> omega
 
 theorem serial (old : Word s.mem Rust.serialPA 4 2) : Word t.mem Rust.serialPA 4 2 :=
   step.keep old

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Acquire.Code
 import M0.Runtime.Metadata.Borrow.Spec
 
@@ -16,7 +17,7 @@ def checked (r : RegMap) :=
   (((prepared r).set 12 0).set 12 0).set 10 0
 
 def addressed (r : RegMap) :=
-  let t := ((r.set 10 (r.get 3)).set 11 (PcRel.upper (checkPC+10) KA.cpuLocal)).set 12 (PcRel.upper (checkPC+14) KA.bootDismissed)
+  let t := ((r.set 10 (r.get 3)).set 11 (PcRel.upper (rv_next% checkPC [4]) KA.cpuLocal)).set 12 (PcRel.upper (rv_next% checkPC [5]) KA.bootDismissed)
   let u := (t.set 11 KA.cpuLocal).set 12 KA.bootDismissed
   (u.set 12 (KA.bootDismissed - KA.cpuLocal)).set 10 (dismissed r)
 

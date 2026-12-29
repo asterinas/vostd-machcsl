@@ -20,8 +20,8 @@ def copyRegs (r : RegMap) (w : Nat → Addr) : RegMap :=
   let r := (r.set 2 stackVA).set 10 (w 0)
   let r := (((r.set 10 (w 4)).set 11 (w 5)).set 12 (w 6)).set 13 (w 0)
   let r := ((r.set 14 (w 1)).set 15 (w 2)).set 16 (w 3)
-  let r := (r.set 10 (PcRel.upper (KA.riscv_boot + 0x15e) KA.deviceTree)).set 10 KA.deviceTree
-  ((r.set 11 (KA.sp - 0x78)).set 1 (PcRel.upper (KA.riscv_boot + 0x168) KA.fdtOnce)).set 1 (KA.riscv_boot + 0x170)
+  let r := (r.set 10 (PcRel.upper (rv_pc% KA.riscv_boot [113]) KA.deviceTree)).set 10 KA.deviceTree
+  ((r.set 11 (KA.sp - 0x78)).set 1 (PcRel.upper (rv_pc% KA.riscv_boot [116]) KA.fdtOnce)).set 1 (rv_pc% KA.riscv_boot [118])
 
 abbrev packed := Fdt.packAt dtbVA
 

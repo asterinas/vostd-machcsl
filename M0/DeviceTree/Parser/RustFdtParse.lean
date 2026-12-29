@@ -64,47 +64,47 @@ private theorem bound {cpu : CPU} {c : MConf} {pc pb pn pf : Addr}
 
 theorem boundPath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsize : 40 ≤ (r.get 12).toNat) (F : IProp GF) :
-    path cpu c (KA.fromPtr + 0x26) iprop(gprFile cpu r ∗ F)
-      boundRows (KA.fromPtr + 0x5a) iprop(gprFile cpu (r.set 13 40) ∗ F) := by
+    path cpu c (rv_pc% KA.fromPtr [12]) iprop(gprFile cpu r ∗ F)
+      boundRows (rv_pc% KA.fromPtr [28]) iprop(gprFile cpu (r.set 13 40) ∗ F) := by
   unfold boundRows
-  refine bound (pn := (KA.fromPtr + 0x2c)) hc hsize 4 0x1ce ?_
-  refine bound (pn := (KA.fromPtr + 0x32)) hc hsize 12 0x1c8 ?_
-  refine bound (pn := (KA.fromPtr + 0x38)) hc hsize 16 0x1c2 ?_
-  refine bound (pn := (KA.fromPtr + 0x3e)) hc hsize 20 0x1bc ?_
-  refine bound (pn := (KA.fromPtr + 0x44)) hc hsize 24 0x1b6 ?_
-  refine bound (pn := (KA.fromPtr + 0x4a)) hc hsize 28 0x1b0 ?_
-  refine bound (pn := (KA.fromPtr + 0x52)) hc hsize 32 0x1a8 ?_
-  refine bound (pn := (KA.fromPtr + 0x5a)) hc hsize 40 0x1a0 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [14])) hc hsize 4 0x1ce ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [16])) hc hsize 12 0x1c8 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [18])) hc hsize 16 0x1c2 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [20])) hc hsize 20 0x1bc ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [22])) hc hsize 24 0x1b6 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [24])) hc hsize 28 0x1b0 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [26])) hc hsize 32 0x1a8 ?_
+  refine bound (pn := (rv_pc% KA.fromPtr [28])) hc hsize 40 0x1a0 ?_
   simp only [RegMap.set_set_same]
   exact done cpu _ _ _
 
 theorem parsePath {blob : Addr} (place : Reachable blob) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hptr : r.get 11 = linearVA blob) (h : Header) (ha : Accepts h) (F : IProp GF) :
     path cpu c fdtEntry iprop(gprFile cpu r ∗ headerAt blob h ∗ F)
-      parseRows (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ F) := by
+      parseRows (rv_pc% KA.fromPtr [41]) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ F) := by
   have hl := linear cpu c hc place
   let r1 := sizeRegs r h
   let r2 := r1.set 13 40
   let r3 := parseRegs r h
   have hsize : 40 ≤ (r1.get 12).toNat := size_ge h ha
-  have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c fdtEntry (KA.fromPtr + 0x4)
+  have hb := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c fdtEntry (rv_pc% KA.fromPtr [1])
     0x202 11 0#5 (by decide) .BEQ r (by decide +kernel)
   rw [hptr, RegMap.get_zero, beq_ne _ (linearVA_ne_zero place.mapped), ite_eq_right (by decide)] at hb
-  have hmagic := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (KA.fromPtr + 0x84) (KA.fromPtr + 0x88)
+  have hmagic := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (rv_pc% KA.fromPtr [40]) (rv_pc% KA.fromPtr [41])
     0x18a 13 14 (by decide) .BNE r3 (by decide +kernel)
   rw [show r3.get 13 = r3.get 14 from magic_output r h ha, bcond, bne_self_eq_false,
     ite_eq_right (by decide)] at hmagic
   have hn : path cpu c fdtEntry iprop(gprFile cpu r ∗ headerAt blob h ∗ F)
-      nonnullRows (KA.fromPtr + 0x4) iprop(gprFile cpu r ∗ headerAt blob h ∗ F) := by
+      nonnullRows (rv_pc% KA.fromPtr [1]) iprop(gprFile cpu r ∗ headerAt blob h ∗ F) := by
     unfold nonnullRows
     exact step hc ((hb.frame _).frameL _) (done cpu _ _ _)
-  have hm : path cpu c (KA.fromPtr + 0x84) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F)
-      magicRows (KA.fromPtr + 0x88) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F) := by
+  have hm : path cpu c (rv_pc% KA.fromPtr [40]) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F)
+      magicRows (rv_pc% KA.fromPtr [41]) iprop(gprFile cpu r3 ∗ headerAt blob h ∗ F) := by
     unfold magicRows
     exact step hc ((hmagic.frame _).frameL _) (done cpu _ _ _)
-  have hs := read_path cpu c hc hl (KA.fromPtr + 0x4) (KA.fromPtr + 0x26) r hptr h F sizeMoves
+  have hs := read_path cpu c hc hl (rv_pc% KA.fromPtr [1]) (rv_pc% KA.fromPtr [12]) r hptr h F sizeMoves
   have hx := boundPath cpu c hc r1 hsize iprop(headerAt blob h ∗ F)
-  have hy := read_path cpu c hc hl (KA.fromPtr + 0x5a) (KA.fromPtr + 0x84) r2 hptr h F magicMoves
+  have hy := read_path cpu c hc hl (rv_pc% KA.fromPtr [28]) (rv_pc% KA.fromPtr [40]) r2 hptr h F magicMoves
   exact (((hn.append hs).append hx).append hy).append hm
 
 end M0.Rust.Fdt

@@ -131,18 +131,18 @@ theorem Layer.run (d : LogFrame) (l : Layer) (sp : r.get 2 = (l.caller d))
   have step : Early.run KA.fmtWrite (frame q st rest) entrySites Allocation.imageBank =
       some (l.dest d,frame (l.regs d q) (l.spill d q st) rest) := by
     dsimp only [q,entrySites]
-    rw [Node.core (KA.fmtWrite+2) 2 (l.sp d) (ok := by intro; cases d <;> cases l <;> kernel_rfl),
-      save (l.sp d) 1 0x68 (KA.fmtWrite + 4) (d.top - 8*l.first - 0x8),
-      save (l.sp d) 8 0x60 (KA.fmtWrite + 6) (d.top - 8*l.first - 0x10),
-      save (l.sp d) 9 0x58 (KA.fmtWrite + 8) (d.top - 8*l.first - 0x18),
-      save (l.sp d) 18 0x50 (KA.fmtWrite + 10) (d.top - 8*l.first - 0x20),
-      save (l.sp d) 19 0x48 (KA.fmtWrite + 12) (d.top - 8*l.first - 0x28),
-      save (l.sp d) 20 0x40 (KA.fmtWrite + 14) (d.top - 8*l.first - 0x30),
-      save (l.sp d) 21 0x38 (KA.fmtWrite + 16) (d.top - 8*l.first - 0x38),
-      save (l.sp d) 22 0x30 (KA.fmtWrite + 18) (d.top - 8*l.first - 0x40),
-      save (l.sp d) 23 0x28 (KA.fmtWrite + 20) (d.top - 8*l.first - 0x48),
-      save (l.sp d) 24 0x20 (KA.fmtWrite + 22) (d.top - 8*l.first - 0x50),
-      save (l.sp d) 25 0x18 (KA.fmtWrite + 24) (d.top - 8*l.first - 0x58)]
+    rw [Node.core (rv_pc% KA.fmtWrite [1]) 2 (l.sp d) (ok := by intro; cases d <;> cases l <;> kernel_rfl),
+      save (l.sp d) 1 0x68 (rv_pc% KA.fmtWrite [2]) (d.top - 8*l.first - 0x8),
+      save (l.sp d) 8 0x60 (rv_pc% KA.fmtWrite [3]) (d.top - 8*l.first - 0x10),
+      save (l.sp d) 9 0x58 (rv_pc% KA.fmtWrite [4]) (d.top - 8*l.first - 0x18),
+      save (l.sp d) 18 0x50 (rv_pc% KA.fmtWrite [5]) (d.top - 8*l.first - 0x20),
+      save (l.sp d) 19 0x48 (rv_pc% KA.fmtWrite [6]) (d.top - 8*l.first - 0x28),
+      save (l.sp d) 20 0x40 (rv_pc% KA.fmtWrite [7]) (d.top - 8*l.first - 0x30),
+      save (l.sp d) 21 0x38 (rv_pc% KA.fmtWrite [8]) (d.top - 8*l.first - 0x38),
+      save (l.sp d) 22 0x30 (rv_pc% KA.fmtWrite [9]) (d.top - 8*l.first - 0x40),
+      save (l.sp d) 23 0x28 (rv_pc% KA.fmtWrite [10]) (d.top - 8*l.first - 0x48),
+      save (l.sp d) 24 0x20 (rv_pc% KA.fmtWrite [11]) (d.top - 8*l.first - 0x50),
+      save (l.sp d) 25 0x18 (rv_pc% KA.fmtWrite [12]) (d.top - 8*l.first - 0x58)]
     cases d <;> cases l <;> kernel_rfl
   dsimp only [q] at step
   rw [set_known _ _ _ sp,set_known _ _ _ a0,set_known _ _ _ a1,set_known _ _ _ a3] at step

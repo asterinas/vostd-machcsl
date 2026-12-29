@@ -38,32 +38,28 @@ theorem Globals.resume (post : EarlyBootPost b r xs m)
   apply Buddy.Clear.move (Buddy.initial post.space.sep post.cells)
   intro a k here old
   have miss : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a k ≠ true := by
-    have before : initStackPA.toNat + initStackSize ≤ buddyPA.toNat := by decide +kernel
+    have separate : apart initStackPA initStackSize a k := here.apart
     intro hit
     simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq] at hit
-    unfold Buddy.inside at here
+    unfold apart at separate
+    have : 0 < k := here.1
     omega
-  apply released.writes.keep (M0.Runtime.Format.Console.offStack old miss)
-  have full : apart Unlock.lockByte 1 buddyPA buddySize := by decide +kernel
-  unfold apart at full ⊢
-  unfold Buddy.inside at here
-  omega
+  exact released.writes.keep (M0.Runtime.Format.Console.offStack old miss) here.apart
 
 theorem Globals.snapshot (h : Globals img origin.mem) (p : Plan b)
     (done : Descriptor.Done b origin xs s) (writes : Slot.Retained s.mem v.mem) :
     Globals img v.mem := by
   apply h.transport
   intro a k x old safe
-  obtain ⟨lo,hi,preempt,lock,tracking⟩ := safe
+  obtain ⟨lo,hi,below,alloc,preempt,lock,start,tracking⟩ := safe
   have before {p : PAddr} {len : Nat}
       (top : p.toNat + len ≤ initRoPA.toNat := by decide +kernel) :
       apart p len a k := .inl (Nat.le_trans top lo)
-  have after {p : PAddr} {len : Nat}
-      (bottom : (Logger.logPA+24).toNat + 1 ≤ p.toNat := by decide +kernel) :
-      apart p len a k := .inr (Nat.le_trans hi bottom)
-  refine writes.outside (Borrow.preserved p done old ?_) ⟨before,preempt,lock,tracking,after⟩
-  have endAt : (Logger.logPA+24).toNat + 1 < Input.Tail.apPA.toNat := by decide +kernel
-  exact ⟨⟨Nat.le_trans hi (Nat.le_of_lt endAt),by omega⟩,before,after,after,after,after⟩
+  have field {p : PAddr} {len : Nat}
+      (inside : Report.alloc.toNat ≤ p.toNat ∧ p.toNat + len ≤ Report.alloc.toNat+64 :=
+        by decide +kernel) : apart p len a k := by unfold apart at alloc ⊢; omega
+  refine writes.outside (Borrow.preserved p done old ?_) ⟨before,preempt,lock,start,tracking,alloc⟩
+  exact ⟨⟨hi,below⟩,before,field,field,field,field⟩
 
 theorem Globals.collect (h : Globals img v.mem) (p : Plan b)
     (collect : Inventory.Completed b c v t) (mark : Mark.Loop.Complete b c t out) :
@@ -74,7 +70,7 @@ theorem Globals.collect (h : Globals img v.mem) (p : Plan b)
   have before {p : PAddr} {len : Nat}
       (top : p.toNat + len ≤ initRoPA.toNat := by decide +kernel) :
       apart p len a k := .inl (Nat.le_trans top safe.1)
-  have hi : a.toNat + k ≤ Input.Tail.apPA.toNat := Nat.le_trans safe.2.1 (by decide +kernel)
+  have hi := safe.2.1
   have inventory := collect.keep old ⟨before,before,before,hi,before⟩
   have marked := step.preserved.keep inventory before before before hi
   exact completed.keep p marked before before before hi

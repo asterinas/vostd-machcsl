@@ -50,8 +50,8 @@ theorem first (v : Seek a r i n x.start.toNat) (pos : r.get 15 = KA.earlyInfo + 
     let q := (r.set 10 x.start).set 12 (offset n - 24)
     refine ⟨q,⟨v.1,v.2.1,v.2.2.1,v.2.2.2.1,pos,rfl,rfl⟩,?_⟩
     unfold Pass.first firstMin
-    rw [readAt .ld 10 15 0x38 _ (KA.frameMeta+0x88) row.start (startAddr pos)]
-    change Early.run (KA.frameMeta+0x8c)
+    rw [readAt .ld 10 15 0x38 _ (rv_pc% KA.frameMeta [47]) row.start (startAddr pos)]
+    change Early.run (rv_pc% KA.frameMeta [48])
       ⟨(r.set 10 x.start).set 12 (applyWord (· + ·) (r.get 11) (-24)),m⟩ [firstMin[2]] bank = _
     rw [applyWord_eq,v.2.1,← BitVec.sub_eq_add_neg]
     exact branch .BNE 12 14 0x366 _ _ _ (by change bcond .BNE _ (r.get 14) = _; rw [v.2.2.2.1]; exact test)
@@ -61,15 +61,15 @@ theorem first (v : Seek a r i n x.start.toNat) (pos : r.get 15 = KA.earlyInfo + 
     · change r.get 10 = _
       simpa using v.2.2.2.2.1
     unfold Pass.first firstMax
-    rw [readAt .ld 18 15 0x38 _ (KA.frameMeta+0xce) row.start (startAddr pos)]
+    rw [readAt .ld 18 15 0x38 _ (rv_pc% KA.frameMeta [67]) row.start (startAddr pos)]
     have size : effective (r.set 18 (Load.ld.extend x.start)) 15 0x40 = cursor i - 8 := by
       change r.get 15 + BitVec.signExtend 64 (0x40#12) = _
       rw [pos,cursor,BitVec.add_assoc,BitVec.add_comm (offset i),← BitVec.add_assoc,
         eq_comm,BitVec.sub_eq_iff_eq_add,BitVec.add_assoc _ _ (8 : PAddr),BitVec.add_comm (offset i),
         ← BitVec.add_assoc]
       rfl
-    rw [readAt .ld 16 15 0x40 _ (KA.frameMeta+0xd2) row.size size]
-    change Early.run (KA.frameMeta+0xd4)
+    rw [readAt .ld 16 15 0x40 _ (rv_pc% KA.frameMeta [68]) row.size size]
+    change Early.run (rv_pc% KA.frameMeta [69])
       ⟨t.set 18 (applyWord (· + ·) x.start x.size),m⟩ [firstMax[3]] bank = _
     have sum : applyWord (· + ·) x.start x.size = BitVec.ofNat 64 x.stop := by
       rw [applyWord_eq,Region.stop,BitVec.ofNat_add]; simp
@@ -95,7 +95,7 @@ private def scaled (z : Addr) :=
   plus (applyWord (· &&& ·) z (-16)) (withWord (withWord z (· >>> 4)) (· <<< 3))
 
 private def mid (a : Pass) : PAddr :=
-  match a with | .low => KA.frameMeta + 0x40a | .high => KA.frameMeta + 0x46c
+  match a with | .low => (rv_pc% KA.frameMeta [361]) | .high => (rv_pc% KA.frameMeta [393])
 
 private def partialRegs (a : Pass) (r : RegMap) :=
   ((Early.run a.initPC ⟨r,[]⟩ (a.setup.take 7)).getD (0,⟨r,[]⟩)).2.regs

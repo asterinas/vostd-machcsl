@@ -21,30 +21,30 @@ def Demand.link : Demand → PAddr
   | .page => pageLink
 
 def Demand.failure : Demand → PAddr
-  | .table => KA.copyBsp + 0x17a
-  | .page => KA.copyBsp + 0x112
+  | .table => (rv_pc% KA.copyBsp [122])
+  | .page => (rv_pc% KA.copyBsp [96])
 
 /-- Decode the panic location and call from the linked rows. The jump
 proof checks both calls against the same ELF handler symbol. -/
 def Demand.source : Demand → AddressPair.Pair
   | .page => ⟨rv_row% KA.spillSnapshot [Demand.page.failure],
-              rv_row% KA.spillSnapshot [Demand.page.failure + 4]⟩
+              rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [97])]⟩
   | .table => ⟨rv_row% KA.spillSnapshot [Demand.table.failure],
-               rv_row% KA.spillSnapshot [Demand.table.failure + 4]⟩
+               rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [123])]⟩
 
 def Demand.call : Demand → Call.Pair
-  | .page => ⟨rv_row% KA.spillSnapshot [Demand.page.failure + 8],
-              rv_row% KA.spillSnapshot [Demand.page.failure + 12]⟩
-  | .table => ⟨rv_row% KA.spillSnapshot [Demand.table.failure + 8],
-               rv_row% KA.spillSnapshot [Demand.table.failure + 12]⟩
+  | .page => ⟨rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [98])],
+              rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [99])]⟩
+  | .table => ⟨rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [124])],
+               rv_row% KA.spillSnapshot [(rv_pc% KA.copyBsp [125])]⟩
 
 def Demand.location (d : Demand) := AddressPair.target d.source d.failure
 
 def unwrapPC := KA.unwrapFailed
 
 def Demand.sites : Demand → List Site
-  | .page => rv_sites% KA.spillSnapshot [Demand.page.failure,Demand.page.failure+16]
-  | .table => rv_sites% KA.spillSnapshot [Demand.table.failure,Demand.table.failure+16]
+  | .page => rv_sites% KA.spillSnapshot [Demand.page.failure,(rv_pc% KA.copyBsp [100])]
+  | .table => rv_sites% KA.spillSnapshot [Demand.table.failure,(rv_pc% KA.copyBsp [126])]
 
 def failureSites := Demand.page.sites ++ Demand.table.sites
 
@@ -100,7 +100,7 @@ theorem exhausted (d : Demand) (p : imageBank.Within a.ram) (short : Exhausted a
     d.jump _ _ _,stack.trans sp,gp,fields⟩
 
 def Demand.entry : Demand → PAddr
-  | .table => KA.copyBsp + 0x4c
+  | .table => (rv_pc% KA.copyBsp [28])
   | .page => loopPC
 
 def Demand.size (d : Demand) (b : BootConfig) : PAddr :=

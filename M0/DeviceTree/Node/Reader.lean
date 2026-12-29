@@ -36,42 +36,42 @@ private theorem addr (v : PAddr) (k : BitVec 12) (off : PAddr)
 theorem scanTag (c : Context) {r : RegMap} {st : Bytes} {m : Memory} {p n : PAddr}
     (cur : Cursor r p n) (v : View st p n) {t : Nat} (tag : Tag c.bank st m (p+8) t)
     (tok : t = 1 ∨ t = 2 ∨ t = 3) :
-    program.run c.bank (KA.nodeFind + 0x2fc) (frame (wordReady r) st m) 1 =
-      some (KA.nodeFind + 0x34c, frame (scanned r p n t) st m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [280]) (frame (wordReady r) st m) 1 =
+      some ((rv_pc% KA.nodeFind [307]), frame (scanned r p n t) st m) := by
   conv => lhs; rw [← prepare cur]
-  rw [one Blocks.b571]
-  simp only [sites, Blocks.b571, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x2fe) 27 4,
-      core (KA.nodeFind + 0x302) 10 (applyWord (· - ·) n 4), applyWord_eq,
-      core (KA.nodeFind + 0x306) 10 (applyWord (· - ·) (n-4) 0),
+  rw [one Blocks.nodeFind_at280]
+  simp only [sites, Blocks.nodeFind_at280, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [281]) 27 4,
+      core (rv_pc% KA.nodeFind [282]) 10 (applyWord (· - ·) n 4), applyWord_eq,
+      core (rv_pc% KA.nodeFind [283]) 10 (applyWord (· - ·) (n-4) 0),
       show applyWord (· - ·) (n-4) 0 = n-4 by simp [applyWord_eq], prepare cur]
   change Early.run _ (frame (lookAhead r n) _ m) _ _ = _
-  rw [stackLoad c .ld 19 2 8 (KA.sp - 0x3338) (KA.nodeFind + 0x308) 0xcc8
+  rw [stackLoad c .ld 19 2 8 (KA.sp - 0x3338) (rv_pc% KA.nodeFind [284]) 0xcc8
         (topAddr (lookAhead r n) 8 _ cur.sp)]
   simp only [Load.extend, Load.width, v.ptr]
-  rw [core (KA.nodeFind + 0x30a) 19 (applyWord (· + ·) (p+8) 4), applyWord_eq,
-      core (KA.nodeFind + 0x30e) 11 (applyWord (· + ·) (n-4) (-8)),
+  rw [core (rv_pc% KA.nodeFind [285]) 19 (applyWord (· + ·) (p+8) 4), applyWord_eq,
+      core (rv_pc% KA.nodeFind [286]) 11 (applyWord (· + ·) (n-4) (-8)),
       show applyWord (· + ·) (n-4) (-8) = n-12 by
         rw [applyWord_eq, ← BitVec.sub_eq_add_neg, BitVec.sub_sub]; rfl,
-      core (KA.nodeFind + 0x312) 12 0x4000000, core (KA.nodeFind + 0x314) 13 7]
+      core (rv_pc% KA.nodeFind [287]) 12 0x4000000, core (rv_pc% KA.nodeFind [288]) 13 7]
   change Early.run _ (frame (fetch r p n) _ m) _ _ = _
-  erw [byteLoad (r := (fetch r p n)) false 14 19 (-3) (KA.nodeFind + 0x318) tag.b1 (addr (p+8) (-3) 1),
-      byteLoad (r := ((fetch r p n).set 14 0)) false 15 19 (-2) (KA.nodeFind + 0x31c) tag.b2 (addr (p+8) (-2) 2),
-      byteLoad (r := (((fetch r p n).set 14 0).set 15 0)) true 16 19 (-1) (KA.nodeFind + 0x320) tag.lo (addr (p+8) (-1) 3),
-      byteLoad (r := ((((fetch r p n).set 14 0).set 15 0).set 16 (BitVec.signExtend 64 (BitVec.ofNat 8 t)))) false 17 19 (-4) (KA.nodeFind + 0x324) tag.hi (addr (p+8) (-4) 0)]
+  erw [byteLoad (r := (fetch r p n)) false 14 19 (-3) (rv_pc% KA.nodeFind [289]) tag.b1 (addr (p+8) (-3) 1),
+      byteLoad (r := ((fetch r p n).set 14 0)) false 15 19 (-2) (rv_pc% KA.nodeFind [290]) tag.b2 (addr (p+8) (-2) 2),
+      byteLoad (r := (((fetch r p n).set 14 0).set 15 0)) true 16 19 (-1) (rv_pc% KA.nodeFind [291]) tag.lo (addr (p+8) (-1) 3),
+      byteLoad (r := ((((fetch r p n).set 14 0).set 15 0).set 16 (BitVec.signExtend 64 (BitVec.ofNat 8 t)))) false 17 19 (-4) (rv_pc% KA.nodeFind [292]) tag.hi (addr (p+8) (-4) 0)]
   rcases tok with rfl | rfl | rfl <;> rfl
 
 def beforeProperty (r : RegMap) (p n : PAddr) (t : Nat) :=
   (((scanned r p n t).set 19 (p+8)).set 20 0x3000000).set 21 3
 
-def propLoop := KA.nodeFind + 0x354
+def propLoop := rv_pc% KA.nodeFind [310]
 
 theorem restorePtr (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) (t : Nat) :
-    program.run c.bank (KA.nodeFind + 0x34c) (frame (scanned r p n t) st m) 1 =
+    program.run c.bank (rv_pc% KA.nodeFind [307]) (frame (scanned r p n t) st m) 1 =
       some (propLoop, frame (beforeProperty r p n t) st m) := by
-  rw [one Blocks.b572]
-  simp only [sites, Blocks.b572, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x34e) 19 (applyWord (· + ·) (p+8+4) (-4)),
+  rw [one Blocks.nodeFind_at307]
+  simp only [sites, Blocks.nodeFind_at307, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [308]) 19 (applyWord (· + ·) (p+8+4) (-4)),
       show applyWord (· + ·) (p+8+4) (-4) = p+8 by rw [applyWord_eq, BitVec.add_assoc]; simp]
   rfl
 

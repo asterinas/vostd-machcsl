@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Track.Spec
 import M0.Runtime.Metadata.StackStores
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
@@ -31,7 +32,7 @@ def sitesOps : List Instruction :=
 theorem sitesDecoded : sites.map Site.instruction = sitesOps := by kernel_rfl
 
 def publish (m : Memory) (d : Region) :=
-  put trackingPA 8 d.limit (put (trackingPA+8) 8 d.start m)
+  put trackingPA 8 d.limit (put trackingStartPA 8 d.start m)
 
 def spills (d : Region) : Stores := [(metaSP+40,d.base),(metaSP+48,d.stop)]
 
@@ -43,9 +44,8 @@ def result (r : RegMap) (d : Region) :=
 
 variable {s : State} {d : Region}
 
-theorem footprint (m : Memory) (d : Region) : Writes m (publish m d) trackingPA 16 :=
-  ((Writes.store m (trackingPA+8) 8 d.start).widen (by decide +kernel) (by decide +kernel)).trans
-    ((Writes.store _ trackingPA 8 d.limit).widen (by decide +kernel) (by decide +kernel))
+theorem footprint (m : Memory) (d : Region) : Shape m (publish m d) :=
+  (Shape.put m trackingStartPA 8 d.start).trans (Shape.put _ trackingPA 8 d.limit)
 
 private theorem slots (h : Ready s d) : CanStore (publish s.mem d) (spills d) :=
   StackStores.ready _ (fun hit => (footprint s.mem d).has (h.space hit))
@@ -57,15 +57,18 @@ private theorem executeAll (h : Ready s d) :
       KA.minPaddr := by decide +kernel
   have endAddr : limitBase + BitVec.signExtend 64 limitOffset =
       KA.maxPaddr := by decide +kernel
-  have written := footprint s.mem d
+  have written {a v} (old : Report.Word s.mem a 8 v)
+      (lo : apart trackingStartPA 8 a 8 := by decide +kernel)
+      (hi : apart trackingPA 8 a 8 := by decide +kernel) :
+      Report.Word (publish s.mem d) a 8 v := other (other old lo _) hi _
   have count : Read imageBank (publish s.mem d) (metaSP+24) 8 d.pages :=
-    ⟨h.pages.1,written.keep h.pages.2 (by decide +kernel)⟩
+    ⟨h.pages.1,written h.pages.2⟩
   have base : Read imageBank (publish s.mem d) (metaSP+32) 8 d.base :=
-    ⟨h.base.1,written.keep h.base.2 (by decide +kernel)⟩
+    ⟨h.base.1,written h.base.2⟩
   have space := slots h
   unfold spills at space
   unfold sitesOps
-  erw [branch (dest := Borrow.returnPC+0x526) false (by decide +kernel)
+  erw [branch (dest := (rv_next% Borrow.returnPC [449])) false (by decide +kernel)
       (by rw [h.returned]; rfl) (by rfl),
     load (op := .ld) (x := d.start) h.start (congrArg (·+16) h.sp),
     core 9 (startBase),core 11 (limitBase),
@@ -75,7 +78,7 @@ private theorem executeAll (h : Ready s d) :
       (h.upper.put _ _ _) d.limit (by exact endAddr) (by exact h.limit),
     load (op := .ld) (x := d.pages) count (congrArg (·+24) h.sp),
     load (op := .ld) (x := d.base) base (congrArg (·+32) h.sp),
-    Segment.shl (d.pages <<< 12),core 12 (PcRel.upper (Borrow.returnPC+28) KA.allocator),
+    Segment.shl (d.pages <<< 12),core 12 (PcRel.upper (rv_next% Borrow.returnPC [9]) KA.allocator),
     Segment.add d.stop,Segment.save space (congrArg (·+40) h.sp),
     Segment.save space.tail (congrArg (·+48) h.sp),
     core 10 KA.allocator,PadIntegral.literal 1]
@@ -88,7 +91,8 @@ theorem run (h : Ready s d) :
     change [metaSP+40,metaSP+48].Pairwise Borrow.disjoint
     decide +kernel
   refine ⟨_,Instruction.link sitesDecoded (executeAll h),h.sp,rfl,rfl,rfl,?_,?_,?_,
-    fun hit => w.has ((footprint s.mem d).has (h.space hit)),_,footprint s.mem d,w⟩
+    fun hit => w.has ((footprint s.mem d).has (h.space hit)),_,_,
+    Writes.store _ trackingStartPA 8 d.start,Writes.store _ trackingPA 8 d.limit,w⟩
   · intro i hi
     simp at hi
     simp [result,RegMap.get,RegMap.set,hi]

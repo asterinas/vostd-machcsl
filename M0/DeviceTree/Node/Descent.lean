@@ -22,61 +22,61 @@ def checked (r : RegMap) (v n : PAddr) :=
 
 theorem checkChild (c : Context) (reader : Reader c.bank m pa dt) (live : Live r q)
     (s : Slice st 0xe50 pa dt j) (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = 1) :
-    program.run c.bank (KA.nodeFind + 0x38c) (frame r st m) 3 =
-      some (KA.nodeFind + 0x3ba, frame (checked r (address pa dt j) (available dt j)) st m) := by
-  have init : program.run c.bank (KA.nodeFind + 0x38c) (frame r st m) 1 =
-      some (KA.nodeFind + 0x392, frame (constants r) st m) := by
-    rw [one Blocks.b576]
+    program.run c.bank (rv_pc% KA.nodeFind [330]) (frame r st m) 3 =
+      some ((rv_pc% KA.nodeFind [346]), frame (checked r (address pa dt j) (available dt j)) st m) := by
+  have init : program.run c.bank (rv_pc% KA.nodeFind [330]) (frame r st m) 1 =
+      some ((rv_pc% KA.nodeFind [332]), frame (constants r) st m) := by
+    rw [one Blocks.nodeFind_at330]
     rfl
   let z := (constants r).set 10 (available dt j)
-  have ptr : program.run c.bank (KA.nodeFind + 0x392) (frame (constants r) st m) 1 =
-      some (KA.nodeFind + 0x398, frame z st m) := by
+  have ptr : program.run c.bank (rv_pc% KA.nodeFind [332]) (frame (constants r) st m) 1 =
+      some ((rv_pc% KA.nodeFind [334]), frame z st m) := by
     have cond : bcond .BLTU (z.get 10) (z.get 20) = false := by
       change bcond .BLTU (available dt j) 4 = false
       simp only [bcond, BitVec.ult, decide_eq_false_iff_not, available_eq reader]
       change ¬ (Fdt.word dt 36 - j) < 4
       omega
-    rw [one Blocks.b577]
-    simp only [sites, Blocks.b577, basic, Option.getD_some]
-    erw [loadSlot c.window 9 10 0xe50 8 (KA.nodeFind + 0x394) (available dt j)
+    rw [one Blocks.nodeFind_at332]
+    simp only [sites, Blocks.nodeFind_at332, basic, Option.getD_some]
+    erw [loadSlot c.window 9 10 0xe50 8 (rv_pc% KA.nodeFind [333]) (available dt j)
           (by exact live.slice) (by decide) (by decide +kernel) s.len,
-        branch .BLTU 10 20 (-0x106) false (KA.nodeFind + 0x398) cond]
+        branch .BLTU 10 20 (-0x106) false (rv_pc% KA.nodeFind [334]) cond]
     rfl
   have v := reader.tag room tag (by decide) st
   refine Program.chain (n := 1) (Program.chain init ptr) ?_
-  rw [one Blocks.b578]
-  simp only [sites, Blocks.b578, basic, Option.getD_some]
-  erw [loadSlot c.window 9 11 0xe50 0 (KA.nodeFind + 0x39a) (address pa dt j)
+  rw [one Blocks.nodeFind_at334]
+  simp only [sites, Blocks.nodeFind_at334, basic, Option.getD_some]
+  erw [loadSlot c.window 9 11 0xe50 0 (rv_pc% KA.nodeFind [335]) (address pa dt j)
         (by exact live.slice) (by decide) (by decide +kernel) s.ptr,
-      byteLoad false 12 11 1 (KA.nodeFind + 0x39e) v.b1,
-      byteLoad false 13 11 2 (KA.nodeFind + 0x3a2) v.b2,
-      byteLoad true 14 11 3 (KA.nodeFind + 0x3a6) v.lo,
-      byteLoad false 15 11 0 (KA.nodeFind + 0x3aa) v.hi]
+      byteLoad false 12 11 1 (rv_pc% KA.nodeFind [336]) v.b1,
+      byteLoad false 13 11 2 (rv_pc% KA.nodeFind [337]) v.b2,
+      byteLoad true 14 11 3 (rv_pc% KA.nodeFind [338]) v.lo,
+      byteLoad false 15 11 0 (rv_pc% KA.nodeFind [339]) v.hi]
   rfl
 
 def recurse (r : RegMap) :=
   let r := (r.set 10 (r.get 8)).set 11 (r.get 9)
   let r := (r.set 12 (r.get 22)).set 13 (r.get 24)
   let r := ((r.set 14 (r.get 18)).set 15 (r.get 19)).set 16 (r.get 26)
-  (r.set 1 (KA.nodeFind + 0x3c8)).set 1 (KA.nodeFind + 0x3d0)
+  (r.set 1 (rv_pc% KA.nodeFind [353])).set 1 (rv_pc% KA.nodeFind [355])
 
 theorem jump (bank : RamBank) (r : RegMap) (st : Bytes) (m : Memory) :
-    program.run bank (KA.nodeFind + 0x3ba) (frame r st m) 1 =
+    program.run bank (rv_pc% KA.nodeFind [346]) (frame r st m) 1 =
       some (KA.nodeFind, frame (recurse r) st m) := by
   have mv (v : PAddr) : applyWord (· + ·) 0 v = v := by simp [applyWord_eq]
-  rw [one Blocks.b579]
-  simp only [sites, Blocks.b579, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x3bc) 10 (applyWord (· + ·) 0 (r.get 8)), mv,
-      core (KA.nodeFind + 0x3be) 11 (applyWord (· + ·) 0 (r.get 9)), mv,
-      core (KA.nodeFind + 0x3c0) 12 (applyWord (· + ·) 0 (r.get 22)), mv,
-      core (KA.nodeFind + 0x3c2) 13 (applyWord (· + ·) 0 (r.get 24)), mv,
-      core (KA.nodeFind + 0x3c4) 14 (applyWord (· + ·) 0 (r.get 18)), mv,
-      core (KA.nodeFind + 0x3c6) 15 (applyWord (· + ·) 0 (r.get 19)), mv,
-      core (KA.nodeFind + 0x3c8) 16 (applyWord (· + ·) 0 (r.get 26)), mv]
+  rw [one Blocks.nodeFind_at346]
+  simp only [sites, Blocks.nodeFind_at346, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [347]) 10 (applyWord (· + ·) 0 (r.get 8)), mv,
+      core (rv_pc% KA.nodeFind [348]) 11 (applyWord (· + ·) 0 (r.get 9)), mv,
+      core (rv_pc% KA.nodeFind [349]) 12 (applyWord (· + ·) 0 (r.get 22)), mv,
+      core (rv_pc% KA.nodeFind [350]) 13 (applyWord (· + ·) 0 (r.get 24)), mv,
+      core (rv_pc% KA.nodeFind [351]) 14 (applyWord (· + ·) 0 (r.get 18)), mv,
+      core (rv_pc% KA.nodeFind [352]) 15 (applyWord (· + ·) 0 (r.get 19)), mv,
+      core (rv_pc% KA.nodeFind [353]) 16 (applyWord (· + ·) 0 (r.get 26)), mv]
   rfl
 
 structure Recursive (r : RegMap) (q : Query) : Prop where
-  link : r.get 1 = KA.nodeFind + 0x3d0
+  link : r.get 1 = (rv_pc% KA.nodeFind [355])
   sp : r.get 2 = KA.sp - 0x3340
   buf : r.get 10 = q.out
   cursor : r.get 11 = KA.sp - 0x31b0
@@ -88,7 +88,7 @@ structure Recursive (r : RegMap) (q : Query) : Prop where
 
 theorem descend (c : Context) (reader : Reader c.bank m pa dt) (live : Live r q)
     (s : Slice st 0xe50 pa dt j) (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = 1) :
-    ∃ t, program.run c.bank (KA.nodeFind + 0x38c) (frame r st m) 4 =
+    ∃ t, program.run c.bank (rv_pc% KA.nodeFind [330]) (frame r st m) 4 =
       some (KA.nodeFind, frame t st m) ∧ Recursive t q := by
   have a := checkChild c reader live s room tag
   have b := jump c.bank (checked r (address pa dt j) (available dt j)) st m

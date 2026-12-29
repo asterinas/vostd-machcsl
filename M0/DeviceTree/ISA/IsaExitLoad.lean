@@ -15,12 +15,12 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
 private def loadSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit+0x6f2,KA.extensionInit+0x700] ++
-  rv_sites% KA.initSnapshot [KA.extensionInit+0x754,KA.extensionInit+0x766] ++
-  rv_sites% KA.initSnapshot [KA.extensionInit+0x7b0,KA.extensionInit+0x7c4]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.extensionInit [610]),(rv_pc% KA.extensionInit [614])] ++
+  rv_sites% KA.initSnapshot [(rv_pc% KA.extensionInit [643]),(rv_pc% KA.extensionInit [648])] ++
+  rv_sites% KA.initSnapshot [(rv_pc% KA.extensionInit [667]),(rv_pc% KA.extensionInit [673])]
 
 private theorem loadFlat :
-    program.flatten [pc,KA.extensionInit+0x754,KA.extensionInit+0x7b0] = some loadSites := by kernel_rfl
+    program.flatten [pc,(rv_pc% KA.extensionInit [643]),(rv_pc% KA.extensionInit [667])] = some loadSites := by kernel_rfl
 
 private def loads (x y : PAddr) : Memory :=
   [Metadata.slot Logger.logPA 1 0,Metadata.slot KernelInit.Isa.flagPA 4 0,
@@ -100,10 +100,10 @@ theorem load (p : Plan b allowHigh) (h : Source b s) :
 
 
 private def restoreSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit+0x7c4,KA.extensionInit+0x7c6,
-    KA.extensionInit+0x766,KA.extensionInit+0x7a0]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.extensionInit [673]),(rv_pc% KA.extensionInit [674]),
+    (rv_pc% KA.extensionInit [648]),(rv_pc% KA.extensionInit [663])]
 
-private theorem restoreFlat : program.flatten [KernelInit.Isa.resumePC,KA.extensionInit+0x766] =
+private theorem restoreFlat : program.flatten [KernelInit.Isa.resumePC,(rv_pc% KA.extensionInit [648])] =
     some restoreSites := by kernel_rfl
 
 private def restores (xs ys : Bytes) : Memory :=

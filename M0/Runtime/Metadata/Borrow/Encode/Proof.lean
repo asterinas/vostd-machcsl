@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Encode.Spec
 import M0.Runtime.Metadata.Borrow.Update.Proof
 import Batteries.Tactic.OpenPrivate
@@ -68,9 +69,9 @@ private theorem executeAll (h : Ready s pa flags) :
     M0.Runtime.Metadata.Borrow.Update.writeSlot .sd h.hi h.linkSlot (s.regs.get 1),
     PadIntegral.load (op := .lbu) (x := 1) tag (by
       change s.regs.get 10 + 0 = _; exact BitVec.add_zero _),
-    PadIntegral.branch (dest := fromReprPC+58) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    PadIntegral.branch (dest := (rv_next% fromReprPC [22])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     core 12 1,
-    PadIntegral.branch (dest := fromReprPC+66) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    PadIntegral.branch (dest := (rv_next% fromReprPC [26])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     PadIntegral.load (op := .ld) (x := pa) child,core 12 (-1),
     PadIntegral.load (op := .lbu) (x := flags) attrs,
     core 12 0xffc0000000000000,core 12 guardMask,
@@ -80,7 +81,7 @@ private theorem executeAll (h : Ready s pa flags) :
       rfl),
     M0.Runtime.Metadata.Borrow.Update.writeSlot .sd h.lo temp 0
       (by change localSP s.regs + 0 = _; exact BitVec.add_zero _),
-    PadIntegral.branch (dest := fromReprPC+284) false (by decide +kernel) (by rfl) (by kernel_rfl)]
+    PadIntegral.branch (dest := (rv_next% fromReprPC [96])) false (by decide +kernel) (by rfl) (by kernel_rfl)]
   erw [core 10 (flags.setWidth 64 <<< 2) (by
       simp only [Action.compute,computeSimple,withWord_eq]; rfl),
     core 12 0xffffffffffc00000,

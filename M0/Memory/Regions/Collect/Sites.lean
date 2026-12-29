@@ -10,25 +10,26 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x23c, KA.parse_memory_regions + 0x244]
+def parse_memory_regions_at193 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [193], rv_pc% KA.parse_memory_regions [195]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x396, KA.parse_memory_regions + 0x39e]
+def parse_memory_regions_at304 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [304], rv_pc% KA.parse_memory_regions [306]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x39e, KA.parse_memory_regions + 0x3ec]
+def parse_memory_regions_at306 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [306], rv_pc% KA.parse_memory_regions [331]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x3ec, KA.parse_memory_regions + 0x3f2]
+def parse_memory_regions_at331 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [331], rv_pc% KA.parse_memory_regions [333]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x424, KA.parse_memory_regions + 0x42c]
+def parse_memory_regions_at350 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [350], rv_pc% KA.parse_memory_regions [352]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x42c, KA.parse_memory_regions + 0x45e]
+def parse_memory_regions_at352 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [352], rv_pc% KA.parse_memory_regions [370]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5]
+  [parse_memory_regions_at193, parse_memory_regions_at304, parse_memory_regions_at306, parse_memory_regions_at331,
+   parse_memory_regions_at350, parse_memory_regions_at352]
 
 end M0.Regions.Collect.Sites

@@ -12,7 +12,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2800000
 
-def iteratorPC : Addr := KA.parse_memory_regions + 0xb8
+def iteratorPC : Addr := rv_pc% KA.parse_memory_regions [65]
 def table : Blocks := Args.table ++ Extra.all
 def program : List Site := replay table indices
 def extraRows : Switch.Code := code Extra.all.flatten

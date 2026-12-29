@@ -9,11 +9,11 @@ open Node (frame)
 
 set_option maxRecDepth 32768
 
-def entry := KA.writeLog + 0xe4
-def popPC := KA.writeLog + 0xf6
+def entry := rv_pc% KA.writeLog [75]
+def popPC := rv_pc% KA.writeLog [81]
 
-def unlockSites : List Site := rv_sites% KA.formatSnapshot [entry,KA.writeLog+0xf0]
-def popSites : List Site := rv_sites% KA.formatSnapshot [popPC,KA.writeLog+0x100]
+def unlockSites : List Site := rv_sites% KA.formatSnapshot [entry,(rv_pc% KA.writeLog [79])]
+def popSites : List Site := rv_sites% KA.formatSnapshot [popPC,(rv_pc% KA.writeLog [86])]
 def sites := unlockSites ++ popSites
 
 def lockByte := Rust.serialPA + 1

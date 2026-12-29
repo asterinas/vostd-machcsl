@@ -54,8 +54,8 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let stop := if n < total then "before the first inaccessible store"
-      else if Input.kspacePC b == Kspace.Cache.Enter.exitPC then
-        "at pools::alloc for the kernel page table's 32 KiB cache refill"
+      else if Input.kspacePC b == Kspace.Pool.exitPC then
+        "at the global fallback in pools::alloc after a local miss on the 32 KiB refill"
       else if Input.kspacePC b == Runtime.Metadata.Borrow.Commit.panicPC then
         "at unwrap_failed after exhausting the early pools"
       else "at memset before clearing an unmapped table page"

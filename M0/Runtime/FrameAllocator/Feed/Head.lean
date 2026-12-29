@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Feed.Save
@@ -29,7 +30,7 @@ def header (m : Memory) :=
   put (physical (stack+0x1c4)) 1 6 (put (physical (stack+0x1c0)) 4 sourceLine (install m args))
 
 def prepared (r : RegMap) :=
-  let x := (r.set 10 (PcRel.upper make KA.fmtRange)).set 11 (PcRel.upper (make+4) formatPtr)
+  let x := (r.set 10 (PcRel.upper make KA.fmtRange)).set 11 (PcRel.upper (rv_next% make [1]) formatPtr)
   ((x.set 10 KA.fmtRange).set 13 (stack+0x170)).set 10 sourceLine
 
 structure Header (m t : Memory) : Prop where
@@ -56,7 +57,7 @@ theorem headRun (space : Walk.StackSpace m) (sp : r.get 2 = stack) (six : r.get 
   · apply Instruction.link headDecoded
     unfold args at slots
     unfold headOps
-    erw [PadIntegral.core 10 (PcRel.upper make KA.fmtRange),PadIntegral.core 11 (PcRel.upper (make+4) formatPtr),
+    erw [PadIntegral.core 10 (PcRel.upper make KA.fmtRange),PadIntegral.core 11 (PcRel.upper (rv_next% make [1]) formatPtr),
       Steps.addi KA.fmtRange
       (by change PcRel.upper make KA.fmtRange +
         BitVec.signExtend 64 (PcRel.lo12 make KA.fmtRange) = _; decide +kernel),

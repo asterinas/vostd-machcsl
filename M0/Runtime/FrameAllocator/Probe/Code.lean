@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Enlist.Code
 import M0.Runtime.FrameAllocator.ListId.Code
@@ -11,24 +12,24 @@ namespace M0.Runtime.FrameAllocator.Probe
 open MachCSL M0.Early
 
 def entry := Enlist.exitPC
-def rankPC := Insert.entry + 0x276
-def locatePC := entry + 4
-def resumePC := entry + 30
-def ptrPC := entry + 36
-def readPC := entry + 38
-def checkPC := entry + 40
+def rankPC := rv_next% Insert.entry [234]
+def locatePC := rv_next% entry [1]
+def resumePC := rv_next% entry [10]
+def ptrPC := rv_next% entry [12]
+def readPC := rv_next% entry [13]
+def checkPC := rv_next% entry [14]
 def storePC := ListId.exitPC .probe
-def exitPC := Insert.entry + 0x120
+def exitPC := rv_next% Insert.entry [103]
 
 def test := rv_sites% KA.allocatorSnapshot [entry,locatePC]
-def rank := rv_sites% KA.allocatorSnapshot [rankPC,rankPC+10]
-def selectPool := rv_sites% KA.allocatorSnapshot [rankPC+10,rankPC+20]
+def rank := rv_sites% KA.allocatorSnapshot [rankPC,rv_next% rankPC [3]]
+def selectPool := rv_sites% KA.allocatorSnapshot [rv_next% rankPC [3],rv_next% rankPC [6]]
 def locate := rv_sites% KA.allocatorSnapshot [locatePC,resumePC]
 def status := rv_sites% KA.allocatorSnapshot [resumePC,ptrPC]
 def ptr := rv_sites% KA.allocatorSnapshot [ptrPC,readPC]
 def tag := rv_row% KA.allocatorSnapshot [readPC]
-def check := rv_sites% KA.allocatorSnapshot [checkPC,entry+44]
-def store := rv_sites% KA.allocatorSnapshot [storePC,storePC+6]
+def check := rv_sites% KA.allocatorSnapshot [checkPC,rv_next% entry [16]]
+def store := rv_sites% KA.allocatorSnapshot [storePC,rv_next% ListId.probeEntry [9]]
 
 def selectSites (k : Nat) := if k = 0 then test else test ++ rank ++ selectPool
 def maximal := test ++ rank
@@ -36,7 +37,7 @@ def untilLookup (k : Nat) := selectSites k ++ locate
 def lookup (b : BootConfig) (lo : PAddr) (k : Nat) :=
   untilLookup k ++ Resolve.trace b (Buddy.buddyAddr lo k) ++ status
 def inspectRows := code ptr ++ [(readPC,tag)] ++ code check
-def comparePC := entry + 44
+def comparePC := rv_next% entry [16]
 def allocate := ListId.rows .probe ++ code store
 def hit := inspectRows ++ allocate
 

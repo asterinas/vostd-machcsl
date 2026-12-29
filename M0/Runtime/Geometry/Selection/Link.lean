@@ -14,10 +14,12 @@ open Iris Iris.BI Iris.ProofMode
 
 private theorem visit_mem (k : Side) (lo hi : Bool) :
     (visit k lo hi).flatten ⊆ loopBlocks.flatten := by
-  have eq : (visit k lo hi).flatten = replay loopBlocks (visitIndices k lo hi) := by
-    cases k <;> cases lo <;> cases hi <;> kernel_rfl
-  rw [eq]
-  exact fun _ h => replay_mem _ _ h
+  apply named_subset
+  cases k <;> cases lo <;> cases hi <;> kernel_rfl
+
+private theorem edges_mem : allocatorInit_at63 ++ allocatorInit_at61 ⊆ loopBlocks.flatten := by
+  simpa only [List.flatten_cons,List.flatten_nil,List.append_nil] using
+    named_subset loopBlocks [allocatorInit_at63,allocatorInit_at61] (by kernel_rfl)
 
 theorem trace_mem (s : Winners) (xs : List Region) :
     trace s xs ⊆ loopBlocks.flatten := by
@@ -27,12 +29,12 @@ theorem trace_mem (s : Winners) (xs : List Region) :
     intro i mem
     simp only [trace,List.mem_append] at mem
     rcases mem with h | h | h | h
-    · exact List.mem_flatten.mpr ⟨b6,by unfold loopBlocks; exact .tail _ (.head _),h⟩
+    · exact edges_mem (List.mem_append.mpr (.inl h))
     · unfold visitBody at h
       split at h
       · exact visit_mem _ _ _ h
       contradiction
-    · exact List.mem_flatten.mpr ⟨b7,by unfold loopBlocks; exact .head _,h⟩
+    · exact edges_mem (List.mem_append.mpr (.inr h))
     · exact ih _ h
 
 def Saved (r q : RegMap) : Prop :=

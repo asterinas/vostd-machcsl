@@ -48,7 +48,7 @@ example (l : Level) : replay l high =
 
 -- Failed requests release the lock without advancing either cursor.
 example (l : Level) : replay l empty =
-    some ((KA.unwrapFailed,KA.bootBorrow + 0x55e,Commit.location),0,0x80461000,0x100001000) :=
+    some ((KA.unwrapFailed,(rv_pc% KA.bootBorrow [457]),Commit.location),0,0x80461000,0x100001000) :=
   by cases l <;> kernel_rfl
 
 -- This entry rule does not model winning a contended lock.

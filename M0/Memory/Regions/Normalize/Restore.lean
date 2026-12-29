@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Path
 import M0.Runtime.Init.Publish
 
@@ -10,8 +11,8 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
 def sites : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x396, KA.normalizeRegions + 0x3b4,
-    KA.parse_memory_regions + 0x45e, KA.parse_memory_regions + 0x484]
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [305]), (rv_pc% KA.normalizeRegions [319]),
+    (rv_pc% KA.parse_memory_regions [370]), (rv_pc% KA.parse_memory_regions [388])]
 def rows := code sites
 
 theorem count : rows.length = 32 := by decide +kernel
@@ -69,13 +70,13 @@ theorem checked (s : State) (h : observe afterMerge s sites Publish.start check 
     exact hr
 
 theorem execute (r old : RegMap) (save lo hi : Bytes) (hr : r.get 2 = sp) (ho : ready old)
-    (hs : read save 0x40 8 = entry + 0x45e) :
+    (hs : read save 0x40 8 = (rv_next% entry [370])) :
     let s := state r old save lo hi
     Early.run afterMerge s sites = some (Publish.start, ⟨restored s, s.mem⟩) ∧
       Publish.ready (restored s) := by
   have h :
       let s := state (r.set 2 sp) (Reserved.update old links)
-        (write save 0x40 8 (entry + 0x45e)) lo hi
+        (write save 0x40 8 (rv_next% entry [370])) lo hi
       observe afterMerge s sites Publish.start check = some s.mem := by
     dsimp only
     kernel_rfl
@@ -89,7 +90,7 @@ def ownsFrames (save up : Bytes) : IProp GF :=
 
 theorem restore (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r old : RegMap) (save lo hi : Bytes) (hr : r.get 2 = sp) (ho : ready old)
-    (hs : read save 0x40 8 = entry + 0x45e) :
+    (hs : read save 0x40 8 = (rv_next% entry [370])) :
     let s := state r old save lo hi
     let fr := ownsFrames (GF := GF) save (upper old lo hi)
     path cpu c afterMerge iprop(gprFile cpu r ∗ fr) rows Publish.start

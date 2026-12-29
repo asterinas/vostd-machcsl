@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Walk.Spec
 import M0.Runtime.PadIntegral.Steps
 
@@ -46,7 +47,7 @@ private theorem executeAll (h : CanStore m (writes r)) (level : 2 ≤ r.get 11) 
   unfold writes at h
   unfold ops
   erw [adjust (r.get 2 + (-96)) (by rfl),push h,move (r.get 11),core 11 2,
-    PadIntegral.branch (dest := dfsPC+0x8e) false (by decide +kernel) (by exact enough) (by kernel_rfl),
+    PadIntegral.branch (dest := (rv_next% dfsPC [48])) false (by decide +kernel) (by exact enough) (by kernel_rfl),
     core 11 (-1),
     core 12 (r.get 11 + (-1)) (by
       simp only [Action.compute,computeSimple,applyWord_eq]

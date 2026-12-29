@@ -16,7 +16,7 @@ variable {s : State} {lo bytes : PAddr} {first : Bool}
 def checked (s : State) (first : Bool) :=
   (s.set 10 (if first then 2 else 0)).set 13 2
 def disabled (s : State) := (checked s true).set 10 0
-def taken (s : State) : State := ⟨(disabled s).regs.set 13 0,put (buddyPA+8) 4 1 s.mem⟩
+def taken (s : State) : State := ⟨(disabled s).regs.set 13 0,put buddyLockPA 4 1 s.mem⟩
 def held (s : State) := ((taken s).set 13 0).set 19 0
 
 theorem checkRun (h : Ready s first lo bytes) :
@@ -38,8 +38,8 @@ theorem acquired (h : Ready s true lo bytes) :
     rfl
   unfold M0.Runtime.Atomic.Update.run
   rw [ite_eq_left yes]
-  change (access (buddyPA+8) 4 (some 1) s.mem).bind _ = _
-  rw [write_ok (show Word s.mem (buddyPA+8) 4 0 from h.prior)]
+  change (access buddyLockPA 4 (some 1) s.mem).bind _ = _
+  rw [write_ok (show Word s.mem buddyLockPA 4 0 from h.prior)]
   rfl
 
 theorem afterRun (s : State) :

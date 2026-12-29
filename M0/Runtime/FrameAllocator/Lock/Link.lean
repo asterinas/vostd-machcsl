@@ -17,7 +17,7 @@ theorem initial (post : Choose.Post s t true lo bytes) (zero : Buddy.Clear s.mem
     Ready t true lo bytes :=
   ⟨post.loop,post.index,by rw [post.mem]; exact zero (by decide +kernel)⟩
 
-theorem again (post : Choose.Post s t false lo bytes) (lock : Report.Word s.mem (buddyPA+8) 4 1) :
+theorem again (post : Choose.Post s t false lo bytes) (lock : Report.Word s.mem buddyLockPA 4 1) :
     Ready t false lo bytes :=
   ⟨post.loop,post.index,by rw [post.mem]; exact lock⟩
 

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.MmuDone
 
 /-! Read the MMU property of a usable hart and return to the kernel
@@ -13,7 +14,7 @@ namespace Usable
 
 def mmuString (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3cf0 8)).set 10 localSP
-  (q.set 1 (PcRel.upper (mmuRet+6) KA.nodeString)).set 1 mmuDone
+  (q.set 1 (PcRel.upper (rv_next% mmuRet [3]) KA.nodeString)).set 1 mmuDone
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -21,18 +22,18 @@ theorem mmuName {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i)
     (missing : Bool) (test : bcond .BEQ (read st 0x3cf0 8) 0 = missing) :
     let u := r.set 10 (read st 0x3cf0 8)
     program.run b.ram mmuRet (frame r st m) 1 =
-      some ((if missing then shortRejectPC+2 else mmuRet+4),frame u st m) := by
+      some ((if missing then (rv_next% shortRejectPC [1]) else (rv_next% mmuRet [2])),frame u st m) := by
   let u := r.set 10 (read st 0x3cf0 8)
   change bcond .BEQ (u.get 10) (u.get 0) = missing at test
   change program.run (Cpus.context p).bank _ _ _ = _
-  rw [one Blocks.b113]
-  simp only [sites,Blocks.b113,basic,Option.getD_some]
-  rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (mmuRet+2) (read st 0x3cf0 8) h.stack
+  rw [one Blocks.usableHarts_at58]
+  simp only [sites,Blocks.usableHarts_at58,basic,Option.getD_some]
+  rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (rv_next% mmuRet [1]) (read st 0x3cf0 8) h.stack
     (by decide) (by decide +kernel) rfl]
   change Early.run _ (frame u st m) _ _ = _
   cases missing
-  · rw [Node.branch .BEQ 10 0 0x1fae false (mmuRet+4) test]; rfl
-  rw [Node.branch .BEQ 10 0 0x1fae true (shortRejectPC+2) test]
+  · rw [Node.branch .BEQ 10 0 0x1fae false (rv_next% mmuRet [2]) test]; rfl
+  rw [Node.branch .BEQ 10 0 0x1fae true (rv_next% shortRejectPC [1]) test]
   rfl
 
 theorem noMmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i)
@@ -50,9 +51,9 @@ theorem foundMmu {n : Nat} {allowHigh : Bool} (p : Plan b allowHigh)
       Saved b (mmuString r st) st m i ∧ AsStr.Args (mmuString r st) st 0x3cd0 0x3cf0 a n := by
   let u := r.set 10 (read st 0x3cf0 8)
   have head := mmuName p h false (beq_eq_false_iff_ne.mpr data.name)
-  have tail : program.run b.ram (mmuRet+4) (frame u st m) 1 =
+  have tail : program.run b.ram (rv_next% mmuRet [2]) (frame u st m) 1 =
       some (KA.nodeString,frame (mmuString r st) st m) := by
-    have e : program.run b.ram (mmuRet+4) (frame ((r.set 2 localSP).set 10 (read st 0x3cf0 8)) st m) 1 =
+    have e : program.run b.ram (rv_next% mmuRet [2]) (frame ((r.set 2 localSP).set 10 (read st 0x3cf0 8)) st m) 1 =
         some (KA.nodeString,frame (mmuString (r.set 2 localSP) st) st m) := by kernel_rfl
     rw [set_known _ _ _ h.stack] at e
     exact e

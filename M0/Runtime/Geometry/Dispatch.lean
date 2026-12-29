@@ -88,7 +88,7 @@ private theorem extract {s : Span} {m t : Memory} (rel : Aligned.Rel m t)
   rw [hf s mem _ hj, ht u hu _ (by omega)]
   exact congrArg f (by omega)
 
-open private smaller part from M0.Runtime.Geometry.Source
+open private smaller from M0.Runtime.Geometry.Source
 
 private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
     {xs d vs : Bytes} {small : Memory}
@@ -110,13 +110,11 @@ private theorem returned {b : BootConfig} {m : Memory} {t : Early.State}
     obtain ⟨⟨⟨⟨⟨⟨⟨⟨sp,rfl⟩,rfl⟩,rfl⟩,rfl⟩,rfl⟩,rfl⟩,zero⟩,selected⟩ := ok
     obtain rfl := Option.some.inj insp
     have info' : hasSpan t.mem ⟨Report.info,Copy.infoSize,vs⟩ := by
-      refine extract rel (by simp [Allocator.tableMem, Report.info]) (part space.after ?_)
-      simp only [Interval.inside, area]
-      decide +kernel
+      exact extract rel (by simp [Allocator.tableMem, Report.info])
+        (space.bssRange (by simp only [area]; decide +kernel))
     have hasData : hasSpan t.mem ⟨alloc+8,56,data⟩ := by
-      refine extract rel (by simp [alloc,Allocator.lockPA]) (part space.after ?_)
-      simp only [Interval.inside,area]
-      decide +kernel
+      exact extract rel (by simp [alloc,Allocator.lockPA])
+        (space.bssRange (by simp only [area]; decide +kernel))
     have flag : Word t.mem alloc 4 0 := by
       refine Aligned.word rel (by decide +kernel) ?_
       apply (Allocation.cons_word (by

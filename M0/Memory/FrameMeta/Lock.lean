@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Boot.RustEntry
 import M0.Runtime.Early.EarlyStart
 import M0.Code.InitImage
@@ -11,18 +12,18 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 32768
 
-def csrPC := KA.writeLog + 0x86
-def setupPC := KA.writeLog + 0x94
-def shiftPC := KA.writeLog + 0xa2
-def atomicPC := KA.writeLog + 0xa6
-def formatPC := KA.writeLog + 0xc6
+def csrPC := rv_pc% KA.writeLog [47]
+def setupPC := rv_pc% KA.writeLog [52]
+def shiftPC := rv_pc% KA.writeLog [57]
+def atomicPC := rv_pc% KA.writeLog [58]
+def formatPC := rv_pc% KA.writeLog [67]
 
-def csrRows := rv_code% KA.initSnapshot [KA.writeLog + 0x86, KA.writeLog + 0x8e]
+def csrRows := rv_code% KA.initSnapshot [(rv_pc% KA.writeLog [47]), (rv_pc% KA.writeLog [50])]
 def setupSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.writeLog + 0x94, KA.writeLog + 0xa2]
-def atomicRows := rv_code% KA.initSnapshot [KA.writeLog + 0xa2, KA.writeLog + 0xb4]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.writeLog [52]), (rv_pc% KA.writeLog [57])]
+def atomicRows := rv_code% KA.initSnapshot [(rv_pc% KA.writeLog [57]), (rv_pc% KA.writeLog [62])]
 def formatSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.writeLog + 0xc6, KA.writeLog + 0xe4]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.writeLog [67]), (rv_pc% KA.writeLog [75])]
 
 def lockRows := (csrRows ++ code setupSites) ++ atomicRows
 def logRows := lockRows ++ code formatSites
@@ -52,12 +53,12 @@ theorem interrupt (r : RegMap) :
       (gprFile cpu (r.set 9 0)) := by
   let a := r.set 9 (lowerMstatus c.mstatus)
   have h := execSpecF_csrr_sstatus (GF := GF) cpu (DFrac.own 1) c false hc.hok.1
-    csrPC (csrPC + 4) 9 (by decide) r
-  have h1 := execSpecF_andi (GF := GF) cpu (DFrac.own 1) c (csrPC + 4) (csrPC + 6)
+    csrPC (rv_next% csrPC [1]) 9 (by decide) r
+  have h1 := execSpecF_andi (GF := GF) cpu (DFrac.own 1) c (rv_next% csrPC [1]) (rv_next% csrPC [2])
     2#12 9 9 (by decide) a
   rw [show a.get 9 = lowerMstatus c.mstatus by rfl, show BitVec.signExtend 64 2#12 = 2#64 by
     decide, Rust.sie_clear hc, show a.set 9 0 = r.set 9 0 from RegMap.set_set_same ..] at h1
-  have h2 := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (csrPC + 6) (csrPC + 8)
+  have h2 := execSpecF_btype (GF := GF) cpu (DFrac.own 1) c (rv_next% csrPC [2]) (rv_next% csrPC [3])
     8 9 0 (by decide) .BEQ (r.set 9 0) (by decide +kernel)
   rw [show bcond .BEQ ((r.set 9 0).get 9) ((r.set 9 0).get 0) = true by rfl,
     ite_eq_left (by decide)] at h2
@@ -75,7 +76,7 @@ theorem takeLock (r : RegMap) (ha : r.get 11 = KA.serialPort)
   let r3 := r2.set 13 0
   have ha' : r1.get 11 = KA.serialPort := ha
   have amo := execSpecF_amoor_w_aqMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-    atomicPC (atomicPC + 4) 13 11 12 (by decide) r1 Rust.serialPA 2#32
+    atomicPC (rv_next% atomicPC [1]) 13 11 12 (by decide) r1 Rust.serialPA 2#32
     (by rw [ha']; decide +kernel) (by decide +kernel) (by decide +kernel)
     (by rw [ha']; exact translate cpu hc _ _ _ (.inr (.inr (.inr (.inl rfl)))))
   rw [show r1.get 12 = 0x100 by rfl, show BitVec.signExtend 64 2#32 = 2 by decide,
@@ -85,14 +86,14 @@ theorem takeLock (r : RegMap) (ha : r.get 11 = KA.serialPort)
     (execSpecF_sllw cpu _ c _ _ 12 12 10 (by decide) r) 0x100
     (by rw [hs,hv]; decide +kernel)) ?_
   refine step hc amo ?_
-  refine step (pc' := atomicPC + 8) hc (Rust.regWrite
+  refine step (pc' := (rv_next% atomicPC [2])) hc (Rust.regWrite
     (execSpecF_srlw_raw cpu _ c _ _ 13 13 10 (by decide) r2) 0
     (by rw [show r2.get 10 = 8 from hs, show r2.get 13 = 2 by rfl]; decide +kernel)) ?_
-  refine step (pc' := atomicPC + 12) hc (Rust.regWrite
+  refine step (pc' := (rv_next% atomicPC [3])) hc (Rust.regWrite
     (execSpecF_andi cpu _ c _ _ 0xff 13 13 (by decide) r3) 0
     (by rw [show r3.get 13 = 0 by rfl]; decide +kernel)) ?_
   exact step (pc' := formatPC) hc
-    (((execSpecF_btype cpu _ c (atomicPC + 12) (atomicPC + 14) 0x14 13 0 (by decide)
+    (((execSpecF_btype cpu _ c (rv_next% atomicPC [3]) (rv_next% atomicPC [4]) 0x14 13 0 (by decide)
       .BEQ (locked r) (by decide +kernel)).frame _).frameL _) (done cpu _ _ _)
 
 theorem lock (r : RegMap) (ha : r.get 8 = KA.serialPort) :

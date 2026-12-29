@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.ResumeScan.Entry
 import M0.Runtime.Metadata.Scan.Emit
 
@@ -24,7 +25,7 @@ def fetchOps : List Instruction :=
 theorem fetchDecoded : fetch.map Site.instruction = fetchOps := by kernel_rfl
 
 def missOps : List Instruction :=
-  let p := pendingPC+18
+  let p := rv_next% pendingPC [6]
   [⟨p,p+2,.core (.simple (.addi 11 0 0x2))⟩,
    ⟨p+2,p+6,.core (.simple (.branch .BEQ 23 11 0x2e))⟩]
 
@@ -40,7 +41,7 @@ variable {m : Model} {s : State} {k : Pool}
 
 theorem fetchRun (h : Dispatched m ⟨k,.left⟩ s) :
     Early.run pendingPC s fetch imageBank =
-      some (if (m.right k).nonempty then reloadPC else pendingPC+18,fetched m k s) := by
+      some (if (m.right k).nonempty then reloadPC else (rv_next% pendingPC [6]),fetched m k s) := by
   have shift : s.regs.get 23 <<< 4 = 16 := by rw [h.side]; rfl
   have start : s.regs.get 19 + 16 = metaSP+128 := by rw [h.buffer]; rfl
   have inc : s.regs.get 23 + 1 = 2 := by rw [h.side]; rfl
@@ -55,7 +56,7 @@ theorem fetchRun (h : Dispatched m ⟨k,.left⟩ s) :
   rfl
 
 theorem missRun (m : Model) (k : Pool) (s : State) :
-    Early.run (pendingPC+18) (fetched m k s) miss imageBank =
+    Early.run (rv_next% pendingPC [6]) (fetched m k s) miss imageBank =
       some (freshPC,skipped m k s) := by
   apply Instruction.link missDecoded
   unfold missOps

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountMarker
 
 /-! The marker at index three is in bounds. Check it a second time
@@ -13,17 +14,17 @@ def indexed (r : RegMap) := ((r.set 11 3).set 11 3).set 26 4
 def checked (r : RegMap) (a : PAddr) := ((indexed r).set 10 (a+3)).set 10 64
 def matched (r : RegMap) (a : PAddr) :=
   let s := (((checked r a).set 12 3).set 10 a).set 11 key
-  (s.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 (KA.processorCount+0x13a)
+  (s.set 1 (PcRel.upper (rv_next% comparePC [3]) KA.memcmp)).set 1 (rv_pc% KA.processorCount [98])
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {a : PAddr} {i : Nat}
 
 theorem index (h10 : r.get 10 = 0xfffffffffffffffd) (h26 : r.get 26 = 0)
     (lo : 3 < (r.get 27).toNat) (bank : RamBank) (m : Memory) :
-    program.step bank markerPC ⟨r,m⟩ = some (KA.processorCount+0x112,⟨indexed r,m⟩) := by
+    program.step bank markerPC ⟨r,m⟩ = some ((rv_pc% KA.processorCount [86]),⟨indexed r,m⟩) := by
   let q := (r.set 10 0xfffffffffffffffd).set 26 0
   have eq : program.step bank markerPC ⟨q,m⟩ =
-      (Act.run (markerPC+10) (KA.processorCount+0x112) ⟨indexed q,m⟩
-        (.core (.simple (.branch .BGEU 11 27 0x1fae))) bank).bind (suffixRun b176 4 bank) := by
+      (Act.run (rv_next% markerPC [3]) (rv_pc% KA.processorCount [86]) ⟨indexed q,m⟩
+        (.core (.simple (.branch .BGEU 11 27 0x1fae))) bank).bind (suffixRun processorCount_at82 4 bank) := by
     unfold q
     kernel_rfl
   unfold q at eq
@@ -32,22 +33,22 @@ theorem index (h10 : r.get 10 = 0xfffffffffffffffd) (h26 : r.get 26 = 0)
     change (!(3#64).ult (r.get 27)) = false
     rw [Bool.not_eq_false',BitVec.ult_iff_toNat_lt]
     exact lo
-  rw [eq,branch (pc := markerPC+10) (k := 0x1fae) ok]
+  rw [eq,branch (pc := (rv_next% markerPC [3])) (k := 0x1fae) ok]
   rfl
 
 theorem confirm (ptr : r.get 20 = a) (mark : Byte b m (a+3) 64)
     (lo : 3 < (r.get 27).toNat) :
-    program.step b.ram (KA.processorCount+0x112) ⟨indexed r,m⟩ =
-      some (KA.processorCount+0x11e,⟨checked r a,m⟩) := by
-  have eq : program.step b.ram (KA.processorCount+0x112) ⟨indexed r,m⟩ =
-      (Act.run (KA.processorCount+0x116) (KA.processorCount+0x11a)
+    program.step b.ram (rv_pc% KA.processorCount [86]) ⟨indexed r,m⟩ =
+      some ((rv_pc% KA.processorCount [89]),⟨checked r a,m⟩) := by
+  have eq : program.step b.ram (rv_pc% KA.processorCount [86]) ⟨indexed r,m⟩ =
+      (Act.run (rv_pc% KA.processorCount [87]) (rv_pc% KA.processorCount [88])
         ⟨(indexed r).set 10 (applyWord (· + ·) (r.get 20) 3),m⟩
-        (.load .lbu 10 10 0) b.ram).bind (suffixRun b177 2 b.ram) := by kernel_rfl
+        (.load .lbu 10 10 0) b.ram).bind (suffixRun processorCount_at86 2 b.ram) := by kernel_rfl
   have addr : ((indexed r).set 10 (a+3)).get 10 + BitVec.signExtend 64 (0#12) = a+3 :=
     BitVec.add_zero _
-  have tail : suffixRun b177 2 b.ram (KA.processorCount+0x11a,⟨checked r a,m⟩) =
-      (Act.run (KA.processorCount+0x11a) (KA.processorCount+0x11e) ⟨checked r a,m⟩
-        (.core (.simple (.branch .BLTU 27 26 8))) b.ram).bind (suffixRun b177 3 b.ram) := by
+  have tail : suffixRun processorCount_at86 2 b.ram ((rv_pc% KA.processorCount [88]),⟨checked r a,m⟩) =
+      (Act.run (rv_pc% KA.processorCount [88]) (rv_pc% KA.processorCount [89]) ⟨checked r a,m⟩
+        (.core (.simple (.branch .BLTU 27 26 8))) b.ram).bind (suffixRun processorCount_at86 3 b.ram) := by
     kernel_rfl
   have ok : MachCSL.bcond .BLTU ((checked r a).get 27) ((checked r a).get 26) = false := by
     change (r.get 27).ult 4 = false
@@ -55,17 +56,17 @@ theorem confirm (ptr : r.get 20 = a) (mark : Byte b m (a+3) 64)
     exact Nat.not_lt.mpr lo
   rw [eq,applyWord_eq,ptr,load (op := .lbu) (d := 10) (rs := 10) (k := 0)
     addr rfl mark.legal mark.read (by decide),Option.bind_some]
-  change suffixRun b177 2 b.ram (KA.processorCount+0x11a,⟨checked r a,m⟩) = _
-  rw [tail,branch (pc := KA.processorCount+0x11a) (k := 8) ok]
+  change suffixRun processorCount_at86 2 b.ram ((rv_pc% KA.processorCount [88]),⟨checked r a,m⟩) = _
+  rw [tail,branch (pc := (rv_pc% KA.processorCount [88])) (k := 8) ok]
   rfl
 
 theorem invoke (h : Live r i) (ptr : r.get 20 = a) (m : Memory) (bank : RamBank) :
-    program.run bank (KA.processorCount+0x11e) ⟨checked r a,m⟩ 4 =
+    program.run bank (rv_pc% KA.processorCount [89]) ⟨checked r a,m⟩ 4 =
       some (KA.memcmp,⟨matched r a,m⟩) := by
   let q := (((r.set 24 64).set 25 3).set 9 key).set 20 a
-  have eq : program.run bank (KA.processorCount+0x11e) ⟨checked q a,m⟩ 4 =
+  have eq : program.run bank (rv_pc% KA.processorCount [89]) ⟨checked q a,m⟩ 4 =
       let s := (((checked q a).set 12 3).set 10 (applyWord (· + ·) 0#64 a)).set 11 key
-      some (KA.memcmp,⟨(s.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 (KA.processorCount+0x13a),m⟩) := by
+      some (KA.memcmp,⟨(s.set 1 (PcRel.upper (rv_next% comparePC [3]) KA.memcmp)).set 1 (rv_pc% KA.processorCount [98]),m⟩) := by
     unfold q
     kernel_rfl
   unfold q at eq

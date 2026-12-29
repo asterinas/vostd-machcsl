@@ -1,3 +1,4 @@
+import M0.Code.Instruction
 import MachCSL.Tactic.Code
 import MachCSL.Binary.Symbols
 
@@ -7,11 +8,17 @@ namespace M0.KA
 
 def fmtNames : BitVec 64 := 0xffffffff8027f2b8
 def fmtPad : BitVec 64 := 0xffffffff8027556c
+def fmtPad.widths : String := "2222222222222444244444222242442444242244422242442222442222444444422242224422224222222222222222222244224422444444422422422222444222222222244222444222224422444222224422222222222222"
 def fmtStrDisplay : BitVec 64 := 0xffffffff80275db8
+def fmtStrDisplay.widths : String := "222244"
 def fmtArgsDisplay : BitVec 64 := 0xffffffff80275aa0
+def fmtArgsDisplay.widths : String := "2222244"
 def fmtIntegral : BitVec 64 := 0xffffffff80274e46
+def fmtIntegral.widths : String := "2222222222222222222244244444442442424424244444224424422444244444244442222244222224424424444444242222244224424242424422224442222222242422222222222222222222444244442242242224244222444422222244222422222222242442224442222244222222222222222"
 def fmtPrefix : BitVec 64 := 0xffffffff80275a0c
+def fmtPrefix.widths : String := "222222222224422222224222222222222222222"
 def fmtLowerHex : BitVec 64 := 0xffffffff80276ad4
+def fmtLowerHex.widths : String := "22222444422442222244224244222"
 def fmtInfoText : BitVec 64 := 0xffffffff8027b8b8
 
 def formatBindings : List MachCSL.Binary.Binding :=

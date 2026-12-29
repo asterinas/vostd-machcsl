@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Construct.Link
 
 /-! Constructor control flow. The counter starts after a successful
@@ -15,8 +16,8 @@ private def args (hi : PAddr) : State :=
   let r : RegMap := fun _ => 0
   ⟨(r.set 11 0x100002000).set 12 hi,[]⟩
 
-example : (Early.run (Unused.entry+28) (args 0x100003001) Unused.align imageBank).map Prod.fst =
-    some (Unused.entry+36) := by kernel_rfl
+example : (Early.run (rv_next% Unused.entry [14]) (args 0x100003001) Unused.align imageBank).map Prod.fst =
+    some (rv_next% Unused.entry [17]) := by kernel_rfl
 
 private def afterFirst (hi : PAddr) : State :=
   let r := (((args hi).regs.set 2 Unused.sp).set 5 (Unused.cursor 0x100002000)).set 13 4095

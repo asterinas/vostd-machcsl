@@ -12,8 +12,8 @@ open MachCSL LeanRV64D M0.Early M0.Mapped FrameMeta
 set_option maxHeartbeats 5200000
 set_option maxRecDepth 65536
 
-def inlinePC := KA.fmtWrite + 0x16e
-def tagPC := KA.fmtWrite + 0x26
+def inlinePC := rv_pc% KA.fmtWrite [132]
+def tagPC := rv_pc% KA.fmtWrite [17]
 def entrySites : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite,tagPC]
 def entry : Replay.Piece := Replay.basic KA.fmtWrite entrySites
 def extended := program.insert entry

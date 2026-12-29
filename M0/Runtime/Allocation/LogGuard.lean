@@ -64,8 +64,8 @@ theorem slots (mem : Space b m) (r : RegMap) : Slots r (frame r m) := by
 theorem miss (p : Plan b allowHigh) (mem : Space b m) (h : Word m pa 4 0) (r : RegMap) :
     program.run b.ram Logger.start ⟨r,m⟩ 2 = some (KA.cmdSlow,⟨entering r,m⟩) := by
   have eq : program.step b.ram Logger.start ⟨r,m⟩ =
-      (Act.run (KA.ostdInit+0x20) (KA.ostdInit+0x24) ⟨address r,m⟩
-        (.load .lb 11 10 0) b.ram).bind (suffixRun b2 3 b.ram) := by kernel_rfl
+      (Act.run (rv_pc% KA.ostdInit [10]) (rv_pc% KA.ostdInit [11]) ⟨address r,m⟩
+        (.load .lb 11 10 0) b.ram).bind (suffixRun ostdInit_at8 3 b.ram) := by kernel_rfl
   rw [Replay.Program.run,eq,load (op := .lb) (r := address r) (d := 11) (rs := 10) (k := 0)
     (va := KA.cmdOnce) (a := pa) (by rfl) (by rfl) (p.legal KA.cmdOnce 1)
     (byte mem.sep h) (by decide), Option.bind_some]
@@ -82,18 +82,18 @@ theorem save (p : Plan b allowHigh) (mem : Space b m) (hs : r.get 2 = KernelInit
   have first (r : RegMap) :
       let q := r.set 2 KernelInit.linked.second
       program.step b.ram KA.cmdSlow ⟨entering q,m⟩ =
-        (Act.run (KA.cmdSlow+2) (KA.cmdSlow+4) ⟨pushed q,m⟩
-          (.store .sd 2 1 24) b.ram).bind (suffixRun b838 2 b.ram) := by dsimp only; kernel_rfl
+        (Act.run (rv_pc% KA.cmdSlow [1]) (rv_pc% KA.cmdSlow [2]) ⟨pushed q,m⟩
+          (.store .sd 2 1 24) b.ram).bind (suffixRun cmdSlow_at0 2 b.ram) := by dsimp only; kernel_rfl
   have start := first r
   dsimp only at start
   rw [set_known r _ _ hs] at start
-  have second (u : Memory) : suffixRun b838 2 b.ram (KA.cmdSlow+4,⟨pushed r,u⟩) =
-      (Act.run (KA.cmdSlow+4) (KA.cmdSlow+6) ⟨pushed r,u⟩
-        (.store .sd 2 8 16) b.ram).bind (suffixRun b838 3 b.ram) := by kernel_rfl
-  have third (u : Memory) : suffixRun b838 3 b.ram (KA.cmdSlow+6,⟨pushed r,u⟩) =
-      (Act.run (KA.cmdSlow+6) (KA.cmdSlow+8) ⟨pushed r,u⟩
-        (.store .sd 2 9 8) b.ram).bind (suffixRun b838 4 b.ram) := by kernel_rfl
-  have done (u : Memory) : suffixRun b838 4 b.ram (KA.cmdSlow+8,⟨pushed r,u⟩) =
+  have second (u : Memory) : suffixRun cmdSlow_at0 2 b.ram ((rv_pc% KA.cmdSlow [2]),⟨pushed r,u⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [2]) (rv_pc% KA.cmdSlow [3]) ⟨pushed r,u⟩
+        (.store .sd 2 8 16) b.ram).bind (suffixRun cmdSlow_at0 3 b.ram) := by kernel_rfl
+  have third (u : Memory) : suffixRun cmdSlow_at0 3 b.ram ((rv_pc% KA.cmdSlow [3]),⟨pushed r,u⟩) =
+      (Act.run (rv_pc% KA.cmdSlow [3]) (rv_pc% KA.cmdSlow [4]) ⟨pushed r,u⟩
+        (.store .sd 2 9 8) b.ram).bind (suffixRun cmdSlow_at0 4 b.ram) := by kernel_rfl
+  have done (u : Memory) : suffixRun cmdSlow_at0 4 b.ram ((rv_pc% KA.cmdSlow [4]),⟨pushed r,u⟩) =
       some (ex.start,⟨prepared r,u⟩) := by kernel_rfl
   rw [start, store (r := pushed r) (op := .sd) (rs := 2) (rt := 1) (k := 24)
     (va := sp+24) (a := stackPA+24) rfl rfl (p.legal (sp+24) 8) a, Option.bind_some,second,

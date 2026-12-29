@@ -41,15 +41,15 @@ def logger : Replay.Piece :=
 /-- The second use of the ISA acquisition sequence has different code
 and data addresses. Its operands and zero-to-one transition agree. -/
 private def apRows : Switch.Code :=
-  rv_code% Blocks.extraSnapshot [Blocks.apOnceStart + 0xe, Blocks.apOnceStart + 0x2e]
+  rv_code% Blocks.extraSnapshot [(rv_pc% KA.apOnce [5]), (rv_pc% KA.apOnce [13])]
 
 def apFlag := Blocks.cpuLocalStorages + 16
 
 private def ap : Exchange where
-  start := Blocks.apOnceStart + 0xe
+  start := rv_pc% KA.apOnce [5]
   lr := apRows[0].2
   middle := (apRows.drop 1).take 5
-  store := Blocks.apOnceStart + 0x26
+  store := rv_pc% KA.apOnce [11]
   sc := apRows[6].2
   back := apRows[7].2
   src := 13

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.DecodeTuple
 import M0.Memory.Regions.DramSites
 
@@ -20,39 +21,42 @@ open Fdt (Cells Widths)
 def pc (w : Widths) := Decode.Field.size.returnPC w.size
 
 def dispatch : Cells → List Site
-  | .one => Dram.Sites.b1 ++ rv_sites% KA.snapshot [KA.parse_memory_regions+0xea,KA.parse_memory_regions+0xfe]
-  | .two => Dram.Sites.b1 ++ Dram.Sites.b2
+  | .one => Dram.Sites.parse_memory_regions_at77 ++ rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [79]),(rv_pc% KA.parse_memory_regions [85])]
+  | .two => Dram.Sites.parse_memory_regions_at77 ++ Dram.Sites.parse_memory_regions_at92
 
 def dispatchPath : Cells → List Addr
-  | .one => [entry+0xe2,entry+0xea,entry+0xee]
-  | .two => [entry+0xe2,entry+0x110]
+  | .one => [(rv_next% entry [77]),(rv_next% entry [79]),(rv_next% entry [80])]
+  | .two => [(rv_next% entry [77]),(rv_next% entry [92])]
 
 def endReader : Cells → List Site
-  | .one => (rv_sites% Blocks.extraSnapshot [Decode.Narrow.base,Decode.Narrow.base+8]) ++
-      (rv_sites% Blocks.extraSnapshot [Decode.Narrow.base+0x3e,Decode.Narrow.base+0x42]) ++
-      (rv_sites% KA.snapshot [KA.parse_memory_regions+0xfe,KA.parse_memory_regions+0x102])
-  | .two => replay Dram.Sites.all [3,15,5]
+  | .one => (rv_sites% Blocks.extraSnapshot [Decode.Narrow.base,(rv_pc% Blocks.fdtU32 [3])]) ++
+      (rv_sites% Blocks.extraSnapshot [(rv_pc% Blocks.fdtU32 [21]),(rv_pc% Blocks.fdtU32 [23])]) ++
+      (rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [85]),(rv_pc% KA.parse_memory_regions [87])])
+  | .two => Dram.Sites.fdtU64_at0 ++ Dram.Sites.fdtU64_at57 ++
+      Dram.Sites.parse_memory_regions_at97
 
 def checkSize : Cells → List Site
-  | .one => rv_sites% KA.snapshot [KA.parse_memory_regions+0x15c,KA.parse_memory_regions+0x166]
-  | .two => replay Dram.Sites.all [10,11,12]
+  | .one => rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [118]),(rv_pc% KA.parse_memory_regions [123])]
+  | .two => Dram.Sites.parse_memory_regions_at109 ++ Dram.Sites.parse_memory_regions_at111 ++
+      Dram.Sites.parse_memory_regions_at112
 
-def sites (w : Widths) := checkSize w.size ++ replay Dram.Sites.all [13,14] ++
-  dispatch w.address ++ endReader w.address ++ Dram.Sites.b16
+def sites (w : Widths) := checkSize w.size ++
+  Dram.Sites.parse_memory_regions_at123 ++ Dram.Sites.parse_memory_regions_at124 ++
+  dispatch w.address ++ endReader w.address ++ Dram.Sites.parse_memory_regions_at135
 
 def path (w : Widths) : List Addr :=
   (match w.size with
-    | .one => [pc w,entry+0x160]
-    | .two => [pc w,entry+0x148,entry+0x14a]) ++
-  [entry+0x166,entry+0x16a] ++ dispatchPath w.address ++
+    | .one => [pc w,(rv_next% entry [120])]
+    | .two => [pc w,(rv_next% entry [111]),(rv_next% entry [112])]) ++
+  [(rv_next% entry [123]),(rv_next% entry [124])] ++ dispatchPath w.address ++
   (match w.address with
-    | .one => [Decode.Narrow.base,Decode.Narrow.base+0x3e,entry+0xfe]
-    | .two => [KA.fdtU64,KA.fdtU64+0xb4,entry+0x120]) ++ [entry+0x18a]
+    | .one => [Decode.Narrow.base,(rv_pc% Blocks.fdtU32 [21]),(rv_next% entry [85])]
+    | .two => [KA.fdtU64,(rv_pc% KA.fdtU64 [57]),(rv_next% entry [97])]) ++ [(rv_next% entry [135])]
 
 def initial : List (Reg × Addr) := [(2,frameSP),(8,8),(9,Collect.output),(10,1),
-  (18,KA.deviceTree),(20,destination+0x3000),(21,KA.deviceTree-0x20),
+  (18,KA.deviceTree),(20,destination+0x3000),(21,fdtAnchor),
   (22,frameSP+0x3020),(23,0),(24,destination),(25,2),(26,1),(27,512)]
-def final : List (Reg × Addr) := [(1,entry+0x19c),(10,frameSP+0x3040),(11,KA.deviceTree),
+def final : List (Reg × Addr) := [(1,(rv_next% entry [141])),(10,frameSP+0x3040),(11,KA.deviceTree),
   (18,KA.deviceTree),(24,destination),(25,2)] ++ CollectStart.initial
 def addrPA := Decode.pos+16
 
@@ -91,7 +95,7 @@ def sizeReg : Cells → Addr → Addr
 private theorem clean (c : Cells) (x : Addr) : sizeReg c x = Decode.clean c x := by
   cases c <;> simp [sizeReg,Decode.clean,Decode.zero32,withWord_eq]
 
-def branch (w : Widths) := if w.size == .one then entry+0x164 else entry+0x148
+def branch (w : Widths) := if w.size == .one then (rv_next% entry [122]) else (rv_next% entry [111])
 
 private theorem computed (w : Widths) (r : RegMap) (ds : Bytes) :
     let n := sizeReg w.size (r.get 11)

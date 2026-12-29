@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Finish.Spec
 import M0.Runtime.PadIntegral.Steps
 
@@ -23,8 +24,8 @@ abbrev loads := loadsAt 2
 
 def ops : List Instruction :=
   loads exitPC Walk.callee ++
-    [⟨exitPC+18,exitPC+20,.core (.simple (.addi 2 2 96))⟩,
-     ⟨exitPC+20,exitPC+22,.core (.jalr 0 1 0)⟩]
+    [⟨(rv_next% exitPC [9]),(rv_next% exitPC [10]),.core (.simple (.addi 2 2 96))⟩,
+     ⟨(rv_next% exitPC [10]),(rv_next% exitPC [11]),.core (.jalr 0 1 0)⟩]
 
 theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 

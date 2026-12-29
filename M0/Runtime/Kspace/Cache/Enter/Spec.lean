@@ -1,4 +1,4 @@
-import M0.Runtime.Kspace.Cache.Enter.Code
+import M0.Runtime.Kspace.Cache.Fields
 import M0.Runtime.Kspace.Next.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Contract
 
@@ -7,9 +7,6 @@ The cache remains exclusively borrowed at the pool entry. -/
 namespace M0.Runtime.Kspace.Cache.Enter
 open MachCSL M0.Early Allocation Metadata.Borrow Iris
 open Report (Word)
-
-def borrowPA := physical Next.cacheSlot
-def countPA := physical (KA.frameCache+0x68)
 
 structure Ready (s : State) : Prop where
   cache : s.regs.get 18 = Next.cacheSlot

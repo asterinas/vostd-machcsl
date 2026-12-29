@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Stable
 import M0.Runtime.Metadata.StackStores
 import M0.Runtime.Metadata.Steps
@@ -51,7 +52,7 @@ theorem unpack (h : Selected n j p d k l i s) :
     apply Instruction.link (ops := backOps) (by kernel_rfl)
     unfold backOps
     erw [move x.lo lo,move x.hi (by exact hi),
-      branch (dest := sendPC+6) false (by decide +kernel) (by exact cmp) (by kernel_rfl)]
+      branch (dest := (rv_next% sendPC [2])) false (by decide +kernel) (by exact cmp) (by kernel_rfl)]
     rfl
   rename_i front
   rw [ite_eq_right front] at idx lo hi
@@ -94,7 +95,7 @@ private theorem edits (m : Memory) (x : Interval) : Edit m (install m (output x)
   omega
 
 theorem write (h : Unpadded n j p d k l s) (space : Walk.StackSpace s.mem) :
-    ∃ t, Route (pad ++ writeThird) pushPC s (pushPC+18) t ∧
+    ∃ t, Route (pad ++ writeThird) pushPC s (rv_next% pushPC [9]) t ∧
       Output n j p d k l t ∧ Edit s.mem t.mem ∧ t.regs.get 3 = s.regs.get 3 := by
   let x := piece p d ⟨k,l⟩
   let t := pushed s x

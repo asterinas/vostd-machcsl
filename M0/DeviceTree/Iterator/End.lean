@@ -29,10 +29,10 @@ def endRegs (r : RegMap) (v len : PAddr) (tok : Nat) :=
 
 theorem endBranch (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (v len : PAddr) (stop : tok = 2 ∨ tok = 3 ∨ tok = 9) :
-    program.run c.bank (KA.fdtChild+0x6e) (frame (frontRegs r v len tok) st m) 1 =
-      some (KA.fdtChild+0xc0,frame (endRegs r v len tok) st m) := by
-  rw [one Blocks.b91]
-  simp only [sites,Blocks.b91,basic,Option.getD_some]
+    program.run c.bank (rv_pc% KA.fdtChild [44]) (frame (frontRegs r v len tok) st m) 1 =
+      some ((rv_pc% KA.fdtChild [72]),frame (endRegs r v len tok) st m) := by
+  rw [one Blocks.fdtChild_at44]
+  simp only [sites,Blocks.fdtChild_at44,basic,Option.getD_some]
   rcases stop with rfl | rfl | rfl <;> rfl
 
 /-- All bytes outside the five saves, the output word and the flag

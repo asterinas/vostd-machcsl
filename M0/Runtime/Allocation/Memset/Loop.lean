@@ -36,7 +36,7 @@ theorem advanceRegs (h : Registers a n i r) : Registers a n (i+1) (advance a i r
   ⟨h.len,h.stop,rfl,h.zero⟩
 
 private theorem branch (r : RegMap) (m : Memory) (bank : RamBank) :
-    Act.run (fillStart+0x4c) exitPC ⟨r,m⟩
+    Act.run (rv_pc% KA.memset [25]) exitPC ⟨r,m⟩
         (.core (.simple (.branch .BLTU 14 13 0x1ffc))) bank =
       some ((if (r.get 14).ult (r.get 13) then loopPC else exitPC), ⟨r,m⟩) := by
   simp only [Act.run, Action.compute, computeSimple]
@@ -49,10 +49,10 @@ theorem step (p : Region bank a n) (h : Registers a n i r)
       ⟨advance a i r, put (wordAt a i) 8 0 m⟩) := by
   have eq : program.step bank loopPC ⟨r,m⟩ =
       (Act.run loopPC (loopPC+2) ⟨r,m⟩ (.store .sd 14 15 0) bank).bind
-        (suffixRun b664 1 bank) := by kernel_rfl
-  have tail (t : Memory) : suffixRun b664 1 bank (loopPC+2, ⟨r,t⟩) =
-      (Act.run (fillStart+0x4c) exitPC ⟨r.set 14 (applyWord (· + ·) (r.get 14) 8),t⟩
-        (.core (.simple (.branch .BLTU 14 13 0x1ffc))) bank).bind (suffixRun b664 3 bank) := by
+        (suffixRun memset_at23 1 bank) := by kernel_rfl
+  have tail (t : Memory) : suffixRun memset_at23 1 bank (loopPC+2, ⟨r,t⟩) =
+      (Act.run (rv_pc% KA.memset [25]) exitPC ⟨r.set 14 (applyWord (· + ·) (r.get 14) 8),t⟩
+        (.core (.simple (.branch .BLTU 14 13 0x1ffc))) bank).bind (suffixRun memset_at23 3 bank) := by
     kernel_rfl
   obtain ⟨phys,ok⟩ := p.legal more
   have addr : r.get 14 + BitVec.signExtend 64 (0#12) = wordAt (direct a) i := by
@@ -60,7 +60,7 @@ theorem step (p : Region bank a n) (h : Registers a n i r)
     rw [BitVec.add_zero,h.target]
   rw [eq, store (op := .sd) (rs := 14) (rt := 15) (k := 0) addr phys ok cell,
     Option.bind_some, h.zero]
-  change suffixRun b664 1 bank (loopPC+2, ⟨r,put (wordAt a i) 8 0 m⟩) = _
+  change suffixRun memset_at23 1 bank (loopPC+2, ⟨r,put (wordAt a i) 8 0 m⟩) = _
   rw [tail, applyWord_eq, h.target, ← wordAt_succ, branch, Option.bind_some]
   have eq : (r.set 14 (wordAt (direct a) (i+1))).get 13 = stop a n := h.stop
   have dst : (r.set 14 (wordAt (direct a) (i+1))).get 14 = wordAt (direct a) (i+1) := rfl

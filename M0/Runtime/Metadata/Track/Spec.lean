@@ -30,12 +30,12 @@ structure Ready (s : State) (d : Region) : Prop where
   start : Read imageBank s.mem (metaSP+16) 8 d.start
   pages : Read imageBank s.mem (metaSP+24) 8 d.pages
   base : Read imageBank s.mem (metaSP+32) 8 d.base
-  lower : Has s.mem (trackingPA+8) 8
+  lower : Has s.mem trackingStartPA 8
   upper : Has s.mem trackingPA 8
   space : Walk.StackSpace s.mem
 
 structure Published (d : Region) (m : Memory) : Prop where
-  beginAt : Word m (trackingPA+8) 8 d.start
+  beginAt : Word m trackingStartPA 8 d.start
   endAt : Word m trackingPA 8 d.limit
 
 structure Bounds (d : Region) (m : Memory) : Prop where
@@ -51,7 +51,8 @@ structure Post (s t : State) (d : Region) : Prop where
   published : Published d t.mem
   bounds : Bounds d t.mem
   space : Walk.StackSpace t.mem
-  trace : ∃ m, Writes s.mem m trackingPA 16 ∧ Writes m t.mem (physical (metaSP+40)) 16
+  trace : ∃ u m, Writes s.mem u trackingStartPA 8 ∧ Writes u m trackingPA 8 ∧
+    Writes m t.mem (physical (metaSP+40)) 16
 
 open Iris
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]

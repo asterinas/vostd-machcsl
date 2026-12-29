@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.DecodeStore
 
 /-! The output of nodeReg is a slice and two cell counts. The parser
@@ -16,11 +17,11 @@ set_option maxRecDepth 32768
 
 open Fdt (Widths)
 
-def pc := entry+0xb8
-def sites (w : Widths) := Dram.Sites.b0 ++ DecodeStore.dispatch w.address
+def pc := rv_next% entry [65]
+def sites (w : Widths) := Dram.Sites.parse_memory_regions_at65 ++ DecodeStore.dispatch w.address
 def path (w : Widths) := pc :: DecodeStore.dispatchPath w.address
 def initial : List (Reg × Addr) := [(2,frameSP),(9,Collect.output),(18,KA.deviceTree),
-  (20,destination+0x3000),(21,KA.deviceTree-0x20),(22,frameSP+0x3020),(24,destination),(25,2)]
+  (20,destination+0x3000),(21,fdtAnchor),(22,frameSP+0x3020),(24,destination),(25,2)]
 def final (w : Widths) : List (Reg × Addr) := [(1,Decode.addrReturn w),(10,Decode.cursor),(8,8),
   (23,0),(26,1),(27,512)] ++ initial
 def src := phys (frameSP+0x3020)

@@ -11,13 +11,13 @@ open Report (Word)
 structure Ready (s : State) (first : Bool) (lo bytes : PAddr) : Prop where
   loop : Split.Loop s first lo bytes
   index : s.regs.get 12 = BitVec.ofNat 64 (Buddy.order lo bytes)
-  prior : Word s.mem (buddyPA+8) 4 (if first then 0 else 1)
+  prior : Word s.mem buddyLockPA 4 (if first then 0 else 1)
 
 structure Post (s t : State) (first : Bool) (lo bytes : PAddr) : Prop where
   loop : Split.Loop t false lo bytes
   index : t.regs.get 12 = BitVec.ofNat 64 (Buddy.order lo bytes)
-  locked : Word t.mem (buddyPA+8) 4 1
-  writes : Writes s.mem t.mem (buddyPA+8) 4
+  locked : Word t.mem buddyLockPA 4 1
+  writes : Writes s.mem t.mem buddyLockPA 4
   bypass : first = false → t.mem = s.mem
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]

@@ -28,8 +28,8 @@ def padded (r : RegMap) : RegMap := ((r.set 11 0).set 11 0).set 14 4
 
 theorem checkPad (c : Context) {r : RegMap} {st : Bytes} (m : Memory)
     {p n : PAddr} (h : Utf8 r st p n) (hn : 8 ≤ n.toNat) :
-    program.run c.bank (KA.nodeFind + 0x130) (frame r st m) 1 =
-      some (KA.nodeFind + 0x142, frame (padded r) (write st 0xcf8 8 0) m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [106]) (frame r st m) 1 =
+      some ((rv_pc% KA.nodeFind [113]), frame (padded r) (write st 0xcf8 8 0) m) := by
   have load : effective r 2 0xb0 = KA.sp - 0x3290 := by
     rw [effective, h.sp]
     decide +kernel
@@ -42,14 +42,14 @@ theorem checkPad (c : Context) {r : RegMap} {st : Bytes} (m : Memory)
     rw [h.left, bcond, BitVec.ult]
     simp only [Bool.not_eq_true', decide_eq_false_iff_not]
     exact Nat.not_lt.mpr (afterToken hn)
-  rw [one Blocks.b539]
-  simp only [sites, Blocks.b539, basic, Option.getD_some]
-  rw [stackLoad c .ld 11 2 0xb0 (KA.sp - 0x3290) (KA.nodeFind + 0x132) 0xd70 load]
+  rw [one Blocks.nodeFind_at106]
+  simp only [sites, Blocks.nodeFind_at106, basic, Option.getD_some]
+  rw [stackLoad c .ld 11 2 0xb0 (KA.sp - 0x3290) (rv_pc% KA.nodeFind [107]) 0xd70 load]
   simp only [Load.extend, Load.width, h.len]
-  rw [stackStore c .sd 2 11 0x38 (KA.sp - 0x3308) (KA.nodeFind + 0x134) 0xcf8 store,
-      core (KA.nodeFind + 0x136) 11 0, core (KA.nodeFind + 0x13a) 14 4]
+  rw [stackStore c .sd 2 11 0x38 (KA.sp - 0x3308) (rv_pc% KA.nodeFind [108]) 0xcf8 store,
+      core (rv_pc% KA.nodeFind [109]) 11 0, core (rv_pc% KA.nodeFind [110]) 14 4]
   change Early.run _ (frame (padded r) _ m) _ _ = _
-  rw [branch .BGEU 26 14 8 true (KA.nodeFind + 0x142) cond]
+  rw [branch .BGEU 26 14 8 true (rv_pc% KA.nodeFind [113]) cond]
   rfl
 
 def aligned (r : RegMap) (p n : PAddr) : RegMap :=
@@ -58,8 +58,8 @@ def aligned (r : RegMap) (p n : PAddr) : RegMap :=
 
 theorem checkLimit (c : Context) {r : RegMap} {st : Bytes} (m : Memory)
     {p n : PAddr} (h : Utf8 r st p n) (hn : 8 ≤ n.toNat) :
-    program.run c.bank (KA.nodeFind + 0x142) (frame (padded r) (write st 0xcf8 8 0) m) 1 =
-      some (KA.nodeFind + 0x150, frame (aligned r p n) (write st 0xcf8 8 0) m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [113]) (frame (padded r) (write st 0xcf8 8 0) m) 1 =
+      some ((rv_pc% KA.nodeFind [118]), frame (aligned r p n) (write st 0xcf8 8 0) m) := by
   have load : effective (((padded (rootRegs r p n)).set 11 p).set 13 (p+8)) 2 0x48 =
       KA.sp - 0x32f8 := by
     change KA.sp - 0x3340 + BitVec.signExtend 64 (0x48#12) = _
@@ -71,17 +71,17 @@ theorem checkLimit (c : Context) {r : RegMap} {st : Bytes} (m : Memory)
     rw [bcond, BitVec.ult]
     simp only [decide_eq_false_iff_not]
     exact Nat.not_lt.mpr (afterToken hn)
-  rw [← rootRegs_eq h, one Blocks.b540]
-  simp only [sites, Blocks.b540, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x144) 11 (applyWord (· + ·) 0 p),
+  rw [← rootRegs_eq h, one Blocks.nodeFind_at113]
+  simp only [sites, Blocks.nodeFind_at113, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [114]) 11 (applyWord (· + ·) 0 p),
     show applyWord (· + ·) 0 p = p by simp [applyWord_eq],
-    core (KA.nodeFind + 0x148) 13 (applyWord (· + ·) p 8), applyWord_eq,
-    stackLoad c .ld 11 2 0x48 (KA.sp - 0x32f8) (KA.nodeFind + 0x14a) 0xd08 load]
+    core (rv_pc% KA.nodeFind [115]) 13 (applyWord (· + ·) p 8), applyWord_eq,
+    stackLoad c .ld 11 2 0x48 (KA.sp - 0x32f8) (rv_pc% KA.nodeFind [116]) 0xd08 load]
   simp only [Load.extend, Load.width, empty]
-  rw [core (KA.nodeFind + 0x14c) 12 (applyWord (· + ·) 0 (n + (-4))),
+  rw [core (rv_pc% KA.nodeFind [117]) 12 (applyWord (· + ·) 0 (n + (-4))),
     show applyWord (· + ·) 0 (n + (-4)) = n + (-4) by simp [applyWord_eq]]
   change Early.run _ (frame (aligned (rootRegs r p n) p n) _ m) _ _ = _
-  rw [branch .BLTU 27 14 6 false (KA.nodeFind + 0x150) cond]
+  rw [branch .BLTU 27 14 6 false (rv_pc% KA.nodeFind [118]) cond]
   rfl
 
 end M0.Runtime.Node

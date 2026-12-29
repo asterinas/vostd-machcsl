@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.Logger
 
 /-! The mixed-width stores and loads in count_processors' 0x230-byte
@@ -12,8 +13,8 @@ set_option maxRecDepth 16384
 
 def sp := KernelInit.linked.second - 0x230
 def base := KA.highPA (sp+0x1c8)
-def link := Logger.retPC + 8
-def finish := KA.processorCount + 0x200
+def link := rv_next% Logger.retPC [2]
+def finish := rv_pc% KA.processorCount [168]
 
 abbrev Pair := Reg × BitVec 12
 

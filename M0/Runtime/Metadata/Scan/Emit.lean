@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Scan.Stage
 import M0.Runtime.Metadata.SegmentCall
 
@@ -15,7 +16,7 @@ set_option maxHeartbeats 1450000
 def retain := save.drop 6
 
 def retainOps : List Instruction :=
-  let p := savePC+16
+  let p := rv_next% savePC [6]
   [⟨p,p+2,.store .sd 2 27 0xc8⟩,
    ⟨p+2,p+4,.core (.simple (.add 25 0 10))⟩,
    ⟨p+4,p+6,.core (.simple (.add 26 0 13))⟩]
@@ -50,7 +51,7 @@ def retained (s : State) (slot lo hi : PAddr) : State :=
 theorem retainStep {slot lo hi : PAddr} (space : Walk.StackSpace s.mem)
     (sp : s.regs.get 2 = metaSP) (ptr : s.regs.get 27 = slot)
     (start : s.regs.get 13 = lo) (stop : s.regs.get 10 = hi) :
-    Instruction.execute imageBank (savePC+16) s retainOps = some (callPC,retained s slot lo hi) := by
+    Instruction.execute imageBank (rv_next% savePC [6]) s retainOps = some (callPC,retained s slot lo hi) := by
   have ready := StackStores.ready [(metaSP+200,slot)] space
   unfold retainOps
   erw [Segment.save ready (congrArg (·+200) sp) (by exact ptr),move hi (by exact stop),

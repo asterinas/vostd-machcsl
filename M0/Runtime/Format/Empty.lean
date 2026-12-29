@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Format.Arguments
 
@@ -19,8 +20,8 @@ def secondCall (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
 
 def strArg (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) :=
   let s := (((secondCall r v d).set 12 1).set 13 0).set 14 (localSP d)
-  let s := (((s.set 10 1).set 11 0).set 12 (localSP d)).set 6 (PcRel.upper (strPC+12) strDisplay)
-  ((((s.set 13 0).set 11 1).set 10 (localSP d)).set 12 0).set 6 (PcRel.upper (strDisplay+8) padPC)
+  let s := (((s.set 10 1).set 11 0).set 12 (localSP d)).set 6 (PcRel.upper (rv_next% strPC [6]) strDisplay)
+  ((((s.set 13 0).set 11 1).set 10 (localSP d)).set 12 0).set 6 (PcRel.upper (rv_next% strDisplay [4]) padPC)
 
 def stored (r : RegMap) (v : PAddr) (st : Bytes) (d : LogFrame := .metadata) := pushed (strArg r v d) (buffer r st d) d
 def afterEmpty (r : RegMap) (v : PAddr) (d : LogFrame := .metadata) := (writerRegs (strArg r v d) d).set 10 0
@@ -51,17 +52,17 @@ variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 
 theorem invokeSecond (d : LogFrame) (r : RegMap) (v : PAddr)
     (h : LogArgs d (Node.Cpus.memory st rest)) :
-    Early.run (KA.fmtWrite+0x46) (frame (second r v d) (buffer r st d) rest) invoke Allocation.imageBank =
+    Early.run (rv_pc% KA.fmtWrite [26]) (frame (second r v d) (buffer r st d) rest) invoke Allocation.imageBank =
       some (strPC,frame (secondCall r v d) (formatter (buffer r st d) d) rest) := by
   have ptr := h.second
   have fn := h.nameFmt
   unfold invoke
-  rw [Node.core (KA.fmtWrite+0x4a) 10 16,Node.core (KA.fmtWrite+0x4e) 11 (d.caller+0x38) (ok := by intro; cases d <;> kernel_rfl),
-      load .ld 10 11 0 (d.caller+0x38) (KA.fmtWrite+0x50) (keepStackAt d ptr (buffer_above d r st)),
-      load .ld 12 11 8 (d.caller+0x40) (KA.fmtWrite+0x52) (keepStackAt d fn (buffer_above d r st)),
-      save (localSP d) 18 0 (KA.fmtWrite+0x54) (d.top - 0x70),
-      save (localSP d) 9 8 (KA.fmtWrite+0x56) (d.top - 0x68),
-      save (localSP d) 25 16 (KA.fmtWrite+0x58) (d.top - 0x60)]
+  rw [Node.core (rv_pc% KA.fmtWrite [27]) 10 16,Node.core (rv_pc% KA.fmtWrite [28]) 11 (d.caller+0x38) (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 10 11 0 (d.caller+0x38) (rv_pc% KA.fmtWrite [29]) (keepStackAt d ptr (buffer_above d r st)),
+      load .ld 12 11 8 (d.caller+0x40) (rv_pc% KA.fmtWrite [30]) (keepStackAt d fn (buffer_above d r st)),
+      save (localSP d) 18 0 (rv_pc% KA.fmtWrite [31]) (d.top - 0x70),
+      save (localSP d) 9 8 (rv_pc% KA.fmtWrite [32]) (d.top - 0x68),
+      save (localSP d) 25 16 (rv_pc% KA.fmtWrite [33]) (d.top - 0x60)]
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
@@ -79,8 +80,8 @@ theorem strRun (d : LogFrame) (r : RegMap) (v : PAddr)
   have hi : ∀ j, d.top ≤ j → formatter (buffer r st d) d j = st j :=
     fun j hj => (above d _ j hj).trans (buffer_above d _ _ j hj)
   dsimp only [str,List.cons_append,List.nil_append]
-  rw [load .ld 12 10 0 (d.caller+0x10) (strPC+2) (keepStackAt d ptr hi),
-      load .ld 13 10 8 (d.caller+0x18) (strPC+4) (keepStackAt d len hi)]
+  rw [load .ld 12 10 0 (d.caller+0x10) (rv_next% strPC [1]) (keepStackAt d ptr hi),
+      load .ld 13 10 8 (d.caller+0x18) (rv_next% strPC [2]) (keepStackAt d len hi)]
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
@@ -96,7 +97,7 @@ theorem emptyRun (d : LogFrame) (r : RegMap) (v : PAddr) (st : Bytes) (rest : Me
 theorem emptyDisplay (d : LogFrame) (r : RegMap) (v : PAddr) (data : Tables img)
     (h : LogArgs d (Node.Cpus.memory st rest))
     (ro : ReadOnly img (Node.Cpus.memory (buffer r st d) rest)) :
-    Early.run (KA.fmtWrite+0x46) (frame (second r v d) (buffer r st d) rest)
+    Early.run (rv_pc% KA.fmtWrite [26]) (frame (second r v d) (buffer r st d) rest)
       (invoke ++ (str ++ (padding ++ (emit ++ empty)))) Allocation.imageBank =
       some (returnPC,frame (afterEmpty r v d) (stored r v st d) rest) := by
   have sp : (strArg r v d).get 2 = (localSP d) := by kernel_rfl

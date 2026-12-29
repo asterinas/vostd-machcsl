@@ -45,7 +45,7 @@ def chosenStack (stack : Bytes) : Bytes :=
     else stack j
 
 def returns (r : RegMap) : Prop :=
-  r.get 1 = (KA.infoSlow + 0xd0) ∧
+  r.get 1 = (rv_pc% KA.infoSlow [67]) ∧
   r.get 2 = (KA.sp - 0x3190) ∧
   r.get 5 = 0x4 ∧
   r.get 6 = 0xf0 ∧

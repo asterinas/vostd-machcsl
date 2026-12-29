@@ -11,15 +11,15 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
 def statePA := KA.highPA KA.logState
-def enterPC := KA.setLogger + 0xa
-def storesPC := KA.setLogger + 0x16
-def exchangeRows : Switch.Code := rv_code% KA.initSnapshot [KA.setLogger + 0xa, KA.setLogger + 0x16]
+def enterPC := rv_pc% KA.setLogger [3]
+def storesPC := rv_pc% KA.setLogger [7]
+def exchangeRows : Switch.Code := rv_code% KA.initSnapshot [(rv_pc% KA.setLogger [3]), (rv_pc% KA.setLogger [7])]
 
 def ex : Exchange where
   start := enterPC
   lr := exchangeRows[0].2
   middle := [exchangeRows[1]]
-  store := KA.setLogger + 0x10
+  store := rv_pc% KA.setLogger [5]
   sc := exchangeRows[2].2
   back := exchangeRows[3].2
   src := 12

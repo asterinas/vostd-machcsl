@@ -16,10 +16,10 @@ set_option maxHeartbeats 1550000
 
 variable {s t : State} {lo hi bytes old status : PAddr}
 
-theorem ready {fresh : Bool} {w v : State} {img : Image}
+theorem ready {fresh : Bool} {w v : State} {img : Image} {data : PAddr}
     (gp : w.regs.get 3 = KA.cpuLocal) (globals : Feed.Globals img w.mem fresh)
     (feed : Feed.Log.Post w s lo hi) (done : Release.Done s v lo hi)
-    (dispatch : Feed.Post v t lo hi KA.roStart) : Ready t lo (hi-lo) := by
+    (dispatch : Feed.Post v t lo hi data) : Ready t lo (hi-lo) := by
   have g := done.globals (globals.log feed)
   refine ⟨(dispatch.keeps _ (by decide)).trans done.stack,?_,dispatch.base,dispatch.bytes,?_,?_,?_⟩
   · exact (dispatch.keeps _ (by decide)).trans
@@ -31,10 +31,7 @@ theorem ready {fresh : Bool} {w v : State} {img : Image}
 theorem Post.pool (h : Post s t lo bytes) (g : Buddy.Clear s.mem) : Buddy.Clear t.mem := by
   apply Buddy.Clear.move g
   intro a k here old
-  have full : apart (physical (sp+24)) 104 Borrow.buddyPA Borrow.buddySize ∧
-      apart Feed.counter 8 Borrow.buddyPA Borrow.buddySize := by decide +kernel
-  unfold Buddy.inside at here
-  refine h.keep old ?_ ?_ <;> unfold apart at full ⊢ <;> omega
+  exact h.keep old here.apart here.apart
 
 theorem Post.ro {img : Image} (h : Post s t lo bytes) (g : ReadOnly img s.mem) :
     ReadOnly img t.mem := by

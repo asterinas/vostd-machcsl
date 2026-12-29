@@ -9,6 +9,7 @@ import M0.Runtime.Metadata.Borrow.Leave.Code
 import M0.Runtime.Metadata.Inventory.Code
 import M0.Runtime.Metadata.Mark.Loop.Code
 import M0.Runtime.Kspace.Cache.Enter.Code
+import M0.Runtime.Kspace.Pool.Windows
 import M0.Runtime.Format.Inline.Code
 import M0.Runtime.FrameAllocator.Begin.Code
 import M0.Runtime.FrameAllocator.FirstLog.Code
@@ -45,7 +46,8 @@ def allocatorCode := (accountCode ++ Early.code (FrameAllocator.Split.sites ++ F
   (FrameAllocator.Lock.rows ++ FrameAllocator.Chunk.rows)
 def insertionCode := (FrameAllocator.PushChunk.More.rows ++ Early.code FrameAllocator.Chunk.resume) ++
   FrameAllocator.ReturnAdd.rows ++ FrameAllocator.Advance.extraRows
-def kspaceCode := Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++ Kspace.Cache.Enter.rows
+def kspaceCode := Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++
+  Kspace.Cache.Enter.rows ++ Kspace.Pool.rows
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
     (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ (borrowCode ++ (Metadata.Borrow.Mapping.extra ++ (Metadata.Borrow.Leave.rows ++ (inventoryCode ++ (allocatorCode ++ (insertionCode ++ kspaceCode))))))))))))))

@@ -12,38 +12,38 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 6000000
 
 def nonnullRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr, KA.fromPtr + 0x4]
+  rv_code% KA.snapshot [KA.fromPtr, (rv_pc% KA.fromPtr [1])]
 
 def sizeMoves : List Move :=
-  fdt_moves% KA.snapshot [KA.fromPtr + 0x4, KA.fromPtr + 0x26]
+  fdt_moves% KA.snapshot [(rv_pc% KA.fromPtr [1]), (rv_pc% KA.fromPtr [12])]
 
 def boundRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr + 0x26, KA.fromPtr + 0x5a]
+  rv_code% KA.snapshot [(rv_pc% KA.fromPtr [12]), (rv_pc% KA.fromPtr [28])]
 
 def magicMoves : List Move :=
-  fdt_moves% KA.snapshot [KA.fromPtr + 0x5a, KA.fromPtr + 0x84]
+  fdt_moves% KA.snapshot [(rv_pc% KA.fromPtr [28]), (rv_pc% KA.fromPtr [40])]
 
 def magicRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr + 0x84, KA.fromPtr + 0x88]
+  rv_code% KA.snapshot [(rv_pc% KA.fromPtr [40]), (rv_pc% KA.fromPtr [41])]
 
 def saveRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr + 0x88, KA.fromPtr + 0x8e]
+  rv_code% KA.snapshot [(rv_pc% KA.fromPtr [41]), (rv_pc% KA.fromPtr [44])]
 
 def bodyMoves : List Move :=
-  fdt_moves% KA.snapshot [KA.fromPtr + 0x8e, KA.fromPtr + 0x1c2]
+  fdt_moves% KA.snapshot [(rv_pc% KA.fromPtr [44]), (rv_pc% KA.fromPtr [134])]
 
 def storeRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr + 0x1c2, KA.fromPtr + 0x1ee]
+  rv_code% KA.snapshot [(rv_pc% KA.fromPtr [134]), (rv_pc% KA.fromPtr [148])]
 
 def restoreRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fromPtr + 0x1ee, KA.fromPtr + 0x1f6]
+  rv_code% KA.snapshot [(rv_pc% KA.fromPtr [148]), (rv_pc% KA.fromPtr [152])]
 
 def parseRows : Switch.Code :=
-  nonnullRows ++ code (KA.fromPtr + 0x4) sizeMoves ++ boundRows ++
-    code (KA.fromPtr + 0x5a) magicMoves ++ magicRows
+  nonnullRows ++ code (rv_pc% KA.fromPtr [1]) sizeMoves ++ boundRows ++
+    code (rv_pc% KA.fromPtr [28]) magicMoves ++ magicRows
 
 def bodyRows : Switch.Code :=
-  saveRows ++ code (KA.fromPtr + 0x8e) bodyMoves ++ storeRows ++ restoreRows
+  saveRows ++ code (rv_pc% KA.fromPtr [44]) bodyMoves ++ storeRows ++ restoreRows
 
 def rows : Switch.Code := parseRows ++ bodyRows
 

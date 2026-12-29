@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Bridge
 import M0.Runtime.Geometry.Scope
 
@@ -16,10 +17,10 @@ open private M0.Runtime.Geometry.Normalize.output from M0.Runtime.Geometry.Merge
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def pc := entry+0x3ec
-def sites := Collect.Sites.b3 ++ Collect.Sites.b4 ++ Collect.Sites.b5
+def pc := rv_next% entry [331]
+def sites := Collect.Sites.parse_memory_regions_at331 ++ Collect.Sites.parse_memory_regions_at350 ++ Collect.Sites.parse_memory_regions_at352
 def initial : List (Reg × Addr) := [(2,frameSP),(8,2),(9,Collect.output),
-  (20,destination+0x3000),(21,KA.deviceTree-0x20),(22,frameSP+0x3020)]
+  (20,destination+0x3000),(21,fdtAnchor),(22,frameSP+0x3020)]
 
 def saved := phys frameSP + 16
 def header := globalPA + 20
@@ -31,7 +32,7 @@ def table : Interval := ⟨(phys destination).toNat,0x3008⟩
 def Stable (a : PAddr) (n : Nat) := table.apart ⟨a.toNat,n⟩
 instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; infer_instance
 
-private theorem flat : program.flatten [pc,entry+0x424,entry+0x42c] = some sites := by kernel_rfl
+private theorem flat : program.flatten [pc,(rv_next% entry [350]),(rv_next% entry [352])] = some sites := by kernel_rfl
 
 private theorem stores (r : RegMap) (ds : Bytes) (a : Addr) (n : BitVec 32) :
     Scope.checked table ⟨Reserved.update r initial,work ds a n⟩ sites = true := by kernel_rfl
@@ -53,7 +54,7 @@ def withDtb (ds : Bytes) (a len : Addr) := (row a len).put ds 48
 def fetch (a : Addr) := Load.extend .ld
   ((Metadata.slot saved 8 a).read (physical (frameSP+16)) 8)
 def fetchSize (n : BitVec 32) := Load.extend .lwu
-  ((Metadata.slot header 4 n).read (physical (KA.deviceTree-0x20+0x34)) 4)
+  ((Metadata.slot header 4 n).read header 4)
 def rawSet (ds : Bytes) (a len : Addr) :=
   let d := Geometry.Normalize.input ds
   let d := d.set (physical (destination+48)) 8 (some a)
@@ -97,11 +98,7 @@ private theorem fetch_eq (a : Addr) : fetch a = a := by
 
 private theorem fetchSize_eq {n : Nat} (top : n < 2^32) :
     fetchSize (BitVec.ofNat 32 n) = BitVec.ofNat 64 n := by
-  have off : (Metadata.slot header 4 (BitVec.ofNat 32 n)).offset
-      (physical (KA.deviceTree-0x20+0x34)) = 0 := by
-    change (Metadata.slot header 4 0).offset (physical (KA.deviceTree-0x20+0x34)) = 0
-    decide +kernel
-  rw [fetchSize,Span.read,off]
+  simp only [fetchSize,Span.read,Span.offset,Metadata.slot,Nat.sub_self]
   exact size_eq top
 
 private theorem rawSet_eq (ds : Bytes) (a len : Addr) :

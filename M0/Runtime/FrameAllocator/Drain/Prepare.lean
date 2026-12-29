@@ -24,7 +24,7 @@ theorem Pages.account (h : Pages b c xs q.mem) (p : Plan b) {lo hi}
   exact ⟨frame,charge.cell p frame old⟩
 
 theorem prepare (p : Plan b) (supply : Captured.Supply b c pool) (mem : x ∈ schedule b c)
-    (caller : Caller b c r x q) (stack : Framed u.mem) (size : Has q.mem buddyPA 8)
+    (caller : Caller b c r x q) (stack : Framed u.mem) (size : Has q.mem buddySizePA 8)
     (charge : Account.Post img q u s (value b c x).lo (value b c x).hi fresh)
     (pub : Track.Published (Track.region b) s.mem) (pages : Pages b c (x::xs) s.mem)
     (stored : Lists.Stored b s.mem model)
@@ -36,7 +36,7 @@ theorem prepare (p : Plan b) (supply : Captured.Supply b c pool) (mem : x ∈ sc
   have held := Advance.Held.before (x := x) caller.input caller.saved caller.sp caller.args
     feed log back release dispatch add splitStep choose call
   have sp := (dispatch.keeps 2 (by decide)).trans done.stack
-  have moved : Has z.mem buddyPA 8 := by
+  have moved : Has z.mem buddySizePA 8 := by
     rw [choose.mem]
     obtain ⟨_,push,count⟩ := add.trace
     rw [dispatch.mem] at push
@@ -71,7 +71,7 @@ theorem initial (p : Plan b) (supply : Captured.Supply b c pool)
     Ready b img c a.regs (Advance.first b) (schedule b c).tail .initial s := by
   have args : Caller b c a.regs (Advance.first b) q :=
     ⟨iter.inputs,start.saved.keep iter.edit.broad,sp,Advance.firstArgs p iter⟩
-  have size : Has q.mem buddyPA 8 := ⟨0,iter.globals.pool (by unfold Buddy.inside; decide +kernel)⟩
+  have size : Has q.mem buddySizePA 8 := ⟨0,iter.globals.pool (by unfold Buddy.inside; decide +kernel)⟩
   have paid : Account.Post img q u s (value b c (Advance.first b)).lo (value b c (Advance.first b)).hi := by
     rw [Advance.value,Advance.firstValue p supply]
     exact charge

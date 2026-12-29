@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.PageEntry.Spec
 import M0.Runtime.Metadata.Borrow.Encode.Proof
 import M0.Runtime.Metadata.Borrow.Segment.Steps
@@ -48,7 +49,7 @@ theorem dispatch (h : Ready s a ext) :
     Segment.store (op := .sd) h.hi h.linkSlot (s.regs.get 1),
     PadIntegral.load (op := .lbu) (x := 2) h.tag (by
       change s.regs.get 10 + 0 = _; exact BitVec.add_zero _),
-    branch (dest := fromReprPC+58) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% fromReprPC [22])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     core 12 1,branch (dest := start) true (by decide +kernel) (by rfl) (by kernel_rfl)]
   rfl
 

@@ -35,13 +35,13 @@ set_option maxRecDepth 16384
 
 def pa := KA.highPA KA.cmdOnce
 def exchangeRows : Switch.Code :=
-  rv_code% KA.initSnapshot [KA.cmdSlow + 0x1e, KA.cmdSlow + 0x3e]
+  rv_code% KA.initSnapshot [(rv_pc% KA.cmdSlow [11]), (rv_pc% KA.cmdSlow [19])]
 
 def ex : Exchange where
-  start := KA.cmdSlow + 0x1e
+  start := rv_pc% KA.cmdSlow [11]
   lr := exchangeRows[0].2
   middle := (exchangeRows.drop 1).take 5
-  store := KA.cmdSlow + 0x36
+  store := rv_pc% KA.cmdSlow [17]
   sc := exchangeRows[6].2
   back := exchangeRows[7].2
   src := 10

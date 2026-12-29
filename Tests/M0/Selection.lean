@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Selection.Calls
 import M0.Runtime.Geometry.Compact.Link
 
@@ -86,14 +87,14 @@ private def attempt (n : Nat) (ops : List Site) :=
 private def full : Bool :=
   match attempt 511 push with
   | some (pc,⟨_,a :: _⟩) =>
-    pc == base + 0x306 && read a.bytes 0x3000 8 == 512 &&
+    pc == (rv_next% base [260]) && read a.bytes 0x3000 8 == 512 &&
       read a.bytes 0x2fe8 8 == 0x2000 && read a.bytes 0x2ff0 8 == 0x5000 &&
       a.bytes 0x2fe7 == 0xa5 && read a.bytes 0x2ff8 8 == 0xa5a5a5a5a5a5a508
   | _ => false
 
 example : full = true := by kernel_rfl
 -- The first out-of-range slot branches away before the first store.
-example : (attempt 512 Merge.b14).map Prod.fst = some (base + 0x3b4) := by kernel_rfl
+example : (attempt 512 Merge.normalizeRegions_at246).map Prod.fst = some (rv_next% base [319]) := by kernel_rfl
 
 -- At compaction, preceding merges may leave the output cursor many rows
 -- behind the input. A different tag must bypass the size addition.
@@ -108,10 +109,10 @@ private def combine (tag : BitVec 8) (last : Addr) : Option (Addr × Addr) :=
   | some (pc,⟨_,s :: _⟩) => some (pc,read s.bytes (if tag == 8 then 56 else 80) 8)
   | _ => none
 
-example : combine 8 510 = some (base + 0x384,0x8000) := by kernel_rfl
-example : combine 8 511 = some (base + 0x33c,0x8000) := by kernel_rfl
-example : combine 4 510 = some (base + 0x384,0x6000) := by kernel_rfl
-example : combine 4 511 = some (base + 0x33c,0x6000) := by kernel_rfl
+example : combine 8 510 = some ((rv_next% base [299]),0x8000) := by kernel_rfl
+example : combine 8 511 = some ((rv_next% base [278]),0x8000) := by kernel_rfl
+example : combine 4 510 = some ((rv_next% base [299]),0x6000) := by kernel_rfl
+example : combine 4 511 = some ((rv_next% base [278]),0x6000) := by kernel_rfl
 
 -- Directly execute the whole pass, comparing with independent expected
 -- rows. Include both self-copy and downward moves before the last merge.
@@ -132,7 +133,7 @@ example : checkPass
     [span 0 0x1000 1,span 0x1000 0x5000 8,span 0x5000 0x7000 4,span 0x7000 0xa000 8] = true := by
   kernel_rfl
 
-example : (Early.run exit ⟨Compact.startRegs (fun _ => 0) 513,[]⟩ Merge.b27).map Prod.fst =
+example : (Early.run exit ⟨Compact.startRegs (fun _ => 0) 513,[]⟩ Merge.normalizeRegions_at260).map Prod.fst =
     some Compact.invalid := by kernel_rfl
 
 end Emit

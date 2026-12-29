@@ -10,14 +10,14 @@ open MachCSL LeanRV64D Iris Iris.BI M0.Bare M0.Mapped M0.Mapped.AddressPair
 set_option maxHeartbeats 2800000
 set_option maxRecDepth 16384
 
-def startPair : Pair := ⟨highRow, rv_row% KA.snapshot [KA.bsp_boot_virt + 4]⟩
-def endPair : Pair := ⟨rv_row% KA.snapshot [KA.bsp_boot_virt + 8],
-                       rv_row% KA.snapshot [KA.bsp_boot_virt + 12]⟩
+def startPair : Pair := ⟨highRow, rv_row% KA.snapshot [(rv_pc% KA.bsp_boot_virt [1])]⟩
+def endPair : Pair := ⟨rv_row% KA.snapshot [(rv_pc% KA.bsp_boot_virt [2])],
+                       rv_row% KA.snapshot [(rv_pc% KA.bsp_boot_virt [3])]⟩
 def gpPair : Pair := ⟨rv_row% KA.snapshot [KA.bsp_zero_bss_end],
-                      rv_row% KA.snapshot [KA.bsp_zero_bss_end + 4]⟩
-def rustPair : Pair := ⟨rv_row% KA.snapshot [KA.bsp_zero_bss_end + 8],
-                        rv_row% KA.snapshot [KA.bsp_zero_bss_end + 12]⟩
-def jump : Row := rv_row% KA.snapshot [KA.bsp_zero_bss_end + 16]
+                      rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_end [1])]⟩
+def rustPair : Pair := ⟨rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_end [2])],
+                        rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_end [3])]⟩
+def jump : Row := rv_row% KA.snapshot [(rv_pc% KA.bsp_zero_bss_end [4])]
 
 structure Links (l : KernelLayout) : Prop extends Placement l where
   lower : Placed startPair l.high l.bssStart

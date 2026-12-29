@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Flags
 
 /-! Allocate the small Formatter on the active stack and dispatch the
@@ -19,7 +20,7 @@ structure RangeArg (d : LogSite) (m : Memory) : Prop where
 
 def rangeRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
   let s := (((flagRegs r v d).set 10 0).set 14 d.array).set 10 (rangeAddr d)
-  ((s.set 14 rangePC).set 11 (innerSP d)).set 1 (KA.fmtWrite+0x15a)
+  ((s.set 14 rangePC).set 11 (innerSP d)).set 1 (rv_pc% KA.fmtWrite [124])
 
 def fieldStack (st : Bytes) (d : LogSite := .metadata) :=
   let s := write (write st (d.top - 0xe0) 8 (KA.serialPort+2)) (d.top - 0xd8) 8 vtable
@@ -61,14 +62,14 @@ theorem fieldRun (d : LogSite) (r : RegMap) (w v : PAddr)
       some (rangePC,frame (rangeRegs (childRegs r w st d) v d) (fieldStack (childBytes r w st d) d) rest) := by
   obtain ⟨ptr,fn⟩ := h
   unfold fields
-  rw [Node.core (fieldsPC+4) 10 0,Node.core (fieldsPC+8) 14 d.array (ok := by intro; cases d <;> kernel_rfl),
-      load .ld 10 14 0 d.array (fieldsPC+10) (keepStackAt d ptr (child_above d r w st)),
-      load .ld 14 14 8 (d.array+8) (fieldsPC+12) (keepStackAt d fn (child_above d r w st)),
-      save (innerSP d) 18 0 (fieldsPC+14) (d.top - 0xe0),
-      save (innerSP d) 9 8 (fieldsPC+16) (d.top - 0xd8),
-      fieldStore .sw (innerSP d) 11 16 (fieldsPC+18) (d.top - 0xd0),
-      fieldStore .sh (innerSP d) 12 20 (fieldsPC+22) (d.top - 0xcc),
-      fieldStore .sh (innerSP d) 13 22 (fieldsPC+26) (d.top - 0xca)]
+  rw [Node.core (rv_next% fieldsPC [1]) 10 0,Node.core (rv_next% fieldsPC [2]) 14 d.array (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 10 14 0 d.array (rv_next% fieldsPC [3]) (keepStackAt d ptr (child_above d r w st)),
+      load .ld 14 14 8 (d.array+8) (rv_next% fieldsPC [4]) (keepStackAt d fn (child_above d r w st)),
+      save (innerSP d) 18 0 (rv_next% fieldsPC [5]) (d.top - 0xe0),
+      save (innerSP d) 9 8 (rv_next% fieldsPC [6]) (d.top - 0xd8),
+      fieldStore .sw (innerSP d) 11 16 (rv_next% fieldsPC [7]) (d.top - 0xd0),
+      fieldStore .sh (innerSP d) 12 20 (rv_next% fieldsPC [8]) (d.top - 0xcc),
+      fieldStore .sh (innerSP d) 13 22 (rv_next% fieldsPC [9]) (d.top - 0xca)]
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 

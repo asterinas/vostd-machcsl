@@ -11,7 +11,7 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped
 set_option maxHeartbeats 2400000
 
 def checkReturns (r : RegMap) : Bool :=
-  checkWord (r.get 1) (KA.infoSlow + 0xd0) &&
+  checkWord (r.get 1) (rv_pc% KA.infoSlow [67]) &&
   checkWord (r.get 2) (KA.sp - 0x3190) &&
   checkWord (r.get 5) 0x4 &&
   checkWord (r.get 6) 0xf0 &&

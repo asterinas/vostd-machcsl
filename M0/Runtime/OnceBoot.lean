@@ -14,7 +14,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def oncePoint (img : Image) : Checkpoint GF :=
-  ⟨KA.infoSlow + 0x96, i.onceState k img⟩
+  ⟨(rv_pc% KA.infoSlow [49]), i.onceState k img⟩
 
 abbrev oncePrefix (img : Image) := i.prefixTo k (i.oncePoint (GF := GF) k img)
 

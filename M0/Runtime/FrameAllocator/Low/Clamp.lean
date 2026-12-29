@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Low.Read
 import M0.Runtime.FrameAllocator.Boundary
 
@@ -61,7 +62,7 @@ theorem prepare (h : Ready n j x d s) :
 def masked (s : State) (d : Interval) : State := ⟨s.regs.set 13 (boundary d),s.mem⟩
 
 def branchPC (used small : Bool) :=
-  if small then (if used then savePC else emptyPC+16) else trimPC
+  if small then (if used then savePC else (rv_next% emptyPC [6])) else trimPC
 
 private theorem compare (h : Candidate n j y d s) :
     Route test (maskPC d.nonempty) s (branchPC d.nonempty (y.hi.ult (boundary d))) (masked s d) := by

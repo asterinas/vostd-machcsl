@@ -12,11 +12,11 @@ set_option maxRecDepth 32768
 
 variable [w : Stack.Window]
 
-def switchPC := KA.fromUtf8 + 0xc0
-def setupPC := KA.fromUtf8 + 0xc4
-def widePC := KA.fromUtf8 + 0x9a
-def finishPC := KA.fromUtf8 + 0x156
-def leadPC := KA.fromUtf8 + 0x7e
+def switchPC := rv_pc% KA.fromUtf8 [60]
+def setupPC := rv_pc% KA.fromUtf8 [61]
+def widePC := rv_pc% KA.fromUtf8 [50]
+def finishPC := rv_pc% KA.fromUtf8 [104]
+def leadPC := rv_pc% KA.fromUtf8 [43]
 def delta (p : PAddr) := ((p+7) &&& (-8)) - p
 def low (p : PAddr) (i : Nat) := (delta p - idx i) &&& 7
 
@@ -39,9 +39,9 @@ def prepare (r : RegMap) (p : PAddr) (i : Nat) := (r.set 18 (-(idx i))).set 13 (
 
 theorem tailSetup (bank : RamBank) (h : Cursor r p n i) (st : Bytes) (m : Memory) :
     program.run bank setupPC (frame r st m) 1 = some (tailPC,frame (prepare r p i) st m) := by
-  rw [one Blocks.b637]
-  simp only [sites,Blocks.b637,basic,Option.getD_some]
-  rw [core (KA.fromUtf8 + 0xc8) 18 (applyWord (· - ·) 0#64 (r.get 13)),applyWord_eq,h.pos,
+  rw [one Blocks.fromUtf8_at61]
+  simp only [sites,Blocks.fromUtf8_at61,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fromUtf8 [62]) 18 (applyWord (· - ·) 0#64 (r.get 13)),applyWord_eq,h.pos,
     BitVec.zero_sub,core tailPC 13 (applyWord (· + ·) (r.get 13) (r.get 11)),applyWord_eq,h.pos,h.ptr,
     BitVec.add_comm]
   rfl
@@ -52,12 +52,12 @@ theorem exactEnd (bank : RamBank) (h : Cursor r p n n) (st : Bytes) (m : Memory)
     rw [bcond,h.pos,h.size,BitVec.ult_eq_decide]
     simp
   have a : program.run bank finishPC (frame r st m) 1 =
-      some (KA.fromUtf8+0x15a,frame r st m) := by
-    rw [one Blocks.b641]
-    simp only [sites,Blocks.b641,basic,Option.getD_some]
-    rw [branch .BLTU 13 12 (-0xd8) false (KA.fromUtf8+0x15a) hc]
+      some ((rv_pc% KA.fromUtf8 [105]),frame r st m) := by
+    rw [one Blocks.fromUtf8_at104]
+    simp only [sites,Blocks.fromUtf8_at104,basic,Option.getD_some]
+    rw [branch .BLTU 13 12 (-0xd8) false (rv_pc% KA.fromUtf8 [105]) hc]
     rfl
-  exact Program.chain a (show program.run bank (KA.fromUtf8+0x15a) (frame r st m) 1 =
+  exact Program.chain a (show program.run bank (rv_pc% KA.fromUtf8 [105]) (frame r st m) 1 =
     some (resultPC,frame r st m) by kernel_rfl)
 
 theorem finish (text : Text bank m p n) (h : Cursor r p n i) (hi : i ≤ n) (st : Bytes) :
@@ -70,8 +70,8 @@ theorem finish (text : Text bank m p n) (h : Cursor r p n i) (hi : i ≤ n) (st 
     rw [decide_eq_false h,decide_eq_true (Nat.lt_of_not_ge h)]; rfl
   have a : program.run bank switchPC (frame r st m) 1 =
       some (if n ≤ i then finishPC else setupPC,frame r st m) := by
-    rw [one Blocks.b636]
-    simp only [sites,Blocks.b636,basic,Option.getD_some]
+    rw [one Blocks.fromUtf8_at60]
+    simp only [sites,Blocks.fromUtf8_at60,basic,Option.getD_some]
     by_cases e : n ≤ i
     · rw [ite_eq_left e,branch .BGEU 13 12 0x96 true finishPC (ht.trans (decide_eq_true e))]
       rfl

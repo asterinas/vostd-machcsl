@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Snapshot.Spec
 import M0.Runtime.Metadata.Snapshot.Lock
 import M0.Runtime.Metadata.StackStores
@@ -57,7 +58,7 @@ def result (s : State) (a : Pools.Arena) (low high : PAddr) : State :=
 variable {s : State} {a : Pools.Arena} {low high : PAddr}
 
 theorem takeLock (h : Ready s a low high) :
-    lock.run s = some (entry+4,acquired s) :=
+    lock.run s = some ((rv_next% entry [1]),acquired s) :=
   takeLockAt entry amo h.allocator h.one h.fields.flag
 
 private theorem slots (h : Ready s a low high) :
@@ -89,7 +90,7 @@ private theorem executeAll (h : Ready s a low high) :
   unfold spills spillsAt at space
   simp only [readOps,List.cons_append,List.nil_append]
   erw [load (op := .ld) (x := 1) active (congrArg (·+8) h.allocator),
-    branch (dest := loaded+2+0x4fc) false (by decide +kernel) (by rfl) (by rfl),
+    branch (dest := (rv_next% loaded [1])+0x4fc) false (by decide +kernel) (by rfl) (by rfl),
     literal 0,literal 0,load (op := .ld) (x := a.lowBase) base (congrArg (·+16) h.allocator),
     load (op := .ld) (x := a.highBase) second (congrArg (·+32) h.allocator),
     load (op := .ld) (x := low) cursor (congrArg (·+48) h.allocator),
@@ -104,7 +105,7 @@ private theorem executeAll (h : Ready s a low high) :
   exact step.trans rfl
 
 theorem execute (h : Ready s a low high) :
-    Early.run (entry+4) (acquired s) sites imageBank =
+    Early.run (rv_next% entry [1]) (acquired s) sites imageBank =
       some (exitPC,result s a low high) :=
   Instruction.link decoded ((checkAt entry s _).trans (executeAll h))
 

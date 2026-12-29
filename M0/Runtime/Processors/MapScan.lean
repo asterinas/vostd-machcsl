@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountMarker
 
 /-! The short-name branch of count_processors when the search for an
@@ -13,7 +14,7 @@ open M0.Runtime.Allocation.Processors.Name
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def endPC := KA.processorCount + 0xe6
+def endPC := rv_pc% KA.processorCount [72]
 
 /-- Every byte is readable and none is the unit-address delimiter. -/
 def Plain (b : BootConfig) (m : Memory) (a : PAddr) (n : Nat) : Prop :=
@@ -24,28 +25,28 @@ variable {b : BootConfig} {r : RegMap} {m : Memory} {i n : Nat} {x : BitVec 8}
 private theorem last (h : Byte b m (r.get 11) x) (marker : r.get 24 = 64)
     (ne : Load.lbu.extend x ≠ 64) (done : r.get 12 = r.get 10 + 0xffffffffffffffff) :
     program.run b.ram scanPC ⟨r,m⟩ 2 = some (endPC,⟨nextByte r x,m⟩) := by
-  have eq : suffixRun b173 1 b.ram (scanPC+4,⟨atByte r x,m⟩) =
-      (Act.run (scanPC+4) (scanPC+8) ⟨atByte r x,m⟩
-        (.core (.simple (.branch .BEQ 13 24 0x2a))) b.ram).bind (suffixRun b173 2 b.ram) := by
+  have eq : suffixRun processorCount_at67 1 b.ram ((rv_next% scanPC [1]),⟨atByte r x,m⟩) =
+      (Act.run (rv_next% scanPC [1]) (rv_next% scanPC [2]) ⟨atByte r x,m⟩
+        (.core (.simple (.branch .BEQ 13 24 0x2a))) b.ram).bind (suffixRun processorCount_at67 2 b.ram) := by
     kernel_rfl
   have test : MachCSL.bcond .BEQ ((atByte r x).get 13) ((atByte r x).get 24) = false := by
     change (Load.lbu.extend x == r.get 24) = false
     rw [marker]
     exact beq_eq_false_iff_ne.mpr ne
-  rw [branch (pc := scanPC+4) (k := 0x2a) test] at eq
-  have mid : program.step b.ram scanPC ⟨r,m⟩ = some (scanPC+8,⟨atByte r x,m⟩) :=
+  rw [branch (pc := (rv_next% scanPC [1])) (k := 0x2a) test] at eq
+  have mid : program.step b.ram scanPC ⟨r,m⟩ = some ((rv_next% scanPC [2]),⟨atByte r x,m⟩) :=
     (byte h).trans (eq.trans (by rfl))
-  have tail : program.step b.ram (scanPC+8) ⟨atByte r x,m⟩ =
-      (Act.run (scanPC+12) endPC ⟨((atByte r x).set 10
+  have tail : program.step b.ram (rv_next% scanPC [2]) ⟨atByte r x,m⟩ =
+      (Act.run (rv_next% scanPC [4]) endPC ⟨((atByte r x).set 10
         (applyWord (· + ·) (r.get 10) 0xffffffffffffffff)).set 11
         (applyWord (· + ·) (r.get 11) 1),m⟩
-        (.core (.simple (.branch .BNE 12 10 0x1ff4))) b.ram).bind (suffixRun b174 3 b.ram) := by
+        (.core (.simple (.branch .BNE 12 10 0x1ff4))) b.ram).bind (suffixRun processorCount_at69 3 b.ram) := by
     kernel_rfl
   have cmp : MachCSL.bcond .BNE ((nextByte r x).get 12) ((nextByte r x).get 10) = false := by
     change (r.get 12 != r.get 10 + 0xffffffffffffffff) = false
     rw [done]
     simp
-  have finish := branch (pc := scanPC+12) (npc := endPC) (bank := b.ram) (m := m) (k := 0x1ff4) cmp
+  have finish := branch (pc := (rv_next% scanPC [4])) (npc := endPC) (bank := b.ram) (m := m) (k := 0x1ff4) cmp
   unfold nextByte at finish
   refine first mid ?_
   rw [Replay.Program.run,tail,applyWord_eq,applyWord_eq,finish]
@@ -98,15 +99,15 @@ private theorem noMatch (h : Live r i) (wrongLen : r.get 27 ≠ 3)
     (bank : RamBank) (m : Memory) :
     program.run bank endPC ⟨r,m⟩ 3 = some (nextPC,⟨copyLen r,m⟩) := by
   have jump : program.step bank endPC ⟨r,m⟩ =
-      some (KA.processorCount+0x126,⟨r,m⟩) := by kernel_rfl
-  have move : program.step bank (KA.processorCount+0x126) ⟨r,m⟩ =
-      some (KA.processorCount+0x128,⟨r.set 11 (applyWord (· + ·) 0#64 (r.get 27)),m⟩) := by
+      some ((rv_pc% KA.processorCount [91]),⟨r,m⟩) := by kernel_rfl
+  have move : program.step bank (rv_pc% KA.processorCount [91]) ⟨r,m⟩ =
+      some ((rv_pc% KA.processorCount [92]),⟨r.set 11 (applyWord (· + ·) 0#64 (r.get 27)),m⟩) := by
     kernel_rfl
   rw [applyWord_eq,BitVec.zero_add] at move
-  let addr := KA.processorCount+0x128
+  let addr := rv_pc% KA.processorCount [92]
   have cmp : program.step bank addr ⟨copyLen r,m⟩ =
       (Act.run addr comparePC ⟨copyLen r,m⟩
-        (.core (.simple (.branch .BNE 11 25 0x1f78))) bank).bind (suffixRun b181 1 bank) := by
+        (.core (.simple (.branch .BNE 11 25 0x1f78))) bank).bind (suffixRun processorCount_at92 1 bank) := by
     unfold addr
     kernel_rfl
   have taken : bcond .BNE ((copyLen r).get 11) ((copyLen r).get 25) = true := by

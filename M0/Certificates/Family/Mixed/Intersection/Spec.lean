@@ -35,7 +35,7 @@ def transition (img : Image) (src : File) (c : Cut) (ms : Masks) : Option Cut :=
 
 /-- Missing properties jump straight to the counter. No word is
 stored. The neutral element expresses this case as an intersection. -/
-def counterOnly := KA.extensionInit + 0x6de
+def counterOnly := rv_pc% KA.extensionInit [602]
 def neutral : Masks := ⟨BitVec.allOnes 64,BitVec.allOnes 64⟩
 
 def contribution (cpu incoming : Masks) :=

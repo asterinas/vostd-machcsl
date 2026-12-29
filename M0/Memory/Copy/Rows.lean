@@ -1,5 +1,5 @@
+import M0.Code.Move
 import M0.Boot.Relocate
-import MachCSL.Tactic.Relocate
 import M0.Runtime.Early.EarlyBase
 import MachCSL.WpSmodeTail
 import MachCSL.WpMappedMem64
@@ -15,15 +15,15 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3200000
 
 def entry : Addr := KA.memcpy
-def loopPC : Addr := KA.memcpyImpl + 0x90
-def exitPC : Addr := KA.memcpyImpl + 0xa0
+def loopPC : Addr := rv_pc% KA.memcpyImpl [46]
+def exitPC : Addr := rv_pc% KA.memcpyImpl [51]
 
 /-- The veneer and the implementation can be placed independently.
 Use the actual U and I immediates of the linked AUIPC/JALR pair. -/
 def upper : BitVec 20 :=
   (rv_row% KA.snapshot [KA.memcpy] : Row).word.extractLsb' 12 20
 def lower : BitVec 12 :=
-  (rv_row% KA.snapshot [KA.memcpy + 4] : Row).word.extractLsb' 20 12
+  (rv_row% KA.snapshot [(rv_pc% KA.memcpy [1])] : Row).word.extractLsb' 20 12
 
 def scratch (l : KernelLayout) : Addr :=
   l.memcpy + BitVec.signExtend 64 (upper ++ 0#12)
@@ -38,26 +38,26 @@ theorem here : Placement KA.linked :=
    ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
 
 def beginAt (l : KernelLayout) : Switch.Code :=
-  (rv_reloc% KA.snapshot (KA.memcpy => l.memcpy) [0, 8]) ++
-  (rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0, 0x16])
+  (rv_move% KA.snapshot (KA.memcpy [0] => l.memcpy) [0, 2]) ++
+  (rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [0, 7])
 
 def alignAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x2c, 0x40, 0x8a, 0x90]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [16, 22, 44, 46]
 
 def loadAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x90, 0x94]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [46, 47]
 
 def storeAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x94, 0x98]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [47, 48]
 
 def advanceAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl) [0x98, 0xa0]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl) [48, 51]
 
 def loopAt (l : KernelLayout) := loadAt l ++ storeAt l ++ advanceAt l
 
 def exitAt (l : KernelLayout) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.memcpyImpl => l.memcpyImpl)
-    [0xa0, 0xa2, 0x160, 0x16c, 0x17c, 0x180]
+  rv_move% KA.snapshot (KA.memcpyImpl [0] => l.memcpyImpl)
+    [51, 52, 106, 110, 116, 118]
 
 def rowsAt (l : KernelLayout) := beginAt l ++ alignAt l ++ loopAt l ++ exitAt l
 

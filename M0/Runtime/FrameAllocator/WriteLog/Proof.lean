@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.WriteLog.Assemble
 
@@ -41,11 +42,11 @@ private theorem changed (d : Place) (r : RegMap) (k : BitVec 5)
     (different : k ∉ [1,2,8,9,10,11,12,13,14]) :
     (fmtRegs (assembly d r)).get k = r.get k := by
   let a := FrameMeta.acquired (assembly d r)
-  let w := (a.set 10 (KA.serialPort+2)).set 11 (PcRel.upper (formatPC+4) FrameMeta.logWriter)
-  let b := w.set 12 (PcRel.upper (formatPC+8) FrameMeta.logFormat)
+  let w := (a.set 10 (KA.serialPort+2)).set 11 (PcRel.upper (rv_next% formatPC [1]) FrameMeta.logWriter)
+  let b := w.set 12 (PcRel.upper (rv_next% formatPC [2]) FrameMeta.logFormat)
   let c := ((b.set 11 FrameMeta.logWriter).set 12 FrameMeta.logFormat).set 13 (d.stack+40)
   have eq : fmtRegs (assembly d r) =
-      (c.set 1 (PcRel.upper (formatPC+22) KA.fmtWrite)).set 1 (KA.writeLog+0xe4) := by
+      (c.set 1 (PcRel.upper (rv_next% formatPC [6]) KA.fmtWrite)).set 1 (rv_pc% KA.writeLog [75]) := by
     dsimp only [a,w,b,c]
     cases d <;> kernel_rfl
   rw [eq]

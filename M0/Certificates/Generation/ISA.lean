@@ -83,7 +83,7 @@ private def proposeRound (img : Image) (src : File) (c : Cut) (pos : Nat)
     (last : Bool) : Except String Round := do
   let mask := branchMask src pos
   let (skip,left) ← branch .disabled img (paint src pos false) mask c stop true
-  let (probe,tail) ← branch .inspect img (paint src pos true) mask c (KA.extensionInit + 0x6c2) false
+  let (probe,tail) ← branch .inspect img (paint src pos true) mask c (rv_pc% KA.extensionInit [590]) false
   let (resume,back,right) ← resumeProbe img src tail pos
   let out ← joinRound left right pos last
   return ⟨pos,skip,probe,resume,back,out⟩

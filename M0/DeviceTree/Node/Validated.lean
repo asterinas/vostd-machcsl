@@ -21,7 +21,7 @@ theorem validatedWith (ok : i.tailOK img = true) (path : Find.key img = Fdt.asci
       Ascii.Text i.config.ram (blob pa dt :: m) (Name.location pa (Name.start dt)) key.length) :
     ∃ key blocks r st m t st', Fdt.cstr dt (Name.start dt) (Name.budget dt) = some key ∧
       program.run i.config.ram KA.nodeFind (i.tailStart k img f) (nameBlocks key + blocks) =
-        some (KA.nodeProperty + 0x11a, frame t st' (blob pa dt :: m)) ∧
+        some ((rv_pc% KA.nodeProperty [86]), frame t st' (blob pa dt :: m)) ∧
       Name.Output r t st st' 0xc80 (Name.location pa (Name.start dt)) key.length ∧
       StringArgs pa dt r st ∧ Published pa dt m := by
   obtain ⟨key,r,st,m,u,hk,run,called,args,pub⟩ := atName i k ok path mapped hn hp f
@@ -39,7 +39,7 @@ theorem validated (linked : Linked img) (fits : img.fits i.config = true)
     ∃ key blocks r st m t st', Fdt.cstr dt (Name.start dt) (Name.budget dt) = some key ∧
       program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k))
         (nameBlocks key + blocks) =
-        some (KA.nodeProperty + 0x11a, frame t st' (blob pa dt :: m)) ∧
+        some ((rv_pc% KA.nodeProperty [86]), frame t st' (blob pa dt :: m)) ∧
       Name.Output r t st st' 0xc80 (Name.location pa (Name.start dt)) key.length ∧
       StringArgs pa dt r st ∧ Published pa dt m := by
   have ok := i.tailFits linked.tailLayout fits space
@@ -54,7 +54,7 @@ theorem bootValidated (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (short : ∀ key, Fdt.cstr dt (Name.start dt) (Name.budget dt) = some key → Name.ShortAscii key) :
     ∃ key blocks, Fdt.cstr dt (Name.start dt) (Name.budget dt) = some key ∧
       i.bootTo k a img
-        (i.segmentPoint (GF := GF) k img (KA.nodeProperty + 0x11a) (nameBlocks key + blocks)) := by
+        (i.segmentPoint (GF := GF) k img (rv_pc% KA.nodeProperty [86]) (nameBlocks key + blocks)) := by
   obtain ⟨key, blocks, _, _, _, _, _, hk, h, _⟩ :=
     validated i k linked fits space args.mapped hn hp short
   exact ⟨key, blocks, hk, i.bootSegment k a args linked fits space h⟩

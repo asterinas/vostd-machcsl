@@ -1,5 +1,6 @@
 import M0.Runtime.Early.EarlyPath
 import M0.Boot.Firmware.Reset
+import M0.Memory.FetchCover
 
 /-! Allocate the parser stack, ELF constants, remaining DTB and persistent
 instruction windows from the unused part of the same reset image.
@@ -35,7 +36,8 @@ namespace Reset
 
 def parserRAM := free.takePostFdt.takeEarly
 
-def regions : Slots := [((KA.highPA KA.infoSlow + 0x96), 0x3a), ((KA.highPA KA.strAtOffset), 0x2a4), ((KA.highPA KA.nodeProperty), 0x5d06)]
+def regions : Slots := by_elab
+  return Lean.toExpr (FetchCover.propose parserRAM [] chosenRows).2
 
 theorem chosen_free : ∀ a ∈ Mapped.pcs chosenRows, available parserRAM.free a 4 :=
   parserRAM.covered regions _ (by decide +kernel) (by decide +kernel)

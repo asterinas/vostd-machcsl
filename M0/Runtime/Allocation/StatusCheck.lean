@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.UsableCall
 
 /-! Both outcomes of the four-byte CPU status check, including signed
@@ -11,10 +12,10 @@ set_option maxRecDepth 32768
 
 namespace Usable
 
-def comparePC := KA.usableHarts+0x5a
-def statusDone := KA.usableHarts+0x2c
+def comparePC := rv_pc% KA.usableHarts [33]
+def statusDone := rv_pc% KA.usableHarts [16]
 
-def rejectPC := KA.usableHarts + 0x82
+def rejectPC := rv_pc% KA.usableHarts [46]
 
 def pair (x y : BitVec 8) : PAddr :=
   (BitVec.setWidth 64 y <<< 8) ||| BitVec.setWidth 64 x
@@ -61,23 +62,23 @@ theorem compare {yes : Bool} (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : F
   refine ⟨result,?_,h.stack,h.node,h.link,
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
-  rw [one Blocks.b110]
-  simp only [sites,Blocks.b110,basic,Option.getD_some]
-  rw [byteLoad false 11 10 1 (comparePC+4) (second st) e₁]
+  rw [one Blocks.usableHarts_at33]
+  simp only [sites,Blocks.usableHarts_at33,basic,Option.getD_some]
+  rw [byteLoad false 11 10 1 (rv_next% comparePC [1]) (second st) e₁]
   change Early.run _ (frame u st m) _ _ = _
-  rw [byteLoad false 12 10 0 (comparePC+8) (first st) e₂]
+  rw [byteLoad false 12 10 0 (rv_next% comparePC [2]) (first st) e₂]
   change Early.run _ (frame v st m) _ _ = _
-  rw [byteLoad false 13 10 2 (comparePC+12) (third st) e₃]
+  rw [byteLoad false 13 10 2 (rv_next% comparePC [3]) (third st) e₃]
   change Early.run _ (frame w st m) _ _ = _
-  rw [byteLoad true 10 10 3 (comparePC+16) (fourth st) e₄]
+  rw [byteLoad true 10 10 3 (rv_next% comparePC [4]) (fourth st) e₄]
   unfold w v u
-  rw [core (comparePC+18) 11 (withWord (BitVec.setWidth 64 y) (· <<< 8)),withWord_eq,
-      core (comparePC+20) 11 (applyWord (· ||| ·) (BitVec.setWidth 64 y <<< 8) (BitVec.setWidth 64 x)),applyWord_eq,core (comparePC+22) 13 (withWord (BitVec.setWidth 64 s) (· <<< 16)),withWord_eq,
-      core (comparePC+24) 10 (withWord (BitVec.signExtend 64 d) (· <<< 24)),withWord_eq,
-      core (comparePC+26) 10 (applyWord (· ||| ·) (BitVec.signExtend 64 d <<< 24) (BitVec.setWidth 64 s <<< 16)),applyWord_eq,
-      core (comparePC+30) 12 0x79617000, core (comparePC+32) 10 (applyWord (· ||| ·)
+  rw [core (rv_next% comparePC [5]) 11 (withWord (BitVec.setWidth 64 y) (· <<< 8)),withWord_eq,
+      core (rv_next% comparePC [6]) 11 (applyWord (· ||| ·) (BitVec.setWidth 64 y <<< 8) (BitVec.setWidth 64 x)),applyWord_eq,core (rv_next% comparePC [7]) 13 (withWord (BitVec.setWidth 64 s) (· <<< 16)),withWord_eq,
+      core (rv_next% comparePC [8]) 10 (withWord (BitVec.signExtend 64 d) (· <<< 24)),withWord_eq,
+      core (rv_next% comparePC [9]) 10 (applyWord (· ||| ·) (BitVec.signExtend 64 d <<< 24) (BitVec.setWidth 64 s <<< 16)),applyWord_eq,
+      core (rv_next% comparePC [10]) 12 0x79617000, core (rv_next% comparePC [11]) 10 (applyWord (· ||| ·)
         ((BitVec.signExtend 64 d <<< 24) ||| (BitVec.setWidth 64 s <<< 16)) (pair x y)),applyWord_eq,
-      core (comparePC+36) 11 0x79616b6f]
+      core (rv_next% comparePC [12]) 11 0x79616b6f]
   change Early.run _ (frame result st m) _ _ = _
   have test : bcond .BEQ (result.get 10) (result.get 11) = (quartet x y s d == 0x79616b6f) := rfl
   cases eq : (quartet x y s d == 0x79616b6f)
@@ -88,7 +89,7 @@ theorem compare {yes : Bool} (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : F
 def mmuQuery (r : RegMap) :=
   let s := (r.set 12 HartKeys.mmuType.upper).set 12 mmuKey
   let s := ((s.set 10 localSP).set 13 8).set 11 Pack.ptr
-  (s.set 1 (PcRel.upper (mmuPC+14) KA.cpuProperty)).set 1 mmuRet
+  (s.set 1 (PcRel.upper (rv_next% mmuPC [5]) KA.cpuProperty)).set 1 mmuRet
 
 theorem query (h : Saved b r st m i) :
     program.run b.ram mmuPC (frame r st m) 1 = some (KA.cpuProperty,frame (mmuQuery r) st m) ∧

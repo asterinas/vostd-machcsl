@@ -10,90 +10,94 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0xb8, KA.parse_memory_regions + 0xe2]
+def parse_memory_regions_at65 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [65], rv_pc% KA.parse_memory_regions [77]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0xe2, KA.parse_memory_regions + 0xea]
+def parse_memory_regions_at77 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [77], rv_pc% KA.parse_memory_regions [79]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x110, KA.parse_memory_regions + 0x120]
+def parse_memory_regions_at92 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [92], rv_pc% KA.parse_memory_regions [97]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtU64, KA.fdtU64 + 0x8]
+def fdtU64_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.fdtU64, rv_pc% KA.fdtU64 [3]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtU64 + 0x8, KA.fdtU64 + 0xb4]
+def fdtU64_at3 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.fdtU64 [3], rv_pc% KA.fdtU64 [57]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x120, KA.parse_memory_regions + 0x124]
+def parse_memory_regions_at97 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [97], rv_pc% KA.parse_memory_regions [99]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x124, KA.parse_memory_regions + 0x12c]
+def parse_memory_regions_at99 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [99], rv_pc% KA.parse_memory_regions [102]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x12c, KA.parse_memory_regions + 0x130]
+def parse_memory_regions_at102 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [102], rv_pc% KA.parse_memory_regions [103]]
 
-def b8 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x130, KA.parse_memory_regions + 0x134]
+def parse_memory_regions_at103 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [103], rv_pc% KA.parse_memory_regions [104]]
 
-def b9 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x134, KA.parse_memory_regions + 0x144]
+def parse_memory_regions_at104 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [104], rv_pc% KA.parse_memory_regions [109]]
 
-def b10 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x144, KA.parse_memory_regions + 0x148]
+def parse_memory_regions_at109 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [109], rv_pc% KA.parse_memory_regions [111]]
 
-def b11 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x148, KA.parse_memory_regions + 0x14a]
+def parse_memory_regions_at111 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [111], rv_pc% KA.parse_memory_regions [112]]
 
-def b12 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x14a, KA.parse_memory_regions + 0x14c]
+def parse_memory_regions_at112 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [112], rv_pc% KA.parse_memory_regions [113]]
 
-def b13 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x166, KA.parse_memory_regions + 0x16a]
+def parse_memory_regions_at123 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [123], rv_pc% KA.parse_memory_regions [124]]
 
-def b14 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x16a, KA.parse_memory_regions + 0x18a]
+def parse_memory_regions_at124 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [124], rv_pc% KA.parse_memory_regions [135]]
 
-def b15 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtU64 + 0xb4, KA.fdtU64 + 0xb8]
+def fdtU64_at57 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.fdtU64 [57], rv_pc% KA.fdtU64 [59]]
 
-def b16 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x18a, KA.parse_memory_regions + 0x19c]
+def parse_memory_regions_at135 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [135], rv_pc% KA.parse_memory_regions [141]]
 
-def b17 : List Site :=
-  rv_sites% KA.snapshot [KA.reservations, KA.reservations + 0xc]
+def reservations_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.reservations, rv_pc% KA.reservations [4]]
 
-def b18 : List Site :=
-  rv_sites% KA.snapshot [KA.reservations + 0xc, KA.reservations + 0x1c]
+def reservations_at4 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.reservations [4], rv_pc% KA.reservations [11]]
 
-def b19 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x19c, KA.parse_memory_regions + 0x1b6]
+def parse_memory_regions_at141 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [141], rv_pc% KA.parse_memory_regions [148]]
 
-def b20 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x1b6, KA.parse_memory_regions + 0x1ba]
+def parse_memory_regions_at148 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [148], rv_pc% KA.parse_memory_regions [150]]
 
-def b21 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x1ba, KA.parse_memory_regions + 0x1dc]
+def parse_memory_regions_at150 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [150], rv_pc% KA.parse_memory_regions [161]]
 
-def b22 : List Site :=
-  rv_sites% KA.snapshot [KA.reservationFromBytes, KA.reservationFromBytes + 0x8]
+def reservationFromBytes_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.reservationFromBytes, rv_pc% KA.reservationFromBytes [3]]
 
-def b23 : List Site :=
-  rv_sites% KA.snapshot [KA.reservationFromBytes + 0x8, KA.reservationFromBytes + 0x3e]
+def reservationFromBytes_at3 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.reservationFromBytes [3], rv_pc% KA.reservationFromBytes [17]]
 
-def b24 : List Site :=
-  rv_sites% KA.snapshot [KA.reservationFromBytes + 0x3e, KA.reservationFromBytes + 0x17c]
+def reservationFromBytes_at17 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.reservationFromBytes [17], rv_pc% KA.reservationFromBytes [118]]
 
-def b25 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x1dc, KA.parse_memory_regions + 0x1e2]
+def parse_memory_regions_at161 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [161], rv_pc% KA.parse_memory_regions [163]]
 
-def b26 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x1e2, KA.parse_memory_regions + 0x1f0]
+def parse_memory_regions_at163 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [163], rv_pc% KA.parse_memory_regions [167]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26]
+  [parse_memory_regions_at65, parse_memory_regions_at77, parse_memory_regions_at92, fdtU64_at0,
+   fdtU64_at3, parse_memory_regions_at97, parse_memory_regions_at99, parse_memory_regions_at102,
+   parse_memory_regions_at103, parse_memory_regions_at104, parse_memory_regions_at109, parse_memory_regions_at111,
+   parse_memory_regions_at112, parse_memory_regions_at123, parse_memory_regions_at124, fdtU64_at57,
+   parse_memory_regions_at135, reservations_at0, reservations_at4, parse_memory_regions_at141,
+   parse_memory_regions_at148, parse_memory_regions_at150, reservationFromBytes_at0, reservationFromBytes_at3,
+   reservationFromBytes_at17, parse_memory_regions_at161, parse_memory_regions_at163]
 
 end M0.Regions.Dram.Sites

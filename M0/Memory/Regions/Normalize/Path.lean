@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Stack
 import M0.Runtime.Geometry.Merge
 
@@ -12,7 +13,7 @@ set_option maxRecDepth 16384
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def kept : IProp GF := iprop%
-  ∃ (save gap xs : Bytes), ⌜read save 0x40 8 = entry + 0x45e⌝ ∗
+  ∃ (save gap xs : Bytes), ⌜read save 0x40 8 = (rv_next% entry [370])⌝ ∗
     block (phys bound) 0x60 save ∗ block Search.gapPA 0xf0 gap ∗
     block (phys buf) 0x3000 xs
 
@@ -31,7 +32,7 @@ private theorem connect (cpu : CPU) (r : RegMap) (xs dst n : Bytes) :
   iframe Ht Hn
 
 theorem second (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) :
-    path (GF := GF) cpu c (base + 0x140) iprop(Align.aligned cpu ∗ scratch)
+    path (GF := GF) cpu c (rv_next% base [114]) iprop(Align.aligned cpu ∗ scratch)
       (bufferRows ++ Merge.rows) Copy.entry iprop(Merge.result cpu ∗ kept) := by
   intro img ho
   unfold resumeAt Align.aligned scratch kept Align.work State.own

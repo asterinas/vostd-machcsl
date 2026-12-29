@@ -11,19 +11,21 @@ open Iris Iris.BI Iris.ProofMode
 variable {s t : State} {r : RegMap} {total : PAddr}
 
 theorem Ready.whole (h : Ready r s total) (sep : View.separated s.mem) :
-    Whole (buddyPA+8) 4 s.mem :=
+    Whole buddyLockPA 4 s.mem :=
   wholeWord sep ⟨_,h.locked⟩
 
 theorem Post.keep {a k x} (out : Post r s t total) (old : Report.Word s.mem a k x)
-    (away : apart buddyPA 9 a k := by decide +kernel) : Report.Word t.mem a k x :=
-  out.writes.keep old away
+    (size : apart buddySizePA 8 a k := by decide +kernel)
+    (lock : apart buddyLockPA 1 a k := by decide +kernel) : Report.Word t.mem a k x := by
+  obtain ⟨_,publish,release⟩ := out.writes
+  exact release.keep (publish.keep old size) lock
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}
 
 theorem path (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
     (access : Mapped.Access cpu cfg K) (h : Ready r s total)
-    (whole : Whole (buddyPA+8) 4 s.mem) :
+    (whole : Whole buddyLockPA 4 s.mem) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC (t.own cpu) ∧ Post r s t total := by
   obtain ⟨t,exec,out⟩ := run h whole
   exact ⟨t,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ exec,out⟩

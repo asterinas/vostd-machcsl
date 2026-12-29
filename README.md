@@ -10,8 +10,8 @@ concurrent machine model and the rules for proving properties of its code.
 Sv48 setup, device tree parsing, early allocation and frame metadata
 initialization. A separate test firmware proof covers machine-mode startup.
 When the descriptors and their page tables fit, the proof follows the boot page
-table walk, populates the buddy allocator and reaches the first cache
-refill request for the permanent kernel page table.
+table walk, populates the buddy allocator and follows the first page-table
+cache refill through a local allocation miss to the global fallback.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)
 include partial descriptor coverage and AP allocation across 4 GiB.
 Whole-kernel safety remains a [longer-term goal](docs/ostd-roadmap.md).

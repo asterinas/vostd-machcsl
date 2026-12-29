@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.CollectEnd
 
 /-! A failed reserved-memory search falls through to the kernel-image
@@ -14,10 +15,10 @@ open private M0.Runtime.Geometry.Normalize.output from M0.Runtime.Geometry.Merge
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 32768
 
-def pc := entry + 0x23c
-def sites := Collect.Sites.b0 ++ Collect.Sites.b1 ++ Collect.Sites.b2
+def pc := rv_next% entry [193]
+def sites := Collect.Sites.parse_memory_regions_at193 ++ Collect.Sites.parse_memory_regions_at304 ++ Collect.Sites.parse_memory_regions_at306
 def initial : List (Reg × Addr) := [(2,frameSP),(9,Collect.output),(20,destination+0x3000),
-  (21,KA.deviceTree-0x20),(22,frameSP+0x3020),(23,1)]
+  (21,fdtAnchor),(22,frameSP+0x3020),(23,1)]
 def final : List (Reg × Addr) := [(1,CollectEnd.pc),(10,Regions.source)] ++ CollectEnd.initial
 def offsetPA := KA.highPA KA.loadedOffset
 def empty := Search.gapPA+0x40
@@ -27,7 +28,7 @@ def work (ds : Bytes) : Memory :=
     Metadata.slot offsetPA 8 KA.linked.offset]
 def footprint := (work (fun _ => 0)).map area
 
-private theorem flat : program.flatten [pc,entry+0x396,entry+0x39e] = some sites := by kernel_rfl
+private theorem flat : program.flatten [pc,(rv_next% entry [304]),(rv_next% entry [306])] = some sites := by kernel_rfl
 
 private theorem stores (r : RegMap) (ds : Bytes) :
     Scope.checked CollectEnd.table ⟨Reserved.update r initial,work ds⟩ sites = true := by kernel_rfl

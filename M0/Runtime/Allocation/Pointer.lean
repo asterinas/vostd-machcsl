@@ -25,7 +25,7 @@ theorem StoreArgs.incremented (h : StoreArgs b j r d) :
   ⟨h.sp,h.count,h.tablePtr,h.size,h.source,rfl,h.linear,rfl⟩
 
 private theorem loopBack (r : RegMap) (m : Memory) (bank : RamBank) :
-    Act.run (KA.copyBsp+0xd8) exitPC ⟨r,m⟩
+    Act.run (rv_pc% KA.copyBsp [75]) exitPC ⟨r,m⟩
       (.core (.simple (.branch .BNE 21 0 0x1fd2))) bank =
       some ((if r.get 21 != 0 then loopPC else exitPC), ⟨r,m⟩) := by
   simp only [Act.run, Action.compute, computeSimple]
@@ -37,20 +37,20 @@ theorem pointer {allowHigh : Bool} (p : Plan b allowHigh) (limit : copiesStart b
     program.step b.ram copyLink ⟨r,m⟩ =
       some (loopNext b (j+1), ⟨increment b j r,put (slot b j) 8 d m⟩) := by
   have eq : program.step b.ram copyLink ⟨r,m⟩ =
-      (Act.run (KA.copyBsp+0xd2) (KA.copyBsp+0xd6) ⟨dec r,m⟩
-        (.store .sd 23 20 0) b.ram).bind (suffixRun b351 2 b.ram) := by kernel_rfl
+      (Act.run (rv_pc% KA.copyBsp [73]) (rv_pc% KA.copyBsp [74]) ⟨dec r,m⟩
+        (.store .sd 23 20 0) b.ram).bind (suffixRun copyBsp_at72 2 b.ram) := by kernel_rfl
   have da : (dec r).get 23 + BitVec.signExtend 64 (0#12) = direct (slot b j) := by
     change r.get 23 + 0#64 = ptr b j
     rw [BitVec.add_zero, h.slotPtr]
   obtain ⟨pd,ld⟩ := p.slotLegal limit more
   rw [eq, store (op := .sd) (rs := 23) (rt := 20) (k := 0) da pd ld cell, Option.bind_some]
-  change suffixRun b351 2 b.ram
-    (KA.copyBsp+0xd6, ⟨dec r,put (slot b j) 8 (r.get 20) m⟩) = _
+  change suffixRun copyBsp_at72 2 b.ram
+    ((rv_pc% KA.copyBsp [74]), ⟨dec r,put (slot b j) 8 (r.get 20) m⟩) = _
   have advance (t : Memory) :
-      suffixRun b351 2 b.ram (KA.copyBsp+0xd6, ⟨dec r,t⟩) =
-        (Act.run (KA.copyBsp+0xd8) exitPC
+      suffixRun copyBsp_at72 2 b.ram ((rv_pc% KA.copyBsp [74]), ⟨dec r,t⟩) =
+        (Act.run (rv_pc% KA.copyBsp [75]) exitPC
           ⟨(dec r).set 23 (applyWord (· + ·) 0#64 (r.get 24)),t⟩
-          (.core (.simple (.branch .BNE 21 0 0x1fd2))) b.ram).bind (suffixRun b351 4 b.ram) :=
+          (.core (.simple (.branch .BNE 21 0 0x1fd2))) b.ram).bind (suffixRun copyBsp_at72 4 b.ram) :=
     by kernel_rfl
   rw [h.allocated, advance, loopBack, Option.bind_some, applyWord_eq, BitVec.zero_add, h.advanced]
   unfold dec

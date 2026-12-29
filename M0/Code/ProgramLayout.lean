@@ -1,4 +1,5 @@
 import M0.Code.LinkedProgram
+import M0.Memory.FetchCover
 import M0.Runtime.TailReserve
 
 /-! Check the linked instruction fetches against a small cover of physical
@@ -59,36 +60,27 @@ private theorem closed : Down Input.tailStatic := by
   have r₄ : Down Input.parserRAM.takeSbi.takeParser.takePostFdt := (r₃.rows _).slots _
   have r₅ : Down (Input.afterFind Input.parserRAM.takeSbi.takeParser) :=
     (((r₄.rows _).range _ _).range _ _).rows _
-  exact ((r₅.range _ _).range _ _).range _ _
+  exact r₅.slots Input.Tail.staticSlots
 
-/- Propose a compact cover from the actual fetch addresses. Merge across
-a gap only when the previous reservations permit it. The two kernel
-checks below validate the proposal independently of this elaborator. -/
-open Lean Elab Term in
-elab "m0_fetch_cover%" : term => do
-  let mut cover : Slots := []
-  for pc in (pcs program.rows).mergeSort (fun a b => a.toNat ≤ b.toNat) do
-    let n := if pc == phys KA.infoSlow - 2 then 2 else 4
-    if let (base, len) :: rest := cover then
-      let offset := pc.toNat - base.toNat
-      let size := max len (offset + n)
-      if offset ≤ len || Input.tailStatic.allows base size then
-        cover := (base, size) :: rest
-        continue
-    cover := (pc, n) :: cover
-  return toExpr cover.reverse
-
-private def spans : Slots := m0_fetch_cover%
+/- Only keep the proposed free intervals. The kernel independently
+checks them and checks each fetch against the actual earlier windows. -/
+private def spans : Slots := by_elab
+  return Lean.toExpr (FetchCover.propose Input.tailStatic Rust.PostFdt.rows program.rows).2
 
 private theorem reserved : spans.all (fun s => Input.tailStatic.allows s.1 s.2) = true := by
   decide +kernel
 
-private def width (pc : PAddr) := if pc == phys KA.infoSlow - 2 then 2 else 4
+private def covers (a : PAddr) (n : Nat) : Bool :=
+  spans.any fun s => decide (s.1.toNat ≤ a.toNat ∧ a.toNat + n ≤ s.1.toNat + s.2)
 
-private theorem partition : (pcs program.rows).all (fun pc =>
-    spans.any (fun s => decide (s.1.toNat ≤ pc.toNat ∧
-      pc.toNat + width pc ≤ s.1.toNat + s.2))) = true := by
+private theorem partition : (pcs program.rows).all (Input.fetchCovered covers) = true := by
   decide +kernel
+
+private theorem allows (a : PAddr) (n : Nat) (h : covers a n = true) :
+    Input.tailStatic.allows a n = true := by
+  obtain ⟨s, hs, h⟩ := List.any_eq_true.mp h
+  obtain ⟨lo, hi⟩ := of_decide_eq_true h
+  exact closed lo hi (List.all_eq_true.mp reserved s hs)
 
 theorem below : (pcs program.rows).all (fun a =>
     decide (a.toNat + 4 ≤ Bss.startPA.toNat + Bss.size)) = true := by decide +kernel
@@ -99,10 +91,12 @@ theorem covered : (pcs program.rows).all (fun a =>
 theorem available : Input.fresh program.rows = true := by
   apply List.all_eq_true.mpr
   intro pc hp
-  obtain ⟨s, hs, h⟩ := List.any_eq_true.mp (List.all_eq_true.mp partition pc hp)
-  obtain ⟨lo, hi⟩ := of_decide_eq_true h
-  have ok := closed lo hi (List.all_eq_true.mp reserved s hs)
-  unfold width at ok
-  split <;> rename_i hpc <;> simpa only [hpc, ite_true, ite_false, Bool.false_eq_true] using ok
+  rcases Bool.or_eq_true_iff.mp (List.all_eq_true.mp partition pc hp) with whole | bytes
+  · exact Bool.or_eq_true_iff.mpr (.inl (allows pc 4 whole))
+  apply Bool.or_eq_true_iff.mpr
+  right
+  apply List.all_eq_true.mpr
+  intro a ha
+  exact Bool.or_eq_true_iff.mpr ((Bool.or_eq_true_iff.mp (List.all_eq_true.mp bytes a ha)).imp id (allows a 1))
 
 end M0.Runtime.ProgramLayout

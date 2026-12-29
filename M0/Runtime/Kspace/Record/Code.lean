@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Take.Code
@@ -15,14 +16,14 @@ def messageSize : PAddr := BitVec.ofNat 64 messageText.utf8ByteSize
 def len := messageSize * 2 + 1
 
 def entry := Take.returnPC
-def returnPC := entry + 12
+def returnPC := rv_next% entry [4]
 def callee := KA.initKernelTable
-def testPC := callee + 0x18
-def bodyPC := callee + 0x2a
-def msgPC := callee + 0x38
-def messagePtr := rv_addr% KA.allocatorSnapshot [msgPC,msgPC+4]
-def callPC := callee + 0x6c
-def exitPC := callee + 0x74
+def testPC := rv_next% callee [12]
+def bodyPC := rv_next% callee [18]
+def msgPC := rv_next% callee [22]
+def messagePtr := rv_addr% KA.allocatorSnapshot [msgPC,rv_next% msgPC [1]]
+def callPC := rv_next% callee [40]
+def exitPC := rv_next% callee [42]
 
 def caller := rv_sites% KA.allocatorSnapshot [entry,returnPC]
 def save := rv_sites% KA.allocatorSnapshot [callee,testPC]

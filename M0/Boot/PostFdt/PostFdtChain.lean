@@ -62,7 +62,7 @@ theorem chain (blob : Addr) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
     path (GF := GF) cpu c KA.fdtOnce
       (state cpu (copyRegs r w) (frameSlots blob save (initialOuter s0 s1) w g) 0 0)
-      chainRows (KA.infoSlow + 0x96)
+      chainRows (rv_pc% KA.infoSlow [49])
       (state cpu (exitRegs blob r w) (frameSlots blob (saved r) (outer r) w w) 2 1) := by
   let m0 := frameSlots blob save (initialOuter s0 s1) w g
   let m1 := frameSlots blob (firstSaved save) (firstOuter r) w g

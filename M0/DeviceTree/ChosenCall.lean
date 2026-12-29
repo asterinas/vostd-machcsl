@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.OnceBoot
 import M0.Runtime.Early.EarlyRoute
 import M0.Boot.PostFdt.PostFdtBoot
@@ -12,8 +13,8 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Mapped M0.Rust.PostFdt
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 65536
 
-def caller := KA.infoSlow + 0x96
-def returnPC := KA.infoSlow + 0xd0
+def caller := rv_pc% KA.infoSlow [49]
+def returnPC := rv_pc% KA.infoSlow [67]
 def code := Early.code Early.callSites
 
 def pcs := Reset.postPCs ++ code.map Prod.fst
@@ -28,9 +29,9 @@ def regs (pa : PAddr) (r : RegMap) : RegMap :=
   let r := ((r.set 10 (PcRel.upper caller (KA.deviceTree + 0x38))).set 10 2).set 12 2
   let r := (r.set 19 (applyWord (· + ·) 0 pa)).set 10 (KA.sp - 0x3180)
   let r := ((r.set 11 0x3000).set 11 0x3080).set 22 (KA.sp - 0x110)
-  let r := ((r.set 18 (KA.sp - 0x180)).set 11 (PcRel.upper (caller + 0x22) KA.deviceTree)).set 11 KA.deviceTree
+  let r := ((r.set 18 (KA.sp - 0x180)).set 11 (PcRel.upper (rv_next% caller [11]) KA.deviceTree)).set 11 KA.deviceTree
   let r := ((r.set 10 0x3000).set 10 0x3080).set 10 (KA.sp - 0x110)
-  (r.set 1 (PcRel.upper (caller + 0x32) KA.chosen)).set 1 returnPC
+  (r.set 1 (PcRel.upper (rv_next% caller [16]) KA.chosen)).set 1 returnPC
 
 private theorem run (pa : PAddr) (r : RegMap) :
     Early.run caller (state (Early.startRegsAt pa r)) Early.callSites kernelWindow =

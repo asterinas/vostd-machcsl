@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Boot
 
 /-! The first argument of the metadata log is a level. Follow the actual
@@ -12,16 +13,16 @@ set_option maxHeartbeats 5200000
 def levelPC := KA.fmtLevel
 def padPC := KA.fmtPad
 def writerPC : PAddr := KA.writeStr
-def requestPC := writerPC + 0x14
+def requestPC := rv_next% writerPC [7]
 
-def tags : List Site := rv_sites% KA.formatSnapshot [tagPC,KA.fmtWrite+0x46]
+def tags : List Site := rv_sites% KA.formatSnapshot [tagPC,(rv_pc% KA.fmtWrite [26])]
 def choose : List Site :=
-  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x6c,KA.fmtWrite+0x78] ++
-  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x88,KA.fmtWrite+0x90]
-def invoke : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x46,KA.fmtWrite+0x5c]
-def level : List Site := rv_sites% KA.formatSnapshot [levelPC,levelPC+0x2e]
-def padding : List Site := rv_sites% KA.formatSnapshot [padPC,padPC+0x28]
-def emit : List Site := rv_sites% KA.formatSnapshot [padPC+0xda,padPC+0xfe]
+  rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [40]),(rv_pc% KA.fmtWrite [43])] ++
+  rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [50]),(rv_pc% KA.fmtWrite [52])]
+def invoke : List Site := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [26]),(rv_pc% KA.fmtWrite [35])]
+def level : List Site := rv_sites% KA.formatSnapshot [levelPC,rv_next% levelPC [14]]
+def padding : List Site := rv_sites% KA.formatSnapshot [padPC,rv_next% padPC [17]]
+def emit : List Site := rv_sites% KA.formatSnapshot [rv_next% padPC [76],rv_next% padPC [93]]
 def writer : List Site := rv_sites% KA.formatSnapshot [writerPC,requestPC]
 
 def sites := tags ++ (choose ++ (invoke ++ (level ++ (padding ++ (emit ++ writer)))))

@@ -12,9 +12,9 @@ set_option maxRecDepth 32768
 
 variable [w : Stack.Window]
 
-def tailPC := KA.fromUtf8 + 0xca
-def tailNext := KA.fromUtf8 + 0xd2
-def tailEnd := KA.fromUtf8 + 0xda
+def tailPC := rv_pc% KA.fromUtf8 [63]
+def tailNext := rv_pc% KA.fromUtf8 [65]
+def tailEnd := rv_pc% KA.fromUtf8 [68]
 
 structure Tail (r : RegMap) (p : PAddr) (i n : Nat) : Prop where
   ptr : r.get 13 = atByte p i
@@ -33,9 +33,9 @@ theorem tailByte (text : Text bank m p n) (h : Tail r p i n) (hi : i < n) (st : 
     rw [BitVec.add_zero,h.ptr]
   have hc : bcond .BLT (t.get 25) (t.get 0) = false := nonnegative ok
   refine ⟨t,?_,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,h.ptr,h.left,h.last⟩
-  rw [one Blocks.b638]
-  simp only [sites,Blocks.b638,basic,Option.getD_some]
-  rw [byteLoad true 25 13 0 (KA.fromUtf8 + 0xce) mem he]
+  rw [one Blocks.fromUtf8_at63]
+  simp only [sites,Blocks.fromUtf8_at63,basic,Option.getD_some]
+  rw [byteLoad true 25 13 0 (rv_pc% KA.fromUtf8 [64]) mem he]
   change Early.run _ (frame t st m) _ _ = _
   rw [branch .BLT 25 0 0x84 false tailNext hc]
   rfl
@@ -65,10 +65,10 @@ theorem tailAdvance (bank : RamBank) (h : Tail r p i n) (hi : i < n) (hn : n < 2
       exact hh.symm
     rintro rfl
     rfl
-  rw [one Blocks.b639]
-  simp only [sites,Blocks.b639,basic,Option.getD_some]
-  rw [core (KA.fromUtf8 + 0xd4) 18 (applyWord (· + ·) (r.get 18) (-1)),
-      core (KA.fromUtf8 + 0xd6) 13 (applyWord (· + ·) (r.get 13) 1)]
+  rw [one Blocks.fromUtf8_at65]
+  simp only [sites,Blocks.fromUtf8_at65,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fromUtf8 [66]) 18 (applyWord (· + ·) (r.get 18) (-1)),
+      core (rv_pc% KA.fromUtf8 [67]) 13 (applyWord (· + ·) (r.get 13) 1)]
   change Early.run _ (frame (advanced r) st m) _ _ = _
   split
   · rename_i last

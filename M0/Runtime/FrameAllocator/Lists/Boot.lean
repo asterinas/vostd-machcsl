@@ -26,7 +26,7 @@ theorem keepFromEntry {a k x} (old : Word q.mem a k x)
     (stack : apart initStackPA initStackSize a k := by decide +kernel)
     (serial : apart Rust.serialPA 4 a k := by decide +kernel)
     (counter : apart Feed.counter 8 a k := by decide +kernel)
-    (lock : apart (buddyPA+8) 4 a k := by decide +kernel) : Word t.mem a k x := by
+    (lock : apart buddyLockPA 4 a k := by decide +kernel) : Word t.mem a k x := by
   obtain ⟨_,_,_,_,_,_,_,_,feed,log,_⟩ := charge.trace
   have part {p : PAddr} {n : Nat}
       (inside : initStackPA.toNat ≤ p.toNat ∧ p.toNat+n ≤ initStackPA.toNat + initStackSize

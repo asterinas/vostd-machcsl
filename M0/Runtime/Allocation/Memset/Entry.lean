@@ -24,29 +24,29 @@ def prepared (a : PAddr) (n : Nat) (r : RegMap) := spread (rounded a n (aligned 
 variable {bank : RamBank} {a ra : PAddr} {n : Nat} {r : RegMap}
 
 theorem length (p : Region bank a n) (h : Args r a ra n) (m : Memory) :
-    program.step bank fillStart ⟨r,m⟩ = some (fillStart+6, ⟨r.set 13 16,m⟩) := by
+    program.step bank fillStart ⟨r,m⟩ = some ((rv_pc% KA.memset [2]), ⟨r.set 13 16,m⟩) := by
   have eq : program.step bank fillStart ⟨r,m⟩ =
-    (Act.run (fillStart+2) (fillStart+6) ⟨r.set 13 16,m⟩
-      (.core (.simple (.branch .BLTU 12 13 0x5a))) bank).bind (suffixRun b660 2 bank) := by
+    (Act.run (rv_pc% KA.memset [1]) (rv_pc% KA.memset [2]) ⟨r.set 13 16,m⟩
+      (.core (.simple (.branch .BLTU 12 13 0x5a))) bank).bind (suffixRun memset_at0 2 bank) := by
     kernel_rfl
   have ok : bcond .BLTU ((r.set 13 16).get 12) ((r.set 13 16).get 13) = false := by
     change decide ((r.get 12).toNat < 16) = false
     rw [h.len, p.length]
     have := p.minimum
     exact decide_eq_false (by omega)
-  rw [eq, branch (pc := fillStart+2) (k := 0x5a) ok]
+  rw [eq, branch (pc := rv_pc% KA.memset [1]) (k := 0x5a) ok]
   rfl
 
 theorem align (p : Region bank a n) (h : Args r a ra n) (m : Memory) :
-    program.step bank (fillStart+6) ⟨r.set 13 16,m⟩ =
-      some (fillStart+0x22, ⟨aligned a r,m⟩) := by
+    program.step bank (rv_pc% KA.memset [2]) ⟨r.set 13 16,m⟩ =
+      some ((rv_pc% KA.memset [12]), ⟨aligned a r,m⟩) := by
   let neg := applyWord (· - ·) 0 (r.get 10)
   let bits := applyWord (· &&& ·) neg 7
   let addr := applyWord (· + ·) (r.get 10) bits
-  have eq : program.step bank (fillStart+6) ⟨r.set 13 16,m⟩ =
-      (Act.run (fillStart+0x10) (fillStart+0x14)
+  have eq : program.step bank (rv_pc% KA.memset [2]) ⟨r.set 13 16,m⟩ =
+      (Act.run (rv_pc% KA.memset [5]) (rv_pc% KA.memset [6])
         ⟨((((r.set 13 16).set 13 neg).set 13 bits).set 14 addr),m⟩
-        (.core (.simple (.branch .BGEU 10 14 0x12))) bank).bind (suffixRun b661 4 bank) := by
+        (.core (.simple (.branch .BGEU 10 14 0x12))) bank).bind (suffixRun memset_at2 4 bank) := by
     unfold addr bits neg
     kernel_rfl
   have hz : bits = 0 := by
@@ -60,9 +60,9 @@ theorem align (p : Region bank a n) (h : Args r a ra n) (m : Memory) :
   rw [he,hz] at eq
   unfold neg at eq
   rw [applyWord_eq,h.target] at eq
-  have taken : Act.run (fillStart+0x10) (fillStart+0x14)
+  have taken : Act.run (rv_pc% KA.memset [5]) (rv_pc% KA.memset [6])
       ⟨aligned a r,m⟩ (.core (.simple (.branch .BGEU 10 14 0x12))) bank =
-      some (fillStart+0x22, ⟨aligned a r,m⟩) := by
+      some ((rv_pc% KA.memset [12]), ⟨aligned a r,m⟩) := by
     simp only [Act.run, Action.compute, computeSimple]
     rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
     have test : bcond .BGEU ((aligned a r).get 10) ((aligned a r).get 14) = true := by
@@ -77,16 +77,16 @@ theorem align (p : Region bank a n) (h : Args r a ra n) (m : Memory) :
 
 theorem prepare (p : Region bank a n)
     (h : Args r a ra n) (m : Memory) :
-    program.step bank (fillStart+0x22) ⟨aligned a r,m⟩ =
-      some (fillStart+0x2e, ⟨rounded a n (aligned a r),m⟩) := by
+    program.step bank (rv_pc% KA.memset [12]) ⟨aligned a r,m⟩ =
+      some ((rv_pc% KA.memset [16]), ⟨rounded a n (aligned a r),m⟩) := by
   let v := aligned a r
   let len := applyWord (· - ·) (r.get 12) 0#64
   let bytes := applyWord (· &&& ·) len 0xfffffffffffffff8
   let endpoint := applyWord (· + ·) bytes (direct a)
-  have eq : program.step bank (fillStart+0x22) ⟨v,m⟩ =
-      (Act.run (fillStart+0x2a) (fillStart+0x2e)
+  have eq : program.step bank (rv_pc% KA.memset [12]) ⟨v,m⟩ =
+      (Act.run (rv_pc% KA.memset [15]) (rv_pc% KA.memset [16])
         ⟨((v.set 12 len).set 13 bytes).set 13 endpoint,m⟩
-        (.core (.simple (.branch .BGEU 14 13 0x26))) bank).bind (suffixRun b662 4 bank) := by
+        (.core (.simple (.branch .BGEU 14 13 0x26))) bank).bind (suffixRun memset_at12 4 bank) := by
     unfold endpoint bytes len v
     kernel_rfl
   have el : len = BitVec.ofNat 64 n := by unfold len; rw [applyWord_eq, BitVec.sub_zero, h.len]
@@ -101,13 +101,13 @@ theorem prepare (p : Region bank a n)
     rw [lt]
     rfl
   unfold rounded at ok
-  rw [eq, branch (pc := fillStart+0x2a) (k := 0x26) ok]
+  rw [eq, branch (pc := rv_pc% KA.memset [15]) (k := 0x26) ok]
   rfl
 
 theorem fillWord (h : Args r a ra n) (m : Memory) :
-    program.step bank (fillStart+0x2e) ⟨rounded a n (aligned a r),m⟩ =
+    program.step bank (rv_pc% KA.memset [16]) ⟨rounded a n (aligned a r),m⟩ =
       some (loopPC, ⟨prepared a n r,m⟩) := by
-  have eq : program.step bank (fillStart+0x2e) ⟨rounded a n (aligned a (r.set 11 0)),m⟩ =
+  have eq : program.step bank (rv_pc% KA.memset [16]) ⟨rounded a n (aligned a (r.set 11 0)),m⟩ =
       some (loopPC, ⟨prepared a n (r.set 11 0),m⟩) := by kernel_rfl
   rw [set_known _ _ _ h.zero] at eq
   exact eq

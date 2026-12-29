@@ -26,20 +26,20 @@ def updateRegs (r : RegMap) (size tail : PAddr) (b : Pools.Arena) :=
 variable {b : Pools.Arena} {m : Memory} {r : RegMap} {tail size upper : PAddr} {f : CallFrame}
 
 theorem sumCheck (p : imageBank.Within b.ram) (req : PageArgs tail size) (h : Fields b m tail 1 upper f) :
-    program.step b.ram (KA.earlyAlloc + 0x54) ⟨tailRegs r size tail,m⟩ =
-      some (KA.earlyAlloc + 0x6e, ⟨sumRegs r size tail b,m⟩) := by
+    program.step b.ram (rv_pc% KA.earlyAlloc [27]) ⟨tailRegs r size tail,m⟩ =
+      some ((rv_pc% KA.earlyAlloc [35]), ⟨sumRegs r size tail b,m⟩) := by
   have eq :
-      program.step b.ram (KA.earlyAlloc + 0x54) ⟨tailRegs r size tail,m⟩ =
-        (Act.run (KA.earlyAlloc+0x58) (KA.earlyAlloc+0x5a) ⟨plusRegs r size tail,m⟩
-          (.load .ld 15 12 0x28) b.ram).bind (suffixRun b315 3 b.ram) := by kernel_rfl
+      program.step b.ram (rv_pc% KA.earlyAlloc [27]) ⟨tailRegs r size tail,m⟩ =
+        (Act.run (rv_pc% KA.earlyAlloc [29]) (rv_pc% KA.earlyAlloc [30]) ⟨plusRegs r size tail,m⟩
+          (.load .ld 15 12 0x28) b.ram).bind (suffixRun earlyAlloc_at27 3 b.ram) := by kernel_rfl
   let len := applyWord (· &&& ·) (applyWord (· + ·) size 4095) mask
   let base := applyWord (· &&& ·) (tail + 4095) mask
   let u := ((plusRegs r size tail).set 15 b.highLimit).set 16 mask
   have rounded :
-      suffixRun b315 3 b.ram (KA.earlyAlloc+0x5a, ⟨(plusRegs r size tail).set 15 b.highLimit,m⟩) =
-        (Act.run (KA.earlyAlloc+0x6a) (KA.earlyAlloc+0x6e)
+      suffixRun earlyAlloc_at27 3 b.ram ((rv_pc% KA.earlyAlloc [30]), ⟨(plusRegs r size tail).set 15 b.highLimit,m⟩) =
+        (Act.run (rv_pc% KA.earlyAlloc [34]) (rv_pc% KA.earlyAlloc [35])
           ⟨((u.set 10 len).set 11 base).set 13 (applyWord (· + ·) base len),m⟩
-          (.core (.simple (.branch .BLTU 13 11 0x12))) b.ram).bind (suffixRun b315 8 b.ram) := by
+          (.core (.simple (.branch .BLTU 13 11 0x12))) b.ram).bind (suffixRun earlyAlloc_at27 8 b.ram) := by
     unfold u len base
     kernel_rfl
   have hl : len = size := by
@@ -54,42 +54,42 @@ theorem sumCheck (p : imageBank.Within b.ram) (req : PageArgs tail size) (h : Fi
   rw [eq, load (op := .ld) (r := plusRegs r size tail) (d := 15) (rs := 12) (k := 0x28)
     (va := KA.allocator + 0x28) (a := alloc + 0x28) (by rfl) (by rfl)
     (imageLegal p (KA.allocator + 0x28) 8) h.high (by decide), Option.bind_some]
-  change suffixRun b315 3 b.ram (KA.earlyAlloc+0x5a, ⟨(plusRegs r size tail).set 15 b.highLimit,m⟩) = _
+  change suffixRun earlyAlloc_at27 3 b.ram ((rv_pc% KA.earlyAlloc [30]), ⟨(plusRegs r size tail).set 15 b.highLimit,m⟩) = _
   rw [rounded]
-  change (Act.run (KA.earlyAlloc+0x6a) (KA.earlyAlloc+0x6e)
+  change (Act.run (rv_pc% KA.earlyAlloc [34]) (rv_pc% KA.earlyAlloc [35])
     ⟨sumRegs r size tail b,m⟩ (.core (.simple (.branch .BLTU 13 11 0x12))) b.ram).bind _ = _
-  rw [branch (pc := KA.earlyAlloc+0x6a) (k := 0x12) ok]
+  rw [branch (pc := (rv_pc% KA.earlyAlloc [34])) (k := 0x12) ok]
   rfl
 
 theorem limitCheck (p : imageBank.Within b.ram) (h : Fields b m tail 1 upper f) :
-    program.step b.ram (KA.earlyAlloc + 0x6e) ⟨sumRegs r size tail b,m⟩ =
-      some ((if b.lowLimit.ult (tail + size) then KA.earlyAlloc + 0x7c
-        else KA.earlyAlloc + 0x76), ⟨limitRegs r size tail b,m⟩) := by
+    program.step b.ram (rv_pc% KA.earlyAlloc [35]) ⟨sumRegs r size tail b,m⟩ =
+      some ((if b.lowLimit.ult (tail + size) then (rv_pc% KA.earlyAlloc [39])
+        else (rv_pc% KA.earlyAlloc [37])), ⟨limitRegs r size tail b,m⟩) := by
   have eq :
-      program.step b.ram (KA.earlyAlloc + 0x6e) ⟨sumRegs r size tail b,m⟩ =
-        (Act.run (KA.earlyAlloc+0x6e) (KA.earlyAlloc+0x72) ⟨sumRegs r size tail b,m⟩
-          (.load .ld 17 12 0x18) b.ram).bind (suffixRun b316 1 b.ram) := by kernel_rfl
+      program.step b.ram (rv_pc% KA.earlyAlloc [35]) ⟨sumRegs r size tail b,m⟩ =
+        (Act.run (rv_pc% KA.earlyAlloc [35]) (rv_pc% KA.earlyAlloc [36]) ⟨sumRegs r size tail b,m⟩
+          (.load .ld 17 12 0x18) b.ram).bind (suffixRun earlyAlloc_at35 1 b.ram) := by kernel_rfl
   let u := limitRegs r size tail b
   have cmp :
-      suffixRun b316 1 b.ram (KA.earlyAlloc+0x72, ⟨u,m⟩) =
-        (Act.run (KA.earlyAlloc+0x72) (KA.earlyAlloc+0x76) ⟨u,m⟩
-          (.core (.simple (.branch .BLTU 17 13 0xa))) b.ram).bind (suffixRun b316 2 b.ram) := by
+      suffixRun earlyAlloc_at35 1 b.ram ((rv_pc% KA.earlyAlloc [36]), ⟨u,m⟩) =
+        (Act.run (rv_pc% KA.earlyAlloc [36]) (rv_pc% KA.earlyAlloc [37]) ⟨u,m⟩
+          (.core (.simple (.branch .BLTU 17 13 0xa))) b.ram).bind (suffixRun earlyAlloc_at35 2 b.ram) := by
     kernel_rfl
   rw [eq, load (op := .ld) (r := sumRegs r size tail b) (d := 17) (rs := 12) (k := 0x18)
     (va := KA.allocator + 0x18) (a := alloc + 0x18) (by rfl) (by rfl)
     (imageLegal p (KA.allocator + 0x18) 8) h.limit (by decide), Option.bind_some]
-  change suffixRun b316 1 b.ram (KA.earlyAlloc+0x72, ⟨u,m⟩) = _
+  change suffixRun earlyAlloc_at35 1 b.ram ((rv_pc% KA.earlyAlloc [36]), ⟨u,m⟩) = _
   rw [cmp]
   cases e : b.lowLimit.ult (tail + size)
   · have ok : MachCSL.bcond .BLTU (u.get 17) (u.get 13) = false := e
-    rw [branch (pc := KA.earlyAlloc+0x72) (k := 0xa) ok]
+    rw [branch (pc := (rv_pc% KA.earlyAlloc [36])) (k := 0xa) ok]
     rfl
   · have ok : MachCSL.bcond .BLTU (u.get 17) (u.get 13) = true := e
-    rw [branchTaken (pc := KA.earlyAlloc+0x72) (k := 0xa) (dest := KA.earlyAlloc + 0x7c) ok]
+    rw [branchTaken (pc := (rv_pc% KA.earlyAlloc [36])) (k := 0xa) (dest := (rv_pc% KA.earlyAlloc [39])) ok]
     rfl
 
 theorem choose (bank : RamBank) (r : RegMap) (size tail : PAddr) (b : Pools.Arena) (m : Memory) :
-    program.step bank (KA.earlyAlloc + 0x76) ⟨limitRegs r size tail b,m⟩ =
-      some (KA.earlyAlloc + 0x9a, ⟨updateRegs r size tail b,m⟩) := by kernel_rfl
+    program.step bank (rv_pc% KA.earlyAlloc [37]) ⟨limitRegs r size tail b,m⟩ =
+      some ((rv_pc% KA.earlyAlloc [48]), ⟨updateRegs r size tail b,m⟩) := by kernel_rfl
 
 end M0.Runtime.Allocation

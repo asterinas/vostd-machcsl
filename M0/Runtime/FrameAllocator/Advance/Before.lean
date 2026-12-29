@@ -14,7 +14,7 @@ open Format
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1600000
 
-variable {rs : List Region} {a : Arena} {low high lo hi : PAddr} {x : Job}
+variable {rs : List Region} {a : Arena} {low high lo hi data : PAddr} {x : Job}
     {root : RegMap} {q r s t u v w i j z : State}
 
 private theorem logging (input : Inputs rs a low high q.mem)
@@ -38,7 +38,7 @@ private theorem logging (input : Inputs rs a low high q.mem)
 
 private theorem dispatch (feed : Feed.Log.Post q r lo hi) (log : WriteLog.Post r s lo hi)
     (back : Console.Log.Back s u) (release : Release.Post r u v)
-    (dispatch : Feed.Post v w lo hi KA.roStart) :
+    (dispatch : Feed.Post v w lo hi data) :
     ∀ k ∈ Resume.regs, w.regs.get k = r.regs.get k := by
   have done := Release.done log back.toReturned release
   intro k hk
@@ -59,7 +59,7 @@ theorem before (input : Inputs rs a low high q.mem) (saved : Take.Saved (Take.ca
     (args : Sweep.Args rs.length (lower a low) (upper a high) x q)
     (record : Feed.Log.Post q r lo hi) (log : WriteLog.Post r s lo hi)
     (back : Console.Log.Back s u) (release : Release.Post r u v)
-    (feed : Feed.Post v w lo hi KA.roStart) (add : Add.Post w i lo (hi-lo))
+    (feed : Feed.Post v w lo hi data) (add : Add.Post w i lo (hi-lo))
     (split : Split.Post i j lo (hi-lo)) (choose : Choose.Post j z true lo (hi-lo))
     (call : Chunk.Invoked z t true lo (hi-lo)) :
     Held rs a low high x root w.regs t.mem := by
@@ -79,7 +79,7 @@ theorem first {b : BootConfig} {c : Cursors} {img : Image} {entry setup : State}
     (beginStep : Begin.Post b c entry setup) (iter : Submit.Post b c img setup q)
     (record : Feed.Log.Post q r lo hi) (log : WriteLog.Post r s lo hi)
     (back : Console.Log.Back s u) (release : Release.Post r u v)
-    (feed : Feed.Post v w lo hi KA.roStart) (add : Add.Post w i lo (hi-lo))
+    (feed : Feed.Post v w lo hi data) (add : Add.Post w i lo (hi-lo))
     (split : Split.Post i j lo (hi-lo)) (choose : Choose.Post j z true lo (hi-lo))
     (call : Chunk.Invoked z t true lo (hi-lo)) :
     Held (layoutFor b).regions b c.low.tail c.high.tail (Advance.first b) entry.regs w.regs t.mem :=

@@ -78,7 +78,7 @@ structure Published (l : Layout b) (initial result : Memory) (j : Nat) : Prop wh
       Word result (wordAt (l.target j) k) 8 v
 
 structure AtMeta (l : Layout b) (m : Memory) (s : State) : Prop where
-  link : s.regs.get 1 = KA.ostdInit + 0xe6
+  link : s.regs.get 1 = (rv_pc% KA.ostdInit [69])
   stack : s.regs.get 2 = KernelInit.linked.second
   gp : bootGP s.regs
   id : Word s.mem current 4 0

@@ -51,7 +51,7 @@ private def relocated (r : Fin 8) : File :=
 
 private def returns (dt : File) (pos : Nat) :=
   ((Property.Utf8.visit image dt (irq pos)).apply start).any fun t =>
-    t.pc == (M0.KA.skipNode + 0x104) &&
+    t.pc == (rv_pc% M0.KA.skipNode [90]) &&
     (t.cells.find? (·.pos == 26888)).any fun c => c.value == .ptr (BitVec.ofNat 64 pos)
 
 example : ∀ r : Fin 8, returns (relocated r) (4200+r.val) = true := by decide +kernel

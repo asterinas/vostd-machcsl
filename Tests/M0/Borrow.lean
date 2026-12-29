@@ -74,7 +74,7 @@ example :
     (first 0 0 0).map (fun (pc,s) =>
       ((pc,s.regs.get 1,s.regs.get 10,s.regs.get 11),
        (s.regs.get 8,s.regs.get 18,load s (Acquire.table+8),load s (Acquire.table+16)))) =
-      some ((KA.bootDfs,KA.bootBorrow + 0x120,KA.rootPageTable,4),
+      some ((KA.bootDfs,(rv_pc% KA.bootBorrow [102]),KA.rootPageTable,4),
         (sp+88,Acquire.table,some 0xcccccccc00000001,some 0)) := by kernel_rfl
 
 -- Contention, a dismissed CPU and an already initialized table all

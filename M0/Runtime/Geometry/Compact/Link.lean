@@ -13,11 +13,11 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
 def window : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x306, KA.normalizeRegions + 0x396]
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [260]), (rv_pc% KA.normalizeRegions [305])]
 
 private theorem layout :
-    window = b27 ++ b28 ++ b29 ++ one ++ b30 ++ equalSites ++ b35 ++ header ++
-      compareSites ++ moveSites ++ b36 := by kernel_rfl
+    window = normalizeRegions_at260 ++ normalizeRegions_at262 ++ normalizeRegions_at263 ++ one ++ normalizeRegions_at267 ++ equalSites ++ normalizeRegions_at278 ++ header ++
+      compareSites ++ moveSites ++ normalizeRegions_at299 := by kernel_rfl
 
 private theorem visit_mem (a b : BitVec 8) : visit a b ⊆ window := by
   intro i mem
@@ -43,7 +43,7 @@ theorem trace_mem (rs : List Region) : sites rs ⊆ window := by
   match rs with
   | [] =>
     intro i mem
-    change i ∈ b27 ++ b28 ++ b36.drop 1 at mem
+    change i ∈ normalizeRegions_at260 ++ normalizeRegions_at262 ++ normalizeRegions_at299.drop 1 at mem
     rw [layout]
     simp only [List.mem_append] at mem ⊢
     rcases mem with h | h
@@ -52,7 +52,7 @@ theorem trace_mem (rs : List Region) : sites rs ⊆ window := by
     grind only
   | [_] =>
     intro i mem
-    change i ∈ b27 ++ b28 ++ (b29 ++ one ++ b36) at mem
+    change i ∈ normalizeRegions_at260 ++ normalizeRegions_at262 ++ (normalizeRegions_at263 ++ one ++ normalizeRegions_at299) at mem
     rw [layout]
     simp only [List.mem_append] at mem ⊢
     grind only

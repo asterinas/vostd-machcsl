@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Leaf.Code
 import M0.Runtime.Metadata.Borrow.Guard.Code
@@ -7,7 +8,7 @@ calls dec_guard_count, then returns through its saved stack frame. -/
 namespace M0.Runtime.Metadata.Borrow.Unlock
 open MachCSL M0.Early
 
-def restoredPC := Leaf.done + 20
+def restoredPC := rv_next% Leaf.done [6]
 
 def sites : List Site := rv_sites% KA.metadataSnapshot [Leaf.done,restoredPC]
 def rows := Early.code sites

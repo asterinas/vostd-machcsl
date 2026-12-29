@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Search.Scan
 
 /-! Compute the minimum tag after the first containing input row. The
@@ -20,7 +21,7 @@ def score (x : Addr) (a : Region) : BitVec 8 :=
 
 def keepTag (x : Addr) (acc : BitVec 8) (a : Region) := (wide acc).ult (wide (score x a))
 
-def tagOps (keep : Bool) := b19 ++ ((if keep then [] else b25) ++ b20)
+def tagOps (keep : Bool) := normalizeRegions_at178 ++ ((if keep then [] else normalizeRegions_at191) ++ normalizeRegions_at176)
 
 def tagInv (q : Context) (i : Nat) (acc : BitVec 8) (s : Early.State) : Prop :=
   q.frame s ∧ s.regs.get 7 = wide acc ∧ s.regs.get 28 = ptr i + 16 ∧
@@ -56,12 +57,12 @@ private def tagRegs (q : Context) (r : RegMap) (i : Nat) (acc : BitVec 8) :=
 private def loaded (r : RegMap) (a : Region) :=
   ((r.set 30 a.start).set 31 a.size).set 21 (wide a.tag)
 
-private def tailOps (keep : Bool) := b19.drop 3 ++ ((if keep then [] else b25) ++ b20)
+private def tailOps (keep : Bool) := normalizeRegions_at178.drop 3 ++ ((if keep then [] else normalizeRegions_at191) ++ normalizeRegions_at176)
 
 private theorem decoded (q : Context) (r : RegMap) (i : Nat) (a : Region) (acc out : BitVec 8)
     (keep done : Bool) :
     obligations (fun _ => true) (if done then boundPC else tagMinPC) (tagInv q (i+1) out)
-      (base + 0x210) ⟨loaded (tagRegs q r i acc) a,q.mem⟩ (tailOps keep) =
+      (rv_next% base [181]) ⟨loaded (tagRegs q r i acc) a,q.mem⟩ (tailOps keep) =
       (bcond .BLTU (byte (wide acc)) (mask q.x a) = keep ∧
        bcond .BEQ (plus (ptr i + 16) 24) (ptr q.k + 16) = done ∧ q.kept ∧
        (if keep then byte (wide acc) else mv (mask q.x a)) = wide out ∧
@@ -80,16 +81,16 @@ theorem tagStep (q : Context) : (tagFold q.x).Step q := by
   rw [eq,byte_wide,mask_eq,mv_word,plus_eq,ptrOff_succ] at checks
   have ok := Eq.mpr checks (And.intro rfl (And.intro (ptr_test (i+1) q.k hi hk 16)
     (And.intro q.kept_ok (And.intro (by dsimp [tagFold]; split <;> rfl) (And.intro rfl rfl)))))
-  rw [show (tagFold q.x).ops acc a = b19[0] :: b19[1] :: b19[2] ::
+  rw [show (tagFold q.x).ops acc a = normalizeRegions_at178[0] :: normalizeRegions_at178[1] :: normalizeRegions_at178[2] ::
       tailOps (keepTag q.x acc a) from rfl,hm]
   unfold Context.mem
   obtain ⟨fa,fb,fc⟩ := fields i (by omega)
-  rw [load .ld 30 28 0xff0 (ptr i) (base+0x208) fa ha.1 (by
+  rw [load .ld 30 28 0xff0 (ptr i) (rv_next% base [179]) fa ha.1 (by
     rw [effective,h28,BitVec.add_assoc]; exact BitVec.add_zero _)]
-  rw [load .ld 31 28 0xff8 (ptr i + 8) (base+0x20c) fb ha.2.1 (by
+  rw [load .ld 31 28 0xff8 (ptr i + 8) (rv_next% base [180]) fb ha.2.1 (by
     change r.get 28 + _ = _
     rw [h28,BitVec.add_assoc]; rfl)]
-  rw [load .lbu 21 28 0 (ptr i + 16) (base+0x210) fc (readTag ha) (by
+  rw [load .lbu 21 28 0 (ptr i + 16) (rv_next% base [181]) fc (readTag ha) (by
     change r.get 28 + _ = _
     rw [h28]; exact BitVec.add_zero _)]
   simp only [decide_eq_true_eq] at ok

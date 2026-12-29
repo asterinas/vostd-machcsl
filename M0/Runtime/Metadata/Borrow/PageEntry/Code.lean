@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Encode.Code
 
@@ -8,20 +9,20 @@ namespace M0.Runtime.Metadata.Borrow.PageEntry
 open MachCSL M0.Early
 open Update (fromReprPC)
 
-def start := fromReprPC + 66
-def compute := start + 36
-def preset := start + 96
-def clear := start + 102
-def merge := start + 104
-def check := start + 186
+def start := rv_next% fromReprPC [26]
+def compute := rv_next% start [10]
+def preset := rv_next% start [27]
+def clear := rv_next% start [29]
+def merge := rv_next% start [30]
+def check := rv_next% start [56]
 
 def select := Encode.sites.take 6
 def input : List Site := rv_sites% KA.metadataSnapshot [start,compute]
 def logic : List Site := rv_sites% KA.metadataSnapshot [compute,preset]
 def setAD : List Site := rv_sites% KA.metadataSnapshot [preset,clear]
 def noAD : List Site := rv_sites% KA.metadataSnapshot [clear,merge]
-def flags : List Site := rv_sites% KA.metadataSnapshot [merge,start+132]
-def finish : List Site := rv_sites% KA.metadataSnapshot [check,check+32]
+def flags : List Site := rv_sites% KA.metadataSnapshot [merge,rv_next% start [39]]
+def finish : List Site := rv_sites% KA.metadataSnapshot [check,rv_next% check [14]]
 
 def pathAD (ad : Bool) := if ad then setAD else noAD
 

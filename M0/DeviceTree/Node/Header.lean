@@ -9,7 +9,7 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay Iris
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 65536
 
-def header := KA.nodeProperty + 0x48
+def header := rv_pc% KA.nodeProperty [25]
 
 def active (r : RegMap) (p n : PAddr) := classified r p n 3
 

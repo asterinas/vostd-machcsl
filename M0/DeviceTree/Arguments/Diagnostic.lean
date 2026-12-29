@@ -6,8 +6,8 @@ search cannot supply a positive boot certificate. -/
 namespace M0.Runtime.Reloc.Diagnostic
 open MachCSL LeanRV64D
 
-def sibling := KA.skipNode + 0x26a
-def initrd := KA.initramfs + 0xca
+def sibling := rv_pc% KA.skipNode [211]
+def initrd := rv_pc% KA.initramfs [79]
 
 inductive Cause where
   | unexpectedChild

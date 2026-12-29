@@ -19,7 +19,7 @@ def buffer (r : RegMap) (st : Bytes) (d : LogFrame := .metadata) :=
 def requestGoal (n : Nat) : Goal :=
   ⟨n+2,requestPC,fun t => decide (t.regs.get 10 = 0x49 ∧ t.regs.get 16 = 2 ∧
     t.regs.get 17 = 0x4442434e ∧ t.regs.get 13 = infoText ∧ t.regs.get 12 = infoText+4 ∧
-    t.regs.get 2 = localSP ∧ t.regs.get 1 = KA.fmtWrite+0x5c)⟩
+    t.regs.get 2 = localSP ∧ t.regs.get 1 = (rv_pc% KA.fmtWrite [35]))⟩
 
 variable {img : Image} {r : RegMap} {st : Bytes} {rest : Memory} {b : BootConfig}
 

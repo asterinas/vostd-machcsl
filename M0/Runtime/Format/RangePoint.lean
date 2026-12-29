@@ -36,7 +36,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def rangePoint (img : Image) (n : Nat) : Checkpoint GF where
-  pc := KA.fmtWrite+0x15a
+  pc := rv_pc% KA.fmtWrite [124]
   state f real rest := iprop%
     ∃ r xs m w u ys, ⌜Origin img i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧

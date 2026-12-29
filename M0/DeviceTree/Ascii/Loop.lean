@@ -21,9 +21,9 @@ theorem skipOne (text : Text bank m p n) (h : Cursor r p n i) (hi : i < n) (st :
   have hc : bcond .BGEU (t.get 13) (t.get 12) = !decide (i+1 < n) := by
     change (!(idx (i+1)).ult (r.get 12)) = _
     rw [h.size,ult (by omega) hn]
-  rw [one Blocks.b630]
-  simp only [sites,Blocks.b630,basic,Option.getD_some]
-  rw [core (KA.fromUtf8+0x7a) 13 (applyWord (· + ·) (r.get 13) 1),applyWord_eq,h.pos,idx_succ]
+  rw [one Blocks.fromUtf8_at41]
+  simp only [sites,Blocks.fromUtf8_at41,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fromUtf8 [42]) 13 (applyWord (· + ·) (r.get 13) 1),applyWord_eq,h.pos,idx_succ]
   split
   · rename_i more
     rw [branch .BGEU 13 12 0x162 false leadPC (by rw [hc,decide_eq_true more]; rfl)]

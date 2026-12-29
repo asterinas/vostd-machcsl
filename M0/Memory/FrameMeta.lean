@@ -22,10 +22,6 @@ open FrameMeta M0.Rust.PostFdt
 def formatRows := idRows ++ FrameMeta.extraRows
 def afterFormat := afterIds.takeRows FrameMeta.extraRows
 
-theorem format_free : ∀ a ∈ unread FrameMeta.extraRows [], afterIds.free a.toNat :=
-  afterIds.freshBytes [(phys KA.frameMeta,0x146), (phys KA.frameMeta + 0x3f2,0xca),
-    (phys KA.writeLog,0xe4)] _ _ (by decide +kernel) (by decide +kernel)
-
 structure FormatInput (img : Image) (data : Fdt.Header) : Prop extends IdInput img data where
   formatCode : codeOK img FrameMeta.extraRows = true
   formatLayout : img.codeLayout FrameMeta.extraRows = true
@@ -33,7 +29,7 @@ structure FormatInput (img : Image) (data : Fdt.Header) : Prop extends IdInput i
 theorem FormatInput.extension {img : Image} {data : Fdt.Header} (h : FormatInput img data) :
     Extension img afterIds idRows FrameMeta.extraRows :=
   ⟨h.toIdInput.extension.checked, h.formatCode, h.formatLayout,
-    ⟨[], (by intro a ha; contradiction), format_free⟩⟩
+    fetch_coverage% afterIds idRows FrameMeta.extraRows⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -50,7 +46,7 @@ theorem startMeta (scan : FrameMeta.ScanOK bootConfig Normalize.expected) (data 
   iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨Hcpu,Hstack⟩,Hkeep,Hlower,Hrest⟩,HΦ⟩
   icases Hcpu with ⟨%r,%hr,Hr,Hid,Hcount⟩
   icases Hstack with ⟨%xs,Hs⟩
-  icases Hkeep with ⟨⟨%vs,%hv,Hv,Hdone⟩,Hlock,Halloc,Hobj,Hisa,Hflag,Ha,Hz,Hd,He,Hout,Hret⟩
+  icases Hkeep with ⟨⟨%vs,%hv,Hv,Hdone⟩,Hlock,Halloc,Hobj,Hisa,Hflag,Hz,Hcmd,Hout,Hret⟩
   icases Hrest with ⟨%q,%hq,Hheader,Hfdt,Hcopy,Hhart,Hstk,Hport,Hspare,Hroot,Htrap,Hfallback,Hunused⟩
   have h := path_subset (ys := formatRows)
     (scan.toFormat hart hc r xs vs ro dt hr.1 hr.2.1 hr.2.2.1 hv)
@@ -69,7 +65,7 @@ theorem startMeta (scan : FrameMeta.ScanOK bootConfig Normalize.expected) (data 
   iapply HΦ $$ Hc Hclk Hp Ht
   unfold formatFrame Logger.kept earlyObject borrowed
   icases Hborrow with ⟨Hv,Hdone,Hz⟩
-  iframe Hfmt Hid Hcount Hlock Halloc Hobj Hisa Hflag Ha Hz Hd He Hout Hret Hlower
+  iframe Hfmt Hid Hcount Hlock Halloc Hobj Hisa Hflag Hz Hcmd Hout Hret Hlower
   isplitl [Hv Hdone]
   · iexists vs
     iframe Hv Hdone

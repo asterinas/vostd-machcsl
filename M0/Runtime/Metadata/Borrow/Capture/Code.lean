@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Publish.Code
 
@@ -6,8 +7,8 @@ mapping loop, and skip that loop if the count is zero. -/
 namespace M0.Runtime.Metadata.Borrow.Capture
 open MachCSL M0.Early
 
-def setupPC := Publish.exitPC - 0xa8
-def emptyPC := Publish.exitPC + 8
+def setupPC := rv_pc% KA.bootBorrow [47]
+def emptyPC := rv_next% Publish.exitPC [4]
 
 def sites : List Site := rv_sites% KA.metadataSnapshot [Publish.exitPC,emptyPC]
 def rows := Early.code sites

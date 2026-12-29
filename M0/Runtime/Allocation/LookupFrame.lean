@@ -56,7 +56,7 @@ structure Slots (r : RegMap) (st : Bytes) (off : Nat) : Prop where
   r23 : read st (off+120) 8 = r.get 23
   r24 : read st (off+112) 8 = r.get 24
 
-def nextSites (k : Nat) := (sites Blocks.b605).drop k
+def nextSites (k : Nat) := (sites Blocks.cpuProperty_at0).drop k
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -71,27 +71,27 @@ theorem spillKeep {d : Nat} (r : RegMap) (st : Bytes) (h : off+192 ≤ d) :
 theorem push (c : Runtime.Stack.Context) (layout : Layout off out) (m : Memory) (st : Bytes)
     (sp : r.get 2 = addr (off+192)) :
     program.run c.bank KA.cpuProperty (frame r st m) 1 =
-      Early.run (KA.cpuProperty+22) (frame (pushed r off) (spill r st off) m) (nextSites 11) c.bank := by
+      Early.run (rv_pc% KA.cpuProperty [11]) (frame (pushed r off) (spill r st off) m) (nextSites 11) c.bank := by
   have before := layout.before
   have hi : 0x3d20 ≤ Runtime.Stack.size := by decide +kernel
   have top : applyWord (· + ·) (r.get 2) (-192) = addr off := by
     rw [applyWord_eq,sp,← Runtime.Stack.plus,BitVec.add_assoc]
     rw [show BitVec.ofNat 64 192 + (-192) = 0#64 by decide,BitVec.add_zero]
   have base : (pushed r off).get 2 = addr off := rfl
-  rw [one Blocks.b605]
-  simp only [sites,Blocks.b605,basic,Option.getD_some]
-  rw [Runtime.Stack.core (KA.cpuProperty+2) 2 (applyWord (· + ·) (r.get 2) (-192)),top]
+  rw [one Blocks.cpuProperty_at0]
+  simp only [sites,Blocks.cpuProperty_at0,basic,Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.cpuProperty [1]) 2 (applyWord (· + ·) (r.get 2) (-192)),top]
   change Early.run _ (frame (pushed r off) st m) _ _ = _
-  rw [Ascii.saveAt c 2 1 off 184 (KA.cpuProperty+4) base layout.aligned (by omega),
-      Ascii.saveAt c 2 8 off 176 (KA.cpuProperty+6) base layout.aligned (by omega),
-      Ascii.saveAt c 2 9 off 168 (KA.cpuProperty+8) base layout.aligned (by omega),
-      Ascii.saveAt c 2 18 off 160 (KA.cpuProperty+10) base layout.aligned (by omega),
-      Ascii.saveAt c 2 19 off 152 (KA.cpuProperty+12) base layout.aligned (by omega),
-      Ascii.saveAt c 2 20 off 144 (KA.cpuProperty+14) base layout.aligned (by omega),
-      Ascii.saveAt c 2 21 off 136 (KA.cpuProperty+16) base layout.aligned (by omega),
-      Ascii.saveAt c 2 22 off 128 (KA.cpuProperty+18) base layout.aligned (by omega),
-      Ascii.saveAt c 2 23 off 120 (KA.cpuProperty+20) base layout.aligned (by omega),
-      Ascii.saveAt c 2 24 off 112 (KA.cpuProperty+22) base layout.aligned (by omega)]
+  rw [Ascii.saveAt c 2 1 off 184 (rv_pc% KA.cpuProperty [2]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 8 off 176 (rv_pc% KA.cpuProperty [3]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 9 off 168 (rv_pc% KA.cpuProperty [4]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 18 off 160 (rv_pc% KA.cpuProperty [5]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 19 off 152 (rv_pc% KA.cpuProperty [6]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 20 off 144 (rv_pc% KA.cpuProperty [7]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 21 off 136 (rv_pc% KA.cpuProperty [8]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 22 off 128 (rv_pc% KA.cpuProperty [9]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 23 off 120 (rv_pc% KA.cpuProperty [10]) base layout.aligned (by omega),
+      Ascii.saveAt c 2 24 off 112 (rv_pc% KA.cpuProperty [11]) base layout.aligned (by omega)]
   rfl
 
 end M0.Runtime.Allocation.Processors.Lookup

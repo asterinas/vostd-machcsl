@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Layout.PcRel
 import M0.Runtime.LowerHex.Proof
@@ -14,19 +15,19 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 4200000
 
 def hexLayout : Layout :=
-  ⟨digitsPC, rv_addr% KA.formatSnapshot [digitsPC,digitsPC+8],
-    rv_addr% KA.formatSnapshot [digitsPC+42,digitsPC+50], KA.fmtIntegral⟩
+  ⟨digitsPC, rv_addr% KA.formatSnapshot [digitsPC,rv_next% digitsPC [2]],
+    rv_addr% KA.formatSnapshot [rv_next% digitsPC [14],rv_next% digitsPC [17]], KA.fmtIntegral⟩
 def hexBuffer : Buffer := ⟨hexSP,initStackPA,initStackSize,0x3c78⟩
 
 def relative (pc dst : PAddr) : LowerHex.Ref := ⟨PcRel.hi20 pc dst, PcRel.lo12 pc dst⟩
 
 def hexCode : LowerHex.Code where
-  setup := rv_sites% KA.formatSnapshot [digitsPC,digitsPC+12]
-  loop := rv_sites% KA.formatSnapshot [digitsPC+12,digitsPC+34]
-  call := rv_sites% KA.formatSnapshot [digitsPC+34,digitsPC+64]
+  setup := rv_sites% KA.formatSnapshot [digitsPC,rv_next% digitsPC [3]]
+  loop := rv_sites% KA.formatSnapshot [rv_next% digitsPC [3],rv_next% digitsPC [11]]
+  call := rv_sites% KA.formatSnapshot [rv_next% digitsPC [11],rv_next% digitsPC [21]]
   lut := relative digitsPC hexLayout.table
-  text := relative (digitsPC+42) hexLayout.prefixAddr
-  callee := relative (digitsPC+56) hexLayout.pad
+  text := relative (rv_next% digitsPC [14]) hexLayout.prefixAddr
+  callee := relative (rv_next% digitsPC [19]) hexLayout.pad
 
 theorem hexLinked : LowerHex.Linked hexLayout hexCode := by
   constructor <;> kernel_rfl

@@ -25,7 +25,7 @@ def updatedStack (st : Bytes) (v len : PAddr) (x : Four) (dst : Nat) :=
 def strRegs (r : RegMap) (v len : PAddr) (x y : Four) :=
   let r := (writeRegs r v len x y).set 11 (BitVec.setWidth 64 y.value)
   let r := r.set 10 (r.get 12)
-  (r.set 1 (KA.nodeProperty + 0x112)).set 1 (KA.nodeProperty + 0x11a)
+  (r.set 1 (rv_pc% KA.nodeProperty [84])).set 1 (rv_pc% KA.nodeProperty [86])
 
 theorem noWrap (len : PAddr) (x : Four) (bound : 12 + Fdt.align4 x.value.toNat ≤ len.toNat) :
     (if (len-12).ult (remaining len x) then (1 : PAddr) else 0) = 0 := by
@@ -43,27 +43,27 @@ theorem prepareName (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : M
     {base out dst : Nat} (layout : Layout base out dst)
     (slice : r.get 11 = Runtime.Stack.addr dst)
     (v len : PAddr) (x y : Four) (bound : 12 + Fdt.align4 x.value.toNat ≤ len.toNat) :
-    program.run c.bank (KA.nodeProperty + 0xf6) (Runtime.Stack.frame (nameRead r v len x y) st m) 1 =
+    program.run c.bank (rv_pc% KA.nodeProperty [74]) (Runtime.Stack.frame (nameRead r v len x y) st m) 1 =
       some (KA.strAtOffset, Runtime.Stack.frame (strRegs r v len x y) (updatedStack st v len x dst) m) := by
   have := layout.dstFits
   have mask : applyWord (· &&& ·) (remaining len x) (-1) = remaining len x := by
     rw [applyWord_eq]
     exact BitVec.and_allOnes (x := remaining len x)
-  rw [one Blocks.b424]
-  simp only [sites, Blocks.b424, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.nodeProperty + 0xfa) 15 (applyWord (· + ·) (v+12) (paddedSize x)), applyWord_eq]
+  rw [one Blocks.nodeProperty_at74]
+  simp only [sites, Blocks.nodeProperty_at74, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [75]) 15 (applyWord (· + ·) (v+12) (paddedSize x)), applyWord_eq]
   change Early.run _ (Runtime.Stack.frame (pending r v len x y) _ m) _ _ = _
-  rw [Runtime.Stack.core (KA.nodeProperty + 0xfe) 13 (applyWord (· - ·) (len-12) (paddedSize x)), applyWord_eq,
-      Runtime.Stack.core (KA.nodeProperty + 0x102) 14 (if (len-12).ult (remaining len x) then 1 else 0),
-      noWrap len x bound, Runtime.Stack.core (KA.nodeProperty + 0x104) 14 (-1),
-      Runtime.Stack.core (KA.nodeProperty + 0x106) 13 (applyWord (· &&& ·) (remaining len x) (-1)), mask,
-      Runtime.Stack.core (KA.nodeProperty + 0x108) 10 (withWord y.assembled (· <<< 32)), withWord_eq]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [76]) 13 (applyWord (· - ·) (len-12) (paddedSize x)), applyWord_eq,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [77]) 14 (if (len-12).ult (remaining len x) then 1 else 0),
+      noWrap len x bound, Runtime.Stack.core (rv_pc% KA.nodeProperty [78]) 14 (-1),
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [79]) 13 (applyWord (· &&& ·) (remaining len x) (-1)), mask,
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [80]) 10 (withWord y.assembled (· <<< 32)), withWord_eq]
   change Early.run _ (Runtime.Stack.frame (writeRegs r v len x y) _ m) _ _ = _
-  rw [Ascii.saveAt c 11 15 dst 0 (KA.nodeProperty + 0x10a) (by exact slice) layout.dest (by omega),
-      Ascii.saveAt c 11 13 dst 8 (KA.nodeProperty + 0x10c) (by exact slice) layout.dest (by omega),
-      Runtime.Stack.core (KA.nodeProperty + 0x110) 11 (withWord (y.assembled <<< 32) (· >>> 32)),
+  rw [Ascii.saveAt c 11 15 dst 0 (rv_pc% KA.nodeProperty [81]) (by exact slice) layout.dest (by omega),
+      Ascii.saveAt c 11 13 dst 8 (rv_pc% KA.nodeProperty [82]) (by exact slice) layout.dest (by omega),
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [83]) 11 (withWord (y.assembled <<< 32) (· >>> 32)),
       withWord_eq, Four.decoded,
-      Runtime.Stack.core (KA.nodeProperty + 0x112) 10 (applyWord (· + ·) 0 (r.get 12)),
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [84]) 10 (applyWord (· + ·) 0 (r.get 12)),
       show applyWord (· + ·) 0 (r.get 12) = r.get 12 by simp [applyWord_eq]]
   rfl
 end

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Rules
 import M0.Runtime.WriteStr.Spec
 import M0.Runtime.Allocation.Checks
@@ -12,27 +13,27 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped FrameMeta
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4200000
 
-def advancePC := requestPC + 4
-def returnPC := KA.fmtWrite + 0x5c
-def advance : List Site := rv_sites% KA.formatSnapshot [advancePC,writerPC+0x1e]
-def again : List Site := rv_sites% KA.formatSnapshot [writerPC+0x1e,writerPC+0x22] ++
-  rv_sites% KA.formatSnapshot [writerPC+0x10,requestPC]
-def done : List Site := rv_sites% KA.formatSnapshot [writerPC+0x1e,writerPC+0x26]
+def advancePC := rv_next% requestPC [1]
+def returnPC := rv_pc% KA.fmtWrite [35]
+def advance : List Site := rv_sites% KA.formatSnapshot [advancePC,rv_next% writerPC [10]]
+def again : List Site := rv_sites% KA.formatSnapshot [rv_next% writerPC [10],rv_next% writerPC [11]] ++
+  rv_sites% KA.formatSnapshot [rv_next% writerPC [6],requestPC]
+def done : List Site := rv_sites% KA.formatSnapshot [rv_next% writerPC [10],rv_next% writerPC [13]]
 def service : Switch.Code := [(requestPC,Sbi.call)]
 def code := service ++ (Early.code (advance ++ again) ++ Early.code (advance ++ done))
 
-def empty : List Site := rv_sites% KA.formatSnapshot [writerPC,writerPC+2] ++
-  rv_sites% KA.formatSnapshot [writerPC+0x22,writerPC+0x26]
+def empty : List Site := rv_sites% KA.formatSnapshot [writerPC,rv_next% writerPC [1]] ++
+  rv_sites% KA.formatSnapshot [rv_next% writerPC [11],rv_next% writerPC [13]]
 
 variable {dest pos limit : PAddr} {byte x : BitVec 8} {r : RegMap} {m : Memory} {bank : RamBank}
 
 theorem increment (live : Live dest r pos limit byte) (err val : PAddr) :
     Early.run advancePC (Early.State.mk (Sbi.resultRegs r err val) m) advance bank =
-      some (writerPC+0x1e,Early.State.mk (updated r pos err val) m) := by
+      some ((rv_next% writerPC [10]),Early.State.mk (updated r pos err val) m) := by
   let q := Sbi.resultRegs r err val
   let a := applyWord (· + ·) (q.get 13) 1
   have cur : q.get 13 = pos := live.cursor
-  change some (writerPC+0x1e,Early.State.mk ((q.set 10 a).set 13 (applyWord (· + ·) 0 a)) m) = _
+  change some ((rv_next% writerPC [10]),Early.State.mk ((q.set 10 a).set 13 (applyWord (· + ·) 0 a)) m) = _
   unfold a
   rw [applyWord_eq,cur,applyWord_eq]
   have add : (0 : PAddr) + (pos+1) = pos+1 := BitVec.zero_add _
@@ -53,14 +54,14 @@ theorem loopStep (live : Live dest r pos limit byte) (err val : PAddr)
   have take : bcond .BNE ((updated r pos err val).get 10) ((updated r pos err val).get 12) = true := by
     rw [bcond,a,b]
     exact bne_iff_ne.mpr ne
-  have branch : Early.run (writerPC+0x1e) ⟨updated r pos err val,m⟩ [again[0]] bank =
-      some (writerPC+0x10,⟨updated r pos err val,m⟩) := by
+  have branch : Early.run (rv_next% writerPC [10]) ⟨updated r pos err val,m⟩ [again[0]] bank =
+      some ((rv_next% writerPC [6]),⟨updated r pos err val,m⟩) := by
     rw [Early.run,ite_eq_left (by kernel_rfl)]
-    have step := Allocation.branchTaken (pc := writerPC+0x1e) (npc := writerPC+0x22)
-      (cond := .BNE) (k := 0x1ff2) (dest := writerPC+0x10) (bank := bank) (m := m) take
+    have step := Allocation.branchTaken (pc := (rv_next% writerPC [10])) (npc := (rv_next% writerPC [11]))
+      (cond := .BNE) (k := 0x1ff2) (dest := (rv_next% writerPC [6])) (bank := bank) (m := m) take
     exact congrArg (fun y => y.bind fun q => Early.run q.1 q.2 [] bank) step
   have readByte := Allocation.load (op := .lbu) (r := updated r pos err val) (d := 10)
-    (rs := 13) (k := 0) (pc := writerPC+0x10) (npc := requestPC) (va := pos+1)
+    (rs := 13) (k := 0) (pc := (rv_next% writerPC [6])) (npc := requestPC) (va := pos+1)
     (by rw [c]; exact BitVec.add_zero _) rfl legalByte word (by decide)
   apply run_chain branch (ys := [again[1]])
   rw [Early.run,ite_eq_left (by kernel_rfl)]
@@ -73,9 +74,9 @@ theorem lastStep (live : Live dest r pos limit byte) (err val : PAddr) (last : p
   obtain ⟨a,b,_⟩ := updated_live live err val
   have skip : bcond .BNE ((updated r pos err val).get 10) ((updated r pos err val).get 12) = false := by
     rw [bcond,a,b,last]; simp
-  have branch : Early.run (writerPC+0x1e) ⟨updated r pos err val,m⟩ [done[0]] bank =
-      some (writerPC+0x22,⟨updated r pos err val,m⟩) := by
-    have step := Allocation.branch (pc := writerPC+0x1e) (npc := writerPC+0x22)
+  have branch : Early.run (rv_next% writerPC [10]) ⟨updated r pos err val,m⟩ [done[0]] bank =
+      some ((rv_next% writerPC [11]),⟨updated r pos err val,m⟩) := by
+    have step := Allocation.branch (pc := (rv_next% writerPC [10])) (npc := (rv_next% writerPC [11]))
       (cond := .BNE) (k := 0x1ff2) (bank := bank) (m := m) skip
     rw [Early.run,ite_eq_left (by kernel_rfl)]
     exact congrArg (fun y => y.bind fun q => Early.run q.1 q.2 [] bank) step
@@ -85,7 +86,7 @@ theorem lastStep (live : Live dest r pos limit byte) (err val : PAddr) (last : p
     funext i
     simp only [updated,Sbi.resultRegs,sent,RegMap.set]
     split <;> simp_all
-  change Early.run (writerPC+0x24) ⟨(updated r pos err val).set 10 0,m⟩ (done.drop 2) bank = _
+  change Early.run (rv_next% writerPC [12]) ⟨(updated r pos err val).set 10 0,m⟩ (done.drop 2) bank = _
   rw [eq]
   have target : withWord ((sent r limit val).get 1) (fun x => jumpPc (x + 0#64)) = dest := live.link
   rw [← target]

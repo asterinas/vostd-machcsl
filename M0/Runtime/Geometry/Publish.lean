@@ -19,8 +19,8 @@ def body (d vs : Bytes) : Memory :=
 def work (xs d vs : Bytes) : Memory := ⟨stackPA,0xa0,xs⟩ :: body d vs
 
 def call : List Site :=
-  rv_sites% KA.initSnapshot [KA.ostdInit + 0x10,KA.ostdInit + 0x18] ++
-  rv_sites% KA.initSnapshot [KA.allocatorInit,KA.allocatorInit + 0x16]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.ostdInit [6]),(rv_pc% KA.ostdInit [8])] ++
+  rv_sites% KA.initSnapshot [KA.allocatorInit,(rv_pc% KA.allocatorInit [9])]
 
 theorem callSites : program.flatten [Allocator.callPC,KA.allocatorInit] = some call := by kernel_rfl
 

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Root.Code
 import M0.Runtime.Metadata.Borrow.Spec
 
@@ -10,7 +11,7 @@ def satp := PagingMode.sv48.satp KA.rootPPN
 
 def result (r : RegMap) :=
   let t := ((r.set 10 satp).set 10 (satp <<< 20)).set 9 KA.rootPageTable
-  (((t.set 11 4).set 10 KA.rootPageTable).set 1 (initPC+14)).set 1 returnPC
+  (((t.set 11 4).set 10 KA.rootPageTable).set 1 (rv_next% initPC [5])).set 1 returnPC
 
 structure Post (s t : State) : Prop where
   regs : t.regs = result s.regs

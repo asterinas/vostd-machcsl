@@ -18,45 +18,45 @@ theorem OnceArgs.ptr (args : OnceArgs b r) :
     (busyRegs r).get 10 = cpuLocalStorages := args.dst
 
 private theorem writeBase {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
-    program.step b.ram (apOnceStart+0x6e) ⟨busyRegs r,claim m⟩ =
-      suffixRun b82 1 b.ram (apOnceStart+0x70,
+    program.step b.ram (rv_pc% KA.apOnce [31]) ⟨busyRegs r,claim m⟩ =
+      suffixRun apOnce_at31 1 b.ram ((rv_pc% KA.apOnce [32]),
         ⟨busyRegs r,put storages 8 (direct (table b)) (claim m)⟩) := by
-  have eq : program.step b.ram (apOnceStart+0x6e) ⟨busyRegs r,claim m⟩ =
-      (Act.run (apOnceStart+0x6e) (apOnceStart+0x70) ⟨busyRegs r,claim m⟩
-        (.store .sd 10 11 0) b.ram).bind (suffixRun b82 1 b.ram) := by kernel_rfl
+  have eq : program.step b.ram (rv_pc% KA.apOnce [31]) ⟨busyRegs r,claim m⟩ =
+      (Act.run (rv_pc% KA.apOnce [31]) (rv_pc% KA.apOnce [32]) ⟨busyRegs r,claim m⟩
+        (.store .sd 10 11 0) b.ram).bind (suffixRun apOnce_at31 1 b.ram) := by kernel_rfl
   have cell : Has (claim m) storages 8 := ((show Has m storages 8 from ⟨_,h.base⟩).put _ _ _).put _ _ _
   rw [eq,store (op := .sd) (r := busyRegs r) (rs := 10) (rt := 11) (k := 0)
     (va := cpuLocalStorages) (a := storages) (by rw [args.ptr]; rfl) (by rfl)
     (p.legal cpuLocalStorages 8) cell, Option.bind_some]
-  change suffixRun b82 1 b.ram (apOnceStart+0x70,
+  change suffixRun apOnce_at31 1 b.ram ((rv_pc% KA.apOnce [32]),
     ⟨busyRegs r,put storages 8 (r.get 11) (claim m)⟩) = _
   rw [args.base]
 
 private theorem writeLength {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
-    suffixRun b82 1 b.ram (apOnceStart+0x70,
+    suffixRun apOnce_at31 1 b.ram ((rv_pc% KA.apOnce [32]),
         ⟨busyRegs r,put storages 8 (direct (table b)) (claim m)⟩) =
-      suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) := by
+      suffixRun apOnce_at31 2 b.ram ((rv_pc% KA.apOnce [33]),⟨busyRegs r,data b m⟩) := by
   let t := put storages 8 (direct (table b)) (claim m)
-  have eq : suffixRun b82 1 b.ram (apOnceStart+0x70, ⟨busyRegs r,t⟩) =
-      (Act.run (apOnceStart+0x70) (apOnceStart+0x72) ⟨busyRegs r,t⟩
-        (.store .sd 10 12 8) b.ram).bind (suffixRun b82 2 b.ram) := by kernel_rfl
+  have eq : suffixRun apOnce_at31 1 b.ram ((rv_pc% KA.apOnce [32]), ⟨busyRegs r,t⟩) =
+      (Act.run (rv_pc% KA.apOnce [32]) (rv_pc% KA.apOnce [33]) ⟨busyRegs r,t⟩
+        (.store .sd 10 12 8) b.ram).bind (suffixRun apOnce_at31 2 b.ram) := by kernel_rfl
   have cell : Has t (storages+8) 8 :=
     (((show Has m (storages+8) 8 from ⟨_,h.count⟩).put _ _ _).put _ _ _).put _ _ _
   refine eq.trans ?_
   rw [store (op := .sd) (r := busyRegs r) (rs := 10) (rt := 12) (k := 8)
     (va := cpuLocalStorages+8) (a := storages+8) (by rw [args.ptr]; rfl) (by rfl)
     (p.legal (cpuLocalStorages+8) 8) cell, Option.bind_some]
-  change suffixRun b82 2 b.ram (apOnceStart+0x72,
+  change suffixRun apOnce_at31 2 b.ram ((rv_pc% KA.apOnce [33]),
     ⟨busyRegs r,put (storages+8) 8 (r.get 12) t⟩) = _
   rw [args.count]
   rfl
 
 private theorem writeDone {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) :
-    suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) =
-      suffixRun b82 5 b.ram (apOnceStart+0x7c,⟨readyRegs r,publish b m⟩) := by
-  have eq : suffixRun b82 2 b.ram (apOnceStart+0x72,⟨busyRegs r,data b m⟩) =
-      (Act.run (apOnceStart+0x78) (apOnceStart+0x7c) ⟨readyRegs r,data b m⟩
-        (.store .sb 10 11 16) b.ram).bind (suffixRun b82 5 b.ram) := by kernel_rfl
+    suffixRun apOnce_at31 2 b.ram ((rv_pc% KA.apOnce [33]),⟨busyRegs r,data b m⟩) =
+      suffixRun apOnce_at31 5 b.ram ((rv_pc% KA.apOnce [36]),⟨readyRegs r,publish b m⟩) := by
+  have eq : suffixRun apOnce_at31 2 b.ram ((rv_pc% KA.apOnce [33]),⟨busyRegs r,data b m⟩) =
+      (Act.run (rv_pc% KA.apOnce [35]) (rv_pc% KA.apOnce [36]) ⟨readyRegs r,data b m⟩
+        (.store .sb 10 11 16) b.ram).bind (suffixRun apOnce_at31 5 b.ram) := by kernel_rfl
   have cell : Has (data b m) flag 1 := (release (h.busy b).2 (h.busy b).1).1
   have dst : (readyRegs r).get 10 = cpuLocalStorages := args.dst
   rw [eq,store (op := .sb) (r := readyRegs r) (rs := 10) (rt := 11) (k := 16)
@@ -65,11 +65,11 @@ private theorem writeDone {allowHigh : Bool} (p : Plan b allowHigh) (args : Once
   rfl
 
 theorem finishOnce {allowHigh : Bool} (p : Plan b allowHigh) (args : OnceArgs b r) (h : Empty m) (ok : Has m onceRA 8) :
-    program.step b.ram (apOnceStart+0x6e) ⟨busyRegs r,claim m⟩ =
+    program.step b.ram (rv_pc% KA.apOnce [31]) ⟨busyRegs r,claim m⟩ =
       some (resume,⟨doneRegs r,publish b m⟩) := by
-  have eq : suffixRun b82 5 b.ram (apOnceStart+0x7c,⟨readyRegs r,publish b m⟩) =
-      (Act.run (apOnceStart+0x7c) (apOnceStart+0x7e) ⟨readyRegs r,publish b m⟩
-        (.load .ld 1 2 8) b.ram).bind (suffixRun b82 6 b.ram) := by kernel_rfl
+  have eq : suffixRun apOnce_at31 5 b.ram ((rv_pc% KA.apOnce [36]),⟨readyRegs r,publish b m⟩) =
+      (Act.run (rv_pc% KA.apOnce [36]) (rv_pc% KA.apOnce [37]) ⟨readyRegs r,publish b m⟩
+        (.load .ld 1 2 8) b.ram).bind (suffixRun apOnce_at31 6 b.ram) := by kernel_rfl
   rw [writeBase p args h,writeLength p args h,writeDone p args h,eq,
     load (op := .ld) (r := readyRegs r) (rs := 2) (d := 1) (k := 8)
       (va := KernelInit.linked.second - 8) (a := onceRA)

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Take.Code
@@ -8,19 +9,19 @@ separate so the logger has to return before the range can be added. -/
 namespace M0.Runtime.FrameAllocator.Feed
 open MachCSL M0.Early
 
-def Log.entry := Take.callee + 0x252
-def Log.level := Log.entry + 14
-def Log.make := Log.entry + 28
-def Log.body := Log.entry + 58
-def Log.argOffset := link_addr% (BitVec.signExtend 64 (rv_addi% KA.allocatorSnapshot [Log.body+12]))
+def Log.entry := rv_next% Take.callee [215]
+def Log.level := rv_next% Log.entry [7]
+def Log.make := rv_next% Log.entry [11]
+def Log.body := rv_next% Log.entry [20]
+def Log.argOffset := link_addr% (BitVec.signExtend 64 (rv_addi% KA.allocatorSnapshot [rv_next% Log.body [5]]))
 def Log.exitPC := KA.writeLog
-def Log.formatPtr := rv_addr% KA.allocatorSnapshot [Log.make+4,Log.body]
-def Log.moduleAddr := rv_addr% KA.allocatorSnapshot [Log.body+16,Log.body+24]
-def Log.fileAddr := rv_addr% KA.allocatorSnapshot [Log.body+20,Log.body+28]
-def entry := Log.entry + 114
-def dispatch := entry + 4
+def Log.formatPtr := rv_addr% KA.allocatorSnapshot [rv_next% Log.make [1],Log.body]
+def Log.moduleAddr := rv_addr% KA.allocatorSnapshot [rv_next% Log.body [7],rv_next% Log.body [9]]
+def Log.fileAddr := rv_addr% KA.allocatorSnapshot [rv_next% Log.body [8],rv_next% Log.body [10]]
+def entry := rv_next% Log.entry [40]
+def dispatch := rv_next% entry [2]
 def exitPC : PAddr := KA.addFreeMemory
-def returnPC := entry + 32
+def returnPC := rv_next% entry [12]
 
 def Log.save := rv_sites% KA.allocatorSnapshot [Log.entry,Log.level]
 def Log.test := rv_sites% KA.allocatorSnapshot [Log.level,Log.make]

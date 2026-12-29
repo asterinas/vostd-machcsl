@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.High
 
 /-! The high cut reuses the low cut's arithmetic mask. Both
@@ -52,7 +53,7 @@ private theorem testRun (h : Bounds n j p d k s) (used : Bool) :
 private theorem trimRun (used : Bool) (t : State) :
     Route (activeTrim ++ trim) (highPC used+12) t spillPC
       ⟨t.regs.set 17 (t.regs.get 15),t.mem⟩ := by
-  have tail : Early.run (cutPC+50) t trim imageBank =
+  have tail : Early.run (rv_next% cutPC [18]) t trim imageBank =
       some (spillPC,⟨t.regs.set 17 (t.regs.get 15),t.mem⟩) := by
     apply Instruction.link (ops := trimOps) (by kernel_rfl)
     unfold trimOps
@@ -64,7 +65,7 @@ private theorem trimRun (used : Bool) (t : State) :
   apply run_chain _ tail
   apply Instruction.link (ops := jumpOps) (by kernel_rfl)
   unfold jumpOps
-  erw [Steps.jump (cutPC+50)]
+  erw [Steps.jump (rv_next% cutPC [18])]
   rfl
 
 theorem clampRun (h : Bounds n j p d k s) :

@@ -19,7 +19,7 @@ def addr (c : Reg × BitVec 12) := physical (metaSP + c.2.signExtend 64)
 def first := physical (metaSP + 248)
 
 structure Saved (r : RegMap) (m : Memory) : Prop where
-  ret : r.get 1 = KA.ostdInit + 0xe6
+  ret : r.get 1 = (rv_pc% KA.ostdInit [69])
   stack : r.get 2 = KernelInit.linked.second
   gp : bootGP r
   read : ∀ c ∈ callee, Word m (addr c) 8 (r.get c.1)

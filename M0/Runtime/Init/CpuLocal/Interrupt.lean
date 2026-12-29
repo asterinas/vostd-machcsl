@@ -1,6 +1,6 @@
+import M0.Code.Move
 import M0.Boot.Relocate
 import M0.Code.InitImage
-import MachCSL.Tactic.Relocate
 import MachCSL.WpSmodeCsr
 import MachCSL.WpSmodeCtl
 import MachCSL.WpAluFile
@@ -15,7 +15,7 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
 def testAt (pc : Addr) : Switch.Code :=
-  rv_reloc% KA.initSnapshot (KA.ostdInit + 0x88 => pc) [0, 8]
+  rv_move% KA.initSnapshot (KA.ostdInit [40] => pc) [40, 43]
 
 theorem disabled (v : Addr) (h : BitVec.extractLsb' 1 1 v = 0#1) :
     v &&& 2#64 = 0#64 := by

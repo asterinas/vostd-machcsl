@@ -15,15 +15,15 @@ open Report (Word)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1600000
 
-def jumpBase : PAddr := rv_addr% KA.metadataSnapshot [KA.frameMeta + 0x3d8, KA.frameMeta + 0x3de]
+def jumpBase : PAddr := rv_addr% KA.metadataSnapshot [(rv_pc% KA.frameMeta [346]), (rv_pc% KA.frameMeta [348])]
 def jumpAt (tag : BitVec 8) := jumpBase + (tag.zeroExtend 64 <<< 3)
 
 def target (tag : BitVec 8) : PAddr :=
   match tag.toNat with
-  | 1 => KA.frameMeta + 0x580
-  | 4 => KA.frameMeta + 0x5d4
-  | 5 => KA.frameMeta + 0x5f0
-  | 8 => KA.frameMeta + 0x4f6
+  | 1 => (rv_pc% KA.frameMeta [485])
+  | 4 => (rv_pc% KA.frameMeta [512])
+  | 5 => (rv_pc% KA.frameMeta [521])
+  | 8 => (rv_pc% KA.frameMeta [439])
   | _ => 0
 
 def Jump (m : Memory) : Prop :=

@@ -11,63 +11,66 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x1a, KA.allocatorInit + 0x20]
+def allocatorInit_at10 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [10], rv_pc% KA.allocatorInit [12]]
 
-def b1 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x20, KA.allocatorInit + 0x22]
+def allocatorInit_at12 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [12], rv_pc% KA.allocatorInit [13]]
 
-def b2 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x2e, KA.allocatorInit + 0x4a]
+def allocatorInit_at17 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [17], rv_pc% KA.allocatorInit [25]]
 
-def b3 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x4a, KA.allocatorInit + 0x5c]
+def allocatorInit_at25 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [25], rv_pc% KA.allocatorInit [32]]
 
-def b4 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x5c, KA.allocatorInit + 0x5e]
+def allocatorInit_at32 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [32], rv_pc% KA.allocatorInit [33]]
 
-def b5 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x5e, KA.allocatorInit + 0xa8]
+def allocatorInit_at33 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [33], rv_pc% KA.allocatorInit [61]]
 
-def b6 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xae, KA.allocatorInit + 0xb6]
+def allocatorInit_at63 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [63], rv_pc% KA.allocatorInit [65]]
 
-def b7 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xa8, KA.allocatorInit + 0xae]
+def allocatorInit_at61 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [61], rv_pc% KA.allocatorInit [63]]
 
-def b8 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xb6, KA.allocatorInit + 0xc8]
+def allocatorInit_at65 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [65], rv_pc% KA.allocatorInit [70]]
 
-def b9 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xc8, KA.allocatorInit + 0xce]
+def allocatorInit_at70 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [70], rv_pc% KA.allocatorInit [72]]
 
-def b10 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xd0, KA.allocatorInit + 0xd4]
+def allocatorInit_at73 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [73], rv_pc% KA.allocatorInit [74]]
 
-def b11 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xd4, KA.allocatorInit + 0xea]
+def allocatorInit_at74 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [74], rv_pc% KA.allocatorInit [80]]
 
-def b12 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xea, KA.allocatorInit + 0xf2]
+def allocatorInit_at80 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [80], rv_pc% KA.allocatorInit [84]]
 
-def b13 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xf2, KA.allocatorInit + 0xfa]
+def allocatorInit_at84 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [84], rv_pc% KA.allocatorInit [86]]
 
-def b14 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x12a, KA.allocatorInit + 0x134]
+def allocatorInit_at102 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [102], rv_pc% KA.allocatorInit [107]]
 
-def b15 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x138, KA.allocatorInit + 0x146]
+def allocatorInit_at109 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [109], rv_pc% KA.allocatorInit [113]]
 
-def b16 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x19a, KA.allocatorInit + 0x19e]
+def allocatorInit_at142 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [142], rv_pc% KA.allocatorInit [143]]
 
-def b17 : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x202, KA.allocatorInit + 0x22e]
+def allocatorInit_at178 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.allocatorInit [178], rv_pc% KA.allocatorInit [197]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17]
+  [allocatorInit_at10, allocatorInit_at12, allocatorInit_at17, allocatorInit_at25,
+   allocatorInit_at32, allocatorInit_at33, allocatorInit_at63, allocatorInit_at61,
+   allocatorInit_at65, allocatorInit_at70, allocatorInit_at73, allocatorInit_at74,
+   allocatorInit_at80, allocatorInit_at84, allocatorInit_at102, allocatorInit_at109,
+   allocatorInit_at142, allocatorInit_at178]
 
 def indices : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 7, 6, 8, 9, 10, 11, 12, 13, 7, 6, 7, 6, 8,

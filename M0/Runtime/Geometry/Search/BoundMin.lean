@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Search.Scan
 
 /-! Visit the remaining endpoints. A fully visited span contributes the
@@ -20,9 +21,9 @@ def endpoint (x : Addr) (a : Region) : Addr :=
 def past (x : Addr) (a : Region) := !(x.ult a.start)
 
 private def select (past keep : Bool) :=
-  let compare := if past then b26 else b12
-  let move := if keep then [] else (if past then [] else b23) ++ b24
-  compare ++ (move ++ b13)
+  let compare := if past then normalizeRegions_at237 else normalizeRegions_at230
+  let move := if keep then [] else (if past then [] else normalizeRegions_at236) ++ normalizeRegions_at244
+  compare ++ (move ++ normalizeRegions_at223)
 
 def boundInv (tag : BitVec 8) (q : Context) (i : Nat) (acc : Addr) (s : Early.State) : Prop :=
   q.frame s ∧ s.regs.get 7 = wide tag ∧ s.regs.get 28 = ptr i + 8 ∧
@@ -32,7 +33,7 @@ def boundFold (x : Addr) (tag : BitVec 8) : Fold Addr where
   test := boundMinPC
   stop := emit
   update acc a := if acc.ult (endpoint x a) then acc else endpoint x a
-  ops acc a := b11 ++ select (past x a) (acc.ult (endpoint x a))
+  ops acc a := normalizeRegions_at225 ++ select (past x a) (acc.ult (endpoint x a))
   invariant := boundInv tag
 
 private def mask (x : Addr) (a : Region) (p : Bool) :=
@@ -59,7 +60,7 @@ private theorem decoded (q : Context) (r : RegMap) (i : Nat) (a : Region) (tag :
     (acc out : Addr) (p keep done : Bool) :
     let v := ((boundRegs q r tag i acc).set 31 a.start).set 22 a.size
     obligations (fun _ => true) (if done then emit else boundMinPC) (boundInv tag q (i+1) out)
-      (base + 0x29a) ⟨v,q.mem⟩ (b11.drop 2 ++ select p keep) =
+      (rv_next% base [227]) ⟨v,q.mem⟩ (normalizeRegions_at225.drop 2 ++ select p keep) =
       (bcond .BGEU q.x a.start = p ∧ bcond .BLTU acc (mask q.x a p) = keep ∧
        bcond .BEQ (plus (ptr i + 8) 24) (ptr q.k + 8) = done ∧ q.kept ∧
        wide tag = wide tag ∧ plus (ptr i + 8) 24 = ptr (i+1) + 8 ∧
@@ -81,13 +82,13 @@ theorem boundStep (q : Context) (tag : BitVec 8) : (boundFold q.x tag).Step q :=
   rw [eq,mask_eq,mv_word,plus_eq,ptrOff_succ] at checks
   have ok := Eq.mpr checks (And.intro rfl (And.intro rfl (And.intro (ptr_test (i+1) q.k hi hk 8)
     (And.intro q.kept_ok (And.intro rfl (And.intro rfl (And.intro rfl rfl)))))))
-  rw [show (boundFold q.x tag).ops acc a = b11[0] :: b11[1] ::
-      (b11.drop 2 ++ select (past q.x a) (acc.ult (endpoint q.x a))) from rfl,hm]
+  rw [show (boundFold q.x tag).ops acc a = normalizeRegions_at225[0] :: normalizeRegions_at225[1] ::
+      (normalizeRegions_at225.drop 2 ++ select (past q.x a) (acc.ult (endpoint q.x a))) from rfl,hm]
   unfold Context.mem
   obtain ⟨fa,fb,_⟩ := fields i (by omega)
-  rw [load .ld 31 28 0xff8 (ptr i) (base+0x296) fa ha.1 (by
+  rw [load .ld 31 28 0xff8 (ptr i) (rv_next% base [226]) fa ha.1 (by
     rw [effective,h28,BitVec.add_assoc]; exact BitVec.add_zero _)]
-  rw [load .ld 22 28 0 (ptr i + 8) (base+0x29a) fb ha.2.1 (by
+  rw [load .ld 22 28 0 (ptr i + 8) (rv_next% base [227]) fb ha.2.1 (by
     change r.get 28 + _ = _
     rw [h28]; exact BitVec.add_zero _)]
   simp only [decide_eq_true_eq] at ok

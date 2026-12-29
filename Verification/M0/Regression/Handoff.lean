@@ -71,7 +71,7 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          M0.KA.poolAlloc ((i.descriptorPoint k image n).state f real
+          M0.Runtime.Kspace.Pool.exitPC ((i.descriptorPoint k image n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel
@@ -84,7 +84,7 @@ theorem supervisor :
   dsimp only
   intro memory
   have path := finish (handoff GF) program σ owns memory
-  have exit : Input.kspacePC i.config = M0.KA.poolAlloc := by decide +kernel
+  have exit : Input.kspacePC i.config = M0.Runtime.Kspace.Pool.exitPC := by decide +kernel
   rw [← exit]
   exact path
 

@@ -97,6 +97,11 @@ theorem spaceRestricted (img : Image) (xs : Pieces)
     decide +kernel
   · refine ⟨⟨savePA.toNat,72⟩,?_,by unfold Interval.inside; decide +kernel⟩
     simp [restrict,tailBody,area]
+  -- Restriction replaces only the DTB span. All three BSS gaps remain.
+  case' gaps =>
+    intro idx
+    have cases : idx = 0 ∨ idx = 1 ∨ idx = 2 := by omega
+    rcases cases with rfl | rfl | rfl
   all_goals
     refine ⟨_,?_,show Interval.inside _ _ from ⟨Nat.le_refl _,Nat.le_refl _⟩⟩
     simp [restrict,tailBody,area]

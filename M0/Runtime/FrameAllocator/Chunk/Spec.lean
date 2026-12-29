@@ -16,7 +16,7 @@ structure Ready (s : State) (lo bytes : PAddr) : Prop where
   loop : Split.Loop s false lo bytes
   index : s.regs.get 12 = BitVec.ofNat 64 (order lo bytes)
   space : Walk.StackSpace s.mem
-  locked : Report.Word s.mem (buddyPA+8) 4 1
+  locked : Report.Word s.mem buddyLockPA 4 1
 
 structure Post (s t : State) (lo bytes : PAddr) : Prop where
   saved : Split.Loop t false lo (rest lo bytes)
@@ -25,7 +25,7 @@ structure Post (s t : State) (lo bytes : PAddr) : Prop where
   set : t.regs.get 10 = Buddy.set
   index : t.regs.get 12 = BitVec.ofNat 64 (order lo bytes)
   space : Walk.StackSpace t.mem
-  locked : Report.Word t.mem (buddyPA+8) 4 1
+  locked : Report.Word t.mem buddyLockPA 4 1
   mem : t.mem = s.mem
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]

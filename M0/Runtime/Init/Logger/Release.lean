@@ -10,7 +10,7 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
 
-def release : List Site := rv_sites% KA.initSnapshot [KA.setLogger + 0x16, KA.setLogger + 0x36]
+def release : List Site := rv_sites% KA.initSnapshot [(rv_pc% KA.setLogger [7]), (rv_pc% KA.setLogger [18])]
 def releaseRows := code release
 def incoming (xs : Bytes) : Memory :=
   [⟨objectPA,16,xs⟩,⟨statePA,8,nthByte (n := 8) 1⟩]

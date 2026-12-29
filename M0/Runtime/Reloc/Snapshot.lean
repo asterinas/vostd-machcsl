@@ -71,7 +71,7 @@ def savedRegs (m : Memory) : RegMap := fun d =>
   | some c => ((Early.access (Processors.address c) 8 none m).map Prod.fst).getD 0
 
 def Ready (b : BootConfig) (r : RegMap) (m : Memory) : Prop :=
-  r.get 2 = Processors.sp ∧ bootGP r ∧ r.get 1 = KA.processorCount+0x50 ∧
+  r.get 2 = Processors.sp ∧ bootGP r ∧ r.get 1 = (rv_pc% KA.processorCount [25]) ∧
   r.get 8 = Processors.sp + 0x40 ∧ r.get 10 = Processors.sp + 8 ∧ r.get 11 = KA.deviceTree ∧
   Contents b m ∧ Report.Regions b m ∧ Fixed b m ∧ Restores (pushed (savedRegs m)) m
 

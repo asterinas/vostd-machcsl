@@ -68,21 +68,21 @@ private theorem saveTail (p : Plan b allowHigh) (r : RegMap) (mem : Space b m)
     exact exec
 
 theorem save (p : Plan b allowHigh) (mem : Space b m) (stack : r.get 2 = KernelInit.linked.second)
-    (link : r.get 1 = KA.ostdInit+0x10) :
+    (link : r.get 1 = (rv_pc% KA.ostdInit [6])) :
     ∃ t, program.step b.ram KA.extensionInit ⟨r,m⟩ =
-      suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,t⟩) ∧
+      suffixRun extensionInit_at0 14 b.ram ((rv_pc% KA.extensionInit [14]),⟨pushed r,t⟩) ∧
       Writes m t (initStackPA+0x3ee8) 104 ∧
-      Word t (initStackPA+0x3f48) 8 (KA.ostdInit+0x10) := by
+      Word t (initStackPA+0x3f48) 8 (rv_pc% KA.ostdInit [6]) := by
   let q := r.set 2 KernelInit.linked.second
   have eq : program.step b.ram KA.extensionInit ⟨q,m⟩ =
-      (Act.run (KA.extensionInit+4) (KA.extensionInit+8) ⟨pushed q,m⟩
+      (Act.run (rv_pc% KA.extensionInit [1]) (rv_pc% KA.extensionInit [2]) ⟨pushed q,m⟩
         (.store .sd 2 1 0x2d8) b.ram).bind
-        (stores b.ram (suffixRun b217 14 b.ram) (KA.extensionInit+8) tail) := by unfold q; kernel_rfl
+        (stores b.ram (suffixRun extensionInit_at0 14 b.ram) (rv_pc% KA.extensionInit [2]) tail) := by unfold q; kernel_rfl
   rw [show q = r from set_known _ _ _ stack] at eq
   have ra : Has m (initStackPA+0x3f48) 8 := hasInside mem.high (by unfold View.Interval.inside; decide +kernel)
   have storeRA := Writes.store m (initStackPA+0x3f48) 8 ((pushed r).get 1)
   have more := mem.transport (t := put (initStackPA+0x3f48) 8 ((pushed r).get 1) m) (putShape ..)
-  obtain ⟨t,run,w⟩ := saveTail p r more (suffixRun b217 14 b.ram) (KA.extensionInit+8) tail fits
+  obtain ⟨t,run,w⟩ := saveTail p r more (suffixRun extensionInit_at0 14 b.ram) (rv_pc% KA.extensionInit [2]) tail fits
   refine ⟨t,?_,?_,?_⟩
   · rw [eq,store (op := .sd) (r := pushed r) (rs := 2) (rt := 1) (k := 0x2d8)
       (va := sp+0x2d8) (a := initStackPA+0x3f48) rfl rfl (p.legal _ 8) ra,Option.bind_some]

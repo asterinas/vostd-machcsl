@@ -16,12 +16,6 @@ theorem processors_count : processorsPCs.length = 4190 ∧ processorsPCs.Nodup :
 
 namespace Reset
 
-theorem processors_free : ∀ a ∈ unread Processors.extraRows [], afterLogger.free a.toNat :=
-  afterLogger.freshBytes [(phys KA.ostdInit + 0x6a, 0x1e), (phys KA.processorCount,0x234),
-    (phys KA.fdtChild,0x136), (phys KA.nodeUsize,0x56),
-    (phys KA.copyBsp,0x1e), (phys KA.copyBsp+0xfa,0x1a)]
-    _ _ (by decide +kernel) (by decide +kernel)
-
 structure ProcessorsInput (img : Image) (data : Fdt.Header) : Prop extends LoggerInput img data where
   samples : KernelInit.Processors.inputOK (roBytes img) (fun i => data (40 + i)) = true
   smpCode : codeOK img Processors.extraRows = true
@@ -30,7 +24,7 @@ structure ProcessorsInput (img : Image) (data : Fdt.Header) : Prop extends Logge
 theorem ProcessorsInput.extension {img : Image} {data : Fdt.Header} (h : ProcessorsInput img data) :
     Extension img afterLogger Logger.allRows Processors.extraRows :=
   ⟨h.toLoggerInput.extension.checked, h.smpCode, h.smpLayout,
-    ⟨[], (by intro a ha; contradiction), processors_free⟩⟩
+    fetch_coverage% afterLogger Logger.allRows Processors.extraRows⟩
 
 def afterProcessors := afterLogger.takeRows Processors.extraRows
 

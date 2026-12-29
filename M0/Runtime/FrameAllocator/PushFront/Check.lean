@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.PushFront.Layout
 import M0.Runtime.FrameAllocator.Enlist.Read
 import M0.Runtime.Metadata.Steps
@@ -39,14 +40,14 @@ theorem checkRun {head : PAddr} (lim : k < 32) (set : s.regs.get 27 = Buddy.set)
   have readHead : Read imageBank s.mem (Buddy.buddyVA k+0) 8 head :=
     ⟨Buddy.legalVA lim 0,value⟩
   apply Instruction.link (ops :=
-    [⟨testPC,testPC+4,.core (.simple (.addi 11 0 32))⟩,
-     ⟨testPC+4,testPC+8,.core (.simple (.branch .BGEU 10 11 0x174))⟩,
-     ⟨testPC+8,testPC+10,.core (.simple (.slli 10 10 5))⟩,
-     ⟨testPC+10,testPC+12,.core (.simple (.add 10 10 27))⟩,
-     ⟨testPC+12,testPC+14,.load .ld 12 10 24⟩,
-     ⟨testPC+14,testPC+16,.load .ld 11 10 0⟩,
-     ⟨testPC+16,tagPC true,.core (.simple (.branch .BEQ 12 0 0x16))⟩]) (by kernel_rfl)
-  erw [core 11 32,branch (dest := testPC+0x178) false (by decide +kernel)
+    [⟨testPC,(rv_next% testPC [1]),.core (.simple (.addi 11 0 32))⟩,
+     ⟨(rv_next% testPC [1]),(rv_next% testPC [2]),.core (.simple (.branch .BGEU 10 11 0x174))⟩,
+     ⟨(rv_next% testPC [2]),(rv_next% testPC [3]),.core (.simple (.slli 10 10 5))⟩,
+     ⟨(rv_next% testPC [3]),(rv_next% testPC [4]),.core (.simple (.add 10 10 27))⟩,
+     ⟨(rv_next% testPC [4]),(rv_next% testPC [5]),.load .ld 12 10 24⟩,
+     ⟨(rv_next% testPC [5]),(rv_next% testPC [6]),.load .ld 11 10 0⟩,
+     ⟨(rv_next% testPC [6]),tagPC true,.core (.simple (.branch .BEQ 12 0 0x16))⟩]) (by kernel_rfl)
+  erw [core 11 32,branch (dest := (rv_next% testPC [142])) false (by decide +kernel)
     (by exact small) (by kernel_rfl),Segment.shl (BitVec.ofNat 64 k <<< 5),
     Segment.add (Buddy.buddyVA k) (by exact addr),load (op := .ld) readId,
     load (op := .ld) readHead,branch (dest := ListId.entry .insert) (!assigned)

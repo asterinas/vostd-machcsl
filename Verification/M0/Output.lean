@@ -86,11 +86,11 @@ frame has the expected descriptor. The caller gets its physical interval
 and both live early allocation cursors back. Every free interval is then logged and
 inserted. The final lists cover exactly the unclaimed tracked frames,
 both byte totals agree without overflow and these properties survive
-the page-table constructor's first request to the pool allocator. -/
+the order-three miss in the local pool. Both borrow flags remain held. -/
 theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r tree}
     (p : Allocation.Plan b) (covered : Metadata.Descriptor.covered b)
     (room : Mapping.Enough b) (post : Input.kspacePost img b s t r tree) :
-    Input.kspacePC b = Kspace.Cache.Enter.exitPC ∧
+    Input.kspacePC b = Kspace.Pool.exitPC ∧
     (∃ v w x z a last, Input.Returned b v ∧ FrameAllocator.Begin.Post b (Mapping.remaining b) v w ∧
       FrameAllocator.Submit.Post b (Mapping.remaining b) img w x ∧
       FrameAllocator.FirstLog.Post b (Mapping.remaining b) img w z ∧
@@ -99,10 +99,11 @@ theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r 
       FrameAllocator.Drain.Complete b img (Mapping.remaining b) v.regs a last ∧
       FrameAllocator.Drain.Result b (Mapping.remaining b) v.regs last ∧ Kspace.Post img last t) ∧
     FrameAllocator.Drain.Published b (Mapping.remaining b) t.mem ∧
-    t.regs.get 10 = 4096 ∧ t.regs.get 11 = 32768 ∧
+    t.regs.get 8 = 32768 ∧ t.regs.get 9 = 3 ∧ t.regs.get 10 = 0 ∧
     Report.Word t.mem Kspace.Cache.Enter.borrowPA 8 (-1) ∧ Report.Word t.mem Kspace.Cache.Enter.countPA 8 0 ∧
+    Report.Word t.mem Kspace.Pool.borrowPA 8 (-1) ∧ Kspace.Pool.Miss.Empty t.mem ∧
     b.base < KA.linked.physBase ∧
-    Report.Word t.mem Rust.serialPA 4 2 ∧ Report.Word t.mem (buddyPA+8) 4 0 ∧
+    Report.Word t.mem Rust.serialPA 4 2 ∧ Report.Word t.mem buddyLockPA 4 0 ∧
     Report.Word t.mem Report.alloc 4 0 ∧ Report.Word t.mem (Report.alloc+8) 8 0 ∧
     (∃ i, (Input.inventory b).first = some i) ∧
     Report.Word t.mem Acquire.lockPA 4 0 ∧
@@ -122,9 +123,10 @@ theorem mappedDescriptors {img : Image} {b : BootConfig} {s t : Early.State} {r 
   have frames := charge.classified p (call.classified p init.frames)
   have result := FrameAllocator.Drain.result p used.supply covered complete frames
   have stock := pageTable.published p result.toPublished
-  obtain ⟨_,_,_,_,_,refill⟩ := pageTable.trace
+  obtain ⟨_,_,bytes,order,miss,held,empty,borrowed⟩ := pageTable.ready
+  obtain ⟨_,_,_,_,_,_,_,pool⟩ := pageTable.trace
   exact ⟨ite_eq_left active,⟨v,w,x,z,a,last,used.returned p,init,iter,call,charge,frames,complete,
-      result,pageTable⟩,stock,refill.alignment,refill.bytes,refill.held,refill.empty,
+      result,pageTable⟩,stock,bytes,order,miss,held,empty,borrowed,pool.empty,
     iter.ordered,pageTable.serial,stock.unlocked,
     pageTable.keep (complete.keep (charge.keep (call.keep init.unlocked))),
     pageTable.keep (complete.keep (charge.keep (call.keep init.empty))),Input.hasInterval p used.supply used.pages,
@@ -358,7 +360,10 @@ run_cmd do
       ``Metadata.Mark.Stock.complete,``Input.Used.returned,``FrameAllocator.Begin.valid,
       ``FrameAllocator.FirstLog.valid,``FrameAllocator.WriteLog.valid,``FrameAllocator.Submit.valid,
       ``Kspace.Record.enter,``Runtime.Format.Console.Inline.run,``Runtime.Format.Console.Log.kspace,
-      ``Kspace.Next.valid,``Kspace.Cache.Enter.valid,``Kspace.valid,``Kspace.Post.published,``Kspace.Post.service,
+      ``Kspace.Next.valid,``Kspace.Cache.Enter.valid,``pool_symbols,
+      ``Kspace.Pool.Save.valid,``Kspace.Pool.Borrow.valid,``Kspace.Pool.Order.valid,
+      ``Kspace.Pool.Miss.Frame.valid,``Kspace.Pool.Miss.Search.valid,``Kspace.Pool.Miss.Return.valid,
+      ``Kspace.Pool.valid,``Kspace.valid,``Kspace.Post.published,``Kspace.Post.service,
       ``Runtime.Input.toKspace,``Metadata.Borrow.Mapping.valid,``Metadata.Borrow.Mapping.loop,``Metadata.Borrow.Mapping.Post.mapped,
       ``Metadata.Borrow.Mapping.Stopped.boundary,``Metadata.Borrow.Grow.valid,``Metadata.Borrow.Next.valid,
       ``Metadata.Borrow.Follow.valid,``Metadata.Borrow.Leaf.valid,``Metadata.Borrow.valid,``Metadata.Borrow.Guard.valid,``Metadata.Borrow.Acquire.valid,

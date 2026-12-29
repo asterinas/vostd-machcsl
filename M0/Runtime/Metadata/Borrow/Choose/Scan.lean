@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Choose.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 
@@ -19,9 +20,9 @@ def startPC (l : Level) : Lane → PAddr
   | .high => highPC l
 
 def overflow : Level → PAddr
-  | .root => failurePC + 0x4c
-  | .middle => failurePC + 0x5c
-  | .last => failurePC + 0x6c
+  | .root => (rv_next% failurePC [28])
+  | .middle => (rv_next% failurePC [32])
+  | .last => (rv_next% failurePC [36])
 
 def rel (fromPC toPC : PAddr) : BitVec 13 := (toPC - fromPC).setWidth 13
 

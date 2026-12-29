@@ -48,7 +48,7 @@ theorem Live.resume (live : Live r q) {u : RegMap} (p : Returned (arguments r) u
 theorem repeatCheck (c : Context) (reader : Reader c.bank m pa dt)
     (s : Slice st 0xe50 pa dt j) (cursor : r.get 9 = KA.sp - 0x31b0)
     (limit : r.get 21 = 3) (room : j + 4 ≤ Fdt.word dt 36) :
-    program.run c.bank (KA.nodeFind + 0x384) (frame r st m) 1 =
+    program.run c.bank (rv_pc% KA.nodeFind [327]) (frame r st m) 1 =
       some (propLoop, frame (r.set 10 (available dt j)) st m) := by
   have cond : bcond .BLTU ((r.set 10 (available dt j)).get 21)
       ((r.set 10 (available dt j)).get 10) = true := by
@@ -57,9 +57,9 @@ theorem repeatCheck (c : Context) (reader : Reader c.bank m pa dt)
     simp only [bcond, BitVec.ult, decide_eq_true_eq, available_eq reader]
     change 3 < Fdt.word dt 36 - j
     omega
-  rw [one Blocks.b575]
-  simp only [sites, Blocks.b575, basic, Option.getD_some]
-  erw [loadSlot c.window 9 10 0xe50 8 (KA.nodeFind + 0x386) (available dt j) cursor (by decide)
+  rw [one Blocks.nodeFind_at327]
+  simp only [sites, Blocks.nodeFind_at327, basic, Option.getD_some]
+  erw [loadSlot c.window 9 10 0xe50 8 (rv_pc% KA.nodeFind [328]) (available dt j) cursor (by decide)
         (by decide +kernel) s.len,
       branch .BLTU 21 10 (-0x32) true propLoop cond]
   rfl
@@ -79,7 +79,7 @@ theorem oneField (c : Context) (reader : Reader c.bank m pa dt)
   have pass : Live z q := live.dispatch _ _
   have b := call c (r := z) st m pass.sp pass.slice
   have args : Call (arguments z) 0xc80 0xd60 0xe50 :=
-    ⟨pass.sp,rfl,rfl,pass.tree,by change (KA.nodeFind + 0x384).toNat % 2 = 0; decide +kernel⟩
+    ⟨pass.sp,rfl,rfl,pass.tree,by change (rv_pc% KA.nodeFind [327]).toNat % 2 = 0; decide +kernel⟩
   obtain ⟨_,u,st',d,p,h,v,k⟩ := run c.window reader findLayout args s item text
   have e := repeatCheck c reader h (p.s1.trans pass.slice)
     ((p.saved 21 (by decide) (by decide)).trans pass.three) room

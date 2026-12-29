@@ -12,12 +12,6 @@ open M0.Early.Instruction (execute)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1300000
 
-def selectedPC (l : Level) (k : Lane) :=
-  if wide l then commitPC l else
-    match k with
-    | .low => commitPC l - 4
-    | .high => highPC l + 24
-
 def shortPC (l : Level) : Lane → PAddr
   | .low => highPC l
   | .high => failurePC
@@ -131,7 +125,8 @@ theorem finishRun (l : Level) (h : CanTest s k c) :
   have base := (testedKeep s l k c 21 (by decide)).trans h.alloc
   apply Instruction.link (ops := jumpOps l k) (by cases l <;> cases k <;> kernel_rfl)
   by_cases regular : wide l = true
-  · simp only [jumpOps,regular,ite_true,Instruction.execute,selectedPC,tested,selected,addressed]
+  · have selectedRoot : selectedPC l k = commitPC l := by cases l <;> first | rfl | contradiction
+    simp only [jumpOps,regular,ite_true,Instruction.execute,selectedRoot,tested,selected,addressed]
   simp only [jumpOps,ite_eq_right regular]
   erw [setAddress k base]
   cases l <;> cases k <;> first | contradiction | kernel_rfl

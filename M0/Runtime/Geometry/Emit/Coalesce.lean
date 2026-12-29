@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Emit.Compact
 import M0.Memory.FrameMeta.Extrema.Steps
 
@@ -11,11 +12,11 @@ open M0.FrameMeta.Extrema (Field readAt branch)
 set_option maxHeartbeats 4800000
 set_option maxRecDepth 32768
 
-def comparePC := base + 0x356
-def addPC := base + 0x32a
+def comparePC := rv_next% base [287]
+def addPC := rv_next% base [273]
 def equalSites : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x32a, KA.normalizeRegions + 0x33c]
-def compareSites := b32.drop 4
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [273]), (rv_pc% KA.normalizeRegions [278])]
+def compareSites := normalizeRegions_at283.drop 4
 
 private def atVA (off : Nat) := tmp + word off
 
@@ -55,15 +56,15 @@ theorem test {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : Bytes) 
     let a := read xs (j.val*24+16) 1
     let b := read xs (i.val*24+16) 1
     Early.run comparePC ⟨r,work xs dst⟩ compareSites =
-      some ((if a == b then addPC else base + 0x362),⟨tags r a b,work xs dst⟩) := by
+      some ((if a == b then addPC else (rv_next% base [290])),⟨tags r a b,work xs dst⟩) := by
   dsimp only
-  rw [show compareSites = [b32[4],b32[5],b32[6]] by rfl]
-  rw [readAt .lbu 5 14 0 _ (base+0x35a) (field (cells j).2 xs dst)
+  rw [show compareSites = [normalizeRegions_at283[4],normalizeRegions_at283[5],normalizeRegions_at283[6]] by rfl]
+  rw [readAt .lbu 5 14 0 _ (rv_next% base [288]) (field (cells j).2 xs dst)
     (by rw [effective,p.2]; exact offset (k := 16) _ (by rfl))]
-  rw [readAt .lbu 6 11 4088 _ (base+0x35e) (field (cells i).2 xs dst) (by
+  rw [readAt .lbu 6 11 4088 _ (rv_next% base [289]) (field (cells i).2 xs dst) (by
     change r.get 11 + BitVec.signExtend 64 (4088#12) = _
     rw [p.1]; exact offset (k := 24) _ (by rfl))]
-  refine branch .BEQ 5 6 0x1fcc addPC (base+0x362) _ ?_
+  refine branch .BEQ 5 6 0x1fcc addPC (rv_next% base [290]) _ ?_
   suffices h : ∀ a b : BitVec 8, (a.setWidth 64 == b.setWidth 64) = (a == b) from h _ _
   intro a b
   rw [Bool.eq_iff_iff,beq_iff_eq,beq_iff_eq]
@@ -78,7 +79,7 @@ theorem test {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : Bytes) 
 def sizeAt (xs : Bytes) (i : Fin 512) := read xs (i.val*24+8) 8
 def joined (xs : Bytes) (i j : Fin 512) :=
   write xs (i.val*24+8) 8 (sizeAt xs i + sizeAt xs j)
-def resume (r : RegMap) := if r.get 28 == r.get 10 then base+0x384 else base+0x33c
+def resume (r : RegMap) := if r.get 28 == r.get 10 then (rv_next% base [299]) else (rv_next% base [278])
 
 private def updated (r : RegMap) (x y : Addr) := ((r.set 5 x).set 6 y).set 5 (x+y)
 
@@ -86,22 +87,22 @@ private theorem add {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : 
     Early.run addPC ⟨r,work xs dst⟩ equalSites =
       some (resume r,⟨updated r (sizeAt xs i) (sizeAt xs j),work (joined xs i j) dst⟩) := by
   rw [show equalSites = [equalSites[0],equalSites[1],equalSites[2],equalSites[3],equalSites[4]] by rfl]
-  rw [readAt .ld 5 11 4080 _ (base+0x32e) (field (cells i).1 xs dst)
+  rw [readAt .ld 5 11 4080 _ (rv_next% base [274]) (field (cells i).1 xs dst)
     (by rw [effective,p.1]; exact offset (k := 24) _ (by rfl))]
-  rw [readAt .ld 6 14 4088 _ (base+0x332) (field (cells j).1 xs dst) (by
+  rw [readAt .ld 6 14 4088 _ (rv_next% base [275]) (field (cells j).1 xs dst) (by
     change r.get 14 + BitVec.signExtend 64 (4088#12) = _
     rw [p.2]; exact offset (k := 16) _ (by rfl))]
   let u := (r.set 5 (sizeAt xs i)).set 6 (sizeAt xs j)
-  change Early.run (base+0x334) ⟨u.set 5 (applyWord (· + ·) (sizeAt xs i) (sizeAt xs j)),work xs dst⟩
+  change Early.run (rv_next% base [276]) ⟨u.set 5 (applyWord (· + ·) (sizeAt xs i) (sizeAt xs j)),work xs dst⟩
     [equalSites[3],equalSites[4]] = _
   rw [applyWord_eq]
   unfold work
   obtain ⟨hl,hc,ho⟩ := (cells i).1
-  rw [run_store .sd 11 5 4080 _ (base+0x338) (i.val*24+8)
+  rw [run_store .sd 11 5 4080 _ (rv_next% base [277]) (i.val*24+8)
     (by kernel_rfl) rfl (by kernel_rfl) (by
       change r.get 11 + BitVec.signExtend 64 (4080#12) = _
       rw [p.1]; exact offset (k := 24) _ (by rfl)) hl hc ho]
-  exact branch .BEQ 28 10 0x4c (base+0x384) (base+0x33c) (r.get 28 == r.get 10) (by rfl)
+  exact branch .BEQ 28 10 0x4c (rv_next% base [299]) (rv_next% base [278]) (r.get 28 == r.get 10) (by rfl)
 
 theorem coalesce {r : RegMap} {i j : Fin 512} (p : pointers r i j) (xs dst : Bytes)
     (same : read xs (j.val*24+16) 1 = read xs (i.val*24+16) 1) :

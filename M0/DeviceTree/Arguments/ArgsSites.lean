@@ -10,117 +10,123 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.infoSlow + 0xd0, KA.infoSlow + 0xe0]
+def infoSlow_at67 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.infoSlow [67], rv_pc% KA.infoSlow [72]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs, KA.bootargs + 0x36]
+def bootargs_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.bootargs, rv_pc% KA.bootargs [26]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x36, KA.bootargs + 0x4c]
+def bootargs_at26 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [26], rv_pc% KA.bootargs [33]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x4c, KA.bootargs + 0x50]
+def bootargs_at33 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [33], rv_pc% KA.bootargs [34]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x50, KA.bootargs + 0x76]
+def bootargs_at34 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [34], rv_pc% KA.bootargs [48]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x88, KA.bootargs + 0x8c]
+def bootargs_at55 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [55], rv_pc% KA.bootargs [56]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x8c, KA.bootargs + 0x9a]
+def bootargs_at56 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [56], rv_pc% KA.bootargs [61]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x9a, KA.bootargs + 0x9e]
+def bootargs_at61 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [61], rv_pc% KA.bootargs [63]]
 
-def b8 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0x9e, KA.bootargs + 0xa4]
+def bootargs_at63 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [63], rv_pc% KA.bootargs [65]]
 
-def b9 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0xb4, KA.bootargs + 0xb8]
+def bootargs_at71 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [71], rv_pc% KA.bootargs [73]]
 
-def b10 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0xb8, KA.bootargs + 0xc0]
+def bootargs_at73 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [73], rv_pc% KA.bootargs [76]]
 
-def b11 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0xa4, KA.bootargs + 0xb0]
+def bootargs_at65 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [65], rv_pc% KA.bootargs [69]]
 
-def b12 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0xb0, KA.bootargs + 0xb4]
+def bootargs_at69 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [69], rv_pc% KA.bootargs [71]]
 
-def b13 : List Site :=
-  rv_sites% KA.snapshot [KA.bootargs + 0xc0, KA.bootargs + 0xd4]
+def bootargs_at76 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.bootargs [76], rv_pc% KA.bootargs [86]]
 
-def b14 : List Site :=
-  rv_sites% KA.snapshot [KA.infoSlow + 0xe0, KA.infoSlow + 0xfe]
+def infoSlow_at72 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.infoSlow [72], rv_pc% KA.infoSlow [81]]
 
-def b15 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs, KA.initramfs + 0x20]
+def initramfs_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.initramfs, rv_pc% KA.initramfs [11]]
 
-def b16 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs + 0x20, KA.initramfs + 0x38]
+def initramfs_at11 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.initramfs [11], rv_pc% KA.initramfs [18]]
 
-def b17 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode, KA.findNode + 0x26]
+def findNode_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.findNode, rv_pc% KA.findNode [15]]
 
-def b18 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode + 0x26, KA.findNode + 0x44]
+def findNode_at15 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.findNode [15], rv_pc% KA.findNode [27]]
 
-def b19 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode + 0x44, KA.findNode + 0x48]
+def findNode_at27 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.findNode [27], rv_pc% KA.findNode [29]]
 
-def b20 : List Site :=
-  rv_sites% KA.snapshot [KA.findNode + 0x48, KA.findNode + 0x5a]
+def findNode_at29 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.findNode [29], rv_pc% KA.findNode [38]]
 
-def b21 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs + 0x38, KA.initramfs + 0x3c]
+def initramfs_at18 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.initramfs [18], rv_pc% KA.initramfs [20]]
 
-def b22 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs + 0x3c, KA.initramfs + 0x6e]
+def initramfs_at20 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.initramfs [20], rv_pc% KA.initramfs [41]]
 
-def b23 : List Site :=
-  rv_sites% KA.snapshot [KA.property, KA.property + 0x42]
+def property_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.property, rv_pc% KA.property [31]]
 
-def b24 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x42, KA.property + 0x52]
+def property_at31 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [31], rv_pc% KA.property [36]]
 
-def b25 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x52, KA.property + 0x56]
+def property_at36 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [36], rv_pc% KA.property [37]]
 
-def b26 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x56, KA.property + 0x78]
+def property_at37 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [37], rv_pc% KA.property [49]]
 
-def b27 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x82, KA.property + 0x8a]
+def property_at53 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [53], rv_pc% KA.property [56]]
 
-def b28 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x8a, KA.property + 0x98]
+def property_at56 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [56], rv_pc% KA.property [61]]
 
-def b29 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x98, KA.property + 0x9e]
+def property_at61 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [61], rv_pc% KA.property [63]]
 
-def b30 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0x9e, KA.property + 0xa4]
+def property_at63 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [63], rv_pc% KA.property [65]]
 
-def b31 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0xb6, KA.property + 0xba]
+def property_at72 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [72], rv_pc% KA.property [74]]
 
-def b32 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0xba, KA.property + 0xc2]
+def property_at74 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [74], rv_pc% KA.property [77]]
 
-def b33 : List Site :=
-  rv_sites% KA.snapshot [KA.property + 0xc2, KA.property + 0xde]
+def property_at77 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.property [77], rv_pc% KA.property [90]]
 
-def b34 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs + 0x6e, KA.initramfs + 0x72]
+def initramfs_at41 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.initramfs [41], rv_pc% KA.initramfs [43]]
 
-def b35 : List Site :=
-  rv_sites% KA.snapshot [KA.initramfs + 0xd0, KA.initramfs + 0xdc]
+def initramfs_at82 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.initramfs [82], rv_pc% KA.initramfs [88]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26, b27, b28, b29, b30, b31, b32, b33, b34, b35]
+  [infoSlow_at67, bootargs_at0, bootargs_at26, bootargs_at33,
+   bootargs_at34, bootargs_at55, bootargs_at56, bootargs_at61,
+   bootargs_at63, bootargs_at71, bootargs_at73, bootargs_at65,
+   bootargs_at69, bootargs_at76, infoSlow_at72, initramfs_at0,
+   initramfs_at11, findNode_at0, findNode_at15, findNode_at27,
+   findNode_at29, initramfs_at18, initramfs_at20, property_at0,
+   property_at31, property_at36, property_at37, property_at53,
+   property_at56, property_at61, property_at63, property_at72,
+   property_at74, property_at77, initramfs_at41, initramfs_at82]
 
 end M0.Args.Extra

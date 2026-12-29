@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountFirst
 
 /-! The two comparisons against "cpu" both use the linked memcmp.
@@ -21,10 +22,10 @@ structure Cpu (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
 
 namespace Compare
 
-def pc := KA.memcmp + 2
-def stepPC := KA.memcmp + 0xe
-def endPC := KA.memcmp + 0x16
-def diffPC := KA.memcmp + 0x1a
+def pc := rv_pc% KA.memcmp [1]
+def stepPC := rv_pc% KA.memcmp [4]
+def endPC := rv_pc% KA.memcmp [8]
+def diffPC := rv_pc% KA.memcmp [10]
 def loaded (r : RegMap) (x y : BitVec 8) := (r.set 13 (Load.lbu.extend x)).set 14 (Load.lbu.extend y)
 def both (r : RegMap) (x : BitVec 8) := loaded r x x
 def update (r : RegMap) (x : BitVec 8) (z : PAddr) :=
@@ -37,27 +38,27 @@ theorem loadPair {y : BitVec 8} (l : Byte b m (r.get 10) x) (k : Byte b m (r.get
     program.step b.ram pc ⟨r,m⟩ =
       some ((if different then diffPC else stepPC),⟨loaded r x y,m⟩) := by
   have eq : program.step b.ram pc ⟨r,m⟩ =
-      (Act.run pc (pc+4) ⟨r,m⟩ (.load .lbu 13 10 0) b.ram).bind
-        (suffixRun b678 1 b.ram) := by kernel_rfl
+      (Act.run pc (rv_next% pc [1]) ⟨r,m⟩ (.load .lbu 13 10 0) b.ram).bind
+        (suffixRun memcmp_at1 1 b.ram) := by kernel_rfl
   let s := r.set 13 (Load.lbu.extend x)
-  have rest : suffixRun b678 1 b.ram (pc+4,⟨s,m⟩) =
-      (Act.run (pc+4) (pc+8) ⟨s,m⟩ (.load .lbu 14 11 0) b.ram).bind
-        (suffixRun b678 2 b.ram) := by kernel_rfl
-  have tail : suffixRun b678 2 b.ram (pc+8,⟨loaded r x y,m⟩) =
-      (Act.run (pc+8) stepPC ⟨loaded r x y,m⟩ (.core (.simple (.branch .BNE 13 14 16))) b.ram).bind
-        (suffixRun b678 3 b.ram) := by kernel_rfl
+  have rest : suffixRun memcmp_at1 1 b.ram ((rv_next% pc [1]),⟨s,m⟩) =
+      (Act.run (rv_next% pc [1]) (rv_next% pc [2]) ⟨s,m⟩ (.load .lbu 14 11 0) b.ram).bind
+        (suffixRun memcmp_at1 2 b.ram) := by kernel_rfl
+  have tail : suffixRun memcmp_at1 2 b.ram ((rv_next% pc [2]),⟨loaded r x y,m⟩) =
+      (Act.run (rv_next% pc [2]) stepPC ⟨loaded r x y,m⟩ (.core (.simple (.branch .BNE 13 14 16))) b.ram).bind
+        (suffixRun memcmp_at1 3 b.ram) := by kernel_rfl
   change bcond .BNE ((loaded r x y).get 13) ((loaded r x y).get 14) = different at test
   have addr (a : PAddr) : a + BitVec.signExtend 64 (0#12) = a := BitVec.add_zero _
   rw [eq,load (r := r) (op := .lbu) (d := 13) (rs := 10) (k := 0)
     (addr _) rfl l.legal l.read (by decide),Option.bind_some]
-  change suffixRun b678 1 b.ram (pc+4,⟨s,m⟩) = _
+  change suffixRun memcmp_at1 1 b.ram ((rv_next% pc [1]),⟨s,m⟩) = _
   rw [rest,load (r := s) (op := .lbu) (d := 14) (rs := 11) (k := 0)
     (addr (r.get 11)) rfl k.legal k.read (by decide),Option.bind_some]
-  change suffixRun b678 2 b.ram (pc+8,⟨loaded r x y,m⟩) = _
+  change suffixRun memcmp_at1 2 b.ram ((rv_next% pc [2]),⟨loaded r x y,m⟩) = _
   cases different
-  · rw [tail,branch (pc := pc+8) (k := 16) test]
+  · rw [tail,branch (pc := (rv_next% pc [2])) (k := 16) test]
     rfl
-  rw [tail,branchTaken (pc := pc+8) (k := 16) (dest := diffPC) test]
+  rw [tail,branchTaken (pc := (rv_next% pc [2])) (k := 16) (dest := diffPC) test]
   rfl
 
 theorem pair (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x) :
@@ -67,7 +68,7 @@ theorem pair (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x) :
 def nextPC (z : PAddr) := if z != 0 then pc else endPC
 
 private theorem again (r : RegMap) (m : Memory) (bank : RamBank) :
-    Act.run (stepPC+6) endPC ⟨r,m⟩ (.core (.simple (.branch .BNE 12 0 0x1fee))) bank =
+    Act.run (rv_next% stepPC [3]) endPC ⟨r,m⟩ (.core (.simple (.branch .BNE 12 0 0x1fee))) bank =
       some (nextPC (r.get 12),⟨r,m⟩) := by
   simp only [Act.run,Action.compute,computeSimple]
   rw [ite_eq_left (by decide +kernel),withWord_eq,withWord_eq]
@@ -77,10 +78,10 @@ theorem step (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x)
     {z : PAddr} (dec : r.get 12 + 0xffffffffffffffff = z) :
     program.run b.ram pc ⟨r,m⟩ 2 = some (nextPC z,⟨update r x z,m⟩) := by
   have eq : program.step b.ram stepPC ⟨both r x,m⟩ =
-      (Act.run (stepPC+6) endPC
+      (Act.run (rv_next% stepPC [3]) endPC
         ⟨(((both r x).set 12 (applyWord (· + ·) (r.get 12) 0xffffffffffffffff)).set 11
           (applyWord (· + ·) (r.get 11) 1)).set 10 (applyWord (· + ·) (r.get 10) 1),m⟩
-        (.core (.simple (.branch .BNE 12 0 0x1fee))) b.ram).bind (suffixRun b679 4 b.ram) := by
+        (.core (.simple (.branch .BNE 12 0 0x1fee))) b.ram).bind (suffixRun memcmp_at4 4 b.ram) := by
     kernel_rfl
   refine first (pair l k) ?_
   rw [Replay.Program.run,eq,applyWord_eq,applyWord_eq,applyWord_eq,dec,again,Option.bind_some]

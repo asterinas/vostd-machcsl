@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Choose.Spec
@@ -37,7 +38,7 @@ def product (lo : PAddr) := (-lo &&& lo)*Buddy.factor
 
 def looked (s : State) (lo : PAddr) :=
   let t := ((s.set 10 (-lo)).set 10 (-lo &&& lo)).set 10 (product lo)
-  let u := ((t.set 12 (PcRel.upper (hashPC+10) Buddy.tableVA)).set 10 (Buddy.hash (-lo &&& lo))).set 12 Buddy.tableVA
+  let u := ((t.set 12 (PcRel.upper (rv_next% hashPC [3]) Buddy.tableVA)).set 10 (Buddy.hash (-lo &&& lo))).set 12 Buddy.tableVA
   (u.set 10 (Buddy.hash (-lo &&& lo)+Buddy.tableVA)).set 10 lo.ctz
 
 theorem hashRun (h : Ready s first lo bytes) (ne : lo ≠ 0) :
@@ -48,7 +49,7 @@ theorem hashRun (h : Ready s first lo bytes) (ne : lo ≠ 0) :
   have multiply : (-lo &&& lo) * s.regs.get 27 = product lo := by rw [h.loop.factor]; rfl
   apply Instruction.link (ops := rv_ops% hash) (by kernel_rfl)
   erw [Steps.sub (-lo) (by exact neg),Segment.mask (-lo &&& lo) (by exact bit),
-    Steps.alu (product lo) (by exact multiply),core 12 (PcRel.upper (hashPC+10) Buddy.tableVA),
+    Steps.alu (product lo) (by exact multiply),core 12 (PcRel.upper (rv_next% hashPC [3]) Buddy.tableVA),
     Segment.shr (Buddy.hash (-lo &&& lo)),core 12 Buddy.tableVA,
     Segment.add (Buddy.hash (-lo &&& lo)+Buddy.tableVA),
     load (op := .lbu) word (by exact BitVec.add_zero _),Steps.jump spreadPC]

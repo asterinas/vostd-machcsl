@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Spec
 import M0.Memory.Regions.Normalize.AlignSites
 import MachCSL.URunRW
@@ -11,9 +12,9 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 16384
 
 def regs : List (Reg × Addr) :=
-  [(1, entry + 0x45e), (2, frameSP), (8, 32), (9, Collect.output), (10, Collect.output),
+  [(1, (rv_next% entry [370])), (2, frameSP), (8, 32), (9, Collect.output), (10, Collect.output),
    (11, destination), (18, KA.deviceTree), (19, destination), (20, destination + 0x3000),
-   (21, KA.deviceTree - 0x20), (22, frameSP + 0x3020), (23, 16)]
+   (21, fdtAnchor), (22, frameSP + 0x3020), (23, 16)]
 
 def work (save dst gap : Bytes) : Memory :=
   [⟨phys bound, 0x60, save⟩, ⟨phys destination, 0x3000, dst⟩, ⟨Search.gapPA, 0xf0, gap⟩]
@@ -43,7 +44,7 @@ def check (r : RegMap) (save dst : Bytes) :=
   checkWord (r.get 9) destination && checkWord (r.get 10) buf &&
   checkWord (r.get 11) bound && checkWord (r.get 18) M0.bootConfig.limit &&
   checkWord (r.get 20) 0x48 && checkWord (r.get 21) 0 &&
-  checkWord (read save 0x40 8) (entry + 0x45e) &&
+  checkWord (read save 0x40 8) (rv_next% entry [370]) &&
   ram.check dst 0 && (kernel (pageUp kernelBytes)).check dst 24 && (blob (pageUp M0.bootConfig.blobBytes)).check dst 48
 
 def inspect (s : State) : Option Unit :=
@@ -61,14 +62,14 @@ def rows := code all.flatten
 theorem counts : program.length = 155 ∧ rows.length = 105 := by decide +kernel
 
 theorem certificate (r : RegMap) (save dst gap : Bytes) :
-    observe base (start r save dst gap) program (base + 0x140) inspect = some () := by
+    observe base (start r save dst gap) program (rv_next% base [114]) inspect = some () := by
   kernel_rfl
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def aligned (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (save dst gap : Bytes),
-    ⌜bootGP r ∧ ready r ∧ read save 0x40 8 = entry + 0x45e ∧ records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)⌝ ∗
+    ⌜bootGP r ∧ ready r ∧ read save 0x40 8 = (rv_next% entry [370]) ∧ records dst (pageUp kernelBytes) (pageUp M0.bootConfig.blobBytes)⌝ ∗
     State.own cpu ⟨r, work save dst gap⟩
 
 theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some ()) :
@@ -98,7 +99,7 @@ theorem sound (cpu : CPU) (s : State) (hg : bootGP s.regs) (h : inspect s = some
 theorem align (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (save dst gap : Bytes) (hr : Collect.recorded r dst gap ∧ bootGP r) :
     path (GF := GF) cpu c base (State.own cpu ⟨r, work save dst gap⟩)
-      rows (base + 0x140) (aligned cpu) := by
+      rows (rv_next% base [114]) (aligned cpu) := by
   have ht := certificate r save dst gap
   rw [start_eq _ _ _ _ hr.1] at ht
   exact replay_path all indices (observe_boot cpu hc ht hr.2

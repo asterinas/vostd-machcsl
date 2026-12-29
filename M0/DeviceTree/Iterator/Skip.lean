@@ -80,10 +80,10 @@ theorem Skipped.run (c : Context) (reader : Reader c.bank m pa dt)
     (layout : Layout sp out cursor) (args : Call r sp out cursor)
     (skip : Skipped dt j k) (slice : Slice st cursor pa dt j)
     (room : k+4 ≤ Fdt.word dt 36) (direct : Direct (token dt k)) (ret : PAddr) :
-    ∃ n s, program.run c.bank (KA.fdtChild+0x4e)
+    ∃ n s, program.run c.bank (rv_pc% KA.fdtChild [32])
         (frame (testing r ret (address pa dt j) (Node.Property.available dt j) (token dt j))
           (spill r st sp) m) n =
-      some (KA.fdtChild+0x6e,frame (frontRegs r (address pa dt k)
+      some ((rv_pc% KA.fdtChild [44]),frame (frontRegs r (address pa dt k)
         (Node.Property.available dt k) (token dt k)) (spill r s sp) m) ∧
         Slice s cursor pa dt k ∧ Away st s cursor := by
   induction skip generalizing ret st with
@@ -97,7 +97,7 @@ theorem Skipped.run (c : Context) (reader : Reader c.bank m pa dt)
     have step := Nop.step c reader layout args (spillSlice layout slice r) ret bound.1 rfl bound.2
     dsimp only at step
     rw [Nop.commute layout] at step
-    obtain ⟨n,s,run,final,off⟩ := ih (Nop.replaced st cursor pa dt (i+4)) room direct (KA.fdtChild+0x4a)
+    obtain ⟨n,s,run,final,off⟩ := ih (Nop.replaced st cursor pa dt (i+4)) room direct (rv_pc% KA.fdtChild [30])
     rw [tag]
     exact ⟨_,s,Program.chain step run,final,fun p h => (off p h).trans (Nop.away st cursor v len p h)⟩
 
@@ -106,11 +106,11 @@ theorem front (c : Context) (reader : Reader c.bank m pa dt)
     (slice : Slice st cursor pa dt j) (active : st (cursor+72) = 0)
     (skip : Skipped dt j k) (room : k+4 ≤ Fdt.word dt 36) (direct : Direct (token dt k)) :
     ∃ n s, program.run c.bank KA.fdtChild (frame r st m) n =
-      some (KA.fdtChild+0x6e,frame (frontRegs r (address pa dt k) (Node.Property.available dt k)
+      some ((rv_pc% KA.fdtChild [44]),frame (frontRegs r (address pa dt k) (Node.Property.available dt k)
         (token dt k)) (spill r s sp) m) ∧ Slice s cursor pa dt k ∧ Away st s cursor := by
   have bound := skip.bounds room direct
   have left := beforeTag c reader layout args slice active bound.1 rfl bound.2
-  obtain ⟨n,s,right,final,off⟩ := skip.run c reader layout args slice room direct (KA.fdtChild+0x26)
+  obtain ⟨n,s,right,final,off⟩ := skip.run c reader layout args slice room direct (rv_pc% KA.fdtChild [16])
   exact ⟨_,s,Program.chain left right,final,off⟩
 
 end M0.Runtime.Iterator

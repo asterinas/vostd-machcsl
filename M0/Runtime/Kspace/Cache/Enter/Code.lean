@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.Kspace.Next.Code
 
@@ -7,13 +8,13 @@ namespace M0.Runtime.Kspace.Cache.Enter
 open MachCSL M0.Early
 
 def entry := Next.exitPC
-def countPC := entry+0x86
-def refillPC := entry+0x1a2
-def returnPC := refillPC+14
+def countPC := rv_next% entry [44]
+def refillPC := rv_next% entry [143]
+def returnPC := rv_next% refillPC [5]
 def exitPC := KA.poolAlloc
 
-def borrow := rv_sites% KA.allocatorSnapshot [entry,entry+30]
-def count := rv_sites% KA.allocatorSnapshot [countPC,countPC+8]
+def borrow := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [9]]
+def count := rv_sites% KA.allocatorSnapshot [countPC,rv_next% countPC [2]]
 def refill := rv_sites% KA.allocatorSnapshot [refillPC,returnPC]
 def sites := borrow ++ count ++ refill
 def rows := code sites

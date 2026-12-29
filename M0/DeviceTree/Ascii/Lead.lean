@@ -12,9 +12,9 @@ set_option maxRecDepth 32768
 
 variable [w : Stack.Window]
 
-def checkPC := KA.fromUtf8 + 0x8a
-def skipPC := KA.fromUtf8 + 0x78
-def choosePC := KA.fromUtf8 + 0x96
+def checkPC := rv_pc% KA.fromUtf8 [46]
+def skipPC := rv_pc% KA.fromUtf8 [41]
+def choosePC := rv_pc% KA.fromUtf8 [49]
 
 variable {bank : RamBank} {r : RegMap} {m : Memory} {p : PAddr} {i n : Nat}
 
@@ -29,11 +29,11 @@ theorem leading (text : Text bank m p n) (h : Cursor r p n i) (hi : i < n) (st :
     rw [BitVec.add_zero]
   have hc : bcond .BLT (t.get 18) (t.get 0) = false := nonnegative ok
   refine ⟨t,?_,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,h.ptr,h.size,h.pos,h.start,h.stop,h.last⟩
-  rw [one Blocks.b631]
-  simp only [sites,Blocks.b631,basic,Option.getD_some]
-  rw [core (KA.fromUtf8+0x82) 18 (applyWord (· + ·) (r.get 11) (r.get 13)),applyWord_eq,h.ptr,h.pos]
+  rw [one Blocks.fromUtf8_at43]
+  simp only [sites,Blocks.fromUtf8_at43,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fromUtf8 [44]) 18 (applyWord (· + ·) (r.get 11) (r.get 13)),applyWord_eq,h.ptr,h.pos]
   change Early.run _ (frame u st m) _ _ = _
-  rw [byteLoad true 18 18 0 (KA.fromUtf8+0x86) mem addr]
+  rw [byteLoad true 18 18 0 (rv_pc% KA.fromUtf8 [45]) mem addr]
   change Early.run _ (frame t st m) _ _ = _
   rw [branch .BLT 18 0 0x56 false checkPC hc]
   rfl
@@ -44,10 +44,10 @@ theorem alignment (bank : RamBank) (h : Cursor r p n i) (st : Bytes) (m : Memory
       Kept r t ∧ Cursor t p n i := by
   let t := (r.set 18 (delta p - idx i)).set 18 (low p i)
   refine ⟨t,?_,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,h.ptr,h.size,h.pos,h.start,h.stop,h.last⟩
-  rw [one Blocks.b632]
-  simp only [sites,Blocks.b632,basic,Option.getD_some]
-  rw [core (KA.fromUtf8+0x8e) 18 (applyWord (· - ·) (r.get 14) (r.get 13)),applyWord_eq,h.start,h.pos,
-    core (KA.fromUtf8+0x92) 18 (applyWord (· &&& ·) (delta p - idx i) 7),applyWord_eq]
+  rw [one Blocks.fromUtf8_at46]
+  simp only [sites,Blocks.fromUtf8_at46,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fromUtf8 [47]) 18 (applyWord (· - ·) (r.get 14) (r.get 13)),applyWord_eq,h.start,h.pos,
+    core (rv_pc% KA.fromUtf8 [48]) 18 (applyWord (· &&& ·) (delta p - idx i) 7),applyWord_eq]
   change Early.run _ (frame t st m) _ _ = _
   split
   · rename_i eq
@@ -71,15 +71,15 @@ theorem choose (text : Text bank m p n) (h : Cursor r p n i) (hi : i < n)
     rw [bcond,h.pos,h.stop,ult (by omega) (by omega)]
   by_cases hh : i < n-15
   · have a : program.run bank choosePC (frame r st m) 1 = some (widePC,frame r st m) := by
-      rw [one Blocks.b633]
-      simp only [sites,Blocks.b633,basic,Option.getD_some]
+      rw [one Blocks.fromUtf8_at49]
+      simp only [sites,Blocks.fromUtf8_at49,basic,Option.getD_some]
       rw [branch .BGEU 13 15 0x2a false widePC (by rw [hc,decide_eq_true hh]; rfl)]
       rfl
     obtain ⟨_,_,exec,keep⟩ := wide text h (by omega) (aligned al) st
     exact ⟨_,_,Program.chain a exec,keep⟩
   have a : program.run bank choosePC (frame r st m) 1 = some (switchPC,frame r st m) := by
-    rw [one Blocks.b633]
-    simp only [sites,Blocks.b633,basic,Option.getD_some]
+    rw [one Blocks.fromUtf8_at49]
+    simp only [sites,Blocks.fromUtf8_at49,basic,Option.getD_some]
     rw [branch .BGEU 13 15 0x2a true switchPC (by rw [hc,decide_eq_false hh]; rfl)]
     rfl
   obtain ⟨_,_,exec,keep⟩ := finish text h (Nat.le_of_lt hi) st

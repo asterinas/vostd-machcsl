@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Runtime.FrameAllocator.Buddy.Address
 import M0.Runtime.FrameAllocator.Choose.Code
@@ -17,8 +18,8 @@ set_option maxRecDepth 65536
 
 /-- LD uses the same signed I-type displacement as ADDI. The execution
 proof checks the load and the caller supplies the multiplier word. -/
-def factorVA := rv_addr% KA.allocatorSnapshot [Split.readPC-8,Split.readPC]
-def tableVA := rv_addr% KA.allocatorSnapshot [Choose.hashPC+10,Choose.hashPC+16]
+def factorVA := rv_addr% KA.allocatorSnapshot [rv_pc% KA.addFreeMemory [68],Split.readPC]
+def tableVA := rv_addr% KA.allocatorSnapshot [rv_next% Choose.hashPC [3],rv_next% Choose.hashPC [5]]
 def factor : PAddr := 0x0218a392cd3d5dbf
 def tableBytes : BitVec (8*64) :=
   0x3a3b2a3c332b163d37342c2420170b3e3831351e2f2d251027211b18120c063f3929321536231f0a301d2e0f261a1105281422091c0e190413080d0307020100

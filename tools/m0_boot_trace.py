@@ -19,7 +19,10 @@ import re
 from bisect import bisect_left
 from pathlib import Path
 
-from m0_rust_trace import Candidate, IMAGE, KA, KERNEL, LINEAR, MASK, linked_symbols, objdump, signed
+from m0_rust_trace import (
+    Candidate, IMAGE, KA, KERNEL, LINEAR, MASK, OFFSETS, block_id, instruction_offsets,
+    lean_pc, linked_symbols, objdump, signed, site,
+)
 
 ROOT = IMAGE.parents[2]
 ARTIFACTS = ROOT / ".lake" / "m0"
@@ -32,181 +35,135 @@ INPUTS = {
     4: ("virt-4-128.dtb", 0x87e00000),
     8: ("virt-8-256.dtb", 0x8fe00000),
 }
-AP = KA["apOnce"]
-FILL = KA["memset"]
 BLOCK_SYMBOLS = linked_symbols(FOLDER / "Bindings.lean")
-FDT_U32 = BLOCK_SYMBOLS["fdtU32"]
-ANCHORS = {**{v: f"KA.{k}" for k, v in KA.items()}, AP: "apOnceStart", FILL: "fillStart",
-           FDT_U32: "fdtU32"}
+SYMBOLS = KA | BLOCK_SYMBOLS
+POSITIONS = OFFSETS | instruction_offsets(FOLDER / "Bindings.lean")
+ANCHORS = {SYMBOLS[k]: k for k in POSITIONS}
 
-# Append blocks absent from the example runs in a separate, stable order.
-# Proofs refer to the original b0 ... b682 identifiers directly.
-ALLOCATOR_BLOCKS = {
-    KA["allocatorInit"] + start: KA["allocatorInit"] + stop
-    for start, stop in (
-        (0xce, 0xd0), (0xfa, 0xfe), (0xfe, 0x100),
-        (0x100, 0x120), (0x120, 0x12a), (0x19e, 0x1a8),
-    )
+
+def pc_at(name: str, index: int) -> int:
+    return SYMBOLS[name] + POSITIONS[name][index]
+
+
+# Half-open instruction ranges for paths not taken by the boot fixtures.
+# This includes allocation failure, descriptor setup, one-cell memory,
+# optional properties, UTF-8 strings and both ISA extension encodings.
+SUPPLEMENTAL = {
+    "allocatorInit": [
+        (72, 73), (86, 87), (87, 88), (88, 97), (97, 102), (143, 146),
+    ],
+    "bootargs": [
+        (37, 48), (48, 54), (77, 86), (86, 89), (89, 93), (93, 99),
+    ],
+    "cpuProperty": [
+        (41, 52), (52, 58),
+    ],
+    "earlyAlloc": [
+        (39, 42), (42, 46), (46, 47), (47, 48), (50, 55),
+    ],
+    "extensionInit": [
+        (57, 63), (70, 72), (72, 75), (250, 256), (256, 257), (257, 259),
+        (259, 261), (261, 265), (265, 268), (268, 270), (270, 271), (271, 276),
+        (276, 279), (279, 281), (281, 289), (289, 292), (292, 294), (294, 299),
+        (299, 301), (301, 308), (308, 311), (327, 328), (328, 329), (329, 332),
+        (387, 389), (389, 390), (390, 393), (397, 412), (429, 433), (433, 438),
+        (438, 447), (447, 451), (451, 454), (472, 474), (481, 483), (510, 511),
+        (530, 531), (594, 604), (602, 604),
+    ],
+    "fdtChild": [
+        (21, 30), (30, 32), (34, 36), (36, 39),
+    ],
+    "fdtU32": [
+        (0, 3), (3, 21), (21, 23),
+    ],
+    "frameMeta": [
+        (108, 111), (111, 116), (116, 120), (120, 122), (122, 123), (123, 129),
+        (129, 138),
+    ],
+    "fromUtf8": [
+        (69, 74), (74, 75), (75, 76), (76, 78), (78, 82), (83, 85),
+        (85, 88), (88, 90), (90, 92), (93, 95), (95, 98), (98, 100),
+        (100, 102), (103, 104), (106, 108), (109, 111), (112, 114), (114, 116),
+        (116, 118), (118, 120), (120, 123), (128, 130), (130, 133), (133, 135),
+        (135, 138), (138, 140),
+    ],
+    "initramfs": [
+        (43, 54), (54, 56), (56, 64), (64, 66), (66, 77), (77, 79),
+    ],
+    "isaNext": [
+        (51, 52),
+    ],
+    "memchrAligned": [
+        (29, 41), (41, 43), (52, 54),
+    ],
+    "nodeFind": [
+        (46, 59), (59, 64), (288, 299), (299, 306), (360, 363), (363, 376),
+        (376, 379),
+    ],
+    "nodeString": [
+        (9, 10), (25, 29), (29, 33), (33, 40), (40, 47), (47, 48),
+        (48, 50), (50, 58), (58, 59), (59, 63),
+    ],
+    "nodeUsize": [
+        (30, 79), (79, 81),
+    ],
+    "parse_memory_regions": [
+        (79, 80), (80, 85), (85, 87), (87, 91), (113, 118), (118, 120),
+        (120, 123),
+    ],
+    "processorCount": [
+        (73, 76), (76, 78), (78, 81), (81, 82),
+    ],
+    "property": [
+        (38, 49), (49, 52), (65, 70), (70, 72), (78, 90), (90, 97),
+    ],
+    "skipNode": [
+        (143, 146), (145, 146), (146, 159), (159, 162),
+    ],
+    "splitNext": [
+        (51, 52),
+    ],
+    "usableHarts": [
+        (19, 21), (21, 28), (28, 29), (29, 33), (79, 84),
+    ],
 }
-# A low-pool miss continues at +0x7c. Both failure branches enter
-# the unlock sequence at +0x9e, skipping the successful cursor store.
-# Keep the complete success block (+0x9a) and reuse its five-row suffix.
-UNLOCK = KA["earlyAlloc"] + 0x9e
-ALLOCATOR_BLOCKS.update({
-    KA["earlyAlloc"] + start: KA["earlyAlloc"] + stop
-    for start, stop in (
-        (0x7c, 0x84), (0x84, 0x92), (0x92, 0x96), (0x96, 0x9a), (0x9e, 0xac),
-    )
-})
-
-# After write_log_record returns, compute the requested descriptor array,
-# call early_alloc, check its Option discriminant and initialize the descriptor slots.
-ALLOCATOR_BLOCKS.update({
-    KA["frameMeta"] + start: KA["frameMeta"] + stop
-    for start, stop in (
-        (0x146, 0x150), (0x150, 0x15e), (0x15e, 0x16c),
-        (0x16c, 0x172), (0x172, 0x176), (0x176, 0x188), (0x188, 0x1ac),
-    )
-})
-
-# Alternative status strings, long node names and NOPs before the root.
-# Keep old block numbers stable. The backedges of the NOP and memchr
-# loops re-enter the middle of a block in the original traces.
-PARSER_BLOCKS = {
-    KA[label] + start: KA[label] + stop
-    for label, ranges in (
-        ("usableHarts", ((0x34, 0x3a), (0x3a, 0x50), (0x50, 0x52), (0x52, 0x5a))),
-        ("processorCount", ((0xe8, 0xf4), (0xf4, 0xf8))),
-        ("isaNext", ((0x94, 0x96),)),
-        ("splitNext", ((0x94, 0x96),)),
-        ("nodeFind", ((0xa0, 0xb0), (0x74, 0xa0))),
-        ("memchrAligned", ((0x8e, 0x94), (0xb4, 0xb8), (0x5e, 0x8e))),
-        ("processorCount", ((0xf8, 0x102), (0x102, 0x104))),
-        # Iterator NOPs, optional boot arguments and multibyte strings.
-        ("fdtChild", (
-            (0x30, 0x4a), (0x4a, 0x4e), (0x54, 0x5a), (0x5a, 0x60),
-        )),
-        ("extensionInit", ((0xb6, 0xc6), (0xdc, 0xe2), (0xe2, 0xe8))),
-        ("property", ((0x58, 0x78), (0x78, 0x80))),
-        ("skipNode", ((0x19e, 0x1a6), (0x1a6, 0x1ce), (0x1ce, 0x1d4))),
-        ("nodeFind", (
-            (0x314, 0x338), (0x338, 0x34a), (0x3de, 0x3e6), (0x3e6, 0x40e),
-            (0x40e, 0x414),
-        )),
-        ("bootargs", (
-            (0x56, 0x76), (0x76, 0x86), (0xc2, 0xd4), (0xd4, 0xdc),
-            (0xdc, 0xe8), (0xe8, 0xf4),
-        )),
-        ("cpuProperty", ((0x5e, 0x7e), (0x7e, 0x8e))),
-        ("fromUtf8", (
-            (0xdc, 0xee), (0xee, 0xf2), (0xf2, 0xf6), (0xf6, 0xfe),
-            (0xfe, 0x10c), (0x10e, 0x116), (0x116, 0x120), (0x120, 0x126),
-            (0x126, 0x12e), (0x130, 0x138), (0x138, 0x142), (0x142, 0x148),
-            (0x148, 0x150), (0x152, 0x156), (0x15c, 0x164), (0x166, 0x16e),
-            (0x170, 0x178), (0x178, 0x180), (0x180, 0x188), (0x188, 0x190),
-            (0x190, 0x19c), (0x1ae, 0x1b6), (0x1b6, 0x1c0), (0x1c0, 0x1c8),
-            (0x1c8, 0x1d4), (0x1d4, 0x1dc),
-        )),
-        ("usableHarts", ((0xde, 0xe8),)),
-        ("skipNode", ((0x1a2, 0x1a6),)),
-        ("extensionInit", ((0x59c, 0x5a0),)),
-        ("nodeUsize", ((0x54, 0xe2),)),
-        # The one-cell address and size branches use the same iterator.
-        ("parse_memory_regions", ((0xea, 0xee), (0xee, 0xfe), (0xfe, 0x102),
-                                  (0x102, 0x10e), (0x14c, 0x15c), (0x15c, 0x160),
-                                  (0x160, 0x166))),
-    )
-    for start, stop in ranges
+SUPPLEMENTAL_BLOCKS = {
+    pc_at(k, start): pc_at(k, stop)
+    for k, ranges in SUPPLEMENTAL.items() for start, stop in ranges
 }
-PARSER_BLOCKS.update({
-    FDT_U32 + start: FDT_U32 + stop
-    for start, stop in ((0, 8), (8, 0x3e), (0x3e, 0x42))
-})
-# A CPU can report a NUL-separated riscv,isa-extensions list instead of
-# a legacy riscv,isa string. Its final intersection uses the same suffix
-# but receives both result words in registers.
-PARSER_BLOCKS.update({
-    KA["extensionInit"] + start: KA["extensionInit"] + stop
-    for start, stop in (
-        (0x2f6, 0x302), (0x302, 0x304), (0x304, 0x308), (0x308, 0x310),
-        (0x310, 0x31a), (0x31a, 0x324), (0x324, 0x32a), (0x32a, 0x32c),
-        (0x32c, 0x338), (0x338, 0x342), (0x342, 0x348), (0x348, 0x35e),
-        (0x35e, 0x368), (0x368, 0x370), (0x370, 0x380), (0x380, 0x384),
-        (0x384, 0x39a), (0x39a, 0x3a0), (0x6ca, 0x6e2),
-        # Empty or unprefixed legacy strings, non-ASCII characters,
-        # and the quiet no-property arm (counter only).
-        (0x3d0, 0x3d4), (0x3d4, 0x3d6), (0x3d6, 0x3e2), (0x48c, 0x490),
-        (0x490, 0x494), (0x494, 0x49a), (0x4a8, 0x4d4), (0x504, 0x514),
-        (0x514, 0x526), (0x526, 0x53e), (0x53e, 0x548), (0x548, 0x550),
-        (0x588, 0x58c), (0x5e6, 0x5ea), (0x622, 0x624), (0x6de, 0x6e2),
-    )
-})
-# NodeProperty.as_str trims trailing NULs and decodes the preceding
-# scalar, including the empty return and non-ASCII final characters.
-PARSER_BLOCKS.update({
-    KA["nodeString"] + start: KA["nodeString"] + stop
-    for start, stop in (
-        (0x16, 0x18), (0x3c, 0x4a), (0x4a, 0x5a), (0x5a, 0x70),
-        (0x70, 0x82), (0x82, 0x84), (0x84, 0x8a), (0x8a, 0xa0),
-        (0xa0, 0xa2), (0xa2, 0xaa),
-    )
-})
-# parse_initramfs_range also returns None when a size cannot be decoded
-# or a valid linux,initrd-start has no corresponding linux,initrd-end.
-# Both lookups can match a key. The Some arm stays out of this table.
-PARSER_BLOCKS.update({
-    KA[name] + start: KA[name] + stop
-    for name, ranges in (
-        ("property", ((0xa4, 0xb2), (0xb2, 0xb6), (0xde, 0xf2), (0xc6, 0xde))),
-        ("nodeUsize", ((0xe2, 0xe6),)),
-        ("initramfs", ((0x72, 0x8c), (0x8c, 0x90), (0x90, 0xa8), (0xa8, 0xac),
-                       (0xac, 0xc6), (0xc6, 0xca))),
-    )
-    for start, stop in ranges
-})
-SUPPLEMENTAL_BLOCKS = {**ALLOCATOR_BLOCKS, **PARSER_BLOCKS}
-SHARED_SUFFIXES = (
-    UNLOCK, KA["nodeFind"] + 0x74, KA["memchrAligned"] + 0x5e,
-    KA["property"] + 0x58, KA["nodeFind"] + 0x314,
-    KA["bootargs"] + 0x56, KA["bootargs"] + 0xc2, KA["cpuProperty"] + 0x5e,
-    KA["extensionInit"] + 0x4a8, KA["extensionInit"] + 0x6ca,
-    KA["extensionInit"] + 0x6de, KA["property"] + 0xc6,
-)
-# This backedge shares an instruction with another supplemental block only.
-SIBLING_SUFFIXES = (*SHARED_SUFFIXES, KA["skipNode"] + 0x1a2)
 
 # The addresses denote entry and continuation, so the interval can
 # contain skipped instructions (e.g. the SIE branch in logStatus).
 SPECIAL = {
-    "isa": (KA["isaSlow"] + 0xe, KA["isaSlow"] + 0x2e),
-    "logger": (KA["setLogger"] + 0xa, KA["setLogger"] + 0x16),
-    "allocator": (KA["allocatorInit"] + 0x16, KA["allocatorInit"] + 0x1a),
-    "earlyAlloc": (KA["earlyAlloc"] + 0xe, KA["earlyAlloc"] + 0x12),
-    "apOnce": (AP + 0xe, AP + 0x2e),
-    "cpuStatus": (KA["ostdInit"] + 0x88, KA["ostdInit"] + 0x90),
-    "logStatus": (KA["writeLog"] + 0x86, KA["writeLog"] + 0x94),
-    "serial": (KA["writeLog"] + 0xa2, KA["writeLog"] + 0xc6),
-    "commandOnce": (KA["cmdSlow"] + 0x1e, KA["cmdSlow"] + 0x3e),
+    "isa": (site("isaSlow", 5), site("isaSlow", 13)),
+    "logger": (site("setLogger", 3), site("setLogger", 7)),
+    "allocator": (site("allocatorInit", 9), site("allocatorInit", 10)),
+    "earlyAlloc": (site("earlyAlloc", 5), site("earlyAlloc", 6)),
+    "apOnce": (site("apOnce", 5), site("apOnce", 13)),
+    "cpuStatus": (site("ostdInit", 40), site("ostdInit", 43)),
+    "logStatus": (site("writeLog", 47), site("writeLog", 52)),
+    "serial": (site("writeLog", 57), site("writeLog", 67)),
+    "commandOnce": (site("cmdSlow", 11), site("cmdSlow", 19)),
 }
 CHECKPOINTS = {
     "find": KA["nodeFind"],
-    "chosen": KA["infoSlow"] + 0xd0,
-    "args": KA["infoSlow"] + 0xfe,
+    "chosen": site("infoSlow", 67),
+    "args": site("infoSlow", 81),
     "regions": KA["parse_memory_regions"],
-    "iterator": KA["parse_memory_regions"] + 0xb8,
-    "dram": KA["parse_memory_regions"] + 0x220,
-    "reserved": KA["parse_memory_regions"] + 0x23c,
+    "iterator": site("parse_memory_regions", 65),
+    "dram": site("parse_memory_regions", 184),
+    "reserved": site("parse_memory_regions", 193),
     "collect": KA["normalizeRegions"],
-    "normalize": KA["infoSlow"] + 0x148,
-    "publish": KA["riscv_boot"] + 0x182,
-    "cpus": KA["extensionInit"] + 0x6c,
-    "isa": KA["isaSlow"] + 0xe,
-    "isaDone": KA["ostdInit"] + 0x10,
-    "allocator": KA["ostdInit"] + 0x18,
-    "logger": KA["ostdInit"] + 0x6a,
-    "processorCount": KA["ostdInit"] + 0x72,
-    "bsp": KA["ostdInit"] + 0x88,
-    "cpuLocal": KA["ostdInit"] + 0xa6,
+    "normalize": site("infoSlow", 104),
+    "publish": site("riscv_boot", 123),
+    "cpus": site("extensionInit", 30),
+    "isa": site("isaSlow", 5),
+    "isaDone": site("ostdInit", 6),
+    "allocator": site("ostdInit", 8),
+    "logger": site("ostdInit", 30),
+    "processorCount": site("ostdInit", 32),
+    "bsp": site("ostdInit", 40),
+    "cpuLocal": site("ostdInit", 50),
     "frameMeta": KA["frameMeta"],
     "format": KA["fmtWrite"],
 }
@@ -225,8 +182,8 @@ class Boot(Candidate):
         top = KA["stackTop"]
         self.regs[3] = KA["cpuLocal"]
         self.store(top - 0xa0, KA["earlyInfo"])
-        self.store(top - 0x98, KA["infoOnce"] + 0x26)
-        self.store(top - 0x88, KA["riscv_boot"] + 0x182)
+        self.store(top - 0x98, site("infoOnce", 14))
+        self.store(top - 0x88, site("riscv_boot", 123))
         self.store(top - 0x80, pa)
         self.store(KA["hartId"] - KERNEL, hid, 4)
         # The page-rounded CPU-local copy includes a short gap between
@@ -334,8 +291,19 @@ end M0.Runtime.Blocks
 """
 
 
-def relative(pc: int, base: int) -> str:
-    return ANCHORS[base] + (f" + {pc-base:#x}" if pc != base else "")
+def location(pc: int) -> tuple[str, int]:
+    """Reject gaps, data and the middle of a 32-bit instruction."""
+    anchor = max(addr for addr in ANCHORS if addr <= pc)
+    name = ANCHORS[anchor]
+    index = POSITIONS[name].index(pc - anchor)
+    if index == len(POSITIONS[name]) - 1:
+        raise ValueError(f"no instruction at end of {name}")
+    return name, index
+
+
+def relative(name: str, pc: int) -> str:
+    key = name if name in BLOCK_SYMBOLS else f"KA.{name}"
+    return lean_pc(key, POSITIONS[name].index(pc - SYMBOLS[name]))
 
 
 def width(w: int) -> int:
@@ -390,7 +358,7 @@ def supplemental_pcs(dis: dict[int, tuple[str, str]], image: dict[int, int]) -> 
     return pcs
 
 
-def render_part(spans: Spans, start: int, windows: Windows) -> str:
+def render_part(spans: Spans, windows: Windows) -> str:
     lines = ["import M0.Runtime.Replay", "import M0.Runtime.Early.EarlyDecode", "import M0.Code.InitImage",
              "import M0.Code.Blocks.Extra", "",
              "/-! Candidate block boundaries generated by tools/m0_boot_trace.py.",
@@ -398,19 +366,19 @@ def render_part(spans: Spans, start: int, windows: Windows) -> str:
              "namespace M0.Runtime.Blocks", "",
              "set_option maxHeartbeats 2000000", "set_option maxRecDepth 8192", ""]
     needs_bindings = False
-    for i, (a, b) in enumerate(spans, start):
-        anchor = max(x for x in ANCHORS if x <= a)
-        needs_bindings |= anchor in BLOCK_SYMBOLS.values()
-        lo, hi = relative(a, anchor), relative(b, anchor)
+    for a, b in spans:
+        name, index = location(a)
+        needs_bindings |= name in BLOCK_SYMBOLS
+        lo, hi = relative(name, a), relative(name, b)
         cache = windows[a][0]
-        lines.extend([f"def b{i} : Replay.Piece :=",
+        lines.extend([f"def {block_id(name, index)} : Replay.Piece :=",
                       f"  Replay.basic ({lo}) (rv_sites% {cache} [{lo}, {hi}])", ""])
     if needs_bindings:
         lines.insert(4, "import M0.Code.Blocks.Bindings")
     return "\n".join(lines + ["end M0.Runtime.Blocks", ""])
 
 
-def tree(entries: list[tuple[int, str]], level: int = 0) -> str:
+def tree(entries: list[tuple[int, str]], suffixes: set[int], level: int = 0) -> str:
     if len(entries) == 1:
         return f"(.leaf {entries[0][1]})"
     # Preserve the original pivots. Only subdivide the leaves that gain
@@ -420,18 +388,18 @@ def tree(entries: list[tuple[int, str]], level: int = 0) -> str:
             if len(original) > 1 else len(entries) // 2)
     # Keep an overlapping suffix group together until its longest
     # block can be isolated on the left, including the ISA triple.
-    if len(entries) > 2 and entries[left][0] in SIBLING_SUFFIXES:
-        while left > 1 and entries[left][0] in SIBLING_SUFFIXES:
+    if len(entries) > 2 and entries[left][0] in suffixes:
+        while left > 1 and entries[left][0] in suffixes:
             left -= 1
-        if entries[left][0] in SIBLING_SUFFIXES:
+        if entries[left][0] in suffixes:
             end = left + 1
-            while end < len(entries) and entries[end][0] in SIBLING_SUFFIXES:
+            while end < len(entries) and entries[end][0] in suffixes:
                 end += 1
             left = end if end < len(entries) else 1
     split = entries[left][0]
     indent = "\n" + "  " * (level + 2) if len(entries) > 3 else " "
-    return (f"(.fork {split:#x}" + indent + tree(entries[:left], level + 1)
-            + indent + tree(entries[left:], level + 1) + ")")
+    return (f"(.fork {split:#x}" + indent + tree(entries[:left], suffixes, level + 1)
+            + indent + tree(entries[left:], suffixes, level + 1) + ")")
 
 
 def render_table(spans: Spans, parts: list[str]) -> str:
@@ -440,11 +408,12 @@ def render_table(spans: Spans, parts: list[str]) -> str:
               "Special instructions are supplied as separate proof-carrying pieces. -/", "",
               "namespace M0.Runtime.Blocks", "", "structure Special where"]
     lines.extend(f"  {name} : Replay.Piece" for name in SPECIAL)
-    entries = [(a, f"b{i}") for i, (a, _) in enumerate(spans)]
+    entries = [(a, block_id(*location(a))) for a, _ in spans]
+    suffixes = shared_suffixes(spans)
     entries.extend((a, f"x.{name}") for name, (a, _) in SPECIAL.items())
     return "\n".join(lines + ["", "set_option maxHeartbeats 5000000", "set_option maxRecDepth 32768", "",
                              "def table (x : Special) : Replay.Program :=",
-                             "  " + tree(sorted(entries)), "", "end M0.Runtime.Blocks", ""])
+                             "  " + tree(sorted(entries), suffixes), "", "end M0.Runtime.Blocks", ""])
 
 
 def generate(spans: Spans, windows: Windows, extra_source: str) -> dict[Path, str]:
@@ -453,7 +422,7 @@ def generate(spans: Spans, windows: Windows, extra_source: str) -> dict[Path, st
     for i in range(0, len(spans), 128):
         part = f"Part{i//128}"
         parts.append(part)
-        outputs[FOLDER / (part + ".lean")] = render_part(spans[i:i+128], i, windows)
+        outputs[FOLDER / (part + ".lean")] = render_part(spans[i:i+128], windows)
     outputs[FOLDER.with_suffix(".lean")] = render_table(spans, parts)
     return outputs
 
@@ -489,36 +458,26 @@ def report(path: list[int], windows: Windows, spans: Spans) -> dict[str, tuple[i
     return result
 
 
-# Proofs refer to the generated declarations by number. Keep the original
-# function order independent of linker order, then append new paths. The
-# dispatch tree itself is always sorted by the current ELF addresses.
-FUNCTION_ORDER = """
-ostdInit normalizeRegions infoOnce infoSlow isaSlow apOnce fdtChild usableHarts writeLog
-parse_memory_regions initramfs processorCount riscv_boot isaNext extensionInit earlyAlloc
-allocatorInit copyBsp frameMeta startKernel commandLine setLogger strAtOffset reservations
-cpus chosen fdtMemory findNode nodeProperty nodeString nodeUsize reservationFromBytes
-cellSizes nodeReg property splitNext skipNode nodeFind bootargs cstrNew cstrAsStr
-cpuProperty fdtU64 peekU32 memoryRegions fromUtf8 memchrAligned memset memcpyImpl memcmp
-memcpy
-""".split()
+def shared_suffixes(spans: Spans) -> set[int]:
+    """An internal backedge may only share a suffix up to the same transfer."""
+    suffixes = set()
+    end = 0
+    for start, stop in sorted(spans):
+        if start < end:
+            if stop != end:
+                raise ValueError(f"inconsistent overlapping blocks at {start:#x}")
+            suffixes.add(start)
+        end = stop
+    return suffixes
 
 
-def ordered_blocks(spans: Spans) -> Spans:
-    ranks = {KA[name]: i for i, name in enumerate(FUNCTION_ORDER)}
-    base, additions = [], []
-    for lo, hi in spans:
-        anchor = max(x for x in ANCHORS if x <= lo)
-        offset = lo - anchor
-        if anchor == KA["ostdInit"] and offset == 0x19a:
-            # The branch to the Once slow path precedes the logger body.
-            offset = 0x2e
-        elif anchor not in ranks or anchor == KA["ostdInit"] and offset >= 0x1aa:
-            additions.append((lo, hi))
-            continue
-        base.append((ranks[anchor], offset, (lo, hi)))
-    if len(base) != 683:
-        raise ValueError(f"review the block schedule, expected 683 original blocks, got {len(base)}")
-    return [span for _, _, span in sorted(base)] + list(SUPPLEMENTAL_BLOCKS.items()) + additions
+def named_blocks(observed: Spans, supplemental: Spans) -> Spans:
+    """Order files by symbol, but dispatch by PC. Counts are not part of the API."""
+    by_start = {}
+    for start, stop in observed + supplemental:
+        if start >= stop or by_start.setdefault(start, stop) != stop:
+            raise ValueError(f"conflicting block at {start:#x}")
+    return sorted(by_start.items(), key=lambda span: location(span[0]))
 
 
 def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
@@ -540,17 +499,13 @@ def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
     traces[3] = capture(variant)
     pcs = set.union(*map(set, traces.values()))
     supplemental = supplemental_pcs(variant.dis, image)
-    shared = {pc for pc in supplemental
-              if any(a <= pc < SUPPLEMENTAL_BLOCKS[a] for a in SHARED_SUFFIXES)}
-    if supplemental & pcs != shared:
-        raise ValueError("unexpected supplemental overlap outside the shared suffixes")
     pcs.update(supplemental)
     extra_source = extra(pcs, windows, image)
     for pc in pcs:
         word = sum(image[pc - KERNEL + j] << (8 * j) for j in range(4))
         if word != windows[pc][1]:
             raise ValueError(f"stale snapshot at {pc:#x}, regenerate the linked image snapshots")
-    spans = ordered_blocks(partition(traces, windows))
+    spans = named_blocks(partition(traces, windows), list(SUPPLEMENTAL_BLOCKS.items()))
     return traces, windows, spans, extra_source
 
 

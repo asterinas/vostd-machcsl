@@ -19,18 +19,18 @@ def restoreRegs (f : CallFrame) (t : RegMap) (ra : PAddr) := (t.set 1 ra).set 2 
 theorem finish (p : imageBank.Within b.ram) {t : RegMap} {ra : PAddr}
     (stack : t.get 2 = f.sp - 16) (base : t.get 12 = KA.allocator)
     (h : Fields b m lo 1 hi f) (ret : Word m f.slot 8 ra) :
-    program.step b.ram (KA.earlyAlloc+0x9e) ⟨t,m⟩ =
+    program.step b.ram (rv_pc% KA.earlyAlloc [50]) ⟨t,m⟩ =
       some (jumpPc ra,⟨restoreRegs f t ra,put alloc 1 0 m⟩) := by
-  have start : program.step b.ram (KA.earlyAlloc+0x9e) ⟨t,m⟩ =
-      (Act.run (KA.earlyAlloc+0xa2) (KA.earlyAlloc+0xa6) ⟨t,m⟩
-        (.store .sb 12 0 0) b.ram).bind (suffixRun b693 2 b.ram) := by kernel_rfl
+  have start : program.step b.ram (rv_pc% KA.earlyAlloc [50]) ⟨t,m⟩ =
+      (Act.run (rv_pc% KA.earlyAlloc [51]) (rv_pc% KA.earlyAlloc [52]) ⟨t,m⟩
+        (.store .sb 12 0 0) b.ram).bind (suffixRun earlyAlloc_at50 2 b.ram) := by kernel_rfl
   let u := put alloc 1 0 m
-  have read : suffixRun b693 2 b.ram (KA.earlyAlloc+0xa6,⟨t,u⟩) =
-      (Act.run (KA.earlyAlloc+0xa6) (KA.earlyAlloc+0xa8) ⟨t,u⟩
-        (.load .ld 1 2 8) b.ram).bind (suffixRun b693 3 b.ram) := by kernel_rfl
+  have read : suffixRun earlyAlloc_at50 2 b.ram ((rv_pc% KA.earlyAlloc [52]),⟨t,u⟩) =
+      (Act.run (rv_pc% KA.earlyAlloc [52]) (rv_pc% KA.earlyAlloc [53]) ⟨t,u⟩
+        (.load .ld 1 2 8) b.ram).bind (suffixRun earlyAlloc_at50 3 b.ram) := by kernel_rfl
   have addr : t.get 2 + BitVec.signExtend 64 (8#12) = f.sp - 8 := by
     rw [stack,spillOffset]
-  have last : suffixRun b693 3 b.ram (KA.earlyAlloc+0xa8,⟨t.set 1 ra,u⟩) =
+  have last : suffixRun earlyAlloc_at50 3 b.ram ((rv_pc% KA.earlyAlloc [53]),⟨t.set 1 ra,u⟩) =
       some (withWord ra (fun x => jumpPc (x + 0#64)),
         ⟨(t.set 1 ra).set 2 (applyWord (· + ·) (t.get 2) 16),u⟩) := by kernel_rfl
   rw [withWord_eq,BitVec.add_zero,applyWord_eq,stack,
@@ -39,7 +39,7 @@ theorem finish (p : imageBank.Within b.ram) {t : RegMap} {ra : PAddr}
   rw [start,store (op := .sb) (r := t) (rs := 12) (rt := 0) (k := 0)
     (va := KA.allocator) (a := alloc) (by rw [base]; rfl) (by rfl)
     (imageLegal p KA.allocator 1) (release h.whole h.flag).1, Option.bind_some]
-  change suffixRun b693 2 b.ram (KA.earlyAlloc+0xa6,⟨t,u⟩) = _
+  change suffixRun earlyAlloc_at50 2 b.ram ((rv_pc% KA.earlyAlloc [52]),⟨t,u⟩) = _
   rw [read,load (op := .ld) (r := t) (d := 1) (rs := 2) (k := 8)
     (va := f.sp - 8) (a := f.slot) addr f.mapped
     (imageLegal p _ _ f.legal) saved (by decide),Option.bind_some]
@@ -53,13 +53,13 @@ def highMem (f : CallFrame) (m : Memory) (ra tail : PAddr) :=
   put alloc 1 0 (put (alloc + 0x38) 8 tail (locked m ra f))
 
 theorem writeHigh (p : imageBank.Within b.ram) (h : Fields b m lo 1 hi f) :
-    program.step b.ram (KA.earlyAlloc+0x9a) ⟨chooseRegs r n lo hi b,m⟩ =
-      program.step b.ram (KA.earlyAlloc+0x9e)
+    program.step b.ram (rv_pc% KA.earlyAlloc [48]) ⟨chooseRegs r n lo hi b,m⟩ =
+      program.step b.ram (rv_pc% KA.earlyAlloc [50])
         ⟨success r n lo hi b,put (alloc + 0x38) 8 (hi+n) m⟩ := by
   let t := chooseRegs r n lo hi b
-  have eq : program.step b.ram (KA.earlyAlloc+0x9a) ⟨t,m⟩ =
-      (Act.run (KA.earlyAlloc+0x9a) (KA.earlyAlloc+0x9c) ⟨t,m⟩
-        (.store .sd 10 13 0) b.ram).bind (suffixRun b318 1 b.ram) := by kernel_rfl
+  have eq : program.step b.ram (rv_pc% KA.earlyAlloc [48]) ⟨t,m⟩ =
+      (Act.run (rv_pc% KA.earlyAlloc [48]) (rv_pc% KA.earlyAlloc [49]) ⟨t,m⟩
+        (.store .sd 10 13 0) b.ram).bind (suffixRun earlyAlloc_at48 1 b.ram) := by kernel_rfl
   rw [eq,store (op := .sd) (r := t) (rs := 10) (rt := 13) (k := 0)
     (va := KA.allocator + 0x38) (a := alloc + 0x38) (by rfl) (by rfl)
     (imageLegal p (KA.allocator + 0x38) 8) ⟨_,h.last⟩,Option.bind_some]
@@ -69,7 +69,7 @@ theorem savedLocked (h : Fields b m lo 0 hi f) (ra : PAddr) : Word (locked m ra 
   other (same h.stack ra) (f.after _ _) _
 
 theorem commitHigh (p : imageBank.Within b.ram) (h : Fields b m lo 0 hi f) (sp : r.get 2 = f.sp) :
-    program.step b.ram (KA.earlyAlloc+0x9a) ⟨chooseRegs r n lo hi b,locked m (r.get 1) f⟩ =
+    program.step b.ram (rv_pc% KA.earlyAlloc [48]) ⟨chooseRegs r n lo hi b,locked m (r.get 1) f⟩ =
       some (jumpPc (r.get 1),⟨restoreRegs f (success r n lo hi b) (r.get 1),
         highMem f m (r.get 1) (hi+n)⟩) := by
   have acquired := (h.save (r.get 1)).acquire
@@ -78,7 +78,7 @@ theorem commitHigh (p : imageBank.Within b.ram) (h : Fields b m lo 0 hi f) (sp :
   exact finish p (congrArg (· - 16) sp) rfl (acquired.commitHigh (hi+n)) (other saved (f.after _ _) _)
 
 theorem failed (p : imageBank.Within b.ram) (h : Fields b m lo 0 hi f) (sp : r.get 2 = f.sp) :
-    program.step b.ram (KA.earlyAlloc+0x9e) ⟨endRegs r n lo hi b,locked m (r.get 1) f⟩ =
+    program.step b.ram (rv_pc% KA.earlyAlloc [50]) ⟨endRegs r n lo hi b,locked m (r.get 1) f⟩ =
       some (jumpPc (r.get 1),⟨restoreRegs f (endRegs r n lo hi b) (r.get 1),failedMem f m (r.get 1)⟩) :=
   finish p (congrArg (· - 16) sp) rfl (h.save (r.get 1)).acquire (savedLocked h (r.get 1))
 

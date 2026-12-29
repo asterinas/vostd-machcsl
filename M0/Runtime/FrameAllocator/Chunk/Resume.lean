@@ -17,7 +17,7 @@ theorem Saved.returned (old : Saved r s.mem) (push : PushChunk.Returned s t tota
     push.shape.has old.size⟩
 
 theorem Resumed.returned (h : Resumed s t lo bytes) (push : PushChunk.Returned u s total)
-    (live : Saved r u.mem) (held : Report.Word u.mem (buddyPA+8) 4 1) :
+    (live : Saved r u.mem) (held : Report.Word u.mem buddyLockPA 4 1) :
     ReturnAdd.Ready r t total :=
   h.finish (live.returned push) (push.locked held) push.count
 
@@ -32,7 +32,7 @@ include hc bank ok
 
 theorem revisitPath (resume : Resumed u v lo bytes) (more : rest lo bytes ≠ 0)
     (ro : ReadOnly img u.mem) (space : Walk.StackSpace u.mem)
-    (held : Report.Word u.mem (buddyPA+8) 4 1) :
+    (held : Report.Word u.mem buddyLockPA 4 1) :
     ∃ x y, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Choose.entry
       (v.own cpu) revisit Insert.entry (y.own cpu) ∧ y.mem = u.mem ∧
       Invoked x y false (following lo bytes) (rest lo bytes) := by

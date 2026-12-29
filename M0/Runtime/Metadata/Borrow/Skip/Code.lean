@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Walk.Code
 
@@ -7,11 +8,11 @@ open MachCSL M0.Early
 open Root (dfsPC)
 open Walk (loadPC)
 
-def advancePC := dfsPC + 0x42
-def exitPC := dfsPC + 0x8e
+def advancePC := rv_next% dfsPC [25]
+def exitPC := rv_next% dfsPC [48]
 
 def sites : List Site :=
-  (rv_sites% KA.metadataSnapshot [loadPC,dfsPC+0x54]) ++ (rv_sites% KA.metadataSnapshot [advancePC,loadPC])
+  (rv_sites% KA.metadataSnapshot [loadPC,rv_next% dfsPC [30]]) ++ (rv_sites% KA.metadataSnapshot [advancePC,loadPC])
 
 def rows := Early.code sites
 

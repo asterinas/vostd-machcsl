@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Acquire.Proof
 
 /-! Lift the AMO step through the owned span, then compose its path
@@ -34,7 +35,7 @@ theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
   have start := Early.run_pathIn bank cpu cfg hc _ _ _ _ _ (prepare s)
   have lock := Atomic.Update.lift (amoValid cpu hc) (acquireRun h)
   have branch := Early.run_pathIn bank cpu cfg hc _ _ _ _ _ (acquired s.regs m)
-  have csr : status.run imageBank ⟨r,m⟩ = some (checkPC+8,⟨checked s.regs,m⟩) := by rfl
+  have csr : status.run imageBank ⟨r,m⟩ = some ((rv_next% checkPC [3]),⟨checked s.regs,m⟩) := by rfl
   have sie := status.sound cpu hc bank csr
   have last := Early.run_pathIn bank cpu cfg hc _ _ _ _ _ (inspectRun h)
   have path := (((start.append lock).append branch).append sie).append last

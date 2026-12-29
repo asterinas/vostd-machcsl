@@ -9,8 +9,8 @@ open MachCSL LeanRV64D M0.Bare M0.Mapped M0.Early
 set_option maxRecDepth 32768
 set_option maxHeartbeats 4800000
 
-def tagPC := KA.parse_memory_regions + 0x1b6
-def tagNext := KA.parse_memory_regions + 0x1b8
+def tagPC := rv_pc% KA.parse_memory_regions [148]
+def tagNext := rv_pc% KA.parse_memory_regions [149]
 def mid (s : State) := finish Search.iteratorPC s (program.take 199)
 def prior (s : State) := finish Search.iteratorPC s (program.take 194)
 theorem masked (xs : Bytes) (off : Nat) (hz : xs off = 0) : read xs off 8 &&& 1 = 0 := by
@@ -36,7 +36,7 @@ private theorem tag_one (s : State) (h : s.regs.get 10 &&& 1 = 0)
 
 theorem tag_step (s : State) (h : s.regs.get 10 &&& 1 = 0) :
     Early.run tagPC s ((program.drop 199).take 1) = some (tagNext, s.set 10 0) := by
-  have he : (program.drop 199).take 1 = [Sites.b20[0]'(by decide)] := by kernel_rfl
+  have he : (program.drop 199).take 1 = [Sites.parse_memory_regions_at148[0]'(by decide)] := by kernel_rfl
   rw [he]
   exact tag_one s h _ rfl rfl rfl
 

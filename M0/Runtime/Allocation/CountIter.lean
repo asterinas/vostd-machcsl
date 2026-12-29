@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.HartKeys
 import M0.Layout.PcRel
 import M0.Runtime.Allocation.CountCopy
@@ -13,11 +14,11 @@ set_option maxHeartbeats 2600000
 set_option maxRecDepth 16384
 
 def childPA := KA.highPA (sp+0xe0)
-def firstPC := KA.processorCount + 0x6c
-def nextPC := KA.processorCount + 0xa0
-def backPC := KA.processorCount + 0xac
-def nodePC := KA.processorCount + 0xb2
-def tallyPC := KA.processorCount + 0x1fa
+def firstPC := rv_pc% KA.processorCount [34]
+def nextPC := rv_pc% KA.processorCount [50]
+def backPC := rv_pc% KA.processorCount [54]
+def nodePC := rv_pc% KA.processorCount [56]
+def tallyPC := rv_pc% KA.processorCount [165]
 
 def key := HartKeys.cpu.value
 def device := HartKeys.deviceType.value
@@ -47,7 +48,7 @@ theorem Live.keep (h : Live r i) (k : Keeps r t) (hs : t.get 2 = r.get 2) : Live
 
 def toChild (r : RegMap) :=
   let s := (r.set 10 (sp+0xe0)).set 11 Buffer.dst
-  (s.set 1 (PcRel.upper (nextPC+4) KA.fdtChild)).set 1 backPC
+  (s.set 1 (PcRel.upper (rv_next% nextPC [2]) KA.fdtChild)).set 1 backPC
 
 def inc (r : RegMap) :=
   r.set 8 (BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get 8 + 1#64)))
@@ -85,7 +86,7 @@ theorem accepted (h : Live r i) (bank : RamBank) (m : Memory) :
 def loopDest (a : PAddr) := if a == 0 then finish else nodePC
 
 private theorem seen (r : RegMap) (a : PAddr) (m : Memory) (bank : RamBank) :
-    Act.run (backPC+2) nodePC ⟨r.set 20 a,m⟩ (.core (.simple (.branch .BEQ 20 0 0x152))) bank =
+    Act.run (rv_next% backPC [1]) nodePC ⟨r.set 20 a,m⟩ (.core (.simple (.branch .BEQ 20 0 0x152))) bank =
       some (loopDest a,⟨r.set 20 a,m⟩) := by
   simp only [Act.run,Action.compute,computeSimple]
   rw [ite_eq_left (by decide +kernel),withWord_eq,withWord_eq]
@@ -95,16 +96,16 @@ theorem nextChild {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (node
     program.step b.ram backPC ⟨r,m⟩ = some (loopDest a,⟨r.set 20 a,m⟩) ∧
       Live (r.set 20 a) i := by
   have eq : program.step b.ram backPC ⟨r,m⟩ =
-      (Act.run backPC (backPC+2) ⟨r,m⟩
-        (.load .ld 20 2 0xe0) b.ram).bind (suffixRun b168 1 b.ram) := by kernel_rfl
-  have rest : suffixRun b168 1 b.ram (backPC+2,⟨r.set 20 a,m⟩) =
-      (Act.run (backPC+2) nodePC ⟨r.set 20 a,m⟩ (.core (.simple (.branch .BEQ 20 0 0x152))) b.ram).bind
-        (suffixRun b168 2 b.ram) := by kernel_rfl
+      (Act.run backPC (rv_next% backPC [1]) ⟨r,m⟩
+        (.load .ld 20 2 0xe0) b.ram).bind (suffixRun processorCount_at54 1 b.ram) := by kernel_rfl
+  have rest : suffixRun processorCount_at54 1 b.ram ((rv_next% backPC [1]),⟨r.set 20 a,m⟩) =
+      (Act.run (rv_next% backPC [1]) nodePC ⟨r.set 20 a,m⟩ (.core (.simple (.branch .BEQ 20 0 0x152))) b.ram).bind
+        (suffixRun processorCount_at54 2 b.ram) := by kernel_rfl
   refine ⟨?_,h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩
   rw [eq,load (op := .ld) (r := r) (d := 20) (rs := 2) (k := 0xe0)
     (va := sp+0xe0) (a := childPA) (by rw [h.stack]; rfl) (by rfl)
     (p.legal (sp+0xe0) 8) node (by decide),Option.bind_some]
-  change suffixRun b168 1 b.ram (backPC+2,⟨r.set 20 a,m⟩) = _
+  change suffixRun processorCount_at54 1 b.ram ((rv_next% backPC [1]),⟨r.set 20 a,m⟩) = _
   rw [rest,seen,Option.bind_some]
   rfl
 

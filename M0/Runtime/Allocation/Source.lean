@@ -20,7 +20,7 @@ structure Fixed (b : BootConfig) (m : Memory) : Prop where
   log : Word m (KA.highPA KA.logState) 8 2
   serial : Word m Rust.serialPA 4 2
   level : Word m Logger.logPA 1 8
-  custom : Word m (Logger.logPA + 24) 1 0
+  custom : Word m Logger.customPA 1 0
 
 /-- The metadata reader needs no preservation of either allocator
 cursor. This common part of both AP postconditions is sufficient. -/
@@ -50,11 +50,8 @@ theorem MetadataFrame.regions (h : MetadataFrame m t) (rs : Report.Regions b m) 
   obtain ⟨a,c,d⟩ := ok i
   exact ⟨h.keep start a,h.keep size c,h.keep tag d⟩
 
-theorem Space.contiguous (h : Space b m) : View.available m ⟨Report.info.toNat,0x3040⟩ := by
-  obtain ⟨d,mem,inc⟩ := h.after
-  refine ⟨d,mem,View.Interval.trans ?_ inc⟩
-  unfold View.Interval.inside
-  decide +kernel
+theorem Space.contiguous (h : Space b m) : View.available m ⟨Report.info.toNat,0x3040⟩ :=
+  h.bssRange (by decide +kernel)
 
 theorem MetadataFrame.source (h : MetadataFrame m t) (mem : Space b m)
     (f : Fixed b m) (rs : Report.Regions b m) : Metadata.Source b t := by

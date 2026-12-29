@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.StatusCheck
 
 /-! Parse a present status property. The name pointer is tested for
@@ -13,7 +14,7 @@ namespace Usable
 
 def string (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3cf0 8)).set 10 localSP
-  (q.set 1 (PcRel.upper (statusRet+6) KA.nodeString)).set 1 statusDone
+  (q.set 1 (PcRel.upper (rv_next% statusRet [3]) KA.nodeString)).set 1 statusDone
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -23,7 +24,7 @@ theorem statusName {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m
     (missing : Bool) (test : bcond .BEQ (read st 0x3cf0 8) 0 = missing) :
     let u := r.set 10 (read st 0x3cf0 8)
     program.run b.ram statusRet (frame r st m) 1 =
-        some ((if missing then mmuPC else statusRet+4),frame u st m) ∧
+        some ((if missing then mmuPC else (rv_next% statusRet [2])),frame u st m) ∧
       Saved b u st m i := by
   let u := r.set 10 (read st 0x3cf0 8)
   change bcond .BEQ (u.get 10) (u.get 0) = missing at test
@@ -31,13 +32,13 @@ theorem statusName {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
   change program.run (Cpus.context p).bank _ _ _ = _
-  rw [one Blocks.b106]
-  simp only [sites,Blocks.b106,basic,Option.getD_some]
-  rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (statusRet+2) (read st 0x3cf0 8) h.stack
+  rw [one Blocks.usableHarts_at11]
+  simp only [sites,Blocks.usableHarts_at11,basic,Option.getD_some]
+  rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (rv_next% statusRet [1]) (read st 0x3cf0 8) h.stack
     (by decide) (by decide +kernel) rfl]
   change Early.run _ (frame u st m) _ _ = _
   cases missing
-  · rw [Node.branch .BEQ 10 0 0x6c false (statusRet+4) test]; rfl
+  · rw [Node.branch .BEQ 10 0 0x6c false (rv_next% statusRet [2]) test]; rfl
   rw [Node.branch .BEQ 10 0 0x6c true mmuPC test]
   rfl
 
@@ -46,9 +47,9 @@ theorem found {n : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r
       Saved b (string r st) st m i ∧ AsStr.Args (string r st) st 0x3cd0 0x3cf0 a n := by
   let u := r.set 10 (read st 0x3cf0 8)
   obtain ⟨head,_⟩ := statusName p h false (beq_eq_false_iff_ne.mpr data.name)
-  have tail : program.run b.ram (statusRet+4) (frame u st m) 1 =
+  have tail : program.run b.ram (rv_next% statusRet [2]) (frame u st m) 1 =
       some (KA.nodeString,frame (string r st) st m) := by
-    have e : program.run b.ram (statusRet+4) (frame ((r.set 2 localSP).set 10 (read st 0x3cf0 8)) st m) 1 =
+    have e : program.run b.ram (rv_next% statusRet [2]) (frame ((r.set 2 localSP).set 10 (read st 0x3cf0 8)) st m) 1 =
         some (KA.nodeString,frame (string (r.set 2 localSP) st) st m) := by kernel_rfl
     rw [set_known _ _ _ h.stack] at e
     exact e
@@ -69,7 +70,7 @@ theorem readStatus {n size : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h :
   exact ⟨_,u,s,transfer left str,live.string post,post.ptr,post.len,fun j hj =>
     post.kept j (Or.inr hj)⟩
 
-def shortPC := KA.usableHarts + 0x34
+def shortPC := rv_pc% KA.usableHarts [19]
 
 theorem sizeBranch (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (four : Bool)
     (test : bcond .BEQ ((r.set 12 4).get 11) ((r.set 12 4).get 12) = four) :
@@ -77,17 +78,17 @@ theorem sizeBranch (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (four : Bool)
         some ((if four then comparePC else shortPC),frame (r.set 12 4) st m) ∧
       Saved b (r.set 12 4) st m i := by
   have head : program.run b.ram statusDone (frame r st m) 1 =
-      some (statusDone+2,frame r st m) := by
+      some ((rv_next% statusDone [1]),frame r st m) := by
     have cond : bcond .BEQ (r.get 10) (r.get 0) = false := beq_eq_false_iff_ne.mpr nz
-    rw [one Blocks.b108]
-    simp only [sites,Blocks.b108,basic,Option.getD_some]
-    rw [Node.branch .BEQ 10 0 0x24 false (statusDone+2) cond]
+    rw [one Blocks.usableHarts_at16]
+    simp only [sites,Blocks.usableHarts_at16,basic,Option.getD_some]
+    rw [Node.branch .BEQ 10 0 0x24 false (rv_next% statusDone [1]) cond]
     rfl
-  have tail : program.run b.ram (statusDone+2) (frame r st m) 1 =
+  have tail : program.run b.ram (rv_next% statusDone [1]) (frame r st m) 1 =
       some ((if four then comparePC else shortPC),frame (r.set 12 4) st m) := by
-    rw [one Blocks.b109]
-    simp only [sites,Blocks.b109,basic,Option.getD_some]
-    rw [core (statusDone+4) 12 4]
+    rw [one Blocks.usableHarts_at17]
+    simp only [sites,Blocks.usableHarts_at17,basic,Option.getD_some]
+    rw [core (rv_next% statusDone [2]) 12 4]
     cases four
     · rw [Node.branch .BEQ 11 12 0x2a false shortPC test]; rfl
     rw [Node.branch .BEQ 11 12 0x2a true comparePC test]
@@ -96,8 +97,8 @@ theorem sizeBranch (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (four : Bool)
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
 
-def shortComparePC := KA.usableHarts + 0x3a
-def shortRejectPC := KA.usableHarts + 0x50
+def shortComparePC := rv_pc% KA.usableHarts [21]
+def shortRejectPC := rv_pc% KA.usableHarts [28]
 
 /-- A string whose length is neither four nor two bypasses all
 character loads. The two-byte case continues to the "ok" comparison. -/
@@ -111,9 +112,9 @@ theorem otherLength (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (diff : r.get 1
   have tail : program.run b.ram shortPC (frame (r.set 12 4) st m) 1 =
       some ((if reject then shortRejectPC else shortComparePC),
         frame ((r.set 12 4).set 12 2) st m) := by
-    rw [one Blocks.b701]
-    simp only [sites,Blocks.b701,basic,Option.getD_some]
-    rw [core (shortPC+2) 12 2]
+    rw [one Blocks.usableHarts_at19]
+    simp only [sites,Blocks.usableHarts_at19,basic,Option.getD_some]
+    rw [core (rv_next% shortPC [1]) 12 2]
     change bcond .BNE (((r.set 12 4).set 12 2).get 11) (((r.set 12 4).set 12 2).get 12) =
       reject at test
     cases reject
@@ -152,16 +153,16 @@ theorem compareOk {yes : Bool} (h : Saved b r st m i) (ptr : r.get 10 = a) (ok :
   refine ⟨result,?_,h.stack,h.node,h.link,
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
-  rw [one Blocks.b702]
-  simp only [sites,Blocks.b702,basic,Option.getD_some]
-  rw [byteLoad false 11 10 1 (shortComparePC+4) (second st) e₁]
+  rw [one Blocks.usableHarts_at21]
+  simp only [sites,Blocks.usableHarts_at21,basic,Option.getD_some]
+  rw [byteLoad false 11 10 1 (rv_next% shortComparePC [1]) (second st) e₁]
   change Early.run _ (frame u st m) _ _ = _
-  rw [byteLoad false 10 10 0 (shortComparePC+8) (first st) e₂]
+  rw [byteLoad false 10 10 0 (rv_next% shortComparePC [2]) (first st) e₂]
   unfold u
-  rw [core (shortComparePC+10) 11 (withWord (BitVec.setWidth 64 y) (· <<< 8)),withWord_eq,
-      core (shortComparePC+12) 12 0x7000,core (shortComparePC+14) 10 (applyWord (· ||| ·) (BitVec.setWidth 64 x) (BitVec.setWidth 64 y <<< 8)),
+  rw [core (rv_next% shortComparePC [3]) 11 (withWord (BitVec.setWidth 64 y) (· <<< 8)),withWord_eq,
+      core (rv_next% shortComparePC [4]) 12 0x7000,core (rv_next% shortComparePC [5]) 10 (applyWord (· ||| ·) (BitVec.setWidth 64 x) (BitVec.setWidth 64 y <<< 8)),
       applyWord_eq,BitVec.or_comm,
-      core (shortComparePC+18) 11 0x6b6f]
+      core (rv_next% shortComparePC [6]) 11 0x6b6f]
   change Early.run _ (frame result st m) _ _ = _
   have test : bcond .BEQ (result.get 10) (result.get 11) = (pair x y == 0x6b6f) := rfl
   cases eq : (pair x y == 0x6b6f)

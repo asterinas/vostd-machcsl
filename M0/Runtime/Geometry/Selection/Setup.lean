@@ -31,11 +31,11 @@ def lockedMem (xs d vs : Bytes) : Memory :=
     ⟨Allocator.lockPA + 8,56,d⟩ :: Allocator.tableMem vs
 
 
-def before := b0 ++ b1 ++ b2 ++ b3.take 6
-def checks := b3.drop 6 ++ b4
-def boundPC := KA.allocatorInit + 0x58
-def formPC := KA.allocatorInit + 0x5e
-def pre := before ++ (checks ++ b5)
+def before := allocatorInit_at10 ++ allocatorInit_at12 ++ allocatorInit_at17 ++ allocatorInit_at25.take 6
+def checks := allocatorInit_at25.drop 6 ++ allocatorInit_at32
+def boundPC := rv_pc% KA.allocatorInit [31]
+def formPC := rv_pc% KA.allocatorInit [33]
+def pre := before ++ (checks ++ allocatorInit_at33)
 
 private def readyCount (r : RegMap) (n : Addr) :=
   r.get 2 = Allocator.sp ∧ r.get 8 = KA.allocator ∧ r.get 10 = 513 ∧
@@ -76,10 +76,10 @@ private theorem guards {r : RegMap} {n : Nat} (m : Memory)
       BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
     exact Nat.ne_of_gt pos
   unfold checks
-  exact run_chain (FrameMeta.Extrema.branch (i := b3[6]) .BGEU 11 10 0x1d6
-    (KA.allocatorInit+0x22e) (KA.allocatorInit+0x5c) false ok)
-    (FrameMeta.Extrema.branch (i := b4[0]) (pc := KA.allocatorInit+0x5c) .BEQ 11 0 0xd8
-      (KA.allocatorInit+0x134) formPC false ne)
+  exact run_chain (FrameMeta.Extrema.branch (i := allocatorInit_at25[6]) .BGEU 11 10 0x1d6
+    (rv_pc% KA.allocatorInit [197]) (rv_pc% KA.allocatorInit [32]) false ok)
+    (FrameMeta.Extrema.branch (i := allocatorInit_at32[0]) (pc := (rv_pc% KA.allocatorInit [32])) .BEQ 11 0 0xd8
+      (rv_pc% KA.allocatorInit [107]) formPC false ne)
 
 private def plus := applyWord (· + ·)
 private def quotient (n : Addr) :=
@@ -94,16 +94,16 @@ private theorem limitCheck : ∀ i : Fin 512,
   decide +kernel
 
 private def made (r : RegMap) :=
-  ((Early.run formPC ⟨r,[]⟩ b5).getD (0,⟨r,[]⟩)).2.regs
+  ((Early.run formPC ⟨r,[]⟩ allocatorInit_at33).getD (0,⟨r,[]⟩)).2.regs
 
 private theorem initRun (r : RegMap) (m : Memory) :
-    Early.run formPC ⟨r,m⟩ b5 = some (loopPC,⟨made r,m⟩) := by kernel_rfl
+    Early.run formPC ⟨r,m⟩ allocatorInit_at33 = some (loopPC,⟨made r,m⟩) := by kernel_rfl
 
 private def partialRegs (r : RegMap) :=
-  ((Early.run formPC ⟨r,[]⟩ (b5.take 17)).getD (0,⟨r,[]⟩)).2.regs
+  ((Early.run formPC ⟨r,[]⟩ (allocatorInit_at33.take 17)).getD (0,⟨r,[]⟩)).2.regs
 
 private def lastRegs (r : RegMap) :=
-  ((Early.run (KA.allocatorInit+0x8a) ⟨r,[]⟩ (b5.drop 17)).getD (0,⟨r,[]⟩)).2.regs
+  ((Early.run (rv_pc% KA.allocatorInit [50]) ⟨r,[]⟩ (allocatorInit_at33.drop 17)).getD (0,⟨r,[]⟩)).2.regs
 
 private theorem partialLen (r : RegMap) :
     (partialRegs r).get 11 = quotient (r.get 11) := by kernel_rfl

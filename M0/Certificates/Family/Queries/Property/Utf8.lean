@@ -36,7 +36,7 @@ def observations (r : Nat) : List Pattern.Probe :=
 def table (r : Nat) : List (List Pattern.Probe) :=
   (observations key r).foldl (fun bs q => bs.modify (ISA.index q.addr) (q :: ·)) (List.replicate 64 [])
 
-def resume : PAddr := (KA.strAtOffset + 0x68)
+def resume : PAddr := (rv_pc% KA.strAtOffset [33])
 
 def saved (sp i : Nat) : Fact :=
   ⟨sp - 96 + i * 8, 8, .reg (BitVec.ofNat 5 (if i < 10 then 27 - i else 19 - i))⟩

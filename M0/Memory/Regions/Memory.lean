@@ -1,10 +1,10 @@
 import M0.DeviceTree.Arguments.ArgsBoot
-import M0.Memory.Reuse
+import M0.Memory.FetchCover
 import M0.Memory.Regions.Path
 
 /-! Reserve the deeper stack and parser windows from the same reset RAM.
-The last compressed instruction of memcmp shares two fetch bytes with
-the first instruction of memcpy. Those bytes are already immutable. -/
+When two compressed fetches straddle a boundary, the overlapping
+bytes remain owned by the previous stage. -/
 namespace M0
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early M0.Regions
 
@@ -27,23 +27,6 @@ def priorRows := chosenRows ++ additional
 
 def afterStack := afterArgs.takeRange deep 0xc000
 def afterSearch := afterStack.takeRows searchRows
-def shared := BootImage.window (phys KA.memcpy) 2
-
-def intervals : Slots := [
-  (phys KA.parse_memory_regions, 0xb8), (phys KA.memcpyImpl, 0x182),
-  (phys KA.memcpy + 2, 6), (phys KA.fdtMemory, 0x48),
-  (phys KA.cellSizes, 0x1a8), (phys KA.nodeReg, 0x148), (phys KA.memoryRegions, 0x30)]
-
-theorem shared_old : SharedCode priorRows shared := by
-  intro a ha
-  refine ⟨phys KA.memcpy - 2, by decide +kernel, by decide +kernel, ?_⟩
-  have h := (BootImage.mem_window (a := phys KA.memcpy) (n := 2) (by decide +kernel)).mp ha
-  apply (BootImage.mem_window (by decide +kernel)).mpr
-  have he : (phys KA.memcpy - 2).toNat + 2 = (phys KA.memcpy).toNat := by decide +kernel
-  omega
-
-theorem search_free : ∀ a ∈ unread searchRows shared, afterStack.free a.toNat :=
-  afterStack.freshBytes intervals _ _ (by decide +kernel) (by decide +kernel)
 
 structure SearchInput (img : Image) (data : Rust.Fdt.Header) : Prop extends ArgsInput img data where
   stack : img.dataLayout deep 0xc000 true = true
@@ -74,6 +57,7 @@ theorem search_memory (img : Image) (data : Rust.Fdt.Header)
   have hl := post_loaded img hfit data
   have hs := img.reserve_block (GF := GF) hl afterArgs deep 0xc000 h.stack
     (by decide +kernel) (by decide +kernel)
+  obtain ⟨shared, shared_old, search_free⟩ := fetch_coverage% afterStack priorRows searchRows
   have hp := img.extendCode (GF := GF) hl priorRows searchRows shared h.newLayout shared_old search_free
   rw [show (afterArgs.takeRange deep 0xc000).free = afterStack.free by rfl] at hs
   unfold searchRows at hp

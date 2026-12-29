@@ -80,17 +80,17 @@ example : check extreme 0xfffffffffffff000 14 0xfffff000 lastPage 8192
 
 -- The failure entry starts inside the success piece. Taking both paths
 -- adds only the successful store and its return tag to the common tail.
-private def exits := Replay.Program.fork (KA.earlyAlloc+0x9e)
-    (.leaf Blocks.b318) (.leaf Blocks.b693)
-private def success := Coverage.Seen.empty.mark (KA.earlyAlloc+0x9a)
-private def failure := Coverage.Seen.empty.mark (KA.earlyAlloc+0x9e)
+private def exits := Replay.Program.fork (rv_pc% KA.earlyAlloc [50])
+    (.leaf Blocks.earlyAlloc_at48) (.leaf Blocks.earlyAlloc_at50)
+private def success := Coverage.Seen.empty.mark (rv_pc% KA.earlyAlloc [48])
+private def failure := Coverage.Seen.empty.mark (rv_pc% KA.earlyAlloc [50])
 
 example : Coverage.count exits success = 7 ∧ Coverage.count exits failure = 5 ∧
-    Coverage.count exits (success.mark (KA.earlyAlloc+0x9e)) = 7 ∧
-    Coverage.count exits (failure.mark (KA.earlyAlloc+0x9a)) = 7 := by decide +kernel
+    Coverage.count exits (success.mark (rv_pc% KA.earlyAlloc [50])) = 7 ∧
+    Coverage.count exits (failure.mark (rv_pc% KA.earlyAlloc [48])) = 7 := by decide +kernel
 
-example : Coverage.pcs exits failure = Blocks.b693.rows.map Prod.fst ∧
-    Coverage.pcs exits (failure.mark (KA.earlyAlloc+0x9a)) = Blocks.b318.rows.map Prod.fst :=
+example : Coverage.pcs exits failure = Blocks.earlyAlloc_at50.rows.map Prod.fst ∧
+    Coverage.pcs exits (failure.mark (rv_pc% KA.earlyAlloc [48])) = Blocks.earlyAlloc_at48.rows.map Prod.fst :=
   by decide +kernel
 
 end Tests.M0.Spill

@@ -97,7 +97,7 @@ def Inputs (b : BootConfig) (r : RegMap) (m : Memory) : Prop :=
   Report.Word m globalPA 8 (Rust.linearVA b.dtb) ∧
   Report.Word m (globalPA+8) 8 b.blobBytes ∧ Report.Word m oncePA 4 2 ∧
   Report.Word m (KA.highPA KA.isaExtensions + 16) 4 2 ∧ Report.Word m Rust.serialPA 4 2 ∧
-  Report.Word m (Logger.logPA+24) 1 0 ∧ Report.Word m Log.lookup 1 5 ∧
+  Report.Word m Logger.customPA 1 0 ∧ Report.Word m Log.lookup 1 5 ∧
   Report.Word m Logger.statePA 8 0 ∧
   Report.Word m Logger.maxPA 8 (((Early.access Logger.maxPA 8 none m).map Prod.fst).getD 0) ∧
   Report.Word m Report.storages 8 0 ∧ Report.Word m (Report.storages+8) 8 0 ∧ Report.Word m flag 4 0 ∧

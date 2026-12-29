@@ -27,7 +27,7 @@ def firstByte : LogSite → BitVec 8
 
 def tagAt (d : LogSite) := messageAt d + BitVec.ofNat 64 (messageLen d + 1)
 
-def innerSites : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x6c,literalPC]
+def innerSites : List Site := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [40]),literalPC]
 def innerPath := entrySites ++ (tags ++ (innerSites ++ writer))
 
 def innerSaved (r : RegMap) (st : Bytes) (d : LogSite := .metadata) :=
@@ -62,9 +62,9 @@ theorem innerSelect (d : LogSite) (arg : r.get 12 = messageAt d) (data : Tables 
       (tags ++ innerSites) Allocation.imageBank =
       some (writerPC,frame (innerCall (r.set 12 (messageAt d)) d) st rest) := by
     dsimp only [tags,List.cons_append,List.nil_append]
-    rw [load .lbu 20 12 0 (messageAt d) (KA.fmtWrite+0x2a) (size.word ro),
-      M0.Runtime.Format.skip (KA.fmtWrite+0x2e) (ok := by intro; cases d <;> kernel_rfl),Node.core (KA.fmtWrite+0x30) 23 0,
-      load .ld 21 9 24 (vtable+24) (KA.fmtWrite+0x34) (data.writer.word ro)]
+    rw [load .lbu 20 12 0 (messageAt d) (rv_pc% KA.fmtWrite [18]) (size.word ro),
+      M0.Runtime.Format.skip (rv_pc% KA.fmtWrite [19]) (ok := by intro; cases d <;> kernel_rfl),Node.core (rv_pc% KA.fmtWrite [20]) 23 0,
+      load .ld 21 9 24 (vtable+24) (rv_pc% KA.fmtWrite [21]) (data.writer.word ro)]
     show Early.run _ _ _ _ = some _
     cases d <;> kernel_rfl
   rw [set_known _ _ _ arg] at step

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.WriteStr.Proof
 import M0.Runtime.Format.Loop
 
@@ -20,8 +21,8 @@ theorem start {bank : RamBank} {m : Memory} {r : RegMap} {x : BitVec 8}
     rw [bcond]
     exact beq_eq_false_iff_ne.mpr nz
   have first : Early.run writerPC ⟨r,m⟩ [writer[0]] bank =
-      some (writerPC+2,⟨r,m⟩) := by
-    have step := Allocation.branch (pc := writerPC) (npc := writerPC+2)
+      some ((rv_next% writerPC [1]),⟨r,m⟩) := by
+    have step := Allocation.branch (pc := writerPC) (npc := (rv_next% writerPC [1]))
       (cond := .BEQ) (k := 0x22) (bank := bank) (m := m) cond
     rw [Early.run,ite_eq_left (by kernel_rfl)]
     exact congrArg (fun y => y.bind fun q => Early.run q.1 q.2 [] bank) step
@@ -29,10 +30,10 @@ theorem start {bank : RamBank} {m : Memory} {r : RegMap} {x : BitVec 8}
   let u := applyWord (· + ·) 0 (r.get 11)
   let q := ((((r.set 13 u).set 10 0x44424000).set 12
     (applyWord (· + ·) (r.get 12) (r.get 11))).set 17 0x4442434e).set 16 2
-  change Early.run (writerPC+0x10) ⟨q,m⟩ [writer[6]] bank = _
+  change Early.run (rv_next% writerPC [6]) ⟨q,m⟩ [writer[6]] bank = _
   have e : u = r.get 11 := by unfold u; rw [applyWord_eq]; exact BitVec.zero_add _
   have load := Allocation.load (op := .lbu) (r := q) (d := 10) (rs := 13) (k := 0)
-    (pc := writerPC+0x10) (npc := requestPC) (va := r.get 11)
+    (pc := (rv_next% writerPC [6])) (npc := requestPC) (va := r.get 11)
     (by change u + 0#64 = _; rw [e]; exact BitVec.add_zero _) rfl ok word (by decide)
   rw [Early.run,ite_eq_left (by kernel_rfl)]
   refine (congrArg (fun y => y.bind fun p => Early.run p.1 p.2 [] bank) load).trans ?_
@@ -61,9 +62,9 @@ theorem zero {r : RegMap} (m : Memory) (bank : RamBank) (z : r.get 12 = 0) :
     Early.run writerPC ⟨r,m⟩ empty bank = some (target r,⟨r.set 10 0,m⟩) := by
   have cond : bcond .BEQ (r.get 12) (r.get 0) = true := by rw [bcond,z]; rfl
   have first : Early.run writerPC ⟨r,m⟩ [empty[0]] bank =
-      some (writerPC+0x22,⟨r,m⟩) := by
-    have step := Allocation.branchTaken (pc := writerPC) (npc := writerPC+2)
-      (cond := .BEQ) (k := 0x22) (dest := writerPC+0x22) (bank := bank) (m := m) cond
+      some ((rv_next% writerPC [11]),⟨r,m⟩) := by
+    have step := Allocation.branchTaken (pc := writerPC) (npc := (rv_next% writerPC [1]))
+      (cond := .BEQ) (k := 0x22) (dest := (rv_next% writerPC [11])) (bank := bank) (m := m) cond
     rw [Early.run,ite_eq_left (by kernel_rfl)]
     exact congrArg (fun y => y.bind fun q => Early.run q.1 q.2 [] bank) step
   apply run_chain first (ys := empty.drop 1)

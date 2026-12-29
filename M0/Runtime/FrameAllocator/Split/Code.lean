@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Add.Code
 
@@ -8,19 +9,19 @@ namespace M0.Runtime.FrameAllocator.Split
 open MachCSL M0.Bare M0.Early
 
 def entry := Add.exitPC
-def testPC := Add.entry + 0x7c
-def savePC := testPC + 14
-def setupPC := testPC + 16
-def readPC := testPC + 86
-def basePC := testPC + 100
-def loopPC := Add.entry + 0x106
+def testPC := rv_next% Add.entry [44]
+def savePC := rv_next% testPC [5]
+def setupPC := rv_next% testPC [6]
+def readPC := rv_next% testPC [26]
+def basePC := rv_next% testPC [30]
+def loopPC := rv_next% Add.entry [88]
 
-def align := rv_sites% KA.allocatorSnapshot [entry,entry+8]
+def align := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [2]]
 def testSize := rv_sites% KA.allocatorSnapshot [testPC,savePC]
 def save := rv_sites% KA.allocatorSnapshot [savePC,setupPC]
 def setup := rv_sites% KA.allocatorSnapshot [setupPC,readPC]
 def configure := rv_sites% KA.allocatorSnapshot [readPC,basePC]
-def start := rv_sites% KA.allocatorSnapshot [basePC,testPC+108]
+def start := rv_sites% KA.allocatorSnapshot [basePC,rv_next% testPC [34]]
 def sites := align ++ testSize ++ save ++ setup ++ configure ++ start
 def rows := code sites
 

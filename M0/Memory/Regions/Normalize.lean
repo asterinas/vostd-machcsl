@@ -52,10 +52,6 @@ theorem normalized_count : normalizedPCs.length = 2684 ∧ normalizedPCs.Nodup :
 
 namespace Reset
 
-theorem normalize_free : ∀ a ∈ unread Normalize.extraRows [], afterCollect.free a.toNat :=
-  afterCollect.freshBytes [(phys KA.normalizeRegions, 0x3b6),
-    (phys KA.parse_memory_regions + 0x45e, 0x28)] _ _ (by decide +kernel) (by decide +kernel)
-
 structure NormalizedInput (img : Image) (data : Fdt.Header) : Prop extends CollectInput img data where
   passCode : codeOK img Normalize.extraRows = true
   passLayout : img.codeLayout Normalize.extraRows = true
@@ -63,7 +59,7 @@ structure NormalizedInput (img : Image) (data : Fdt.Header) : Prop extends Colle
 theorem NormalizedInput.extension {img : Image} {data : Fdt.Header} (h : NormalizedInput img data) :
     Extension img afterCollect Collect.allRows Normalize.extraRows :=
   ⟨h.toCollectInput.extension.checked, h.passCode, h.passLayout,
-    ⟨[], (by intro a ha; contradiction), normalize_free⟩⟩
+    fetch_coverage% afterCollect Collect.allRows Normalize.extraRows⟩
 
 def afterNormalized := afterCollect.takeRows Normalize.extraRows
 

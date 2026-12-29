@@ -14,7 +14,7 @@ open Node (frame)
 /-- Runtime verbosity and the custom logger installation flag. -/
 structure Metadata.LogFlags (m : Memory) : Prop where
   level : Report.Word m Logger.logPA 1 8
-  custom : Report.Word m (Logger.logPA+24) 1 0
+  custom : Report.Word m Logger.customPA 1 0
 
 structure EarlyBootPost (b : BootConfig) (r : RegMap) (xs : Bytes) (m : Memory) : Prop where
   report : Report b (frame r xs m)

@@ -15,9 +15,9 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
 def sites : List Site :=
-  rv_sites% KA.snapshot [KA.infoSlow + 0x180,KA.infoSlow + 0x1aa,KA.infoOnce + 0x26,KA.infoSlow]
+  rv_sites% KA.snapshot [(rv_pc% KA.infoSlow [121]),(rv_pc% KA.infoSlow [139]),(rv_pc% KA.infoOnce [14]),KA.infoSlow]
 
-theorem flat : program.flatten [Copy.infoRet,KA.infoOnce+0x26] = some sites := by kernel_rfl
+theorem flat : program.flatten [Copy.infoRet,(rv_pc% KA.infoOnce [14])] = some sites := by kernel_rfl
 
 def work (x y : Bytes) : Memory :=
   [Metadata.slot earlyPA 4 1,⟨savePA,72,x⟩,⟨Publish.outerPA,16,y⟩]
@@ -30,12 +30,12 @@ structure Source (m : Memory) : Prop where
   space : View.available m ⟨savePA.toNat,72⟩
   outer : View.available m ⟨Publish.outerPA.toNat,16⟩
   status : Report.Word m earlyPA 4 1
-  link : Report.Word m (Return.slot savePA 64) 8 (KA.infoOnce+0x26)
+  link : Report.Word m (Return.slot savePA 64) 8 (rv_pc% KA.infoOnce [14])
   info : Report.Word m (Return.slot savePA 56) 8 Copy.infoDst
   caller : Report.Word m (Return.slot Publish.outerPA 8) 8 Publish.caller
 
 def init (r : RegMap) := ((r.set 2 Publish.stack).set 8 Copy.infoDst).set 9 Publish.flag
-def save (x : Bytes) := write (write x 56 8 Copy.infoDst) 64 8 (KA.infoOnce+0x26)
+def save (x : Bytes) := write (write x 56 8 Copy.infoDst) 64 8 (rv_pc% KA.infoOnce [14])
 def outer (y : Bytes) := write y 8 8 Publish.caller
 
 def inspect (s : State) : Option Unit :=

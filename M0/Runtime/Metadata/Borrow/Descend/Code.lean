@@ -8,15 +8,21 @@ namespace M0.Runtime.Metadata.Borrow.Descend
 open MachCSL M0.Early
 open Reserve (Level)
 
+def leafPC := rv_pc% KA.bootBorrow [139]
+def fallthrough : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [256]
+  | .middle => rv_pc% KA.bootBorrow [432]
+  | .last => leafPC
+
 def exitPC : Level → PAddr
   | .root => Reserve.request .middle
   | .middle => Reserve.request .last
-  | .last => Install.exitPC .last + 22
+  | .last => leafPC
 
 def sites : Level → List Site
-  | .root => rv_sites% KA.metadataSnapshot [Install.exitPC .root,Install.exitPC .root+24]
-  | .middle => rv_sites% KA.metadataSnapshot [Install.exitPC .middle,Install.exitPC .middle+24]
-  | .last => rv_sites% KA.metadataSnapshot [Install.exitPC .last,exitPC .last]
+  | .root => rv_sites% KA.metadataSnapshot [Install.exitPC .root,fallthrough .root]
+  | .middle => rv_sites% KA.metadataSnapshot [Install.exitPC .middle,fallthrough .middle]
+  | .last => rv_sites% KA.metadataSnapshot [Install.exitPC .last,fallthrough .last]
 
 def rowsAt (l : Level) := Early.code (sites l)
 

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.PadIntegral.Proof
 import M0.Runtime.PadIntegral.Sites
 import M0.Runtime.PadIntegral.Slice
@@ -30,8 +31,8 @@ def Endpoint.output (e : Endpoint) (q : RegMap) (st : Bytes) (ds : List LowerHex
 def Endpoint.forward (e : Endpoint) (q : RegMap) :=
   PadIntegral.forwarded integralLayout e.stack serial q
 
-def startAt (d : LogSite) : Endpoint := ⟨d,hexSP d,d.top - 0x108,rangePC+0x34⟩
-def endAt (d : LogSite) : Endpoint := ⟨d,rangeSP d,d.top - 0xe8,KA.fmtWrite+0x15a⟩
+def startAt (d : LogSite) : Endpoint := ⟨d,hexSP d,d.top - 0x108,(rv_next% rangePC [19])⟩
+def endAt (d : LogSite) : Endpoint := ⟨d,rangeSP d,d.top - 0xe8,(rv_pc% KA.fmtWrite [124])⟩
 def startFrame := startAt .metadata
 def endFrame := endAt .metadata
 

@@ -24,15 +24,15 @@ theorem pop (c : Runtime.Stack.Context) {r u z : RegMap} {st st' : Bytes} (m : M
     (aligned : sp % 8 = 0) (low : 128 ≤ sp) (high : sp ≤ Runtime.Stack.size)
     (even : (r.get 1).toNat % 2 = 0) (called : Called r u sp v n)
     (valid : Ascii.Result u z (saved r st sp) st' (sp-32) (sp-32) v n) :
-    program.run c.bank (KA.strAtOffset + 0x68) (Runtime.Stack.frame z st' m) 2 =
+    program.run c.bank (rv_pc% KA.strAtOffset [33]) (Runtime.Stack.frame z st' m) 2 =
       some (r.get 1, Runtime.Stack.frame (restored z v n sp (r.get 1)) st' m) := by
   have stack : z.get 2 = Runtime.Stack.addr (sp-32) := valid.sp.trans called.stack
   have al : (sp-32)%8 = 0 := by omega
-  have check : program.run c.bank (KA.strAtOffset + 0x68) (Runtime.Stack.frame z st' m) 1 =
-      some (KA.strAtOffset + 0x6c, Runtime.Stack.frame (z.set 10 0) st' m) := by
-    rw [one Blocks.b394]
-    simp only [sites, Blocks.b394, basic, Option.getD_some]
-    rw [Ascii.restoreAt c 10 (sp-32) 0 (KA.strAtOffset + 0x6a) 0 stack al (by omega) valid.ok]
+  have check : program.run c.bank (rv_pc% KA.strAtOffset [33]) (Runtime.Stack.frame z st' m) 1 =
+      some ((rv_pc% KA.strAtOffset [35]), Runtime.Stack.frame (z.set 10 0) st' m) := by
+    rw [one Blocks.strAtOffset_at33]
+    simp only [sites, Blocks.strAtOffset_at33, basic, Option.getD_some]
+    rw [Ascii.restoreAt c 10 (sp-32) 0 (rv_pc% KA.strAtOffset [34]) 0 stack al (by omega) valid.ok]
     rfl
   refine Program.chain (n := 1) check ?_
   have ra : read st' (sp-32+24) 8 = r.get 1 := by
@@ -44,14 +44,14 @@ theorem pop (c : Runtime.Stack.Context) {r u z : RegMap} {st st' : Bytes} (m : M
     rw [applyWord_eq, stack]
     change Runtime.Stack.addr (sp-32) + BitVec.ofNat 64 32 = _
     rw [Runtime.Stack.plus, Nat.sub_add_cancel (by omega)]
-  rw [one Blocks.b395]
-  simp only [sites, Blocks.b395, basic, Option.getD_some]
-  rw [Ascii.restoreAt c 10 (sp-32) 8 (KA.strAtOffset + 0x6e) v (by exact stack) al (by omega) valid.base,
-      Ascii.restoreAt c 11 (sp-32) 16 (KA.strAtOffset + 0x70) (index n) (by exact stack) al
+  rw [one Blocks.strAtOffset_at35]
+  simp only [sites, Blocks.strAtOffset_at35, basic, Option.getD_some]
+  rw [Ascii.restoreAt c 10 (sp-32) 8 (rv_pc% KA.strAtOffset [36]) v (by exact stack) al (by omega) valid.base,
+      Ascii.restoreAt c 11 (sp-32) 16 (rv_pc% KA.strAtOffset [37]) (index n) (by exact stack) al
         (by omega) valid.length,
-      Ascii.restoreAt c 1 (sp-32) 24 (KA.strAtOffset + 0x72) (r.get 1) (by exact stack) al
+      Ascii.restoreAt c 1 (sp-32) 24 (rv_pc% KA.strAtOffset [38]) (r.get 1) (by exact stack) al
         (by omega) ra,
-      Runtime.Stack.core (KA.strAtOffset + 0x74) 2 (applyWord (· + ·) (z.get 2) 32), top]
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [39]) 2 (applyWord (· + ·) (z.get 2) 32), top]
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq, BitVec.add_zero, Ascii.jump_eq even]
   conv => rhs; arg 1; arg 1; rw [← ret]

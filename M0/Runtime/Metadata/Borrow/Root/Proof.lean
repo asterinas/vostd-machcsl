@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Root.Spec
 
 /-! Compute the page-aligned root address from SATP. The M0 image
@@ -19,7 +20,7 @@ theorem readback [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
   simp
 
 theorem run (s : State) :
-    Early.run (initPC+4) (s.set 10 satp) body imageBank =
+    Early.run (rv_next% initPC [1]) (s.set 10 satp) body imageBank =
       some (dfsPC,⟨result s.regs,s.mem⟩) := by kernel_rfl
 
 theorem postOf (s : State) : Post s ⟨result s.regs,s.mem⟩ := ⟨rfl,rfl,rfl,rfl,rfl⟩

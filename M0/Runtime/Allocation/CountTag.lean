@@ -30,10 +30,10 @@ theorem test (h : Live r i) (ptr : r.get 20 = a) (tag : Tag b m a len) :
       Live (tested r a len) i ∧ (tested r a len).get 20 = a ∧ (tested r a len).get 27 = len := by
   let s := matched (marked (started r a len)) a
   have mem := Compare.cpu (r := s) rfl tag.cpu tag.key
-  rw [show jumpPc (s.get 1) = KA.processorCount+0x13a by
-    change jumpPc (KA.processorCount+0x13a) = _
+  rw [show jumpPc (s.get 1) = (rv_pc% KA.processorCount [98]) by
+    change jumpPc (rv_pc% KA.processorCount [98]) = _
     decide +kernel] at mem
-  have step (q : RegMap) : program.step b.ram (KA.processorCount+0x13a) ⟨q.set 10 0,m⟩ =
+  have step (q : RegMap) : program.step b.ram (rv_pc% KA.processorCount [98]) ⟨q.set 10 0,m⟩ =
       some (buildPC,⟨(q.set 10 0).set 10 0,m⟩) := by kernel_rfl
   have after : (Compare.matched s).get 10 = 0 := rfl
   have ok := step (Compare.matched s)

@@ -10,145 +10,153 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x6c, KA.parse_memory_regions + 0x88]
+def parse_memory_regions_at41 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [41], rv_pc% KA.parse_memory_regions [49]]
 
-def b1 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0x88, KA.parse_memory_regions + 0xa0]
+def parse_memory_regions_at49 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [49], rv_pc% KA.parse_memory_regions [57]]
 
-def b2 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtMemory, KA.fdtMemory + 0x1c]
+def fdtMemory_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.fdtMemory, rv_pc% KA.fdtMemory [10]]
 
-def b3 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtMemory + 0x1c, KA.fdtMemory + 0x20]
+def fdtMemory_at10 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.fdtMemory [10], rv_pc% KA.fdtMemory [12]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.fdtMemory + 0x20, KA.fdtMemory + 0x46]
+def fdtMemory_at12 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.fdtMemory [12], rv_pc% KA.fdtMemory [30]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.parse_memory_regions + 0xa0, KA.parse_memory_regions + 0xb8]
+def parse_memory_regions_at57 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.parse_memory_regions [57], rv_pc% KA.parse_memory_regions [65]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.memoryRegions, KA.memoryRegions + 0x12]
+def memoryRegions_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.memoryRegions, rv_pc% KA.memoryRegions [7]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg, KA.nodeReg + 0x1c]
+def nodeReg_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.nodeReg, rv_pc% KA.nodeReg [14]]
 
-def b8 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x1c, KA.nodeReg + 0x3c]
+def nodeReg_at14 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [14], rv_pc% KA.nodeReg [26]]
 
-def b9 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes, KA.cellSizes + 0x4c]
+def cellSizes_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.cellSizes, rv_pc% KA.cellSizes [33]]
 
-def b10 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x4c, KA.cellSizes + 0x74]
+def cellSizes_at33 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [33], rv_pc% KA.cellSizes [46]]
 
-def b11 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x74, KA.cellSizes + 0x78]
+def cellSizes_at46 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [46], rv_pc% KA.cellSizes [47]]
 
-def b12 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x78, KA.cellSizes + 0x9a]
+def cellSizes_at47 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [47], rv_pc% KA.cellSizes [59]]
 
-def b13 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xa4, KA.cellSizes + 0xac]
+def cellSizes_at63 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [63], rv_pc% KA.cellSizes [66]]
 
-def b14 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xac, KA.cellSizes + 0xba]
+def cellSizes_at66 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [66], rv_pc% KA.cellSizes [71]]
 
-def b15 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xba, KA.cellSizes + 0xbe]
+def cellSizes_at71 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [71], rv_pc% KA.cellSizes [73]]
 
-def b16 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xbe, KA.cellSizes + 0xc8]
+def cellSizes_at73 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [73], rv_pc% KA.cellSizes [77]]
 
-def b17 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xc8, KA.cellSizes + 0xce]
+def cellSizes_at77 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [77], rv_pc% KA.cellSizes [79]]
 
-def b18 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xce, KA.cellSizes + 0xda]
+def cellSizes_at79 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [79], rv_pc% KA.cellSizes [83]]
 
-def b19 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xda, KA.cellSizes + 0xde]
+def cellSizes_at83 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [83], rv_pc% KA.cellSizes [85]]
 
-def b20 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xde, KA.cellSizes + 0xe2]
+def cellSizes_at85 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [85], rv_pc% KA.cellSizes [86]]
 
-def b21 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0xe2, KA.cellSizes + 0x120]
+def cellSizes_at86 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [86], rv_pc% KA.cellSizes [107]]
 
-def b22 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x170, KA.cellSizes + 0x174]
+def cellSizes_at134 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [134], rv_pc% KA.cellSizes [136]]
 
-def b23 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x174, KA.cellSizes + 0x17e]
+def cellSizes_at136 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [136], rv_pc% KA.cellSizes [139]]
 
-def b24 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x120, KA.cellSizes + 0x12c]
+def cellSizes_at107 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [107], rv_pc% KA.cellSizes [111]]
 
-def b25 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x12c, KA.cellSizes + 0x130]
+def cellSizes_at111 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [111], rv_pc% KA.cellSizes [113]]
 
-def b26 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x130, KA.cellSizes + 0x134]
+def cellSizes_at113 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [113], rv_pc% KA.cellSizes [114]]
 
-def b27 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x134, KA.cellSizes + 0x170]
+def cellSizes_at114 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [114], rv_pc% KA.cellSizes [134]]
 
-def b28 : List Site :=
-  rv_sites% KA.snapshot [KA.cellSizes + 0x184, KA.cellSizes + 0x1a6]
+def cellSizes_at142 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.cellSizes [142], rv_pc% KA.cellSizes [159]]
 
-def b29 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x3c, KA.nodeReg + 0x50]
+def nodeReg_at26 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [26], rv_pc% KA.nodeReg [33]]
 
-def b30 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x66, KA.nodeReg + 0xa0]
+def nodeReg_at41 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [41], rv_pc% KA.nodeReg [60]]
 
-def b31 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xa0, KA.nodeReg + 0xb4]
+def nodeReg_at60 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [60], rv_pc% KA.nodeReg [66]]
 
-def b32 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xb4, KA.nodeReg + 0xb8]
+def nodeReg_at66 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [66], rv_pc% KA.nodeReg [67]]
 
-def b33 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xb8, KA.nodeReg + 0xda]
+def nodeReg_at67 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [67], rv_pc% KA.nodeReg [79]]
 
-def b34 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xe4, KA.nodeReg + 0xec]
+def nodeReg_at83 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [83], rv_pc% KA.nodeReg [86]]
 
-def b35 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xec, KA.nodeReg + 0xfa]
+def nodeReg_at86 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [86], rv_pc% KA.nodeReg [91]]
 
-def b36 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xfa, KA.nodeReg + 0xfe]
+def nodeReg_at91 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [91], rv_pc% KA.nodeReg [93]]
 
-def b37 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0xfe, KA.nodeReg + 0x104]
+def nodeReg_at93 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [93], rv_pc% KA.nodeReg [95]]
 
-def b38 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x114, KA.nodeReg + 0x118]
+def nodeReg_at101 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [101], rv_pc% KA.nodeReg [103]]
 
-def b39 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x118, KA.nodeReg + 0x120]
+def nodeReg_at103 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [103], rv_pc% KA.nodeReg [106]]
 
-def b40 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x104, KA.nodeReg + 0x110]
+def nodeReg_at95 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [95], rv_pc% KA.nodeReg [99]]
 
-def b41 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x110, KA.nodeReg + 0x114]
+def nodeReg_at99 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [99], rv_pc% KA.nodeReg [101]]
 
-def b42 : List Site :=
-  rv_sites% KA.snapshot [KA.nodeReg + 0x122, KA.nodeReg + 0x146]
+def nodeReg_at107 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.nodeReg [107], rv_pc% KA.nodeReg [124]]
 
-def b43 : List Site :=
-  rv_sites% KA.snapshot [KA.memoryRegions + 0x12, KA.memoryRegions + 0x16]
+def memoryRegions_at7 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memoryRegions [7], rv_pc% KA.memoryRegions [9]]
 
-def b44 : List Site :=
-  rv_sites% KA.snapshot [KA.memoryRegions + 0x16, KA.memoryRegions + 0x2e]
+def memoryRegions_at9 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memoryRegions [9], rv_pc% KA.memoryRegions [21]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26, b27, b28, b29, b30, b31, b32, b33, b34, b35,
-   b36, b37, b38, b39, b40, b41, b42, b43, b44]
+  [parse_memory_regions_at41, parse_memory_regions_at49, fdtMemory_at0, fdtMemory_at10,
+   fdtMemory_at12, parse_memory_regions_at57, memoryRegions_at0, nodeReg_at0,
+   nodeReg_at14, cellSizes_at0, cellSizes_at33, cellSizes_at46,
+   cellSizes_at47, cellSizes_at63, cellSizes_at66, cellSizes_at71,
+   cellSizes_at73, cellSizes_at77, cellSizes_at79, cellSizes_at83,
+   cellSizes_at85, cellSizes_at86, cellSizes_at134, cellSizes_at136,
+   cellSizes_at107, cellSizes_at111, cellSizes_at113, cellSizes_at114,
+   cellSizes_at142, nodeReg_at26, nodeReg_at41, nodeReg_at60,
+   nodeReg_at66, nodeReg_at67, nodeReg_at83, nodeReg_at86,
+   nodeReg_at91, nodeReg_at93, nodeReg_at101, nodeReg_at103,
+   nodeReg_at95, nodeReg_at99, nodeReg_at107, memoryRegions_at7,
+   memoryRegions_at9]
 
 end M0.Regions.Search.Extra

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountEntry
 
 /-! Return the 32-bit wrapping counter as Some whenever its low bits
@@ -33,9 +34,9 @@ theorem exit {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (slot
   have eq : program.step b.ram finish ⟨r,m⟩ =
       let v := if (0#64).ult (r.get 8) then (1 : PAddr) else 0
       let q := (r.set 10 v).set 11 (applyWord (· + ·) 0#64 (r.get 8))
-      loads b.ram (suffixRun b197 15 b.ram) (finish+6) saved (finish+6, ⟨q,m⟩) := by kernel_rfl
+      loads b.ram (suffixRun processorCount_at168 15 b.ram) ((rv_next% finish [2])) saved ((rv_next% finish [2]), ⟨q,m⟩) := by kernel_rfl
   simp only [positive p n,ite_true,applyWord_eq,BitVec.zero_add] at eq
-  have endStep : suffixRun b197 15 b.ram (finish+0x2c,
+  have endStep : suffixRun processorCount_at168 15 b.ram ((rv_next% finish [15]),
       ⟨Stack.restore (pushed old) (someRegs (r.set 2 sp)) saved,m⟩) =
       some (link,⟨returned old (r.set 2 sp),m⟩) := by kernel_rfl
   rw [set_known _ _ _ hs] at endStep

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.MergeRoute
 import M0.Memory.Regions.Normalize.Align
 import Batteries.Tactic.OpenPrivate
@@ -19,9 +20,13 @@ inductive Kind where
 def Kind.index : Kind → Nat | .ram => 0 | .image => 1 | .dtb => 2
 def Kind.tag : Kind → BitVec 8 | .ram => 8 | .image => 4 | .dtb => 5
 def Kind.row (p : Kind) (x n : Nat) : Region := ⟨word x,word n,p.tag⟩
-def Kind.calc (p : Kind) := replay Align.all
-  (match p with | .ram => [2,3,4,5,6] | _ => [2,3,9,10,6]) ++ b7.take 4
-def Kind.nextPC : Kind → Addr | .dtb => base + 0xc4 | _ => base + 0x4e
+def Kind.calc (p : Kind) :=
+  normalizeRegions_at33 ++ normalizeRegions_at34 ++
+  (match p with
+    | .ram => normalizeRegions_at37 ++ normalizeRegions_at38
+    | _ => normalizeRegions_at49 ++ normalizeRegions_at52) ++
+  normalizeRegions_at57 ++ normalizeRegions_at58.take 4
+def Kind.nextPC : Kind → Addr | .dtb => (rv_next% base [67]) | _ => (rv_next% base [33])
 
 def position (i : Nat) := destination + word (i*24)
 def live (i : Nat) : List (Reg × Addr) :=
@@ -44,7 +49,7 @@ def loadAt (xs : Bytes) (off : Nat) :=
   Load.extend .ld ((input xs).read (physical (destination + word off)) 8)
 
 private def pick (pc : Addr) :=
-  [0x5e,0x82,0x8e,0xa0].contains (pc-base).toNat
+  [rv_next% base [37], rv_next% base [47], rv_next% base [51], rv_next% base [56]].contains pc
 
 private def down (x : Addr) := applyWord (· &&& ·) x 0xfffffffffffff000
 private def up (x : Addr) := down (applyWord (· + ·) x 0xfff)
@@ -72,7 +77,7 @@ private def choices (p : Kind) (m : Memory) (x n : Nat) (a len : Addr) : Prop :=
 private theorem computed (p : Kind) (r : RegMap) (xs : Bytes) (rest : Memory) (x n : Nat) :
     let src := (p.row x n).put xs (p.index*24)
     let m := work src rest
-    obligations pick (base+0xb4) (readyAt p m x n) (base+0x4e)
+    obligations pick (rv_next% base [62]) (readyAt p m x n) (rv_next% base [33])
       ⟨setupRegs r p,m⟩ p.calc =
       choices p m x n (loadAt src (p.index*24)) (loadAt src (p.index*24+8)) := by
   dsimp only
@@ -169,8 +174,8 @@ private theorem reserved {x n : Nat} (m : Memory) (hx : x % 4096 = 0)
     exact ⟨trivial,by rw [bcond,beq_eq_false_iff_ne]; exact nz pn (by omega),
       trivial,trivial,trivial⟩
 
-def stores := (b7.drop 4).take 3
-def advance := b7.drop 7 ++ b8
+def stores := (normalizeRegions_at58.drop 4).take 3
+def advance := normalizeRegions_at58.drop 7 ++ normalizeRegions_at29
 
 def saveRegs (p : Kind) (r : RegMap) (x n : Nat) :=
   ((Reserved.update r (expanded p)).set 28 (word x)).set 29 (word (RegionLayout.pageBytes n))
@@ -190,17 +195,17 @@ def storeRow (p : Kind) (x n : Nat) (xs : Bytes) :=
 
 private theorem save (p : Kind) (r : RegMap) (xs : Bytes) (rest : Memory) (x n : Nat) :
     let q := saveRegs p r x n
-    Early.run (base+0xb4) ⟨q,work xs rest⟩ stores =
-      some (base+0xc0,⟨q,work (storeRow p x n xs) rest⟩) := by
+    Early.run (rv_next% base [62]) ⟨q,work xs rest⟩ stores =
+      some ((rv_next% base [65]),⟨q,work (storeRow p x n xs) rest⟩) := by
   dsimp only
   obtain ⟨ha,hb,hc⟩ := offsets p
-  rw [show stores = [b7[4],b7[5],b7[6]] by rfl]
+  rw [show stores = [normalizeRegions_at58[4],normalizeRegions_at58[5],normalizeRegions_at58[6]] by rfl]
   unfold work input
-  refine Eq.trans (run_store .sd 30 28 0 (position p.index + 0) (base+0xb8) (p.index*24)
+  refine Eq.trans (run_store .sd 30 28 0 (position p.index + 0) (rv_next% base [63]) (p.index*24)
     (by kernel_rfl) rfl (by kernel_rfl) (by rfl) ha.1 ha.2.1 ha.2.2) ?_
-  refine Eq.trans (run_store .sd 30 29 8 (position p.index + 8) (base+0xbc) (p.index*24+8)
+  refine Eq.trans (run_store .sd 30 29 8 (position p.index + 8) (rv_next% base [64]) (p.index*24+8)
     (by kernel_rfl) rfl (by kernel_rfl) (by rfl) hb.1 hb.2.1 hb.2.2) ?_
-  refine Eq.trans (run_store .sb 30 7 16 (position p.index + 16) (base+0xc0) (p.index*24+16)
+  refine Eq.trans (run_store .sb 30 7 16 (position p.index + 16) (rv_next% base [65]) (p.index*24+16)
     (by kernel_rfl) rfl (by kernel_rfl) (by rfl) hc.1 hc.2.1 hc.2.2) ?_
   cases p <;> rfl
 
@@ -208,7 +213,7 @@ def Loop (i : Nat) (m : Memory) (s : Early.State) : Prop :=
   if Reserved.known s.regs (live i) then s.mem = m else False
 
 private theorem continueLoop (p : Kind) (r : RegMap) (m : Memory) (x n : Nat) :
-    obligations (fun _ => false) p.nextPC (Loop (p.index+1) m) (base+0xc0)
+    obligations (fun _ => false) p.nextPC (Loop (p.index+1) m) (rv_next% base [65])
       ⟨saveRegs p r x n,m⟩ advance = (m = m) := by
   cases p <;> kernel_rfl
 
@@ -219,7 +224,7 @@ theorem iteration (p : Kind) (xs : Bytes) (rest : Memory) (x n : Nat) {s : Early
     (record : (p.row x n).atOffset xs (p.index*24))
     (start : x % 4096 = 0) (pos : 0 < n)
     (top : x + RegionLayout.pageBytes n < 2^64) (exactRAM : p = .ram → n % 4096 = 0) :
-    ∃ t, Early.run (base+0x4e) s p.body = some (p.nextPC,t) ∧
+    ∃ t, Early.run (rv_next% base [33]) s p.body = some (p.nextPC,t) ∧
       Loop (p.index+1) (work (storeRow p x n xs) rest) t := by
   obtain ⟨r,m⟩ := s
   unfold Loop at h

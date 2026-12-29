@@ -18,7 +18,7 @@ private def slot (n : PAddr) := physical (sp+n)
 private def input (base rc lock : PAddr) : State :=
   let r : RegMap := fun _ => 0
   let reg := ((r.set 2 sp).set 18 0x280000000).set 10 rc
-  let init := [(trackingPA,0),(trackingPA+8,0),(alloc,0x1234000000000000 ||| lock),
+  let init := [(trackingPA,0),(trackingStartPA,0),(alloc,0x1234000000000000 ||| lock),
     (alloc+8,1),(alloc+16,0x80400000),(alloc+32,0x104000000),
     (alloc+48,0x80501000),(alloc+56,0x105000000),
     (slot 16,0x80000000),(slot 24,0x100),(slot 32,base),
@@ -30,7 +30,7 @@ private def replay (base rc lock : PAddr) := do
   guard (pc == Snapshot.entry)
   let (pc,t) ← Snapshot.lock.run s
   let (pc,u) ← Early.run pc t Snapshot.sites imageBank
-  let data ← [trackingPA,trackingPA+8,alloc,slot 40,slot 48,slot 56,slot 64,slot 72,slot 80].mapM
+  let data ← [trackingPA,trackingStartPA,alloc,slot 40,slot 48,slot 56,slot 64,slot 72,slot 80].mapM
     fun p => Prod.fst <$> access p 8 none u.mem
   return (pc,u.regs.get 11,u.regs.get 24,data)
 

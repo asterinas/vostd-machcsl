@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Enlist.Proof
 import M0.Runtime.Metadata.Fill.Write
 
@@ -45,19 +46,19 @@ theorem path (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within m
   let w := write b lo 2 (BitVec.ofNat 64 k) v
   have left := Fill.store cpu hc access (s := q) (dyn 0 (by decide)) firstPC first
     9 0 0 0 (h.address 0 0) rfl ((h.cell.side.has 0).put _ _ _)
-  have right := Fill.store cpu hc access (s := u) (dyn 1 (by decide)) (firstPC+4) second
+  have right := Fill.store cpu hc access (s := u) (dyn 1 (by decide)) (rv_next% firstPC [1]) second
     9 0 8 0 (h.address 1 8) rfl (((h.cell.side.has 1).put _ _ _).put _ _ _)
-  have rank := Fill.store cpu hc access (s := v) (dyn 2 (by decide)) (firstPC+8) order
+  have rank := Fill.store cpu hc access (s := v) (dyn 2 (by decide)) (rv_next% firstPC [2]) order
     9 18 16 (BitVec.ofNat 64 k) (h.address 2 16) h.order
     ((((h.cell.side.has 2).put _ _ _).put _ _ _).put _ _ _)
-  have data := Fill.store cpu hc access (s := w) (dyn 6 (by decide)) (firstPC+12) vtable
+  have data := Fill.store cpu hc access (s := w) (dyn 6 (by decide)) (rv_next% firstPC [3]) vtable
     9 10 48 table (h.address 6 48) rfl
     ((((h.cell.vtable.put _ _ _).put _ _ _).put _ _ _).put _ _ _)
   have code := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _
     (flagRun (linked b s lo k))
   let y := (linked b s lo k).set 10 (-2)
   have slot : Has s.mem (Slot.pa b lo 5) 8 := ⟨_,h.cell.unused⟩
-  have count := Fill.store cpu hc access (s := y) ref (flagPC+2) publish
+  have count := Fill.store cpu hc access (s := y) ref (rv_next% flagPC [1]) publish
     9 10 40 (-2) (h.address 5 40) rfl
     (((((slot.put _ _ _).put _ _ _).put _ _ _).put _ _ _).put _ _ _)
   have last := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _

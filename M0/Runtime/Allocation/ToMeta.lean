@@ -38,7 +38,7 @@ def Stable (a : PAddr) (n : Nat) :=
 instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; infer_instance
 
 structure AtMeta (b : BootConfig) (m : Memory) (s : State) : Prop where
-  link : s.regs.get 1 = KA.ostdInit + 0xe6
+  link : s.regs.get 1 = (rv_pc% KA.ostdInit [69])
   stack : s.regs.get 2 = KernelInit.linked.second
   gp : bootGP s.regs
   id : Report.Word s.mem current 4 0

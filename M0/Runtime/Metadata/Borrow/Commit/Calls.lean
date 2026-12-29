@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Commit.Release
 import M0.Runtime.Metadata.Borrow.Proof
 import Batteries.Tactic.OpenPrivate
@@ -24,7 +25,7 @@ def clearOps (l : Level) : List Instruction :=
    ⟨p+14,returnPC l,.core (.jalr 1 1 (PcRel.lo12 (p+10) memsetPC))⟩]
 
 def failOps : List Instruction :=
-  let p := failurePC + 8
+  let p := rv_next% failurePC [2]
   [⟨p,p+4,.core (.simple (.auipc 10 (PcRel.hi20 p location)))⟩,
    ⟨p+4,p+8,.core (.simple (.addi 10 10 (PcRel.lo12 p location)))⟩,
    ⟨p+8,p+12,.core (.simple (.auipc 1 (PcRel.hi20 (p+8) panicPC)))⟩,
@@ -69,7 +70,7 @@ theorem callPanic (h : Ready s c) (miss : pick c = none) :
   apply Instruction.link failureDecoded
   erw [unlock _ h.allocator (release h.whole h.held).1]
   unfold failOps
-  erw [PadIntegral.core 10 (PcRel.upper (failurePC+8) location),PadIntegral.core 10 location,
+  erw [PadIntegral.core 10 (PcRel.upper (rv_next% failurePC [2]) location),PadIntegral.core 10 location,
     M0.Runtime.Metadata.Borrow.call panicPC]
   simp only [Instruction.execute,RegMap.set_set_same,changePool,miss]
   rfl

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.Bytes
 
 /-! Both epilogues of copy_bsp_for_ap reload the same ten saved
@@ -9,8 +10,8 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 32768
 
-def resume := KA.ostdInit + 0x88
-def slow := KA.copyBsp + 0x1b6
+def resume := rv_pc% KA.ostdInit [40]
+def slow := rv_pc% KA.copyBsp [137]
 
 namespace Stack
 
@@ -73,8 +74,8 @@ theorem single {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerS
     (slots : Restores old m) :
     program.step b.ram skipPC ⟨r,m⟩ = some (resume,⟨pop old r,m⟩) := by
   have eq : program.step b.ram skipPC ⟨r,m⟩ =
-      loads b.ram (suffixRun b354 10 b.ram) skipPC stackRegs (skipPC, ⟨r,m⟩) := by kernel_rfl
-  have endStep : suffixRun b354 10 b.ram (skipPC+20,
+      loads b.ram (suffixRun copyBsp_at84 10 b.ram) skipPC stackRegs (skipPC, ⟨r,m⟩) := by kernel_rfl
+  have endStep : suffixRun copyBsp_at84 10 b.ram ((rv_next% skipPC [10]),
       ⟨restore (old.set 2 callerSP) (r.set 2 callerSP) stackRegs,m⟩) =
       some (withWord (old.get 1) (fun x => jumpPc (x + 0#64)),⟨pop old (r.set 2 callerSP),m⟩) := by
     kernel_rfl
@@ -86,16 +87,16 @@ def onceRegs (b : BootConfig) (r : RegMap) :=
     (direct (table b))).set 12 (apCount b)
 
 def tailCall (b : BootConfig) (old r : RegMap) :=
-  (pop old (onceRegs b r)).set 6 (PcRel.upper (slow + 0x22) KA.apOnce)
+  (pop old (onceRegs b r)).set 6 (PcRel.upper (rv_next% slow [15]) KA.apOnce)
 
 theorem multi {allowHigh : Bool} (p : Plan b allowHigh) (h : LoopRegs b (b.harts-1) r) (slots : Restores old m) :
     program.step b.ram slow ⟨r,m⟩ = some (apOnceStart,⟨tailCall b old r,m⟩) := by
   have eq : program.step b.ram slow ⟨r,m⟩ =
       let s := (((r.set 10 (PcRel.upper slow cpuLocalStorages)).set 10 cpuLocalStorages).set 11
         (applyWord (· + ·) 0#64 (r.get 9))).set 12 (applyWord (· + ·) 0#64 (r.get 8))
-      loads b.ram (suffixRun b355 14 b.ram) (slow+12) stackRegs (slow+12, ⟨s,m⟩) := by
+      loads b.ram (suffixRun copyBsp_at137 14 b.ram) ((rv_next% slow [4])) stackRegs ((rv_next% slow [4]), ⟨s,m⟩) := by
     kernel_rfl
-  have endStep : suffixRun b355 14 b.ram (slow+32,
+  have endStep : suffixRun copyBsp_at137 14 b.ram ((rv_next% slow [14]),
       ⟨restore (old.set 2 callerSP) (onceRegs b (r.set 2 callerSP)) stackRegs,m⟩) =
       some (apOnceStart,⟨tailCall b old (r.set 2 callerSP),m⟩) := by
     kernel_rfl

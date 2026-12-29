@@ -27,7 +27,7 @@ theorem enter (p : imageBank.Within b.ram) (req : PageArgs lo n)
     (h : Fields b m lo 0 hi f) (sp : r.get 2 = f.sp)
     (align : r.get 10 = 4096) (amount : r.get 11 = n) :
     program.run b.ram KA.earlyAlloc ⟨r,m⟩ 11 =
-      some (KA.earlyAlloc + 0x7c, ⟨limitRegs r n lo b,locked m (r.get 1) f⟩) := by
+      some ((rv_pc% KA.earlyAlloc [39]), ⟨limitRegs r n lo b,locked m (r.get 1) f⟩) := by
   have acq := (h.save (r.get 1)).acquire
   have taken : b.lowLimit.ult (lo + n) = true := by
     rw [BitVec.ult,req.noWrap]
@@ -53,16 +53,16 @@ theorem enter (p : imageBank.Within b.ram) (req : PageArgs lo n)
 
 theorem readHigh (p : imageBank.Within b.ram) (h : Fields b m lo 1 hi f)
     (page : hi.toNat % 4096 = 0) :
-    program.step b.ram (KA.earlyAlloc + 0x7c) ⟨limitRegs r n lo b,m⟩ =
-      some (KA.earlyAlloc + 0x84, ⟨baseRegs r n lo hi b,m⟩) := by
+    program.step b.ram (rv_pc% KA.earlyAlloc [39]) ⟨limitRegs r n lo b,m⟩ =
+      some ((rv_pc% KA.earlyAlloc [42]), ⟨baseRegs r n lo hi b,m⟩) := by
   let t := limitRegs r n lo b
-  have eq : program.step b.ram (KA.earlyAlloc + 0x7c) ⟨t,m⟩ =
-      (Act.run (KA.earlyAlloc+0x7c) (KA.earlyAlloc+0x7e) ⟨t,m⟩
-        (.load .ld 11 12 0x38) b.ram).bind (suffixRun b689 1 b.ram) := by kernel_rfl
-  have rest : suffixRun b689 1 b.ram (KA.earlyAlloc+0x7e, ⟨t.set 11 hi,m⟩) =
-      (Act.run (KA.earlyAlloc+0x80) (KA.earlyAlloc+0x84)
+  have eq : program.step b.ram (rv_pc% KA.earlyAlloc [39]) ⟨t,m⟩ =
+      (Act.run (rv_pc% KA.earlyAlloc [39]) (rv_pc% KA.earlyAlloc [40]) ⟨t,m⟩
+        (.load .ld 11 12 0x38) b.ram).bind (suffixRun earlyAlloc_at39 1 b.ram) := by kernel_rfl
+  have rest : suffixRun earlyAlloc_at39 1 b.ram ((rv_pc% KA.earlyAlloc [40]), ⟨t.set 11 hi,m⟩) =
+      (Act.run (rv_pc% KA.earlyAlloc [41]) (rv_pc% KA.earlyAlloc [42])
         ⟨(t.set 11 hi).set 14 (applyWord (· + ·) 4095 hi),m⟩
-        (.core (.simple (.branch .BLTU 14 11 0x48))) b.ram).bind (suffixRun b689 3 b.ram) := by
+        (.core (.simple (.branch .BLTU 14 11 0x48))) b.ram).bind (suffixRun earlyAlloc_at39 3 b.ram) := by
     unfold t
     kernel_rfl
   have top := hi.isLt
@@ -73,22 +73,22 @@ theorem readHigh (p : imageBank.Within b.ram) (h : Fields b m lo 1 hi f)
   rw [eq, load (op := .ld) (r := t) (d := 11) (rs := 12) (k := 0x38)
     (va := KA.allocator + 0x38) (a := alloc + 0x38) (by rfl) (by rfl)
     (imageLegal p (KA.allocator + 0x38) 8) h.last (by decide), Option.bind_some]
-  change suffixRun b689 1 b.ram (KA.earlyAlloc+0x7e, ⟨t.set 11 hi,m⟩) = _
+  change suffixRun earlyAlloc_at39 1 b.ram ((rv_pc% KA.earlyAlloc [40]), ⟨t.set 11 hi,m⟩) = _
   rw [rest,applyWord_eq,BitVec.add_comm (4095 : PAddr) hi]
   change (Act.run _ _ ⟨baseRegs r n lo hi b,m⟩ _ _).bind _ = _
-  rw [branch (pc := KA.earlyAlloc+0x80) (k := 0x48) ok]
+  rw [branch (pc := (rv_pc% KA.earlyAlloc [41])) (k := 0x48) ok]
   rfl
 
 theorem addHigh (page : hi.toNat % 4096 = 0) :
-    program.step b.ram (KA.earlyAlloc + 0x84) ⟨baseRegs r n lo hi b,m⟩ =
-      some ((if (hi+n).ult hi then KA.earlyAlloc+0x9e else KA.earlyAlloc+0x92),
+    program.step b.ram (rv_pc% KA.earlyAlloc [42]) ⟨baseRegs r n lo hi b,m⟩ =
+      some ((if (hi+n).ult hi then (rv_pc% KA.earlyAlloc [50]) else (rv_pc% KA.earlyAlloc [46])),
         ⟨endRegs r n lo hi b,m⟩) := by
   let t := baseRegs r n lo hi b
   let a := applyWord (· &&& ·) (hi+4095) mask
-  have eq : program.step b.ram (KA.earlyAlloc+0x84) ⟨t,m⟩ =
-      (Act.run (KA.earlyAlloc+0x8e) (KA.earlyAlloc+0x92)
+  have eq : program.step b.ram (rv_pc% KA.earlyAlloc [42]) ⟨t,m⟩ =
+      (Act.run (rv_pc% KA.earlyAlloc [45]) (rv_pc% KA.earlyAlloc [46])
         ⟨(((t.set 11 a).set 13 (applyWord (· + ·) a n)).set 10 0),m⟩
-        (.core (.simple (.branch .BLTU 13 11 0x10))) b.ram).bind (suffixRun b690 4 b.ram) := by
+        (.core (.simple (.branch .BLTU 13 11 0x10))) b.ram).bind (suffixRun earlyAlloc_at42 4 b.ram) := by
     unfold t a
     kernel_rfl
   have exactBase : a = hi := by
@@ -101,32 +101,32 @@ theorem addHigh (page : hi.toNat % 4096 = 0) :
   cases e : (hi+n).ult hi
   · have ok : MachCSL.bcond .BLTU ((endRegs r n lo hi b).get 13)
         ((endRegs r n lo hi b).get 11) = false := e
-    rw [branch (pc := KA.earlyAlloc+0x8e) (k := 0x10) ok]
+    rw [branch (pc := (rv_pc% KA.earlyAlloc [45])) (k := 0x10) ok]
     rfl
   · have ok : MachCSL.bcond .BLTU ((endRegs r n lo hi b).get 13)
         ((endRegs r n lo hi b).get 11) = true := e
-    rw [branchTaken (pc := KA.earlyAlloc+0x8e) (k := 0x10) (dest := KA.earlyAlloc+0x9e) ok]
+    rw [branchTaken (pc := (rv_pc% KA.earlyAlloc [45])) (k := 0x10) (dest := (rv_pc% KA.earlyAlloc [50])) ok]
     rfl
 
 theorem compareHigh :
-    program.step b.ram (KA.earlyAlloc+0x92) ⟨endRegs r n lo hi b,m⟩ =
-      some ((if b.highLimit.ult (hi+n) then KA.earlyAlloc+0x9e
-             else KA.earlyAlloc+0x96), ⟨endRegs r n lo hi b,m⟩) := by
+    program.step b.ram (rv_pc% KA.earlyAlloc [46]) ⟨endRegs r n lo hi b,m⟩ =
+      some ((if b.highLimit.ult (hi+n) then (rv_pc% KA.earlyAlloc [50])
+             else (rv_pc% KA.earlyAlloc [47])), ⟨endRegs r n lo hi b,m⟩) := by
   let t := endRegs r n lo hi b
-  have eq : program.step b.ram (KA.earlyAlloc+0x92) ⟨t,m⟩ =
-      (Act.run (KA.earlyAlloc+0x92) (KA.earlyAlloc+0x96) ⟨t,m⟩
-        (.core (.simple (.branch .BLTU 15 13 0xc))) b.ram).bind (suffixRun b691 1 b.ram) := by kernel_rfl
+  have eq : program.step b.ram (rv_pc% KA.earlyAlloc [46]) ⟨t,m⟩ =
+      (Act.run (rv_pc% KA.earlyAlloc [46]) (rv_pc% KA.earlyAlloc [47]) ⟨t,m⟩
+        (.core (.simple (.branch .BLTU 15 13 0xc))) b.ram).bind (suffixRun earlyAlloc_at46 1 b.ram) := by kernel_rfl
   rw [eq]
   cases e : b.highLimit.ult (hi+n)
   · have ok : MachCSL.bcond .BLTU (t.get 15) (t.get 13) = false := e
-    rw [branch (pc := KA.earlyAlloc+0x92) (k := 0xc) ok]
+    rw [branch (pc := (rv_pc% KA.earlyAlloc [46])) (k := 0xc) ok]
     rfl
   · have ok : MachCSL.bcond .BLTU (t.get 15) (t.get 13) = true := e
-    rw [branchTaken (pc := KA.earlyAlloc+0x92) (k := 0xc) (dest := KA.earlyAlloc+0x9e) ok]
+    rw [branchTaken (pc := (rv_pc% KA.earlyAlloc [46])) (k := 0xc) (dest := (rv_pc% KA.earlyAlloc [50])) ok]
     rfl
 
 theorem chooseHigh :
-    program.step b.ram (KA.earlyAlloc+0x96) ⟨endRegs r n lo hi b,m⟩ =
-      some (KA.earlyAlloc+0x9a,⟨chooseRegs r n lo hi b,m⟩) := by kernel_rfl
+    program.step b.ram (rv_pc% KA.earlyAlloc [47]) ⟨endRegs r n lo hi b,m⟩ =
+      some ((rv_pc% KA.earlyAlloc [48]),⟨chooseRegs r n lo hi b,m⟩) := by kernel_rfl
 
 end M0.Runtime.Allocation.Fallback

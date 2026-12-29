@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Resolve.Code
 
@@ -7,12 +8,12 @@ namespace M0.Runtime.FrameAllocator.Insert
 open MachCSL M0.Early
 
 def entry := KA.insertChunk
-def returnPC := Add.entry + 0x102
-def initPC := entry + 28
-def shiftPC := entry + 32
-def testPC := entry + 36
-def resumePC := entry + 60
-def exitPC := entry + 76
+def returnPC := rv_next% Add.entry [86]
+def initPC := rv_next% entry [14]
+def shiftPC := rv_next% entry [16]
+def testPC := rv_next% entry [17]
+def resumePC := rv_next% entry [25]
+def exitPC := rv_next% entry [30]
 
 def push := rv_sites% KA.allocatorSnapshot [entry,initPC]
 def setup := rv_sites% KA.allocatorSnapshot [initPC,shiftPC]

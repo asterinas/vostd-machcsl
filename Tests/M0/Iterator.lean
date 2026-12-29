@@ -47,6 +47,6 @@ example : empty 3 4 = true := by decide +kernel
 example : @empty Stack.Window.deep 9 4 = true := by decide +kernel
 example : empty 2 3 = false := by decide +kernel
 example : (program.run bootConfig.ram KA.fdtChild (start 1 4) 13).map Prod.fst =
-    some (KA.fdtChild + 0x76) := by decide +kernel
+    some (rv_pc% KA.fdtChild [47]) := by decide +kernel
 
 end Tests.Iterator

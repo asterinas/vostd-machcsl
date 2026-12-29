@@ -62,13 +62,13 @@ theorem checkRun (q : Phase) (s : State) (safe : id.toNat < 2^63-1) :
     have hi : bound.toNat = 2^63-2 := by decide +kernel
     omega
   apply Instruction.link (ops :=
-    [⟨checkPC q,checkPC q+2,.core (.simple (.addi 13 0 0xffd))⟩,
-     ⟨checkPC q+2,checkPC q+4,.core (.simple (.srli 13 13 1))⟩,
-     ⟨checkPC q+4,exitPC q,.core (.simple (.branch .BLTU 13 12 (failOff q)))⟩])
+    [⟨checkPC q,shiftPC q,.core (.simple (.addi 13 0 0xffd))⟩,
+     ⟨shiftPC q,branchPC q,.core (.simple (.srli 13 13 1))⟩,
+     ⟨branchPC q,exitPC q,.core (.simple (.branch .BLTU 13 12 (failOff q)))⟩])
     (by cases q <;> kernel_rfl)
   erw [core 13 (-3),Borrow.Segment.shr bound (by change ((-3 : PAddr) >>> 1) = bound; decide +kernel),
-    branch (dest := checkPC q+4+(failOff q).signExtend 64) false
-      (by cases q <;> decide +kernel) (by exact cmp) rfl]
+    branch (dest := failPC q) false
+      (by cases q <;> decide +kernel) (by exact cmp) (by cases q <;> kernel_rfl)]
   rfl
 
 theorem postOf (q : Phase) (word : Word s.mem counter 8 id) : Post s (result q s id) id := by

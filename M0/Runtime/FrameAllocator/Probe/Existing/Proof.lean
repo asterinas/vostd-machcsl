@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Probe.Existing.Spec
 import M0.Runtime.FrameAllocator.Probe.Hit
 
@@ -15,7 +16,7 @@ theorem skip {s t : State} {id : PAddr} {k : Nat} (checked : Checked s t k id id
     exact beq_eq_false_iff_ne.mpr ne
   apply Instruction.link (ops := compareOps) (by kernel_rfl)
   unfold compareOps
-  erw [branch (dest := entry+78) false (by decide +kernel) (by exact reject) (by kernel_rfl),
+  erw [branch (dest := (rv_next% entry [27])) false (by decide +kernel) (by exact reject) (by kernel_rfl),
     Steps.jump exitPC]
   rfl
 

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.AtomicAccess
 import M0.Code.Blocks.Extra
 import M0.Memory.FrameMeta.Lock
@@ -65,10 +66,10 @@ private def allocatorLock (pc : Addr) (row : Row) (d a v : Reg)
     exact allocatorValidWith cpu hc (Access.boot cpu hc) pc row d a v hop loc hd)
 
 def allocator : Replay.Piece :=
-  allocatorLock (KA.allocatorInit + 0x16) (rv_row% KA.initSnapshot [KA.allocatorInit + 0x16]) 11 8 10
+  allocatorLock (rv_pc% KA.allocatorInit [9]) (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [9])]) 11 8 10
 
 def earlyAlloc : Replay.Piece :=
-  allocatorLock (KA.earlyAlloc + 0xe) (rv_row% Blocks.extraSnapshot [KA.earlyAlloc + 0xe]) 14 12 13
+  allocatorLock (rv_pc% KA.earlyAlloc [5]) (rv_row% Blocks.extraSnapshot [(rv_pc% KA.earlyAlloc [5])]) 14 12 13
 
 open M0.FrameMeta
 
@@ -98,7 +99,7 @@ theorem serialValidWith [platform : Board] [BootWindow] {hlc : HasLC}
   let r3 := r2.set 13 0
   have ha' : r1.get 11 = KA.serialPort := ha
   have amo := execSpecF_amoor_w_aqMapped cpu c false KA.rootPPN hc.hok K access.token
-    atomicPC (atomicPC + 4) 13 11 12 (by decide) r1 Rust.serialPA 2#32
+    atomicPC (rv_next% atomicPC [1]) 13 11 12 (by decide) r1 Rust.serialPA 2#32
     (by rw [ha']; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [ha']; exact access.high _ _ _ (.inr (.inr (.inr (.inl rfl)))) (by decide +kernel))
   rw [show r1.get 12 = 0x100 by rfl, show BitVec.signExtend 64 2#32 = 2 by decide,
@@ -112,20 +113,20 @@ theorem serialValidWith [platform : Board] [BootWindow] {hlc : HasLC}
     rw [hs,hv] at shift
     exact (shift.frame _).frameL _
   refine access.step hc amo ?_ fetch
-  refine access.step (pc' := atomicPC+8) (P' := iprop(gprFile cpu r3 ∗ Rust.port 0x102))
+  refine access.step (pc' := (rv_next% atomicPC [2])) (P' := iprop(gprFile cpu r3 ∗ Rust.port 0x102))
     hc ?_ ?_ fetch
   · have shift := execSpecF_srlw_raw (GF := GF) cpu (DFrac.own 1) c
-      (atomicPC+4) (atomicPC+8) 13 13 10 (by decide) r2
+      (rv_next% atomicPC [1]) (rv_next% atomicPC [2]) 13 13 10 (by decide) r2
     rw [show r2.get 10 = 8 from hs,show r2.get 13 = 2 by rfl] at shift
     exact (shift.frame _).frameL _
-  refine access.step (pc' := atomicPC+12) (P' := iprop(gprFile cpu (locked r) ∗ Rust.port 0x102))
+  refine access.step (pc' := (rv_next% atomicPC [3])) (P' := iprop(gprFile cpu (locked r) ∗ Rust.port 0x102))
     hc ?_ ?_ fetch
   · have mask := execSpecF_andi (GF := GF) cpu (DFrac.own 1) c
-      (atomicPC+8) (atomicPC+12) 0xff 13 13 (by decide) r3
+      (rv_next% atomicPC [2]) (rv_next% atomicPC [3]) 0xff 13 13 (by decide) r3
     rw [show r3.get 13 = 0 by rfl] at mask
     exact (mask.frame _).frameL _
   exact access.step (pc' := formatPC) hc
-    (((execSpecF_btype cpu _ c (atomicPC + 12) (atomicPC + 14) 0x14 13 0 (by decide)
+    (((execSpecF_btype cpu _ c (rv_next% atomicPC [3]) (rv_next% atomicPC [4]) 0x14 13 0 (by decide)
       .BEQ (locked r) (by decide +kernel)).frame _).frameL _) (Binary.done cpu _ _ _) fetch
 
 def serial : Replay.Piece := serialWord.piece (by

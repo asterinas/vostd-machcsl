@@ -38,9 +38,9 @@ theorem initial (p : Params) (seen : Bool) :
 
 def result (r : Regs) (cs : Cells) (left : PAddr) : Cut :=
   let s := Counter.bumped r cs left 0
-  let t := s.regs |>.set 10 (.lit Counter.cursor) |>.set 1 (.lit (PcRel.upper (KA.extensionInit + 0xc8) KA.peekU32))
-    |>.set 1 (.lit (KA.extensionInit + 0xd0)) |>.set 11 (.lit left) |>.set 12 (.lit 4)
-  Cut.freeze (if left.ult 4 then (KA.peekU32 + 0x30) else (KA.peekU32 + 0x8))
+  let t := s.regs |>.set 10 (.lit Counter.cursor) |>.set 1 (.lit (PcRel.upper (rv_pc% KA.extensionInit [64]) KA.peekU32))
+    |>.set 1 (.lit (rv_pc% KA.extensionInit [66])) |>.set 11 (.lit left) |>.set 12 (.lit 4)
+  Cut.freeze (if left.ult 4 then (rv_pc% KA.peekU32 [17]) else (rv_pc% KA.peekU32 [3]))
     ⟨t,s.cells.tail⟩
 
 theorem resume_eq (img : Image) (dt : File) (r : Regs) (cs : Cells) (left : PAddr) :

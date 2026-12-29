@@ -18,11 +18,11 @@ include hc bank access
 theorem path (h : Ready s img) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC (t.own cpu) ∧ Post s t := by
   have start := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (firstRun h)
-  have off : Binary.path phys K cpu cfg csrPC ((atCsr s).own cpu) csrRows testPC
-      (((atCsr s).set 9 0).own cpu) :=
-    M0.Runtime.Atomic.statusBranchWith cpu hc access (atCsr s) csrPC 9 .BEQ 8
+  have off : Binary.path phys K cpu cfg csrPC ((atCsr img s).own cpu) csrRows testPC
+      (((atCsr img s).set 9 0).own cpu) :=
+    M0.Runtime.Atomic.statusBranchWith cpu hc access (atCsr img s) csrPC 9 .BEQ 8
       csrRows[0].2 csrRows[1].2 csrRows[2].2
-  have rest := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (afterRun s)
+  have rest := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (afterRun img s)
   exact ⟨_,(start.append off).append rest,post h⟩
 
 theorem valid (h : Ready s img) : (contract (GF := GF) cpu s).Valid phys K cpu cfg := by

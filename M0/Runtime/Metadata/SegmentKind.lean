@@ -24,12 +24,17 @@ def base : SegmentKind → PAddr
   | .unusable => KA.segmentUnusable
   | .early => Claim.fromUnused
 
+/-- The shared rows are relocated from the early constructor. Offsets are
+measured from its instruction boundaries. The link proof checks the
+resulting bytes separately for every concrete constructor. -/
+def relocate (k : SegmentKind) (pc : PAddr) := k.base + (pc - Claim.fromUnused)
+
 def vtable : SegmentKind → PAddr
-  | .kernel => rv_addr% KA.metadataSnapshot [base .kernel + 166, base .kernel + 172]
-  | .metaPage => rv_addr% KA.metadataSnapshot [base .metaPage + 166, base .metaPage + 172]
-  | .reserved => rv_addr% KA.metadataSnapshot [base .reserved + 166, base .reserved + 172]
-  | .unusable => rv_addr% KA.metadataSnapshot [base .unusable + 166, base .unusable + 172]
-  | .early => rv_addr% KA.metadataSnapshot [base .early + 166, base .early + 172]
+  | .kernel => rv_addr% KA.metadataSnapshot [(rv_pc% KA.segmentKernel [63]), (rv_pc% KA.segmentKernel [65])]
+  | .metaPage => rv_addr% KA.metadataSnapshot [(rv_pc% KA.segmentPage [63]), (rv_pc% KA.segmentPage [65])]
+  | .reserved => rv_addr% KA.metadataSnapshot [(rv_pc% KA.segmentReserved [63]), (rv_pc% KA.segmentReserved [65])]
+  | .unusable => rv_addr% KA.metadataSnapshot [(rv_pc% KA.segmentUnusable [63]), (rv_pc% KA.segmentUnusable [65])]
+  | .early => rv_addr% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [63]), (rv_pc% KA.segmentEarly [65])]
 
 end SegmentKind
 end M0.Runtime.Metadata

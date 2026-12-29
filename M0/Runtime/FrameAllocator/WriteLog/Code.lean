@@ -8,8 +8,8 @@ context changes when it is reached from allocator initialization. -/
 namespace M0.Runtime.FrameAllocator.WriteLog
 open MachCSL M0.Early FrameMeta
 
-def fallbackPC := KA.writeLog+0x32
-def recordPC := KA.writeLog+0x46
+def fallbackPC := rv_pc% KA.writeLog [19]
+def recordPC := rv_pc% KA.writeLog [26]
 def pick := Sites.fallback.take 7
 def pairs := Sites.fallback.drop 7
 def sites := Sites.dispatch ++ Sites.fallback

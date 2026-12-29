@@ -10,7 +10,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 def entryPC : Addr := KA._start
-def fencePC : Addr := KA._start + 0xb2
+def fencePC : Addr := rv_pc% KA._start [51]
 
 def prefixRows : List Row := rv_rows% KA.snapshot [entryPC, fencePC]
 

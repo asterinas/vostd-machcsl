@@ -99,7 +99,7 @@ theorem access [platform : Board] (i : Input machine dt pa fw)
     cases hit
     have flag : hasSpan (bytes s (extra img pa dt)) flagSlot :=
       ⟨_,List.mem_of_getElem? (i := 1) rfl,Subspan.refl _⟩
-    refine ⟨p.legal (KA.logLevel+0x58) 1,2,?_,rfl⟩
+    refine ⟨p.legal Regions.fdtStatus 1,2,?_,rfl⟩
     exact (View.field (extended (top ok)) flag
       (a := oncePA) (n := 1) (x := 2) (by decide +kernel)).mpr (by decide +kernel)
   · intro s k n check

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Runtime.Format.Path
 import M0.Code.Block
@@ -13,7 +14,7 @@ set_option maxHeartbeats 3600000
 
 def formatString := FrameMeta.logFormat
 def vtable := FrameMeta.logWriter
-def levelSizes := rv_addr% KA.formatSnapshot [levelPC+4,levelPC+8]
+def levelSizes := rv_addr% KA.formatSnapshot [rv_next% levelPC [1],rv_next% levelPC [2]]
 def levelNames := KA.fmtNames
 def infoText := KA.fmtInfoText
 

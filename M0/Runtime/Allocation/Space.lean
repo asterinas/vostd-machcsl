@@ -16,17 +16,18 @@ structure Space (b : BootConfig) (m : Memory) : Prop where
   low : View.available m ⟨(KA.stackTop - 0x280).toNat,0x1a8⟩
   high : View.available m ⟨savePA.toNat,0x28⟩
   data : View.available m ⟨Input.Tail.dataPA.toNat,Input.Tail.dataSize⟩
-  bss : View.available m ⟨Bss.startPA.toNat,Input.Tail.beforeOnce⟩
+  gaps : ∀ i, View.available m (area (Input.Tail.bssGap i))
   globals : View.available m ⟨globalPA.toNat,56⟩
   once : View.available m ⟨oncePA.toNat,8⟩
-  after : View.available m ⟨(oncePA+8).toNat,Input.Tail.afterOnce⟩
   arena : View.available m ⟨Input.Tail.apPA.toNat,Input.Tail.apSize b⟩
-  counters : View.available m ⟨Input.Tail.countersPA.toNat,Input.Tail.countersSize⟩
+  listId : View.available m ⟨Input.Tail.idPA.toNat,8⟩
+  count : View.available m ⟨Input.Tail.countPA.toNat,4⟩
+  logger : View.available m ⟨Input.Tail.loggerPA.toNat,16⟩
 
 variable {b : BootConfig} {m t : Memory} {a : PAddr} {n i : Nat}
 
 theorem Space.transport (h : Space b m) (shape : t.map area = m.map area) : Space b t := by
-  obtain ⟨sep,l,r,d,z,g,o,c,p,u⟩ := h
+  obtain ⟨sep,l,r,d,z,g,o,p,id,count,logger⟩ := h
   constructor <;> simp only [View.available,View.separated,shape] <;> assumption
 
 theorem hasWord (h : View.available m ⟨a.toNat,n⟩) : Has m a n := by
@@ -42,6 +43,24 @@ theorem hasInside {d : Interval} (h : View.available m d)
     (inside : (Interval.mk a.toNat n).inside d) : Has m a n := by
   obtain ⟨p,hp,hd⟩ := h
   exact hasWord ⟨p,hp,Interval.trans inside hd⟩
+
+/-- A field must fit in one of the actual BSS gaps, irrespective of
+which side of the two Once cells the linker chose. -/
+def inGap (p : Interval) := ∃ i, p.inside (area (Input.Tail.bssGap i))
+
+instance (p : Interval) : Decidable (inGap p) := by
+  unfold inGap Interval.inside
+  infer_instance
+
+theorem Space.bssRange (h : Space b m) {p : Interval}
+    (hit : inGap p := by decide +kernel) : View.available m p := by
+  obtain ⟨i,inc⟩ := hit
+  obtain ⟨q,hq,sub⟩ := h.gaps i
+  exact ⟨q,hq,Interval.trans inc sub⟩
+
+theorem Space.bssWord (h : Space b m)
+    (hit : inGap ⟨a.toNat,n⟩ := by decide +kernel) : Has m a n :=
+  hasWord (h.bssRange hit)
 
 theorem wholeWord (sep : View.separated m) (h : Has m a n) (pos : 0 < n := by decide) :
     Whole a n m := by
@@ -76,35 +95,25 @@ theorem Space.stack (h : Space b m) : Stack m := by
   simp only [Interval.inside]
   omega
 
+/-- Check each doubleword of the linked CPU-local source page. It may
+lie in the data image, a published record or any residual BSS gap.
+The containment check rejects a read straddling a span boundary. -/
+private theorem sourceCoverage : ∀ i : Fin 512,
+    let p := Interval.mk (sourcePA.toNat + 8 * i.val) 8
+    p.inside ⟨Input.Tail.dataPA.toNat,Input.Tail.dataSize⟩ ∨
+    p.inside ⟨globalPA.toNat,56⟩ ∨ p.inside ⟨oncePA.toNat,8⟩ ∨ inGap p := by
+  unfold Interval.inside
+  decide +kernel
+
 theorem Space.source (h : Space b m) : Readable m sourcePA := by
   intro i hi
-  have loc := src_eq (Nat.le_of_lt hi)
-  have fixed : Input.Tail.dataPA.toNat ≤ sourcePA.toNat ∧
-      Input.Tail.dataPA.toNat + Input.Tail.dataSize = Bss.startPA.toNat ∧
-      Bss.startPA.toNat % 8 = 0 ∧ sourcePA.toNat % 8 = 0 ∧
-      Bss.startPA.toNat + Input.Tail.beforeOnce = globalPA.toNat ∧
-      globalPA.toNat % 8 = 0 ∧ globalPA.toNat + 56 = oncePA.toNat ∧
-      oncePA.toNat + 8 = (oncePA+8).toNat ∧
-      sourcePA.toNat + 4096 ≤ (oncePA+8).toNat + Input.Tail.afterOnce := by decide +kernel
-  by_cases a : (wordAt sourcePA i).toNat < Bss.startPA.toNat
-  · apply hasInside h.data
-    simp only [Interval.inside]
-    omega
-  by_cases c : (wordAt sourcePA i).toNat < globalPA.toNat
-  · apply hasInside h.bss
-    simp only [Interval.inside]
-    omega
-  by_cases d : (wordAt sourcePA i).toNat < oncePA.toNat
-  · apply hasInside h.globals
-    simp only [Interval.inside]
-    omega
-  by_cases e : (wordAt sourcePA i).toNat < (oncePA+8).toNat
-  · apply hasInside h.once
-    simp only [Interval.inside]
-    omega
-  apply hasInside h.after
-  simp only [Interval.inside]
-  omega
+  have hit := sourceCoverage ⟨i,hi⟩
+  simp only [← src_eq (Nat.le_of_lt hi)] at hit
+  rcases hit with data | record | once | gap
+  · exact hasInside h.data data
+  · exact hasInside h.globals record
+  · exact hasInside h.once once
+  · exact h.bssWord gap
 
 theorem Space.cells (h : Space b m) {allowHigh : Bool} (p : Plan b allowHigh) : TableSpace b m := by
   intro i hi

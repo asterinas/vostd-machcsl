@@ -11,7 +11,9 @@ set_option maxHeartbeats 6000000
 set_option maxRecDepth 65536
 
 private def pick (pc : Addr) : Bool :=
-  [0xc4,0xca,0xd0,0xe6,0xf6,0xfa,0x11c].contains (pc - KA.allocatorInit).toNat
+  [rv_pc% KA.allocatorInit [69], rv_pc% KA.allocatorInit [71], rv_pc% KA.allocatorInit [73],
+   rv_pc% KA.allocatorInit [79], rv_pc% KA.allocatorInit [85], rv_pc% KA.allocatorInit [86],
+   rv_pc% KA.allocatorInit [96]].contains pc
 
 private def mv (x : Addr) := applyWord (· + ·) 0 x
 private def upper (x : Addr) := withWord x (fun y => y >>> 32)
@@ -176,7 +178,7 @@ private def raw (k : Side) (x : Region) (s : Winners) (keep take : Bool) : Winne
   ⟨if lo then mv x.start else s.a,if lo then mv (lowStop k x) else s.z,
    if hi then mv (highBase k x) else s.u,if hi then mv (stop x) else s.w⟩
 
-def comparePC := KA.allocatorInit + 0xbe
+def comparePC := rv_pc% KA.allocatorInit [67]
 
 private def loaded (r : RegMap) (x : Region) := (r.set 7 x.start).set 28 x.size
 

@@ -16,17 +16,8 @@ def withIds := afterId.takeRange countPA 4
 def afterIds := withIds.takeRows publishRows
 def idRows := CpuLocal.allRows ++ publishRows
 
-def idPairs : List (PAddr × PAddr) := [(phys storePC - 2, phys storePC)]
-
 theorem slots_free : afterCpuLocal.allows idPA 4 = true ∧ afterId.allows countPA 4 = true := by
   decide +kernel
-
-theorem id_shared : SharedCode CpuLocal.allRows (overlapBytes idPairs) :=
-  overlap_known _ _ (by decide +kernel)
-
-theorem id_free : ∀ a ∈ unread publishRows (overlapBytes idPairs), withIds.free a.toNat :=
-  withIds.freshBytes [(phys storePC + 2, 6), (phys KA.ostdInit + 0xd0,0x16)]
-    _ _ (by decide +kernel) (by decide +kernel)
 
 structure IdInput (img : Image) (data : Fdt.Header) : Prop extends CpuLocalInput img data where
   idWritable : img.dataLayout idPA 4 true = true
@@ -37,7 +28,7 @@ structure IdInput (img : Image) (data : Fdt.Header) : Prop extends CpuLocalInput
 theorem IdInput.extension {img : Image} {data : Fdt.Header} (h : IdInput img data) :
     Extension img withIds CpuLocal.allRows publishRows :=
   ⟨h.toCpuLocalInput.extension.checked, h.idCode, h.idLayout,
-    ⟨_, id_shared, id_free⟩⟩
+    fetch_coverage% withIds CpuLocal.allRows publishRows⟩
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

@@ -8,7 +8,7 @@ open MachCSL LeanRV64D M0.Early M0.Mapped
 set_option maxRecDepth 65536
 
 abbrev start := inlinePC
-def sites : List Site := rv_sites% KA.formatSnapshot [start,KA.fmtWrite+0x194]
+def sites : List Site := rv_sites% KA.formatSnapshot [start,(rv_pc% KA.fmtWrite [150])]
 def rows := Early.code sites
 
 theorem count : rows.length = 18 := by kernel_rfl

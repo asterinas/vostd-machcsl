@@ -54,7 +54,7 @@ theorem lists (p : Plan b) : Lists.Stored b t.mem (finish b c (x::xs) model) := 
   | last step => exact step.lists p
   | more _ _ _ ih => exact ih
 
-theorem published : Word t.mem buddyPA 8 (finish b c (x::xs) model).amount := by
+theorem published : Word t.mem buddySizePA 8 (finish b c (x::xs) model).amount := by
   induction h with
   | @last x model s t step =>
     change Word _ _ _ (Step.result b c x model).amount
@@ -62,7 +62,7 @@ theorem published : Word t.mem buddyPA 8 (finish b c (x::xs) model).amount := by
     exact step.published
   | more _ _ _ ih => exact ih
 
-theorem unlocked : Word t.mem (buddyPA+8) 4 0 := by
+theorem unlocked : Word t.mem buddyLockPA 4 0 := by
   induction h with
   | last step => exact step.unlocked
   | more _ _ _ ih => exact ih
@@ -81,7 +81,7 @@ theorem returned : ∀ k ∈ [1,2,8,9,18,19,20,21,22,23,24,25,26,27],
 theorem keep {a k z} (old : Word s.mem a k z)
     (stack : apart initStackPA initStackSize a k := by decide +kernel)
     (counter : apart ListId.counter 8 a k := by decide +kernel)
-    (pool : apart buddyPA buddySize a k := by decide +kernel)
+    (pool : apart buddyLockPA buddyPoolBytes a k ∧ apart buddySizePA 8 a k := by decide +kernel)
     (below : a.toNat+k ≤ Input.Tail.apPA.toNat := by decide +kernel)
     (port : apart Rust.serialPA 4 a k := by decide +kernel)
     (calls : apart Feed.counter 8 a k := by decide +kernel) :
@@ -89,9 +89,8 @@ theorem keep {a k z} (old : Word s.mem a k z)
   induction h with
   | last step => exact step.keep old stack counter pool below
   | more step charge _ ih =>
-    have sub : buddyPA.toNat ≤ (buddyPA+8).toNat ∧
-        (buddyPA+8).toNat + 4 ≤ buddyPA.toNat + buddySize := by decide +kernel
-    have lock : apart (buddyPA+8) 4 a k := by unfold apart at *; omega
+    have sub : 4 ≤ buddyPoolBytes := by decide +kernel
+    have lock : apart buddyLockPA 4 a k := by unfold apart at *; omega
     exact ih (charge.keepFromEntry (step.keep old stack counter pool below) stack port calls lock)
 
 end Trace
@@ -111,7 +110,7 @@ abbrev Complete (b : BootConfig) (img : Image) (c : Cursors) (r : RegMap) (s t :
 
 theorem totals (p : Plan b) (supply : Captured.Supply b c pool) (h : Complete b img c r s t) :
     Lists.Stored b t.mem (finish b c (schedule b c) .initial) ∧
-    Word t.mem buddyPA 8 (BitVec.ofNat 64 (size b c (schedule b c))) ∧
+    Word t.mem buddySizePA 8 (BitVec.ofNat 64 (size b c (schedule b c))) ∧
     Word t.mem ReturnAdd.totalPA 8 (BitVec.ofNat 64 (size b c (schedule b c))) := by
   have stored := h.lists p
   have visible := h.published

@@ -22,9 +22,9 @@ structure Layout (b : BootConfig) (lo : PAddr) (k : Nat) : Prop where
 variable {b : BootConfig} {lo : PAddr} {k : Nat}
 
 theorem lower (small : k < 32) :
-    (buddyPA+16).toNat ≤ (slot k).toNat ∧ (slot k).toNat + 32 ≤ totalPA.toNat :=
+    buddyListsPA.toNat ≤ (slot k).toNat ∧ (slot k).toNat + 32 ≤ totalPA.toNat :=
   (by decide +kernel : ∀ i : Fin 32,
-    (buddyPA+16).toNat ≤ (slot i.val).toNat ∧ (slot i.val).toNat+32 ≤ totalPA.toNat) ⟨k,small⟩
+    buddyListsPA.toNat ≤ (slot i.val).toNat ∧ (slot i.val).toNat+32 ≤ totalPA.toNat) ⟨k,small⟩
 
 theorem layout (p : Plan b) (frame : Slot.Frame b lo) (small : k < 32) : Layout b lo k := by
   obtain ⟨low,high⟩ := lower small

@@ -27,8 +27,8 @@ def writable := permit off
 
 def input (ro : Bytes) : Data := ⟨text,size,KernelInit.Isa.projectRO ro,writable,fun _ _ => none⟩
 
-def entry := KA.extensionInit + 0x3ba
-def exitPC := KA.extensionInit + 0x6c2
+def entry := rv_pc% KA.extensionInit [320]
+def exitPC := rv_pc% KA.extensionInit [590]
 def count := 2822
 def table := FdtKeys.table
 

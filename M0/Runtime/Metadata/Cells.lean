@@ -11,7 +11,7 @@ set_option maxHeartbeats 2400000
 
 def slot (a : PAddr) (n : Nat) (v : BitVec (8*n)) : Span := ⟨a,n,nthByte v⟩
 def lower := KA.stackTop - 0x280
-def flag := Logger.logPA + 24
+def flag := Logger.customPA
 
 def table (vs : Bytes) : Span := ⟨Report.info,0x3040,vs⟩
 

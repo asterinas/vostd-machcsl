@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Boot.Paging.Read
 import M0.Runtime.Metadata.Borrow.Root.Proof
 
@@ -15,7 +16,7 @@ theorem valid (cpu : CPU) (hc : Config (GF := GF) cfg)
     (bank : imageBank.Within machine.ram) :
     (contract (GF := GF) cpu s).Valid phys (T cpu) cpu cfg := by
   have first := execSpecF_csrr_satp (GF := GF) cpu (.own 1) cfg false hc.hok.1
-    initPC (initPC+4) 10 (by decide) s.regs
+    initPC (rv_next% initPC [1]) 10 (by decide) s.regs
   have op : csr.op.ast = .CSRReg (0x180#12,.Regidx 0#5,.Regidx 10,.CSRRS) := by rfl
   rw [← op, readback hc] at first
   have last := Early.run_pathIn bank cpu cfg hc _ _ _ _ _ (run s)

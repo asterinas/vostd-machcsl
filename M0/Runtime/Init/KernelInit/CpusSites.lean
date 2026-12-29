@@ -11,43 +11,45 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x38, KA.extensionInit + 0x5a]
+def extensionInit_at14 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [14], rv_pc% KA.extensionInit [25]]
 
-def b1 : List Site :=
-  rv_sites% KA.initSnapshot [KA.extensionInit + 0x5a, KA.extensionInit + 0x6c]
+def extensionInit_at25 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.extensionInit [25], rv_pc% KA.extensionInit [30]]
 
-def b2 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus, KA.cpus + 0x26]
+def cpus_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.cpus, rv_pc% KA.cpus [15]]
 
-def b3 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0x26, KA.cpus + 0x2a]
+def cpus_at15 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [15], rv_pc% KA.cpus [17]]
 
-def b4 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0x2a, KA.cpus + 0x4a]
+def cpus_at17 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [17], rv_pc% KA.cpus [32]]
 
-def b5 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0x4a, KA.cpus + 0x7a]
+def cpus_at32 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [32], rv_pc% KA.cpus [48]]
 
-def b6 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0x98, KA.cpus + 0xa0]
+def cpus_at57 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [57], rv_pc% KA.cpus [59]]
 
-def b7 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0xa0, KA.cpus + 0xa2]
+def cpus_at59 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [59], rv_pc% KA.cpus [60]]
 
-def b8 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0xa2, KA.cpus + 0xb0]
+def cpus_at60 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [60], rv_pc% KA.cpus [65]]
 
-def b9 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0xb0, KA.cpus + 0xb6]
+def cpus_at65 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [65], rv_pc% KA.cpus [67]]
 
-def b10 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0xb6, KA.cpus + 0xd8]
+def cpus_at67 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [67], rv_pc% KA.cpus [79]]
 
-def b11 : List Site :=
-  rv_sites% KA.initSnapshot [KA.cpus + 0xd8, KA.cpus + 0x126]
+def cpus_at79 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.cpus [79], rv_pc% KA.cpus [111]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11]
+  [extensionInit_at14, extensionInit_at25, cpus_at0, cpus_at15,
+   cpus_at17, cpus_at32, cpus_at57, cpus_at59,
+   cpus_at60, cpus_at65, cpus_at67, cpus_at79]
 
 end M0.KernelInit.Cpus.Sites

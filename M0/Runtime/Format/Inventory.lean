@@ -47,7 +47,7 @@ theorem hasInterval {b : BootConfig} {r : FreeRAM} (p : Allocation.Plan b)
 theorem Used.keep {b : BootConfig} {s t : State} {r : FreeRAM}
     {pa : PAddr} {k : Nat} {x : BitVec (8*k)} (h : Used b s t r) (p : Allocation.Plan b)
     (v : Report.Word s.mem pa k x)
-    (info : apart trackingPA 16 pa k := by decide +kernel)
+    (info : apart trackingStartPA 8 pa k ∧ apart trackingPA 8 pa k := by decide +kernel)
     (bounds : apart (physical (FrameMeta.metaSP+40)) 16 pa k := by decide +kernel)
     (acq : apart Report.alloc 4 pa k := by decide +kernel)
     (saved : apart (physical (FrameMeta.metaSP+56)) 32 pa k := by decide +kernel)
@@ -56,9 +56,9 @@ theorem Used.keep {b : BootConfig} {s t : State} {r : FreeRAM}
     (outside : Inventory.stable pa k := by decide +kernel) :
     Report.Word t.mem pa k x := by
   obtain ⟨_,_,_,track,snap,scan,mark⟩ := h.history
-  obtain ⟨_,w,z⟩ := track.trace
+  obtain ⟨_,_,lo,hi,z⟩ := track.trace
   obtain ⟨_,loop,finish⟩ := mark.trace
-  have word := scan.keep (snap.keep (z.keep (w.keep v info) bounds) acq saved rel) outside
+  have word := scan.keep (snap.keep (z.keep (hi.keep (lo.keep v info.1) info.2) bounds) acq saved rel) outside
   have alive := loop.preserved.keep word outside.1 outside.2.1 result outside.2.2.2.1
   exact finish.keep p alive outside.1 outside.2.1 result outside.2.2.2.1
 

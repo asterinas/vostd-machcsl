@@ -33,18 +33,18 @@ theorem peekBound (c : Context) {len : PAddr} (m : Memory)
     (layout : Layout sp out cursor) (input : r.get 10 = addr cursor)
     (lenWord : Early.read st (cursor+8) 8 = len) (enough : 4 ≤ len.toNat) :
     program.run c.bank KA.peekU32 (frame r st m) 1 =
-      some (KA.peekU32 + 8,frame (lengthRegs r len) st m) := by
+      some ((rv_pc% KA.peekU32 [3]),frame (lengthRegs r len) st m) := by
   have := layout.fits
   have cond : bcond .BLTU ((lengthRegs r len).get 11) ((lengthRegs r len).get 12) = false := by
     change bcond .BLTU len 4 = false
     simp only [bcond, BitVec.ult, decide_eq_false_iff_not]
     exact Nat.not_lt.mpr enough
-  rw [one Blocks.b623]
-  simp only [sites,Blocks.b623,basic,Option.getD_some]
-  rw [loadSlot c 10 11 cursor 8 (KA.peekU32+2) len input layout.source (by omega) lenWord,
-      core (KA.peekU32+4) 12 4]
+  rw [one Blocks.peekU32_at0]
+  simp only [sites,Blocks.peekU32_at0,basic,Option.getD_some]
+  rw [loadSlot c 10 11 cursor 8 (rv_pc% KA.peekU32 [1]) len input layout.source (by omega) lenWord,
+      core (rv_pc% KA.peekU32 [2]) 12 4]
   change Early.run _ (frame (lengthRegs r len) _ m) _ _ = _
-  rw [branch .BLTU 11 12 0x2c false (KA.peekU32+8) cond]
+  rw [branch .BLTU 11 12 0x2c false (rv_pc% KA.peekU32 [3]) cond]
   rfl
 
 theorem peekBytes (c : Context) {v : PAddr} (len : PAddr)
@@ -52,28 +52,28 @@ theorem peekBytes (c : Context) {v : PAddr} (len : PAddr)
     (even : (r.get 1).toNat % 2 = 0)
     (ptr : Early.read st cursor 8 = v)
     (tag : Node.Tag c.bank st m v tok) (direct : Direct tok ∨ tok = 4) :
-    program.run c.bank (KA.peekU32+8) (frame (lengthRegs r len) st m) 1 =
+    program.run c.bank (rv_pc% KA.peekU32 [3]) (frame (lengthRegs r len) st m) 1 =
       some (r.get 1,frame (peekRegs r v len tok) st m) := by
   have := layout.fits
-  rw [one Blocks.b624]
-  simp only [sites,Blocks.b624,basic,Option.getD_some]
-  rw [loadSlot c 10 10 cursor 0 (KA.peekU32+0xa) v (by exact input) layout.source (by omega) ptr,
-      byteLoad false 11 10 2 (KA.peekU32+0xe) tag.b2,
-      byteLoad true 12 10 3 (KA.peekU32+0x12) tag.lo,
-      byteLoad false 13 10 0 (KA.peekU32+0x16) tag.hi,
-      byteLoad false 10 10 1 (KA.peekU32+0x1a) tag.b1]
-  rw [core (KA.peekU32+0x1e) 12 (BitVec.ofNat 64 tok) (ok := by
+  rw [one Blocks.peekU32_at3]
+  simp only [sites,Blocks.peekU32_at3,basic,Option.getD_some]
+  rw [loadSlot c 10 10 cursor 0 (rv_pc% KA.peekU32 [4]) v (by exact input) layout.source (by omega) ptr,
+      byteLoad false 11 10 2 (rv_pc% KA.peekU32 [5]) tag.b2,
+      byteLoad true 12 10 3 (rv_pc% KA.peekU32 [6]) tag.lo,
+      byteLoad false 13 10 0 (rv_pc% KA.peekU32 [7]) tag.hi,
+      byteLoad false 10 10 1 (rv_pc% KA.peekU32 [8]) tag.b1]
+  rw [core (rv_pc% KA.peekU32 [9]) 12 (BitVec.ofNat 64 tok) (ok := by
         intro mem
         rcases direct with (rfl | rfl | rfl | rfl) | rfl <;> kernel_rfl),
-      core (KA.peekU32+0x20) 11 0,
-      core (KA.peekU32+0x22) 10 0,
-      core (KA.peekU32+0x26) 13 0,
-      core (KA.peekU32+0x28) 11 (applyWord (· ||| ·) 0 (BitVec.ofNat 64 tok)),
+      core (rv_pc% KA.peekU32 [10]) 11 0,
+      core (rv_pc% KA.peekU32 [11]) 10 0,
+      core (rv_pc% KA.peekU32 [12]) 13 0,
+      core (rv_pc% KA.peekU32 [13]) 11 (applyWord (· ||| ·) 0 (BitVec.ofNat 64 tok)),
       show applyWord (· ||| ·) 0 (BitVec.ofNat 64 tok) = (BitVec.ofNat 64 tok) by simp [applyWord_eq],
-      core (KA.peekU32+0x2a) 10 0,
-      core (KA.peekU32+0x2c) 11 (applyWord (· ||| ·) (BitVec.ofNat 64 tok) 0),
+      core (rv_pc% KA.peekU32 [14]) 10 0,
+      core (rv_pc% KA.peekU32 [15]) 11 (applyWord (· ||| ·) (BitVec.ofNat 64 tok) 0),
       show applyWord (· ||| ·) (BitVec.ofNat 64 tok) 0 = (BitVec.ofNat 64 tok) by simp [applyWord_eq],
-      core (KA.peekU32+0x2e) 10 1]
+      core (rv_pc% KA.peekU32 [16]) 10 1]
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq, BitVec.add_zero, Ascii.jump_eq even]
   conv => rhs; arg 1; arg 1; rw [← ret]

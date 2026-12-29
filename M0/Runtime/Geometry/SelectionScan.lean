@@ -110,7 +110,7 @@ private theorem result {l : RegionLayout} (v : l.Valid) (p : Prefer l) :
     apply_ite (BitVec.ofNat 64)]
   rfl
 
-private def row (v : List Site) (rest : List Site) := b6 ++ (v ++ (b7 ++ rest))
+private def row (v : List Site) (rest : List Site) := allocatorInit_at63 ++ (v ++ (allocatorInit_at61 ++ rest))
 
 private theorem plan (q : Route) :
     (scan q).flatten = pre ++ row [] (row (visit .below true false).flatten

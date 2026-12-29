@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Guard.Code
 
@@ -8,9 +9,9 @@ open MachCSL LeanRV64D M0.Early M0.Bare
 
 open private M0.Runtime.Atomic.statusBranch from M0.Runtime.Atomic
 
-def amoPC := guardReturn + 14
-def checkPC := guardReturn + 38
-def initPC := guardReturn + 228
+def amoPC := rv_next% guardReturn [4]
+def checkPC := rv_next% guardReturn [11]
+def initPC := rv_next% guardReturn [78]
 
 def table : PAddr := KA.bootTable - 8
 def lockPA := physical (table + 8)
@@ -22,7 +23,7 @@ def amoRow : Row := rv_row% KA.metadataSnapshot [amoPC]
 def acquire : Atomic.Update where
   pc := amoPC
   rows := [(amoPC,amoRow)]
-  target := amoPC+4
+  target := rv_next% amoPC [1]
   pa := lockPA
   width := 4
   old := 0
@@ -30,19 +31,19 @@ def acquire : Atomic.Update where
   accept r := r.get 10 == table+8 && r.get 11 == 1
   updated r := r.set 12 0
 
-def test : List Site := rv_sites% KA.metadataSnapshot [amoPC+4,guardReturn+24]
+def test : List Site := rv_sites% KA.metadataSnapshot [rv_next% amoPC [1],rv_next% guardReturn [7]]
 
 private def loadStatus : Row := rv_row% KA.metadataSnapshot [checkPC]
-private def maskStatus : Row := rv_row% KA.metadataSnapshot [checkPC+4]
-private def branchStatus : Row := rv_row% KA.metadataSnapshot [checkPC+6]
+private def maskStatus : Row := rv_row% KA.metadataSnapshot [rv_next% checkPC [1]]
+private def branchStatus : Row := rv_row% KA.metadataSnapshot [rv_next% checkPC [2]]
 
 /-- Keep the ELF decoder independent of the proof carried by Replay.Piece. -/
-def statusCode := [(checkPC,loadStatus),(checkPC+4,maskStatus),(checkPC+6,branchStatus)]
+def statusCode := [(checkPC,loadStatus),((rv_next% checkPC [1]),maskStatus),((rv_next% checkPC [2]),branchStatus)]
 
 def status : Replay.Piece :=
   M0.Runtime.Atomic.statusBranch checkPC 10 .BNE 0x8e loadStatus maskStatus branchStatus
 
-def inspect : List Site := rv_sites% KA.metadataSnapshot [checkPC+8,checkPC+42]
+def inspect : List Site := rv_sites% KA.metadataSnapshot [rv_next% checkPC [3],rv_next% checkPC [14]]
 def rows := Early.code setup ++ acquire.rows ++ Early.code test ++ statusCode ++ Early.code inspect
 
 theorem size : rows.length = 21 ∧ (rows.map Prod.fst).Nodup := by decide +kernel

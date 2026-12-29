@@ -49,7 +49,7 @@ theorem onceToChosen [BootWindow] (f : RegFile) (hk : Config (GF := GF) (afterSe
     (firmware : BootImage) (rest : IProp GF) :
     let real := i.initial img firmware
     resumeAt (i.hart k) (afterService f) KA.chosen (i.chosenState k img f real rest) ⊢
-    resumeAt (i.hart k) (afterService f) (KA.infoSlow + 0x96) (i.onceState k img f real rest) := by
+    resumeAt (i.hart k) (afterService f) (rv_pc% KA.infoSlow [49]) (i.onceState k img f real rest) := by
   have alloc := i.reserveCall (GF := GF) img hc fits firmware
   dsimp only at alloc ⊢
   unfold resumeAt onceState

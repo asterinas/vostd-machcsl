@@ -11,7 +11,7 @@ set_option maxHeartbeats 4400000
 set_option maxRecDepth 32768
 
 def frame := Child.counting false
-def headPC : PAddr := (KA.skipNode + 0x174)
+def headPC : PAddr := (rv_pc% KA.skipNode [129])
 
 structure Slice where
   root : Word
@@ -32,7 +32,7 @@ def after : Bool → Slice
 
 def bank (a : Slice) : Bank := fun d =>
   match d.toNat with
-  | 1 => .literal (KA.skipNode + 0x16e)
+  | 1 => .literal (rv_pc% KA.skipNode [127])
   | 2 => .literal (KA.sp - 0x3c0)
   | 5 => .literal 4
   | 6 => .literal 240
@@ -66,23 +66,23 @@ def facts (a : Slice) : Facts :=
    ⟨0x3b58,8,.reg 22⟩, ⟨0x3b60,8,.reg 21⟩,
    ⟨0x3b68,8,.reg 20⟩, ⟨0x3b70,8,.literal 3⟩,
    ⟨0x3b78,8,.ptr (a.cursor.shift (-8))⟩, ⟨0x3b80,8,.literal 4⟩,
-   ⟨0x3b88,8,.literal (KA.sp - 0x408)⟩, ⟨0x3ba8,8,.literal (KA.nodeProperty + 0x11a)⟩,
+   ⟨0x3b88,8,.literal (KA.sp - 0x408)⟩, ⟨0x3ba8,8,.literal (rv_pc% KA.nodeProperty [86])⟩,
    ⟨0x3bd0,8,.literal 0x3000000⟩, ⟨0x3bd8,8,.literal KA.deviceTree⟩,
-   ⟨0x3be0,8,.literal (Stack.addr frame.cursor)⟩, ⟨0x3be8,8,.literal (KA.skipNode + 0x112)⟩,
+   ⟨0x3be0,8,.literal (Stack.addr frame.cursor)⟩, ⟨0x3be8,8,.literal (rv_pc% KA.skipNode [95])⟩,
    ⟨0x3bb0,8,.reg 23⟩, ⟨0x3bb8,8,.reg 22⟩,
    ⟨0x3bc0,8,.reg 21⟩, ⟨0x3bc8,8,.reg 20⟩,
    ⟨0x3c18,8,.literal 3⟩, ⟨0x3c20,8,.literal 0x1000000⟩,
    ⟨0x3c28,8,.literal KA.deviceTree⟩, ⟨0x3c30,8,.literal (Stack.addr frame.cursor)⟩,
-   ⟨0x3c38,8,.literal (KA.skipNode + 0x16e)⟩, ⟨0x3c48,8,.literal 0⟩,
+   ⟨0x3c38,8,.literal (rv_pc% KA.skipNode [127])⟩, ⟨0x3c48,8,.literal 0⟩,
    ⟨0x3c58,8,.literal 8⟩, ⟨0x3c50,8,.ptr (a.root.shift 16)⟩,
    ⟨0x3bf0,8,.reg 25⟩, ⟨0x3c68,8,.literal 3⟩,
    ⟨0x3c70,8,.literal 0x1000000⟩, ⟨0x3c78,8,.literal KA.deviceTree⟩,
-   ⟨0x3c80,8,.literal (Stack.addr frame.cursor)⟩, ⟨0x3c88,8,.literal (KA.skipNode + 0x16e)⟩,
+   ⟨0x3c80,8,.literal (Stack.addr frame.cursor)⟩, ⟨0x3c88,8,.literal (rv_pc% KA.skipNode [127])⟩,
    ⟨0x3c98,8,.literal 0⟩, ⟨0x3ca8,8,.literal 7⟩,
    ⟨0x3ca0,8,.ptr (a.root.shift 4)⟩, ⟨0x3c40,8,.reg 25⟩,
    ⟨0x3c60,8,.reg 21⟩, ⟨0x3cb8,8,.ptr a.root⟩,
    ⟨0x3cc0,8,.lit a.total⟩, ⟨0x3cc8,8,.literal (Stack.addr frame.cursor)⟩,
-   ⟨0x3cd0,8,.literal (Stack.addr frame.out)⟩, ⟨0x3cd8,8,.literal (KA.fdtChild + 0x132)⟩,
+   ⟨0x3cd0,8,.literal (Stack.addr frame.out)⟩, ⟨0x3cd8,8,.literal (rv_pc% KA.fdtChild [115])⟩,
    ⟨0x3e30,8,.lit ⟨.parentLen,0⟩⟩, ⟨0x3e28,8,.ptr ⟨.outer,0⟩⟩,
    ⟨0x3e20,8,.lit (a.total.shift (-12))⟩, ⟨0x3e18,8,.ptr (a.root.shift 12)⟩,
    ⟨0x3e10,8,.literal KA.deviceTree⟩, ⟨0x3e08,8,.literal 7⟩,

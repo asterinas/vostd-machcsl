@@ -77,7 +77,7 @@ theorem splitInput (ok : i.tailOK img = true) (key : Find.key img = Fdt.ascii "/
     (f : RegFile) :
     ∃ r st m,
       program.run i.config.ram KA.nodeFind (i.tailStart k img f) 19 =
-        some (KA.nodeFind + 0x5c, frame r st (blob pa dt :: m)) ∧
+        some ((rv_pc% KA.nodeFind [38]), frame r st (blob pa dt :: m)) ∧
       Split r ∧ Slash st ∧ read st 0xe50 8 = Find.ptr pa dt ∧ read st 0xe58 8 = Find.length pa dt ∧
       r.get 8 = rootOut ∧ PublishedFrom pa dt m img := by
   let base := Input.atChosen pa dt f

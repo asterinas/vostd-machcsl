@@ -43,10 +43,10 @@ theorem keep (r : RegMap) {a : PAddr} {n : Nat} {v : BitVec (8*n)} (h : Word m a
 
 theorem output (state : Word m Logger.statePA 8 0) (max : Has m Logger.maxPA 8)
     (mem : Space b m) : Output (installed m) := by
-  have l : Has m Logger.logPA 1 := hasInside mem.bss (by unfold View.Interval.inside; decide +kernel)
+  have l : Has m Logger.logPA 1 := mem.bssWord
   have q : Has m Logger.statePA 8 := ⟨_,state⟩
-  have obj : Has m Logger.objectPA 8 := hasInside mem.data (by unfold View.Interval.inside; decide +kernel)
-  have vt : Has m (Logger.objectPA+8) 8 := hasInside mem.data (by unfold View.Interval.inside; decide +kernel)
+  have obj : Has m Logger.objectPA 8 := hasInside mem.logger (by unfold View.Interval.inside; decide +kernel)
+  have vt : Has m (Logger.objectPA+8) 8 := hasInside mem.logger (by unfold View.Interval.inside; decide +kernel)
   refine ⟨other (other (other (other (other (same l _) ?_ _) ?_ _) ?_ _) ?_ _) ?_ _,
     other (other (other (other (same (max.put _ _ _) _) ?_ _) ?_ _) ?_ _) ?_ _,
     same (((((q.put _ _ _).put _ _ _).put _ _ _).put _ _ _).put _ _ _) _,
@@ -67,11 +67,11 @@ theorem execute {allowHigh : Bool} (p : Plan b allowHigh) (mem : Space b m) (h :
   have sample := wc.keep (ws.keep h.sample (by decide +kernel)) (by decide +kernel)
   have max := wc.has (ws.has h.max)
   have l : Has (completed r m) Logger.logPA 1 :=
-    hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
+    space.bssWord
   have obj : Has (completed r m) Logger.objectPA 8 :=
-    hasInside space.data (by unfold View.Interval.inside; decide +kernel)
+    hasInside space.logger (by unfold View.Interval.inside; decide +kernel)
   have vt : Has (completed r m) (Logger.objectPA+8) 8 :=
-    hasInside space.data (by unfold View.Interval.inside; decide +kernel)
+    hasInside space.logger (by unfold View.Interval.inside; decide +kernel)
   have eq : Word (levels (completed r m)) Logger.statePA 8 0 :=
     other (other state (by decide +kernel) _) (by decide +kernel) _
   have trace := transfer (transfer cmd (setup p l max sample (cachedLevel mem r) ptr))

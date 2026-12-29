@@ -10,9 +10,9 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Node M0.Runtime.Rep
 set_option maxHeartbeats 3800000
 set_option maxRecDepth 32768
 
-def checkPC := KA.nodeString + 0x2e
-def trimPC := KA.nodeString + 0x28
-def popPC := KA.nodeString + 0x18
+def checkPC := rv_pc% KA.nodeString [20]
+def trimPC := rv_pc% KA.nodeString [17]
+def popPC := rv_pc% KA.nodeString [10]
 
 def loaded (r : RegMap) (p : PAddr) (n : Nat) :=
   (((r.set 10 0).set 10 p).set 14 (idx n)).set 12 (-64)
@@ -31,24 +31,24 @@ theorem result (c : Context) (a : Args r st off prop p n) (m : Memory)
   have high := a.high
   have before := a.before
   have check : program.run c.bank returned (frame u st' m) 1 =
-      some (KA.nodeString + 0x1e,frame (u.set 10 0) st' m) := by
-    rw [one Blocks.b427]
-    simp only [sites,Blocks.b427,basic,Option.getD_some]
-    rw [Ascii.restore c 10 off 0 (KA.nodeString+0x14) 0 stack a.aligned (by omega) valid.ok]
+      some ((rv_pc% KA.nodeString [13]),frame (u.set 10 0) st' m) := by
+    rw [one Blocks.nodeString_at7]
+    simp only [sites,Blocks.nodeString_at7,basic,Option.getD_some]
+    rw [Ascii.restore c 10 off 0 (rv_pc% KA.nodeString [8]) 0 stack a.aligned (by omega) valid.ok]
     rfl
   refine ⟨Program.chain (n := 1) check ?_,?_⟩
-  · rw [one Blocks.b429]
-    simp only [sites,Blocks.b429,basic,Option.getD_some]
-    rw [Ascii.restore c 10 off 8 (KA.nodeString+0x20) p (by exact stack)
+  · rw [one Blocks.nodeString_at13]
+    simp only [sites,Blocks.nodeString_at13,basic,Option.getD_some]
+    rw [Ascii.restore c 10 off 8 (rv_pc% KA.nodeString [14]) p (by exact stack)
       a.aligned (by omega) valid.base,
-      Ascii.restore c 14 off 16 (KA.nodeString+0x22) (idx n) (by exact stack)
+      Ascii.restore c 14 off 16 (rv_pc% KA.nodeString [15]) (idx n) (by exact stack)
       a.aligned (by omega) valid.length]
     rfl
   have eq : read st' (off+24) 8 = read (saved r st off) (off+24) 8 :=
     Allocation.read_ext _ _ _ _ fun j _ => valid.kept (off+24+j) (by omega) (by omega)
   rw [eq,saved,read_write]
 
-def returnPC (empty : Bool) := if empty then KA.nodeString + 0xa2 else popPC
+def returnPC (empty : Bool) := if empty then (rv_pc% KA.nodeString [59]) else popPC
 
 def prepare (r : RegMap) (empty : Bool) := if empty then r.set 11 0 else r
 
@@ -64,18 +64,18 @@ theorem pop (c : Context) (a : Args r st off prop p n) (m : Memory) (empty : Boo
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq,BitVec.add_zero,Ascii.jump_eq a.ret]
   cases empty
-  · rw [one Blocks.b428]
-    simp only [sites,Blocks.b428,basic,Option.getD_some]
-    rw [Ascii.restore c 1 off 24 (KA.nodeString+0x1a) (r.get 1) stack a.aligned (by omega) link,
-        core (KA.nodeString+0x1c) 2 (applyWord (· + ·) (u.get 2) 32),top]
+  · rw [one Blocks.nodeString_at10]
+    simp only [sites,Blocks.nodeString_at10,basic,Option.getD_some]
+    rw [Ascii.restore c 1 off 24 (rv_pc% KA.nodeString [11]) (r.get 1) stack a.aligned (by omega) link,
+        core (rv_pc% KA.nodeString [12]) 2 (applyWord (· + ·) (u.get 2) 32),top]
     conv => rhs; arg 1; arg 1; rw [← ret]
     rfl
-  rw [one Blocks.b825]
-  simp only [sites,Blocks.b825,basic,Option.getD_some]
-  rw [core (KA.nodeString+0xa4) 11 0,
-      Ascii.restore c 1 off 24 (KA.nodeString+0xa6) (r.get 1) (by exact stack) a.aligned
+  rw [one Blocks.nodeString_at59]
+  simp only [sites,Blocks.nodeString_at59,basic,Option.getD_some]
+  rw [core (rv_pc% KA.nodeString [60]) 11 0,
+      Ascii.restore c 1 off 24 (rv_pc% KA.nodeString [61]) (r.get 1) (by exact stack) a.aligned
         (by omega) link,
-      core (KA.nodeString+0xa8) 2 (applyWord (· + ·) (u.get 2) 32),top]
+      core (rv_pc% KA.nodeString [62]) 2 (applyWord (· + ·) (u.get 2) 32),top]
   conv => rhs; arg 1; arg 1; rw [← ret]
   rfl
 

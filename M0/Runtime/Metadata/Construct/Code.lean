@@ -9,10 +9,10 @@ namespace M0.Runtime.Metadata.Construct
 open MachCSL M0.Early
 
 def startPCAt (q : SegmentKind) := Fill.exitPCAt q .first
-def morePCAt (q : SegmentKind) := startPCAt q + 46
-def loopPCAt (q : SegmentKind) := startPCAt q + 56
+def morePCAt (q : SegmentKind) := q.relocate (rv_pc% KA.segmentEarly [84])
+def loopPCAt (q : SegmentKind) := q.relocate (rv_pc% KA.segmentEarly [88])
 def advancePCAt (q : SegmentKind) := Fill.exitPCAt q .next
-def leavePCAt (q : SegmentKind) := advancePCAt q + 14
+def leavePCAt (q : SegmentKind) := q.relocate (rv_pc% KA.segmentEarly [109])
 
 abbrev startPC := startPCAt .early
 abbrev morePC := morePCAt .early
@@ -24,7 +24,7 @@ def count := rv_sites% KA.metadataSnapshot [startPC,morePC]
 def more := rv_sites% KA.metadataSnapshot [morePC,loopPC]
 def visit := rv_sites% KA.metadataSnapshot [loopPC,Claim.entry .next]
 def advance := rv_sites% KA.metadataSnapshot [advancePC,leavePC]
-def leave := rv_sites% KA.metadataSnapshot [leavePC,leavePC+2]
+def leave := rv_sites% KA.metadataSnapshot [leavePC,rv_pc% KA.segmentEarly [110]]
 
 def countAt (q : SegmentKind) := q.atKind count
 def moreAt (q : SegmentKind) := q.atKind more

@@ -32,11 +32,11 @@ def dtStrings : Sample :=
 def stack0 : Sample := ⟨0, 0, 0, 0⟩
 
 def cut0 : Point where
-  pc := (KA.parse_memory_regions + 0x220)
+  pc := (rv_pc% KA.parse_memory_regions [184])
   stack := stack0
   regs := [(2, (KA.sp - 0x9300)), (8, 0x200), (9, (KA.sp - 0x3148)),
            (16, 0x0), (18, KA.deviceTree), (19, (KA.sp - 0x92e8)),
-           (20, (KA.sp - 0x62e8)), (21, (KA.deviceTree - 0x20)), (22, (KA.sp - 0x62e0)),
+           (20, (KA.sp - 0x62e8)), (21, fdtAnchor), (22, (KA.sp - 0x62e0)),
            (23, 0x1), (24, 0x3), (25, 0x2),
            (26, 0x1), (27, 0x200)]
   emptySlot := false
@@ -169,7 +169,7 @@ def stack1 : Sample :=
 def cut1 : Point where
   pc := KA.nodeFind
   stack := stack1
-  regs := [(1, (KA.nodeFind + 0x3d0)), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x62a8)),
+  regs := [(1, (rv_pc% KA.nodeFind [355])), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x62a8)),
            (9, (KA.sp - 0x93c0)), (10, (KA.sp - 0x62a8)), (11, (KA.sp - 0x93c0)),
            (12, (KA.roStart + 0x2c31)), (13, 0xf), (14, KA.deviceTree),
            (15, (Rust.dtbVA + 0x40)), (16, 0xf04), (18, KA.deviceTree),
@@ -336,7 +336,7 @@ def stack2 : Sample :=
 def cut2 : Point where
   pc := KA.nodeFind
   stack := stack2
-  regs := [(1, (KA.nodeFind + 0x3d0)), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x62a8)),
+  regs := [(1, (rv_pc% KA.nodeFind [355])), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x62a8)),
            (9, (KA.sp - 0x93c0)), (10, (KA.sp - 0x62a8)), (11, (KA.sp - 0x93c0)),
            (12, (KA.roStart + 0x2c31)), (13, 0xf), (14, KA.deviceTree),
            (15, (Rust.dtbVA + 0x40)), (16, 0xf04), (18, KA.deviceTree),
@@ -499,7 +499,7 @@ def stack3 : Sample :=
 def cut3 : Point where
   pc := KA.skipNode
   stack := stack3
-  regs := [(1, (KA.skipNode + 0x16e)), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x93c0)),
+  regs := [(1, (rv_pc% KA.skipNode [127])), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x93c0)),
            (9, KA.deviceTree), (10, (KA.sp - 0x93c0)), (11, KA.deviceTree),
            (18, 0x1000000), (19, 0x3), (20, (Rust.dtbVA + 0x40)),
            (21, (Rust.dtbVA + 0x5e0)), (22, (KA.sp - 0x9608)), (23, 0x964),
@@ -660,7 +660,7 @@ def stack4 : Sample :=
 def cut4 : Point where
   pc := KA.skipNode
   stack := stack4
-  regs := [(1, (KA.skipNode + 0x16e)), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x93c0)),
+  regs := [(1, (rv_pc% KA.skipNode [127])), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x93c0)),
            (9, KA.deviceTree), (10, (KA.sp - 0x93c0)), (11, KA.deviceTree),
            (18, 0x1000000), (19, 0x3), (20, (Rust.dtbVA + 0x40)),
            (21, (Rust.dtbVA + 0x5e0)), (22, (KA.sp - 0x9608)), (23, 0x964),
@@ -818,7 +818,7 @@ def stack5 : Sample :=
 def cut5 : Point where
   pc := KA.nodeFind
   stack := stack5
-  regs := [(1, (KA.nodeFind + 0x3d0)), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x9380)),
+  regs := [(1, (rv_pc% KA.nodeFind [355])), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x9380)),
            (9, (KA.sp - 0x9348)), (10, (KA.sp - 0x9380)), (11, (KA.sp - 0x9348)),
            (12, (KA.roStart + 0x1a1)), (13, 0x7), (14, KA.deviceTree),
            (15, (Rust.dtbVA + 0x40)), (16, 0xf04), (18, KA.deviceTree),
@@ -976,7 +976,7 @@ def stack6 : Sample :=
 def cut6 : Point where
   pc := KA.nodeFind
   stack := stack6
-  regs := [(1, (KA.nodeFind + 0x3d0)), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x9380)),
+  regs := [(1, (rv_pc% KA.nodeFind [355])), (2, (KA.sp - 0x9510)), (8, (KA.sp - 0x9380)),
            (9, (KA.sp - 0x9348)), (10, (KA.sp - 0x9380)), (11, (KA.sp - 0x9348)),
            (12, (KA.roStart + 0x1a1)), (13, 0x7), (14, KA.deviceTree),
            (15, (Rust.dtbVA + 0x40)), (16, 0xf04), (18, KA.deviceTree),
@@ -1106,7 +1106,7 @@ def stack7 : Sample :=
 def cut7 : Point where
   pc := KA.skipNode
   stack := stack7
-  regs := [(1, (KA.skipNode + 0x16e)), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x9348)),
+  regs := [(1, (rv_pc% KA.skipNode [127])), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x9348)),
            (9, KA.deviceTree), (10, (KA.sp - 0x9348)), (11, KA.deviceTree),
            (18, 0x1000000), (19, 0x3), (20, (Rust.dtbVA + 0x40)),
            (21, (Rust.dtbVA + 0x5e0)), (22, (KA.sp - 0x9608)), (23, 0x964),
@@ -1283,7 +1283,7 @@ def stack8 : Sample :=
 def cut8 : Point where
   pc := KA.skipNode
   stack := stack8
-  regs := [(1, (KA.skipNode + 0x16e)), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x9348)),
+  regs := [(1, (rv_pc% KA.skipNode [127])), (2, (KA.sp - 0x96b0)), (8, (KA.sp - 0x9348)),
            (9, KA.deviceTree), (10, (KA.sp - 0x9348)), (11, KA.deviceTree),
            (18, 0x1000000), (19, 0x3), (20, (Rust.dtbVA + 0x40)),
            (21, (Rust.dtbVA + 0x5e0)), (22, (KA.sp - 0x9608)), (23, 0x964),
@@ -1380,11 +1380,11 @@ def route8 : List Nat :=
 def stack9 : Sample := ⟨0, 0, 0, 0⟩
 
 def cut9 : Point where
-  pc := (KA.parse_memory_regions + 0x23c)
+  pc := (rv_pc% KA.parse_memory_regions [193])
   stack := stack9
   regs := [(2, (KA.sp - 0x9300)), (8, 0x200), (9, (KA.sp - 0x3148)),
            (16, 0x0), (18, KA.deviceTree), (19, (KA.sp - 0x92e8)),
-           (20, (KA.sp - 0x62e8)), (21, (KA.deviceTree - 0x20)), (22, (KA.sp - 0x62e0)),
+           (20, (KA.sp - 0x62e8)), (21, fdtAnchor), (22, (KA.sp - 0x62e0)),
            (23, 0x1), (24, 0x3), (25, 0x2),
            (26, 0x1), (27, 0x200)]
   emptySlot := true

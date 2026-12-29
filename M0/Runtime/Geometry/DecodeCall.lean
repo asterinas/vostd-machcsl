@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.DecodeBytes
 import M0.DeviceTree.CellWidths
 
@@ -27,11 +28,11 @@ def Field.rest : Field → Addr
 def Field.total (f : Field) (c : Cells) := BitVec.ofNat 64 c.bytes + f.rest
 
 def Field.len (f : Field) := f.total .two
-def Field.link : Field → Addr | .address _ => entry + 0x120 | .size => entry + 0x144
+def Field.link : Field → Addr | .address _ => (rv_next% entry [97]) | .size => (rv_next% entry [109])
 
 def Field.link32 : Field → Addr
-  | .address _ => entry + 0xfe
-  | .size => entry + 0x15c
+  | .address _ => (rv_next% entry [85])
+  | .size => (rv_next% entry [118])
 
 def Field.returnPC (f : Field) : Cells → Addr
   | .one => f.link32
@@ -46,9 +47,9 @@ def cursor := frameSP + 0x30e8
 def pos := phys cursor
 def remPA := pos+8
 
-def lengthSites : List Site := rv_sites% KA.snapshot [KA.fdtU64,KA.fdtU64+0x8]
-def pointerSites : List Site := rv_sites% KA.snapshot [KA.fdtU64+0x8,KA.fdtU64+0xa]
-def commitSites : List Site := rv_sites% KA.snapshot [KA.fdtU64+0xac,KA.fdtU64+0xb4]
+def lengthSites : List Site := rv_sites% KA.snapshot [KA.fdtU64,(rv_pc% KA.fdtU64 [3])]
+def pointerSites : List Site := rv_sites% KA.snapshot [(rv_pc% KA.fdtU64 [3]),(rv_pc% KA.fdtU64 [4])]
+def commitSites : List Site := rv_sites% KA.snapshot [(rv_pc% KA.fdtU64 [53]),(rv_pc% KA.fdtU64 [57])]
 
 private theorem flat : program.flatten [KA.fdtU64,pc 8] =
     some (lengthSites ++ (pointerSites ++ (reads ++ (ops ++ commitSites)))) := by kernel_rfl

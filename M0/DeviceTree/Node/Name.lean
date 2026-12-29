@@ -10,9 +10,9 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Replay
 set_option maxHeartbeats 4500000
 set_option maxRecDepth 65536
 
-def loop := KA.strAtOffset + 0x30
-def found := KA.strAtOffset + 0x5a
-def step := KA.strAtOffset + 0x36
+def loop := rv_pc% KA.strAtOffset [17]
+def found := rv_pc% KA.strAtOffset [29]
+def step := rv_pc% KA.strAtOffset [19]
 def location (pa : PAddr) (pos : Nat) := Rust.linearVA pa + BitVec.ofNat 64 pos
 def count (used : Nat) := -(BitVec.ofNat 64 used)
 
@@ -28,9 +28,9 @@ theorem load {bank : RamBank} {r : RegMap} {st : Bytes} {m : Memory}
       some (if x = 0 then found else step, Runtime.Stack.frame (r.set 14 (x.setWidth 64)) st m) := by
   have addr : effective r 13 0 = v := by
     rw [effective, ptr, show BitVec.signExtend 64 (0 : BitVec 12) = 0#64 by decide +kernel, BitVec.add_zero]
-  rw [one Blocks.b391]
-  simp only [sites, Blocks.b391, basic, Option.getD_some]
-  rw [Runtime.Stack.byteLoad false 14 13 0 (KA.strAtOffset + 0x34) byte addr]
+  rw [one Blocks.strAtOffset_at17]
+  simp only [sites, Blocks.strAtOffset_at17, basic, Option.getD_some]
+  rw [Runtime.Stack.byteLoad false 14 13 0 (rv_pc% KA.strAtOffset [18]) byte addr]
   change Early.run _ (Runtime.Stack.frame (r.set 14 (x.setWidth 64)) st m) _ _ = _
   by_cases h : x = 0
   · subst x
@@ -68,10 +68,10 @@ theorem advance {bank : RamBank} {r : RegMap} {st : Bytes} {m : Memory}
   have b : applyWord (· + ·) (location pa j) 1 = location pa (j+1) := by
     simp [applyWord_eq, location, BitVec.ofNat_add, BitVec.add_assoc]
   conv => lhs; rw [← hu]
-  rw [one Blocks.b392]
-  simp only [sites, Blocks.b392, basic, Option.getD_some, u]
-  rw [Runtime.Stack.core (KA.strAtOffset + 0x38) 12 (applyWord (· + ·) (count used) (-1)), a,
-      Runtime.Stack.core (KA.strAtOffset + 0x3a) 13 (applyWord (· + ·) (location pa j) 1), b]
+  rw [one Blocks.strAtOffset_at19]
+  simp only [sites, Blocks.strAtOffset_at19, basic, Option.getD_some, u]
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [20]) 12 (applyWord (· + ·) (count used) (-1)), a,
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [21]) 13 (applyWord (· + ·) (location pa j) 1), b]
   change Early.run _ (Runtime.Stack.frame (moved u pa j used) st m) _ _ = _
   rw [hu, Runtime.Stack.branch .BNE 10 12 (-10) true loop cond]
   rfl

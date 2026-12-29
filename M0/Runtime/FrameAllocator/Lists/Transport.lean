@@ -61,11 +61,11 @@ theorem Stored.initial (empty : Buddy.Empty m) (counter : Word m ListId.counter 
   exact ⟨list.head,list.tail,list.length,list.id,List.nodup_nil,True.intro⟩
 
 theorem fieldBounds (small : k < 32) {off : PAddr} (ok : off ∈ [0,8,16,24]) :
-    (buddyPA+16).toNat ≤ (field k off).toNat ∧
-    (field k off).toNat+8 ≤ (buddyPA+16).toNat+0x408 := by
+    buddyListsPA.toNat ≤ (field k off).toNat ∧
+    (field k off).toNat+8 ≤ buddyListsPA.toNat+buddyListBytes := by
   have all : ∀ i : Fin 32, ∀ j : Fin 4,
       let a := field i.val (BitVec.ofNat 64 (8*j.val))
-      (buddyPA+16).toNat ≤ a.toNat ∧ a.toNat+8 ≤ (buddyPA+16).toNat+0x408 := by decide +kernel
+      buddyListsPA.toNat ≤ a.toNat ∧ a.toNat+8 ≤ buddyListsPA.toNat+buddyListBytes := by decide +kernel
   simp only [List.mem_cons,List.not_mem_nil,or_false] at ok
   rcases ok with rfl | rfl | rfl | rfl
   · exact all ⟨_,small⟩ 0
@@ -75,11 +75,11 @@ theorem fieldBounds (small : k < 32) {off : PAddr} (ok : off ∈ [0,8,16,24]) :
 
 theorem Stored.keep {v size} (h : Stored b m model) (p : Plan b) (edit : Writes m n v size)
     (counter : apart v size ListId.counter 8 := by decide +kernel)
-    (lists : apart v size (buddyPA+16) 0x408 := by decide +kernel)
+    (lists : apart v size buddyListsPA buddyListBytes := by decide +kernel)
     (low : v.toNat+size ≤ Input.Tail.apPA.toNat := by decide +kernel) :
     Stored b n model := by
-  have total : (buddyPA+16).toNat ≤ totalPA.toNat ∧
-      totalPA.toNat + 8 ≤ (buddyPA+16).toNat + 0x408 := by decide +kernel
+  have total : buddyListsPA.toNat ≤ totalPA.toNat ∧
+      totalPA.toNat + 8 ≤ buddyListsPA.toNat + buddyListBytes := by decide +kernel
   unfold apart at lists
   refine h.transport (edit.keep h.source counter)
     (edit.keep h.amount (by unfold apart; omega)) ?_ ?_

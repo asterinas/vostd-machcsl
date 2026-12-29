@@ -15,13 +15,13 @@ abbrev loc := Node.Stack.addr
 abbrev idx := Ascii.idx
 abbrev atByte := Ascii.atByte
 
-def returned := KA.nodeString + 0x12
+def returned := rv_pc% KA.nodeString [7]
 
 def saved (r : RegMap) (st : Bytes) (off : Nat) := write st (off+24) 8 (r.get 1)
 
 def call (r : RegMap) (off : Nat) (p : PAddr) (n : Nat) :=
   let q := ((r.set 2 (loc off)).set 11 p).set 12 (idx n)
-  ((q.set 10 (loc off)).set 1 (KA.nodeString+10+0x4000)).set 1 returned
+  ((q.set 10 (loc off)).set 1 ((rv_pc% KA.nodeString [5])+0x4000)).set 1 returned
 
 structure Args (r : RegMap) (st : Bytes) (off prop : Nat) (p : PAddr) (n : Nat) : Prop where
   stack : r.get 2 = loc (off+32)
@@ -71,20 +71,20 @@ theorem start (c : Context) (a : Args r st off prop p n) (m : Memory) :
     (read_other _ _ _ _ (by omega)).trans a.ptr
   have len : read (saved r st off) (prop+24) 8 = idx n :=
     (read_other _ _ _ _ (by omega)).trans a.len
-  rw [Node.one Blocks.b426]
-  simp only [sites,Blocks.b426,basic,Option.getD_some]
-  rw [core (KA.nodeString+2) 2 (applyWord (· + ·) (r.get 2) (-32)),sp,
-    stackStore c .sd 2 1 24 (loc (off+24)) (KA.nodeString+4) (off+24) link
+  rw [Node.one Blocks.nodeString_at0]
+  simp only [sites,Blocks.nodeString_at0,basic,Option.getD_some]
+  rw [core (rv_pc% KA.nodeString [1]) 2 (applyWord (· + ·) (r.get 2) (-32)),sp,
+    stackStore c .sd 2 1 24 (loc (off+24)) (rv_pc% KA.nodeString [2]) (off+24) link
       (hl := sa.valid) (hc := sa.covered) (ho := sa.index)]
   change Early.run _ (frame q (saved r st off) m) _ _ = _
-  rw [stackLoad c .ld 11 10 16 (loc (prop+16)) (KA.nodeString+6) (prop+16) one
+  rw [stackLoad c .ld 11 10 16 (loc (prop+16)) (rv_pc% KA.nodeString [3]) (prop+16) one
     (hl := s₁.valid) (hc := s₁.covered) (ho := s₁.index)]
   simp only [Load.extend,Load.width,base]
-  rw [stackLoad c .ld 12 10 24 (loc (prop+24)) (KA.nodeString+8) (prop+24) two
+  rw [stackLoad c .ld 12 10 24 (loc (prop+24)) (rv_pc% KA.nodeString [4]) (prop+24) two
     (hl := s₂.valid) (hc := s₂.covered) (ho := s₂.index)]
   simp only [Load.extend,Load.width,len]
   unfold q
-  rw [core (KA.nodeString+10) 10 (applyWord (· + ·) 0#64 (loc off)),
+  rw [core (rv_pc% KA.nodeString [5]) 10 (applyWord (· + ·) 0#64 (loc off)),
     applyWord_eq,BitVec.zero_add]
   rfl
 

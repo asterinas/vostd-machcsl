@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.ParserInput
 
 /-! The reservation map starts with a pointer, length and a one-byte flag.
@@ -13,7 +14,7 @@ set_option maxRecDepth 16384
 namespace Reserve
 open Geometry Geometry.Conditions M0.Regions M0.Rust.PostFdt View Allocation
 
-def pc := entry+0x1ba
+def pc := rv_next% entry [150]
 def initial := (18,KA.deviceTree) :: CollectStart.initial
 def out := phys (frameSP+0x3040)
 def iter := Decode.pos
@@ -22,10 +23,10 @@ def work (x y : Bytes) (z : Bytes) : Memory :=
   [⟨iter,24,x⟩,⟨out,24,y⟩,desc z]
 
 def sites : List Site :=
-  (rv_sites% KA.snapshot [KA.reservations,KA.reservations+0x1c]) ++
-  (rv_sites% KA.snapshot [KA.parse_memory_regions+0x19c,KA.parse_memory_regions+0x1ba])
+  (rv_sites% KA.snapshot [KA.reservations,(rv_pc% KA.reservations [11])]) ++
+  (rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [141]),(rv_pc% KA.parse_memory_regions [150])])
 
-theorem flat : program.flatten [KA.reservations,KA.reservations+0xc,entry+0x19c,entry+0x1b6] =
+theorem flat : program.flatten [KA.reservations,(rv_pc% KA.reservations [4]),(rv_next% entry [141]),(rv_next% entry [148])] =
     some sites := by kernel_rfl
 
 def header (z : Bytes) := Load.lwu.extend ((desc z).read (physical (KA.deviceTree+32)) 4)
@@ -48,7 +49,7 @@ def completed (w : Memory) (s : State) : Prop :=
   if Reserved.known s.regs initial then s.mem = w else False
 
 def branch (a : Addr) :=
-  a == KA.reservations+8 || a == entry+0x1b4 || a == entry+0x1b8
+  a == (rv_pc% KA.reservations [3]) || a == (rv_next% entry [147]) || a == (rv_next% entry [149])
 
 def mid (y z : Bytes) :=
   first y (applyWord (· + ·) (addr z) (header z)) (applyWord (· - ·) (len z) (header z))

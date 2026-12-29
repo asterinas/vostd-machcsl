@@ -20,7 +20,7 @@ namespace Args
 open M0.Rust.PostFdt
 
 def extra (dt : File) (a : PAddr) : Load → Option Value
-  | .lb => if a = KA.logLevel + 0x58 then some (.lit 2) else none
+  | .lb => if a = Regions.fdtStatus then some (.lit 2) else none
   | op => Enter.extra dt a op
 
 def writable (j : Nat) : Bool := j < 0xce70 || (0xfe80 ≤ j && j < 0xff28)
@@ -29,7 +29,7 @@ def data (img : Image) (dt : File) : Data :=
   ⟨Dtb.byte dt,dt.size,roBytes img,writable,extra dt⟩
 
 def initial (dt : File) : Model :=
-  let r := ((Regs.init.set 1 (.lit (KA.chosen+0x3c))).set 2 (.lit (KA.sp-0x31f0))).set 8 (.lit (KA.sp-0x110))
+  let r := ((Regs.init.set 1 (.lit (rv_pc% KA.chosen [22]))).set 2 (.lit (KA.sp-0x31f0))).set 8 (.lit (KA.sp-0x110))
   let a := (r.set 10 (.lit (KA.sp-0x31e8))).set 11 (.lit (KA.sp-0x31b0))
   let b := ((a.set 12 (.lit Find.keyVA)).set 13 (.lit 7)).set 14 (.lit KA.deviceTree)
   let c := ((b.set 15 (.lit 0)).set 18 (.lit (KA.sp-0x180))).set 22 (.lit (KA.sp-0x110))
@@ -74,7 +74,7 @@ theorem access (f : Files i img m) (p : Allocation.Plan i.config allowHigh)
   split at hit
   · subst a
     cases hit
-    exact ⟨p.legal (KA.logLevel+0x58) 1,_,flag t,rfl⟩
+    exact ⟨p.legal Regions.fdtStatus 1,_,flag t,rfl⟩
   contradiction
 
 def inputRegs (pa : PAddr) (dt : File) (f : RegFile) :=

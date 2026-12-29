@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.ParseCall
 
 /-! Clear the record count, read the FDT Once after the acquire
@@ -13,12 +14,12 @@ open private M0.Runtime.Geometry.Normalize.output from M0.Runtime.Geometry.Merge
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def sites : List Site := rv_sites% KA.snapshot [KA.parse_memory_regions+0x6c,KA.parse_memory_regions+0xa0]
+def sites : List Site := rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [41]),(rv_pc% KA.parse_memory_regions [57])]
 def staticRegs : List (Reg × Addr) :=
   [(2,frameSP),(9,Collect.output),(20,0x3000),(22,frameSP+0x3020),(24,destination)]
 def final : List (Reg × Addr) :=
-  [(1,entry+0xa0),(2,frameSP),(9,Collect.output),(10,Regions.source),(11,KA.deviceTree),
-   (18,KA.deviceTree),(20,destination+0x3000),(21,KA.deviceTree-0x20),(22,frameSP+0x3020),
+  [(1,(rv_next% entry [57])),(2,frameSP),(9,Collect.output),(10,Regions.source),(11,KA.deviceTree),
+   (18,KA.deviceTree),(20,destination+0x3000),(21,fdtAnchor),(22,frameSP+0x3020),
    (24,destination),(25,2)]
 def work (x y : Bytes) : Memory :=
   [⟨Search.gapPA,8,x⟩,⟨CollectEnd.saved,8,y⟩,Metadata.slot oncePA 4 2]
@@ -27,7 +28,7 @@ def written : Interval := ⟨CollectEnd.saved.toNat,0x3010⟩
 def Stable (a : PAddr) (n : Nat) := written.apart ⟨a.toNat,n⟩
 instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; infer_instance
 
-private theorem flat : program.flatten [Regions.returnPC,entry+0x88] = some sites := by kernel_rfl
+private theorem flat : program.flatten [Regions.returnPC,(rv_next% entry [49])] = some sites := by kernel_rfl
 
 def inspect (r : RegMap) (s : State) : Prop :=
   if Reserved.known s.regs final then

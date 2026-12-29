@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Dive.Spec
 import M0.Runtime.Metadata.Borrow.Proof
 import Batteries.Tactic.OpenPrivate
@@ -28,7 +29,7 @@ theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 
 theorem afterLoad {s : State} {bank : RamBank} {pte : PAddr}
     (mask : s.regs.get 21 = 1) (ptr : pte &&& 15 = 1) :
-    Early.run (loadPC+4) (s.set 10 pte) (Skip.sites.tail.take 2) bank =
+    Early.run (rv_next% loadPC [1]) (s.set 10 pte) (Skip.sites.tail.take 2) bank =
       some (startPC,tested s pte) := by
   have fall : bcond .BNE (pte &&& 15) (s.regs.get 21) = false := by rw [mask,ptr]; rfl
   apply Instruction.link (ops := Skip.ops.tail.take 2) (by kernel_rfl)

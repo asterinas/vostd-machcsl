@@ -21,7 +21,7 @@ def split (r : RegMap) (st ro : Bytes) :=
   ((localRun program KA.nodeFind (initial r st ro) 19).getD (0, initial r st ro)).2
 
 theorem split_at (r : RegMap) (st ro : Bytes) :
-    localRun program KA.nodeFind (initial r st ro) 19 = some (KA.nodeFind + 0x5c, split r st ro) := by
+    localRun program KA.nodeFind (initial r st ro) 19 = some ((rv_pc% KA.nodeFind [38]), split r st ro) := by
   kernel_rfl
 
 def splitStack (r : RegMap) (st ro : Bytes) : Bytes :=
@@ -38,7 +38,7 @@ private def pushed (r : RegMap) (st ro : Bytes) :=
   ((entered r st ro).mem.headD ⟨0, 0, fun _ => 0⟩).bytes
 
 private def restore (s : Early.State) :=
-  ((Early.run (KA.splitNext + 0xfe) s (Blocks.b503.sites.getD []) localBank).getD (0,s)).2
+  ((Early.run (rv_pc% KA.splitNext [87]) s (Blocks.splitNext_at87.sites.getD []) localBank).getD (0,s)).2
 
 private theorem savedTree (r : RegMap) (st ro : Bytes) :
     read (pushed r st ro) 0xca0 8 = KA.deviceTree := by
@@ -96,19 +96,19 @@ private theorem reload {i : Site} {ops : List Site} {pc : PAddr}
 private theorem restored (r : RegMap) (st : Bytes) (m : Memory) :
     (restore (frame (r.set 2 (KA.sp - 0x33a0)) st m)).regs.get 18 = read st 0xca0 8 ∧
     (restore (frame (r.set 2 (KA.sp - 0x33a0)) st m)).regs.get 8 = read st 0xcb0 8 := by
-  simp only [restore, Blocks.b503, basic, Option.getD_some]
-  rw [reload 1 0x58 (KA.splitNext + 0x100) 0xcb8,
-      reload 8 0x50 (KA.splitNext + 0x102) 0xcb0,
-      reload 9 0x48 (KA.splitNext + 0x104) 0xca8,
-      reload 18 0x40 (KA.splitNext + 0x106) 0xca0,
-      reload 19 0x38 (KA.splitNext + 0x108) 0xc98,
-      reload 20 0x30 (KA.splitNext + 0x10a) 0xc90,
-      reload 21 0x28 (KA.splitNext + 0x10c) 0xc88,
-      reload 22 0x20 (KA.splitNext + 0x10e) 0xc80,
-      reload 23 0x18 (KA.splitNext + 0x110) 0xc78,
-      reload 24 0x10 (KA.splitNext + 0x112) 0xc70,
-      reload 25 0x8 (KA.splitNext + 0x114) 0xc68,
-      reload 26 0x0 (KA.splitNext + 0x116) 0xc60]
+  simp only [restore, Blocks.splitNext_at87, basic, Option.getD_some]
+  rw [reload 1 0x58 (rv_pc% KA.splitNext [88]) 0xcb8,
+      reload 8 0x50 (rv_pc% KA.splitNext [89]) 0xcb0,
+      reload 9 0x48 (rv_pc% KA.splitNext [90]) 0xca8,
+      reload 18 0x40 (rv_pc% KA.splitNext [91]) 0xca0,
+      reload 19 0x38 (rv_pc% KA.splitNext [92]) 0xc98,
+      reload 20 0x30 (rv_pc% KA.splitNext [93]) 0xc90,
+      reload 21 0x28 (rv_pc% KA.splitNext [94]) 0xc88,
+      reload 22 0x20 (rv_pc% KA.splitNext [95]) 0xc80,
+      reload 23 0x18 (rv_pc% KA.splitNext [96]) 0xc78,
+      reload 24 0x10 (rv_pc% KA.splitNext [97]) 0xc70,
+      reload 25 0x8 (rv_pc% KA.splitNext [98]) 0xc68,
+      reload 26 0x0 (rv_pc% KA.splitNext [99]) 0xc60]
   exact ⟨rfl,rfl⟩
 
 private theorem tree (r : RegMap) (st ro : Bytes) :
@@ -168,7 +168,7 @@ theorem splitPath (c : Context) (r : RegMap) (st ro : Bytes) :
     ∃ r' st',
       program.run c.bank KA.nodeFind
         (frame (callRegs r) st (c.blob :: ⟨initRoPA, initRoSize, slash ro⟩ :: c.rest)) 19 =
-          some (KA.nodeFind + 0x5c, frame r' st' (c.blob :: ⟨initRoPA, initRoSize, slash ro⟩ :: c.rest)) ∧
+          some ((rv_pc% KA.nodeFind [38]), frame r' st' (c.blob :: ⟨initRoPA, initRoSize, slash ro⟩ :: c.rest)) ∧
       Split r' ∧ Slash st' ∧ r'.get 8 = r.get 10 ∧ read st' 0xe50 8 = read st 0xe50 8 ∧ read st' 0xe58 8 = read st 0xe58 8 := by
   refine ⟨_, _, ?_, ready r st ro, slashState r st ro, (tree r st ro).2, preserved r st ro⟩
   have h := c.run (split_at r st ro)

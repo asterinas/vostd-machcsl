@@ -39,16 +39,16 @@ def sized (b : BootConfig) (r : RegMap) :=
   roundedRegs r (left b 0) (left b 0 + 0x7ff) (left b 0 + 0x7ff + 0x7f9) (tableSize b)
 
 theorem rounded {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount b) (m : Memory) :
-    program.step b.ram (KA.copyBsp+0x30) ⟨r,m⟩ =
-      some (KA.copyBsp+0x4c,⟨sized b r,m⟩) := by
-  have eq : program.step b.ram (KA.copyBsp+0x30) ⟨r,m⟩ =
+    program.step b.ram (rv_pc% KA.copyBsp [19]) ⟨r,m⟩ =
+      some ((rv_pc% KA.copyBsp [28]),⟨sized b r,m⟩) := by
+  have eq : program.step b.ram (rv_pc% KA.copyBsp [19]) ⟨r,m⟩ =
       let bytes := withWord (r.get 8) (fun x => x <<< 3)
       let mid := applyWord (· + ·) bytes 0x7ff
       let top := applyWord (· + ·) mid 0x7f9
       let size := applyWord (· &&& ·) top mask
-      (Act.run (KA.copyBsp+0x48) (KA.copyBsp+0x4c)
+      (Act.run (rv_pc% KA.copyBsp [27]) (rv_pc% KA.copyBsp [28])
         ⟨roundedRegs r bytes mid top size,m⟩
-        (.core (.simple (.branch .BGEU 18 11 M0.Processors.Request.hugeOffset))) b.ram).bind (suffixRun b341 9 b.ram) := by
+        (.core (.simple (.branch .BGEU 18 11 M0.Processors.Request.hugeOffset))) b.ram).bind (suffixRun copyBsp_at19 9 b.ram) := by
     kernel_rfl
   have ok : MachCSL.bcond .BGEU ((sized b r).get 18) ((sized b r).get 11) = false := by
     change (!(tableSize b).ult 0x7ffffffffffff001) = false
@@ -56,18 +56,18 @@ theorem rounded {allowHigh : Bool} (p : Plan b allowHigh) (n : r.get 8 = apCount
     exact Nat.lt_of_le_of_lt p.tableBound.2.1 (by decide)
   simp only [applyWord_eq,withWord_eq,n,p.shift,p.roundBytes] at eq
   unfold sized at ok
-  rw [eq, branch (pc := KA.copyBsp+0x48) (k := M0.Processors.Request.hugeOffset) ok]
+  rw [eq, branch (pc := (rv_pc% KA.copyBsp [27])) (k := M0.Processors.Request.hugeOffset) ok]
   rfl
 
 def called (r : RegMap) :=
   let s := ((r.set 10 4096).set 11 (r.get 18)).set 19 4096
-  (s.set 1 (PcRel.upper (KA.copyBsp + 0x52) KA.earlyAlloc)).set 1 tableLink
+  (s.set 1 (PcRel.upper (rv_pc% KA.copyBsp [31]) KA.earlyAlloc)).set 1 tableLink
 
 theorem callTable (bank : RamBank) (r : RegMap) (m : Memory) :
-    program.step bank (KA.copyBsp+0x4c) ⟨r,m⟩ = some (KA.earlyAlloc,⟨called r,m⟩) := by
-  have eq : program.step bank (KA.copyBsp+0x4c) ⟨r,m⟩ =
+    program.step bank (rv_pc% KA.copyBsp [28]) ⟨r,m⟩ = some (KA.earlyAlloc,⟨called r,m⟩) := by
+  have eq : program.step bank (rv_pc% KA.copyBsp [28]) ⟨r,m⟩ =
       let s := ((r.set 10 4096).set 11 (applyWord (· + ·) 0#64 (r.get 18))).set 19 4096
-      some (KA.earlyAlloc,⟨(s.set 1 (PcRel.upper (KA.copyBsp + 0x52) KA.earlyAlloc)).set 1 tableLink,m⟩) := by
+      some (KA.earlyAlloc,⟨(s.set 1 (PcRel.upper (rv_pc% KA.copyBsp [31]) KA.earlyAlloc)).set 1 tableLink,m⟩) := by
     kernel_rfl
   simp only [applyWord_eq,BitVec.zero_add] at eq
   exact eq
@@ -77,7 +77,7 @@ theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (multi : 1 < b.harts) (s
     ∃ t : State, program.run b.ram KA.copyBsp ⟨r,m⟩ 5 = some (KA.earlyAlloc,t) ∧
       TableArgs b t.regs ∧ t.regs.get 3 = r.get 3 ∧ Writes m t.mem framePA 80 ∧ Stack.Restores r t.mem := by
   obtain ⟨mem,head,w,slots⟩ := count p sp ha stack
-  rw [show requestPC b = KA.copyBsp + 0x1c from ite_eq_right (Nat.ne_of_gt multi)] at head
+  rw [show requestPC b = (rv_pc% KA.copyBsp [13]) from ite_eq_right (Nat.ne_of_gt multi)] at head
   let t := counted b r
   let u := sized b (sizeLimit t)
   refine ⟨⟨called u,mem⟩,?_,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,w,slots⟩

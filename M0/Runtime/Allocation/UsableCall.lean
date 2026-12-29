@@ -14,10 +14,10 @@ namespace Usable
 
 def localSP := Node.Stack.addr 0x3cf0
 def statusKey := HartKeys.status.value
-def statusRet := KA.usableHarts+0x1e
-def mmuPC := KA.usableHarts+0x8c
+def statusRet := rv_pc% KA.usableHarts [11]
+def mmuPC := rv_pc% KA.usableHarts [51]
 def mmuKey := HartKeys.mmuType.value
-def mmuRet := KA.usableHarts+0xa2
+def mmuRet := rv_pc% KA.usableHarts [58]
 
 def resume (r : RegMap) (st : Bytes) := (r.set 2 sp).set 8 (read st 0x3d10 8)
 
@@ -54,18 +54,18 @@ def spilled (r : RegMap) (st : Bytes) :=
 def status (r : RegMap) :=
   let s := ((r.set 2 localSP).set 8 Pack.ptr).set 12 HartKeys.status.upper
   let s := (((s.set 12 statusKey).set 10 localSP).set 13 6).set 11 Pack.ptr
-  (s.set 1 (PcRel.upper (KA.usableHarts+0x16) KA.cpuProperty)).set 1 statusRet
+  (s.set 1 (PcRel.upper (rv_pc% KA.usableHarts [9]) KA.cpuProperty)).set 1 statusRet
 
 def incoming (r : RegMap) := ((r.set 2 sp).set 10 Pack.ptr).set 1 Pack.ret
 
 theorem enterRaw (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
     program.run c.bank KA.usableHarts (frame (incoming r) st m) 1 =
       some (KA.cpuProperty,frame (status (incoming r)) (spilled r st) m) := by
-  rw [one Blocks.b105]
-  simp only [sites,Blocks.b105,basic,Option.getD_some]
-  rw [core (KA.usableHarts+2) 2 localSP,
-    Ascii.save c 2 1 0x3cf0 0x28 (KA.usableHarts+4) (by rfl) (by decide) (by decide +kernel),
-    Ascii.save c 2 8 0x3cf0 0x20 (KA.usableHarts+6) (by rfl) (by decide) (by decide +kernel)]
+  rw [one Blocks.usableHarts_at0]
+  simp only [sites,Blocks.usableHarts_at0,basic,Option.getD_some]
+  rw [core (rv_pc% KA.usableHarts [1]) 2 localSP,
+    Ascii.save c 2 1 0x3cf0 0x28 (rv_pc% KA.usableHarts [2]) (by rfl) (by decide) (by decide +kernel),
+    Ascii.save c 2 8 0x3cf0 0x20 (rv_pc% KA.usableHarts [3]) (by rfl) (by decide) (by decide +kernel)]
   kernel_rfl
 
 theorem enter {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Traversal b (Cpus.memory st m))

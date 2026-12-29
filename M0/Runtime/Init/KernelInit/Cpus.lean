@@ -56,7 +56,7 @@ namespace Cpus
 def table := Collect.table ++ Sites.all
 def program := replay table indices
 def extraRows := code Sites.all.flatten
-def donePC := KA.extensionInit + 0x6c
+def donePC := rv_pc% KA.extensionInit [30]
 
 private def samples : Samples := ⟨roTable,roNames,dtStruct,dtStrings⟩
 def projectRO := samples.projectRO

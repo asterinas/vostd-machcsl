@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.MmuCompare
 
 /-! The MMU comparison returns the nonzero bit of the low 32 bits
@@ -11,10 +12,10 @@ set_option maxRecDepth 32768
 
 namespace Usable
 
-def mmuDone := KA.usableHarts+0xb0
-def diffCall := KA.usableHarts+0xbe
+def mmuDone := rv_pc% KA.usableHarts [63]
+def diffCall := rv_pc% KA.usableHarts [68]
 
-def otherPC := KA.usableHarts+0xde
+def otherPC := rv_pc% KA.usableHarts [79]
 
 def decision (yes : Bool) : PAddr := if yes then 1 else 0
 
@@ -24,7 +25,7 @@ def lengthTest (r : RegMap) (matchesWidth : Bool) :=
 
 def compared (r : RegMap) :=
   let s := (r.set 11 HartKeys.noneKey.upper).set 11 noneKey
-  ((s.set 12 10).set 1 (PcRel.upper (diffCall+10) KA.memcmp)).set 1 diffRet
+  ((s.set 12 10).set 1 (PcRel.upper (rv_next% diffCall [3]) KA.memcmp)).set 1 diffRet
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -39,11 +40,11 @@ theorem checkMmu (h : Saved b r st m i) (nz : r.get 10 ≠ 0) (width : Bool)
   refine ⟨?_,h.stack,h.node,h.link,
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
-  rw [one Blocks.b115]
-  simp only [sites,Blocks.b115,basic,Option.getD_some]
-  rw [core (mmuDone+2) 11 (applyWord (· + ·) (r.get 11) (-10)),applyWord_eq,
-      ← BitVec.sub_eq_add_neg,core (mmuDone+6) 12 (if (0#64).ult (r.get 10) then 1 else 0),e,
-      core (mmuDone+10) 11 (if (r.get 11 - 10).ult 1 then 1 else 0),test]
+  rw [one Blocks.usableHarts_at63]
+  simp only [sites,Blocks.usableHarts_at63,basic,Option.getD_some]
+  rw [core (rv_next% mmuDone [1]) 11 (applyWord (· + ·) (r.get 11) (-10)),applyWord_eq,
+      ← BitVec.sub_eq_add_neg,core (rv_next% mmuDone [2]) 12 (if (0#64).ult (r.get 10) then 1 else 0),e,
+      core (rv_next% mmuDone [3]) 11 (if (r.get 11 - 10).ult 1 then 1 else 0),test]
   cases width <;> kernel_rfl
 
 theorem compareCall (h : Saved b r st m i) :
@@ -91,15 +92,15 @@ theorem backToCount {allowHigh yes : Bool} (p : Plan b allowHigh) (h : Saved b r
     rfl
   refine ⟨back r (read st 0x3d10 8) (decision yes),?_,liveBack _ _ h.live,rfl⟩
   change program.run (Cpus.context p).bank _ _ 1 = _
-  rw [one Blocks.b117]
-  simp only [sites,Blocks.b117,basic,Option.getD_some]
-  rw [core (diffRet+2) 10 (Compare.narrowed (r.get 10 + 0#64)),BitVec.add_zero,
-      core (diffRet+6) 10 (if (0#64).ult (Compare.narrowed (r.get 10)) then 1 else 0)
+  rw [one Blocks.usableHarts_at73]
+  simp only [sites,Blocks.usableHarts_at73,basic,Option.getD_some]
+  rw [core (rv_next% diffRet [1]) 10 (Compare.narrowed (r.get 10 + 0#64)),BitVec.add_zero,
+      core (rv_next% diffRet [2]) 10 (if (0#64).ult (Compare.narrowed (r.get 10)) then 1 else 0)
         (ok := by intro mem; kernel_rfl),answer,RegMap.set_set_same]
   have sp' : (r.set 10 (decision yes)).get 2 = localSP := h.stack
-  rw [Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (diffRet+8) Pack.ret sp'
+  rw [Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (rv_next% diffRet [3]) Pack.ret sp'
         (by decide) (by decide +kernel) h.link,
-      Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (diffRet+10) (read st 0x3d10 8)
+      Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (rv_next% diffRet [4]) (read st 0x3d10 8)
         (by exact sp') (by decide) (by decide +kernel) rfl]
   have set : (r.set 10 (decision yes)).set 2 localSP = r.set 10 (decision yes) :=
     set_known _ _ _ sp'
@@ -110,16 +111,16 @@ theorem backToCount {allowHigh yes : Bool} (p : Plan b allowHigh) (h : Saved b r
 /-- The missing MMU property joins the early status rejection after
 the instruction that clears a0. Both callers arrive here with a0 = 0. -/
 theorem popZero {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) :
-    program.run b.ram (shortRejectPC+2) (frame (r.set 10 0) st m) 1 =
+    program.run b.ram (rv_next% shortRejectPC [1]) (frame (r.set 10 0) st m) 1 =
       some (Pack.ret,frame (back r (read st 0x3d10 8) 0) st m) := by
-  have step : program.run (Cpus.context p).bank (shortRejectPC+2)
+  have step : program.run (Cpus.context p).bank (rv_next% shortRejectPC [1])
       (frame ((r.set 2 localSP).set 10 0) st m) 1 =
       some (Pack.ret,frame (back (r.set 2 localSP) (read st 0x3d10 8) 0) st m) := by
-    rw [one Blocks.b704]
-    simp only [sites,Blocks.b704,basic,Option.getD_some]
-    rw [Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (shortRejectPC+4) Pack.ret
+    rw [one Blocks.usableHarts_at29]
+    simp only [sites,Blocks.usableHarts_at29,basic,Option.getD_some]
+    rw [Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (rv_next% shortRejectPC [2]) Pack.ret
           (by rfl) (by decide) (by decide +kernel) h.link,
-        Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (shortRejectPC+6) (read st 0x3d10 8)
+        Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (rv_next% shortRejectPC [3]) (read st 0x3d10 8)
           (by rfl) (by decide) (by decide +kernel) rfl]
     kernel_rfl
   rw [set_known _ _ _ h.stack] at step
@@ -130,12 +131,12 @@ theorem otherWidth {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m
       some (Pack.ret,frame (back r (read st 0x3d10 8) 1) st m) := by
   have step : program.run (Cpus.context p).bank otherPC (frame (r.set 2 localSP) st m) 1 =
       some (Pack.ret,frame (back (r.set 2 localSP) (read st 0x3d10 8) 1) st m) := by
-    rw [one Blocks.b767]
-    simp only [sites,Blocks.b767,basic,Option.getD_some]
-    rw [core (otherPC+2) 10 1,
-        Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (otherPC+4) Pack.ret
+    rw [one Blocks.usableHarts_at79]
+    simp only [sites,Blocks.usableHarts_at79,basic,Option.getD_some]
+    rw [core (rv_next% otherPC [1]) 10 1,
+        Ascii.restore (Cpus.context p) 1 0x3cf0 0x28 (rv_next% otherPC [2]) Pack.ret
           (by rfl) (by decide) (by decide +kernel) h.link,
-        Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (otherPC+6) (read st 0x3d10 8)
+        Ascii.restore (Cpus.context p) 8 0x3cf0 0x20 (rv_next% otherPC [3]) (read st 0x3d10 8)
           (by rfl) (by decide) (by decide +kernel) rfl]
     kernel_rfl
   rw [set_known _ _ _ h.stack] at step

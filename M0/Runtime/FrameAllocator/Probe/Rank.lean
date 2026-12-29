@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Probe.Spec
 import M0.Runtime.Metadata.Steps
 
@@ -37,7 +38,7 @@ theorem testRun (h : Inputs s lo k) :
   rfl
 
 theorem rankRun (h : Inputs s lo k) :
-    Early.run rankPC s rank imageBank = some (if k = 31 then exitPC else rankPC+10,s.set 10 31) := by
+    Early.run rankPC s rank imageBank = some (if k = 31 then exitPC else (rv_next% rankPC [3]),s.set 10 31) := by
   apply Instruction.link (ops := rankOps) (by kernel_rfl)
   unfold rankOps
   erw [literal 31,branch (dest := exitPC) false (by decide +kernel)
@@ -55,7 +56,7 @@ def selected (s : State) (k : Nat) :=
   ((s.set 10 31).set 24 (BitVec.ofNat 64 k <<< 5)).set 8 (Buddy.buddyVA k)
 
 theorem selectRun (h : Inputs s lo k) :
-    Early.run (rankPC+10) (s.set 10 31) selectPool imageBank = some (locatePC,selected s k) := by
+    Early.run (rv_next% rankPC [3]) (s.set 10 31) selectPool imageBank = some (locatePC,selected s k) := by
   have scaled : s.regs.get 18 <<< 5 = BitVec.ofNat 64 k <<< 5 := by rw [h.order]
   have pool : s.regs.get 27 + (BitVec.ofNat 64 k <<< 5) = Buddy.buddyVA k := by rw [h.set]; rfl
   apply Instruction.link (ops := selectOps) (by kernel_rfl)

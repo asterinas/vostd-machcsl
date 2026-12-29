@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Update.Code
 import M0.Runtime.Metadata.Borrow.Finish.Spec
 
@@ -23,7 +24,7 @@ def packedMem (s : State) :=
 
 def result (r : RegMap) :=
   let a := ((r.set 10 (r.get 23 + 64)).set 10 (r.get 2 + 8)).set 11 (r.get 8)
-  (a.set 1 (PcRel.upper (Dive.returnPC+18) fromReprPC)).set 1 returnPC
+  (a.set 1 (PcRel.upper (rv_next% Dive.returnPC [6]) fromReprPC)).set 1 returnPC
 
 def Layout (sp : PAddr) :=
   legal (sp+8) 1 imageBank = true ∧ legal (sp+9) 1 imageBank = true ∧

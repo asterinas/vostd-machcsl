@@ -30,7 +30,7 @@ theorem keep {a k x} (old : Report.Word s.mem a k x)
     (stack : apart initStackPA initStackSize a k := by decide +kernel)
     (serial : apart Rust.serialPA 4 a k := by decide +kernel)
     (counter : apart Feed.counter 8 a k := by decide +kernel)
-    (lock : apart (buddyPA+8) 4 a k := by decide +kernel) : Report.Word t.mem a k x := by
+    (lock : apart buddyLockPA 4 a k := by decide +kernel) : Report.Word t.mem a k x := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,back,unlock,dispatch,add,splitStep,order,call⟩ := h.trace
   have part {p : PAddr} {len : Nat}
       (inside : initStackPA.toNat ≤ p.toNat ∧ p.toNat + len ≤ initStackPA.toNat + initStackSize := by decide +kernel) :
@@ -51,7 +51,7 @@ theorem classified {b : BootConfig} {c : Pools.Cursors} (p : Plan b) (frames : M
     have s : initStackPA.toNat + initStackSize ≤ Input.Tail.apPA.toNat := by decide +kernel
     have l : Rust.serialPA.toNat + 4 ≤ Input.Tail.apPA.toNat := by decide +kernel
     have c : Feed.counter.toNat + 8 ≤ Input.Tail.apPA.toNat := by decide +kernel
-    have b : (buddyPA+8).toNat + 4 ≤ Input.Tail.apPA.toNat := by decide +kernel
+    have b : buddyLockPA.toNat + 4 ≤ Input.Tail.apPA.toNat := by decide +kernel
     refine h.keep old ?_ ?_ ?_ ?_ <;> unfold apart at * <;> omega
   exact frames.keep p edit (by decide +kernel)
 
@@ -80,7 +80,7 @@ theorem ready : Insert.Ready t lo (Buddy.order lo (hi-lo)) := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,call⟩ := h.trace
   exact call.ready
 
-theorem locked : Report.Word t.mem (buddyPA+8) 4 1 := by
+theorem locked : Report.Word t.mem buddyLockPA 4 1 := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,call⟩ := h.trace
   exact call.locked
 

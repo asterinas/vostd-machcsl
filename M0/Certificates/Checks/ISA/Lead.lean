@@ -15,7 +15,7 @@ namespace Lead
 
 def init : Snapshot :=
   ⟨KA.cpus, (List.range 32).map fun i => match i with
-    | 1 => .literal (KA.extensionInit+0x6c)
+    | 1 => .literal (rv_pc% KA.extensionInit [30])
     | 2 => .literal KernelInit.frameSP
     | 10 => .literal (KernelInit.frameSP+0x90)
     | 11 => .literal KA.deviceTree

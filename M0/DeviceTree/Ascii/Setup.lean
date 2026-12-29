@@ -34,7 +34,7 @@ structure Result (r t : RegMap) (st st' : Bytes) (off dst : Nat) (p : PAddr) (n 
   length : read st' (dst+16) 8 = idx n
   kept : ∀ j, (j+96 < off ∨ off ≤ j) → (j < dst ∨ dst+24 ≤ j) → st' j = st j
 
-def enterPC := KA.fromUtf8 + 0x1e
+def enterPC := rv_pc% KA.fromUtf8 [14]
 
 def initialized (r : RegMap) :=
   let x := r.get 12
@@ -47,7 +47,7 @@ def initialized (r : RegMap) :=
   let z := applyWord (· + ·) v (-1)
   let t := ((t.set 14 a).set 16 z).set 14 (applyWord (· - ·) a p)
   let t := (t.set 15 (applyWord (· &&& ·) z y)).set 16 (applyWord (· - ·) 0 x)
-  let t := (t.set 17 (PcRel.upper (KA.fromUtf8 + 0x3a) FdtKeys.utf8)).set 17 FdtKeys.utf8
+  let t := (t.set 17 (PcRel.upper (rv_pc% KA.fromUtf8 [23]) FdtKeys.utf8)).set 17 FdtKeys.utf8
   let t := ((t.set 5 4).set 6 0xf0).set 7 0x30
   let t := (((t.set 28 (-0x41)).set 29 (-0x40)).set 30 0xf4).set 31 (-0x71)
   let t := (((t.set 8 2).set 9 3).set 19 0xe0).set 20 0xa0

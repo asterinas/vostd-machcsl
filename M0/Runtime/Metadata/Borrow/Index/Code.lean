@@ -1,10 +1,11 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Setup.Code
 
 namespace M0.Runtime.Metadata.Borrow.Index
 open MachCSL M0.Early
 
-def loadPC := Setup.loopPC + 30
+def loadPC := rv_next% Setup.loopPC [11]
 
 def sites : List Site := rv_sites% KA.metadataSnapshot [Setup.loopPC,loadPC]
 def rows := Early.code sites

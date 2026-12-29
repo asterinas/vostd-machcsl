@@ -71,7 +71,7 @@ theorem rootFields (ok : i.tailOK img = true) (path : Find.key img = Fdt.ascii "
     ∃ pos blocks t st m,
       Group dt 8 pos ∧
       program.run i.config.ram KA.nodeFind (i.tailStart k img f) blocks =
-        some (KA.nodeFind + 0x38c, frame t st (blob pa dt :: m)) ∧
+        some ((rv_pc% KA.nodeFind [330]), frame t st (blob pa dt :: m)) ∧
       Live t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
   obtain ⟨pos,g⟩ := rootGroup i hn
   obtain ⟨r,st,m,boot,cur,v,out,pub⟩ := scanRoot i k ok path mapped hn f
@@ -96,7 +96,7 @@ theorem firstFields (linked : Linked img) (fits : img.fits i.config = true)
     ∃ pos blocks t st m,
       Group dt 8 pos ∧
       program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) blocks =
-        some (KA.nodeFind + 0x38c, frame t st (blob pa dt :: m)) ∧
+        some ((rv_pc% KA.nodeFind [330]), frame t st (blob pa dt :: m)) ∧
       Live t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
   have ok := i.tailFits linked.tailLayout fits space
   exact rootFields i k ok linked.key mapped hn child (i.handoffFile k)
@@ -108,7 +108,7 @@ theorem bootFields (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (fits : img.fits i.config = true) (space : room i.config)
     (hn : NoLeadingNop dt) (child : HasChild dt) (short : ShortKeys dt) :
     ∃ pos blocks, Group dt 8 pos ∧
-      i.bootTo k a img (i.segmentPoint (GF := GF) k img (KA.nodeFind + 0x38c) blocks) := by
+      i.bootTo k a img (i.segmentPoint (GF := GF) k img (rv_pc% KA.nodeFind [330]) blocks) := by
   obtain ⟨pos,blocks,_,_,_,g,h,_⟩ := firstFields i k linked fits space args.mapped hn child short
   exact ⟨pos,blocks,g,i.bootSegment k a args linked fits space h⟩
 

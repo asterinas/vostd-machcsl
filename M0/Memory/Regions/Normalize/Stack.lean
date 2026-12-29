@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Buffers
 import M0.Memory.Regions.Collect.Path
 
@@ -62,7 +63,7 @@ theorem prepare (cpu : CPU) (r : RegMap) (lo dst gap src ro dt : Bytes) :
   iexact H
 
 theorem first (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt : Bytes) :
-    path (GF := GF) cpu c base (Collect.complete cpu ro dt) Align.rows (base + 0x140)
+    path (GF := GF) cpu c base (Collect.complete cpu ro dt) Align.rows (rv_next% base [114])
       iprop(Align.aligned cpu ∗ scratch ∗ spare ro dt) := by
   intro img ho
   unfold Collect.complete resumeAt

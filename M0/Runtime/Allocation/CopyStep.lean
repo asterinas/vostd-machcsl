@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.Frame
 
 /-! One iteration of the linked memcpy doubleword loop. The destination
@@ -10,9 +11,9 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Report M0.Runtime.B
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def copyPC := KA.memcpyImpl + 0x90
-def copyExit := KA.memcpyImpl + 0xa0
-def copyLink := KA.copyBsp + 0xd0
+def copyPC := rv_pc% KA.memcpyImpl [46]
+def copyExit := rv_pc% KA.memcpyImpl [51]
+def copyLink := rv_pc% KA.copyBsp [72]
 
 def endPtr (d : PAddr) := direct d + 4096
 
@@ -67,7 +68,7 @@ theorem movedKeeps (r : RegMap) (v : PAddr) : Keeps r (moved r v) :=
   ((Keeps.write r 17 v).trans (Keeps.write _ 14 _)).trans (Keeps.write _ 16 _)
 
 private theorem loopBranch (r : RegMap) (m : Memory) (bank : RamBank) :
-    Act.run (KA.memcpyImpl + 0x9c) copyExit ⟨r,m⟩
+    Act.run (rv_pc% KA.memcpyImpl [50]) copyExit ⟨r,m⟩
         (.core (.simple (.branch .BLTU 14 13 0x1ff4))) bank =
       some ((if (r.get 14).ult (r.get 13) then copyPC else copyExit), ⟨r,m⟩) := by
   simp only [Act.run, Action.compute, computeSimple]
@@ -79,16 +80,16 @@ theorem copyStep {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (hi : 
     program.step b.ram copyPC ⟨r,m⟩ =
       some ((if i+1 < 512 then copyPC else copyExit), ⟨moved r v, put (wordAt d i) 8 v m⟩) := by
   have eq : program.step b.ram copyPC ⟨r,m⟩ =
-      (Act.run copyPC (copyPC + 4) ⟨r,m⟩ (.load .ld 17 16 0) b.ram).bind
-        (suffixRun b673 1 b.ram) := by kernel_rfl
-  have dest : suffixRun b673 1 b.ram (copyPC+4, ⟨r.set 17 v,m⟩) =
-      (Act.run (copyPC+4) (copyPC+8) ⟨r.set 17 v,m⟩ (.store .sd 14 17 0) b.ram).bind
-        (suffixRun b673 2 b.ram) := by kernel_rfl
-  have tail (t : Memory) : suffixRun b673 2 b.ram (copyPC+8, ⟨r.set 17 v,t⟩) =
-      (Act.run (KA.memcpyImpl + 0x9c) copyExit
+      (Act.run copyPC (rv_next% copyPC [1]) ⟨r,m⟩ (.load .ld 17 16 0) b.ram).bind
+        (suffixRun memcpyImpl_at46 1 b.ram) := by kernel_rfl
+  have dest : suffixRun memcpyImpl_at46 1 b.ram ((rv_next% copyPC [1]), ⟨r.set 17 v,m⟩) =
+      (Act.run (rv_next% copyPC [1]) (rv_next% copyPC [2]) ⟨r.set 17 v,m⟩ (.store .sd 14 17 0) b.ram).bind
+        (suffixRun memcpyImpl_at46 2 b.ram) := by kernel_rfl
+  have tail (t : Memory) : suffixRun memcpyImpl_at46 2 b.ram ((rv_next% copyPC [2]), ⟨r.set 17 v,t⟩) =
+      (Act.run (rv_pc% KA.memcpyImpl [50]) copyExit
         ⟨((r.set 17 v).set 14 (applyWord (· + ·) (r.get 14) 8)).set 16
           (applyWord (· + ·) (r.get 16) 8),t⟩
-        (.core (.simple (.branch .BLTU 14 13 0x1ff4))) b.ram).bind (suffixRun b673 5 b.ram) := by
+        (.core (.simple (.branch .BLTU 14 13 0x1ff4))) b.ram).bind (suffixRun memcpyImpl_at46 5 b.ram) := by
     kernel_rfl
   have sa : r.get 16 + BitVec.signExtend 64 (0#12) = wordAt KA.cpuLocal i := by
     rw [show BitVec.signExtend 64 (0#12) = 0#64 by decide, BitVec.add_zero, h.ptr]
@@ -98,9 +99,9 @@ theorem copyStep {allowHigh : Bool} (p : Plan b allowHigh) (q : Page b d) (hi : 
   obtain ⟨ps,ls⟩ := p.srcLegal hi
   obtain ⟨pd,ld⟩ := q.dstLegal p hi
   rw [eq, load (op := .ld) (d := 17) (rs := 16) (k := 0) sa ps ls src (by decide), Option.bind_some]
-  change suffixRun b673 1 b.ram (copyPC+4, ⟨r.set 17 v,m⟩) = _
+  change suffixRun memcpyImpl_at46 1 b.ram ((rv_next% copyPC [1]), ⟨r.set 17 v,m⟩) = _
   rw [dest, store (op := .sd) (rs := 14) (rt := 17) (k := 0) da pd ld out, Option.bind_some]
-  change suffixRun b673 2 b.ram (copyPC+8, ⟨r.set 17 v,put (wordAt d i) 8 v m⟩) = _
+  change suffixRun memcpyImpl_at46 2 b.ram ((rv_next% copyPC [2]), ⟨r.set 17 v,put (wordAt d i) 8 v m⟩) = _
   rw [tail, applyWord_eq, applyWord_eq, loopBranch, Option.bind_some]
   have hm := h.moved v
   have hb : ((moved r v).get 14).ult ((moved r v).get 13) = decide (i+1 < 512) := by

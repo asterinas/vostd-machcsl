@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Pipeline.Proof
 import M0.Runtime.Geometry.Buffers
 
@@ -25,7 +26,7 @@ structure Aligned (rs : List Region) (top : Nat) (s : State) : Prop where
   limit : s.regs.get 18 = word top
   gp : bootGP s.regs
   records : ∃ ds, hasSpan s.mem (Geometry.Normalize.input ds) ∧ Search.Rows ds 0 rs
-  ra : Report.Word s.mem (phys bound + 0x40) 8 (entry+0x45e)
+  ra : Report.Word s.mem (phys bound + 0x40) 8 (rv_next% entry [370])
 
 private theorem live (h : Aligned rs top s) (f : Buffers.Initialized s u) :
     liveRegs rs.length u.regs (word top) = u.regs := by

@@ -61,7 +61,7 @@ theorem treeToOnce [BootWindow] (f : RegFile) (hk : Config (GF := GF) (afterServ
     (mapped : pa.toNat + 40 ≤ 2^39) (img : Image) (hc : OnceCode img)
     (fits : img.fits i.config = true) (firmware : BootImage) (rest : IProp GF) :
     let real := i.initial img firmware
-    resumeAt (i.hart k) (afterService f) (KA.infoSlow + 0x96) (i.onceState k img f real rest) ⊢
+    resumeAt (i.hart k) (afterService f) (rv_pc% KA.infoSlow [49]) (i.onceState k img f real rest) ⊢
     resumeAt (i.hart k) (afterService f) Rust.fdtReturn
       (i.treeState k f iprop(real.pool (afterTree parserRAM pa).free ∗ rest)) := by
   have free := i.onceFree hc.toParser fits

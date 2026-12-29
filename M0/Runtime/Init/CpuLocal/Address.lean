@@ -1,3 +1,4 @@
+import M0.Code.Move
 import M0.Runtime.Init.CpuLocal.Interrupt
 import M0.Layout.AddressPair
 
@@ -10,13 +11,13 @@ open MachCSL LeanRV64D Iris Iris.BI M0.Bare M0.Mapped M0.Mapped.AddressPair
 set_option maxHeartbeats 3500000
 set_option maxRecDepth 16384
 
-def sectionPair : Pair := ⟨rv_row% KA.initSnapshot [KA.ostdInit + 0x92],
-                           rv_row% KA.initSnapshot [KA.ostdInit + 0x9a]⟩
-def slotPair : Pair := ⟨rv_row% KA.initSnapshot [KA.ostdInit + 0x96],
-                        rv_row% KA.initSnapshot [KA.ostdInit + 0x9e]⟩
+def sectionPair : Pair := ⟨rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [44])],
+                           rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [46])]⟩
+def slotPair : Pair := ⟨rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [45])],
+                        rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [47])]⟩
 
 def addressAt (pc : Addr) : Switch.Code :=
-  rv_reloc% KA.initSnapshot (KA.ostdInit + 0x90 => pc) [0, 0x16]
+  rv_move% KA.initSnapshot (KA.ostdInit [43] => pc) [43, 50]
 
 structure Placement (pc base slot : Addr) : Prop where
   code : CodeRange pc 24

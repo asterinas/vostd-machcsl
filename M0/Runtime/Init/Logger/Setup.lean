@@ -1,6 +1,7 @@
+import M0.Code.Advance
 import M0.Runtime.Init.Logger.Command.Link
 import M0.Runtime.Init.Logger.Exchange
-import M0.Layout.AddressPair
+import M0.Layout.DecodedAddress
 
 /-! The caller reads the published log level, sets the maximum and passes
 the linked object and vtable to log::set_logger. Decode the interleaved
@@ -13,23 +14,36 @@ set_option maxRecDepth 16384
 
 /-- The interleaved AUIPC pairs and replayed stores share these PCs.
 All offsets within this basic block are relative to its first AUIPC. -/
-def logPC := setupPC + 4
-def storePC := setupPC + 0xc
-def lookupPC := setupPC + 0x10
-def maxPC := setupPC + 0x16
-def objectPC := setupPC + 0x1e
-def vtablePC := objectPC + 4
-def retPC := setupPC + 0x36
+def logPC := rv_next% setupPC [1]
+def storePC := rv_next% setupPC [3]
+def lookupPC := rv_next% setupPC [4]
+def maxPC := rv_next% setupPC [6]
+def objectPC := rv_next% setupPC [8]
+def vtablePC := rv_next% objectPC [1]
+def retPC := rv_next% setupPC [14]
 def logPA := KA.highPA KA.logLevel
 def maxPA := KA.highPA KA.maxLogLevel
 def objectPA := KA.highPA KA.logObject
 
+/-- The custom logger byte has no separate ELF symbol. Recover both the
+base of the merged globals and the signed LB displacement from write_log_record.
+The dispatch proof checks the load and its address against the same rows. -/
+def dispatchBase := rv_addr% KA.initSnapshot [(rv_pc% KA.writeLog [5]), (rv_pc% KA.writeLog [6])]
+private def dispatchLoad : List Site :=
+  rv_sites% KA.initSnapshot [(rv_pc% KA.writeLog [7]), (rv_pc% KA.writeLog [8])]
+private def customTarget : Option Addr :=
+  match dispatchLoad.map Site.act with
+  | [.load .lb _ _ imm] => some (dispatchBase + BitVec.signExtend 64 imm)
+  | _ => none
+def customVA := customTarget.get (by decide +kernel)
+def customPA := KA.highPA customVA
+
 def tablePair : AddressPair.Pair :=
-  ⟨rv_row% KA.initSnapshot [setupPC], rv_row% KA.initSnapshot [setupPC + 8]⟩
+  ⟨rv_row% KA.initSnapshot [setupPC], rv_row% KA.initSnapshot [rv_next% setupPC [2]]⟩
 def objectPair : AddressPair.Pair :=
-  ⟨rv_row% KA.initSnapshot [objectPC], rv_row% KA.initSnapshot [objectPC + 8]⟩
+  ⟨rv_row% KA.initSnapshot [objectPC], rv_row% KA.initSnapshot [rv_next% objectPC [2]]⟩
 def vtablePair : AddressPair.Pair :=
-  ⟨rv_row% KA.initSnapshot [vtablePC], rv_row% KA.initSnapshot [vtablePC + 8]⟩
+  ⟨rv_row% KA.initSnapshot [vtablePC], rv_row% KA.initSnapshot [rv_next% vtablePC [2]]⟩
 def tableBase := AddressPair.target tablePair setupPC
 def lookupVA := tableBase + 8
 def object := AddressPair.target objectPair objectPC
@@ -56,7 +70,7 @@ def atMax (r : RegMap) := ((atLookup r).set 10 5).set 11 (PcRel.upper maxPC KA.m
 def beforeLogger (r : RegMap) : RegMap :=
   let a := (atMax r).set 10 (AddressPair.intermediate objectPair objectPC)
   let b := ((a.set 11 (AddressPair.intermediate vtablePair vtablePC)).set 10 object).set 11 vtable
-  (b.set 1 (PcRel.upper (retPC - 8) KA.setLogger)).set 1 retPC
+  (b.set 1 (PcRel.upper (rv_pc% KA.ostdInit [28]) KA.setLogger)).set 1 retPC
 
 def ready (r : RegMap) : RegMap :=
   let e := (beforeLogger r).set 12 (PcRel.upper KA.setLogger KA.logState)

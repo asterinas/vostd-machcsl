@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Start.Spec
 import M0.Runtime.Metadata.Mark.Start.Proof
@@ -51,7 +52,7 @@ private theorem seed (h : Ready rs s) :
     StackStores.read slots sep 0 _ _,StackStores.read slots sep 1 _ _⟩
   unfold zeroOps
   unfold zeros at slots
-  erw [core 11 0x3000,core 10 (PcRel.upper (entry+2) KA.earlyInfo),core 10 KA.earlyInfo,RegMap.set_set_same,
+  erw [core 11 0x3000,core 10 (PcRel.upper (rv_next% entry [1]) KA.earlyInfo),core 10 KA.earlyInfo,RegMap.set_set_same,
     Segment.save slots (congrArg (·+64) h.sp),Segment.save slots.tail (congrArg (·+72) h.sp)]
   rfl
 
@@ -80,7 +81,7 @@ private theorem afterCount (h : Mark.Table rs s.mem) :
   apply Instruction.link (ops := countOps) (by kernel_rfl)
   unfold countOps
   erw [load (op := .ld) (x := n) len,literal 513,
-    branch (dest := countPC+6+0x2be) false (by decide +kernel) (by exact short) (by kernel_rfl)]
+    branch (dest := (rv_next% countPC [2])+0x2be) false (by decide +kernel) (by exact short) (by kernel_rfl)]
   rfl
 
 private theorem initRun (h : Ready rs s) :

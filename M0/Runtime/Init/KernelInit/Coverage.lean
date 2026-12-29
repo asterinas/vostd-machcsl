@@ -72,24 +72,6 @@ theorem isa_count : isaPCs.length = 3621 ∧ isaPCs.Nodup :=
 
 namespace Reset
 
-def isaPairs : List (PAddr × PAddr) :=
-  [(phys KA.peekU32 - 2, phys KA.peekU32),
-   (phys KA.memchrAligned + 0xbe, phys KA.memchrAligned + 0xc0)]
-
-theorem isa_shared : SharedCode Publish.allRows (overlapBytes isaPairs) :=
-  overlap_known _ _ (by decide +kernel)
-
-def isaRanges : Slots := [
-  (phys KA.riscv_boot + 0x182, 8), (phys KA.startKernel, 0xc), (phys KA.ostdInit, 0x10),
-  (phys KA.extensionInit, 0x7c8), (phys KA.cpus, 0x128), (phys KA.isaSlow, 0x10),
-  (phys KA.usableHarts, 0xe8), (phys KA.isaNext, 0x11c), (phys KA.nodeString, 0x3c),
-  (phys KA.cstrNew, 0x1a), (phys KA.cstrAsStr, 0x24), (phys KA.cpuProperty, 0xfe),
-  (phys KA.peekU32 + 2, 0x30), (phys KA.memchrAligned + 0xc2, 8)]
-
-theorem isa_free : ∀ a ∈ unread KernelInit.extraRows (overlapBytes isaPairs),
-    afterPublished.free a.toNat :=
-  afterPublished.freshBytes isaRanges _ _ (by decide +kernel) (by decide +kernel)
-
 structure IsaInput (img : Image) (data : Fdt.Header) : Prop extends PublishedInput img data where
   cpu : KernelInit.Cpus.inputOK (roBytes img) (fun i => data (40 + i)) = true
   ext : KernelInit.Isa.inputOK (roBytes img) (fun i => data (40 + i)) = true
@@ -99,7 +81,7 @@ structure IsaInput (img : Image) (data : Fdt.Header) : Prop extends PublishedInp
 theorem IsaInput.extension {img : Image} {data : Fdt.Header} (h : IsaInput img data) :
     Extension img afterPublished Publish.allRows KernelInit.extraRows :=
   ⟨h.toPublishedInput.extension.checked, h.extCode, h.extLayout,
-    ⟨_, isa_shared, isa_free⟩⟩
+    fetch_coverage% afterPublished Publish.allRows KernelInit.extraRows⟩
 
 def afterIsa := afterPublished.takeRows KernelInit.extraRows
 

@@ -1,6 +1,7 @@
+import M0.Code.Move
+import M0.Code.Advance
 import M0.Boot.Call
 import M0.Code.InitImage
-import MachCSL.Tactic.Relocate
 import MachCSL.WpSmodeTail
 
 /-! The linked early command-line callback returns a packed value for
@@ -12,7 +13,7 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 2200000
 
 def callbackRows (base : Addr) : Switch.Code :=
-  rv_reloc% KA.initSnapshot (KA.commandLine => base) [0, 8]
+  rv_move% KA.initSnapshot (KA.commandLine [0] => base) [0, 3]
 
 def packed : Addr := 0x80001
 
@@ -40,12 +41,12 @@ theorem callback (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   exact stepAt hc (ht.frameL _) (done cpu _ _ _) (loc.atOffset 6 rfl (by decide))
     (by change base + 6 + 2 = base + 8; rw [BitVec.add_assoc]; rfl)
 
-def callPC := KA.cmdSlow + 0x58
-def afterCall := callPC + 8
+def callPC := rv_pc% KA.cmdSlow [27]
+def afterCall := rv_next% callPC [2]
 
 def pair : Call.Pair :=
-  ⟨rv_row% KA.initSnapshot [KA.cmdSlow + 0x58],
-   rv_row% KA.initSnapshot [KA.cmdSlow + 0x5c]⟩
+  ⟨rv_row% KA.initSnapshot [(rv_pc% KA.cmdSlow [27])],
+   rv_row% KA.initSnapshot [(rv_pc% KA.cmdSlow [28])]⟩
 
 def parseRows := Call.rows pair callPC ++ callbackRows KA.commandLine
 
@@ -54,10 +55,10 @@ theorem parse (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (r : RegMap) :
       (gprFile cpu (parsed (r.set 1 afterCall))) := by
   have hp : Call.Placed pair callPC KA.commandLine :=
     ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
-  have h := callback cpu hc (r.set 1 (callPC+8)) (base := KA.commandLine)
+  have h := callback cpu hc (r.set 1 (rv_next% callPC [2])) (base := KA.commandLine)
     ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-  rw [show (r.set 1 (callPC + 8)).get 1 = callPC + 8 by rfl,
-    show jumpPc (callPC + 8) = afterCall by decide +kernel] at h
+  rw [show (r.set 1 (rv_next% callPC [2])).get 1 = (rv_next% callPC [2]) by rfl,
+    show jumpPc (rv_next% callPC [2]) = afterCall by decide +kernel] at h
   exact (Call.invoke cpu hc r ⟨rfl,rfl,rfl,rfl⟩ hp).append h
 
 end M0.Logger

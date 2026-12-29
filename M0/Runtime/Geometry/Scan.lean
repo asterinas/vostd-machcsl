@@ -50,7 +50,7 @@ private def result (l : RegionLayout) (m : Memory) (s : Early.State) : Prop :=
        checkWord (s.regs.get 1) FrameMeta.resumePC && checkWord (s.regs.get 2) FrameMeta.logSP &&
        checkWord (s.regs.get 8) KA.serialPort && checkWord (s.regs.get 10) 2 &&
        checkWord (read x.bytes 0x2f68 8) FrameMeta.resumePC &&
-       checkWord (read x.bytes 0x30c8 8) (KA.ostdInit + 0xe6) && FrameMeta.formatRecord x.bytes
+       checkWord (read x.bytes 0x30c8 8) (rv_pc% KA.ostdInit [69]) && FrameMeta.formatRecord x.bytes
     then s.regs.get 18 = BitVec.ofNat 64 l.ram.limit ∧
       read x.bytes 0x2f70 8 = BitVec.ofNat 64 (FrameMeta.trackedBase l.ram) ∧ read x.bytes 0x2f78 8 = BitVec.ofNat 64 l.ram.limit ∧
       read x.bytes 0x2f80 8 = BitVec.ofNat 64 (FrameMeta.trackedBase l.ram) ∧ rest = m
@@ -64,7 +64,7 @@ def choices (l : RegionLayout) (m : Memory) :=
   hi = hi ∧ pack lo = base ∧ pack hi = hi ∧ pack lo = base ∧ m = m
 
 private def input (l : RegionLayout) (r : RegMap) (xs vs ro dt : Bytes) : State :=
-  ⟨(r.set 1 (KA.ostdInit + 0xe6)).set 2 KernelInit.linked.second,
+  ⟨(r.set 1 (rv_pc% KA.ostdInit [69])).set 2 KernelInit.linked.second,
    KernelInit.work xs (FrameMeta.tail (Allocator.seedFor l.regions vs) ro dt)⟩
 
 private theorem load (l : RegionLayout) (r : RegMap) (xs vs ro dt : Bytes) :

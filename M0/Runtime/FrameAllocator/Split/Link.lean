@@ -24,7 +24,7 @@ theorem Post.ro (h : Post s t lo bytes) (old : ReadOnly img s.mem) : ReadOnly im
 theorem Post.pool (h : Post s t lo bytes) (old : Buddy.Clear s.mem) : Buddy.Clear t.mem := by
   apply Buddy.Clear.move old
   intro a k here prev
-  exact h.writes.keep prev (.inl (Nat.le_trans (by decide +kernel) here.2.1))
+  exact h.writes.keep prev here.apart
 
 theorem Post.saved (h : Post t u lo bytes) (add : Add.Post s t lo bytes) :
     Callee.Saved Add.sp s.regs u.mem := by

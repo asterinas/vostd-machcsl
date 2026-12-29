@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Setup.Args
 
 /-! The final instructions compute the allocator references, complete the
@@ -33,8 +34,8 @@ theorem decoded : sites.map Site.instruction = initOps ++ (argOps ++ refOps) := 
 variable {s : State} {base start : PAddr}
 
 private theorem finalRegs (r : RegMap) (a b : PAddr) :
-    let t := ((loaded r a b).set 27 indexMask).set 10 (PcRel.upper (setupPC+52) allocator)
-    let u := ((t.set 9 info).set 21 allocator).set 10 (PcRel.upper (setupPC+64) allocRef)
+    let t := ((loaded r a b).set 27 indexMask).set 10 (PcRel.upper (rv_next% setupPC [21]) allocator)
+    let u := ((t.set 9 info).set 21 allocator).set 10 (PcRel.upper (rv_next% setupPC [24]) allocRef)
     (((u.set 10 allocRef).set 10 0x2030000).set 11 limitRef).set 10 leafFlags = result r := by
   simp only [loaded,initialized,result,RegMap.set_set_same,
     RegMap.set_comm _ 23 22 _ _ (by decide),
@@ -50,12 +51,12 @@ private theorem finalRegs (r : RegMap) (a b : PAddr) :
 
 private theorem finish {m : Memory} {r : RegMap}
     (slots : CanStore m ((remaining r base start).drop 3)) :
-    execute imageBank (setupPC+48) ⟨loaded r base start,m⟩ refOps =
+    execute imageBank (rv_next% setupPC [20]) ⟨loaded r base start,m⟩ refOps =
       some (loopPC,⟨result r,install m ((remaining r base start).drop 3)⟩) := by
   simp only [remaining,List.drop_succ_cons,List.drop_zero] at slots
   unfold refOps
-  erw [core 27 indexMask,core 10 (PcRel.upper (setupPC+52) allocator),core 9 info,core 21 allocator,
-    core 10 (PcRel.upper (setupPC+64) allocRef),core 10 allocRef,Segment.save slots,
+  erw [core 27 indexMask,core 10 (PcRel.upper (rv_next% setupPC [21]) allocator),core 9 info,core 21 allocator,
+    core 10 (PcRel.upper (rv_next% setupPC [24]) allocRef),core 10 allocRef,Segment.save slots,
     core 10 0x2030000,core 11 limitRef,Segment.save slots.tail,
     core 10 leafFlags,Segment.save slots.tail.tail,Segment.save slots.tail.tail.tail]
   rw [← finalRegs r base start]

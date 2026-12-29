@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.PageEntry.Logic
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 
@@ -53,7 +54,7 @@ theorem encode (h : Ready s a ext) :
     core 11 guardMask,RegMap.set_set_same,Segment.mask 0 (by exact h.check),RegMap.set_set_same,
     Segment.store (op := .sd) h.lo temp 0
       (by change localSP s.regs + 0 = _; exact BitVec.add_zero _),
-    branch (dest := check+78) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% check [27])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     core 11 0xffffffffffc00000,Segment.shr (a >>> 2),core 11 addressMask,
     Segment.mask (pageBits a),core 10 (value a ext)
       (by simp only [Action.compute,checkedWrite,applyWord_eq]; rfl),

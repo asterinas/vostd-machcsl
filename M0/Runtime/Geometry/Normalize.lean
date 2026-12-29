@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Buffers
 
 /-! End-to-end execution of the normalization body, including both
@@ -24,7 +25,7 @@ instance (a : PAddr) (n : Nat) : Decidable (Outside a n) := by unfold Outside ap
 structure Completed (rs : List Region) (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = sp
   gp : bootGP t.regs
-  ra : Report.Word t.mem (phys bound + 0x40) 8 (entry+0x45e)
+  ra : Report.Word t.mem (phys bound + 0x40) 8 (rv_next% entry [370])
   table : ∃ xs, hasSpan t.mem (outputSpan xs) ∧ encodes xs rs
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Outside a n → Report.Word t.mem a n v
@@ -41,7 +42,7 @@ theorem finish {b : BootConfig} {m : Memory} {q : State} {rs : List Region}
     (sep : View.separated m) (sh : q.mem.map area = m.map area)
     (ready : Merge.ready q.regs) (gp : bootGP q.regs)
     (table : ∃ xs, hasSpan q.mem (scratch xs) ∧ encodes xs rs)
-    (ra : Report.Word q.mem (phys bound + 0x40) 8 (entry+0x45e))
+    (ra : Report.Word q.mem (phys bound + 0x40) 8 (rv_next% entry [370]))
     (keep : ∀ {a n v}, Report.Word m a n v → Outside a n → Report.Word q.mem a n v) :
     ∃ t, program.run b.ram Copy.entry q 1546 = some (afterMerge,t) ∧ Completed rs m t := by
   have args : Move.Site.result.call.Args q.regs :=

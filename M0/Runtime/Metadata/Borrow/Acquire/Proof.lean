@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Acquire.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 
@@ -17,7 +18,7 @@ theorem prepare (s : State) :
 
 theorem acquireRun {s : State} (h : Ready s) :
     acquire.run ⟨prepared s.regs,s.mem⟩ =
-      some (amoPC+4,⟨(prepared s.regs).set 12 0,put lockPA 4 1 s.mem⟩) := by
+      some ((rv_next% amoPC [1]),⟨(prepared s.regs).set 12 0,put lockPA 4 1 s.mem⟩) := by
   have accepts : acquire.accept (prepared s.regs) = true := by kernel_rfl
   unfold Atomic.Update.run
   rw [ite_eq_left accepts]
@@ -26,7 +27,7 @@ theorem acquireRun {s : State} (h : Ready s) :
   rfl
 
 theorem acquired (r : RegMap) (m : Memory) :
-    Early.run (amoPC+4) ⟨(prepared r).set 12 0,m⟩ test imageBank =
+    Early.run (rv_next% amoPC [1]) ⟨(prepared r).set 12 0,m⟩ test imageBank =
       some (checkPC,⟨((prepared r).set 12 0).set 12 0,m⟩) := by
   kernel_rfl
 
@@ -52,11 +53,11 @@ private theorem noTable (h : Ready s) : Report.Word (put lockPA 4 1 s.mem) tagPA
   Allocation.other h.empty (by decide +kernel) _
 
 theorem inspectRun (h : Ready s) :
-    Early.run (checkPC+8) ⟨checked s.regs,put lockPA 4 1 s.mem⟩ inspect imageBank =
+    Early.run (rv_next% checkPC [3]) ⟨checked s.regs,put lockPA 4 1 s.mem⟩ inspect imageBank =
       some (initPC,⟨result s.regs,put lockPA 4 1 s.mem⟩) := by
   apply Instruction.link linked
   unfold ops
-  erw [move (s.regs.get 3),core 11 (PcRel.upper (checkPC+10) KA.cpuLocal),core 12 (PcRel.upper (checkPC+14) KA.bootDismissed),
+  erw [move (s.regs.get 3),core 11 (PcRel.upper (rv_next% checkPC [4]) KA.cpuLocal),core 12 (PcRel.upper (rv_next% checkPC [5]) KA.bootDismissed),
     core 11 KA.cpuLocal, core 12 KA.bootDismissed,core 12 (KA.bootDismissed - KA.cpuLocal),
     Segment.add (dismissed s.regs)]
   have addr : (addressed (checked s.regs)).get 10 + BitVec.signExtend 64 0#12 =
@@ -68,7 +69,7 @@ theorem inspectRun (h : Ready s) :
   have tag : ((addressed (checked s.regs)).set 10 0).get 18 + BitVec.signExtend 64 16#12 =
       table+16 := by rfl
   erw [PadIntegral.load (op := .lbu) (x := 0) ⟨h.covered,active⟩ addr,
-    branch (dest := checkPC+34+0x98) false (by decide +kernel) (by rfl) (by rfl),
+    branch (dest := (rv_next% checkPC [11])+0x98) false (by decide +kernel) (by rfl) (by rfl),
     PadIntegral.load (op := .ld) (x := 0) ⟨ok,noTable h⟩ tag,
     branch (dest := initPC) true (by decide +kernel) (by rfl) (by kernel_rfl)]
   rfl

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Setup.Code
 import M0.Runtime.Metadata.Borrow.Capture.Spec
 import M0.Runtime.Metadata.Borrow.Stores
@@ -14,10 +15,10 @@ def direct : PAddr := 0xffff800000000000
 def ppnMask : PAddr := 0x00fffffffffff000
 def indexMask : PAddr := 4088
 def allocator := KA.allocator
-def info := PcRel.upper (Capture.setupPC + 56) KA.maxPaddr
-def infoOffset := PcRel.lo12 (Capture.setupPC + 56) KA.maxPaddr
+def info := PcRel.upper (rv_next% Capture.setupPC [22]) KA.maxPaddr
+def infoOffset := PcRel.lo12 (rv_next% Capture.setupPC [22]) KA.maxPaddr
 def allocRef := KA.frameAllocatorRef
-def limitRef := PcRel.upper (Capture.setupPC + 78) KA.maxPaddr
+def limitRef := PcRel.upper (rv_next% Capture.setupPC [28]) KA.maxPaddr
 def leafFlags : PAddr := 0x02030402
 
 def first (r : RegMap) : Stores :=

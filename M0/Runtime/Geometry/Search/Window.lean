@@ -13,13 +13,13 @@ set_option maxRecDepth 65536
 namespace Search
 
 def window : List Site :=
-  (rv_sites% KA.snapshot [KA.normalizeRegions + 0x1a4, KA.normalizeRegions + 0x25e]) ++
-  (rv_sites% KA.snapshot [KA.normalizeRegions + 0x260, KA.normalizeRegions + 0x306])
+  (rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [144]), (rv_pc% KA.normalizeRegions [207])]) ++
+  (rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [208]), (rv_pc% KA.normalizeRegions [260])])
 
-private def tags := b3 ++ b4 ++ b6 ++ b5 ++ b16 ++ b17 ++ b18 ++ b20 ++ b19 ++ b25
+private def tags := normalizeRegions_at144 ++ normalizeRegions_at146 ++ normalizeRegions_at151 ++ normalizeRegions_at155 ++ normalizeRegions_at159 ++ normalizeRegions_at162 ++ normalizeRegions_at164 ++ normalizeRegions_at176 ++ normalizeRegions_at178 ++ normalizeRegions_at191
 
-private def bounds := b7 ++ b21 ++ skipBound ++ b8 ++ b22 ++ b9 ++ b10 ++ b13 ++
-  b11 ++ b12 ++ b23 ++ b26 ++ b24
+private def bounds := normalizeRegions_at193 ++ normalizeRegions_at202 ++ skipBound ++ normalizeRegions_at208 ++ normalizeRegions_at209 ++ normalizeRegions_at210 ++ normalizeRegions_at211 ++ normalizeRegions_at223 ++
+  normalizeRegions_at225 ++ normalizeRegions_at230 ++ normalizeRegions_at236 ++ normalizeRegions_at237 ++ normalizeRegions_at244
 
 private theorem layout : window = tags ++ (bounds ++ push) := by kernel_rfl
 
@@ -47,13 +47,13 @@ private theorem bound_subset (x : Addr) (tag : BitVec 8) (acc : Addr) (rs : List
   generalize past x a = p at hi
   generalize v.ult (endpoint x a) = keep at hi
   cases p <;> cases keep
-  · change i ∈ b11 ++ (b12 ++ ((b23 ++ b24) ++ b13)) at hi
+  · change i ∈ normalizeRegions_at225 ++ (normalizeRegions_at230 ++ ((normalizeRegions_at236 ++ normalizeRegions_at244) ++ normalizeRegions_at223)) at hi
     simp only [bounds,List.mem_append] at hi ⊢; grind only
-  · change i ∈ b11 ++ (b12 ++ b13) at hi
+  · change i ∈ normalizeRegions_at225 ++ (normalizeRegions_at230 ++ normalizeRegions_at223) at hi
     simp only [bounds,List.mem_append] at hi ⊢; grind only
-  · change i ∈ b11 ++ (b26 ++ (b24 ++ b13)) at hi
+  · change i ∈ normalizeRegions_at225 ++ (normalizeRegions_at237 ++ (normalizeRegions_at244 ++ normalizeRegions_at223)) at hi
     simp only [bounds,List.mem_append] at hi ⊢; grind only
-  · change i ∈ b11 ++ (b26 ++ b13) at hi
+  · change i ∈ normalizeRegions_at225 ++ (normalizeRegions_at237 ++ normalizeRegions_at223) at hi
     simp only [bounds,List.mem_append] at hi ⊢; grind only
 
 private theorem tag_mem (x : Addr) (rs : List Region) : tagTrace x rs ⊆ tags := by

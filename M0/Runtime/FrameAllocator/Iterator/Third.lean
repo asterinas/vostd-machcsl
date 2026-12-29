@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Pad
 
 /-! Issue a nonempty interval to the allocator. The same buffer load
@@ -26,7 +27,7 @@ def extracted (r : RegMap) (x : Interval) (side : Side) :=
 variable {n j : Nat} {s : State} {p : Pair} {d : Interval} {i : Option Side} {k l : Side}
 
 private theorem stageRun (h : Output n j p d k l s) :
-    Early.run (pushPC+18) s stage imageBank = some (retryPC,⟨staged s.regs l,s.mem⟩) := by
+    Early.run (rv_next% pushPC [9]) s stage imageBank = some (retryPC,⟨staged s.regs l,s.mem⟩) := by
   apply Instruction.link (ops := stageOps) (by kernel_rfl)
   unfold stageOps
   erw [literal 1,move l.index (by exact h.index),literal 1,core 11 1,
@@ -39,7 +40,7 @@ theorem readLast (side : Side) (x : Interval) (base : s.regs.get 6 = stack+104)
     (first : Read imageBank s.mem (addr (stack+104) side) 8 x.lo)
     (last : Read imageBank s.mem (addr (stack+104) side+8) 8 x.hi) :
     Early.run retryPC s (peek ++ readThird) imageBank =
-      some (if x.nonempty then exitPC else entry+42,⟨extracted s.regs x side,s.mem⟩) := by
+      some (if x.nonempty then exitPC else (rv_next% entry [14]),⟨extracted s.regs x side,s.mem⟩) := by
   have neq : bcond .BEQ (s.regs.get 15) 2 = false := by rw [idx]; cases side <;> rfl
   have place : s.regs.get 6 + (position (prev side) <<< 4) = addr (stack+104) side := by
     rw [base]; rfl
@@ -58,7 +59,7 @@ theorem readLast (side : Side) (x : Interval) (base : s.regs.get 6 = stack+104)
   rfl
 
 private theorem issue (h : Output n j p d k l s) (ok : (piece p d ⟨k,l⟩).nonempty = true) :
-    ∃ t, Route (stage ++ (peek ++ readThird)) (pushPC+18) s exitPC t ∧
+    ∃ t, Route (stage ++ (peek ++ readThird)) (rv_next% pushPC [9]) s exitPC t ∧
       Arguments n j p d ⟨k,l⟩ t ∧ t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3 := by
   let x := piece p d ⟨k,l⟩
   let u := State.mk (staged s.regs l) s.mem

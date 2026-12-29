@@ -13,9 +13,9 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 32768
 
 def enter : List Site := rv_sites% KA.initSnapshot
-  [KA.ostdInit + 0x72, KA.ostdInit + 0x78,
-   KA.ostdInit + 0x7a, KA.ostdInit + 0x88,
-   KA.copyBsp, KA.copyBsp + 0x16]
+  [(rv_pc% KA.ostdInit [32]), (rv_pc% KA.ostdInit [35]),
+   (rv_pc% KA.ostdInit [36]), (rv_pc% KA.ostdInit [40]),
+   KA.copyBsp, (rv_pc% KA.copyBsp [11])]
 
 def rows := code enter ++ Request.rows
 
@@ -57,7 +57,7 @@ theorem multi (i : Runtime.Input m dt pa fw) (lo : 1 < i.config.harts)
     let t := Request.result (saved r xs)
     path (GF := GF) cpu c Bsp.startPC (State.own cpu ⟨r,work xs []⟩) rows Request.allocPC (t.own cpu) ∧
     t.regs.get 2 = linked.second - 0x50 ∧ t.regs.get 3 = r.get 3 ∧
-    t.regs.get 1 = KA.copyBsp + 0x5a ∧ t.regs.get 10 = 4096 ∧
+    t.regs.get 1 = (rv_pc% KA.copyBsp [33]) ∧ t.regs.get 10 = 4096 ∧
     (t.regs.get 11).toNat = Request.bytesFor i.config.harts := by
   have h := argument r xs hn i.count.2
   have hp := Early.run_path cpu c hc _ _ _ _ _ (prepare r xs hs ht)

@@ -1,3 +1,5 @@
+import M0.Code.Advance
+import M0.Code.Project
 import M0.Runtime.FrameAllocator.PushFront.Identity
 
 /-! Publish the tag in the descriptor and write the first node as
@@ -27,23 +29,19 @@ def published (b : BootConfig) (lo : PAddr) (k : Nat) (id : PAddr) (t : State) :
 
 theorem goAssigned {take : Bool} (ptr : t.regs.get 10 = Buddy.buddyVA k)
     (cond : bcond .BNE (t.regs.get 11) 0 = take) :
-    Early.run (tagPC true+2) ⟨t.regs,withTag b lo id t.mem⟩ (go true) imageBank =
-      some (if take then bodyPC+44 else bodyPC,before b lo k id t) := by
-  apply Instruction.link (ops :=
-    [⟨tagPC true+2,tagPC true+4,.core (.simple (.add 12 0 10))⟩,
-     ⟨tagPC true+4,bodyPC,.core (.simple (.branch .BNE 11 0 0x2e))⟩]) (by kernel_rfl)
+    Early.run (goPC true) ⟨t.regs,withTag b lo id t.mem⟩ (go true) imageBank =
+      some (if take then (rv_next% bodyPC [18]) else bodyPC,before b lo k id t) := by
+  apply Instruction.link (ops := rv_ops% (go true)) (by kernel_rfl)
   erw [PadIntegral.move (Buddy.buddyVA k) (by exact ptr),
-    branch (dest := bodyPC+44) take (by decide +kernel) (by exact cond)
+    branch (dest := (rv_next% bodyPC [18])) take (by decide +kernel) (by exact cond)
       (by kernel_rfl)]
   cases take <;> rfl
 
 private theorem goRun (q : Bool) (h : Tagged b r s t lo k id total) :
-    Early.run (tagPC q+2) ⟨t.regs,withTag b lo id t.mem⟩ (go q) imageBank =
+    Early.run (goPC q) ⟨t.regs,withTag b lo id t.mem⟩ (go q) imageBank =
       some (bodyPC,before b lo k id t) := by
   cases q
-  · apply Instruction.link (ops :=
-      [⟨tagPC false+2,tagPC false+4,.core (.simple (.add 12 0 10))⟩,
-       ⟨tagPC false+4,tagPC false+6,.core (.simple (.branch .BEQ 11 0 0x1fd6))⟩]) (by kernel_rfl)
+  · apply Instruction.link (ops := rv_ops% (go false)) (by kernel_rfl)
     erw [PadIntegral.move (Buddy.buddyVA k) (by exact h.list),
       branch (dest := bodyPC) true (by decide +kernel) (by exact congrArg (fun x => bcond .BEQ x 0) h.nil)
         (by kernel_rfl)]
@@ -61,14 +59,14 @@ theorem publishRun (l : Layout b lo k) (h : Tagged b r s t lo k id total) :
     (show Has (withTag b lo id t.mem) (field k 8) 8 from ⟨_,readTail.2⟩).put _ _ _
   have address : t.regs.get 10 + 8 = Buddy.buddyVA k + 8 := by rw [h.list]
   apply Instruction.link (ops :=
-    [⟨bodyPC,bodyPC+2,.load .ld 12 12 8⟩,
-     ⟨bodyPC+2,bodyPC+4,.core (.simple (.add 13 0 10))⟩,
-     ⟨bodyPC+4,bodyPC+6,.core (.simple (.branch .BNE 12 0 0x2e))⟩,
-     ⟨bodyPC+6,bodyPC+8,.store .sd 13 9 0⟩,
-     ⟨bodyPC+8,bodyPC+10,.core (.simple (.branch .BEQ 11 0 0x2e))⟩,
+    [⟨bodyPC,(rv_next% bodyPC [1]),.load .ld 12 12 8⟩,
+     ⟨(rv_next% bodyPC [1]),(rv_next% bodyPC [2]),.core (.simple (.add 13 0 10))⟩,
+     ⟨(rv_next% bodyPC [2]),(rv_next% bodyPC [3]),.core (.simple (.branch .BNE 12 0 0x2e))⟩,
+     ⟨(rv_next% bodyPC [3]),(rv_next% bodyPC [4]),.store .sd 13 9 0⟩,
+     ⟨(rv_next% bodyPC [4]),(rv_next% bodyPC [5]),.core (.simple (.branch .BEQ 11 0 0x2e))⟩,
      ⟨tailPC,linksPC,.store .sd 10 9 8⟩]) (by kernel_rfl)
   erw [load (op := .ld) readTail,PadIntegral.move (Buddy.buddyVA k) (by exact h.list),
-    branch (dest := tailPC-4) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_pc% KA.insertChunk [135])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     Segment.store (op := .sd) (Buddy.legalVA h.ready.small 0) headSlot (Unused.cursor lo)
       rfl (by exact h.ready.cursor),
     branch (dest := tailPC) true (by decide +kernel) (by exact congrArg (fun x => bcond .BEQ x 0) h.nil)
@@ -88,7 +86,7 @@ theorem publishPath [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
   have tag := Fill.store cpu hc access (s := t) dyn (tagPC q) (tagRow q) 9 12 56 id
     (by rw [h.ready.cursor]; rfl) h.tag ⟨_,h.ready.owned.tag⟩
     (by cases q <;> rfl) (by cases q <;> decide +kernel)
-  rw [show (tagRow q).npc (tagPC q) = tagPC q+2 by cases q <;> decide +kernel] at tag
+  rw [show (tagRow q).npc (tagPC q) = goPC q by cases q <;> decide +kernel] at tag
   exact tag.append (Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (goRun q h))
 
 end M0.Runtime.FrameAllocator.PushFront

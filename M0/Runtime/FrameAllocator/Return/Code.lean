@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Find.Code
 
@@ -9,7 +10,7 @@ open MachCSL M0.Early
 def entry := Find.stop
 def exitPC := Take.returnPC
 
-def sites := rv_sites% KA.allocatorSnapshot [entry,entry+48]
+def sites := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [15]]
 def rows := Early.code sites
 
 theorem size : rows.length = 15 ∧ (rows.map Prod.fst).Nodup := by decide +kernel

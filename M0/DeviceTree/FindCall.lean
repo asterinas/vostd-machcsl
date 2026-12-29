@@ -13,7 +13,7 @@ set_option maxRecDepth 8192
 
 def keyVA := FdtKeys.chosen
 
-def sites := Sites.b0 ++ Sites.b1
+def sites := Sites.chosen_at0 ++ Sites.chosen_at9
 def code := Early.code sites
 
 private def entry (r : RegMap) : RegMap :=
@@ -99,16 +99,16 @@ private theorem runLoad {i : Site} {ops : List Site} {pc : Addr} {r : RegMap}
     Span.set, Span.read, ho, Option.map_some, Option.bind_some]
 
 private theorem front (img : Image) (pa : PAddr) (dt : File) (r : RegMap) :
-    Early.run KA.chosen ⟨entry r, Input.searchMemory img pa dt⟩ (Sites.b0.take 8) kernelWindow =
-      some (KA.chosen + 0x16, ⟨before pa dt r, withStack img pa dt (saved img r)⟩) := by
-  simp only [Sites.b0, List.take_succ_cons, List.take_zero, Input.searchMemory]
-  rw [runCore (KA.chosen + 2) 2 (KA.sp - 0x31f0),
-    runStore 1 88 (KA.sp - 0x3198) (KA.chosen + 4) 0xe68,
-    runStore 8 80 (KA.sp - 0x31a0) (KA.chosen + 6) 0xe60,
-    runCore (KA.chosen + 8) 14 KA.deviceTree,
-    runLoad .lwu 15 11 24 (KA.deviceTree + 24) (KA.chosen + 12) 24,
-    runLoad .lwu 13 11 52 (KA.deviceTree + 52) (KA.chosen + 16) 52,
-    runLoad .ld 12 11 8 (KA.deviceTree + 8) (KA.chosen + 18) 8]
+    Early.run KA.chosen ⟨entry r, Input.searchMemory img pa dt⟩ (Sites.chosen_at0.take 8) kernelWindow =
+      some ((rv_pc% KA.chosen [8]), ⟨before pa dt r, withStack img pa dt (saved img r)⟩) := by
+  simp only [Sites.chosen_at0, List.take_succ_cons, List.take_zero, Input.searchMemory]
+  rw [runCore (rv_pc% KA.chosen [1]) 2 (KA.sp - 0x31f0),
+    runStore 1 88 (KA.sp - 0x3198) (rv_pc% KA.chosen [2]) 0xe68,
+    runStore 8 80 (KA.sp - 0x31a0) (rv_pc% KA.chosen [3]) 0xe60,
+    runCore (rv_pc% KA.chosen [4]) 14 KA.deviceTree,
+    runLoad .lwu 15 11 24 (KA.deviceTree + 24) (rv_pc% KA.chosen [5]) 24,
+    runLoad .lwu 13 11 52 (KA.deviceTree + 52) (rv_pc% KA.chosen [6]) 52,
+    runLoad .ld 12 11 8 (KA.deviceTree + 8) (rv_pc% KA.chosen [7]) 8]
   kernel_rfl
 
 private theorem branch (pc npc : Addr) (imm : BitVec 13) (s : Early.State) (rest : List Site)
@@ -129,23 +129,23 @@ def stack (img : Image) (pa : PAddr) (dt : File) (r : RegMap) : Bytes :=
 
 def regs (pa : PAddr) (dt : File) (r : RegMap) : RegMap :=
   let r := (((before pa dt r).set 8 (KA.sp - 0x110)).set 10 (base pa dt)).set 10 (ptr pa dt)
-  let r := ((r.set 12 (PcRel.upper (KA.chosen + 0x24) keyVA)).set 10 (KA.sp - 0x31e8)).set 11 (KA.sp - 0x31b0)
+  let r := ((r.set 12 (PcRel.upper (rv_pc% KA.chosen [14]) keyVA)).set 10 (KA.sp - 0x31e8)).set 11 (KA.sp - 0x31b0)
   let r := ((r.set 12 (keyVA)).set 13 7).set 15 0
-  (r.set 1 (PcRel.upper (KA.chosen + 0x34) KA.nodeFind)).set 1 (KA.chosen + 0x3c)
+  (r.set 1 (PcRel.upper (rv_pc% KA.chosen [20]) KA.nodeFind)).set 1 (rv_pc% KA.chosen [22])
 
 def result (img : Image) (pa : PAddr) (dt : File) (r : RegMap) : Early.State :=
   ⟨regs pa dt r, withStack img pa dt (stack img pa dt r)⟩
 
 private theorem back (img : Image) (pa : PAddr) (dt : File) (r : RegMap) :
-    Early.run (KA.chosen + 0x1a)
-      ⟨before pa dt r, withStack img pa dt (saved img r)⟩ Sites.b1 kernelWindow =
+    Early.run (rv_pc% KA.chosen [9])
+      ⟨before pa dt r, withStack img pa dt (saved img r)⟩ Sites.chosen_at9 kernelWindow =
     some (KA.nodeFind, result img pa dt r) := by
-  simp only [Sites.b1, withStack, Input.searchMemory, List.tail_cons]
-  rw [runCore (KA.chosen + 0x1c) 8 (KA.sp - 0x110),
-    runLoad .ld 10 14 0 KA.deviceTree (KA.chosen + 0x1e) 0,
-    runCore (KA.chosen + 0x20) 10 (ptr pa dt),
-    runStore 10 64 (KA.sp - 0x31b0) (KA.chosen + 0x22) 0xe50,
-    runStore 13 72 (KA.sp - 0x31a8) (KA.chosen + 0x24) 0xe58]
+  simp only [Sites.chosen_at9, withStack, Input.searchMemory, List.tail_cons]
+  rw [runCore (rv_pc% KA.chosen [10]) 8 (KA.sp - 0x110),
+    runLoad .ld 10 14 0 KA.deviceTree (rv_pc% KA.chosen [11]) 0,
+    runCore (rv_pc% KA.chosen [12]) 10 (ptr pa dt),
+    runStore 10 64 (KA.sp - 0x31b0) (rv_pc% KA.chosen [13]) 0xe50,
+    runStore 13 72 (KA.sp - 0x31a8) (rv_pc% KA.chosen [14]) 0xe58]
   kernel_rfl
 
 theorem run {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
@@ -154,10 +154,10 @@ theorem run {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
       some (KA.nodeFind, result img pa dt r) := by
   have hs := front img pa dt r
   rw [entry_eq h] at hs
-  rw [sites, ← List.take_append_drop 8 Sites.b0, List.append_assoc, appendRun, hs, Option.bind_some]
-  let row := (Sites.b0[8]'(by decide +kernel)).row
-  have step := branch (KA.chosen + 0x16) (KA.chosen + 0x1a) 0x50
-    ⟨before pa dt r, withStack img pa dt (saved img r)⟩ Sites.b1 row
+  rw [sites, ← List.take_append_drop 8 Sites.chosen_at0, List.append_assoc, appendRun, hs, Option.bind_some]
+  let row := (Sites.chosen_at0[8]'(by decide +kernel)).row
+  have step := branch (rv_pc% KA.chosen [8]) (rv_pc% KA.chosen [9]) 0x50
+    ⟨before pa dt r, withStack img pa dt (saved img r)⟩ Sites.chosen_at9 row
     (by rfl) (by decide +kernel) (by rfl) (by decide +kernel) (within i)
   exact step.trans (back img pa dt r)
 

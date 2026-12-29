@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupPop
 
 /-! Once memcmp agrees, copy the property into the caller's result
@@ -37,14 +38,14 @@ theorem copy (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u off)
   have al : (off+96)%8 = 0 := by have := l.aligned; omega
   have output := h.out.trans dest
   refine ⟨?_,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩⟩
-  rw [one Blocks.b619]
-  simp only [sites,Blocks.b619,basic,Option.getD_some]
-  rw [loadSlot c 20 10 (off+96) 0 (copyPC+4) p h.buf al (by omega) ptr,
-      loadSlot c 20 11 (off+96) 8 (copyPC+8) n (by exact h.buf) al (by omega) len,
-      Ascii.saveAt c 8 19 out 0 (copyPC+12) (by exact output) l.target (by omega),
-      Ascii.saveAt c 8 9 out 8 (copyPC+14) (by exact output) l.target (by omega),
-      Ascii.saveAt c 8 10 out 16 (copyPC+16) (by exact output) l.target (by omega),
-      Ascii.saveAt c 8 11 out 24 (copyPC+18) (by exact output) l.target (by omega)]
+  rw [one Blocks.cpuProperty_at94]
+  simp only [sites,Blocks.cpuProperty_at94,basic,Option.getD_some]
+  rw [loadSlot c 20 10 (off+96) 0 (rv_next% copyPC [1]) p h.buf al (by omega) ptr,
+      loadSlot c 20 11 (off+96) 8 (rv_next% copyPC [2]) n (by exact h.buf) al (by omega) len,
+      Ascii.saveAt c 8 19 out 0 (rv_next% copyPC [3]) (by exact output) l.target (by omega),
+      Ascii.saveAt c 8 9 out 8 (rv_next% copyPC [4]) (by exact output) l.target (by omega),
+      Ascii.saveAt c 8 10 out 16 (rv_next% copyPC [5]) (by exact output) l.target (by omega),
+      Ascii.saveAt c 8 11 out 24 (rv_next% copyPC [6]) (by exact output) l.target (by omega)]
   rfl
 
 theorem storeAway (st : Bytes) (out : Nat) (name size raw len : PAddr)

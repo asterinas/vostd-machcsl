@@ -27,7 +27,7 @@ structure Service (img : Image) (m : Memory) : Prop where
   stack : Framed m
   ro : ReadOnly img m
   level : Word m Logger.logPA 1 8
-  custom : Word m (Logger.logPA+24) 1 0
+  custom : Word m Logger.customPA 1 0
   current : Word m (KA.highPA KA.currentCpu) 4 0
   serial : Word m Rust.serialPA 4 2
   count : Has m Feed.counter 8

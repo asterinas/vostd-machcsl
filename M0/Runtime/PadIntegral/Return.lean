@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.PadIntegral.Link
 
 /-! The writer returns to the three-instruction LowerHex epilogue.
@@ -43,7 +44,7 @@ private theorem pop (valid : Valid e) (u : RegMap) (st : Bytes) (sp : u.get 2 = 
     Early.run hexReturn (frame u st m) hexExit Allocation.imageBank =
       some (e.ret,frame ((u.set 1 e.ret).set 2 (e.sp+32)) st m) := by
   unfold hexExit
-  rw [load .ld 1 2 24 (e.sp+24) (hexReturn+2) word (by rw [effective,sp]; rfl)
+  rw [load .ld 1 2 24 (e.sp+24) (rv_next% hexReturn [1]) word (by rw [effective,sp]; rfl)
     (hl := valid.legal)]
   change some (withWord e.ret (fun a => jumpPc (a+0#64)),
     frame ((u.set 1 e.ret).set 2 (applyWord (· + ·) (u.get 2) 32)) st m) = _

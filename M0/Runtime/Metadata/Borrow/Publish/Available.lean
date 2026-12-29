@@ -18,9 +18,7 @@ variable {b : BootConfig} {r q : RegMap} {xs ys : Bytes} {m rest : Memory}
 theorem EarlyBootPost.payloadAtResume (post : EarlyBootPost b r xs m)
     (released : Format.Console.Unlock.Post b ys m q rest) :
     Has (frame q ys rest).mem (Metadata.Borrow.Acquire.tagPA + 8) 8 := by
-  apply hasInside (post.space.transport (t := (frame q ys rest).mem) released.shape).bss
-  unfold View.Interval.inside
-  decide +kernel
+  exact (post.space.transport (t := (frame q ys rest).mem) released.shape).bssWord
 
 /-- If the new span covers the word we may use its contents. Otherwise
 the original span still answers the access. -/

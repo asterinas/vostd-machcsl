@@ -2,6 +2,8 @@ import M0.Runtime.FrameAllocator.Submit.Link
 import M0.Runtime.FrameAllocator.Advance.Link
 import M0.Runtime.FrameAllocator.ReturnAdd.Link
 import M0.Runtime.Metadata.Borrow.Skip.Proof
+import M0.Runtime.Kspace.Cache.Fields
+import M0.Runtime.Kspace.Next.Spec
 
 /-! Run the actual allocator takeover, table search and nested
 interval subtraction. Validate the table publication and count
@@ -14,6 +16,29 @@ open Report (alloc info)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4500000
+
+-- Move the vtable away from the start of rodata and give the receiver
+-- a distinct value. Both dispatches must use the second word for lookup.
+private def movedAllocator : Image :=
+  let ref := KA.frameAllocatorRef
+  let vt := if (physical ref).toNat < initRoPA.toNat + 64 then ref + 16 else ref - 56
+  let words := 0x1234 + (vt.toNat <<< 64) +
+    (Kspace.Next.allocator.toNat <<< (8 * (16 + 0x18))) + (Feed.exitPC.toNat <<< (8 * (16 + 0x28)))
+  ⟨⟨64,[words]⟩,0,[⟨0,ref.toNat,(physical ref).toNat,16,16,4,8⟩,
+    ⟨16,vt.toNat,(physical vt).toNat,48,48,4,8⟩]⟩
+
+example : Feed.dataPtr movedAllocator = 0x1234 ∧
+    Feed.ImageOK movedAllocator ∧ Kspace.Next.ImageOK movedAllocator := by
+  refine ⟨by kernel_rfl,?_,?_⟩ <;>
+    exact ⟨by kernel_rfl,by kernel_rfl,⟨by kernel_rfl,by kernel_rfl⟩,by kernel_rfl⟩
+
+-- Changing the cache field offset is permitted, but a different base
+-- register or a narrower load cannot certify a cache field.
+open Kspace.Cache.Enter in
+example :
+    loadOffset 11 [⟨0,4,.load .ld 11 18 0x80⟩] = some 0x80 ∧
+    loadOffset 11 [⟨0,4,.load .ld 11 17 0x80⟩] = none ∧
+    loadOffset 11 [⟨0,4,.load .lw 11 18 0x80⟩] = none := by decide +kernel
 
 private def state (once count tail tag : PAddr) : State :=
   let r : RegMap := fun _ => 0
@@ -88,14 +113,14 @@ example : (do
 private def unlock (callback caller : PAddr) := do
   let r : RegMap := fun _ => 0
   let regs := ((r.set 2 Add.sp).set 3 KA.cpuLocal).set 19 callback
-  let init : List (PAddr × PAddr) := [(Borrow.buddyPA,0),(Borrow.buddyPA+8,1),(ReturnAdd.totalPA,0x208000)]
+  let init : List (PAddr × PAddr) := [(Borrow.buddySizePA,0),(Borrow.buddyLockPA,1),(ReturnAdd.totalPA,0x208000)]
   let s := init.foldr (fun (x : PAddr × PAddr) => Borrow.Skip.withEntry x.1 x.2) ⟨regs,[]⟩
   let stack := (⟨physical Add.sp,128,fun _ => 0⟩ : Span)
   let saved : List (PAddr × PAddr) := [(8,Buddy.base),(16,caller),(112,0xabc),(120,Feed.returnPC)]
   let mem := saved.foldl (fun m (x : PAddr × PAddr) =>
     Allocation.put (physical (Add.sp+x.1)) 8 x.2 m) (stack::s.mem)
   let (pc,t) ← Early.run ReturnAdd.entry ⟨s.regs,mem⟩ ReturnAdd.sites imageBank
-  let data ← [Borrow.buddyPA,Borrow.buddyPA+8,ReturnAdd.totalPA].mapM
+  let data ← [Borrow.buddySizePA,Borrow.buddyLockPA,ReturnAdd.totalPA].mapM
     fun p => Prod.fst <$> access p 8 none t.mem
   return (pc,t.regs.get 2,t.regs.get 8,data)
 

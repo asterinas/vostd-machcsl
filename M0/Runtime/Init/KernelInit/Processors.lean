@@ -12,8 +12,8 @@ set_option maxHeartbeats 15000000
 
 def table := Isa.table ++ Sites.all
 def program := replay table indices
-def startPC := KA.ostdInit + 0x6a
-def retPC := KA.ostdInit + 0x72
+def startPC := rv_pc% KA.ostdInit [30]
+def retPC := rv_pc% KA.ostdInit [32]
 
 private def samples : Samples := ⟨roTable,roNames,dtStruct,dtStrings⟩
 def projectRO := samples.projectRO
@@ -34,7 +34,7 @@ def check (r : RegMap) (_ : Bytes) :=
 def sp := linked.second - 0x230
 def src := sp + 0x40
 def dst := sp + 0x90
-def resumePC := KA.processorCount + 0x60
+def resumePC := rv_pc% KA.processorCount [30]
 def before := replay table (indices.take 2530)
 def after := replay table (indices.drop 2549)
 

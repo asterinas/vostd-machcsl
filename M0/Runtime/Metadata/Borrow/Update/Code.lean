@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Dive.Code
 
@@ -7,7 +8,7 @@ namespace M0.Runtime.Metadata.Borrow.Update
 open MachCSL M0.Early
 
 def fromReprPC := KA.pteFromRepr
-def returnPC := Dive.returnPC + 26
+def returnPC := rv_next% Dive.returnPC [8]
 
 def sites : List Site := rv_sites% KA.metadataSnapshot [Dive.returnPC,returnPC]
 def rows := Early.code sites

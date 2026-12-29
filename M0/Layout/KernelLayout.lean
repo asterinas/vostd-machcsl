@@ -42,6 +42,13 @@ def highStack (l : KernelLayout) := l.stackTop + l.offset
 def bssSize (l : KernelLayout) := l.bssEnd.toNat - l.bssStart.toNat
 def tablePPN (l : KernelLayout) := l.rootPageTable >>> 12
 
+/-- The FDT and early boot records contain doublewords, followed by a
+Once word and padding. Their relative order is chosen by the linker. -/
+abbrev globalSlots (lo hi tree info : Nat) : Prop :=
+  tree % 8 = 0 ∧ info % 8 = 0 ∧
+  lo ≤ tree ∧ tree + 64 ≤ hi ∧ lo ≤ info ∧ info + 0x3078 ≤ hi ∧
+  (tree + 64 ≤ info ∨ info + 0x3078 ≤ tree)
+
 /-- Natural-number bounds rule out address wraparound. The ordering is
 the boot linker convention. It also separates the page tables, stack,
 text and zero-fill region. -/
@@ -67,8 +74,7 @@ structure Valid (l : KernelLayout) (bank : RamBank := bootConfig.ram) : Prop whe
     l.loadedOffset.toNat + 8 ≤ l.cpuLocal.toNat
   data : l.cpuLocal.toNat ≤ l.bssStart.toNat ∧ l.bssStart.toNat ≤ l.bssEnd.toNat ∧
     l.bssEnd.toNat ≤ l.kernelBase.toNat + 0x200000
-  globals : l.bssStart.toNat ≤ l.deviceTree.toNat ∧ l.deviceTree.toNat + 64 ≤ l.earlyInfo.toNat ∧
-    l.earlyInfo.toNat + 0x3078 ≤ l.bssEnd.toNat
+  globals : globalSlots l.bssStart.toNat l.bssEnd.toNat l.deviceTree.toNat l.earlyInfo.toNat
   functions : [l.riscvBoot, l.memcpy, l.memcpyImpl, l.parseRegions].all (fun a =>
     a.toNat % 2 == 0 && l.stackTop.toNat + 0xffffffff00000000 ≤ a.toNat &&
     a.toNat + 4 ≤ l.cpuLocal.toNat) = true
@@ -83,6 +89,24 @@ theorem Valid.bss_extent {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) 
     l.bssStart.toNat + l.bssSize = l.bssEnd.toNat := by
   have hd := h.data
   unfold bssSize
+  omega
+
+/-- Translation preserves containment, separation and alignment of the
+two records. The physical end is expressed as in the BSS clear loop. -/
+theorem Valid.physicalSlots {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) :
+    globalSlots (l.phys l.bssStart).toNat ((l.phys l.bssStart).toNat + l.bssSize)
+      (l.phys l.deviceTree).toNat (l.phys l.earlyInfo).toNat := by
+  have hs := h.stack
+  have ht := h.text
+  have hd := h.data
+  have hg := h.globals
+  have he := h.bss_extent
+  unfold globalSlots at hg ⊢
+  have pa (a : Addr) (ha : l.bssStart.toNat ≤ a.toNat) :
+      (l.phys a).toNat = a.toNat - 0xffffffff00000000 := by
+    rw [phys, h.offset_eq, BitVec.toNat_sub_of_le (by simp [BitVec.le_def]; omega)]
+    rfl
+  rw [pa l.bssStart (Nat.le_refl _), pa l.deviceTree (by omega), pa l.earlyInfo (by omega)]
   omega
 
 theorem Valid.bss_separate {l : KernelLayout} {bank : RamBank} (h : l.Valid bank) :

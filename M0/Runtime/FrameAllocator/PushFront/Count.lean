@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.PushFront.Links
 
 /-! Increment the list length and the byte total after installing
@@ -35,20 +36,20 @@ theorem countAt {len : PAddr}
     (atList : t.regs.get 10 = Buddy.buddyVA k)
     (atSet : t.regs.get 27 = Buddy.set) (atSize : t.regs.get 19 = Buddy.size k)
     (readLen : Read imageBank t.mem (Buddy.buddyVA k+16) 8 len)
-    (readTotal : Read imageBank t.mem (Buddy.set+0x400) 8 total) :
+    (readTotal : Read imageBank t.mem Buddy.totalVA 8 total) :
     Early.run countPC t count imageBank = some (popPC,countedAt k len total t) := by
   have list := congrArg (· + 16) atList
-  have set := congrArg (· + 0x400) atSet
+  have set := congrArg (· + Buddy.totalOffset.signExtend 64) atSet
   have totalSlot : Has (incLength k t.mem len) totalPA 8 :=
     (show Has t.mem totalPA 8 from ⟨_,readTotal.2⟩).put _ _ _
   have add : total + t.regs.get 19 = total + Buddy.size k := by rw [atSize]
   apply Instruction.link (ops :=
-    [⟨countPC,countPC+2,.load .ld 11 10 16⟩,
-     ⟨countPC+2,countPC+6,.load .ld 12 27 0x400⟩,
-     ⟨countPC+6,countPC+8,.core (.simple (.addi 11 11 1))⟩,
-     ⟨countPC+8,countPC+10,.core (.simple (.add 12 12 19))⟩,
-     ⟨countPC+10,countPC+12,.store .sd 10 11 16⟩,
-     ⟨countPC+12,popPC,.store .sd 27 12 0x400⟩]) (by kernel_rfl)
+    [⟨countPC,(rv_next% countPC [1]),.load .ld 11 10 16⟩,
+     ⟨(rv_next% countPC [1]),(rv_next% countPC [2]),.load .ld 12 27 Buddy.totalOffset⟩,
+     ⟨(rv_next% countPC [2]),(rv_next% countPC [3]),.core (.simple (.addi 11 11 1))⟩,
+     ⟨(rv_next% countPC [3]),(rv_next% countPC [4]),.core (.simple (.add 12 12 19))⟩,
+     ⟨(rv_next% countPC [4]),(rv_next% countPC [5]),.store .sd 10 11 16⟩,
+     ⟨(rv_next% countPC [5]),popPC,.store .sd 27 12 Buddy.totalOffset⟩]) (by kernel_rfl)
   erw [load (op := .ld) readLen (by exact list),load (op := .ld) readTotal (by exact set),
     Steps.addi (len+1),Segment.add (total + Buddy.size k) (by exact add),
     Segment.store (op := .sd) readLen.1 ⟨_,readLen.2⟩ (len+1) (by exact list),
@@ -64,7 +65,7 @@ theorem countRun (l : Layout b lo k) (h : Tagged b r s t lo k id total) :
   have readLen : Read imageBank (linked b lo k id t).mem (Buddy.buddyVA k+16) 8 0 :=
     ⟨Buddy.legalVA h.ready.small 16,linkedKeep l (p := field k 16) h.ready.vacant.length
       (.inl (by omega)) (by omega)⟩
-  have readTotal : Read imageBank (linked b lo k id t).mem (Buddy.set+0x400) 8 total :=
+  have readTotal : Read imageBank (linked b lo k id t).mem Buddy.totalVA 8 total :=
     ⟨by decide +kernel,linkedKeep l (p := totalPA) h.ready.vacant.total
       (.inl (by omega)) (Nat.le_refl _)⟩
   exact countAt (t := linked b lo k id t) h.list h.ready.set h.ready.size readLen readTotal

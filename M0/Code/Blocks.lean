@@ -35,334 +35,334 @@ def table (x : Special) : Replay.Program :=
             (.fork 0xffffffff80254f26
               (.fork 0xffffffff80254f04
                 (.fork 0xffffffff80254ed8
-                  (.fork 0xffffffff80254ebc (.leaf b199) (.leaf b200))
-                  (.fork 0xffffffff80254ef4 (.leaf b201) (.fork 0xffffffff80254f00 (.leaf b202) (.leaf b203))))
+                  (.fork 0xffffffff80254ebc (.leaf isaNext_at0) (.leaf isaNext_at18))
+                  (.fork 0xffffffff80254ef4 (.leaf isaNext_at26) (.fork 0xffffffff80254f00 (.leaf isaNext_at34) (.leaf isaNext_at37))))
                 (.fork 0xffffffff80254f12
-                  (.fork 0xffffffff80254f0a (.leaf b204) (.leaf b205))
-                  (.fork 0xffffffff80254f1a (.leaf b206) (.fork 0xffffffff80254f1c (.leaf b207) (.leaf b208)))))
+                  (.fork 0xffffffff80254f0a (.leaf isaNext_at38) (.leaf isaNext_at40))
+                  (.fork 0xffffffff80254f1a (.leaf isaNext_at42) (.fork 0xffffffff80254f1c (.leaf isaNext_at45) (.leaf isaNext_at46)))))
               (.fork 0xffffffff80254f5e
                 (.fork 0xffffffff80254f30
-                  (.fork 0xffffffff80254f2c (.fork 0xffffffff80254f2a (.leaf b209) (.leaf b707)) (.leaf b210))
-                  (.fork 0xffffffff80254f46 (.leaf b211) (.fork 0xffffffff80254f5a (.leaf b212) (.leaf b213))))
+                  (.fork 0xffffffff80254f2c (.fork 0xffffffff80254f2a (.leaf isaNext_at49) (.leaf isaNext_at51)) (.leaf isaNext_at52))
+                  (.fork 0xffffffff80254f46 (.leaf isaNext_at53) (.fork 0xffffffff80254f5a (.leaf isaNext_at60) (.leaf isaNext_at66))))
                 (.fork 0xffffffff802557d4
-                  (.fork 0xffffffff80254f6c (.leaf b214) (.fork 0xffffffff80254f94 (.leaf b215) (.leaf b216)))
-                  (.fork 0xffffffff8025582e (.leaf b217) (.fork 0xffffffff80255840 (.leaf b218) (.leaf b219))))))
+                  (.fork 0xffffffff80254f6c (.leaf isaNext_at68) (.fork 0xffffffff80254f94 (.leaf isaNext_at73) (.leaf isaNext_at87)))
+                  (.fork 0xffffffff8025582e (.leaf extensionInit_at0) (.fork 0xffffffff80255840 (.leaf extensionInit_at25) (.leaf extensionInit_at30))))))
             (.fork 0xffffffff802558fe
               (.fork 0xffffffff802558bc
                 (.fork 0xffffffff8025589a
-                  (.fork 0xffffffff80255850 (.leaf b220) (.fork 0xffffffff8025588a (.leaf b221) (.leaf b720)))
+                  (.fork 0xffffffff80255850 (.leaf extensionInit_at32) (.fork 0xffffffff8025588a (.leaf extensionInit_at35) (.leaf extensionInit_at57)))
                   (.fork 0xffffffff802558a4
-                    (.leaf b222)
+                    (.leaf extensionInit_at63)
                     (.fork 0xffffffff802558aa
-                      (.leaf b223)
-                      (.fork 0xffffffff802558b0 (.leaf b224) (.fork 0xffffffff802558b6 (.leaf b721) (.leaf b722))))))
+                      (.leaf extensionInit_at66)
+                      (.fork 0xffffffff802558b0 (.leaf extensionInit_at68) (.fork 0xffffffff802558b6 (.leaf extensionInit_at70) (.leaf extensionInit_at72))))))
                 (.fork 0xffffffff802558d2
-                  (.fork 0xffffffff802558c6 (.leaf b225) (.fork 0xffffffff802558cc (.leaf b226) (.leaf b227)))
-                  (.fork 0xffffffff802558de (.leaf b228) (.fork 0xffffffff802558fa (.leaf b229) (.leaf b230)))))
+                  (.fork 0xffffffff802558c6 (.leaf extensionInit_at75) (.fork 0xffffffff802558cc (.leaf extensionInit_at78) (.leaf extensionInit_at80)))
+                  (.fork 0xffffffff802558de (.leaf extensionInit_at82) (.fork 0xffffffff802558fa (.leaf extensionInit_at87) (.leaf extensionInit_at96)))))
               (.fork 0xffffffff80255956
                 (.fork 0xffffffff80255910
-                  (.fork 0xffffffff8025590c (.leaf b231) (.leaf b232))
-                  (.fork 0xffffffff80255934 (.leaf b233) (.fork 0xffffffff8025594a (.leaf b234) (.leaf b235))))
+                  (.fork 0xffffffff8025590c (.leaf extensionInit_at97) (.leaf extensionInit_at102))
+                  (.fork 0xffffffff80255934 (.leaf extensionInit_at103) (.fork 0xffffffff8025594a (.leaf extensionInit_at116) (.leaf extensionInit_at124))))
                 (.fork 0xffffffff802559a8
-                  (.fork 0xffffffff80255966 (.leaf b236) (.fork 0xffffffff8025597c (.leaf b237) (.leaf b238)))
-                  (.fork 0xffffffff802559ac (.leaf b239) (.fork 0xffffffff802559b2 (.leaf b240) (.leaf b241)))))))
+                  (.fork 0xffffffff80255966 (.leaf extensionInit_at128) (.fork 0xffffffff8025597c (.leaf extensionInit_at133) (.leaf extensionInit_at142)))
+                  (.fork 0xffffffff802559ac (.leaf extensionInit_at156) (.fork 0xffffffff802559b2 (.leaf extensionInit_at157) (.leaf extensionInit_at159)))))))
           (.fork 0xffffffff80255cc4
             (.fork 0xffffffff80255b98
               (.fork 0xffffffff80255a64
                 (.fork 0xffffffff80255a34
-                  (.fork 0xffffffff802559c8 (.leaf b242) (.leaf b243))
-                  (.fork 0xffffffff80255a36 (.leaf b244) (.fork 0xffffffff80255a5e (.leaf b245) (.leaf b246))))
+                  (.fork 0xffffffff802559c8 (.leaf extensionInit_at164) (.leaf extensionInit_at166))
+                  (.fork 0xffffffff80255a36 (.leaf extensionInit_at198) (.fork 0xffffffff80255a5e (.leaf extensionInit_at199) (.leaf extensionInit_at212))))
                 (.fork 0xffffffff80255b74
                   (.fork 0xffffffff80255a70
-                    (.leaf b247)
+                    (.leaf extensionInit_at214)
                     (.fork 0xffffffff80255abe
-                      (.leaf b248)
+                      (.leaf extensionInit_at218)
                       (.fork 0xffffffff80255b00
                         (.fork 0xffffffff80255adc
                           (.fork 0xffffffff80255ad6
-                            (.fork 0xffffffff80255aca (.leaf b249) (.leaf b781))
-                            (.fork 0xffffffff80255ad8 (.leaf b782) (.leaf b783)))
+                            (.fork 0xffffffff80255aca (.leaf extensionInit_at246) (.leaf extensionInit_at250))
+                            (.fork 0xffffffff80255ad8 (.leaf extensionInit_at256) (.leaf extensionInit_at257)))
                           (.fork 0xffffffff80255aee
-                            (.fork 0xffffffff80255ae4 (.leaf b784) (.leaf b785))
-                            (.fork 0xffffffff80255af8 (.leaf b786) (.fork 0xffffffff80255afe (.leaf b787) (.leaf b788)))))
+                            (.fork 0xffffffff80255ae4 (.leaf extensionInit_at259) (.leaf extensionInit_at261))
+                            (.fork 0xffffffff80255af8 (.leaf extensionInit_at265) (.fork 0xffffffff80255afe (.leaf extensionInit_at268) (.leaf extensionInit_at270)))))
                         (.fork 0xffffffff80255b3c
                           (.fork 0xffffffff80255b16
-                            (.fork 0xffffffff80255b0c (.leaf b789) (.leaf b790))
-                            (.fork 0xffffffff80255b1c (.leaf b791) (.fork 0xffffffff80255b32 (.leaf b792) (.leaf b793))))
+                            (.fork 0xffffffff80255b0c (.leaf extensionInit_at271) (.leaf extensionInit_at276))
+                            (.fork 0xffffffff80255b1c (.leaf extensionInit_at279) (.fork 0xffffffff80255b32 (.leaf extensionInit_at281) (.leaf extensionInit_at289))))
                           (.fork 0xffffffff80255b54
-                            (.fork 0xffffffff80255b44 (.leaf b794) (.leaf b795))
-                            (.fork 0xffffffff80255b58 (.leaf b796) (.fork 0xffffffff80255b6e (.leaf b797) (.leaf b798))))))))
-                  (.fork 0xffffffff80255b8a (.leaf b250) (.fork 0xffffffff80255b8e (.leaf b251) (.leaf b252)))))
+                            (.fork 0xffffffff80255b44 (.leaf extensionInit_at292) (.leaf extensionInit_at294))
+                            (.fork 0xffffffff80255b58 (.leaf extensionInit_at299) (.fork 0xffffffff80255b6e (.leaf extensionInit_at301) (.leaf extensionInit_at308))))))))
+                  (.fork 0xffffffff80255b8a (.leaf extensionInit_at311) (.fork 0xffffffff80255b8e (.leaf extensionInit_at318) (.leaf extensionInit_at320)))))
               (.fork 0xffffffff80255c5e
                 (.fork 0xffffffff80255c1c
                   (.fork 0xffffffff80255b9c
-                    (.leaf b253)
+                    (.leaf extensionInit_at323)
                     (.fork 0xffffffff80255ba8
-                      (.fork 0xffffffff80255ba4 (.leaf b254) (.leaf b800))
-                      (.fork 0xffffffff80255baa (.leaf b801) (.leaf b802))))
-                  (.fork 0xffffffff80255c3e (.leaf b255) (.fork 0xffffffff80255c52 (.leaf b256) (.leaf b257))))
+                      (.fork 0xffffffff80255ba4 (.leaf extensionInit_at324) (.leaf extensionInit_at327))
+                      (.fork 0xffffffff80255baa (.leaf extensionInit_at328) (.leaf extensionInit_at329))))
+                  (.fork 0xffffffff80255c3e (.leaf extensionInit_at364) (.fork 0xffffffff80255c52 (.leaf extensionInit_at376) (.leaf extensionInit_at382))))
                 (.fork 0xffffffff80255ca8
                   (.fork 0xffffffff80255c6e
                     (.fork 0xffffffff80255c64
-                      (.fork 0xffffffff80255c60 (.leaf b258) (.leaf b803))
-                      (.fork 0xffffffff80255c68 (.leaf b804) (.leaf b805)))
-                    (.fork 0xffffffff80255c7a (.leaf b259) (.fork 0xffffffff80255c7c (.leaf b260) (.leaf b806))))
-                  (.fork 0xffffffff80255cac (.leaf b261) (.fork 0xffffffff80255cae (.leaf b262) (.leaf b263))))))
+                      (.fork 0xffffffff80255c60 (.leaf extensionInit_at386) (.leaf extensionInit_at387))
+                      (.fork 0xffffffff80255c68 (.leaf extensionInit_at389) (.leaf extensionInit_at390)))
+                    (.fork 0xffffffff80255c7a (.leaf extensionInit_at393) (.fork 0xffffffff80255c7c (.leaf extensionInit_at396) (.leaf extensionInit_at397))))
+                  (.fork 0xffffffff80255cac (.leaf extensionInit_at412) (.fork 0xffffffff80255cae (.leaf extensionInit_at414) (.leaf extensionInit_at415))))))
             (.fork 0xffffffff80255d9e
               (.fork 0xffffffff80255d32
                 (.fork 0xffffffff80255cd4
-                  (.fork 0xffffffff80255cc8 (.leaf b264) (.leaf b265))
+                  (.fork 0xffffffff80255cc8 (.leaf extensionInit_at423) (.leaf extensionInit_at424))
                   (.fork 0xffffffff80255d24
                     (.fork 0xffffffff80255cfa
-                      (.fork 0xffffffff80255cd8 (.leaf b266) (.fork 0xffffffff80255ce8 (.leaf b807) (.leaf b808)))
-                      (.fork 0xffffffff80255d12 (.leaf b809) (.fork 0xffffffff80255d1c (.leaf b810) (.leaf b811))))
-                    (.fork 0xffffffff80255d28 (.leaf b267) (.leaf b268))))
+                      (.fork 0xffffffff80255cd8 (.leaf extensionInit_at427) (.fork 0xffffffff80255ce8 (.leaf extensionInit_at429) (.leaf extensionInit_at433)))
+                      (.fork 0xffffffff80255d12 (.leaf extensionInit_at438) (.fork 0xffffffff80255d1c (.leaf extensionInit_at447) (.leaf extensionInit_at451))))
+                    (.fork 0xffffffff80255d28 (.leaf extensionInit_at454) (.leaf extensionInit_at455))))
                 (.fork 0xffffffff80255d4e
-                  (.fork 0xffffffff80255d3a (.leaf b269) (.fork 0xffffffff80255d42 (.leaf b270) (.leaf b271)))
+                  (.fork 0xffffffff80255d3a (.leaf extensionInit_at459) (.fork 0xffffffff80255d42 (.leaf extensionInit_at462) (.leaf extensionInit_at464)))
                   (.fork 0xffffffff80255d60
-                    (.fork 0xffffffff80255d5c (.leaf b272) (.leaf b812))
-                    (.fork 0xffffffff80255d74 (.fork 0xffffffff80255d70 (.leaf b273) (.leaf b769)) (.leaf b274)))))
+                    (.fork 0xffffffff80255d5c (.leaf extensionInit_at467) (.leaf extensionInit_at472))
+                    (.fork 0xffffffff80255d74 (.fork 0xffffffff80255d70 (.leaf extensionInit_at474) (.leaf extensionInit_at481)) (.leaf extensionInit_at483)))))
               (.fork 0xffffffff80255dcc
                 (.fork 0xffffffff80255dae
-                  (.fork 0xffffffff80255da6 (.leaf b275) (.leaf b276))
+                  (.fork 0xffffffff80255da6 (.leaf extensionInit_at500) (.leaf extensionInit_at503))
                   (.fork 0xffffffff80255db2
-                    (.leaf b277)
-                    (.fork 0xffffffff80255dbe (.fork 0xffffffff80255dba (.leaf b278) (.leaf b813)) (.leaf b279))))
+                    (.leaf extensionInit_at506)
+                    (.fork 0xffffffff80255dbe (.fork 0xffffffff80255dba (.leaf extensionInit_at507) (.leaf extensionInit_at510)) (.leaf extensionInit_at511))))
                 (.fork 0xffffffff80255dde
-                  (.fork 0xffffffff80255dd0 (.leaf b280) (.fork 0xffffffff80255dd6 (.leaf b281) (.leaf b282)))
-                  (.fork 0xffffffff80255de6 (.leaf b283) (.fork 0xffffffff80255de8 (.leaf b284) (.leaf b285))))))))
+                  (.fork 0xffffffff80255dd0 (.leaf extensionInit_at515) (.fork 0xffffffff80255dd6 (.leaf extensionInit_at516) (.leaf extensionInit_at519)))
+                  (.fork 0xffffffff80255de6 (.leaf extensionInit_at521) (.fork 0xffffffff80255de8 (.leaf extensionInit_at524) (.leaf extensionInit_at525))))))))
         (.fork 0xffffffff80257f38
           (.fork 0xffffffff8025691e
             (.fork 0xffffffff80255e62
               (.fork 0xffffffff80255e26
                 (.fork 0xffffffff80255dfc
-                  (.fork 0xffffffff80255df8 (.fork 0xffffffff80255df6 (.leaf b286) (.leaf b814)) (.leaf b287))
-                  (.fork 0xffffffff80255e0e (.leaf b288) (.fork 0xffffffff80255e22 (.leaf b289) (.leaf b290))))
+                  (.fork 0xffffffff80255df8 (.fork 0xffffffff80255df6 (.leaf extensionInit_at528) (.leaf extensionInit_at530)) (.leaf extensionInit_at531))
+                  (.fork 0xffffffff80255e0e (.leaf extensionInit_at532) (.fork 0xffffffff80255e22 (.leaf extensionInit_at538) (.leaf extensionInit_at544))))
                 (.fork 0xffffffff80255e44
-                  (.fork 0xffffffff80255e2c (.leaf b291) (.leaf b292))
-                  (.fork 0xffffffff80255e48 (.leaf b293) (.fork 0xffffffff80255e58 (.leaf b294) (.leaf b295)))))
+                  (.fork 0xffffffff80255e2c (.leaf extensionInit_at546) (.leaf extensionInit_at549))
+                  (.fork 0xffffffff80255e48 (.leaf extensionInit_at559) (.fork 0xffffffff80255e58 (.leaf extensionInit_at561) (.leaf extensionInit_at568)))))
               (.fork 0xffffffff80255eb6
                 (.fork 0xffffffff80255e7a
-                  (.fork 0xffffffff80255e6a (.leaf b296) (.leaf b297))
+                  (.fork 0xffffffff80255e6a (.leaf extensionInit_at571) (.leaf extensionInit_at573))
                   (.fork 0xffffffff80255e7e
-                    (.leaf b298)
+                    (.leaf extensionInit_at578)
                     (.fork 0xffffffff80255e96
-                      (.leaf b299)
-                      (.fork 0xffffffff80255e9e (.leaf b300) (.fork 0xffffffff80255eb2 (.leaf b799) (.leaf b815))))))
+                      (.leaf extensionInit_at580)
+                      (.fork 0xffffffff80255e9e (.leaf extensionInit_at590) (.fork 0xffffffff80255eb2 (.leaf extensionInit_at594) (.leaf extensionInit_at602))))))
                 (.fork 0xffffffff80255f3a
-                  (.fork 0xffffffff80255ec6 (.leaf b301) (.fork 0xffffffff80255f28 (.leaf b302) (.leaf b303)))
-                  (.fork 0xffffffff80255f84 (.leaf b304) (.fork 0xffffffff80255f98 (.leaf b305) (.leaf b306))))))
+                  (.fork 0xffffffff80255ec6 (.leaf extensionInit_at604) (.fork 0xffffffff80255f28 (.leaf extensionInit_at610) (.leaf extensionInit_at643)))
+                  (.fork 0xffffffff80255f84 (.leaf extensionInit_at648) (.fork 0xffffffff80255f98 (.leaf extensionInit_at667) (.leaf extensionInit_at673))))))
             (.fork 0xffffffff802569f4
               (.fork 0xffffffff80256990
                 (.fork 0xffffffff80256936
-                  (.fork 0xffffffff8025692e (.leaf b0) (.leaf b1))
-                  (.fork 0xffffffff8025694e (.leaf b2) (.fork 0xffffffff80256988 (.leaf b4) (.leaf b5))))
+                  (.fork 0xffffffff8025692e (.leaf ostdInit_at0) (.leaf ostdInit_at6))
+                  (.fork 0xffffffff8025694e (.leaf ostdInit_at8) (.fork 0xffffffff80256988 (.leaf ostdInit_at15) (.leaf ostdInit_at30))))
                 (.fork 0xffffffff802569ae
-                  (.fork 0xffffffff80256998 (.leaf b6) (.fork 0xffffffff802569a6 (.leaf b7) (.leaf x.cpuStatus)))
-                  (.fork 0xffffffff802569c4 (.leaf b8) (.fork 0xffffffff802569ee (.leaf b9) (.leaf b10)))))
+                  (.fork 0xffffffff80256998 (.leaf ostdInit_at32) (.fork 0xffffffff802569a6 (.leaf ostdInit_at36) (.leaf x.cpuStatus)))
+                  (.fork 0xffffffff802569c4 (.leaf ostdInit_at43) (.fork 0xffffffff802569ee (.leaf ostdInit_at50) (.leaf ostdInit_at63)))))
               (.fork 0xffffffff80257eec
                 (.fork 0xffffffff80256ac8
-                  (.fork 0xffffffff80256ab8 (.leaf b11) (.leaf b3))
-                  (.fork 0xffffffff80257ea6 (.leaf b837) (.fork 0xffffffff80257ed4 (.leaf b12) (.leaf b13))))
+                  (.fork 0xffffffff80256ab8 (.leaf ostdInit_at65) (.leaf ostdInit_at123))
+                  (.fork 0xffffffff80257ea6 (.leaf ostdInit_at127) (.fork 0xffffffff80257ed4 (.leaf normalizeRegions_at0) (.leaf normalizeRegions_at20))))
                 (.fork 0xffffffff80257f04
-                  (.fork 0xffffffff80257ef4 (.leaf b14) (.fork 0xffffffff80257ef8 (.leaf b15) (.leaf b16)))
-                  (.fork 0xffffffff80257f08 (.leaf b17) (.fork 0xffffffff80257f2e (.leaf b18) (.leaf b19)))))))
+                  (.fork 0xffffffff80257ef4 (.leaf normalizeRegions_at29) (.fork 0xffffffff80257ef8 (.leaf normalizeRegions_at33) (.leaf normalizeRegions_at34)))
+                  (.fork 0xffffffff80257f08 (.leaf normalizeRegions_at37) (.fork 0xffffffff80257f2e (.leaf normalizeRegions_at38) (.leaf normalizeRegions_at49)))))))
           (.fork 0xffffffff802580a4
             (.fork 0xffffffff80257ff8
               (.fork 0xffffffff80257f76
                 (.fork 0xffffffff80257f4e
-                  (.fork 0xffffffff80257f4a (.leaf b20) (.leaf b21))
-                  (.fork 0xffffffff80257f6a (.leaf b22) (.fork 0xffffffff80257f74 (.leaf b23) (.leaf b24))))
+                  (.fork 0xffffffff80257f4a (.leaf normalizeRegions_at52) (.leaf normalizeRegions_at57))
+                  (.fork 0xffffffff80257f6a (.leaf normalizeRegions_at58) (.fork 0xffffffff80257f74 (.leaf normalizeRegions_at67) (.leaf normalizeRegions_at70))))
                 (.fork 0xffffffff80257fc2
-                  (.fork 0xffffffff80257f90 (.leaf b25) (.fork 0xffffffff80257fbc (.leaf b26) (.leaf b27)))
-                  (.fork 0xffffffff80257fd2 (.leaf b28) (.fork 0xffffffff80257fe6 (.leaf b29) (.leaf b30)))))
+                  (.fork 0xffffffff80257f90 (.leaf normalizeRegions_at71) (.fork 0xffffffff80257fbc (.leaf normalizeRegions_at82) (.leaf normalizeRegions_at97)))
+                  (.fork 0xffffffff80257fd2 (.leaf normalizeRegions_at99) (.fork 0xffffffff80257fe6 (.leaf normalizeRegions_at105) (.leaf normalizeRegions_at114)))))
               (.fork 0xffffffff80258050
                 (.fork 0xffffffff8025801c
-                  (.fork 0xffffffff80258010 (.leaf b31) (.leaf b32))
-                  (.fork 0xffffffff80258020 (.leaf b33) (.fork 0xffffffff8025804a (.leaf b34) (.leaf b35))))
+                  (.fork 0xffffffff80258010 (.leaf normalizeRegions_at119) (.leaf normalizeRegions_at128))
+                  (.fork 0xffffffff80258020 (.leaf normalizeRegions_at131) (.fork 0xffffffff8025804a (.leaf normalizeRegions_at132) (.leaf normalizeRegions_at144))))
                 (.fork 0xffffffff80258070
-                  (.fork 0xffffffff8025805a (.leaf b36) (.fork 0xffffffff80258064 (.leaf b37) (.leaf b38)))
-                  (.fork 0xffffffff8025807a (.leaf b39) (.fork 0xffffffff80258082 (.leaf b40) (.leaf b41))))))
+                  (.fork 0xffffffff8025805a (.leaf normalizeRegions_at146) (.fork 0xffffffff80258064 (.leaf normalizeRegions_at151) (.leaf normalizeRegions_at155)))
+                  (.fork 0xffffffff8025807a (.leaf normalizeRegions_at159) (.fork 0xffffffff80258082 (.leaf normalizeRegions_at162) (.leaf normalizeRegions_at164))))))
             (.fork 0xffffffff80258148
               (.fork 0xffffffff80258106
                 (.fork 0xffffffff802580da
-                  (.fork 0xffffffff802580aa (.leaf b42) (.leaf b43))
-                  (.fork 0xffffffff802580de (.leaf b44) (.fork 0xffffffff802580f6 (.leaf b45) (.leaf b46))))
+                  (.fork 0xffffffff802580aa (.leaf normalizeRegions_at176) (.leaf normalizeRegions_at178))
+                  (.fork 0xffffffff802580de (.leaf normalizeRegions_at191) (.fork 0xffffffff802580f6 (.leaf normalizeRegions_at193) (.leaf normalizeRegions_at202))))
                 (.fork 0xffffffff80258110
-                  (.fork 0xffffffff8025810a (.leaf b47) (.fork 0xffffffff8025810c (.leaf b48) (.leaf b49)))
-                  (.fork 0xffffffff80258132 (.leaf b50) (.fork 0xffffffff80258138 (.leaf b51) (.leaf b52)))))
+                  (.fork 0xffffffff8025810a (.leaf normalizeRegions_at208) (.fork 0xffffffff8025810c (.leaf normalizeRegions_at209) (.leaf normalizeRegions_at210)))
+                  (.fork 0xffffffff80258132 (.leaf normalizeRegions_at211) (.fork 0xffffffff80258138 (.leaf normalizeRegions_at223) (.leaf normalizeRegions_at225)))))
               (.fork 0xffffffff80258180
                 (.fork 0xffffffff80258160
-                  (.fork 0xffffffff8025815e (.leaf b53) (.leaf b54))
-                  (.fork 0xffffffff80258178 (.leaf b55) (.fork 0xffffffff8025817c (.leaf b56) (.leaf b57))))
+                  (.fork 0xffffffff8025815e (.leaf normalizeRegions_at230) (.leaf normalizeRegions_at236))
+                  (.fork 0xffffffff80258178 (.leaf normalizeRegions_at237) (.fork 0xffffffff8025817c (.leaf normalizeRegions_at244) (.leaf normalizeRegions_at246))))
                 (.fork 0xffffffff802581b6
-                  (.fork 0xffffffff802581ac (.leaf b58) (.fork 0xffffffff802581b4 (.leaf b59) (.leaf b60)))
-                  (.fork 0xffffffff802581c0 (.leaf b61) (.fork 0xffffffff802581e2 (.leaf b62) (.leaf b63)))))))))
+                  (.fork 0xffffffff802581ac (.leaf normalizeRegions_at247) (.fork 0xffffffff802581b4 (.leaf normalizeRegions_at260) (.leaf normalizeRegions_at262)))
+                  (.fork 0xffffffff802581c0 (.leaf normalizeRegions_at263) (.fork 0xffffffff802581e2 (.leaf normalizeRegions_at267) (.leaf normalizeRegions_at278)))))))))
       (.fork 0xffffffff802630e4
         (.fork 0xffffffff8025f882
           (.fork 0xffffffff80259896
             (.fork 0xffffffff80258ac8
               (.fork 0xffffffff8025823c
                 (.fork 0xffffffff80258208
-                  (.fork 0xffffffff802581f0 (.leaf b64) (.leaf b65))
-                  (.fork 0xffffffff8025820c (.leaf b66) (.fork 0xffffffff8025822a (.leaf b67) (.leaf b68))))
+                  (.fork 0xffffffff802581f0 (.leaf normalizeRegions_at282) (.leaf normalizeRegions_at283))
+                  (.fork 0xffffffff8025820c (.leaf normalizeRegions_at290) (.fork 0xffffffff8025822a (.leaf normalizeRegions_at291) (.leaf normalizeRegions_at299))))
                 (.fork 0xffffffff80258a86
-                  (.fork 0xffffffff80258a68 (.leaf b69) (.leaf b838))
-                  (.fork 0xffffffff80258aa6 (.leaf x.commandOnce) (.fork 0xffffffff80258abc (.leaf b839) (.leaf b840)))))
+                  (.fork 0xffffffff80258a68 (.leaf normalizeRegions_at305) (.leaf cmdSlow_at0))
+                  (.fork 0xffffffff80258aa6 (.leaf x.commandOnce) (.fork 0xffffffff80258abc (.leaf cmdSlow_at19) (.leaf cmdSlow_at25)))))
               (.fork 0xffffffff80258d0e
                 (.fork 0xffffffff80258ca4
-                  (.fork 0xffffffff80258bca (.leaf b841) (.leaf b70))
-                  (.fork 0xffffffff80258cb4 (.leaf b71) (.fork 0xffffffff80258cd2 (.leaf b72) (.leaf b73))))
+                  (.fork 0xffffffff80258bca (.leaf cmdSlow_at29) (.leaf infoOnce_at14))
+                  (.fork 0xffffffff80258cb4 (.leaf infoSlow_at67) (.fork 0xffffffff80258cd2 (.leaf infoSlow_at72) (.leaf infoSlow_at81))))
                 (.fork 0xffffffff80259828
-                  (.fork 0xffffffff80258d1c (.leaf b74) (.fork 0xffffffff80258d54 (.leaf b75) (.leaf b76)))
-                  (.fork 0xffffffff80259836 (.leaf b77) (.fork 0xffffffff80259856 (.leaf x.isa) (.leaf b78))))))
+                  (.fork 0xffffffff80258d1c (.leaf infoSlow_at99) (.fork 0xffffffff80258d54 (.leaf infoSlow_at104) (.leaf infoSlow_at121)))
+                  (.fork 0xffffffff80259836 (.leaf isaSlow_at0) (.fork 0xffffffff80259856 (.leaf x.isa) (.leaf isaSlow_at13))))))
             (.fork 0xffffffff8025f4ba
               (.fork 0xffffffff8025f44c
                 (.fork 0xffffffff80259c4e
-                  (.fork 0xffffffff80259c40 (.leaf b79) (.leaf b80))
-                  (.fork 0xffffffff80259c6e (.leaf x.apOnce) (.fork 0xffffffff80259cae (.leaf b81) (.leaf b82))))
+                  (.fork 0xffffffff80259c40 (.leaf isaSlow_at31) (.leaf apOnce_at0))
+                  (.fork 0xffffffff80259c6e (.leaf x.apOnce) (.fork 0xffffffff80259cae (.leaf apOnce_at13) (.leaf apOnce_at31))))
                 (.fork 0xffffffff8025f490
-                  (.fork 0xffffffff8025f484 (.leaf b356) (.fork 0xffffffff8025f48e (.leaf b357) (.leaf b358)))
-                  (.fork 0xffffffff8025f4a2 (.leaf b359) (.fork 0xffffffff8025f4ae (.leaf b360) (.leaf b361)))))
+                  (.fork 0xffffffff8025f484 (.leaf frameMeta_at0) (.fork 0xffffffff8025f48e (.leaf frameMeta_at22) (.leaf frameMeta_at25)))
+                  (.fork 0xffffffff8025f4a2 (.leaf frameMeta_at26) (.fork 0xffffffff8025f4ae (.leaf frameMeta_at33) (.leaf frameMeta_at36)))))
               (.fork 0xffffffff8025f4fe
                 (.fork 0xffffffff8025f4dc
-                  (.fork 0xffffffff8025f4d2 (.leaf b362) (.leaf b363))
-                  (.fork 0xffffffff8025f4e6 (.leaf b364) (.fork 0xffffffff8025f4f2 (.leaf b365) (.leaf b366))))
+                  (.fork 0xffffffff8025f4d2 (.leaf frameMeta_at39) (.leaf frameMeta_at46))
+                  (.fork 0xffffffff8025f4e6 (.leaf frameMeta_at49) (.fork 0xffffffff8025f4f2 (.leaf frameMeta_at53) (.leaf frameMeta_at56))))
                 (.fork 0xffffffff8025f53e
-                  (.fork 0xffffffff8025f516 (.leaf b367) (.fork 0xffffffff8025f524 (.leaf b368) (.leaf b369)))
+                  (.fork 0xffffffff8025f516 (.leaf frameMeta_at59) (.fork 0xffffffff8025f524 (.leaf frameMeta_at66) (.leaf frameMeta_at70)))
                   (.fork 0xffffffff8025f83e
                     (.fork 0xffffffff8025f5b8
                       (.fork 0xffffffff8025f59c
-                        (.fork 0xffffffff8025f592 (.leaf b370) (.leaf b694))
-                        (.fork 0xffffffff8025f5aa (.leaf b695) (.leaf b696)))
+                        (.fork 0xffffffff8025f592 (.leaf frameMeta_at79) (.leaf frameMeta_at108))
+                        (.fork 0xffffffff8025f5aa (.leaf frameMeta_at111) (.leaf frameMeta_at116)))
                       (.fork 0xffffffff8025f5c2
-                        (.fork 0xffffffff8025f5be (.leaf b697) (.leaf b698))
-                        (.fork 0xffffffff8025f5d4 (.leaf b699) (.leaf b700))))
-                    (.fork 0xffffffff8025f87c (.leaf b371) (.leaf b372)))))))
+                        (.fork 0xffffffff8025f5be (.leaf frameMeta_at120) (.leaf frameMeta_at122))
+                        (.fork 0xffffffff8025f5d4 (.leaf frameMeta_at123) (.leaf frameMeta_at129))))
+                    (.fork 0xffffffff8025f87c (.leaf frameMeta_at354) (.leaf frameMeta_at375)))))))
           (.fork 0xffffffff8026281e
             (.fork 0xffffffff8026278a
               (.fork 0xffffffff8025f8e4
                 (.fork 0xffffffff8025f896
-                  (.fork 0xffffffff8025f88a (.leaf b373) (.leaf b374))
-                  (.fork 0xffffffff8025f8a2 (.leaf b375) (.fork 0xffffffff8025f8de (.leaf b376) (.leaf b377))))
+                  (.fork 0xffffffff8025f88a (.leaf frameMeta_at377) (.leaf frameMeta_at379))
+                  (.fork 0xffffffff8025f8a2 (.leaf frameMeta_at382) (.fork 0xffffffff8025f8de (.leaf frameMeta_at386) (.leaf frameMeta_at407))))
                 (.fork 0xffffffff8025f902
-                  (.fork 0xffffffff8025f8ec (.leaf b378) (.fork 0xffffffff8025f8f4 (.leaf b379) (.leaf b380)))
-                  (.fork 0xffffffff8026276e (.leaf b381) (.fork 0xffffffff80262782 (.leaf b83) (.leaf b84)))))
+                  (.fork 0xffffffff8025f8ec (.leaf frameMeta_at409) (.fork 0xffffffff8025f8f4 (.leaf frameMeta_at411) (.leaf frameMeta_at414)))
+                  (.fork 0xffffffff8026276e (.leaf frameMeta_at418) (.fork 0xffffffff80262782 (.leaf fdtChild_at0) (.leaf fdtChild_at10)))))
               (.fork 0xffffffff802627d8
                 (.fork 0xffffffff80262798
-                  (.fork 0xffffffff80262794 (.leaf b85) (.leaf b86))
+                  (.fork 0xffffffff80262794 (.leaf fdtChild_at13) (.leaf fdtChild_at16))
                   (.fork 0xffffffff802627bc
-                    (.fork 0xffffffff8026279e (.leaf b87) (.fork 0xffffffff802627b8 (.leaf b716) (.leaf b717)))
+                    (.fork 0xffffffff8026279e (.leaf fdtChild_at18) (.fork 0xffffffff802627b8 (.leaf fdtChild_at21) (.leaf fdtChild_at30)))
                     (.fork 0xffffffff802627ce
-                      (.fork 0xffffffff802627c2 (.leaf b88) (.fork 0xffffffff802627c8 (.leaf b718) (.leaf b719)))
-                      (.leaf b89))))
+                      (.fork 0xffffffff802627c2 (.leaf fdtChild_at32) (.fork 0xffffffff802627c8 (.leaf fdtChild_at34) (.leaf fdtChild_at36)))
+                      (.leaf fdtChild_at39))))
                 (.fork 0xffffffff802627f2
-                  (.fork 0xffffffff802627dc (.leaf b90) (.fork 0xffffffff802627e4 (.leaf b91) (.leaf b92)))
-                  (.fork 0xffffffff8026280e (.leaf b93) (.fork 0xffffffff80262810 (.leaf b94) (.leaf b95))))))
+                  (.fork 0xffffffff802627dc (.leaf fdtChild_at42) (.fork 0xffffffff802627e4 (.leaf fdtChild_at44) (.leaf fdtChild_at47)))
+                  (.fork 0xffffffff8026280e (.leaf fdtChild_at51) (.fork 0xffffffff80262810 (.leaf fdtChild_at60) (.leaf fdtChild_at61))))))
             (.fork 0xffffffff802628de
               (.fork 0xffffffff80262858
                 (.fork 0xffffffff8026282e
-                  (.fork 0xffffffff80262820 (.leaf b96) (.leaf b97))
-                  (.fork 0xffffffff80262836 (.leaf b98) (.fork 0xffffffff80262844 (.leaf b99) (.leaf b100))))
+                  (.fork 0xffffffff80262820 (.leaf fdtChild_at66) (.leaf fdtChild_at67))
+                  (.fork 0xffffffff80262836 (.leaf fdtChild_at72) (.fork 0xffffffff80262844 (.leaf fdtChild_at74) (.leaf fdtChild_at81))))
                 (.fork 0xffffffff802628a0
-                  (.fork 0xffffffff80262866 (.leaf b101) (.fork 0xffffffff80262874 (.leaf b102) (.leaf b103)))
-                  (.fork 0xffffffff802628bc (.leaf b104) (.fork 0xffffffff802628da (.leaf b105) (.leaf b106)))))
+                  (.fork 0xffffffff80262866 (.leaf fdtChild_at89) (.fork 0xffffffff80262874 (.leaf fdtChild_at94) (.leaf fdtChild_at99)))
+                  (.fork 0xffffffff802628bc (.leaf fdtChild_at115) (.fork 0xffffffff802628da (.leaf usableHarts_at0) (.leaf usableHarts_at11)))))
               (.fork 0xffffffff80262948
                 (.fork 0xffffffff802628ea
-                  (.fork 0xffffffff802628e8 (.leaf b107) (.leaf b108))
+                  (.fork 0xffffffff802628e8 (.leaf usableHarts_at13) (.leaf usableHarts_at16))
                   (.fork 0xffffffff80262916
                     (.fork 0xffffffff802628f6
-                      (.fork 0xffffffff802628f0 (.leaf b109) (.leaf b701))
-                      (.fork 0xffffffff8026290c (.leaf b702) (.fork 0xffffffff8026290e (.leaf b703) (.leaf b704))))
-                    (.fork 0xffffffff8026293e (.leaf b110) (.leaf b111))))
+                      (.fork 0xffffffff802628f0 (.leaf usableHarts_at17) (.leaf usableHarts_at19))
+                      (.fork 0xffffffff8026290c (.leaf usableHarts_at21) (.fork 0xffffffff8026290e (.leaf usableHarts_at28) (.leaf usableHarts_at29))))
+                    (.fork 0xffffffff8026293e (.leaf usableHarts_at33) (.leaf usableHarts_at46))))
                 (.fork 0xffffffff8026296c
-                  (.fork 0xffffffff8026295e (.leaf b112) (.fork 0xffffffff80262962 (.leaf b113) (.leaf b114)))
+                  (.fork 0xffffffff8026295e (.leaf usableHarts_at51) (.fork 0xffffffff80262962 (.leaf usableHarts_at58) (.leaf usableHarts_at60)))
                   (.fork 0xffffffff8026297a
-                    (.leaf b115)
-                    (.fork 0xffffffff8026298c (.leaf b116) (.fork 0xffffffff8026299a (.leaf b117) (.leaf b767)))))))))
+                    (.leaf usableHarts_at63)
+                    (.fork 0xffffffff8026298c (.leaf usableHarts_at68) (.fork 0xffffffff8026299a (.leaf usableHarts_at73) (.leaf usableHarts_at79)))))))))
         (.fork 0xffffffff802637ba
           (.fork 0xffffffff80263348
             (.fork 0xffffffff80263288
               (.fork 0xffffffff802631aa
                 (.fork 0xffffffff8026316a
-                  (.fork 0xffffffff80263116 (.leaf b118) (.leaf b119))
-                  (.fork 0xffffffff80263178 (.leaf x.logStatus) (.fork 0xffffffff80263186 (.leaf b120) (.leaf x.serial))))
+                  (.fork 0xffffffff80263116 (.leaf writeLog_at0) (.leaf writeLog_at19))
+                  (.fork 0xffffffff80263178 (.leaf x.logStatus) (.fork 0xffffffff80263186 (.leaf writeLog_at52) (.leaf x.serial))))
                 (.fork 0xffffffff80263240
-                  (.fork 0xffffffff80263200 (.leaf b121) (.leaf b122))
-                  (.fork 0xffffffff80263252 (.leaf b123) (.fork 0xffffffff8026326c (.leaf b124) (.leaf b125)))))
+                  (.fork 0xffffffff80263200 (.leaf writeLog_at67) (.leaf parse_memory_regions_at0))
+                  (.fork 0xffffffff80263252 (.leaf parse_memory_regions_at27) (.fork 0xffffffff8026326c (.leaf parse_memory_regions_at32) (.leaf parse_memory_regions_at41)))))
               (.fork 0xffffffff80263320
                 (.fork 0xffffffff802632b8
-                  (.fork 0xffffffff802632a0 (.leaf b126) (.leaf b127))
+                  (.fork 0xffffffff802632a0 (.leaf parse_memory_regions_at49) (.leaf parse_memory_regions_at57))
                   (.fork 0xffffffff802632e2
-                    (.leaf b128)
+                    (.leaf parse_memory_regions_at65)
                     (.fork 0xffffffff80263310
                       (.fork 0xffffffff802632ee
-                        (.fork 0xffffffff802632ea (.leaf b129) (.leaf b771))
-                        (.fork 0xffffffff802632fe (.leaf b772) (.fork 0xffffffff80263302 (.leaf b773) (.leaf b774))))
-                      (.leaf b130))))
+                        (.fork 0xffffffff802632ea (.leaf parse_memory_regions_at77) (.leaf parse_memory_regions_at79))
+                        (.fork 0xffffffff802632fe (.leaf parse_memory_regions_at80) (.fork 0xffffffff80263302 (.leaf parse_memory_regions_at85) (.leaf parse_memory_regions_at87))))
+                      (.leaf parse_memory_regions_at92))))
                 (.fork 0xffffffff80263330
-                  (.fork 0xffffffff80263324 (.leaf b131) (.fork 0xffffffff8026332c (.leaf b132) (.leaf b133)))
-                  (.fork 0xffffffff80263334 (.leaf b134) (.fork 0xffffffff80263344 (.leaf b135) (.leaf b136))))))
+                  (.fork 0xffffffff80263324 (.leaf parse_memory_regions_at97) (.fork 0xffffffff8026332c (.leaf parse_memory_regions_at99) (.leaf parse_memory_regions_at102)))
+                  (.fork 0xffffffff80263334 (.leaf parse_memory_regions_at103) (.fork 0xffffffff80263344 (.leaf parse_memory_regions_at104) (.leaf parse_memory_regions_at109))))))
             (.fork 0xffffffff8026343c
               (.fork 0xffffffff8026339c
                 (.fork 0xffffffff80263366
                   (.fork 0xffffffff8026334a
-                    (.leaf b137)
+                    (.leaf parse_memory_regions_at111)
                     (.fork 0xffffffff8026335c
-                      (.fork 0xffffffff8026334c (.leaf b138) (.leaf b775))
-                      (.fork 0xffffffff80263360 (.leaf b776) (.leaf b777))))
-                  (.fork 0xffffffff8026336a (.leaf b139) (.fork 0xffffffff8026338a (.leaf b140) (.leaf b141))))
+                      (.fork 0xffffffff8026334c (.leaf parse_memory_regions_at112) (.leaf parse_memory_regions_at113))
+                      (.fork 0xffffffff80263360 (.leaf parse_memory_regions_at118) (.leaf parse_memory_regions_at120))))
+                  (.fork 0xffffffff8026336a (.leaf parse_memory_regions_at123) (.fork 0xffffffff8026338a (.leaf parse_memory_regions_at124) (.leaf parse_memory_regions_at135))))
                 (.fork 0xffffffff802633dc
-                  (.fork 0xffffffff802633b6 (.leaf b142) (.fork 0xffffffff802633ba (.leaf b143) (.leaf b144)))
-                  (.fork 0xffffffff802633e2 (.leaf b145) (.fork 0xffffffff80263420 (.leaf b146) (.leaf b147)))))
+                  (.fork 0xffffffff802633b6 (.leaf parse_memory_regions_at141) (.fork 0xffffffff802633ba (.leaf parse_memory_regions_at148) (.leaf parse_memory_regions_at150)))
+                  (.fork 0xffffffff802633e2 (.leaf parse_memory_regions_at161) (.fork 0xffffffff80263420 (.leaf parse_memory_regions_at163) (.leaf parse_memory_regions_at184)))))
               (.fork 0xffffffff8026362c
                 (.fork 0xffffffff8026359e
-                  (.fork 0xffffffff80263596 (.leaf b148) (.leaf b149))
-                  (.fork 0xffffffff802635ec (.leaf b150) (.fork 0xffffffff80263624 (.leaf b151) (.leaf b152))))
+                  (.fork 0xffffffff80263596 (.leaf parse_memory_regions_at193) (.leaf parse_memory_regions_at304))
+                  (.fork 0xffffffff802635ec (.leaf parse_memory_regions_at306) (.fork 0xffffffff80263624 (.leaf parse_memory_regions_at331) (.leaf parse_memory_regions_at350))))
                 (.fork 0xffffffff8026376c
-                  (.fork 0xffffffff8026365e (.leaf b153) (.fork 0xffffffff8026374c (.leaf b154) (.leaf b155)))
-                  (.fork 0xffffffff80263784 (.leaf b156) (.fork 0xffffffff80263788 (.leaf b157) (.leaf b158)))))))
+                  (.fork 0xffffffff8026365e (.leaf parse_memory_regions_at352) (.fork 0xffffffff8026374c (.leaf parse_memory_regions_at370) (.leaf initramfs_at0)))
+                  (.fork 0xffffffff80263784 (.leaf initramfs_at11) (.fork 0xffffffff80263788 (.leaf initramfs_at18) (.leaf initramfs_at20)))))))
           (.fork 0xffffffff80264040
             (.fork 0xffffffff80263fd8
               (.fork 0xffffffff80263f78
                 (.fork 0xffffffff80263f18
                   (.fork 0xffffffff8026381c
                     (.fork 0xffffffff802637dc
-                      (.fork 0xffffffff802637be (.leaf b159) (.fork 0xffffffff802637d8 (.leaf b831) (.leaf b832)))
+                      (.fork 0xffffffff802637be (.leaf initramfs_at41) (.fork 0xffffffff802637d8 (.leaf initramfs_at43) (.leaf initramfs_at54)))
                       (.fork 0xffffffff802637f8
-                        (.fork 0xffffffff802637f4 (.leaf b833) (.leaf b834))
-                        (.fork 0xffffffff80263812 (.leaf b835) (.leaf b836))))
-                    (.leaf b160))
-                  (.fork 0xffffffff80263f58 (.leaf b161) (.fork 0xffffffff80263f68 (.leaf b162) (.leaf b163))))
+                        (.fork 0xffffffff802637f4 (.leaf initramfs_at56) (.leaf initramfs_at64))
+                        (.fork 0xffffffff80263812 (.leaf initramfs_at66) (.leaf initramfs_at77))))
+                    (.leaf initramfs_at82))
+                  (.fork 0xffffffff80263f58 (.leaf processorCount_at0) (.fork 0xffffffff80263f68 (.leaf processorCount_at20) (.leaf processorCount_at25))))
                 (.fork 0xffffffff80263fb8
-                  (.fork 0xffffffff80263f84 (.leaf b164) (.fork 0xffffffff80263f8a (.leaf b165) (.leaf b166)))
-                  (.fork 0xffffffff80263fc4 (.leaf b167) (.fork 0xffffffff80263fca (.leaf b168) (.leaf b169)))))
+                  (.fork 0xffffffff80263f84 (.leaf processorCount_at30) (.fork 0xffffffff80263f8a (.leaf processorCount_at34) (.leaf processorCount_at36)))
+                  (.fork 0xffffffff80263fc4 (.leaf processorCount_at50) (.fork 0xffffffff80263fca (.leaf processorCount_at54) (.leaf processorCount_at56)))))
               (.fork 0xffffffff80263ffe
                 (.fork 0xffffffff80263fe8
-                  (.fork 0xffffffff80263fe4 (.leaf b170) (.leaf b171))
-                  (.fork 0xffffffff80263fee (.leaf b172) (.fork 0xffffffff80263ff6 (.leaf b173) (.leaf b174))))
+                  (.fork 0xffffffff80263fe4 (.leaf processorCount_at61) (.leaf processorCount_at64))
+                  (.fork 0xffffffff80263fee (.leaf processorCount_at65) (.fork 0xffffffff80263ff6 (.leaf processorCount_at67) (.leaf processorCount_at69))))
                 (.fork 0xffffffff80264036
                   (.fork 0xffffffff8026401c
                     (.fork 0xffffffff8026400c
-                      (.fork 0xffffffff80264000 (.leaf b175) (.leaf b705))
-                      (.fork 0xffffffff80264010 (.leaf b706) (.fork 0xffffffff8026401a (.leaf b714) (.leaf b715))))
-                    (.fork 0xffffffff8026402a (.leaf b176) (.leaf b177)))
-                  (.fork 0xffffffff8026403a (.leaf b178) (.fork 0xffffffff8026403e (.leaf b179) (.leaf b180))))))
+                      (.fork 0xffffffff80264000 (.leaf processorCount_at72) (.leaf processorCount_at73))
+                      (.fork 0xffffffff80264010 (.leaf processorCount_at76) (.fork 0xffffffff8026401a (.leaf processorCount_at78) (.leaf processorCount_at81))))
+                    (.fork 0xffffffff8026402a (.leaf processorCount_at82) (.leaf processorCount_at86)))
+                  (.fork 0xffffffff8026403a (.leaf processorCount_at89) (.fork 0xffffffff8026403e (.leaf processorCount_at90) (.leaf processorCount_at91))))))
             (.fork 0xffffffff802640ec
               (.fork 0xffffffff802640aa
                 (.fork 0xffffffff80264052
-                  (.fork 0xffffffff80264044 (.leaf b181) (.leaf b182))
-                  (.fork 0xffffffff80264056 (.leaf b183) (.fork 0xffffffff802640a8 (.leaf b184) (.leaf b185))))
+                  (.fork 0xffffffff80264044 (.leaf processorCount_at92) (.leaf processorCount_at93))
+                  (.fork 0xffffffff80264056 (.leaf processorCount_at98) (.fork 0xffffffff802640a8 (.leaf processorCount_at100) (.leaf processorCount_at129))))
                 (.fork 0xffffffff802640ca
-                  (.fork 0xffffffff802640ba (.leaf b186) (.fork 0xffffffff802640c0 (.leaf b187) (.leaf b188)))
-                  (.fork 0xffffffff802640da (.leaf b189) (.fork 0xffffffff802640e6 (.leaf b190) (.leaf b191)))))
+                  (.fork 0xffffffff802640ba (.leaf processorCount_at130) (.fork 0xffffffff802640c0 (.leaf processorCount_at136) (.leaf processorCount_at138)))
+                  (.fork 0xffffffff802640da (.leaf processorCount_at141) (.fork 0xffffffff802640e6 (.leaf processorCount_at146) (.leaf processorCount_at150)))))
               (.fork 0xffffffff80264118
                 (.fork 0xffffffff80264102
-                  (.fork 0xffffffff802640fc (.leaf b192) (.leaf b193))
-                  (.fork 0xffffffff8026410c (.leaf b194) (.fork 0xffffffff80264112 (.leaf b195) (.leaf b196))))
+                  (.fork 0xffffffff802640fc (.leaf processorCount_at152) (.leaf processorCount_at158))
+                  (.fork 0xffffffff8026410c (.leaf processorCount_at160) (.fork 0xffffffff80264112 (.leaf processorCount_at163) (.leaf processorCount_at165))))
                 (.fork 0xffffffff80267812
-                  (.fork 0xffffffff80264374 (.leaf b197) (.fork 0xffffffff802677fe (.leaf b198) (.leaf b382)))
-                  (.fork 0xffffffff8026782e (.leaf b338) (.fork 0xffffffff80267836 (.leaf b339) (.leaf b340))))))))))
+                  (.fork 0xffffffff80264374 (.leaf processorCount_at168) (.fork 0xffffffff802677fe (.leaf riscv_boot_at123) (.leaf startKernel_at0)))
+                  (.fork 0xffffffff8026782e (.leaf copyBsp_at0) (.fork 0xffffffff80267836 (.leaf copyBsp_at13) (.leaf copyBsp_at15))))))))))
     (.fork 0xffffffff80273964
       (.fork 0xffffffff80272d28
         (.fork 0xffffffff802681d0
@@ -370,357 +370,357 @@ def table (x : Special) : Replay.Program :=
             (.fork 0xffffffff802678e2
               (.fork 0xffffffff802678a4
                 (.fork 0xffffffff8026786c
-                  (.fork 0xffffffff8026785e (.leaf b341) (.leaf b342))
-                  (.fork 0xffffffff80267872 (.leaf b343) (.fork 0xffffffff80267888 (.leaf b344) (.leaf b345))))
+                  (.fork 0xffffffff8026785e (.leaf copyBsp_at19) (.leaf copyBsp_at28))
+                  (.fork 0xffffffff80267872 (.leaf copyBsp_at33) (.fork 0xffffffff80267888 (.leaf copyBsp_at35) (.leaf copyBsp_at43))))
                 (.fork 0xffffffff802678bc
-                  (.fork 0xffffffff802678b2 (.leaf b346) (.leaf b347))
-                  (.fork 0xffffffff802678c8 (.leaf b348) (.fork 0xffffffff802678cc (.leaf b349) (.leaf b350)))))
+                  (.fork 0xffffffff802678b2 (.leaf copyBsp_at51) (.leaf copyBsp_at56))
+                  (.fork 0xffffffff802678c8 (.leaf copyBsp_at59) (.fork 0xffffffff802678cc (.leaf copyBsp_at63) (.leaf copyBsp_at65)))))
               (.fork 0xffffffff80267fa8
                 (.fork 0xffffffff80267900
-                  (.fork 0xffffffff802678ee (.leaf b351) (.leaf b352))
-                  (.fork 0xffffffff8026790c (.leaf b353) (.fork 0xffffffff802679c8 (.leaf b354) (.leaf b355))))
+                  (.fork 0xffffffff802678ee (.leaf copyBsp_at72) (.leaf copyBsp_at76))
+                  (.fork 0xffffffff8026790c (.leaf copyBsp_at81) (.fork 0xffffffff802679c8 (.leaf copyBsp_at84) (.leaf copyBsp_at137))))
                 (.fork 0xffffffff80267fc0
-                  (.fork 0xffffffff80267fb6 (.leaf b307) (.fork 0xffffffff80267fba (.leaf x.earlyAlloc) (.leaf b308)))
-                  (.fork 0xffffffff80267fce (.leaf b309) (.fork 0xffffffff80267fd2 (.leaf b310) (.leaf b311))))))
+                  (.fork 0xffffffff80267fb6 (.leaf earlyAlloc_at0) (.fork 0xffffffff80267fba (.leaf x.earlyAlloc) (.leaf earlyAlloc_at6)))
+                  (.fork 0xffffffff80267fce (.leaf earlyAlloc_at8) (.fork 0xffffffff80267fd2 (.leaf earlyAlloc_at13) (.leaf earlyAlloc_at15))))))
             (.fork 0xffffffff8026810c
               (.fork 0xffffffff8026801e
                 (.fork 0xffffffff80267ff0
-                  (.fork 0xffffffff80267fe2 (.leaf b312) (.leaf b313))
-                  (.fork 0xffffffff80267ffc (.leaf b314) (.fork 0xffffffff80268016 (.leaf b315) (.leaf b316))))
+                  (.fork 0xffffffff80267fe2 (.leaf earlyAlloc_at18) (.leaf earlyAlloc_at20))
+                  (.fork 0xffffffff80267ffc (.leaf earlyAlloc_at24) (.fork 0xffffffff80268016 (.leaf earlyAlloc_at27) (.leaf earlyAlloc_at35))))
                 (.fork 0xffffffff802680f4
                   (.fork 0xffffffff80268042
                     (.fork 0xffffffff8026802c
-                      (.fork 0xffffffff80268024 (.leaf b317) (.leaf b689))
-                      (.fork 0xffffffff8026803a (.leaf b690) (.fork 0xffffffff8026803e (.leaf b691) (.leaf b692))))
-                    (.fork 0xffffffff802680de (.fork 0xffffffff80268046 (.leaf b318) (.leaf b693)) (.leaf b319)))
-                  (.fork 0xffffffff802680f8 (.leaf x.allocator) (.fork 0xffffffff802680fe (.leaf b320) (.leaf b321)))))
+                      (.fork 0xffffffff80268024 (.leaf earlyAlloc_at37) (.leaf earlyAlloc_at39))
+                      (.fork 0xffffffff8026803a (.leaf earlyAlloc_at42) (.fork 0xffffffff8026803e (.leaf earlyAlloc_at46) (.leaf earlyAlloc_at47))))
+                    (.fork 0xffffffff802680de (.fork 0xffffffff80268046 (.leaf earlyAlloc_at48) (.leaf earlyAlloc_at50)) (.leaf allocatorInit_at0)))
+                  (.fork 0xffffffff802680f8 (.leaf x.allocator) (.fork 0xffffffff802680fe (.leaf allocatorInit_at10) (.leaf allocatorInit_at12)))))
               (.fork 0xffffffff8026818c
                 (.fork 0xffffffff8026813a
-                  (.fork 0xffffffff80268128 (.leaf b322) (.leaf b323))
-                  (.fork 0xffffffff8026813c (.leaf b324) (.fork 0xffffffff80268186 (.leaf b325) (.leaf b326))))
+                  (.fork 0xffffffff80268128 (.leaf allocatorInit_at17) (.leaf allocatorInit_at25))
+                  (.fork 0xffffffff8026813c (.leaf allocatorInit_at32) (.fork 0xffffffff80268186 (.leaf allocatorInit_at33) (.leaf allocatorInit_at61))))
                 (.fork 0xffffffff802681ae
                   (.fork 0xffffffff80268194
-                    (.leaf b327)
-                    (.fork 0xffffffff802681a6 (.leaf b328) (.fork 0xffffffff802681ac (.leaf b329) (.leaf b683))))
-                  (.fork 0xffffffff802681b2 (.leaf b330) (.fork 0xffffffff802681c8 (.leaf b331) (.leaf b332)))))))
+                    (.leaf allocatorInit_at63)
+                    (.fork 0xffffffff802681a6 (.leaf allocatorInit_at65) (.fork 0xffffffff802681ac (.leaf allocatorInit_at70) (.leaf allocatorInit_at72))))
+                  (.fork 0xffffffff802681b2 (.leaf allocatorInit_at73) (.fork 0xffffffff802681c8 (.leaf allocatorInit_at74) (.leaf allocatorInit_at80)))))))
           (.fork 0xffffffff802727d6
             (.fork 0xffffffff802726dc
               (.fork 0xffffffff802687b0
                 (.fork 0xffffffff80268216
                   (.fork 0xffffffff80268208
                     (.fork 0xffffffff802681dc
-                      (.fork 0xffffffff802681d8 (.leaf b333) (.leaf b684))
-                      (.fork 0xffffffff802681de (.leaf b685) (.fork 0xffffffff802681fe (.leaf b686) (.leaf b687))))
-                    (.leaf b334))
+                      (.fork 0xffffffff802681d8 (.leaf allocatorInit_at84) (.leaf allocatorInit_at86))
+                      (.fork 0xffffffff802681de (.leaf allocatorInit_at87) (.fork 0xffffffff802681fe (.leaf allocatorInit_at88) (.leaf allocatorInit_at97))))
+                    (.leaf allocatorInit_at102))
                   (.fork 0xffffffff80268278
-                    (.leaf b335)
-                    (.fork 0xffffffff802682e0 (.fork 0xffffffff8026827c (.leaf b336) (.leaf b688)) (.leaf b337))))
+                    (.leaf allocatorInit_at109)
+                    (.fork 0xffffffff802682e0 (.fork 0xffffffff8026827c (.leaf allocatorInit_at142) (.leaf allocatorInit_at143)) (.leaf allocatorInit_at178))))
                 (.fork 0xffffffff8026e222
-                  (.fork 0xffffffff8026e20c (.leaf b383) (.fork 0xffffffff8026e216 (.leaf b384) (.leaf x.logger)))
-                  (.fork 0xffffffff8026e228 (.leaf b385) (.fork 0xffffffff802726c4 (.leaf b386) (.leaf b387)))))
+                  (.fork 0xffffffff8026e20c (.leaf commandLine_at0) (.fork 0xffffffff8026e216 (.leaf setLogger_at0) (.leaf x.logger)))
+                  (.fork 0xffffffff8026e228 (.leaf setLogger_at7) (.fork 0xffffffff802726c4 (.leaf setLogger_at9) (.leaf strAtOffset_at0)))))
               (.fork 0xffffffff8027271e
                 (.fork 0xffffffff802726e6
-                  (.fork 0xffffffff802726e2 (.leaf b388) (.leaf b389))
-                  (.fork 0xffffffff802726f4 (.leaf b390) (.fork 0xffffffff802726fa (.leaf b391) (.leaf b392))))
+                  (.fork 0xffffffff802726e2 (.leaf strAtOffset_at8) (.leaf strAtOffset_at10))
+                  (.fork 0xffffffff802726f4 (.leaf strAtOffset_at11) (.fork 0xffffffff802726fa (.leaf strAtOffset_at17) (.leaf strAtOffset_at19))))
                 (.fork 0xffffffff8027277c
-                  (.fork 0xffffffff8027272c (.leaf b393) (.fork 0xffffffff80272730 (.leaf b394) (.leaf b395)))
-                  (.fork 0xffffffff80272788 (.leaf b396) (.fork 0xffffffff802727b0 (.leaf b397) (.leaf b398))))))
+                  (.fork 0xffffffff8027272c (.leaf strAtOffset_at29) (.fork 0xffffffff80272730 (.leaf strAtOffset_at33) (.leaf strAtOffset_at35)))
+                  (.fork 0xffffffff80272788 (.leaf reservations_at0) (.fork 0xffffffff802727b0 (.leaf reservations_at4) (.leaf cpus_at0))))))
             (.fork 0xffffffff80272992
               (.fork 0xffffffff80272852
                 (.fork 0xffffffff802727fa
-                  (.fork 0xffffffff802727da (.leaf b399) (.leaf b400))
-                  (.fork 0xffffffff80272848 (.leaf b401) (.fork 0xffffffff80272850 (.leaf b402) (.leaf b403))))
+                  (.fork 0xffffffff802727da (.leaf cpus_at15) (.leaf cpus_at17))
+                  (.fork 0xffffffff80272848 (.leaf cpus_at32) (.fork 0xffffffff80272850 (.leaf cpus_at57) (.leaf cpus_at59))))
                 (.fork 0xffffffff80272888
-                  (.fork 0xffffffff80272860 (.leaf b404) (.fork 0xffffffff80272866 (.leaf b405) (.leaf b406)))
-                  (.fork 0xffffffff8027293c (.leaf b407) (.fork 0xffffffff80272940 (.leaf b408) (.leaf b409)))))
+                  (.fork 0xffffffff80272860 (.leaf cpus_at60) (.fork 0xffffffff80272866 (.leaf cpus_at65) (.leaf cpus_at67)))
+                  (.fork 0xffffffff8027293c (.leaf cpus_at79) (.fork 0xffffffff80272940 (.leaf chosen_at22) (.leaf chosen_at24)))))
               (.fork 0xffffffff80272c60
                 (.fork 0xffffffff802729b2
-                  (.fork 0xffffffff802729ae (.leaf b410) (.leaf b411))
-                  (.fork 0xffffffff80272c1c (.leaf b412) (.fork 0xffffffff80272c42 (.leaf b413) (.leaf b414))))
+                  (.fork 0xffffffff802729ae (.leaf fdtMemory_at0) (.leaf fdtMemory_at10))
+                  (.fork 0xffffffff80272c1c (.leaf fdtMemory_at12) (.fork 0xffffffff80272c42 (.leaf findNode_at0) (.leaf findNode_at15))))
                 (.fork 0xffffffff80272c94
-                  (.fork 0xffffffff80272c64 (.leaf b415) (.fork 0xffffffff80272c76 (.leaf b416) (.leaf b417)))
-                  (.fork 0xffffffff80272cea (.leaf b418) (.fork 0xffffffff80272cfc (.leaf b419) (.leaf b420))))))))
+                  (.fork 0xffffffff80272c64 (.leaf findNode_at27) (.fork 0xffffffff80272c76 (.leaf findNode_at29) (.leaf findNode_at38)))
+                  (.fork 0xffffffff80272cea (.leaf findNode_at49) (.fork 0xffffffff80272cfc (.leaf nodeProperty_at0) (.leaf nodeProperty_at8))))))))
         (.fork 0xffffffff8027353a
           (.fork 0xffffffff8027322a
             (.fork 0xffffffff80272ece
               (.fork 0xffffffff80272ea0
                 (.fork 0xffffffff80272d86
-                  (.fork 0xffffffff80272d32 (.leaf b421) (.leaf b422))
-                  (.fork 0xffffffff80272de0 (.leaf b423) (.fork 0xffffffff80272e04 (.leaf b424) (.leaf b425))))
+                  (.fork 0xffffffff80272d32 (.leaf nodeProperty_at22) (.leaf nodeProperty_at25))
+                  (.fork 0xffffffff80272de0 (.leaf nodeProperty_at49) (.fork 0xffffffff80272e04 (.leaf nodeProperty_at74) (.leaf nodeProperty_at86))))
                 (.fork 0xffffffff80272eb8
-                  (.fork 0xffffffff80272eb2 (.leaf b426) (.fork 0xffffffff80272eb6 (.leaf b427) (.leaf b816)))
-                  (.fork 0xffffffff80272ebe (.leaf b428) (.fork 0xffffffff80272ec8 (.leaf b429) (.leaf b430)))))
+                  (.fork 0xffffffff80272eb2 (.leaf nodeString_at0) (.fork 0xffffffff80272eb6 (.leaf nodeString_at7) (.leaf nodeString_at9)))
+                  (.fork 0xffffffff80272ebe (.leaf nodeString_at10) (.fork 0xffffffff80272ec8 (.leaf nodeString_at13) (.leaf nodeString_at17)))))
               (.fork 0xffffffff80273030
                 (.fork 0xffffffff80272f4a
                   (.fork 0xffffffff80272ed0
-                    (.leaf b431)
+                    (.leaf nodeString_at20)
                     (.fork 0xffffffff80272f22
                       (.fork 0xffffffff80272eea
-                        (.fork 0xffffffff80272edc (.leaf b432) (.leaf b817))
-                        (.fork 0xffffffff80272efa (.leaf b818) (.fork 0xffffffff80272f10 (.leaf b819) (.leaf b820))))
+                        (.fork 0xffffffff80272edc (.leaf nodeString_at21) (.leaf nodeString_at25))
+                        (.fork 0xffffffff80272efa (.leaf nodeString_at29) (.fork 0xffffffff80272f10 (.leaf nodeString_at33) (.leaf nodeString_at40))))
                       (.fork 0xffffffff80272f2a
-                        (.fork 0xffffffff80272f24 (.leaf b821) (.leaf b822))
-                        (.fork 0xffffffff80272f40 (.leaf b823) (.fork 0xffffffff80272f42 (.leaf b824) (.leaf b825))))))
+                        (.fork 0xffffffff80272f24 (.leaf nodeString_at47) (.leaf nodeString_at48))
+                        (.fork 0xffffffff80272f40 (.leaf nodeString_at50) (.fork 0xffffffff80272f42 (.leaf nodeString_at58) (.leaf nodeString_at59))))))
                   (.fork 0xffffffff80272f54
-                    (.leaf b433)
+                    (.leaf nodeUsize_at0)
                     (.fork 0xffffffff80272f5a
-                      (.leaf b434)
-                      (.fork 0xffffffff80272f9e (.leaf b435) (.fork 0xffffffff8027302c (.leaf b770) (.leaf b830))))))
+                      (.leaf nodeUsize_at4)
+                      (.fork 0xffffffff80272f9e (.leaf nodeUsize_at6) (.fork 0xffffffff8027302c (.leaf nodeUsize_at30) (.leaf nodeUsize_at79))))))
                 (.fork 0xffffffff802731b2
-                  (.fork 0xffffffff80273038 (.leaf b436) (.fork 0xffffffff8027306e (.leaf b437) (.leaf b438)))
-                  (.fork 0xffffffff802731fe (.leaf b439) (.fork 0xffffffff80273226 (.leaf b440) (.leaf b441))))))
+                  (.fork 0xffffffff80273038 (.leaf reservationFromBytes_at0) (.fork 0xffffffff8027306e (.leaf reservationFromBytes_at3) (.leaf reservationFromBytes_at17)))
+                  (.fork 0xffffffff802731fe (.leaf cellSizes_at0) (.fork 0xffffffff80273226 (.leaf cellSizes_at33) (.leaf cellSizes_at46))))))
             (.fork 0xffffffff802732de
               (.fork 0xffffffff8027327a
                 (.fork 0xffffffff8027325e
-                  (.fork 0xffffffff80273256 (.leaf b442) (.leaf b443))
-                  (.fork 0xffffffff8027326c (.leaf b444) (.fork 0xffffffff80273270 (.leaf b445) (.leaf b446))))
+                  (.fork 0xffffffff80273256 (.leaf cellSizes_at47) (.leaf cellSizes_at63))
+                  (.fork 0xffffffff8027326c (.leaf cellSizes_at66) (.fork 0xffffffff80273270 (.leaf cellSizes_at71) (.leaf cellSizes_at73))))
                 (.fork 0xffffffff80273290
-                  (.fork 0xffffffff80273280 (.leaf b447) (.fork 0xffffffff8027328c (.leaf b448) (.leaf b449)))
-                  (.fork 0xffffffff80273294 (.leaf b450) (.fork 0xffffffff802732d2 (.leaf b451) (.leaf b452)))))
+                  (.fork 0xffffffff80273280 (.leaf cellSizes_at77) (.fork 0xffffffff8027328c (.leaf cellSizes_at79) (.leaf cellSizes_at83)))
+                  (.fork 0xffffffff80273294 (.leaf cellSizes_at85) (.fork 0xffffffff802732d2 (.leaf cellSizes_at86) (.leaf cellSizes_at107)))))
               (.fork 0xffffffff80273336
                 (.fork 0xffffffff802732e6
-                  (.fork 0xffffffff802732e2 (.leaf b453) (.leaf b454))
-                  (.fork 0xffffffff80273322 (.leaf b455) (.fork 0xffffffff80273326 (.leaf b456) (.leaf b457))))
+                  (.fork 0xffffffff802732e2 (.leaf cellSizes_at111) (.leaf cellSizes_at113))
+                  (.fork 0xffffffff80273322 (.leaf cellSizes_at114) (.fork 0xffffffff80273326 (.leaf cellSizes_at134) (.leaf cellSizes_at136))))
                 (.fork 0xffffffff802734c2
-                  (.fork 0xffffffff80273486 (.leaf b458) (.fork 0xffffffff802734a2 (.leaf b459) (.leaf b460)))
-                  (.fork 0xffffffff802734ec (.leaf b461) (.fork 0xffffffff80273526 (.leaf b462) (.leaf b463)))))))
+                  (.fork 0xffffffff80273486 (.leaf cellSizes_at142) (.fork 0xffffffff802734a2 (.leaf nodeReg_at0) (.leaf nodeReg_at14)))
+                  (.fork 0xffffffff802734ec (.leaf nodeReg_at26) (.fork 0xffffffff80273526 (.leaf nodeReg_at41) (.leaf nodeReg_at60)))))))
           (.fork 0xffffffff802737d4
             (.fork 0xffffffff802736e2
               (.fork 0xffffffff80273584
                 (.fork 0xffffffff8027356a
-                  (.fork 0xffffffff8027353e (.leaf b464) (.leaf b465))
-                  (.fork 0xffffffff80273572 (.leaf b466) (.fork 0xffffffff80273580 (.leaf b467) (.leaf b468))))
+                  (.fork 0xffffffff8027353e (.leaf nodeReg_at66) (.leaf nodeReg_at67))
+                  (.fork 0xffffffff80273572 (.leaf nodeReg_at83) (.fork 0xffffffff80273580 (.leaf nodeReg_at86) (.leaf nodeReg_at91))))
                 (.fork 0xffffffff8027359a
-                  (.fork 0xffffffff8027358a (.leaf b469) (.fork 0xffffffff80273596 (.leaf b470) (.leaf b471)))
-                  (.fork 0xffffffff8027359e (.leaf b472) (.fork 0xffffffff802735a8 (.leaf b473) (.leaf b474)))))
+                  (.fork 0xffffffff8027358a (.leaf nodeReg_at93) (.fork 0xffffffff80273596 (.leaf nodeReg_at95) (.leaf nodeReg_at99)))
+                  (.fork 0xffffffff8027359e (.leaf nodeReg_at101) (.fork 0xffffffff802735a8 (.leaf nodeReg_at103) (.leaf nodeReg_at107)))))
               (.fork 0xffffffff8027376c
                 (.fork 0xffffffff80273734
-                  (.fork 0xffffffff80273724 (.leaf b475) (.leaf b476))
+                  (.fork 0xffffffff80273724 (.leaf property_at0) (.leaf property_at31))
                   (.fork 0xffffffff80273738
-                    (.leaf b477)
+                    (.leaf property_at36)
                     (.fork 0xffffffff80273764
-                      (.fork 0xffffffff8027375a (.fork 0xffffffff8027373a (.leaf b478) (.leaf b723)) (.leaf b724))
-                      (.leaf b479))))
+                      (.fork 0xffffffff8027375a (.fork 0xffffffff8027373a (.leaf property_at37) (.leaf property_at38)) (.leaf property_at49))
+                      (.leaf property_at53))))
                 (.fork 0xffffffff80273798
                   (.fork 0xffffffff8027377a
-                    (.leaf b480)
+                    (.leaf property_at56)
                     (.fork 0xffffffff80273780
-                      (.leaf b481)
-                      (.fork 0xffffffff80273786 (.leaf b482) (.fork 0xffffffff80273794 (.leaf b826) (.leaf b827)))))
+                      (.leaf property_at61)
+                      (.fork 0xffffffff80273786 (.leaf property_at63) (.fork 0xffffffff80273794 (.leaf property_at65) (.leaf property_at70)))))
                   (.fork 0xffffffff8027379c
-                    (.leaf b483)
+                    (.leaf property_at72)
                     (.fork 0xffffffff802737a4
-                      (.leaf b484)
-                      (.fork 0xffffffff802737c0 (.fork 0xffffffff802737a8 (.leaf b485) (.leaf b829)) (.leaf b828)))))))
+                      (.leaf property_at74)
+                      (.fork 0xffffffff802737c0 (.fork 0xffffffff802737a8 (.leaf property_at77) (.leaf property_at78)) (.leaf property_at90)))))))
             (.fork 0xffffffff8027386a
               (.fork 0xffffffff80273842
                 (.fork 0xffffffff80273816
-                  (.fork 0xffffffff802737fa (.leaf b486) (.leaf b487))
-                  (.fork 0xffffffff80273832 (.leaf b488) (.fork 0xffffffff8027383e (.leaf b489) (.leaf b490))))
+                  (.fork 0xffffffff802737fa (.leaf splitNext_at0) (.leaf splitNext_at18))
+                  (.fork 0xffffffff80273832 (.leaf splitNext_at26) (.fork 0xffffffff8027383e (.leaf splitNext_at34) (.leaf splitNext_at37))))
                 (.fork 0xffffffff80273858
-                  (.fork 0xffffffff80273848 (.leaf b491) (.fork 0xffffffff80273850 (.leaf b492) (.leaf b493)))
+                  (.fork 0xffffffff80273848 (.leaf splitNext_at38) (.fork 0xffffffff80273850 (.leaf splitNext_at40) (.leaf splitNext_at42)))
                   (.fork 0xffffffff8027385a
-                    (.leaf b494)
-                    (.fork 0xffffffff80273864 (.leaf b495) (.fork 0xffffffff80273868 (.leaf b496) (.leaf b708))))))
+                    (.leaf splitNext_at45)
+                    (.fork 0xffffffff80273864 (.leaf splitNext_at46) (.fork 0xffffffff80273868 (.leaf splitNext_at49) (.leaf splitNext_at51))))))
               (.fork 0xffffffff802738aa
                 (.fork 0xffffffff80273884
-                  (.fork 0xffffffff8027386e (.leaf b497) (.leaf b498))
-                  (.fork 0xffffffff80273898 (.leaf b499) (.fork 0xffffffff8027389c (.leaf b500) (.leaf b501))))
+                  (.fork 0xffffffff8027386e (.leaf splitNext_at52) (.leaf splitNext_at53))
+                  (.fork 0xffffffff80273898 (.leaf splitNext_at60) (.fork 0xffffffff8027389c (.leaf splitNext_at66) (.leaf splitNext_at68))))
                 (.fork 0xffffffff80273904
-                  (.fork 0xffffffff802738d2 (.leaf b502) (.fork 0xffffffff802738ee (.leaf b503) (.leaf b504)))
-                  (.fork 0xffffffff80273950 (.leaf b505) (.fork 0xffffffff80273958 (.leaf b506) (.leaf b507)))))))))
+                  (.fork 0xffffffff802738d2 (.leaf splitNext_at73) (.fork 0xffffffff802738ee (.leaf splitNext_at87) (.leaf skipNode_at0)))
+                  (.fork 0xffffffff80273950 (.leaf skipNode_at10) (.fork 0xffffffff80273958 (.leaf skipNode_at35) (.leaf skipNode_at37)))))))))
       (.fork 0xffffffff802742e0
         (.fork 0xffffffff80273fd2
           (.fork 0xffffffff80273e44
             (.fork 0xffffffff80273a06
               (.fork 0xffffffff802739b0
                 (.fork 0xffffffff8027398c
-                  (.fork 0xffffffff8027396a (.leaf b508) (.leaf b509))
-                  (.fork 0xffffffff8027399c (.leaf b510) (.fork 0xffffffff802739a2 (.leaf b511) (.leaf b512))))
+                  (.fork 0xffffffff8027396a (.leaf skipNode_at42) (.leaf skipNode_at44))
+                  (.fork 0xffffffff8027399c (.leaf skipNode_at54) (.fork 0xffffffff802739a2 (.leaf skipNode_at59) (.leaf skipNode_at61))))
                 (.fork 0xffffffff802739f0
-                  (.fork 0xffffffff802739ca (.leaf b513) (.leaf b514))
-                  (.fork 0xffffffff802739f2 (.leaf b515) (.fork 0xffffffff80273a00 (.leaf b516) (.leaf b517)))))
+                  (.fork 0xffffffff802739ca (.leaf skipNode_at67) (.leaf skipNode_at76))
+                  (.fork 0xffffffff802739f2 (.leaf skipNode_at89) (.fork 0xffffffff80273a00 (.leaf skipNode_at90) (.leaf skipNode_at95)))))
               (.fork 0xffffffff80273a62
                 (.fork 0xffffffff80273a4e
-                  (.fork 0xffffffff80273a28 (.leaf b518) (.leaf b519))
-                  (.fork 0xffffffff80273a50 (.leaf b520) (.fork 0xffffffff80273a5c (.leaf b521) (.leaf b522))))
+                  (.fork 0xffffffff80273a28 (.leaf skipNode_at97) (.leaf skipNode_at109))
+                  (.fork 0xffffffff80273a50 (.leaf skipNode_at122) (.fork 0xffffffff80273a5c (.leaf skipNode_at123) (.leaf skipNode_at127))))
                 (.fork 0xffffffff80273b14
                   (.fork 0xffffffff80273a84
-                    (.leaf b523)
+                    (.leaf skipNode_at129)
                     (.fork 0xffffffff80273ac2
                       (.fork 0xffffffff80273a8c
-                        (.leaf b524)
+                        (.leaf skipNode_at141)
                         (.fork 0xffffffff80273a94
-                          (.fork 0xffffffff80273a90 (.leaf b725) (.leaf b768))
-                          (.fork 0xffffffff80273abc (.leaf b726) (.leaf b727))))
-                      (.leaf b525)))
-                  (.fork 0xffffffff80273de8 (.leaf b526) (.fork 0xffffffff80273e40 (.leaf b527) (.leaf b528))))))
+                          (.fork 0xffffffff80273a90 (.leaf skipNode_at143) (.leaf skipNode_at145))
+                          (.fork 0xffffffff80273abc (.leaf skipNode_at146) (.leaf skipNode_at159))))
+                      (.leaf skipNode_at162)))
+                  (.fork 0xffffffff80273de8 (.leaf skipNode_at189) (.fork 0xffffffff80273e40 (.leaf nodeFind_at0) (.leaf nodeFind_at37))))))
             (.fork 0xffffffff80273f2a
               (.fork 0xffffffff80273ec0
                 (.fork 0xffffffff80273e9a
                   (.fork 0xffffffff80273e4e
-                    (.leaf b529)
-                    (.fork 0xffffffff80273e88 (.fork 0xffffffff80273e5c (.leaf b530) (.leaf b710)) (.leaf b709)))
-                  (.fork 0xffffffff80273ea2 (.leaf b531) (.fork 0xffffffff80273ebc (.leaf b532) (.leaf b533))))
+                    (.leaf nodeFind_at38)
+                    (.fork 0xffffffff80273e88 (.fork 0xffffffff80273e5c (.leaf nodeFind_at41) (.leaf nodeFind_at46)) (.leaf nodeFind_at59)))
+                  (.fork 0xffffffff80273ea2 (.leaf nodeFind_at65) (.fork 0xffffffff80273ebc (.leaf nodeFind_at67) (.leaf nodeFind_at75))))
                 (.fork 0xffffffff80273efe
-                  (.fork 0xffffffff80273ec6 (.leaf b534) (.fork 0xffffffff80273efa (.leaf b535) (.leaf b536)))
-                  (.fork 0xffffffff80273f12 (.leaf b537) (.fork 0xffffffff80273f18 (.leaf b538) (.leaf b539)))))
+                  (.fork 0xffffffff80273ec6 (.leaf nodeFind_at77) (.fork 0xffffffff80273efa (.leaf nodeFind_at79) (.leaf nodeFind_at95)))
+                  (.fork 0xffffffff80273f12 (.leaf nodeFind_at97) (.fork 0xffffffff80273f18 (.leaf nodeFind_at104) (.leaf nodeFind_at106)))))
               (.fork 0xffffffff80273f74
                 (.fork 0xffffffff80273f5c
-                  (.fork 0xffffffff80273f38 (.leaf b540) (.leaf b541))
-                  (.fork 0xffffffff80273f60 (.leaf b542) (.fork 0xffffffff80273f6c (.leaf b543) (.leaf b544))))
+                  (.fork 0xffffffff80273f38 (.leaf nodeFind_at113) (.leaf nodeFind_at118))
+                  (.fork 0xffffffff80273f60 (.leaf nodeFind_at131) (.fork 0xffffffff80273f6c (.leaf nodeFind_at133) (.leaf nodeFind_at137))))
                 (.fork 0xffffffff80273fb0
-                  (.fork 0xffffffff80273f7c (.leaf b545) (.fork 0xffffffff80273fac (.leaf b546) (.leaf b547)))
-                  (.fork 0xffffffff80273fbe (.leaf b548) (.fork 0xffffffff80273fcc (.leaf b549) (.leaf b550)))))))
+                  (.fork 0xffffffff80273f7c (.leaf nodeFind_at139) (.fork 0xffffffff80273fac (.leaf nodeFind_at142) (.leaf nodeFind_at160)))
+                  (.fork 0xffffffff80273fbe (.leaf nodeFind_at162) (.fork 0xffffffff80273fcc (.leaf nodeFind_at167) (.leaf nodeFind_at172)))))))
           (.fork 0xffffffff8027413c
             (.fork 0xffffffff8027405c
               (.fork 0xffffffff80274020
                 (.fork 0xffffffff80274002
-                  (.fork 0xffffffff80274000 (.leaf b551) (.leaf b552))
-                  (.fork 0xffffffff80274008 (.leaf b553) (.fork 0xffffffff80274014 (.leaf b554) (.leaf b555))))
+                  (.fork 0xffffffff80274000 (.leaf nodeFind_at174) (.leaf nodeFind_at191))
+                  (.fork 0xffffffff80274008 (.leaf nodeFind_at192) (.fork 0xffffffff80274014 (.leaf nodeFind_at194) (.leaf nodeFind_at198))))
                 (.fork 0xffffffff80274036
-                  (.fork 0xffffffff8027402a (.leaf b556) (.fork 0xffffffff80274030 (.leaf b557) (.leaf b558)))
-                  (.fork 0xffffffff8027403c (.leaf b559) (.fork 0xffffffff80274052 (.leaf b560) (.leaf b561)))))
+                  (.fork 0xffffffff8027402a (.leaf nodeFind_at203) (.fork 0xffffffff80274030 (.leaf nodeFind_at207) (.leaf nodeFind_at210)))
+                  (.fork 0xffffffff8027403c (.leaf nodeFind_at212) (.fork 0xffffffff80274052 (.leaf nodeFind_at214) (.leaf nodeFind_at222)))))
               (.fork 0xffffffff802740b0
                 (.fork 0xffffffff80274076
-                  (.fork 0xffffffff80274062 (.leaf b562) (.leaf b563))
-                  (.fork 0xffffffff8027407a (.leaf b564) (.fork 0xffffffff802740ae (.leaf b565) (.leaf b566))))
+                  (.fork 0xffffffff80274062 (.leaf nodeFind_at226) (.leaf nodeFind_at229))
+                  (.fork 0xffffffff8027407a (.leaf nodeFind_at236) (.fork 0xffffffff802740ae (.leaf nodeFind_at237) (.leaf nodeFind_at261))))
                 (.fork 0xffffffff802740e0
-                  (.fork 0xffffffff802740bc (.leaf b567) (.fork 0xffffffff802740da (.leaf b568) (.leaf b569)))
+                  (.fork 0xffffffff802740bc (.leaf nodeFind_at262) (.fork 0xffffffff802740da (.leaf nodeFind_at266) (.leaf nodeFind_at277)))
                   (.fork 0xffffffff802740e4
-                    (.leaf b570)
+                    (.leaf nodeFind_at279)
                     (.fork 0xffffffff80274134
-                      (.fork 0xffffffff80274120 (.fork 0xffffffff802740fc (.leaf b571) (.leaf b728)) (.leaf b729))
-                      (.leaf b572))))))
+                      (.fork 0xffffffff80274120 (.fork 0xffffffff802740fc (.leaf nodeFind_at280) (.leaf nodeFind_at288)) (.leaf nodeFind_at299))
+                      (.leaf nodeFind_at307))))))
             (.fork 0xffffffff80274204
               (.fork 0xffffffff80274180
                 (.fork 0xffffffff8027416c
-                  (.fork 0xffffffff8027415e (.leaf b573) (.leaf b574))
-                  (.fork 0xffffffff80274174 (.leaf b575) (.fork 0xffffffff8027417a (.leaf b576) (.leaf b577))))
+                  (.fork 0xffffffff8027415e (.leaf nodeFind_at310) (.leaf nodeFind_at322))
+                  (.fork 0xffffffff80274174 (.leaf nodeFind_at327) (.fork 0xffffffff8027417a (.leaf nodeFind_at330) (.leaf nodeFind_at332))))
                 (.fork 0xffffffff802741bc
-                  (.fork 0xffffffff802741a2 (.leaf b578) (.fork 0xffffffff802741b8 (.leaf b579) (.leaf b580)))
+                  (.fork 0xffffffff802741a2 (.leaf nodeFind_at334) (.fork 0xffffffff802741b8 (.leaf nodeFind_at346) (.leaf nodeFind_at355)))
                   (.fork 0xffffffff802741be
-                    (.leaf b581)
+                    (.leaf nodeFind_at357)
                     (.fork 0xffffffff802741fc
                       (.fork 0xffffffff802741ce
-                        (.fork 0xffffffff802741c6 (.leaf b582) (.leaf b730))
-                        (.fork 0xffffffff802741f6 (.leaf b731) (.leaf b732)))
-                      (.leaf b583)))))
+                        (.fork 0xffffffff802741c6 (.leaf nodeFind_at358) (.leaf nodeFind_at360))
+                        (.fork 0xffffffff802741f6 (.leaf nodeFind_at363) (.leaf nodeFind_at376)))
+                      (.leaf nodeFind_at379)))))
               (.fork 0xffffffff802742b4
                 (.fork 0xffffffff80274262
-                  (.fork 0xffffffff8027422c (.leaf b584) (.leaf b585))
+                  (.fork 0xffffffff8027422c (.leaf nodeFind_at383) (.leaf bootargs_at0))
                   (.fork 0xffffffff80274278
-                    (.leaf b586)
+                    (.leaf bootargs_at26)
                     (.fork 0xffffffff8027427c
-                      (.leaf b587)
-                      (.fork 0xffffffff802742a2 (.fork 0xffffffff80274282 (.leaf b588) (.leaf b733)) (.leaf b734)))))
+                      (.leaf bootargs_at33)
+                      (.fork 0xffffffff802742a2 (.fork 0xffffffff80274282 (.leaf bootargs_at34) (.leaf bootargs_at37)) (.leaf bootargs_at48)))))
                 (.fork 0xffffffff802742ca
-                  (.fork 0xffffffff802742b8 (.leaf b589) (.fork 0xffffffff802742c6 (.leaf b590) (.leaf b591)))
-                  (.fork 0xffffffff802742d0 (.leaf b592) (.fork 0xffffffff802742dc (.leaf b593) (.leaf b594))))))))
+                  (.fork 0xffffffff802742b8 (.leaf bootargs_at55) (.fork 0xffffffff802742c6 (.leaf bootargs_at56) (.leaf bootargs_at61)))
+                  (.fork 0xffffffff802742d0 (.leaf bootargs_at63) (.fork 0xffffffff802742dc (.leaf bootargs_at65) (.leaf bootargs_at69))))))))
         (.fork 0xffffffff80277396
           (.fork 0xffffffff80274840
             (.fork 0xffffffff802747b8
               (.fork 0xffffffff8027433a
                 (.fork 0xffffffff802742ec
-                  (.fork 0xffffffff802742e4 (.leaf b595) (.leaf b596))
+                  (.fork 0xffffffff802742e4 (.leaf bootargs_at71) (.leaf bootargs_at73))
                   (.fork 0xffffffff80274334
                     (.fork 0xffffffff80274300
-                      (.fork 0xffffffff802742ee (.leaf b597) (.leaf b735))
-                      (.fork 0xffffffff80274308 (.leaf b736) (.fork 0xffffffff80274314 (.leaf b737) (.leaf b738))))
-                    (.fork 0xffffffff80274336 (.leaf b598) (.leaf b599))))
+                      (.fork 0xffffffff802742ee (.leaf bootargs_at76) (.leaf bootargs_at77))
+                      (.fork 0xffffffff80274308 (.leaf bootargs_at86) (.fork 0xffffffff80274314 (.leaf bootargs_at89) (.leaf bootargs_at93))))
+                    (.fork 0xffffffff80274336 (.leaf cstrNew_at0) (.leaf cstrNew_at1))))
                 (.fork 0xffffffff8027434e
-                  (.fork 0xffffffff80274344 (.leaf b600) (.fork 0xffffffff8027434c (.leaf b601) (.leaf b602)))
-                  (.fork 0xffffffff80274360 (.leaf b603) (.fork 0xffffffff80274774 (.leaf b604) (.leaf b605)))))
+                  (.fork 0xffffffff80274344 (.leaf cstrNew_at3) (.fork 0xffffffff8027434c (.leaf cstrNew_at6) (.leaf cstrNew_at9)))
+                  (.fork 0xffffffff80274360 (.leaf cstrAsStr_at0) (.fork 0xffffffff80274774 (.leaf cstrAsStr_at7) (.leaf cpuProperty_at0)))))
               (.fork 0xffffffff80274816
                 (.fork 0xffffffff802747cc
-                  (.fork 0xffffffff802747c8 (.leaf b606) (.leaf b607))
+                  (.fork 0xffffffff802747c8 (.leaf cpuProperty_at32) (.leaf cpuProperty_at37))
                   (.fork 0xffffffff80274804
-                    (.fork 0xffffffff802747f2 (.fork 0xffffffff802747d2 (.leaf b608) (.leaf b739)) (.leaf b740))
-                    (.fork 0xffffffff80274808 (.leaf b609) (.leaf b610))))
+                    (.fork 0xffffffff802747f2 (.fork 0xffffffff802747d2 (.leaf cpuProperty_at38) (.leaf cpuProperty_at41)) (.leaf cpuProperty_at52))
+                    (.fork 0xffffffff80274808 (.leaf cpuProperty_at59) (.leaf cpuProperty_at60))))
                 (.fork 0xffffffff80274830
-                  (.fork 0xffffffff8027481c (.leaf b611) (.fork 0xffffffff80274822 (.leaf b612) (.leaf b613)))
-                  (.fork 0xffffffff80274834 (.leaf b614) (.fork 0xffffffff80274838 (.leaf b615) (.leaf b616))))))
+                  (.fork 0xffffffff8027481c (.leaf cpuProperty_at65) (.fork 0xffffffff80274822 (.leaf cpuProperty_at67) (.leaf cpuProperty_at69)))
+                  (.fork 0xffffffff80274834 (.leaf cpuProperty_at74) (.fork 0xffffffff80274838 (.leaf cpuProperty_at76) (.leaf cpuProperty_at78))))))
             (.fork 0xffffffff802772c4
               (.fork 0xffffffff80274966
                 (.fork 0xffffffff8027485c
-                  (.fork 0xffffffff80274844 (.leaf b617) (.leaf b618))
+                  (.fork 0xffffffff80274844 (.leaf cpuProperty_at81) (.leaf cpuProperty_at82))
                   (.fork 0xffffffff802748b2
                     (.fork 0xffffffff80274878
-                      (.fork 0xffffffff80274870 (.leaf b619) (.leaf b778))
-                      (.fork 0xffffffff802748ae (.leaf b779) (.leaf b780)))
-                    (.fork 0xffffffff802748ba (.leaf b620) (.leaf b621))))
+                      (.fork 0xffffffff80274870 (.leaf cpuProperty_at94) (.leaf fdtU32_at0))
+                      (.fork 0xffffffff802748ae (.leaf fdtU32_at3) (.leaf fdtU32_at21)))
+                    (.fork 0xffffffff802748ba (.leaf fdtU64_at0) (.leaf fdtU64_at3))))
                 (.fork 0xffffffff8027499e
-                  (.fork 0xffffffff8027496a (.leaf b622) (.fork 0xffffffff80274972 (.leaf b623) (.leaf b624)))
-                  (.fork 0xffffffff802749b0 (.leaf b625) (.fork 0xffffffff802749b4 (.leaf b626) (.leaf b627)))))
+                  (.fork 0xffffffff8027496a (.leaf fdtU64_at57) (.fork 0xffffffff80274972 (.leaf peekU32_at0) (.leaf peekU32_at3)))
+                  (.fork 0xffffffff802749b0 (.leaf memoryRegions_at0) (.fork 0xffffffff802749b4 (.leaf memoryRegions_at7) (.leaf memoryRegions_at9)))))
               (.fork 0xffffffff8027735a
                 (.fork 0xffffffff8027733c
-                  (.fork 0xffffffff802772e2 (.leaf b628) (.leaf b629))
-                  (.fork 0xffffffff80277342 (.leaf b630) (.fork 0xffffffff8027734e (.leaf b631) (.leaf b632))))
+                  (.fork 0xffffffff802772e2 (.leaf fromUtf8_at0) (.leaf fromUtf8_at14))
+                  (.fork 0xffffffff80277342 (.leaf fromUtf8_at41) (.fork 0xffffffff8027734e (.leaf fromUtf8_at43) (.leaf fromUtf8_at46))))
                 (.fork 0xffffffff80277384
-                  (.fork 0xffffffff8027735e (.leaf b633) (.fork 0xffffffff8027737e (.leaf b634) (.leaf b635)))
-                  (.fork 0xffffffff80277388 (.leaf b636) (.fork 0xffffffff8027738e (.leaf b637) (.leaf b638)))))))
+                  (.fork 0xffffffff8027735e (.leaf fromUtf8_at49) (.fork 0xffffffff8027737e (.leaf fromUtf8_at50) (.leaf fromUtf8_at58)))
+                  (.fork 0xffffffff80277388 (.leaf fromUtf8_at60) (.fork 0xffffffff8027738e (.leaf fromUtf8_at61) (.leaf fromUtf8_at63)))))))
           (.fork 0xffffffff80278424
             (.fork 0xffffffff80277504
               (.fork 0xffffffff802774c2
                 (.fork 0xffffffff8027741a
                   (.fork 0xffffffff8027739e
-                    (.leaf b639)
+                    (.leaf fromUtf8_at65)
                     (.fork 0xffffffff802773da
                       (.fork 0xffffffff802773b6
-                        (.fork 0xffffffff802773a0 (.leaf b640) (.fork 0xffffffff802773b2 (.leaf b741) (.leaf b742)))
+                        (.fork 0xffffffff802773a0 (.leaf fromUtf8_at68) (.fork 0xffffffff802773b2 (.leaf fromUtf8_at69) (.leaf fromUtf8_at74)))
                         (.fork 0xffffffff802773c2
-                          (.fork 0xffffffff802773ba (.leaf b743) (.leaf b744))
-                          (.fork 0xffffffff802773d2 (.leaf b745) (.leaf b746))))
+                          (.fork 0xffffffff802773ba (.leaf fromUtf8_at75) (.leaf fromUtf8_at76))
+                          (.fork 0xffffffff802773d2 (.leaf fromUtf8_at78) (.leaf fromUtf8_at83))))
                       (.fork 0xffffffff802773fc
                         (.fork 0xffffffff802773ea
-                          (.fork 0xffffffff802773e4 (.leaf b747) (.leaf b748))
-                          (.fork 0xffffffff802773f4 (.leaf b749) (.leaf b750)))
+                          (.fork 0xffffffff802773e4 (.leaf fromUtf8_at85) (.leaf fromUtf8_at88))
+                          (.fork 0xffffffff802773f4 (.leaf fromUtf8_at90) (.leaf fromUtf8_at93)))
                         (.fork 0xffffffff8027740c
-                          (.fork 0xffffffff80277406 (.leaf b751) (.leaf b752))
-                          (.fork 0xffffffff80277416 (.leaf b753) (.leaf b754))))))
+                          (.fork 0xffffffff80277406 (.leaf fromUtf8_at95) (.leaf fromUtf8_at98))
+                          (.fork 0xffffffff80277416 (.leaf fromUtf8_at100) (.leaf fromUtf8_at103))))))
                   (.fork 0xffffffff8027741e
-                    (.leaf b641)
+                    (.leaf fromUtf8_at104)
                     (.fork 0xffffffff802774a0
                       (.fork 0xffffffff8027744c
                         (.fork 0xffffffff80277434
-                          (.fork 0xffffffff80277420 (.leaf b642) (.fork 0xffffffff8027742a (.leaf b755) (.leaf b756)))
-                          (.fork 0xffffffff8027743c (.leaf b757) (.fork 0xffffffff80277444 (.leaf b758) (.leaf b759))))
+                          (.fork 0xffffffff80277420 (.leaf fromUtf8_at105) (.fork 0xffffffff8027742a (.leaf fromUtf8_at106) (.leaf fromUtf8_at109)))
+                          (.fork 0xffffffff8027743c (.leaf fromUtf8_at112) (.fork 0xffffffff80277444 (.leaf fromUtf8_at114) (.leaf fromUtf8_at116))))
                         (.fork 0xffffffff8027747a
-                          (.fork 0xffffffff80277454 (.leaf b760) (.fork 0xffffffff80277472 (.leaf b761) (.leaf b762)))
+                          (.fork 0xffffffff80277454 (.leaf fromUtf8_at118) (.fork 0xffffffff80277472 (.leaf fromUtf8_at120) (.leaf fromUtf8_at128)))
                           (.fork 0xffffffff8027748c
-                            (.fork 0xffffffff80277484 (.leaf b763) (.leaf b764))
-                            (.fork 0xffffffff80277498 (.leaf b765) (.leaf b766)))))
-                      (.leaf b643))))
+                            (.fork 0xffffffff80277484 (.leaf fromUtf8_at130) (.leaf fromUtf8_at133))
+                            (.fork 0xffffffff80277498 (.leaf fromUtf8_at135) (.leaf fromUtf8_at138)))))
+                      (.leaf fromUtf8_at140))))
                 (.fork 0xffffffff802774f2
-                  (.fork 0xffffffff802774e0 (.leaf b644) (.fork 0xffffffff802774ea (.leaf b645) (.leaf b646)))
-                  (.fork 0xffffffff802774fa (.leaf b647) (.fork 0xffffffff802774fc (.leaf b648) (.leaf b649)))))
+                  (.fork 0xffffffff802774e0 (.leaf fromUtf8_at155) (.fork 0xffffffff802774ea (.leaf memchrAligned_at0) (.leaf memchrAligned_at3)))
+                  (.fork 0xffffffff802774fa (.leaf memchrAligned_at6) (.fork 0xffffffff802774fc (.leaf memchrAligned_at9) (.leaf memchrAligned_at10)))))
               (.fork 0xffffffff80277578
                 (.fork 0xffffffff80277514
-                  (.fork 0xffffffff8027750c (.leaf b650) (.leaf b651))
+                  (.fork 0xffffffff8027750c (.leaf memchrAligned_at13) (.leaf memchrAligned_at15))
                   (.fork 0xffffffff8027751c
-                    (.leaf b652)
+                    (.leaf memchrAligned_at18)
                     (.fork 0xffffffff80277574
-                      (.fork 0xffffffff8027756e (.fork 0xffffffff8027753e (.leaf b653) (.leaf b713)) (.leaf b711))
-                      (.leaf b654))))
+                      (.fork 0xffffffff8027756e (.fork 0xffffffff8027753e (.leaf memchrAligned_at20) (.leaf memchrAligned_at29)) (.leaf memchrAligned_at41))
+                      (.leaf memchrAligned_at43))))
                 (.fork 0xffffffff80277598
                   (.fork 0xffffffff80277584
-                    (.leaf b655)
-                    (.fork 0xffffffff8027758c (.leaf b656) (.fork 0xffffffff80277594 (.leaf b657) (.leaf b712))))
-                  (.fork 0xffffffff802775a0 (.leaf b658) (.fork 0xffffffff8027841e (.leaf b659) (.leaf b660))))))
+                    (.leaf memchrAligned_at44)
+                    (.fork 0xffffffff8027758c (.leaf memchrAligned_at47) (.fork 0xffffffff80277594 (.leaf memchrAligned_at49) (.leaf memchrAligned_at52))))
+                  (.fork 0xffffffff802775a0 (.leaf memchrAligned_at54) (.fork 0xffffffff8027841e (.leaf memchrAligned_at57) (.leaf memset_at0))))))
             (.fork 0xffffffff8027851e
               (.fork 0xffffffff80278478
                 (.fork 0xffffffff8027844c
-                  (.fork 0xffffffff80278440 (.leaf b661) (.leaf b662))
-                  (.fork 0xffffffff80278466 (.leaf b663) (.fork 0xffffffff8027846e (.leaf b664) (.leaf b665))))
+                  (.fork 0xffffffff80278440 (.leaf memset_at2) (.leaf memset_at12))
+                  (.fork 0xffffffff80278466 (.leaf memset_at16) (.fork 0xffffffff8027846e (.leaf memset_at23) (.leaf memset_at26))))
                 (.fork 0xffffffff80278498
-                  (.fork 0xffffffff8027848e (.leaf b666) (.fork 0xffffffff80278490 (.leaf b667) (.leaf b668)))
-                  (.fork 0xffffffff802784bc (.leaf b669) (.fork 0xffffffff8027851a (.leaf b670) (.leaf b671)))))
+                  (.fork 0xffffffff8027848e (.leaf memset_at29) (.fork 0xffffffff80278490 (.leaf memset_at37) (.leaf memcpyImpl_at0)))
+                  (.fork 0xffffffff802784bc (.leaf memcpyImpl_at3) (.fork 0xffffffff8027851a (.leaf memcpyImpl_at16) (.leaf memcpyImpl_at44)))))
               (.fork 0xffffffff802789ce
                 (.fork 0xffffffff80278530
-                  (.fork 0xffffffff80278520 (.leaf b672) (.leaf b673))
-                  (.fork 0xffffffff802785f0 (.leaf b674) (.fork 0xffffffff8027860c (.leaf b675) (.leaf b676))))
+                  (.fork 0xffffffff80278520 (.leaf memcpyImpl_at45) (.leaf memcpyImpl_at46))
+                  (.fork 0xffffffff802785f0 (.leaf memcpyImpl_at51) (.fork 0xffffffff8027860c (.leaf memcpyImpl_at106) (.leaf memcpyImpl_at116))))
                 (.fork 0xffffffff802789e4
-                  (.fork 0xffffffff802789d0 (.leaf b677) (.fork 0xffffffff802789dc (.leaf b678) (.leaf b679)))
-                  (.fork 0xffffffff802789e8 (.leaf b680) (.fork 0xffffffff802789ee (.leaf b681) (.leaf b682)))))))))))
+                  (.fork 0xffffffff802789d0 (.leaf memcmp_at0) (.fork 0xffffffff802789dc (.leaf memcmp_at1) (.leaf memcmp_at4)))
+                  (.fork 0xffffffff802789e8 (.leaf memcmp_at8) (.fork 0xffffffff802789ee (.leaf memcmp_at10) (.leaf memcpy_at0)))))))))))
 
 end M0.Runtime.Blocks

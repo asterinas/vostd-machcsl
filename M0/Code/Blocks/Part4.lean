@@ -11,388 +11,388 @@ namespace M0.Runtime.Blocks
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b512 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0xb4) (rv_sites% KA.snapshot [KA.skipNode + 0xb4, KA.skipNode + 0xbe])
+def nodeFind_at229 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [229]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [229], rv_pc% KA.nodeFind [236]])
 
-def b513 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0xc2) (rv_sites% KA.snapshot [KA.skipNode + 0xc2, KA.skipNode + 0xdc])
+def nodeFind_at236 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [236]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [236], rv_pc% KA.nodeFind [237]])
 
-def b514 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0xdc) (rv_sites% KA.snapshot [KA.skipNode + 0xdc, KA.skipNode + 0x102])
+def nodeFind_at237 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [237]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [237], rv_pc% KA.nodeFind [252]])
 
-def b515 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x102) (rv_sites% KA.snapshot [KA.skipNode + 0x102, KA.skipNode + 0x104])
+def nodeFind_at261 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [261]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [261], rv_pc% KA.nodeFind [262]])
 
-def b516 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x104) (rv_sites% KA.snapshot [KA.skipNode + 0x104, KA.skipNode + 0x112])
+def nodeFind_at262 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [262]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [262], rv_pc% KA.nodeFind [266]])
 
-def b517 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x112) (rv_sites% KA.snapshot [KA.skipNode + 0x112, KA.skipNode + 0x118])
+def nodeFind_at266 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [266]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [266], rv_pc% KA.nodeFind [277]])
 
-def b518 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x118) (rv_sites% KA.snapshot [KA.skipNode + 0x118, KA.skipNode + 0x13a])
+def nodeFind_at277 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [277]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [277], rv_pc% KA.nodeFind [279]])
 
-def b519 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x13a) (rv_sites% KA.snapshot [KA.skipNode + 0x13a, KA.skipNode + 0x160])
+def nodeFind_at279 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [279]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [279], rv_pc% KA.nodeFind [280]])
 
-def b520 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x160) (rv_sites% KA.snapshot [KA.skipNode + 0x160, KA.skipNode + 0x162])
+def nodeFind_at280 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [280]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [280], rv_pc% KA.nodeFind [299]])
 
-def b521 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x162) (rv_sites% KA.snapshot [KA.skipNode + 0x162, KA.skipNode + 0x16e])
+def nodeFind_at288 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [288]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [288], rv_pc% KA.nodeFind [299]])
 
-def b522 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x16e) (rv_sites% KA.snapshot [KA.skipNode + 0x16e, KA.skipNode + 0x174])
+def nodeFind_at299 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [299]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [299], rv_pc% KA.nodeFind [306]])
 
-def b523 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x174) (rv_sites% KA.snapshot [KA.skipNode + 0x174, KA.skipNode + 0x196])
+def nodeFind_at307 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [307]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [307], rv_pc% KA.nodeFind [310]])
 
-def b524 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x196) (rv_sites% KA.snapshot [KA.skipNode + 0x196, KA.skipNode + 0x19e])
+def nodeFind_at310 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [310]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [310], rv_pc% KA.nodeFind [322]])
 
-def b525 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x1d4) (rv_sites% KA.snapshot [KA.skipNode + 0x1d4, KA.skipNode + 0x226])
+def nodeFind_at322 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [322]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [322], rv_pc% KA.nodeFind [327]])
 
-def b526 : Replay.Piece :=
-  Replay.basic (KA.skipNode + 0x226) (rv_sites% KA.snapshot [KA.skipNode + 0x226, KA.skipNode + 0x234])
+def nodeFind_at327 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [327]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [327], rv_pc% KA.nodeFind [329]])
 
-def b527 : Replay.Piece :=
-  Replay.basic (KA.nodeFind) (rv_sites% KA.snapshot [KA.nodeFind, KA.nodeFind + 0x58])
+def nodeFind_at330 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [330]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [330], rv_pc% KA.nodeFind [332]])
 
-def b528 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x58) (rv_sites% KA.snapshot [KA.nodeFind + 0x58, KA.nodeFind + 0x5c])
+def nodeFind_at332 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [332]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [332], rv_pc% KA.nodeFind [334]])
 
-def b529 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x5c) (rv_sites% KA.snapshot [KA.nodeFind + 0x5c, KA.nodeFind + 0x66])
+def nodeFind_at334 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [334]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [334], rv_pc% KA.nodeFind [346]])
 
-def b530 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x66) (rv_sites% KA.snapshot [KA.nodeFind + 0x66, KA.nodeFind + 0xa0])
+def nodeFind_at346 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [346]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [346], rv_pc% KA.nodeFind [355]])
 
-def b531 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0xb2) (rv_sites% KA.snapshot [KA.nodeFind + 0xb2, KA.nodeFind + 0xba])
+def nodeFind_at355 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [355]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [355], rv_pc% KA.nodeFind [357]])
 
-def b532 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0xba) (rv_sites% KA.snapshot [KA.nodeFind + 0xba, KA.nodeFind + 0xd4])
+def nodeFind_at357 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [357]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [357], rv_pc% KA.nodeFind [358]])
 
-def b533 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0xd4) (rv_sites% KA.snapshot [KA.nodeFind + 0xd4, KA.nodeFind + 0xd8])
+def nodeFind_at358 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [358]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [358], rv_pc% KA.nodeFind [360]])
 
-def b534 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0xd8) (rv_sites% KA.snapshot [KA.nodeFind + 0xd8, KA.nodeFind + 0xde])
+def nodeFind_at360 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [360]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [360], rv_pc% KA.nodeFind [363]])
 
-def b535 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0xde) (rv_sites% KA.snapshot [KA.nodeFind + 0xde, KA.nodeFind + 0xec])
+def nodeFind_at363 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [363]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [363], rv_pc% KA.nodeFind [376]])
 
-def b536 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x112) (rv_sites% KA.snapshot [KA.nodeFind + 0x112, KA.nodeFind + 0x116])
+def nodeFind_at376 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [376]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [376], rv_pc% KA.nodeFind [379]])
 
-def b537 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x116) (rv_sites% KA.snapshot [KA.nodeFind + 0x116, KA.nodeFind + 0x12a])
+def nodeFind_at379 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [379]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [379], rv_pc% KA.nodeFind [382]])
 
-def b538 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x12a) (rv_sites% KA.snapshot [KA.nodeFind + 0x12a, KA.nodeFind + 0x130])
+def nodeFind_at383 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [383]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [383], rv_pc% KA.nodeFind [385]])
 
-def b539 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x130) (rv_sites% KA.snapshot [KA.nodeFind + 0x130, KA.nodeFind + 0x13e])
+def nodeProperty_at0 : Replay.Piece :=
+  Replay.basic (KA.nodeProperty) (rv_sites% KA.snapshot [KA.nodeProperty, rv_pc% KA.nodeProperty [8]])
 
-def b540 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x142) (rv_sites% KA.snapshot [KA.nodeFind + 0x142, KA.nodeFind + 0x150])
+def nodeProperty_at8 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [8]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [8], rv_pc% KA.nodeProperty [22]])
 
-def b541 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x150) (rv_sites% KA.snapshot [KA.nodeFind + 0x150, KA.nodeFind + 0x174])
+def nodeProperty_at22 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [22]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [22], rv_pc% KA.nodeProperty [25]])
 
-def b542 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x174) (rv_sites% KA.snapshot [KA.nodeFind + 0x174, KA.nodeFind + 0x178])
+def nodeProperty_at25 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [25]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [25], rv_pc% KA.nodeProperty [49]])
 
-def b543 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x178) (rv_sites% KA.snapshot [KA.nodeFind + 0x178, KA.nodeFind + 0x184])
+def nodeProperty_at49 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [49]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [49], rv_pc% KA.nodeProperty [74]])
 
-def b544 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x184) (rv_sites% KA.snapshot [KA.nodeFind + 0x184, KA.nodeFind + 0x18c])
+def nodeProperty_at74 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [74]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [74], rv_pc% KA.nodeProperty [86]])
 
-def b545 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x18c) (rv_sites% KA.snapshot [KA.nodeFind + 0x18c, KA.nodeFind + 0x194])
+def nodeProperty_at86 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeProperty [86]) (rv_sites% KA.snapshot [rv_pc% KA.nodeProperty [86], rv_pc% KA.nodeProperty [96]])
 
-def b546 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x194) (rv_sites% KA.snapshot [KA.nodeFind + 0x194, KA.nodeFind + 0x196])
+def nodeReg_at0 : Replay.Piece :=
+  Replay.basic (KA.nodeReg) (rv_sites% KA.snapshot [KA.nodeReg, rv_pc% KA.nodeReg [14]])
 
-def b547 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x1c4) (rv_sites% KA.snapshot [KA.nodeFind + 0x1c4, KA.nodeFind + 0x1c8])
+def nodeReg_at14 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [14]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [14], rv_pc% KA.nodeReg [26]])
 
-def b548 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x1c8) (rv_sites% KA.snapshot [KA.nodeFind + 0x1c8, KA.nodeFind + 0x1d6])
+def nodeReg_at26 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [26]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [26], rv_pc% KA.nodeReg [33]])
 
-def b549 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x1d6) (rv_sites% KA.snapshot [KA.nodeFind + 0x1d6, KA.nodeFind + 0x1e4])
+def nodeReg_at41 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [41]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [41], rv_pc% KA.nodeReg [60]])
 
-def b550 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x1e4) (rv_sites% KA.snapshot [KA.nodeFind + 0x1e4, KA.nodeFind + 0x1ea])
+def nodeReg_at60 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [60]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [60], rv_pc% KA.nodeReg [66]])
 
-def b551 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x1ea) (rv_sites% KA.snapshot [KA.nodeFind + 0x1ea, KA.nodeFind + 0x218])
+def nodeReg_at66 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [66]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [66], rv_pc% KA.nodeReg [67]])
 
-def b552 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x218) (rv_sites% KA.snapshot [KA.nodeFind + 0x218, KA.nodeFind + 0x21a])
+def nodeReg_at67 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [67]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [67], rv_pc% KA.nodeReg [79]])
 
-def b553 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x21a) (rv_sites% KA.snapshot [KA.nodeFind + 0x21a, KA.nodeFind + 0x220])
+def nodeReg_at83 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [83]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [83], rv_pc% KA.nodeReg [86]])
 
-def b554 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x220) (rv_sites% KA.snapshot [KA.nodeFind + 0x220, KA.nodeFind + 0x22c])
+def nodeReg_at86 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [86]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [86], rv_pc% KA.nodeReg [91]])
 
-def b555 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x22c) (rv_sites% KA.snapshot [KA.nodeFind + 0x22c, KA.nodeFind + 0x230])
+def nodeReg_at91 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [91]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [91], rv_pc% KA.nodeReg [93]])
 
-def b556 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x238) (rv_sites% KA.snapshot [KA.nodeFind + 0x238, KA.nodeFind + 0x242])
+def nodeReg_at93 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [93]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [93], rv_pc% KA.nodeReg [95]])
 
-def b557 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x242) (rv_sites% KA.snapshot [KA.nodeFind + 0x242, KA.nodeFind + 0x248])
+def nodeReg_at95 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [95]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [95], rv_pc% KA.nodeReg [99]])
 
-def b558 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x248) (rv_sites% KA.snapshot [KA.nodeFind + 0x248, KA.nodeFind + 0x24e])
+def nodeReg_at99 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [99]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [99], rv_pc% KA.nodeReg [101]])
 
-def b559 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x24e) (rv_sites% KA.snapshot [KA.nodeFind + 0x24e, KA.nodeFind + 0x254])
+def nodeReg_at101 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [101]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [101], rv_pc% KA.nodeReg [103]])
 
-def b560 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x254) (rv_sites% KA.snapshot [KA.nodeFind + 0x254, KA.nodeFind + 0x26a])
+def nodeReg_at103 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [103]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [103], rv_pc% KA.nodeReg [106]])
 
-def b561 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x26a) (rv_sites% KA.snapshot [KA.nodeFind + 0x26a, KA.nodeFind + 0x274])
+def nodeReg_at107 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeReg [107]) (rv_sites% KA.snapshot [rv_pc% KA.nodeReg [107], rv_pc% KA.nodeReg [124]])
 
-def b562 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x274) (rv_sites% KA.snapshot [KA.nodeFind + 0x274, KA.nodeFind + 0x27a])
+def nodeString_at0 : Replay.Piece :=
+  Replay.basic (KA.nodeString) (rv_sites% KA.initSnapshot [KA.nodeString, rv_pc% KA.nodeString [7]])
 
-def b563 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x27a) (rv_sites% KA.snapshot [KA.nodeFind + 0x27a, KA.nodeFind + 0x28e])
+def nodeString_at7 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [7]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [7], rv_pc% KA.nodeString [9]])
 
-def b564 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x28e) (rv_sites% KA.snapshot [KA.nodeFind + 0x28e, KA.nodeFind + 0x292])
+def nodeString_at9 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [9]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [9], rv_pc% KA.nodeString [10]])
 
-def b565 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x292) (rv_sites% KA.snapshot [KA.nodeFind + 0x292, KA.nodeFind + 0x2b0])
+def nodeString_at10 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [10]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [10], rv_pc% KA.nodeString [13]])
 
-def b566 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2c6) (rv_sites% KA.snapshot [KA.nodeFind + 0x2c6, KA.nodeFind + 0x2c8])
+def nodeString_at13 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [13]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [13], rv_pc% KA.nodeString [17]])
 
-def b567 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2c8) (rv_sites% KA.snapshot [KA.nodeFind + 0x2c8, KA.nodeFind + 0x2d4])
+def nodeString_at17 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [17]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [17], rv_pc% KA.nodeString [20]])
 
-def b568 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2d4) (rv_sites% KA.snapshot [KA.nodeFind + 0x2d4, KA.nodeFind + 0x2f2])
+def nodeString_at20 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [20]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [20], rv_pc% KA.nodeString [21]])
 
-def b569 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2f2) (rv_sites% KA.snapshot [KA.nodeFind + 0x2f2, KA.nodeFind + 0x2f8])
+def nodeString_at21 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [21]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeString [21], rv_pc% KA.nodeString [25]])
 
-def b570 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2f8) (rv_sites% KA.snapshot [KA.nodeFind + 0x2f8, KA.nodeFind + 0x2fc])
+def nodeString_at25 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [25]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [25], rv_pc% KA.nodeString [29]])
 
-def b571 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x2fc) (rv_sites% KA.snapshot [KA.nodeFind + 0x2fc, KA.nodeFind + 0x338])
+def nodeString_at29 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [29]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [29], rv_pc% KA.nodeString [33]])
 
-def b572 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x34c) (rv_sites% KA.snapshot [KA.nodeFind + 0x34c, KA.nodeFind + 0x354])
+def nodeString_at33 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [33]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [33], rv_pc% KA.nodeString [40]])
 
-def b573 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x354) (rv_sites% KA.snapshot [KA.nodeFind + 0x354, KA.nodeFind + 0x376])
+def nodeString_at40 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [40]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [40], rv_pc% KA.nodeString [47]])
 
-def b574 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x376) (rv_sites% KA.snapshot [KA.nodeFind + 0x376, KA.nodeFind + 0x384])
+def nodeString_at47 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [47]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [47], rv_pc% KA.nodeString [48]])
 
-def b575 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x384) (rv_sites% KA.snapshot [KA.nodeFind + 0x384, KA.nodeFind + 0x38a])
+def nodeString_at48 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [48]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [48], rv_pc% KA.nodeString [50]])
 
-def b576 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x38c) (rv_sites% KA.snapshot [KA.nodeFind + 0x38c, KA.nodeFind + 0x392])
+def nodeString_at50 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [50]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [50], rv_pc% KA.nodeString [58]])
 
-def b577 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x392) (rv_sites% KA.snapshot [KA.nodeFind + 0x392, KA.nodeFind + 0x398])
+def nodeString_at58 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [58]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [58], rv_pc% KA.nodeString [59]])
 
-def b578 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x398) (rv_sites% KA.snapshot [KA.nodeFind + 0x398, KA.nodeFind + 0x3ba])
+def nodeString_at59 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeString [59]) (rv_sites% extraSnapshot [rv_pc% KA.nodeString [59], rv_pc% KA.nodeString [63]])
 
-def b579 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x3ba) (rv_sites% KA.snapshot [KA.nodeFind + 0x3ba, KA.nodeFind + 0x3d0])
+def nodeUsize_at0 : Replay.Piece :=
+  Replay.basic (KA.nodeUsize) (rv_sites% KA.initSnapshot [KA.nodeUsize, rv_pc% KA.nodeUsize [4]])
 
-def b580 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x3d0) (rv_sites% KA.snapshot [KA.nodeFind + 0x3d0, KA.nodeFind + 0x3d4])
+def nodeUsize_at4 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeUsize [4]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeUsize [4], rv_pc% KA.nodeUsize [6]])
 
-def b581 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x3d4) (rv_sites% KA.snapshot [KA.nodeFind + 0x3d4, KA.nodeFind + 0x3d6])
+def nodeUsize_at6 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeUsize [6]) (rv_sites% KA.initSnapshot [rv_pc% KA.nodeUsize [6], rv_pc% KA.nodeUsize [30]])
 
-def b582 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x3d6) (rv_sites% KA.snapshot [KA.nodeFind + 0x3d6, KA.nodeFind + 0x3de])
+def nodeUsize_at30 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeUsize [30]) (rv_sites% extraSnapshot [rv_pc% KA.nodeUsize [30], rv_pc% KA.nodeUsize [79]])
 
-def b583 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x414) (rv_sites% KA.snapshot [KA.nodeFind + 0x414, KA.nodeFind + 0x41a])
+def nodeUsize_at79 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeUsize [79]) (rv_sites% extraSnapshot [rv_pc% KA.nodeUsize [79], rv_pc% KA.nodeUsize [81]])
 
-def b584 : Replay.Piece :=
-  Replay.basic (KA.nodeFind + 0x41c) (rv_sites% KA.snapshot [KA.nodeFind + 0x41c, KA.nodeFind + 0x420])
+def normalizeRegions_at0 : Replay.Piece :=
+  Replay.basic (KA.normalizeRegions) (rv_sites% KA.snapshot [KA.normalizeRegions, rv_pc% KA.normalizeRegions [20]])
 
-def b585 : Replay.Piece :=
-  Replay.basic (KA.bootargs) (rv_sites% KA.snapshot [KA.bootargs, KA.bootargs + 0x36])
+def normalizeRegions_at20 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [20]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [20], rv_pc% KA.normalizeRegions [29]])
 
-def b586 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x36) (rv_sites% KA.snapshot [KA.bootargs + 0x36, KA.bootargs + 0x4c])
+def normalizeRegions_at29 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [29]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [29], rv_pc% KA.normalizeRegions [33]])
 
-def b587 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x4c) (rv_sites% KA.snapshot [KA.bootargs + 0x4c, KA.bootargs + 0x50])
+def normalizeRegions_at33 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [33]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [33], rv_pc% KA.normalizeRegions [34]])
 
-def b588 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x50) (rv_sites% KA.snapshot [KA.bootargs + 0x50, KA.bootargs + 0x76])
+def normalizeRegions_at34 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [34]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [34], rv_pc% KA.normalizeRegions [37]])
 
-def b589 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x88) (rv_sites% KA.snapshot [KA.bootargs + 0x88, KA.bootargs + 0x8c])
+def normalizeRegions_at37 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [37]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [37], rv_pc% KA.normalizeRegions [38]])
 
-def b590 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x8c) (rv_sites% KA.snapshot [KA.bootargs + 0x8c, KA.bootargs + 0x9a])
+def normalizeRegions_at38 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [38]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [38], rv_pc% KA.normalizeRegions [48]])
 
-def b591 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x9a) (rv_sites% KA.snapshot [KA.bootargs + 0x9a, KA.bootargs + 0x9e])
+def normalizeRegions_at49 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [49]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [49], rv_pc% KA.normalizeRegions [52]])
 
-def b592 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0x9e) (rv_sites% KA.snapshot [KA.bootargs + 0x9e, KA.bootargs + 0xa4])
+def normalizeRegions_at52 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [52]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [52], rv_pc% KA.normalizeRegions [57]])
 
-def b593 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0xa4) (rv_sites% KA.snapshot [KA.bootargs + 0xa4, KA.bootargs + 0xb0])
+def normalizeRegions_at57 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [57]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [57], rv_pc% KA.normalizeRegions [58]])
 
-def b594 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0xb0) (rv_sites% KA.snapshot [KA.bootargs + 0xb0, KA.bootargs + 0xb4])
+def normalizeRegions_at58 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [58]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [58], rv_pc% KA.normalizeRegions [67]])
 
-def b595 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0xb4) (rv_sites% KA.snapshot [KA.bootargs + 0xb4, KA.bootargs + 0xb8])
+def normalizeRegions_at67 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [67]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [67], rv_pc% KA.normalizeRegions [70]])
 
-def b596 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0xb8) (rv_sites% KA.snapshot [KA.bootargs + 0xb8, KA.bootargs + 0xc0])
+def normalizeRegions_at70 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [70]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [70], rv_pc% KA.normalizeRegions [71]])
 
-def b597 : Replay.Piece :=
-  Replay.basic (KA.bootargs + 0xc0) (rv_sites% KA.snapshot [KA.bootargs + 0xc0, KA.bootargs + 0xd4])
+def normalizeRegions_at71 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [71]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [71], rv_pc% KA.normalizeRegions [76]])
 
-def b598 : Replay.Piece :=
-  Replay.basic (KA.cstrNew) (rv_sites% KA.initSnapshot [KA.cstrNew, KA.cstrNew + 0x2])
+def normalizeRegions_at82 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [82]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [82], rv_pc% KA.normalizeRegions [97]])
 
-def b599 : Replay.Piece :=
-  Replay.basic (KA.cstrNew + 0x2) (rv_sites% KA.initSnapshot [KA.cstrNew + 0x2, KA.cstrNew + 0x6])
+def normalizeRegions_at97 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [97]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [97], rv_pc% KA.normalizeRegions [99]])
 
-def b600 : Replay.Piece :=
-  Replay.basic (KA.cstrNew + 0x6) (rv_sites% KA.initSnapshot [KA.cstrNew + 0x6, KA.cstrNew + 0x10])
+def normalizeRegions_at99 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [99]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [99], rv_pc% KA.normalizeRegions [103]])
 
-def b601 : Replay.Piece :=
-  Replay.basic (KA.cstrNew + 0x10) (rv_sites% KA.initSnapshot [KA.cstrNew + 0x10, KA.cstrNew + 0x16])
+def normalizeRegions_at105 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [105]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [105], rv_pc% KA.normalizeRegions [114]])
 
-def b602 : Replay.Piece :=
-  Replay.basic (KA.cstrNew + 0x18) (rv_sites% KA.initSnapshot [KA.cstrNew + 0x18, KA.cstrNew + 0x1a])
+def normalizeRegions_at114 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [114]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [114], rv_pc% KA.normalizeRegions [119]])
 
-def b603 : Replay.Piece :=
-  Replay.basic (KA.cstrAsStr) (rv_sites% KA.initSnapshot [KA.cstrAsStr, KA.cstrAsStr + 0x12])
+def normalizeRegions_at119 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [119]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [119], rv_pc% KA.normalizeRegions [128]])
 
-def b604 : Replay.Piece :=
-  Replay.basic (KA.cstrAsStr + 0x12) (rv_sites% KA.initSnapshot [KA.cstrAsStr + 0x12, KA.cstrAsStr + 0x22])
+def normalizeRegions_at128 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [128]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [128], rv_pc% KA.normalizeRegions [131]])
 
-def b605 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty) (rv_sites% KA.initSnapshot [KA.cpuProperty, KA.cpuProperty + 0x44])
+def normalizeRegions_at131 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [131]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [131], rv_pc% KA.normalizeRegions [132]])
 
-def b606 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0x44) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0x44, KA.cpuProperty + 0x54])
+def normalizeRegions_at132 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [132]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [132], rv_pc% KA.normalizeRegions [144]])
 
-def b607 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0x54) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0x54, KA.cpuProperty + 0x58])
+def normalizeRegions_at144 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [144]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [144], rv_pc% KA.normalizeRegions [146]])
 
-def b608 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0x58) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0x58, KA.cpuProperty + 0x7e])
+def normalizeRegions_at146 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [146]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [146], rv_pc% KA.normalizeRegions [151]])
 
-def b609 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0x90) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0x90, KA.cpuProperty + 0x94])
+def normalizeRegions_at151 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [151]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [151], rv_pc% KA.normalizeRegions [155]])
 
-def b610 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0x94) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0x94, KA.cpuProperty + 0xa2])
+def normalizeRegions_at155 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [155]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [155], rv_pc% KA.normalizeRegions [159]])
 
-def b611 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xa2) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xa2, KA.cpuProperty + 0xa8])
+def normalizeRegions_at159 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [159]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [159], rv_pc% KA.normalizeRegions [162]])
 
-def b612 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xa8) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xa8, KA.cpuProperty + 0xae])
+def normalizeRegions_at162 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [162]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [162], rv_pc% KA.normalizeRegions [164]])
 
-def b613 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xae) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xae, KA.cpuProperty + 0xbc])
+def normalizeRegions_at164 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [164]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [164], rv_pc% KA.normalizeRegions [176]])
 
-def b614 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xbc) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xbc, KA.cpuProperty + 0xc0])
+def normalizeRegions_at176 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [176]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [176], rv_pc% KA.normalizeRegions [178]])
 
-def b615 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xc0) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xc0, KA.cpuProperty + 0xc4])
+def normalizeRegions_at178 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [178]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [178], rv_pc% KA.normalizeRegions [191]])
 
-def b616 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xc4) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xc4, KA.cpuProperty + 0xcc])
+def normalizeRegions_at191 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [191]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [191], rv_pc% KA.normalizeRegions [193]])
 
-def b617 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xcc) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xcc, KA.cpuProperty + 0xd0])
+def normalizeRegions_at193 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [193]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [193], rv_pc% KA.normalizeRegions [202]])
 
-def b618 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xd0) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xd0, KA.cpuProperty + 0xe8])
+def normalizeRegions_at202 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [202]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [202], rv_pc% KA.normalizeRegions [203]])
 
-def b619 : Replay.Piece :=
-  Replay.basic (KA.cpuProperty + 0xe8) (rv_sites% KA.initSnapshot [KA.cpuProperty + 0xe8, KA.cpuProperty + 0xfc])
+def normalizeRegions_at208 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [208]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [208], rv_pc% KA.normalizeRegions [209]])
 
-def b620 : Replay.Piece :=
-  Replay.basic (KA.fdtU64) (rv_sites% KA.snapshot [KA.fdtU64, KA.fdtU64 + 0x8])
+def normalizeRegions_at209 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [209]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [209], rv_pc% KA.normalizeRegions [210]])
 
-def b621 : Replay.Piece :=
-  Replay.basic (KA.fdtU64 + 0x8) (rv_sites% KA.snapshot [KA.fdtU64 + 0x8, KA.fdtU64 + 0xb4])
+def normalizeRegions_at210 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [210]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [210], rv_pc% KA.normalizeRegions [211]])
 
-def b622 : Replay.Piece :=
-  Replay.basic (KA.fdtU64 + 0xb4) (rv_sites% KA.snapshot [KA.fdtU64 + 0xb4, KA.fdtU64 + 0xb8])
+def normalizeRegions_at211 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [211]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [211], rv_pc% KA.normalizeRegions [223]])
 
-def b623 : Replay.Piece :=
-  Replay.basic (KA.peekU32) (rv_sites% KA.initSnapshot [KA.peekU32, KA.peekU32 + 0x8])
+def normalizeRegions_at223 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [223]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [223], rv_pc% KA.normalizeRegions [225]])
 
-def b624 : Replay.Piece :=
-  Replay.basic (KA.peekU32 + 0x8) (rv_sites% KA.initSnapshot [KA.peekU32 + 0x8, KA.peekU32 + 0x30])
+def normalizeRegions_at225 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [225]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [225], rv_pc% KA.normalizeRegions [230]])
 
-def b625 : Replay.Piece :=
-  Replay.basic (KA.memoryRegions) (rv_sites% KA.snapshot [KA.memoryRegions, KA.memoryRegions + 0x12])
+def normalizeRegions_at230 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [230]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [230], rv_pc% KA.normalizeRegions [236]])
 
-def b626 : Replay.Piece :=
-  Replay.basic (KA.memoryRegions + 0x12) (rv_sites% KA.snapshot [KA.memoryRegions + 0x12, KA.memoryRegions + 0x16])
+def normalizeRegions_at236 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [236]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [236], rv_pc% KA.normalizeRegions [237]])
 
-def b627 : Replay.Piece :=
-  Replay.basic (KA.memoryRegions + 0x16) (rv_sites% KA.snapshot [KA.memoryRegions + 0x16, KA.memoryRegions + 0x2e])
+def normalizeRegions_at237 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [237]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [237], rv_pc% KA.normalizeRegions [244]])
 
-def b628 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8) (rv_sites% KA.snapshot [KA.fromUtf8, KA.fromUtf8 + 0x1e])
+def normalizeRegions_at244 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [244]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [244], rv_pc% KA.normalizeRegions [246]])
 
-def b629 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x1e) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x1e, KA.fromUtf8 + 0x78])
+def normalizeRegions_at246 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [246]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [246], rv_pc% KA.normalizeRegions [247]])
 
-def b630 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x78) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x78, KA.fromUtf8 + 0x7e])
+def normalizeRegions_at247 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [247]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [247], rv_pc% KA.normalizeRegions [260]])
 
-def b631 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x7e) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x7e, KA.fromUtf8 + 0x8a])
+def normalizeRegions_at260 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [260]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [260], rv_pc% KA.normalizeRegions [262]])
 
-def b632 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x8a) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x8a, KA.fromUtf8 + 0x96])
+def normalizeRegions_at262 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [262]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [262], rv_pc% KA.normalizeRegions [263]])
 
-def b633 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x96) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x96, KA.fromUtf8 + 0x9a])
+def normalizeRegions_at263 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [263]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [263], rv_pc% KA.normalizeRegions [265]])
 
-def b634 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0x9a) (rv_sites% KA.snapshot [KA.fromUtf8 + 0x9a, KA.fromUtf8 + 0xba])
+def normalizeRegions_at267 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [267]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [267], rv_pc% KA.normalizeRegions [273]])
 
-def b635 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0xba) (rv_sites% KA.snapshot [KA.fromUtf8 + 0xba, KA.fromUtf8 + 0xc0])
+def normalizeRegions_at278 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [278]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [278], rv_pc% KA.normalizeRegions [282]])
 
-def b636 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0xc0) (rv_sites% KA.snapshot [KA.fromUtf8 + 0xc0, KA.fromUtf8 + 0xc4])
+def normalizeRegions_at282 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [282]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [282], rv_pc% KA.normalizeRegions [283]])
 
-def b637 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0xc4) (rv_sites% KA.snapshot [KA.fromUtf8 + 0xc4, KA.fromUtf8 + 0xca])
+def normalizeRegions_at283 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [283]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [283], rv_pc% KA.normalizeRegions [290]])
 
-def b638 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0xca) (rv_sites% KA.snapshot [KA.fromUtf8 + 0xca, KA.fromUtf8 + 0xd2])
+def normalizeRegions_at290 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [290]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [290], rv_pc% KA.normalizeRegions [291]])
 
-def b639 : Replay.Piece :=
-  Replay.basic (KA.fromUtf8 + 0xd2) (rv_sites% KA.snapshot [KA.fromUtf8 + 0xd2, KA.fromUtf8 + 0xda])
+def normalizeRegions_at291 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [291]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [291], rv_pc% KA.normalizeRegions [299]])
 
 end M0.Runtime.Blocks

@@ -1,3 +1,4 @@
+import M0.Code.Rodata
 import M0.Memory.Init.InitMemPostFdt
 import M0.Memory.Init.InitMemZero
 
@@ -16,7 +17,7 @@ namespace Early
 def initStackPA : PAddr := (KA.stackTop - 0x4000)
 def initStackSize : Nat := 0x3f28
 def initRoPA : PAddr := (KA.highPA KA.roStart)
-def initRoSize : Nat := 0xab03
+def initRoSize : Nat := KA.roSize
 def dtbCapacity : Nat := bootConfig.dtbReserve
 
 def stackBytes (img : Image) : Bytes := fun i => img.boot.byte (initStackPA.toNat + i)
@@ -139,20 +140,19 @@ theorem Early.split_info_stack (vs : Bytes) :
 namespace Bss
 open Rust.PostFdt
 
-/-- BSS still held after allocating the destination of the early
-boot information copy. -/
-def afterInfo : IProp GF := iprop%
-  zeroRange startPA globalPA ∗ zeroRange (oncePA + 4) (KA.highPA KA.earlyInfo) ∗ zeroRange (earlyPA + 4) endPA
+/-- The early information copy may precede or follow the FDT. Retain
+the untouched upper half of its neighbour's status doubleword. -/
+def infoGaps :=
+  Gaps.remove (KA.highPA KA.earlyInfo) 0x3070 ((oncePA+4,oncePA+8) :: globalGaps)
+
+def afterInfo : IProp GF := Gaps.own infoGaps
 
 theorem split_info :
     afterGlobals (GF := GF) ⊢ block (KA.highPA KA.earlyInfo) 0x3070 (fun _ => 0) ∗ afterInfo := by
-  have hd : zeroRange (GF := GF) (KA.highPA KA.earlyInfo) earlyPA = block (KA.highPA KA.earlyInfo) 0x3070 (fun _ => 0) := by
-    rw [zeroRange, show earlyPA.toNat - ((KA.highPA KA.earlyInfo) : PAddr).toNat = 0x3070 by decide +kernel]
-  unfold afterGlobals afterInfo
-  iintro ⟨Hbefore, Hmiddle, Hafter⟩
-  icases zero_split (oncePA + 4) (KA.highPA KA.earlyInfo) earlyPA $$ Hmiddle with ⟨Hmid, Hdst⟩
-  rw [← hd]
-  iframe Hdst Hbefore Hmid Hafter
+  have h : afterGlobals (GF := GF) ⊢ Gaps.own ((oncePA+4,oncePA+8) :: globalGaps) := by
+    rw [Gaps.own]
+    exact .rfl
+  exact h.trans (Gaps.carve _ _ _)
 
 end Bss
 end M0

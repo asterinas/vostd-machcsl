@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Early.EarlyPreserve
 import M0.Runtime.Init.Logger.Command.Spec
 
@@ -10,14 +11,14 @@ set_option maxHeartbeats 3600000
 set_option maxRecDepth 32768
 
 def prepare : List Site := rv_sites% KA.initSnapshot
-  [start, levelPC - 2, slowCall, slowRet,
-   KA.cmdSlow, KA.cmdSlow + 0x1e]
+  [start, (rv_pc% KA.ostdInit [14]), slowCall, slowRet,
+   KA.cmdSlow, (rv_pc% KA.cmdSlow [11])]
 
 def address (r : RegMap) := (r.set 10 (PcRel.upper start KA.cmdOnce)).set 10 KA.cmdOnce
 def entering (r : RegMap) :=
   let a := ((address r).set 11 0).set 12 2
   let b := (a.set 10 (PcRel.upper slowCall KA.cmdOnce)).set 10 KA.cmdOnce
-  (b.set 1 (PcRel.upper (slowCall+8) KA.cmdSlow)).set 1 slowRet
+  (b.set 1 (PcRel.upper (rv_next% slowCall [2]) KA.cmdSlow)).set 1 slowRet
 
 def prepared (r : RegMap) :=
   let a := (((entering r).set 2 sp).set 8 KA.cmdOnce).set 13 255
@@ -101,7 +102,7 @@ theorem load (r : RegMap) (vs : Bytes) :
     exact ⟨q,rfl,(checkWord_eq _ _).mpr hq⟩
 
 def releaseSites : List Site := rv_sites% KA.initSnapshot
-  [afterCall, KA.cmdSlow + 0x8c, slowRet, slowRet + 2, levelPC, setupPC]
+  [afterCall, (rv_pc% KA.cmdSlow [43]), slowRet, (rv_next% slowRet [1]), levelPC, setupPC]
 
 def publishing (r : RegMap) :=
   let a := (r.set 11 packed).set 10 (KA.cmdOnce+1)

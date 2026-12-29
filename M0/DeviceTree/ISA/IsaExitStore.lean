@@ -15,13 +15,13 @@ open private M0.Runtime.Geometry.Normalize.output from M0.Runtime.Geometry.Merge
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-private def enterSites : List Site := rv_sites% KA.initSnapshot [KA.isaSlow,KA.isaSlow+0xe]
+private def enterSites : List Site := rv_sites% KA.initSnapshot [KA.isaSlow,(rv_pc% KA.isaSlow [5])]
 private def publishSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaSlow+0x2e,KA.isaSlow+0x36,KA.isaSlow+0x6e,KA.isaSlow+0x82]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.isaSlow [13]),(rv_pc% KA.isaSlow [15]),(rv_pc% KA.isaSlow [31]),(rv_pc% KA.isaSlow [39])]
 
 private theorem enterFlat : program.flatten [KA.isaSlow] = some enterSites := by kernel_rfl
 private theorem publishFlat :
-    program.flatten [KernelInit.Isa.testPC,KA.isaSlow+0x6e] = some publishSites := by kernel_rfl
+    program.flatten [KernelInit.Isa.testPC,(rv_pc% KA.isaSlow [31])] = some publishSites := by kernel_rfl
 
 private def work (xs ys : Bytes) : Memory :=
   [⟨temp,8,xs⟩,⟨payload,16,ys⟩,Metadata.slot KernelInit.Isa.flagPA 4 0]
@@ -149,12 +149,7 @@ theorem publish {b : BootConfig} {r : RegMap} {m : Memory} {x y : PAddr} (p : Pl
       Published m x y t := by
   obtain ⟨xs,hx⟩ := View.take (base := temp) (n := 8)
     (Buffers.inside stack (by unfold Interval.inside; decide +kernel))
-  obtain ⟨ys,hy⟩ := View.take (base := payload) (n := 16)
-    (by
-      -- The linker can place the ISA payload on either side of the Once cell.
-      first
-      | exact Buffers.inside space.bss (by unfold Interval.inside; decide +kernel)
-      | exact Buffers.inside space.after (by unfold Interval.inside; decide +kernel))
+  obtain ⟨ys,hy⟩ := View.take (base := payload) (n := 16) space.bssRange
   have sub : Submem (work xs ys) m := by
     intro u hu
     simp only [work,List.mem_cons,List.not_mem_nil,or_false] at hu

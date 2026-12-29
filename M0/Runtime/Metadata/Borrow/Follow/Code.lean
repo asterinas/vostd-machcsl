@@ -10,13 +10,13 @@ open Reserve (Level)
 
 def entry : Level → PAddr
   | .root => Lookup.hitPC
-  | .middle => Install.exitPC .root + 24
-  | .last => Install.exitPC .middle + 24
+  | .middle => Descend.fallthrough .root
+  | .last => Descend.fallthrough .middle
 
 def present : Level → PAddr
   | .root => entry .middle
   | .middle => entry .last
-  | .last => entry .last + 34
+  | .last => rv_pc% KA.bootBorrow [444]
 
 def dest (l : Level) (pte : PAddr) :=
   if pte &&& 1 != 0 then present l else Descend.exitPC l

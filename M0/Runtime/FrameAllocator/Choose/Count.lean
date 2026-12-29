@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Choose.Lookup
 
 /-! Check the shift/OR cascade and the parallel byte count against the
@@ -39,19 +40,19 @@ theorem spreadRun (reg : s.regs.get 8 = bytes) :
     simp only [stage,Buddy.spread,BitVec.toNat_ushiftRight,Nat.shiftRight_eq_div_pow,
       Nat.div_div_eq_div_mul]
   apply Instruction.link (ops :=
-    [⟨spreadPC,spreadPC+4,.core (.simple (.srli 12 8 12))⟩,
-     ⟨spreadPC+4,spreadPC+8,.core (.simple (.srli 13 8 13))⟩,
-     ⟨spreadPC+8,spreadPC+10,.core (.or 12 12 13)⟩,
-     ⟨spreadPC+10,spreadPC+14,.core (.simple (.srli 13 12 2))⟩,
-     ⟨spreadPC+14,spreadPC+16,.core (.or 12 12 13)⟩,
-     ⟨spreadPC+16,spreadPC+20,.core (.simple (.srli 13 12 4))⟩,
-     ⟨spreadPC+20,spreadPC+22,.core (.or 12 12 13)⟩,
-     ⟨spreadPC+22,spreadPC+26,.core (.simple (.srli 13 12 8))⟩,
-     ⟨spreadPC+26,spreadPC+28,.core (.or 12 12 13)⟩,
-     ⟨spreadPC+28,spreadPC+32,.core (.simple (.srli 13 12 16))⟩,
-     ⟨spreadPC+32,spreadPC+34,.core (.or 12 12 13)⟩,
-     ⟨spreadPC+34,spreadPC+38,.core (.simple (.srli 13 12 32))⟩,
-     ⟨spreadPC+38,countPC,.core (.or 12 12 13)⟩]) (by kernel_rfl)
+    [⟨spreadPC,(rv_next% spreadPC [1]),.core (.simple (.srli 12 8 12))⟩,
+     ⟨(rv_next% spreadPC [1]),(rv_next% spreadPC [2]),.core (.simple (.srli 13 8 13))⟩,
+     ⟨(rv_next% spreadPC [2]),(rv_next% spreadPC [3]),.core (.or 12 12 13)⟩,
+     ⟨(rv_next% spreadPC [3]),(rv_next% spreadPC [4]),.core (.simple (.srli 13 12 2))⟩,
+     ⟨(rv_next% spreadPC [4]),(rv_next% spreadPC [5]),.core (.or 12 12 13)⟩,
+     ⟨(rv_next% spreadPC [5]),(rv_next% spreadPC [6]),.core (.simple (.srli 13 12 4))⟩,
+     ⟨(rv_next% spreadPC [6]),(rv_next% spreadPC [7]),.core (.or 12 12 13)⟩,
+     ⟨(rv_next% spreadPC [7]),(rv_next% spreadPC [8]),.core (.simple (.srli 13 12 8))⟩,
+     ⟨(rv_next% spreadPC [8]),(rv_next% spreadPC [9]),.core (.or 12 12 13)⟩,
+     ⟨(rv_next% spreadPC [9]),(rv_next% spreadPC [10]),.core (.simple (.srli 13 12 16))⟩,
+     ⟨(rv_next% spreadPC [10]),(rv_next% spreadPC [11]),.core (.or 12 12 13)⟩,
+     ⟨(rv_next% spreadPC [11]),(rv_next% spreadPC [12]),.core (.simple (.srli 13 12 32))⟩,
+     ⟨(rv_next% spreadPC [12]),countPC,.core (.or 12 12 13)⟩]) (by kernel_rfl)
   erw [Segment.shr (stage bytes 0) (by exact a),
     Segment.shr (stage bytes 0 >>> (2^0 : Nat)) (by exact b),merge (stage bytes 1),
     Segment.shr (stage bytes 1 >>> 2),merge (stage bytes 2),
@@ -85,18 +86,18 @@ theorem countRun (loop : Split.Loop s first lo bytes) (reg : s.regs.get 12 = x) 
   have four : d &&& s.regs.get 25 = d &&& Buddy.mask4 := by rw [loop.fours]
   have sum : (d &&& Buddy.mask4) * s.regs.get 18 = Buddy.byteCount v := by rw [loop.sum]; rfl
   apply Instruction.link (ops :=
-    [⟨countPC,countPC+4,.alu 12 (.xori 12 0xfff)⟩,
-     ⟨countPC+4,countPC+8,.core (.simple (.srli 13 12 1))⟩,
-     ⟨countPC+8,countPC+12,.core (.simple (.and 13 13 23))⟩,
-     ⟨countPC+12,countPC+14,.core (.simple (.sub 12 12 13))⟩,
-     ⟨countPC+14,countPC+18,.core (.simple (.srli 13 12 2))⟩,
-     ⟨countPC+18,countPC+22,.core (.simple (.and 12 12 24))⟩,
-     ⟨countPC+22,countPC+26,.core (.simple (.and 13 13 24))⟩,
-     ⟨countPC+26,countPC+28,.core (.simple (.add 12 12 13))⟩,
-     ⟨countPC+28,countPC+32,.core (.simple (.srli 13 12 4))⟩,
-     ⟨countPC+32,countPC+34,.core (.simple (.add 12 12 13))⟩,
-     ⟨countPC+34,countPC+38,.core (.simple (.and 12 12 25))⟩,
-     ⟨countPC+38,orderPC,.alu 12 (.mul 12 18)⟩]) (by kernel_rfl)
+    [⟨countPC,(rv_next% countPC [1]),.alu 12 (.xori 12 0xfff)⟩,
+     ⟨(rv_next% countPC [1]),(rv_next% countPC [2]),.core (.simple (.srli 13 12 1))⟩,
+     ⟨(rv_next% countPC [2]),(rv_next% countPC [3]),.core (.simple (.and 13 13 23))⟩,
+     ⟨(rv_next% countPC [3]),(rv_next% countPC [4]),.core (.simple (.sub 12 12 13))⟩,
+     ⟨(rv_next% countPC [4]),(rv_next% countPC [5]),.core (.simple (.srli 13 12 2))⟩,
+     ⟨(rv_next% countPC [5]),(rv_next% countPC [6]),.core (.simple (.and 12 12 24))⟩,
+     ⟨(rv_next% countPC [6]),(rv_next% countPC [7]),.core (.simple (.and 13 13 24))⟩,
+     ⟨(rv_next% countPC [7]),(rv_next% countPC [8]),.core (.simple (.add 12 12 13))⟩,
+     ⟨(rv_next% countPC [8]),(rv_next% countPC [9]),.core (.simple (.srli 13 12 4))⟩,
+     ⟨(rv_next% countPC [9]),(rv_next% countPC [10]),.core (.simple (.add 12 12 13))⟩,
+     ⟨(rv_next% countPC [10]),(rv_next% countPC [11]),.core (.simple (.and 12 12 25))⟩,
+     ⟨(rv_next% countPC [11]),orderPC,.alu 12 (.mul 12 18)⟩]) (by kernel_rfl)
   erw [Steps.alu v (by exact complement),Segment.shr (v >>> 1),Segment.mask a (by exact one),
     Steps.sub b,Segment.shr (b >>> 2),Segment.mask (b &&& Buddy.mask2) (by exact two),
     Segment.mask ((b >>> 2) &&& Buddy.mask2) (by exact two'),Segment.add c,

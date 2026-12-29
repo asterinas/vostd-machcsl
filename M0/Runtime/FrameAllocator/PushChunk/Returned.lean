@@ -21,14 +21,14 @@ structure Returned (s t : State) (amount : PAddr) : Prop extends Restored s t wh
   count : Word t.mem PushFront.totalPA 8 amount
   preserve : ∀ {a n x}, Word s.mem a n x → apart (physical (Insert.sp+88)) 104 a n →
     apart (physical Insert.dst) 16 a n → apart ListId.counter 8 a n →
-    apart (buddyPA+16) 0x408 a n → a.toNat+n ≤ Input.Tail.apPA.toNat → Word t.mem a n x
+    apart buddyListsPA buddyListBytes a n → a.toNat+n ≤ Input.Tail.apPA.toNat → Word t.mem a n x
 
 variable {s t : State} {amount : PAddr} {k : Nat}
 
-theorem poolApart {a n} (small : k < 32) (pool : apart (buddyPA+16) 0x408 a n) :
+theorem poolApart {a n} (small : k < 32) (pool : apart buddyListsPA buddyListBytes a n) :
     apart (PushFront.slot k) 32 a n ∧ apart PushFront.totalPA 8 a n := by
   obtain ⟨lo,hi⟩ := PushFront.lower small
-  have endAt : PushFront.totalPA.toNat + 8 = (buddyPA+16).toNat + 0x408 := by decide +kernel
+  have endAt : PushFront.totalPA.toNat + 8 = buddyListsPA.toNat + buddyListBytes := by decide +kernel
   unfold apart at *
   omega
 
@@ -38,9 +38,9 @@ theorem orderApart {j : Nat} {off : PAddr} (small : k < 32) (other : j < 32)
       (PushFront.field j off).toNat + 8 ≤ (PushFront.slot j).toNat + 32) :
     apart (PushFront.slot k) 32 (PushFront.field j off) 8 := by
   have base : ∀ i : Fin 32, (PushFront.slot i.val).toNat =
-      (buddyPA+16).toNat + i.val * 32 := by decide +kernel
-  have first : (PushFront.slot k).toNat = (buddyPA+16).toNat + k*32 := base ⟨k,small⟩
-  have second : (PushFront.slot j).toNat = (buddyPA+16).toNat + j*32 := base ⟨j,other⟩
+      buddyListsPA.toNat + i.val * 32 := by decide +kernel
+  have first : (PushFront.slot k).toNat = buddyListsPA.toNat + k*32 := base ⟨k,small⟩
+  have second : (PushFront.slot j).toNat = buddyListsPA.toNat + j*32 := base ⟨j,other⟩
   unfold apart
   omega
 
@@ -52,11 +52,11 @@ theorem keep {a n x} (old : Word s.mem a n x)
     (save : apart (physical (Insert.sp+88)) 104 a n := by decide +kernel)
     (scratch : apart (physical Insert.dst) 16 a n := by decide +kernel)
     (counter : apart ListId.counter 8 a n := by decide +kernel)
-    (pool : apart (buddyPA+16) 0x408 a n := by decide +kernel)
+    (pool : apart buddyListsPA buddyListBytes a n := by decide +kernel)
     (below : a.toNat+n ≤ Input.Tail.apPA.toNat := by decide +kernel) : Word t.mem a n x :=
   h.preserve old save scratch counter pool below
 
-theorem locked (old : Word s.mem (buddyPA+8) 4 1) : Word t.mem (buddyPA+8) 4 1 :=
+theorem locked (old : Word s.mem buddyLockPA 4 1) : Word t.mem buddyLockPA 4 1 :=
   h.keep old
 
 theorem early {a n x} (old : Word s.mem a n x)

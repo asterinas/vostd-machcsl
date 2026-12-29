@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Emit.Move
 import M0.Runtime.Geometry.Search.Access
 
@@ -19,18 +20,18 @@ def compact : List Region → List Region
   | [] => []
   | x :: xs => squash x xs
 
-def enter := b27 ++ b28 ++ b29 ++ b30
-def loopPC := base + 0x346
-def advancePC := base + 0x33c
-def donePC := base + 0x384
-def header := b31 ++ b32.take 4
+def enter := normalizeRegions_at260 ++ normalizeRegions_at262 ++ normalizeRegions_at263 ++ normalizeRegions_at267
+def loopPC := rv_next% base [282]
+def advancePC := rv_next% base [278]
+def donePC := rv_next% base [299]
+def header := normalizeRegions_at282 ++ normalizeRegions_at283.take 4
 
 def visit (a b : BitVec 8) :=
   header ++ (compareSites ++ if b = a then equalSites else moveSites)
 
 def tailSites (a : BitVec 8) : List Region → List Site
-  | [] => b36
-  | y :: ys => b35 ++ (visit a y.tag ++ tailSites y.tag ys)
+  | [] => normalizeRegions_at299
+  | y :: ys => normalizeRegions_at278 ++ (visit a y.tag ++ tailSites y.tag ys)
 
 def sites : List Region → List Site
   | [] => short false

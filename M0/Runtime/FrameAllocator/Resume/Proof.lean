@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Resume.Spec
 import M0.Runtime.FrameAllocator.Iterator.Proof
 
@@ -39,7 +40,7 @@ private theorem reload (h : Ready n j p d x s) :
   rfl
 
 private theorem endRun (idx : s.regs.get 15 = 2) :
-    Early.run (Iterator.entry+42) s Iterator.exhausted imageBank =
+    Early.run (rv_next% Iterator.entry [14]) s Iterator.exhausted imageBank =
       some (Iterator.secondPC,⟨s.regs.set 11 2,s.mem⟩) := by
   have eq : bcond .BEQ (s.regs.get 15) 2 = true := by rw [idx]; rfl
   apply Instruction.link (ops := endOps) (by kernel_rfl)

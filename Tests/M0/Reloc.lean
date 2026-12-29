@@ -14,6 +14,24 @@ namespace Tests.Reloc
 open MachCSL M0 M0.Early M0.Runtime.Reloc
 
 section
+open M0.Runtime.Input.Tail
+
+-- A published hart word lies between the list ID and the CPU count.
+-- Either order fits, including when the logger directly adjoins a counter.
+private def vacant : FreeRAM := ⟨fun _ => True,fun _ _ => true,fun _ _ _ _ => trivial⟩
+private def published := vacant.takeRange 0x20 4
+
+example : published.slotsOK (globalSlots 0x10 0x24 0x00) = true ∧
+    published.slotsOK (globalSlots 0x28 0x10 0x00) = true ∧
+    (published.takeSlots (globalSlots 0x10 0x24 0x00)).allows 0x18 8 = true := by decide +kernel
+
+-- Existing ownership and a collision within the proposal are both rejected.
+example : published.slotsOK (globalSlots 0x20 0x10 0x00) = false ∧
+    published.slotsOK (globalSlots 0x10 0x14 0x00) = false := by decide +kernel
+
+end
+
+section
 open M0.Runtime Family.FromFile
 
 -- Reconstructing a certificate for the original DTB has no layout premise.
@@ -284,10 +302,10 @@ example : (Cut.advance (stackOnly 0xe10) entry 1).map Cut.pc = some KA.splitNext
 example : Cut.advance (stackOnly 0xe0f) entry 1 = none := by kernel_rfl
 
 example : (Cut.advance (stackOnly 0xe10) entry 1).bind
-    (fun c => lookup 0xe08 8 c.cells) = some (.lit (KA.chosen + 0x3c)) := by kernel_rfl
+    (fun c => lookup 0xe08 8 c.cells) = some (.lit (rv_pc% KA.chosen [22])) := by kernel_rfl
 
 example : (Cut.advance (stackOnly 0xe10) entry 1).bind
-    (fun c => lookup 0xe08 8 c.cells) ≠ some (.lit (KA.chosen + 0x40)) := by decide +kernel
+    (fun c => lookup 0xe08 8 c.cells) ≠ some (.lit (rv_pc% KA.chosen [24])) := by decide +kernel
 
 -- SRLIW first truncates to 32 bits and sign extends its 32-bit result.
 example : (Regs.init.set 5 (.lit 0xffffffffffffffff)).integer (.srliw 5 24) =

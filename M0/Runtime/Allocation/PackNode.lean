@@ -24,8 +24,8 @@ def ysB : List Op :=
 
 def afterA (r : RegMap) (m : Memory) := updated (get m) r xsA
 def afterB (r : RegMap) (m : Memory) := updated (get m) (afterA r m) xsB
-def ret := KA.processorCount+0x190
-def args (r : RegMap) := ((r.set 10 ptr).set 1 (PcRel.upper (KA.processorCount + 0x188) KA.usableHarts)).set 1 ret
+def ret := rv_pc% KA.processorCount [129]
+def args (r : RegMap) := ((r.set 10 ptr).set 1 (PcRel.upper (rv_pc% KA.processorCount [127]) KA.usableHarts)).set 1 ret
 
 variable {b : BootConfig} {m : Memory} {r : RegMap} {i : Nat}
 
@@ -35,31 +35,31 @@ theorem step {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (w : Work 
       Live (afterB r m) i ∧ Writes m t pa 0x70 ∧
       Written (afterA r m) t ysA ∧ Written (afterB r m) t ysB ∧ SameRest m t := by
   have head : program.step b.ram Name.buildPC ⟨r,m⟩ =
-      schedule false b.ram (suffixRun b184 8 b.ram) Name.buildPC xsA
+      schedule false b.ram (suffixRun processorCount_at100 8 b.ram) Name.buildPC xsA
         (Name.buildPC,⟨r,m⟩) := by kernel_rfl
-  have mid (q : RegMap) (t : Memory) : suffixRun b184 8 b.ram (KA.processorCount+0x150,⟨q,t⟩) =
-      schedule true b.ram (suffixRun b184 12 b.ram) (KA.processorCount+0x150) ysA
-        (KA.processorCount+0x150,⟨q,t⟩) := by kernel_rfl
-  have mid' (q : RegMap) (t : Memory) : suffixRun b184 12 b.ram (KA.processorCount+0x158,⟨q,t⟩) =
-      schedule false b.ram (suffixRun b184 16 b.ram) (KA.processorCount+0x158) xsB
-        (KA.processorCount+0x158,⟨q,t⟩) := by kernel_rfl
-  have mid'' (q : RegMap) (t : Memory) : suffixRun b184 16 b.ram (KA.processorCount+0x168,⟨q,t⟩) =
-      schedule true b.ram (suffixRun b184 26 b.ram) (KA.processorCount+0x168) ysB
-        (KA.processorCount+0x168,⟨q,t⟩) := by kernel_rfl
+  have mid (q : RegMap) (t : Memory) : suffixRun processorCount_at100 8 b.ram ((rv_pc% KA.processorCount [108]),⟨q,t⟩) =
+      schedule true b.ram (suffixRun processorCount_at100 12 b.ram) (rv_pc% KA.processorCount [108]) ysA
+        ((rv_pc% KA.processorCount [108]),⟨q,t⟩) := by kernel_rfl
+  have mid' (q : RegMap) (t : Memory) : suffixRun processorCount_at100 12 b.ram ((rv_pc% KA.processorCount [112]),⟨q,t⟩) =
+      schedule false b.ram (suffixRun processorCount_at100 16 b.ram) (rv_pc% KA.processorCount [112]) xsB
+        ((rv_pc% KA.processorCount [112]),⟨q,t⟩) := by kernel_rfl
+  have mid'' (q : RegMap) (t : Memory) : suffixRun processorCount_at100 16 b.ram ((rv_pc% KA.processorCount [116]),⟨q,t⟩) =
+      schedule true b.ram (suffixRun processorCount_at100 26 b.ram) (rv_pc% KA.processorCount [116]) ysB
+        ((rv_pc% KA.processorCount [116]),⟨q,t⟩) := by kernel_rfl
   have end' (q : RegMap) (t : Memory) (stack : q.get 2 = sp) :
-      suffixRun b184 26 b.ram (KA.processorCount+0x186,⟨q,t⟩) =
+      suffixRun processorCount_at100 26 b.ram ((rv_pc% KA.processorCount [126]),⟨q,t⟩) =
         some (KA.usableHarts,⟨args q,t⟩) := by
-    have e : suffixRun b184 26 b.ram (KA.processorCount+0x186,⟨q.set 2 sp,t⟩) =
+    have e : suffixRun processorCount_at100 26 b.ram ((rv_pc% KA.processorCount [126]),⟨q.set 2 sp,t⟩) =
         some (KA.usableHarts,⟨args (q.set 2 sp),t⟩) := by kernel_rfl
     rwa [set_known _ _ _ stack] at e
-  obtain ⟨l₁,h₁,_⟩ := loads p h w (.refl _ _ _) (suffixRun b184 8 b.ram)
+  obtain ⟨l₁,h₁,_⟩ := loads p h w (.refl _ _ _) (suffixRun processorCount_at100 8 b.ram)
     Name.buildPC xsA (by decide +kernel)
-  obtain ⟨u,s₁,w₁,y₁,_,tail₁⟩ := stores p h₁ w (.refl _ _ _) (suffixRun b184 12 b.ram)
-    (KA.processorCount+0x150) ysA (by decide +kernel) (by decide +kernel)
-  obtain ⟨l₂,h₂,_⟩ := loads p h₁ w w₁ (suffixRun b184 16 b.ram)
-    (KA.processorCount+0x158) xsB (by decide +kernel)
-  obtain ⟨t,s₂,w₂,y₂,keep,tail₂⟩ := stores p h₂ w w₁ (suffixRun b184 26 b.ram)
-    (KA.processorCount+0x168) ysB (by decide +kernel) (by decide +kernel)
+  obtain ⟨u,s₁,w₁,y₁,_,tail₁⟩ := stores p h₁ w (.refl _ _ _) (suffixRun processorCount_at100 12 b.ram)
+    (rv_pc% KA.processorCount [108]) ysA (by decide +kernel) (by decide +kernel)
+  obtain ⟨l₂,h₂,_⟩ := loads p h₁ w w₁ (suffixRun processorCount_at100 16 b.ram)
+    (rv_pc% KA.processorCount [112]) xsB (by decide +kernel)
+  obtain ⟨t,s₂,w₂,y₂,keep,tail₂⟩ := stores p h₂ w w₁ (suffixRun processorCount_at100 26 b.ram)
+    (rv_pc% KA.processorCount [116]) ysB (by decide +kernel) (by decide +kernel)
   have sep : ∀ c ∈ ysA, ∀ d ∈ ysB, apart d.addr 8 c.addr 8 := by decide +kernel
   refine ⟨t,?_,h₂,w₂,fun c hc => keep _ _ (y₁ c hc) (sep c hc),y₂,tail₁.trans tail₂⟩
   exact head.trans (l₁.trans ((mid _ _).trans (s₁.trans ((mid' _ _).trans

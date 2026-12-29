@@ -28,7 +28,8 @@ tracking bounds and allocator fields can be written. The translation
 token accounts for the separate page-table writes. -/
 def Stable (a : PAddr) (k : Nat) : Prop :=
   apart 0 Caller.first.toNat a k ∧ apart preemptPA 4 a k ∧
-  apart Acquire.lockPA 24 a k ∧ apart trackingPA 16 a k ∧ apart Report.alloc 64 a k
+  apart Acquire.lockPA 24 a k ∧ apart trackingStartPA 8 a k ∧ apart trackingPA 8 a k ∧
+  apart Report.alloc 64 a k
 
 instance (a : PAddr) (k : Nat) : Decidable (Stable a k) := by unfold Stable; infer_instance
 
@@ -45,7 +46,7 @@ theorem Retained.keep {v : BitVec (8*k)} (h : Retained m t) (old : Word m a k v)
     have zero : (0 : PAddr).toNat = 0 := rfl
     unfold apart at *
     omega
-  refine h.outside old ⟨?_,below,below,below,below⟩
+  refine h.outside old ⟨?_,below,below,below,below,below⟩
   have bound : Caller.first.toNat ≤ Report.info.toNat := by decide +kernel
   have zero : (0 : PAddr).toNat = 0 := rfl
   unfold apart at *
@@ -61,7 +62,8 @@ private def allowed (x : PAddr) (n : Nat) :=
   x.toNat+n ≤ Caller.first.toNat ∨
   preemptPA.toNat ≤ x.toNat ∧ x.toNat+n ≤ preemptPA.toNat+4 ∨
   Acquire.lockPA.toNat ≤ x.toNat ∧ x.toNat+n ≤ Acquire.lockPA.toNat+24 ∨
-  trackingPA.toNat ≤ x.toNat ∧ x.toNat+n ≤ trackingPA.toNat+16 ∨
+  trackingStartPA.toNat ≤ x.toNat ∧ x.toNat+n ≤ trackingStartPA.toNat+8 ∨
+  trackingPA.toNat ≤ x.toNat ∧ x.toNat+n ≤ trackingPA.toNat+8 ∨
   Report.alloc.toNat ≤ x.toNat ∧ x.toNat+n ≤ Report.alloc.toNat+64
 
 private instance (x : PAddr) (n : Nat) : Decidable (allowed x n) := by unfold allowed; infer_instance
@@ -112,9 +114,10 @@ theorem untilSnapshot {d : Track.Region} {arena : Pools.Arena} {low high : PAddr
   have first := untilPublish base done called updated locked root walk published
   have mapped := (first.trans (restrict (resumed.footprint args))).trans (inMapper wrote)
   obtain ⟨_,release,dec⟩ := left.trace
-  obtain ⟨_,bounds,save⟩ := track.trace
+  obtain ⟨_,_,lo,hi,save⟩ := track.trace
   obtain ⟨_,_,acquire,spill,unlock⟩ := snapshot.trace
-  have saved := ((mapped.trans (restrict release)).trans (restrict dec)).trans (restrict bounds)
+  have released := (mapped.trans (restrict release)).trans (restrict dec)
+  have saved := (released.trans (restrict lo)).trans (restrict hi)
   exact (((saved.trans (restrict save)).trans (restrict acquire)).trans (restrict spill)).trans (restrict unlock)
 
 end M0.Runtime.Metadata.Borrow.Slot

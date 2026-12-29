@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Guard.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Steps
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
@@ -84,7 +85,7 @@ theorem runAt (d : Direction) (h : Ready x s) :
   exact Writes.store _ _ _ _
 
 theorem run (h : Ready x s) :
-    ∃ t, Early.run (guardPC+8) (s.set 10 0) body imageBank =
+    ∃ t, Early.run (rv_next% guardPC [3]) (s.set 10 0) body imageBank =
       some (jumpPc (s.regs.get 1),t) ∧ Post x s t :=
   runAt .enter h
 

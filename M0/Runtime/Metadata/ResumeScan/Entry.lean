@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.ResumeScan.Spec
 import M0.Runtime.Metadata.Scan.Entry
 
@@ -47,7 +48,7 @@ theorem unpackRun (h : Ready m i s) :
   apply Instruction.link unpackDecoded
   unfold unpackOps
   erw [load (op := .lbu) (x := 0) h.ok (congrArg (·+224) h.sp),
-    branch (dest := Scan.returnPC+0x2ec) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% Scan.returnPC [249])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     literal 1,move (s.regs.get 25),move (s.regs.get 26),Steps.jump headerPC]
   rfl
 

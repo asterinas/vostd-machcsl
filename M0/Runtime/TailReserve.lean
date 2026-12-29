@@ -1,9 +1,9 @@
 import M0.Runtime.TailMemory
 import M0.Memory.Reuse
 
-/-! The compressed instruction immediately before infoSlow shares its
-last two fetch bytes with the first instruction of the earlier Once path.
-Reuse the two frozen bytes, and reserve just the other two from free RAM. -/
+/-! Adjacent RVC instructions may share a halfword across proof boundaries.
+Check the entire four-byte fetch. Already frozen bytes come from the
+earlier instruction windows, and every other byte must be available. -/
 
 namespace M0.Runtime.Input
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Mapped M0.Rust.PostFdt
@@ -11,23 +11,27 @@ open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Mapped M0.Rust.PostFdt
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 32768
 
-def shared : List PAddr := BootImage.window (phys KA.infoSlow) 2
+def shared : List PAddr := codeBytes (pcs rows)
+
+/-- Keep the common case of an entirely fresh fetch cheap. A partial
+overlap can occur on either side, or the whole fetch can be reused. -/
+def fetchCovered (available : PAddr → Nat → Bool) (pc : PAddr) : Bool :=
+  available pc 4 || (BootImage.window pc 4).all fun a => shared.contains a || available a 1
 
 def fresh (xs : Switch.Code) : Bool :=
-  (pcs xs).all fun a =>
-    if a == phys KA.infoSlow - 2 then tailStatic.allows a 2 else tailStatic.allows a 4
+  (pcs xs).all (fetchCovered tailStatic.allows)
 
 variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
 private theorem shared_old : SharedCode rows shared := by
   intro a ha
-  refine ⟨phys KA.infoSlow, by decide +kernel, BootWindow.ram (by decide +kernel), ?_⟩
-  have h := (BootImage.mem_window (a := phys KA.infoSlow) (n := 2)
-    (BootWindow.ram (by decide +kernel))).mp ha
-  apply (BootImage.mem_window (a := phys KA.infoSlow) (n := 4) (BootWindow.ram (by decide +kernel))).mpr
-  omega
+  obtain ⟨pc, hp, hm⟩ := List.mem_flatMap.mp ha
+  have old : (pcs rows).all (fun p => decide (kernelWindow.contains p 4)) = true := by
+    decide +kernel
+  exact ⟨pc, hp, BootWindow.ram (of_decide_eq_true (List.all_eq_true.mp old pc hp)), hm⟩
 
+omit [BootWindow] in
 private theorem unread_free {img : Image} {xs : Switch.Code}
     (fits : img.fits i.config = true) (hc : Parser img)
     (layout : img.codeLayout xs = true) (alloc : fresh xs = true)
@@ -40,21 +44,11 @@ private theorem unread_free {img : Image} {xs : Switch.Code}
   obtain ⟨lo, hi⟩ := (BootImage.mem_window (layout pc hp).1).mp hm
   have top := of_decide_eq_true (List.all_eq_true.mp below pc hp)
   have ok := List.all_eq_true.mp alloc pc hp
-  split at ok
-  · rename_i eq
-    have short : a.toNat < pc.toNat + 2 := by
-      apply Classical.byContradiction
-      intro h
-      have no : a ∉ shared := by simpa using unshared
-      apply no
-      apply (BootImage.mem_window (a := phys KA.infoSlow) (n := 2)
-        (BootWindow.ram (by decide +kernel))).mpr
-      have e : pc.toNat + 2 = (phys KA.infoSlow).toNat := by
-        rw [beq_iff_eq.mp eq]
-        decide +kernel
-      omega
-    exact i.tailPool.sound (i.tailKeeps hc fits pc 2 (by omega) ok) _ lo short
-  exact i.tailPool.sound (i.tailKeeps hc fits pc 4 top ok) _ lo hi
+  rcases Bool.or_eq_true_iff.mp ok with whole | bytes
+  · exact i.tailPool.sound (i.tailKeeps hc fits pc 4 top whole) _ lo hi
+  have miss : shared.contains a ≠ true := by simpa using unshared
+  have single := (Bool.or_eq_true_iff.mp (List.all_eq_true.mp bytes a hm)).resolve_left miss
+  exact i.tailPool.sound (i.tailKeeps hc fits a 1 (by omega) single) _ (Nat.le_refl _) (by omega)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

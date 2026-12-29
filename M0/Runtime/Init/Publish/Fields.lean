@@ -19,7 +19,7 @@ def init (r : RegMap) : RegMap :=
 /-- The compiler materializes the seven-byte slice with two interleaved
 instructions. Read the target from the same verified instruction words. -/
 def sourcePair : AddressPair.Pair :=
-  ⟨rv_row% KA.snapshot [KA.infoSlow + 0x148], rv_row% KA.snapshot [KA.infoSlow + 0x14e]⟩
+  ⟨rv_row% KA.snapshot [(rv_pc% KA.infoSlow [104])], rv_row% KA.snapshot [(rv_pc% KA.infoSlow [106])]⟩
 def sourceAddress := AddressPair.target sourcePair start
 
 def fields (r : RegMap) (xs : Bytes) : Bytes :=
@@ -43,13 +43,13 @@ def stored (r : RegMap) : RegMap :=
 def call (r : RegMap) : RegMap :=
   let r := (stored r).set 12 0x3000
   let r := ((r.set 12 0x3070).set 11 Copy.infoSrc).set 10 Copy.infoDst
-  (r.set 1 (PcRel.upper (KA.infoSlow + 0x178) KA.memcpy)).set 1 Copy.infoRet
+  (r.set 1 (PcRel.upper (rv_pc% KA.infoSlow [119]) KA.memcpy)).set 1 Copy.infoRet
 
 def single (a : Addr) (n : Nat) (xs : Bytes) : Memory := [⟨a, n, xs⟩]
 
 private theorem head_check (r : RegMap) (xs : Bytes) :
     Early.run start ⟨init r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩ (prepare.take 3) =
-      some ((KA.infoSlow + 0x152), ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩) := by
+      some ((rv_pc% KA.infoSlow [107]), ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩) := by
   kernel_rfl
 
 theorem store_one (pc npc : Addr) (r : RegMap) (a : Addr) (n : Nat) (xs : Bytes)
@@ -79,103 +79,103 @@ private theorem address (r : RegMap) (rs : Reg) (k : BitVec 12) (offset : Addr)
   simp [BitVec.sub_eq_add_neg, BitVec.add_assoc, BitVec.neg_add]
 
 private theorem field0 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x152) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [107]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 3).take 1) =
-      some ((KA.infoSlow + 0x156), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [108]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3040 8 sourceAddress)⟩) := by
   have e : effective (stored r) 18 64 = (KA.sp - 0x140) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x152) (KA.infoSlow + 0x156) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [107]) (rv_pc% KA.infoSlow [108]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 3).take 1) 0x3040 .sd sourceAddress (prepare[3]'(by decide +kernel)) 18 10 64
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field1 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x156) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [108]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 4).take 1) =
-      some ((KA.infoSlow + 0x15a), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [109]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3048 8 7)⟩) := by
   have e : effective (stored r) 18 72 = (KA.sp - 0x138) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x156) (KA.infoSlow + 0x15a) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [108]) (rv_pc% KA.infoSlow [109]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 4).take 1) 0x3048 .sd 7 (prepare[4]'(by decide +kernel)) 18 11 72
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field2 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x15a) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [109]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 5).take 1) =
-      some ((KA.infoSlow + 0x15e), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [110]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3050 8 (r.get 21))⟩) := by
   have e : effective (stored r) 18 80 = (KA.sp - 0x130) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x15a) (KA.infoSlow + 0x15e) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [109]) (rv_pc% KA.infoSlow [110]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 5).take 1) 0x3050 .sd (r.get 21) (prepare[5]'(by decide +kernel)) 18 21 80
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field3 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x15e) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [110]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 6).take 1) =
-      some ((KA.infoSlow + 0x162), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [111]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3058 8 (r.get 20))⟩) := by
   have e : effective (stored r) 18 88 = (KA.sp - 0x128) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x15e) (KA.infoSlow + 0x162) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [110]) (rv_pc% KA.infoSlow [111]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 6).take 1) 0x3058 .sd (r.get 20) (prepare[6]'(by decide +kernel)) 18 20 88
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field4 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x162) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [111]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 7).take 1) =
-      some ((KA.infoSlow + 0x166), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [112]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3060 8 (r.get 22))⟩) := by
   have e : effective (stored r) 18 96 = (KA.sp - 0x120) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x162) (KA.infoSlow + 0x166) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [111]) (rv_pc% KA.infoSlow [112]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 7).take 1) 0x3060 .sd (r.get 22) (prepare[7]'(by decide +kernel)) 18 22 96
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field5 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x166) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [112]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 8).take 1) =
-      some ((KA.infoSlow + 0x16a), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [113]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x3068 8 (r.get 23))⟩) := by
   have e : effective (stored r) 18 104 = (KA.sp - 0x118) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x166) (KA.infoSlow + 0x16a) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [112]) (rv_pc% KA.infoSlow [113]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 8).take 1) 0x3068 .sd (r.get 23) (prepare[8]'(by decide +kernel)) 18 23 104
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field6 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x16a) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [113]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 9).take 1) =
-      some ((KA.infoSlow + 0x16c), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [114]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x0 8 0)⟩) := by
   have e : effective (stored r) 2 16 = (KA.sp - 0x3180) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x16a) (KA.infoSlow + 0x16c) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [113]) (rv_pc% KA.infoSlow [114]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 9).take 1) 0x0 .sd 0 (prepare[9]'(by decide +kernel)) 2 0 16
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem field7 (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x16c) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
+    Early.run (rv_pc% KA.infoSlow [114]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩
       ((prepare.drop 10).take 1) =
-      some ((KA.infoSlow + 0x16e), ⟨stored r,
+      some ((rv_pc% KA.infoSlow [115]), ⟨stored r,
         single (KA.stackTop - 0x3180) Copy.infoSize (write xs 0x28 8 0)⟩) := by
   have e : effective (stored r) 2 56 = (KA.sp - 0x3158) :=
     address r _ _ _ (by decide) (by decide +kernel)
-  exact store_one (KA.infoSlow + 0x16c) (KA.infoSlow + 0x16e) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
+  exact store_one (rv_pc% KA.infoSlow [114]) (rv_pc% KA.infoSlow [115]) (stored r) (KA.stackTop - 0x3180) Copy.infoSize xs
     ((prepare.drop 10).take 1) 0x28 .sd 0 (prepare[10]'(by decide +kernel)) 2 0 56
     (by rfl) (by rfl) (by rfl) (by rfl) (by rw [e]; decide +kernel)
     (by rw [e]; decide +kernel) (by rw [e]; decide +kernel) (by rfl)
 
 private theorem tail_check (r : RegMap) (xs : Bytes) :
-    Early.run (KA.infoSlow + 0x16e) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩ (prepare.drop 11) =
+    Early.run (rv_pc% KA.infoSlow [115]) ⟨stored r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩ (prepare.drop 11) =
       some (Copy.entry, ⟨call r, single (KA.stackTop - 0x3180) Copy.infoSize xs⟩) := by
   kernel_rfl
 

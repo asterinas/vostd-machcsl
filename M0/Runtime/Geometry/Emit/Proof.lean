@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Emit.Spec
 
 /-! The capacity guard, address calculation, four stores and loop branch
@@ -12,13 +13,13 @@ set_option maxRecDepth 65536
 def setup (k : Nat) (p : EmitSlot) (r : RegMap) (x z h : Addr) :=
   ((regsFor k r (word p.index) x h).set 7 p.tag).set 29 z
 
-private def pick (pc : Addr) : Bool := pc == (base + 0x302)
+private def pick (pc : Addr) : Bool := pc == (rv_next% base [259])
 
-def headOps := Merge.b14 ++ Merge.b15.take 4
-def storeOps := (Merge.b15.drop 4).take 7
-def endOps := Merge.b15.drop 11
-def storePC := base + 0x2e6
-def endPC := base + 0x300
+def headOps := Merge.normalizeRegions_at246 ++ Merge.normalizeRegions_at247.take 4
+def storeOps := (Merge.normalizeRegions_at247.drop 4).take 7
+def endOps := Merge.normalizeRegions_at247.drop 11
+def storePC := rv_next% base [251]
+def endPC := rv_next% base [258]
 
 def dest (p : EmitSlot) := tmp + word (p.index * 24)
 
@@ -73,13 +74,13 @@ private theorem beforeCount (p : EmitSlot) (xs : Bytes) (x : Addr) :
 
 private theorem advance (k : Nat) (p : EmitSlot) (r : RegMap) (x z h : Addr) (m : Memory) (tail : List Site) :
     let q := atSlot k p r x z h
-    Early.run (base+0x2ee) ⟨q.set 28 (word p.index),m⟩ (b15[6] :: b15[7] :: tail) =
-    Early.run (base+0x2f6) ⟨written p q x z,m⟩ tail := by
+    Early.run (rv_next% base [253]) ⟨q.set 28 (word p.index),m⟩ (normalizeRegions_at247[6] :: normalizeRegions_at247[7] :: tail) =
+    Early.run (rv_next% base [255]) ⟨written p q x z,m⟩ tail := by
   dsimp only
   have h :
       let q := atSlot k p r x z h
-      Early.run (base+0x2ee) ⟨q.set 28 (word p.index),m⟩ (b15[6] :: b15[7] :: tail) =
-      Early.run (base+0x2f6)
+      Early.run (rv_next% base [253]) ⟨q.set 28 (word p.index),m⟩ (normalizeRegions_at247[6] :: normalizeRegions_at247[7] :: tail) =
+      Early.run (rv_next% base [255])
         ⟨((q.set 28 (word p.index)).set 15 (applyWord (· - ·) z x)).set 11
           (applyWord (· + ·) (word p.index) 1),m⟩ tail := by
     dsimp only
@@ -96,22 +97,22 @@ private theorem store (k : Nat) (p : EmitSlot) (r : RegMap) (x z h : Addr) (xs d
       some (endPC,⟨written p q x z,work (deposit p xs x (z-x)) dst⟩) := by
   dsimp only
   obtain ⟨ha,hb,hc,hd⟩ := offsets p
-  rw [show storeOps = [b15[4],b15[5],b15[6],b15[7],b15[8],b15[9],b15[10]] by rfl]
+  rw [show storeOps = [normalizeRegions_at247[4],normalizeRegions_at247[5],normalizeRegions_at247[6],normalizeRegions_at247[7],normalizeRegions_at247[8],normalizeRegions_at247[9],normalizeRegions_at247[10]] by rfl]
   unfold work
   refine Eq.trans (run_store .sd 30 15 0 (dest p + 0)
-    (base + 0x2ea) (p.index * 24) (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_next% base [252]) (p.index * 24) (by kernel_rfl) rfl (by kernel_rfl)
     (by rfl) ha.1 ha.2.1 ha.2.2) ?_
   refine Eq.trans (run_ld 28 12 0 (tmp + 0x3000)
-    (base + 0x2ee) 0x3000 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_next% base [253]) 0x3000 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) (by decide) hd.1 hd.2.1 hd.2.2) ?_
   change Early.run _ ⟨(atSlot k p r x z h).set 28 (read (write xs (p.index * 24) 8 x) 0x3000 8),_⟩ _ = _
   rw [beforeCount,hn]
   rw [advance]
   refine Eq.trans (run_store .sd 12 11 0 (tmp + 0x3000)
-    (base + 0x2f8) 0x3000 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_next% base [256]) 0x3000 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) hd.1 hd.2.1 hd.2.2) ?_
   refine Eq.trans (run_store .sd 30 15 8 (dest p + 8)
-    (base + 0x2fc) (p.index*24+8) (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_next% base [257]) (p.index*24+8) (by kernel_rfl) rfl (by kernel_rfl)
     (by rfl) hb.1 hb.2.1 hb.2.2) ?_
   refine Eq.trans (run_store .sb 30 7 16 (dest p + 16)
     endPC (p.index*24+16) (by kernel_rfl) rfl (by kernel_rfl)

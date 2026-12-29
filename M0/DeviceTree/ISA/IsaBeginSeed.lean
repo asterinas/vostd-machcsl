@@ -19,26 +19,26 @@ def regs (r : RegMap) :=
   let r := ((pushed r).set 10 0xfffffffffc211000).set 11 0xffffffffffffffff
   (r.set 10 0xfffffffffc2111ad).set 11 0x3ffffffffff
 
-def flagRegs (r : RegMap) := (regs r).set 10 (PcRel.upper (KA.extensionInit+0x48) (KA.deviceTree+0x38))
+def flagRegs (r : RegMap) := (regs r).set 10 (PcRel.upper (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38))
 def checked (r : RegMap) := ((flagRegs r).set 10 2).set 11 2
 
 def args (r : RegMap) :=
-  let u := ((checked r).set 11 (PcRel.upper (KA.extensionInit+0x5a) KA.deviceTree)).set 11 KA.deviceTree
-  let u := (u.set 10 (Runtime.Stack.addr 0x3d00)).set 1 (PcRel.upper (KA.extensionInit+0x64) KA.cpus)
-  u.set 1 (KA.extensionInit+0x6c)
+  let u := ((checked r).set 11 (PcRel.upper (rv_pc% KA.extensionInit [25]) KA.deviceTree)).set 11 KA.deviceTree
+  let u := (u.set 10 (Runtime.Stack.addr 0x3d00)).set 1 (PcRel.upper (rv_pc% KA.extensionInit [28]) KA.cpus)
+  u.set 1 (rv_pc% KA.extensionInit [30])
 
 variable {b : BootConfig} {m : Memory}
 
 private theorem masks (p : Plan b allowHigh) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8) :
-    ∃ t, suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,m⟩) =
-      suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,t⟩) ∧
+    ∃ t, suffixRun extensionInit_at0 14 b.ram ((rv_pc% KA.extensionInit [14]),⟨pushed r,m⟩) =
+      suffixRun extensionInit_at0 20 b.ram ((rv_pc% KA.extensionInit [20]),⟨regs r,t⟩) ∧
       Writes m t lo 16 ∧ Word t lo 8 0xfffffffffc2111ad ∧ Word t hi 8 0x3ffffffffff := by
-  have first : suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,m⟩) =
-      (Act.run (KA.extensionInit+0x44) (KA.extensionInit+0x46) ⟨regs r,m⟩
-        (.store .sd 2 10 0x80) b.ram).bind (suffixRun b217 19 b.ram) := by kernel_rfl
-  have second (t : Memory) : suffixRun b217 19 b.ram (KA.extensionInit+0x46,⟨regs r,t⟩) =
-      (Act.run (KA.extensionInit+0x46) (KA.extensionInit+0x48) ⟨regs r,t⟩
-        (.store .sd 2 11 0x88) b.ram).bind (suffixRun b217 20 b.ram) := by kernel_rfl
+  have first : suffixRun extensionInit_at0 14 b.ram ((rv_pc% KA.extensionInit [14]),⟨pushed r,m⟩) =
+      (Act.run (rv_pc% KA.extensionInit [18]) (rv_pc% KA.extensionInit [19]) ⟨regs r,m⟩
+        (.store .sd 2 10 0x80) b.ram).bind (suffixRun extensionInit_at0 19 b.ram) := by kernel_rfl
+  have second (t : Memory) : suffixRun extensionInit_at0 19 b.ram ((rv_pc% KA.extensionInit [19]),⟨regs r,t⟩) =
+      (Act.run (rv_pc% KA.extensionInit [19]) (rv_pc% KA.extensionInit [20]) ⟨regs r,t⟩
+        (.store .sd 2 11 0x88) b.ram).bind (suffixRun extensionInit_at0 20 b.ram) := by kernel_rfl
   have w := Writes.store m lo 8 0xfffffffffc2111ad
   have u := Writes.store (put lo 8 0xfffffffffc2111ad m) hi 8 0x3ffffffffff
   refine ⟨_,?_,(w.widen (Nat.le_refl _) (by omega)).trans
@@ -53,24 +53,24 @@ private theorem masks (p : Plan b allowHigh) (r : RegMap) (a : Has m lo 8) (z : 
   rfl
 
 private theorem flag (p : Plan b allowHigh) (r : RegMap) (h : Word m oncePA 1 2) :
-    suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,m⟩) =
-      some (KA.extensionInit+0x5a,⟨checked r,m⟩) := by
-  have eq : suffixRun b217 20 b.ram (KA.extensionInit+0x48,⟨regs r,m⟩) =
-      (Act.run (KA.extensionInit+0x4c) (KA.extensionInit+0x50) ⟨flagRegs r,m⟩
-        (.load .lb 10 10 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38)))) b.ram).bind (suffixRun b217 22 b.ram) := by kernel_rfl
-  have addr : (flagRegs r).get 10 + BitVec.signExtend 64 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38))) = KA.deviceTree+0x38 := by
-    change PcRel.upper (KA.extensionInit+0x48) (KA.deviceTree+0x38)+BitVec.signExtend 64 ((PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38))) = KA.deviceTree+0x38
+    suffixRun extensionInit_at0 20 b.ram ((rv_pc% KA.extensionInit [20]),⟨regs r,m⟩) =
+      some ((rv_pc% KA.extensionInit [25]),⟨checked r,m⟩) := by
+  have eq : suffixRun extensionInit_at0 20 b.ram ((rv_pc% KA.extensionInit [20]),⟨regs r,m⟩) =
+      (Act.run (rv_pc% KA.extensionInit [21]) (rv_pc% KA.extensionInit [22]) ⟨flagRegs r,m⟩
+        (.load .lb 10 10 ((PcRel.lo12 (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38)))) b.ram).bind (suffixRun extensionInit_at0 22 b.ram) := by kernel_rfl
+  have addr : (flagRegs r).get 10 + BitVec.signExtend 64 ((PcRel.lo12 (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38))) = KA.deviceTree+0x38 := by
+    change PcRel.upper (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38)+BitVec.signExtend 64 ((PcRel.lo12 (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38))) = KA.deviceTree+0x38
     decide +kernel
-  rw [eq,load (op := .lb) (r := flagRegs r) (d := 10) (rs := 10) (k := (PcRel.lo12 (KA.extensionInit+0x48) (KA.deviceTree+0x38)))
+  rw [eq,load (op := .lb) (r := flagRegs r) (d := 10) (rs := 10) (k := (PcRel.lo12 (rv_pc% KA.extensionInit [20]) (KA.deviceTree+0x38)))
     (va := KA.deviceTree+0x38) (a := oncePA) addr (by decide +kernel)
     (p.legal (KA.deviceTree+0x38) 1) h (by decide),Option.bind_some]
   rfl
 
 theorem enter (p : Plan b allowHigh) (r : RegMap) (a : Has m lo 8) (z : Has m hi 8)
     (h : Word m oncePA 1 2) :
-    ∃ t, suffixRun b217 14 b.ram (KA.extensionInit+0x38,⟨pushed r,m⟩) =
-      some (KA.extensionInit+0x5a,⟨checked r,t⟩) ∧
-      program.step b.ram (KA.extensionInit+0x5a) ⟨checked r,t⟩ = some (KA.cpus,⟨args r,t⟩) ∧
+    ∃ t, suffixRun extensionInit_at0 14 b.ram ((rv_pc% KA.extensionInit [14]),⟨pushed r,m⟩) =
+      some ((rv_pc% KA.extensionInit [25]),⟨checked r,t⟩) ∧
+      program.step b.ram (rv_pc% KA.extensionInit [25]) ⟨checked r,t⟩ = some (KA.cpus,⟨args r,t⟩) ∧
       Writes m t lo 16 ∧ Word t lo 8 0xfffffffffc2111ad ∧ Word t hi 8 0x3ffffffffff := by
   obtain ⟨t,exec,w,u,v⟩ := masks p r a z
   refine ⟨t,exec.trans (flag p r (w.keep h (by decide +kernel))),?_,w,u,v⟩

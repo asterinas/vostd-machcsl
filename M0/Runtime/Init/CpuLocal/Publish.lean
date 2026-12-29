@@ -12,11 +12,11 @@ set_option maxHeartbeats 5400000
 
 def idPA := KA.highPA KA.currentCpu
 def countPA := KA.highPA KA.numCpus
-def returnPC := KA.ostdInit + 0xe6
+def returnPC := rv_pc% KA.ostdInit [69]
 
 def publishSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.ostdInit + 0xa6, KA.ostdInit + 0xac,
-    KA.ostdInit + 0xd0, KA.ostdInit + 0xe6]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.ostdInit [50]), (rv_pc% KA.ostdInit [52]),
+    (rv_pc% KA.ostdInit [63]), (rv_pc% KA.ostdInit [69])]
 
 def publishRows := code publishSites
 def twoWords (xs ys : Bytes) : Memory := [⟨idPA,4,xs⟩,⟨countPA,4,ys⟩]

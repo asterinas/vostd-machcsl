@@ -13,7 +13,7 @@ def ram (dst : Bytes) : Prop :=
 
 def live : List (Reg × Addr) :=
   [(2, frameSP), (8, 512), (9, KA.sp - 0x3148), (16, 0), (18, KA.deviceTree),
-   (19, destination), (20, destination + 0x3000), (21, KA.deviceTree - 0x20),
+   (19, destination), (20, destination + 0x3000), (21, fdtAnchor),
    (22, frameSP + 0x3020), (23, 1), (24, 3), (25, 2), (26, 1), (27, 512)]
 
 private theorem cons_iff (r : RegMap) (i : Reg) (v : Addr) (xs : List (Reg × Addr))
@@ -24,7 +24,7 @@ private theorem cons_iff (r : RegMap) (i : Reg) (v : Addr) (xs : List (Reg × Ad
 theorem live_iff (r : RegMap) : known r live = true ↔
     r.get 2 = frameSP ∧ r.get 8 = 512 ∧ r.get 9 = KA.sp - 0x3148 ∧ r.get 16 = 0 ∧
     r.get 18 = KA.deviceTree ∧ r.get 19 = destination ∧ r.get 20 = destination + 0x3000 ∧
-    r.get 21 = KA.deviceTree - 0x20 ∧ r.get 22 = frameSP + 0x3020 ∧ r.get 23 = 1 ∧
+    r.get 21 = fdtAnchor ∧ r.get 22 = frameSP + 0x3020 ∧ r.get 23 = 1 ∧
     r.get 24 = 3 ∧ r.get 25 = 2 ∧ r.get 26 = 1 ∧ r.get 27 = 512 ∧ True := by
   unfold live
   simp (disch := decide) only [cons_iff, show known r [] = true by rfl]

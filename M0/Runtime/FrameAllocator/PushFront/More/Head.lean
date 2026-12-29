@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.PushFront.More.Spec
 import M0.Runtime.FrameAllocator.PushFront.Links
 
@@ -43,7 +44,7 @@ def installed (b : BootConfig) (lo : PAddr) (k : Nat) (prev id : PAddr) (s : Sta
 
 theorem headRun (h : Ready b r s lo k prev id len total tail)
     (nz : Unused.cursor prev ≠ 0) :
-    Early.run (priorPC+2) ((oldHead b lo k prev id s).set 12 0) (move ++ replace) imageBank =
+    Early.run (rv_next% priorPC [1]) ((oldHead b lo k prev id s).set 12 0) (move ++ replace) imageBank =
       some (editPC,newHead b lo k prev id s) := by
   have slot : Has (withTag b lo id s.mem) (field k 0) 8 :=
     (show Has s.mem (field k 0) 8 from ⟨_,h.list.head⟩).put _ _ _
@@ -51,10 +52,10 @@ theorem headRun (h : Ready b r s lo k prev id len total tail)
     have ne : Unused.cursor prev ≠ 0#64 := nz
     simp [bcond,ne]
   apply Instruction.link (ops :=
-    [⟨priorPC+2,priorPC+4,.core (.simple (.add 13 0 10))⟩,
-     ⟨priorPC+4,priorPC+6,.core (.simple (.branch .BEQ 12 0 0x1fd6))⟩,
-     ⟨headPC,headPC+2,.store .sd 13 9 0⟩,
-     ⟨headPC+2,editPC,.core (.simple (.branch .BEQ 11 0 0x2e))⟩]) (by kernel_rfl)
+    [⟨(rv_next% priorPC [1]),(rv_next% priorPC [2]),.core (.simple (.add 13 0 10))⟩,
+     ⟨(rv_next% priorPC [2]),(rv_next% priorPC [3]),.core (.simple (.branch .BEQ 12 0 0x1fd6))⟩,
+     ⟨headPC,(rv_next% headPC [1]),.store .sd 13 9 0⟩,
+     ⟨(rv_next% headPC [1]),editPC,.core (.simple (.branch .BEQ 11 0 0x2e))⟩]) (by kernel_rfl)
   erw [PadIntegral.move (Buddy.buddyVA k),
     PadIntegral.branch (dest := headPC) true (by decide +kernel) (by rfl) (by kernel_rfl),
     Segment.store (op := .sd) (Buddy.legalVA h.small 0) slot (Unused.cursor lo)
@@ -62,8 +63,8 @@ theorem headRun (h : Ready b r s lo k prev id len total tail)
     PadIntegral.branch (dest := tailPC) false (by decide +kernel) (by exact branch) (by kernel_rfl)]
   rfl
 
-theorem jumpRun (s : State) : Early.run (editPC+2) s joinRows imageBank = some (linksPC,s) := by
-  apply Instruction.link (ops := [⟨editPC+2,editPC+4,.jump 0 44⟩]) (by kernel_rfl)
+theorem jumpRun (s : State) : Early.run (rv_next% editPC [1]) s joinRows imageBank = some (linksPC,s) := by
+  apply Instruction.link (ops := [⟨(rv_next% editPC [1]),(rv_next% editPC [2]),.jump 0 44⟩]) (by kernel_rfl)
   erw [Steps.jump linksPC]
   rfl
 

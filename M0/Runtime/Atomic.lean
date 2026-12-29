@@ -99,10 +99,10 @@ private def statusBranch (pc : Addr) (d : Reg) (op : bop) (imm : BitVec 13)
       hd loc h0 h1 h2 n0 n1 n2 aligned
 
 def cpuStatus : Replay.Piece :=
-  statusBranch (KA.ostdInit + 0x88) 10 .BNE 0x1e
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x88])
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x8c])
-    (rv_row% KA.initSnapshot [KA.ostdInit + 0x8e])
+  statusBranch (rv_pc% KA.ostdInit [40]) 10 .BNE 0x1e
+    (rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [40])])
+    (rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [41])])
+    (rv_row% KA.initSnapshot [(rv_pc% KA.ostdInit [42])])
 
 def logStatus : Replay.Piece :=
   statusBranch FrameMeta.csrPC 9 .BEQ 8

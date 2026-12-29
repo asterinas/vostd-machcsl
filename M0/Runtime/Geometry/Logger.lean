@@ -25,7 +25,7 @@ structure BeforeLog (b : BootConfig) (s : State) : Prop where
   tree : Word s.mem oncePA 4 2
   isa : Word s.mem (KA.highPA KA.isaExtensions + 16) 4 2
   serial : Word s.mem Rust.serialPA 4 2
-  custom : Word s.mem (Logger.logPA+24) 1 0
+  custom : Word s.mem Logger.customPA 1 0
   sample : Word s.mem Log.lookup 1 5
   state : Word s.mem Logger.statePA 8 0
   max : Has s.mem Logger.maxPA 8

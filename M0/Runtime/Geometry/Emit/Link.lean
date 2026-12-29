@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Emit.Proof
 import M0.Runtime.Transport.Bank
 
@@ -11,13 +12,13 @@ open M0.Runtime.Geometry.Conditions Iris Iris.BI Iris.ProofMode
 set_option maxHeartbeats 1800000
 set_option maxRecDepth 32768
 
-def fullPC := base + 0x3b4
+def fullPC := rv_next% base [319]
 
 /-- The full-table branch transfers to the error entry without writing
 either array. No assertion about the handler itself is needed. -/
 theorem full {s : Early.State} (limit : s.regs.get 17 = 511) (n : 512 ≤ (s.regs.get 11).toNat)
-    (bank : RamBank) : Early.run emit s Merge.b14 bank = some (fullPC,s) := by
-  have h : obligationsIn bank (fun _ => true) fullPC (fun t => t = s) emit s Merge.b14 =
+    (bank : RamBank) : Early.run emit s Merge.normalizeRegions_at246 bank = some (fullPC,s) := by
+  have h : obligationsIn bank (fun _ => true) fullPC (fun t => t = s) emit s Merge.normalizeRegions_at246 =
       (bcond .BLTU (s.regs.get 17) (s.regs.get 11) = true ∧ s = s) := by kernel_rfl
   have cmp : bcond .BLTU (s.regs.get 17) (s.regs.get 11) = true := by
     rw [limit,bcond,BitVec.ult_iff_toNat_lt]

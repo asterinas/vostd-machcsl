@@ -10,7 +10,7 @@ open M0.Runtime.Geometry.Conditions
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
-def pc := KA.extensionInit + 0x6f2
+def pc := rv_pc% KA.extensionInit [610]
 def temp := KA.highPA (KernelInit.frameSP - 8)
 def payload := KA.highPA KA.isaExtensions
 def saved := KA.highPA (KernelInit.frameSP + 0x2d8)

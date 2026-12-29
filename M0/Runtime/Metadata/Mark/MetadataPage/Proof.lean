@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Mark.MetadataPage.Spec
 import M0.Runtime.Metadata.Construct.Link
 
@@ -19,7 +20,7 @@ theorem prepare (bounds : Track.Bounds (Track.region b) s.mem) (sp : s.regs.get 
     Early.run entry s sites imageBank = some (SegmentKind.metaPage.base,called b s) := by
   have load : Early.run entry s loads imageBank = some (callPC,args b s) := by
     have decoded : loads.map Site.instruction =
-        [⟨entry,entry+2,.load .ld 11 2 40⟩,⟨entry+2,callPC,.load .ld 12 2 48⟩] := by
+        [⟨entry,(rv_next% entry [1]),.load .ld 11 2 40⟩,⟨(rv_next% entry [1]),callPC,.load .ld 12 2 48⟩] := by
       kernel_rfl
     apply Instruction.link decoded
     erw [PadIntegral.load (op := .ld) (x := (Scan.metadata b).lo)

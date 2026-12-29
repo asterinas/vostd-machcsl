@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.DescriptorInit
 
 /-! Symbolic execution of the linked initialization loop, with a
@@ -35,14 +36,14 @@ private theorem save {off : BitVec 12} {rt : Reg} {pc npc : PAddr}
 
 private theorem test (g : Region b a) (hi : i < frameCount b.ram) (regs : Live b a i r)
     (t : Memory) :
-    suffixRun b700 7 b.ram (loopPC+28,⟨r,t⟩) =
+    suffixRun frameMeta_at129 7 b.ram ((rv_next% loopPC [7]),⟨r,t⟩) =
       some ((if i+1 < frameCount b.ram then loopPC else exitPC),
         ⟨r.set 12 (ptr a (i+1)),t⟩) := by
   let changed := r.set 12 (applyWord (· + ·) (r.get 12) 64)
-  have eq : suffixRun b700 7 b.ram (loopPC+28,⟨r,t⟩) =
-      (Act.run (loopPC+32) exitPC ⟨changed,t⟩
+  have eq : suffixRun frameMeta_at129 7 b.ram ((rv_next% loopPC [7]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [8]) exitPC ⟨changed,t⟩
         (.core (.simple (.branch .BNE 12 13 0x1fe0))) b.ram).bind
-        (suffixRun b700 9 b.ram) := by unfold changed; kernel_rfl
+        (suffixRun frameMeta_at129 9 b.ram) := by unfold changed; kernel_rfl
   unfold changed at eq
   rw [eq,applyWord_eq,regs.current,succPtr]
   let s := r.set 12 (ptr a (i+1))
@@ -53,10 +54,10 @@ private theorem test (g : Region b a) (hi : i < frameCount b.ram) (regs : Live b
     rw [bne_iff_ne,decide_eq_true_eq,ne_eq,g.stop hi]
     omega
   by_cases more : i+1 < frameCount b.ram
-  · rw [ite_eq_left more, branchTaken (pc := loopPC+32) (dest := loopPC) (k := 0x1fe0)
+  · rw [ite_eq_left more, branchTaken (pc := (rv_next% loopPC [8])) (dest := loopPC) (k := 0x1fe0)
       (s := 12) (t := 13) (r := s) (cond.trans (decide_eq_true more))]
     rfl
-  rw [ite_eq_right more,branch (pc := loopPC+32) (k := 0x1fe0)
+  rw [ite_eq_right more,branch (pc := (rv_next% loopPC [8])) (k := 0x1fe0)
     (s := 12) (t := 13) (r := s) (cond.trans (decide_eq_false more))]
   rfl
 
@@ -67,26 +68,26 @@ theorem step (g : Region b a) (hi : i < frameCount b.ram) (ok : a.toNat + 64 * (
       some ((if i+1 < frameCount b.ram then loopPC else exitPC),
         ⟨r.set 12 (ptr a (i+1)),setWords a i m 8⟩) := by
   have e0 : program.step b.ram loopPC ⟨r,m⟩ =
-      (Act.run loopPC (loopPC+4) ⟨r,setWords a i m 0⟩ (.store .sd 12 0 0xfc8) b.ram).bind
-        (suffixRun b700 1 b.ram) := by kernel_rfl
-  have e1 (t : Memory) : suffixRun b700 1 b.ram (loopPC+4,⟨r,t⟩) =
-      (Act.run (loopPC+4) (loopPC+8) ⟨r,t⟩ (.store .sd 12 0 0xfd0) b.ram).bind
-        (suffixRun b700 2 b.ram) := by kernel_rfl
-  have e2 (t : Memory) : suffixRun b700 2 b.ram (loopPC+8,⟨r,t⟩) =
-      (Act.run (loopPC+8) (loopPC+12) ⟨r,t⟩ (.store .sd 12 0 0xfd8) b.ram).bind
-        (suffixRun b700 3 b.ram) := by kernel_rfl
-  have e3 (t : Memory) : suffixRun b700 3 b.ram (loopPC+12,⟨r,t⟩) =
-      (Act.run (loopPC+12) (loopPC+16) ⟨r,t⟩ (.store .sd 12 0 0xfe0) b.ram).bind
-        (suffixRun b700 4 b.ram) := by kernel_rfl
-  have e4 (t : Memory) : suffixRun b700 4 b.ram (loopPC+16,⟨r,t⟩) =
-      (Act.run (loopPC+16) (loopPC+20) ⟨r,t⟩ (.store .sd 12 0 0xfe8) b.ram).bind
-        (suffixRun b700 5 b.ram) := by kernel_rfl
-  have e5 (t : Memory) : suffixRun b700 5 b.ram (loopPC+20,⟨r,t⟩) =
-      (Act.run (loopPC+20) (loopPC+24) ⟨r,t⟩ (.store .sd 12 10 0xff0) b.ram).bind
-        (suffixRun b700 6 b.ram) := by kernel_rfl
-  have e6 (t : Memory) : suffixRun b700 6 b.ram (loopPC+24,⟨r,t⟩) =
-      (Act.run (loopPC+24) (loopPC+28) ⟨r,t⟩ (.store .sd 12 0 0x0) b.ram).bind
-        (suffixRun b700 7 b.ram) := by kernel_rfl
+      (Act.run loopPC (rv_next% loopPC [1]) ⟨r,setWords a i m 0⟩ (.store .sd 12 0 0xfc8) b.ram).bind
+        (suffixRun frameMeta_at129 1 b.ram) := by kernel_rfl
+  have e1 (t : Memory) : suffixRun frameMeta_at129 1 b.ram ((rv_next% loopPC [1]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [1]) (rv_next% loopPC [2]) ⟨r,t⟩ (.store .sd 12 0 0xfd0) b.ram).bind
+        (suffixRun frameMeta_at129 2 b.ram) := by kernel_rfl
+  have e2 (t : Memory) : suffixRun frameMeta_at129 2 b.ram ((rv_next% loopPC [2]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [2]) (rv_next% loopPC [3]) ⟨r,t⟩ (.store .sd 12 0 0xfd8) b.ram).bind
+        (suffixRun frameMeta_at129 3 b.ram) := by kernel_rfl
+  have e3 (t : Memory) : suffixRun frameMeta_at129 3 b.ram ((rv_next% loopPC [3]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [3]) (rv_next% loopPC [4]) ⟨r,t⟩ (.store .sd 12 0 0xfe0) b.ram).bind
+        (suffixRun frameMeta_at129 4 b.ram) := by kernel_rfl
+  have e4 (t : Memory) : suffixRun frameMeta_at129 4 b.ram ((rv_next% loopPC [4]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [4]) (rv_next% loopPC [5]) ⟨r,t⟩ (.store .sd 12 0 0xfe8) b.ram).bind
+        (suffixRun frameMeta_at129 5 b.ram) := by kernel_rfl
+  have e5 (t : Memory) : suffixRun frameMeta_at129 5 b.ram ((rv_next% loopPC [5]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [5]) (rv_next% loopPC [6]) ⟨r,t⟩ (.store .sd 12 10 0xff0) b.ram).bind
+        (suffixRun frameMeta_at129 6 b.ram) := by kernel_rfl
+  have e6 (t : Memory) : suffixRun frameMeta_at129 6 b.ram ((rv_next% loopPC [6]),⟨r,t⟩) =
+      (Act.run (rv_next% loopPC [6]) (rv_next% loopPC [7]) ⟨r,t⟩ (.store .sd 12 0 0x0) b.ram).bind
+        (suffixRun frameMeta_at129 7 b.ram) := by kernel_rfl
   rw [e0,save (j := 0) (rt := 0) (off := 0xfc8) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
   rw [e1,save (j := 1) (rt := 0) (off := 0xfd0) g hi ok cells regs.current
@@ -99,7 +100,7 @@ theorem step (g : Region b a) (hi : i < frameCount b.ram) (ok : a.toNat + 64 * (
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
   rw [e5,save (j := 5) (rt := 10) (off := 0xff0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) regs.sentinel, Option.bind_some]
-  change suffixRun b700 6 b.ram (loopPC+24,⟨r,setWords a i m 7⟩) = _
+  change suffixRun frameMeta_at129 6 b.ram ((rv_next% loopPC [6]),⟨r,setWords a i m 7⟩) = _
   rw [e6,save (j := 7) (rt := 0) (off := 0x0) g hi ok cells regs.current
     (by decide) (by decide) (by decide) rfl, Option.bind_some]
   exact test g hi regs _

@@ -69,7 +69,7 @@ theorem octetsFile {bank : RamBank} {m : Memory} {pa : PAddr} {dt : File}
     h 6 (by decide),
     h 7 (by decide)⟩
 
-def reads : List Site := rv_sites% KA.snapshot [KA.fdtU64+0xa,KA.fdtU64+0x2a]
+def reads : List Site := rv_sites% KA.snapshot [(rv_pc% KA.fdtU64 [4]),(rv_pc% KA.fdtU64 [12])]
 
 private theorem loadByte {bank : RamBank} {m : Memory} {i : Site} {xs : List Site}
     {p : PAddr} {r : RegMap} {va : PAddr} {v : BitVec 8}

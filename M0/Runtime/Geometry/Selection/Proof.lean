@@ -16,18 +16,18 @@ variable {bank : RamBank} {m : Memory} {r : RegMap} {p e : Addr}
     {s : Winners} {x : Region} {xs : List Region}
 
 private def tagged (r : RegMap) (x : Region) := r.set 7 (BitVec.setWidth 64 x.tag)
-private def basePC := KA.allocatorInit + 0xb6
+private def basePC := rv_pc% KA.allocatorInit [65]
 
 private theorem dispatch (row : Row bank m p x) (live : Live r p e s) :
-    Early.run loopPC ⟨r,m⟩ b6 bank =
+    Early.run loopPC ⟨r,m⟩ allocatorInit_at63 bank =
       some ((if x.tag = 8 then basePC else nextPC),⟨tagged r x,m⟩) := by
   have tag : ∀ i : Fin 256,
       bcond .BNE (BitVec.setWidth 64 (BitVec.ofNat 8 i.val)) 8 =
         decide (BitVec.ofNat 8 i.val ≠ 8) := by decide +kernel
   have eq : bcond .BNE (BitVec.setWidth 64 x.tag) 8 = decide (x.tag ≠ 8) := by
     simpa using tag ⟨x.tag.toNat,x.tag.isLt⟩
-  unfold b6
-  rw [readAt .lbu 7 11 0 p (KA.allocatorInit+0xb2) row.tag
+  unfold allocatorInit_at63
+  rw [readAt .lbu 7 11 0 p (rv_pc% KA.allocatorInit [64]) row.tag
     (by rw [effective,live.2.2.1]; exact BitVec.add_zero _)]
   rw [show (if x.tag = 8 then basePC else nextPC) =
       (if decide (x.tag ≠ 8) then nextPC else basePC) by simp only [decide_eq_true_eq,ite_not]]
@@ -38,13 +38,13 @@ private theorem dispatch (row : Row bank m p x) (live : Live r p e s) :
 private theorem loads (row : Row bank m p x) (live : Live r p e s) (tag : x.tag = 8) :
     Early.run basePC ⟨r,m⟩ ((visitBody x s).take 2) bank =
       some (comparePC,⟨(r.set 7 x.start).set 28 x.size,m⟩) := by
-  have prefixEq : (visitBody x s).take 2 = b8.take 2 := by
+  have prefixEq : (visitBody x s).take 2 = allocatorInit_at65.take 2 := by
     rw [visitBody,ite_eq_left tag]
     cases classify x <;> rfl
   rw [prefixEq]
-  unfold b8
-  rw [show List.take 2 _ = [b8[0],b8[1]] from rfl]
-  rw [readAt .ld 7 11 4080 (p-16) (KA.allocatorInit+0xba) row.start
+  unfold allocatorInit_at65
+  rw [show List.take 2 _ = [allocatorInit_at65[0],allocatorInit_at65[1]] from rfl]
+  rw [readAt .ld 7 11 4080 (p-16) (rv_pc% KA.allocatorInit [66]) row.start
     (by rw [effective,live.2.2.1,BitVec.sub_eq_add_neg]; rfl)]
   rw [readAt .ld 28 11 4088 (p-8) comparePC row.size (by
     change r.get 11 + BitVec.signExtend 64 4088#12 = p - 8
@@ -53,7 +53,7 @@ private theorem loads (row : Row bank m p x) (live : Live r p e s) (tag : x.tag 
 
 private theorem handle (row : Row bank m p x) (live : Live r p e s)
     (v : s.Valid) (ok : SoundRow x) :
-    ∃ q, Early.run loopPC ⟨r,m⟩ (b6 ++ visitBody x s) bank = some (nextPC,⟨q,m⟩) ∧
+    ∃ q, Early.run loopPC ⟨r,m⟩ (allocatorInit_at63 ++ visitBody x s) bank = some (nextPC,⟨q,m⟩) ∧
       Live q p e (s.step x) := by
   have tag := dispatch row live
   by_cases hit : x.tag = 8
@@ -68,13 +68,13 @@ private theorem handle (row : Row bank m p x) (live : Live r p e s)
     exact ⟨_,tag,live⟩
 
 private theorem advance (bank : RamBank) (m : Memory) (live : Live r p e s) :
-    ∃ q, Early.run nextPC ⟨r,m⟩ b7 bank =
+    ∃ q, Early.run nextPC ⟨r,m⟩ allocatorInit_at61 bank =
         some ((if p+24 = e then splitPC else loopPC),⟨q,m⟩) ∧ Live q (p+24) e s := by
   let q := r.set 11 (p+24)
   refine ⟨q,?_,?_⟩
   · have eq : applyWord (· + ·) (r.get 11) 24 = p + 24 := by rw [applyWord_eq,live.2.2.1]
-    change Early.run (KA.allocatorInit+0xaa) ⟨r.set 11 (applyWord (· + ·) (r.get 11) 24),m⟩
-      [b7[1]] bank = _
+    change Early.run (rv_pc% KA.allocatorInit [62]) ⟨r.set 11 (applyWord (· + ·) (r.get 11) 24),m⟩
+      [allocatorInit_at61[1]] bank = _
     rw [eq,show (if p+24 = e then splitPC else loopPC) =
       (if p+24 == e then splitPC else loopPC) by simp only [beq_iff_eq]]
     exact branch .BEQ 11 17 0x80 _ _ _ (by

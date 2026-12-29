@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Start.Code
 
@@ -7,11 +8,11 @@ namespace M0.Runtime.FrameAllocator.Find
 open MachCSL M0.Early
 
 def entry := Start.loopPC
-def stop := entry + 0x25e
-def hit := entry + 18
+def stop := rv_next% entry [226]
+def hit := rv_next% entry [5]
 
-def check := rv_sites% KA.allocatorSnapshot [entry,entry+4]
-def read := rv_sites% KA.allocatorSnapshot [entry+4,hit]
+def check := rv_sites% KA.allocatorSnapshot [entry,rv_next% entry [1]]
+def read := rv_sites% KA.allocatorSnapshot [rv_next% entry [1],hit]
 def sites := check ++ read
 def rows := Early.code sites
 

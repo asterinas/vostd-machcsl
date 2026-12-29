@@ -1,6 +1,7 @@
 import M0.Runtime.Kspace.FromAllocator
 import M0.Runtime.Kspace.Record.Preserve
 import M0.Runtime.Kspace.Cache.Enter.Spec
+import M0.Runtime.Kspace.Pool.Spec
 import M0.Runtime.Kspace.Cache.Seed
 import M0.Runtime.Format.Inline.Spec
 import M0.Runtime.FrameAllocator.Account.Spec
@@ -19,6 +20,7 @@ structure ImageOK (img : Image) : Prop where
 
 structure Post (img : Image) (s t : State) : Prop where
   initial : Drain.Returned img s
-  trace : ∃ u v, Record.Done s u ∧ Next.Post u v ∧ Cache.Enter.Ready v ∧ Cache.Enter.Post v t
+  trace : ∃ u v w, Record.Done s u ∧ Next.Post u v ∧ Cache.Enter.Ready v ∧
+    Cache.Enter.Post v w ∧ Pool.Post w t
 
 end M0.Runtime.Kspace

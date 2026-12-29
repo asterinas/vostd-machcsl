@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Mark.Start.Code
 
@@ -7,18 +8,18 @@ including the optional prefix below RAM. -/
 namespace M0.Runtime.Metadata.Mark.Select
 open MachCSL M0.Early M0.Bare Start
 
-def nextPC := loopPC - 6
-def testPC := loopPC + 4
-def dispatchPC := loopPC + 28
-def firstPC := loopPC + 70
-def fieldsPC := loopPC + 96
+def nextPC := rv_pc% KA.frameMeta [439]
+def testPC := rv_next% loopPC [2]
+def dispatchPC := rv_next% loopPC [9]
+def firstPC := rv_next% loopPC [24]
+def fieldsPC := rv_next% loopPC [33]
 
 def more := rv_sites% KA.metadataSnapshot [nextPC,loopPC]
 def test := rv_sites% KA.metadataSnapshot [loopPC,testPC]
 def load := rv_sites% KA.metadataSnapshot [testPC,dispatchPC]
-def initial := rv_sites% KA.metadataSnapshot [firstPC,firstPC+10]
-def fields := rv_sites% KA.metadataSnapshot [fieldsPC,fieldsPC+22]
-def dispatch := rv_sites% KA.metadataSnapshot [dispatchPC,dispatchPC+14]
+def initial := rv_sites% KA.metadataSnapshot [firstPC,rv_next% firstPC [3]]
+def fields := rv_sites% KA.metadataSnapshot [fieldsPC,rv_next% fieldsPC [6]]
+def dispatch := rv_sites% KA.metadataSnapshot [dispatchPC,rv_next% dispatchPC [6]]
 
 def read (first : Bool) := if first then initial ++ fields else load
 def header := test ++ (load ++ (initial ++ fields))

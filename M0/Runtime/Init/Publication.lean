@@ -35,16 +35,6 @@ theorem published_count : publishedPCs.length = 2724 ∧ publishedPCs.Nodup :=
 namespace Reset
 open M0.Rust.PostFdt
 
-def publishedPairs := [(phys KA.infoSlow, phys KA.infoSlow)]
-
-theorem published_shared : SharedCode Normalize.allRows (overlapBytes publishedPairs) :=
-  overlap_known _ _ (by decide +kernel)
-
-theorem publish_free : ∀ a ∈ unread Publish.extraRows (overlapBytes publishedPairs),
-    afterNormalized.free a.toNat :=
-  afterNormalized.freshBytes [(phys KA.infoSlow + 0x148, 0x64),
-    (phys KA.infoOnce + 0x26, 0xa)] _ _ (by decide +kernel) (by decide +kernel)
-
 structure PublishedInput (img : Image) (data : Fdt.Header) : Prop extends NormalizedInput img data where
   onceCode : codeOK img Publish.extraRows = true
   onceLayout : img.codeLayout Publish.extraRows = true
@@ -52,7 +42,7 @@ structure PublishedInput (img : Image) (data : Fdt.Header) : Prop extends Normal
 theorem PublishedInput.extension {img : Image} {data : Fdt.Header} (h : PublishedInput img data) :
     Extension img afterNormalized Normalize.allRows Publish.extraRows :=
   ⟨h.toNormalizedInput.extension.checked, h.onceCode, h.onceLayout,
-    ⟨_, published_shared, publish_free⟩⟩
+    fetch_coverage% afterNormalized Normalize.allRows Publish.extraRows⟩
 
 def afterPublished := afterNormalized.takeRows Publish.extraRows
 

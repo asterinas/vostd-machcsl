@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Search.Spec
 import M0.Runtime.Early.ByteRanges
 
@@ -19,8 +20,8 @@ structure EmitSlot where
   tag : Addr
   more : Bool
 
-def push := Merge.b14 ++ Merge.b15
-def exit := base + 0x306
+def push := Merge.normalizeRegions_at246 ++ Merge.normalizeRegions_at247
+def exit := rv_next% base [260]
 def after (p : EmitSlot) := if p.more then cursor else exit
 def count (xs : Bytes) (n : Nat) := write xs 0x3000 8 (word n)
 def appendRow (i : Nat) (xs : Bytes) (x : Region) :=

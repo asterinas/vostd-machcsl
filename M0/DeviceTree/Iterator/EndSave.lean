@@ -25,7 +25,7 @@ theorem save (c : Context) (m : Memory) (layout : Layout sp out cursor)
     (args : Call r sp out cursor) (slice : Slice st cursor pa dt j)
     (enough : 4 ≤ (Node.Property.available dt j).toNat) :
     program.run c.bank KA.fdtChild (frame r st m) 1 =
-      some (KA.fdtChild+0x14,frame (savedRegs r (Node.Property.available dt j)) (spill r st sp) m) := by
+      some ((rv_pc% KA.fdtChild [10]),frame (savedRegs r (Node.Property.available dt j)) (spill r st sp) m) := by
   have up := layout.beforeCursor
   have low := layout.low
   have hi := layout.fits
@@ -43,46 +43,46 @@ theorem save (c : Context) (m : Memory) (layout : Layout sp out cursor)
     intro he
     rw [he] at enough
     exact (by decide : ¬ 4 ≤ (0#64).toNat) enough
-  rw [one Blocks.b83]
-  simp only [sites,Blocks.b83,basic,Option.getD_some]
-  rw [core (KA.fdtChild+2) 2 (applyWord (· + ·) (r.get 2) (-0x40)),top]
+  rw [one Blocks.fdtChild_at0]
+  simp only [sites,Blocks.fdtChild_at0,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fdtChild [1]) 2 (applyWord (· + ·) (r.get 2) (-0x40)),top]
   change Early.run _ (frame (Node.Property.push r) st m) _ _ = _
-  rw [Ascii.saveAt c 2 1 (sp-64) 56 (KA.fdtChild+4) stack align (by omega),
-      Ascii.saveAt c 2 8 (sp-64) 48 (KA.fdtChild+6) stack align (by omega),
-      Ascii.saveAt c 2 9 (sp-64) 40 (KA.fdtChild+8) stack align (by omega),
-      Ascii.saveAt c 2 18 (sp-64) 32 (KA.fdtChild+10) stack align (by omega),
-      Ascii.saveAt c 2 19 (sp-64) 24 (KA.fdtChild+12) stack align (by omega)]
+  rw [Ascii.saveAt c 2 1 (sp-64) 56 (rv_pc% KA.fdtChild [2]) stack align (by omega),
+      Ascii.saveAt c 2 8 (sp-64) 48 (rv_pc% KA.fdtChild [3]) stack align (by omega),
+      Ascii.saveAt c 2 9 (sp-64) 40 (rv_pc% KA.fdtChild [4]) stack align (by omega),
+      Ascii.saveAt c 2 18 (sp-64) 32 (rv_pc% KA.fdtChild [5]) stack align (by omega),
+      Ascii.saveAt c 2 19 (sp-64) 24 (rv_pc% KA.fdtChild [6]) stack align (by omega)]
   change Early.run _ (frame (Node.Property.push r) (spill r st sp) m) _ _ = _
-  rw [core (KA.fdtChild+0xe) 9 (applyWord (· + ·) 0 (r.get 11)),
+  rw [core (rv_pc% KA.fdtChild [7]) 9 (applyWord (· + ·) 0 (r.get 11)),
       show applyWord (· + ·) 0 (r.get 11) = r.get 11 by simp [applyWord_eq],
-      loadSlot c 11 11 cursor 8 (KA.fdtChild+0x10) _ (by exact args.slice) layout.source (by omega) len,
-      core (KA.fdtChild+0x12) 8 (applyWord (· + ·) 0 (r.get 10)),
+      loadSlot c 11 11 cursor 8 (rv_pc% KA.fdtChild [8]) _ (by exact args.slice) layout.source (by omega) len,
+      core (rv_pc% KA.fdtChild [9]) 8 (applyWord (· + ·) 0 (r.get 10)),
       show applyWord (· + ·) 0 (r.get 10) = r.get 10 by simp [applyWord_eq]]
   change Early.run _ (frame (savedRegs r (Node.Property.available dt j)) _ m) _ _ = _
-  rw [branch .BEQ 11 0 0xb2 false (KA.fdtChild+0x14) cond]
+  rw [branch .BEQ 11 0 0xb2 false (rv_pc% KA.fdtChild [10]) cond]
   rfl
 
 theorem activeCheck (c : Context) (m : Memory) (layout : Layout sp out cursor)
     (args : Call r sp out cursor) (active : st (cursor+72) = 0) (len : PAddr) :
-    program.run c.bank (KA.fdtChild+0x14) (frame (savedRegs r len) st m) 1 =
-      some (KA.fdtChild+0x1c,frame (activeRegs r len) st m) := by
+    program.run c.bank (rv_pc% KA.fdtChild [10]) (frame (savedRegs r len) st m) 1 =
+      some ((rv_pc% KA.fdtChild [13]),frame (activeRegs r len) st m) := by
   have e : effective (savedRegs r len) 9 72 = addr (cursor+72) := by
     change r.get 11 + BitVec.ofNat 64 72 = _
     rw [args.slice,Stack.plus]
-  rw [one Blocks.b84]
-  simp only [sites,Blocks.b84,basic,Option.getD_some]
-  rw [byteLoad false 10 9 72 (KA.fdtChild+0x18) (flagByte c layout active m) e]
+  rw [one Blocks.fdtChild_at10]
+  simp only [sites,Blocks.fdtChild_at10,basic,Option.getD_some]
+  rw [byteLoad false 10 9 72 (rv_pc% KA.fdtChild [11]) (flagByte c layout active m) e]
   rfl
 
 def firstCall (r : RegMap) :=
-  ((r.set 10 (r.get 9)).set 1 (PcRel.upper (KA.fdtChild+0x1e) KA.peekU32)).set 1 (KA.fdtChild+0x26)
+  ((r.set 10 (r.get 9)).set 1 (PcRel.upper (rv_pc% KA.fdtChild [14]) KA.peekU32)).set 1 (rv_pc% KA.fdtChild [16])
 
 theorem callFirst (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
-    program.run c.bank (KA.fdtChild+0x1c) (frame r st m) 1 =
+    program.run c.bank (rv_pc% KA.fdtChild [13]) (frame r st m) 1 =
       some (KA.peekU32,frame (firstCall r) st m) := by
-  rw [one Blocks.b85]
-  simp only [sites,Blocks.b85,basic,Option.getD_some]
-  rw [core (KA.fdtChild+0x1e) 10 (applyWord (· + ·) 0 (r.get 9)),
+  rw [one Blocks.fdtChild_at13]
+  simp only [sites,Blocks.fdtChild_at13,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fdtChild [14]) 10 (applyWord (· + ·) 0 (r.get 9)),
       show applyWord (· + ·) 0 (r.get 9) = r.get 9 by simp [applyWord_eq]]
   rfl
 

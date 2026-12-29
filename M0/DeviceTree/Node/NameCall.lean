@@ -14,7 +14,7 @@ variable [win : Runtime.Stack.Window]
 
 def utfRegs (r : RegMap) (sp n : Nat) :=
   let r := (r.set 12 (index n)).set 10 (Runtime.Stack.addr (sp-32))
-  (r.set 1 (KA.strAtOffset + 0x60 + 0x5000)).set 1 (KA.strAtOffset + 0x68)
+  (r.set 1 ((rv_pc% KA.strAtOffset [31]) + 0x5000)).set 1 (rv_pc% KA.strAtOffset [33])
 
 theorem call (bank : RamBank) (r : RegMap) (st : Bytes) (m : Memory) (sp n : Nat)
     (stack : r.get 2 = Runtime.Stack.addr (sp-32)) (len : r.get 12 = count n) :
@@ -25,17 +25,17 @@ theorem call (bank : RamBank) (r : RegMap) (st : Bytes) (m : Memory) (sp n : Nat
   have pos : applyWord (· - ·) 0 (count n) = index n := by
     simp [applyWord_eq, count, index]
   conv => lhs; rw [← hu]
-  rw [one Blocks.b393]
-  simp only [sites, Blocks.b393, basic, Option.getD_some, u]
-  rw [Runtime.Stack.core (KA.strAtOffset + 0x5e) 12 (applyWord (· - ·) 0 (count n)), pos,
-      Runtime.Stack.core (KA.strAtOffset + 0x60) 10 (applyWord (· + ·) 0 (Runtime.Stack.addr (sp-32))),
+  rw [one Blocks.strAtOffset_at29]
+  simp only [sites, Blocks.strAtOffset_at29, basic, Option.getD_some, u]
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [30]) 12 (applyWord (· - ·) 0 (count n)), pos,
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [31]) 10 (applyWord (· + ·) 0 (Runtime.Stack.addr (sp-32))),
       show applyWord (· + ·) 0 (Runtime.Stack.addr (sp-32)) = Runtime.Stack.addr (sp-32) by simp [applyWord_eq]]
   change Early.run _ (Runtime.Stack.frame ((u.set 12 _).set 10 _) st m) _ _ = _
   rw [hu]
   rfl
 
 structure Called (r t : RegMap) (sp : Nat) (ptr : PAddr) (n : Nat) : Prop where
-  ra : t.get 1 = KA.strAtOffset + 0x68
+  ra : t.get 1 = (rv_pc% KA.strAtOffset [33])
   stack : t.get 2 = Runtime.Stack.addr (sp-32)
   out : t.get 10 = Runtime.Stack.addr (sp-32)
   name : t.get 11 = ptr

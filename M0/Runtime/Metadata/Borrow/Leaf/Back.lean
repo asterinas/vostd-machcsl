@@ -13,7 +13,7 @@ set_option maxHeartbeats 1400000
 def testOps : List Instruction :=
   let p := back
   [⟨p,p+2,.load .ld 10 2 0x30⟩,
-   ⟨p+2,p+6,.core (.simple (.branch .BEQ 20 10 0x3b8))⟩]
+   ⟨p+2,p+6,.core (.simple (.branch .BEQ 20 10 ((done - (p+2)).setWidth 13)))⟩]
 
 theorem testDecoded : test.map Site.instruction = testOps := by kernel_rfl
 

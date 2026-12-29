@@ -13,28 +13,27 @@ set_option maxRecDepth 32768
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private theorem joinStatus :
-    status (GF := GF) oncePA 2 ∗ Bss.zeroRange (oncePA + 4) earlyPA ⊢
-    block oncePA 8 (nthByte (n := 8) 2) ∗ block (oncePA + 8) Tail.afterOnce (fun _ => 0) := by
-  have cover := Bss.zero_split (GF := GF) (oncePA + 4) (oncePA + 8) earlyPA
+    status (GF := GF) oncePA 2 ∗ Bss.afterGlobals ⊢
+    block oncePA 8 (nthByte (n := 8) 2) ∗
+      (Tail.bssGap 0).own ∗ (Tail.bssGap 1).own ∗ (Tail.bssGap 2).own := by
   have low : status (GF := GF) oncePA 2 ⊢ block oncePA 4 (nthByte (n := 8) 2) := by
     apply block_congr (xs := nthByte (n := 4) 2)
     have same : ∀ j : Fin 4, nthByte (n := 4) 2 j = nthByte (n := 8) 2 j := by decide +kernel
     exact fun j hj => same ⟨j,hj⟩
-  have high : Bss.zeroRange (GF := GF) (oncePA + 4) (oncePA + 8) ⊢
+  have high : block (GF := GF) (oncePA + 4) 4 (fun _ => 0) ⊢
       block (oncePA + 4) 4 (fun j => nthByte (n := 8) 2 (4+j)) := by
-    rw [Bss.zeroRange, show (oncePA + 8).toNat - (oncePA + 4).toNat = 4 by decide +kernel]
     apply block_congr
     have zero : ∀ j : Fin 4, 0 = nthByte (n := 8) 2 (4+j.val) := by decide +kernel
     exact fun j hj => zero ⟨j,hj⟩
   have both := (sep_mono low high).trans (block_split oncePA 4 4 (nthByte (n := 8) 2)).2
-  iintro ⟨Ho, Hz⟩
-  icases cover $$ Hz with ⟨Hz, Hrest⟩
-  isplitr [Hrest]
-  · iapply both
-    iframe Ho Hz
-  rw [show block (GF := GF) (oncePA + 8) Tail.afterOnce (fun _ => 0) =
-    Bss.zeroRange (oncePA + 8) earlyPA by rfl]
-  iexact Hrest
+  have parts : Bss.afterGlobals (GF := GF) =
+      iprop(block (oncePA + 4) 4 (fun _ => 0) ∗
+        (Tail.bssGap 0).own ∗ (Tail.bssGap 1).own ∗ (Tail.bssGap 2).own ∗ emp) := rfl
+  rw [parts]
+  iintro ⟨Ho,Hz,Hfirst,Hmid,Hlast,_⟩
+  iframe Hfirst Hmid Hlast
+  iapply both
+  iframe Ho Hz
 
 private theorem findParts (cpu : CPU) (img : Image) (pa : PAddr) (dt : File) (r : RegMap) :
     State.own (GF := GF) cpu (Find.result img pa dt r) ⊢
@@ -58,7 +57,9 @@ private def slots (img : Image) (f : RegFile) (old : RegMap) : IProp GF :=
       block copyPA 56 (Tail.fromWords (record pa dt)) ∗
       block Rust.Fdt.resultPA 56 (Tail.fromWords (record pa dt)) ∗
       bytesPointsTo (KA.stackTop - 8) 8 (DFrac.own 1) (f .x1) ∗
-      block Tail.countersPA Tail.countersSize (Tail.fromImage img Tail.countersPA) ∗
+      block Tail.idPA 8 (Tail.fromImage img Tail.idPA) ∗
+      block Tail.countPA 4 (Tail.fromImage img Tail.countPA) ∗
+      block Tail.loggerPA 16 (Tail.fromImage img Tail.loggerPA) ∗
       Rust.hartSlot (BitVec.extractLsb' 0 32 (bootHid (i.hart k))) ∗ emp)
 
 private def residual (f : RegFile) (rest : IProp GF) : IProp GF := iprop%
@@ -67,11 +68,14 @@ private def residual (f : RegFile) (rest : IProp GF) : IProp GF := iprop%
 
 private theorem savedSlots (img : Image) (f : RegFile) (old : RegMap) (rest : IProp GF) :
     i.onceFrame k f old rest ∗
-      block Tail.countersPA Tail.countersSize (Tail.fromImage img Tail.countersPA) ⊢
+      block Tail.idPA 8 (Tail.fromImage img Tail.idPA) ∗
+      block Tail.countPA 4 (Tail.fromImage img Tail.countPA) ∗
+      block Tail.loggerPA 16 (Tail.fromImage img Tail.loggerPA) ⊢
       Bss.afterGlobals ∗ i.slots k img f old ∗ i.residual k f rest := by
   unfold onceFrame
   dsimp only
-  iintro ⟨⟨Hresult, Hcopy, Hsave, Houter, Hbss, Hhart, Hstack, Hport, Hbare, Hroot, Htrap, Hrest⟩, Hc⟩
+  iintro ⟨⟨Hresult, Hcopy, Hsave, Houter, Hbss, Hhart, Hstack, Hport, Hbare, Hroot, Htrap, Hrest⟩,
+    Hid, Hcpu, Hlog⟩
   iframe Hbss
   unfold Rust.stack
   icases Hstack with ⟨Hra, Hdtb⟩
@@ -94,7 +98,7 @@ private theorem savedSlots (img : Image) (f : RegFile) (old : RegMap) (rest : IP
   isplitr [Hfallback Hroot Htrap Hrest]
   · unfold slots
     dsimp only
-    iframe Hport Hoff Hc Hhart Hsave Houter Hdtb Hcopy Hresult Hra
+    iframe Hport Hoff Hid Hcpu Hlog Hhart Hsave Houter Hdtb Hcopy Hresult Hra
   simp only [residual, Bare.cells, Bare.after]
   iframe Hfallback Hroot Htrap Hrest
 
@@ -104,8 +108,8 @@ private theorem shape (img : Image) (f : RegFile) (r old : RegMap) :
       block initStackPA initStackSize (Find.stack img pa dt r) ∗ block pa dt.size (Dtb.byte dt) ∗
       block initRoPA initRoSize (roBytes img) ∗ block globalPA 56 (Tail.fromWords (record pa dt)) ∗
       block Tail.deepPA Tail.deepSize (Tail.fromImage img Tail.deepPA) ∗
-      block oncePA 8 (nthByte (n := 8) 2) ∗ block (oncePA + 8) Tail.afterOnce (fun _ => 0) ∗
-      status earlyPA 1 ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA ∗ Bss.zeroRange Bss.startPA globalPA ∗
+      block oncePA 8 (nthByte (n := 8) 2) ∗ (Tail.bssGap 1).own ∗
+      status earlyPA 1 ∗ (Tail.bssGap 2).own ∗ (Tail.bssGap 0).own ∗
       block Tail.dataPA Tail.dataSize (Tail.fromImage img Tail.dataPA) ∗
       block Tail.apPA (Tail.apSize i.config) (Tail.fromImage img Tail.apPA) ∗
       i.slots k img f old) := by rfl
@@ -123,14 +127,12 @@ theorem tailMemory (img : Image) (hc : Parser img) (fits : img.fits i.config = t
   unfold afterFind at pool
   unfold findState
   iintro ⟨%r, %hr, Hstate, He, Hpool, Hprev, Hcall, Hcode, %old, %hold, Hframe⟩
-  icases pool $$ Hpool with ⟨Hdeep, Hdata, Hc, Hap, Hpool⟩
+  icases pool $$ Hpool with ⟨Hdeep, Hdata, Hid, Hcpu, Hlog, Hap, Hpool⟩
   icases findParts _ img pa dt r $$ Hstate with ⟨Hr, Hs, Hstatus, Hg, Hro, Hd⟩
-  icases i.savedSlots k img f old rest $$ [Hframe Hc] with ⟨Hbss, Hslots, Hrest⟩
-  · iframe Hframe Hc
-  unfold Bss.afterGlobals
-  icases Hbss with ⟨Hfirst, Hbetween, Hafter⟩
-  icases joinStatus $$ [Hstatus Hbetween] with ⟨Honce, Hmore⟩
-  · iframe Hstatus Hbetween
+  icases i.savedSlots k img f old rest $$ [Hframe Hid Hcpu Hlog] with ⟨Hbss, Hslots, Hrest⟩
+  · iframe Hframe Hid Hcpu Hlog
+  icases joinStatus $$ [Hstatus Hbss] with ⟨Honce, Hfirst, Hmore, Hafter⟩
+  · iframe Hstatus Hbss
   iexists r, old
   isplit
   · ipureintro

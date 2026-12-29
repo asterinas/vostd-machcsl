@@ -18,20 +18,25 @@ theorem formatEnding (d : LogSite) : Console.EndBytes image d := by
     constructor <;> kernel_rfl
 
 theorem accountImage : FrameAllocator.Account.ImageOK image := by
-  refine ⟨⟨⟨?_,?_⟩,?_,formatEnding .allocator⟩,dots,?_,?_⟩
+  refine ⟨⟨⟨?_,?_⟩,?_,formatEnding .allocator⟩,dots,
+    ⟨by kernel_rfl,by kernel_rfl,?_,by kernel_rfl⟩,?_⟩
   · unfold Literal
     constructor <;> kernel_rfl
   · decide +kernel
-  all_goals constructor <;> unfold Literal <;> constructor <;> kernel_rfl
+  · constructor <;> unfold Literal <;> constructor <;> kernel_rfl
+  · unfold Literal
+    constructor <;> kernel_rfl
+  · constructor <;> unfold Literal <;> constructor <;> kernel_rfl
 
-/-- Check the page-table log, the indirect allocation target and both
-CPU-local cache words against this same image. -/
+/-- Check the page-table log, the indirect allocation target, the cache
+and both the local pool borrow flag and list sizes against the ELF. -/
 theorem kspaceImage : Kspace.ImageOK image := by
-  refine ⟨accountImage,?_,Kspace.Next.ImageOK.ofFeed accountImage.method ?_,?_⟩
+  refine ⟨accountImage,?_,Kspace.Next.ImageOK.ofFeed accountImage.method ?_ ?_,?_⟩
   · unfold Console.Inline.Text
     kernel_rfl
   · unfold Literal
     constructor <;> kernel_rfl
+  · kernel_rfl
   · kernel_rfl
 
 end M0.Artifact

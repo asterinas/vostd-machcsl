@@ -22,11 +22,6 @@ def withObject := afterAllocator.takeRange Logger.objectPA 16
 
 theorem object_free : afterAllocator.allows Logger.objectPA 16 = true := by decide +kernel
 
-theorem logger_free : ∀ a ∈ unread Logger.extraRows [], withObject.free a.toNat :=
-  withObject.freshBytes [(phys KA.ostdInit + 0x18, 0x52), (phys KA.ostdInit + 0x19a, 0x14),
-    (phys KA.cmdSlow, 0x8e), (phys KA.commandLine, 10),
-    (phys KA.setLogger,0x38)] _ _ (by decide +kernel) (by decide +kernel)
-
 structure LoggerInput (img : Image) (data : Fdt.Header) : Prop extends AllocatorInput img data where
   writable : img.dataLayout Logger.objectPA 16 true = true
   table : Logger.table.matchesBytes (roBytes img) = true
@@ -36,7 +31,7 @@ structure LoggerInput (img : Image) (data : Fdt.Header) : Prop extends Allocator
 theorem LoggerInput.extension {img : Image} {data : Fdt.Header} (h : LoggerInput img data) :
     Extension img withObject Allocator.allRows Logger.extraRows :=
   ⟨h.toAllocatorInput.extension.checked, h.logCode, h.logLayout,
-    ⟨[], (by intro a ha; contradiction), logger_free⟩⟩
+    fetch_coverage% withObject Allocator.allRows Logger.extraRows⟩
 
 def afterLogger := withObject.takeRows Logger.extraRows
 

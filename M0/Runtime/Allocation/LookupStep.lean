@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupTag
 
 /-! One iteration decodes and validates a full property. Keep the
@@ -14,7 +15,7 @@ set_option maxRecDepth 32768
 
 def call (u : RegMap) (off : Nat) :=
   let s := ((u.set 12 KA.deviceTree).set 10 (addr (off+80))).set 11 (addr off)
-  (s.set 1 (callPC+6-0x2000)).set 1 afterPC
+  (s.set 1 ((rv_next% callPC [3])-0x2000)).set 1 afterPC
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -60,11 +61,11 @@ theorem invoke (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u of
       exact Runtime.Stack.plus off 80
     have sp : applyWord (· + ·) 0#64 (u.get 2) = addr off := by
       rw [applyWord_eq,h.sp,BitVec.zero_add]
-    rw [one Blocks.b610]
-    simp only [sites,Blocks.b610,basic,Option.getD_some]
-    rw [Ascii.restoreAt c 12 off 32 (callPC+2) KA.deviceTree h.sp l.aligned (by omega) data.owner,
-        Runtime.Stack.core (callPC+4) 10 (applyWord (· + ·) (u.get 2) 80),e,
-        Runtime.Stack.core (callPC+6) 11 (applyWord (· + ·) 0#64 (u.get 2)),sp]
+    rw [one Blocks.cpuProperty_at60]
+    simp only [sites,Blocks.cpuProperty_at60,basic,Option.getD_some]
+    rw [Ascii.restoreAt c 12 off 32 (rv_next% callPC [1]) KA.deviceTree h.sp l.aligned (by omega) data.owner,
+        Runtime.Stack.core (rv_next% callPC [2]) 10 (applyWord (· + ·) (u.get 2) 80),e,
+        Runtime.Stack.core (rv_next% callPC [3]) 11 (applyWord (· + ·) 0#64 (u.get 2)),sp]
     rfl
   · rw [Nat.sub_add_cancel (by omega)]
     exact h.sp

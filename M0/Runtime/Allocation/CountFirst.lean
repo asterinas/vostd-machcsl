@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountIter
 
 /-! Initialize the CPU-name and property keys for the first child.
@@ -26,29 +27,29 @@ variable {b : BootConfig} {r : RegMap} {m : Memory} {a : PAddr}
 
 private theorem present {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (node : Word m childPA 8 a)
     (nz : a ≠ 0) :
-    program.step b.ram firstPC ⟨r,m⟩ = some (KA.processorCount+0x72,⟨r.set 20 a,m⟩) := by
+    program.step b.ram firstPC ⟨r,m⟩ = some ((rv_pc% KA.processorCount [36]),⟨r.set 20 a,m⟩) := by
   have eq : program.step b.ram firstPC ⟨r,m⟩ =
-      (Act.run firstPC (firstPC+2) ⟨r,m⟩
-        (.load .ld 20 2 0xe0) b.ram).bind (suffixRun b165 1 b.ram) := by kernel_rfl
-  have rest : suffixRun b165 1 b.ram (firstPC+2,⟨r.set 20 a,m⟩) =
-      (Act.run (firstPC+2) (KA.processorCount+0x72) ⟨r.set 20 a,m⟩
-        (.core (.simple (.branch .BEQ 20 0 0x190))) b.ram).bind (suffixRun b165 2 b.ram) := by
+      (Act.run firstPC (rv_next% firstPC [1]) ⟨r,m⟩
+        (.load .ld 20 2 0xe0) b.ram).bind (suffixRun processorCount_at34 1 b.ram) := by kernel_rfl
+  have rest : suffixRun processorCount_at34 1 b.ram ((rv_next% firstPC [1]),⟨r.set 20 a,m⟩) =
+      (Act.run (rv_next% firstPC [1]) (rv_pc% KA.processorCount [36]) ⟨r.set 20 a,m⟩
+        (.core (.simple (.branch .BEQ 20 0 0x190))) b.ram).bind (suffixRun processorCount_at34 2 b.ram) := by
     kernel_rfl
   have test : MachCSL.bcond .BEQ ((r.set 20 a).get 20) ((r.set 20 a).get 0) = false :=
     beq_eq_false_iff_ne.mpr nz
   rw [eq,load (op := .ld) (r := r) (d := 20) (rs := 2) (k := 0xe0)
     (va := sp+0xe0) (a := childPA) (by rw [hs]; rfl) (by rfl)
     (p.legal (sp+0xe0) 8) node (by decide),Option.bind_some]
-  change suffixRun b165 1 b.ram (firstPC+2,⟨r.set 20 a,m⟩) = _
-  rw [rest,branch (pc := firstPC+2) (k := 0x190) test]
+  change suffixRun processorCount_at34 1 b.ram ((rv_next% firstPC [1]),⟨r.set 20 a,m⟩) = _
+  rw [rest,branch (pc := (rv_next% firstPC [1])) (k := 0x190) test]
   rfl
 
 private theorem setup {allowHigh : Bool} (p : Plan b allowHigh) (hs : r.get 2 = sp) (cell : Has m regPA 8) :
-    program.step b.ram (KA.processorCount+0x72) ⟨r,m⟩ =
+    program.step b.ram (rv_pc% KA.processorCount [36]) ⟨r,m⟩ =
       some (nodePC,⟨keys r,put regPA 8 regName m⟩) := by
-  have eq : program.step b.ram (KA.processorCount+0x72) ⟨r.set 2 sp,m⟩ =
-      (Act.run (KA.processorCount+0x9c) (KA.processorCount+0x9e) ⟨keys (r.set 2 sp),m⟩
-        (.store .sd 2 10 0) b.ram).bind (suffixRun b166 13 b.ram) := by kernel_rfl
+  have eq : program.step b.ram (rv_pc% KA.processorCount [36]) ⟨r.set 2 sp,m⟩ =
+      (Act.run (rv_pc% KA.processorCount [48]) (rv_pc% KA.processorCount [49]) ⟨keys (r.set 2 sp),m⟩
+        (.store .sd 2 10 0) b.ram).bind (suffixRun processorCount_at36 13 b.ram) := by kernel_rfl
   rw [set_known _ _ _ hs] at eq
   have st : (keys r).get 2 = sp := hs
   rw [eq,store (op := .sd) (r := keys r) (rs := 2) (rt := 10) (k := 0)

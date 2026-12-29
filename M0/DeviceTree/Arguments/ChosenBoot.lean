@@ -27,7 +27,7 @@ def chosenPrefix (img : Image) (data : Fdt.Header) (σ : MState) : Prop :=
 theorem chosen_continue (img : Image) (hfit : img.fits = true)
     (data : Fdt.Header) (h : ChosenInput img data) (f : RegFile) (hs : Seed f) :
     resumeAt hart (afterService (land f)) chosenReturn (chosenState img data f) ⊢@{IProp GF}
-      resumeAt hart (afterService (land f)) (KA.infoSlow + 0x96) (postState img data f) := by
+      resumeAt hart (afterService (land f)) (rv_pc% KA.infoSlow [49]) (postState img data f) := by
   have hk : Config (GF := GF) (afterService (land f)) :=
     Sbi.post_config hs.handoff.enabled hs.ready _
   unfold resumeAt postState chosenState

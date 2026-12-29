@@ -15,28 +15,28 @@ def harts (b : BootConfig) := BitVec.ofNat 32 b.harts
 def record (b : BootConfig) (m : Memory) := put num 4 (harts b) (put current 4 0 m)
 
 def currentRegs (r : RegMap) :=
-  let s := ((r.set 10 0).set 10 KA.cpuLocal).set 11 (PcRel.upper (KA.ostdInit + 0x92) KA.cpuLocal)
-  let t := ((s.set 12 (PcRel.upper (KA.ostdInit + 0x96) KA.currentCpu)).set 11 KA.cpuLocal).set 12 KA.currentCpu
+  let s := ((r.set 10 0).set 10 KA.cpuLocal).set 11 (PcRel.upper (rv_pc% KA.ostdInit [44]) KA.cpuLocal)
+  let t := ((s.set 12 (PcRel.upper (rv_pc% KA.ostdInit [45]) KA.currentCpu)).set 11 KA.cpuLocal).set 12 KA.currentCpu
   (t.set 12 cpuOff).set 10 KA.currentCpu
 
 def countRegs (b : BootConfig) (r : RegMap) := r.set 10 (BitVec.signExtend 64 (harts b))
 
 def metaRegs (r : RegMap) :=
-  let s := r.set 10 (PcRel.upper (KA.ostdInit + 0xd6) KA.numCpus)
-  (s.set 1 (PcRel.upper (KA.ostdInit + 0xde) KA.frameMeta)).set 1 (KA.ostdInit+0xe6)
+  let s := r.set 10 (PcRel.upper (rv_pc% KA.ostdInit [65]) KA.numCpus)
+  (s.set 1 (PcRel.upper (rv_pc% KA.ostdInit [67]) KA.frameMeta)).set 1 (rv_pc% KA.ostdInit [69])
 
 variable {b : BootConfig} {r : RegMap} {m : Memory}
 
 theorem markCurrent {allowHigh : Bool} (p : Plan b allowHigh) (gp : r.get 3 = KA.cpuLocal) (cell : Has m current 4) :
     program.run b.ram resume ⟨r,m⟩ 3 =
-      some (KA.ostdInit+0xd0, ⟨currentRegs r,put current 4 0 m⟩) := by
+      some ((rv_pc% KA.ostdInit [63]), ⟨currentRegs r,put current 4 0 m⟩) := by
   have status : program.step b.ram resume ⟨r,m⟩ =
-      some (KA.ostdInit+0x90,⟨r.set 10 0,m⟩) := by kernel_rfl
-  have eq : program.step b.ram (KA.ostdInit+0x90) ⟨(r.set 3 KA.cpuLocal).set 10 0,m⟩ =
-      some (KA.ostdInit+0xa6,⟨currentRegs (r.set 3 KA.cpuLocal),m⟩) := by kernel_rfl
-  have write : program.step b.ram (KA.ostdInit+0xa6) ⟨currentRegs r,m⟩ =
-      (Act.run (KA.ostdInit+0xa6) (KA.ostdInit+0xaa) ⟨currentRegs r,m⟩
-        (.store .sw 10 0 0) b.ram).bind (suffixRun b9 1 b.ram) := by kernel_rfl
+      some ((rv_pc% KA.ostdInit [43]),⟨r.set 10 0,m⟩) := by kernel_rfl
+  have eq : program.step b.ram (rv_pc% KA.ostdInit [43]) ⟨(r.set 3 KA.cpuLocal).set 10 0,m⟩ =
+      some ((rv_pc% KA.ostdInit [50]),⟨currentRegs (r.set 3 KA.cpuLocal),m⟩) := by kernel_rfl
+  have write : program.step b.ram (rv_pc% KA.ostdInit [50]) ⟨currentRegs r,m⟩ =
+      (Act.run (rv_pc% KA.ostdInit [50]) (rv_pc% KA.ostdInit [51]) ⟨currentRegs r,m⟩
+        (.store .sw 10 0 0) b.ram).bind (suffixRun ostdInit_at50 1 b.ram) := by kernel_rfl
   rw [set_known _ _ _ gp] at eq
   refine first status (first eq ?_)
   rw [Replay.Program.run,write, store (op := .sw) (r := currentRegs r) (rs := 10) (rt := 0)
@@ -59,32 +59,32 @@ theorem Plan.harts_ne {allowHigh : Bool} (p : Plan b allowHigh) : BitVec.signExt
   exact Nat.ne_of_gt p.valid.hartsPos this.symm
 
 theorem checkCount {allowHigh : Bool} (p : Plan b allowHigh) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b) (m : Memory) :
-    program.step b.ram (KA.ostdInit+0xd0) ⟨r,m⟩ =
-      some (KA.ostdInit+0xd6,⟨countRegs b r,m⟩) := by
-  have eq : program.step b.ram (KA.ostdInit+0xd0) ⟨r,m⟩ =
-      (Act.run (KA.ostdInit+0xd4) (KA.ostdInit+0xd6)
+    program.step b.ram (rv_pc% KA.ostdInit [63]) ⟨r,m⟩ =
+      some ((rv_pc% KA.ostdInit [65]),⟨countRegs b r,m⟩) := by
+  have eq : program.step b.ram (rv_pc% KA.ostdInit [63]) ⟨r,m⟩ =
+      (Act.run (rv_pc% KA.ostdInit [64]) (rv_pc% KA.ostdInit [65])
         ⟨r.set 10 (BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (r.get 8 + 0#64))),m⟩
-        (.core (.simple (.branch .BEQ 10 0 0xd8))) b.ram).bind (suffixRun b10 2 b.ram) := by
+        (.core (.simple (.branch .BEQ 10 0 0xd8))) b.ram).bind (suffixRun ostdInit_at63 2 b.ram) := by
     kernel_rfl
   have ok : MachCSL.bcond .BEQ ((countRegs b r).get 10) ((countRegs b r).get 0) = false :=
     beq_eq_false_iff_ne.mpr p.harts_ne
   unfold countRegs at ok
-  rw [eq,BitVec.add_zero,ha,branch (pc := KA.ostdInit+0xd4) (k := 0xd8) ok]
+  rw [eq,BitVec.add_zero,ha,branch (pc := (rv_pc% KA.ostdInit [64])) (k := 0xd8) ok]
   rfl
 
 theorem markCount {allowHigh : Bool} (p : Plan b allowHigh) (ha : BitVec.extractLsb' 0 32 (r.get 8) = harts b)
     (cell : Has m num 4) :
-    program.step b.ram (KA.ostdInit+0xd6) ⟨r,m⟩ =
+    program.step b.ram (rv_pc% KA.ostdInit [65]) ⟨r,m⟩ =
       some (KA.frameMeta,⟨metaRegs r,put num 4 (harts b) m⟩) := by
-  let s := r.set 10 (PcRel.upper (KA.ostdInit + 0xd6) KA.numCpus)
-  have eq : program.step b.ram (KA.ostdInit+0xd6) ⟨r,m⟩ =
-      (Act.run (KA.ostdInit+0xda) (KA.ostdInit+0xde) ⟨s,m⟩
-        (.store .sw 10 8 (PcRel.lo12 (KA.ostdInit + 0xd6) KA.numCpus)) b.ram).bind (suffixRun b11 2 b.ram) := by unfold s; kernel_rfl
-  rw [eq, store (op := .sw) (r := s) (rs := 10) (rt := 8) (k := (PcRel.lo12 (KA.ostdInit + 0xd6) KA.numCpus))
+  let s := r.set 10 (PcRel.upper (rv_pc% KA.ostdInit [65]) KA.numCpus)
+  have eq : program.step b.ram (rv_pc% KA.ostdInit [65]) ⟨r,m⟩ =
+      (Act.run (rv_pc% KA.ostdInit [66]) (rv_pc% KA.ostdInit [67]) ⟨s,m⟩
+        (.store .sw 10 8 (PcRel.lo12 (rv_pc% KA.ostdInit [65]) KA.numCpus)) b.ram).bind (suffixRun ostdInit_at65 2 b.ram) := by unfold s; kernel_rfl
+  rw [eq, store (op := .sw) (r := s) (rs := 10) (rt := 8) (k := (PcRel.lo12 (rv_pc% KA.ostdInit [65]) KA.numCpus))
     (va := KA.numCpus) (a := num)
-    (by change PcRel.upper (KA.ostdInit + 0xd6) KA.numCpus + BitVec.signExtend 64 (PcRel.lo12 (KA.ostdInit + 0xd6) KA.numCpus) = _; decide +kernel)
+    (by change PcRel.upper (rv_pc% KA.ostdInit [65]) KA.numCpus + BitVec.signExtend 64 (PcRel.lo12 (rv_pc% KA.ostdInit [65]) KA.numCpus) = _; decide +kernel)
     (by rfl) (p.legal KA.numCpus 4) cell, Option.bind_some]
-  change suffixRun b11 2 b.ram (KA.ostdInit+0xde,
+  change suffixRun ostdInit_at65 2 b.ram ((rv_pc% KA.ostdInit [67]),
     ⟨s,put num 4 (BitVec.extractLsb' 0 32 (r.get 8)) m⟩) = _
   rw [ha]
   rfl

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupGate
 
 /-! Restore all ten saved registers and the original stack pointer
@@ -40,29 +41,29 @@ theorem pop (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u off)
     rw [applyWord_eq,h.sp,top]
     exact Runtime.Stack.plus off 192
   refine ⟨?_,rfl,rfl,h.gp,h.tp,rfl,rfl,rfl,?_⟩
-  · rw [one Blocks.b618]
-    simp only [sites,Blocks.b618,basic,Option.getD_some]
-    rw [Ascii.restoreAt c 1 off 184 (popPC+2) (r.get 1) (by exact h.sp) l.aligned
+  · rw [one Blocks.cpuProperty_at82]
+    simp only [sites,Blocks.cpuProperty_at82,basic,Option.getD_some]
+    rw [Ascii.restoreAt c 1 off 184 (rv_next% popPC [1]) (r.get 1) (by exact h.sp) l.aligned
           (by omega) slots.r1,
-        Ascii.restoreAt c 8 off 176 (popPC+4) (r.get 8) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 8 off 176 (rv_next% popPC [2]) (r.get 8) (by exact h.sp) l.aligned
           (by omega) slots.r8,
-        Ascii.restoreAt c 9 off 168 (popPC+6) (r.get 9) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 9 off 168 (rv_next% popPC [3]) (r.get 9) (by exact h.sp) l.aligned
           (by omega) slots.r9,
-        Ascii.restoreAt c 18 off 160 (popPC+8) (r.get 18) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 18 off 160 (rv_next% popPC [4]) (r.get 18) (by exact h.sp) l.aligned
           (by omega) slots.r18,
-        Ascii.restoreAt c 19 off 152 (popPC+10) (r.get 19) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 19 off 152 (rv_next% popPC [5]) (r.get 19) (by exact h.sp) l.aligned
           (by omega) slots.r19,
-        Ascii.restoreAt c 20 off 144 (popPC+12) (r.get 20) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 20 off 144 (rv_next% popPC [6]) (r.get 20) (by exact h.sp) l.aligned
           (by omega) slots.r20,
-        Ascii.restoreAt c 21 off 136 (popPC+14) (r.get 21) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 21 off 136 (rv_next% popPC [7]) (r.get 21) (by exact h.sp) l.aligned
           (by omega) slots.r21,
-        Ascii.restoreAt c 22 off 128 (popPC+16) (r.get 22) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 22 off 128 (rv_next% popPC [8]) (r.get 22) (by exact h.sp) l.aligned
           (by omega) slots.r22,
-        Ascii.restoreAt c 23 off 120 (popPC+18) (r.get 23) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 23 off 120 (rv_next% popPC [9]) (r.get 23) (by exact h.sp) l.aligned
           (by omega) slots.r23,
-        Ascii.restoreAt c 24 off 112 (popPC+20) (r.get 24) (by exact h.sp) l.aligned
+        Ascii.restoreAt c 24 off 112 (rv_next% popPC [10]) (r.get 24) (by exact h.sp) l.aligned
           (by omega) slots.r24,
-        Runtime.Stack.core (popPC+22) 2 (applyWord (· + ·) (u.get 2) 192),inc]
+        Runtime.Stack.core (rv_next% popPC [11]) 2 (applyWord (· + ·) (u.get 2) 192),inc]
     have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
       rw [withWord_eq,BitVec.add_zero,Ascii.jump_eq even]
     conv => rhs; arg 1; arg 1; rw [← ret]

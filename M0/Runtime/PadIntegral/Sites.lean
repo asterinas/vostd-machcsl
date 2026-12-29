@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.PadIntegral.Code
 import M0.Runtime.LowerHex.Link
 
@@ -10,28 +11,28 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 5800000
 
 def integralLayout : PadIntegral.Layout :=
-  ⟨hexLayout.pad,KA.fmtPrefix,writerPC,relative (hexLayout.pad+0xdc) KA.fmtPrefix⟩
+  ⟨hexLayout.pad,KA.fmtPrefix,writerPC,relative (rv_pc% KA.fmtIntegral [74]) KA.fmtPrefix⟩
 
-def hexReturn := digitsPC + 64
+def hexReturn := rv_next% digitsPC [21]
 
 def integralCode : PadIntegral.Code where
-  enter := rv_sites% KA.formatSnapshot [integralLayout.entry,integralLayout.entry+0x46]
-  call := rv_sites% KA.formatSnapshot [integralLayout.entry+0xc0,integralLayout.entry+0xe4]
-  helper := rv_sites% KA.formatSnapshot [integralLayout.helper,integralLayout.helper+0x1a] ++
-    rv_sites% KA.formatSnapshot [integralLayout.helper+0x2a,integralLayout.helper+0x2c] ++
-    rv_sites% KA.formatSnapshot [integralLayout.helper+0x44,integralLayout.helper+0x54]
-  finish := rv_sites% KA.formatSnapshot [integralLayout.entry+0xe4,integralLayout.entry+0xe6] ++
-    rv_sites% KA.formatSnapshot [integralLayout.entry+0x188,integralLayout.entry+0x1b0]
+  enter := rv_sites% KA.formatSnapshot [integralLayout.entry,(rv_pc% KA.fmtIntegral [28])]
+  call := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtIntegral [64]),(rv_pc% KA.fmtIntegral [76])]
+  helper := rv_sites% KA.formatSnapshot [integralLayout.helper,(rv_pc% KA.fmtPrefix [12])] ++
+    rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtPrefix [19]),(rv_pc% KA.fmtPrefix [20])] ++
+    rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtPrefix [31]),(rv_pc% KA.fmtPrefix [39])]
+  finish := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtIntegral [76]),(rv_pc% KA.fmtIntegral [77])] ++
+    rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtIntegral [133]),(rv_pc% KA.fmtIntegral [152])]
 
 theorem integralLinked : PadIntegral.Linked integralLayout integralCode := by
   constructor <;> kernel_rfl
 
-def hexExit : List Site := rv_sites% KA.formatSnapshot [hexReturn,hexReturn+6]
-def toDots : List Site := rv_sites% KA.formatSnapshot [rangePC+0x34,rangePC+0x36] ++
-  rv_sites% KA.formatSnapshot [rangePC+0x44,rangePC+0x56]
-def toRangeEnd : List Site := rv_sites% KA.formatSnapshot [rangePC+0x56,rangePC+0x58] ++
-  rv_sites% KA.formatSnapshot [rangePC+0x64,rangePC+0x72] ++
-  rv_sites% KA.formatSnapshot [rangePC+0x8a,rangePC+0x9c]
+def hexExit : List Site := rv_sites% KA.formatSnapshot [hexReturn,rv_next% hexReturn [3]]
+def toDots : List Site := rv_sites% KA.formatSnapshot [rv_next% rangePC [19],rv_next% rangePC [20]] ++
+  rv_sites% KA.formatSnapshot [rv_next% rangePC [25],rv_next% rangePC [32]]
+def toRangeEnd : List Site := rv_sites% KA.formatSnapshot [rv_next% rangePC [32],rv_next% rangePC [33]] ++
+  rv_sites% KA.formatSnapshot [rv_next% rangePC [39],rv_next% rangePC [43]] ++
+  rv_sites% KA.formatSnapshot [rv_next% rangePC [52],rv_next% rangePC [59]]
 
 def integralPath := integralCode.sites ++ (hexExit ++ (toDots ++ toRangeEnd))
 

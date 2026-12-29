@@ -88,7 +88,7 @@ theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
     apply keep word
     all_goals cases cell <;> decide +kernel
   intro cell
-  exact keep ((cache.simulate R rel.2) cell) (by cases cell <;> decide +kernel)
-    (by cases cell <;> decide +kernel)
+  exact keep ((cache.simulate R rel.2) cell) (by cases cell <;> decide +kernel +revert)
+    (by cases cell <;> decide +kernel +revert)
 
 end M0.Runtime.Input

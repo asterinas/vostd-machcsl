@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.WriteLog.Pick
@@ -51,28 +52,28 @@ theorem pairRun (d : Place) (space : Walk.StackSpace m) (serial : Word m Rust.se
       (by change PcRel.upper recordPC KA.fmtLevel +
         BitVec.signExtend 64 (PcRel.lo12 recordPC KA.fmtLevel) = _; decide +kernel),
     Steps.addi (d.stack+16) (congrArg (·+16) sp),
-    PadIntegral.core 14 (PcRel.upper (recordPC+14) KA.fmtName), Steps.addi KA.fmtName
-      (by change PcRel.upper (recordPC+14) KA.fmtName +
-        BitVec.signExtend 64 (PcRel.lo12 (recordPC+14) KA.fmtName) = _; decide +kernel),
+    PadIntegral.core 14 (PcRel.upper (rv_next% recordPC [5]) KA.fmtName), Steps.addi KA.fmtName
+      (by change PcRel.upper (rv_next% recordPC [5]) KA.fmtName +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_next% recordPC [5]) KA.fmtName) = _; decide +kernel),
     Segment.save slots.tail.tail (congrArg (·+40) sp) (by exact level),
     Segment.save slots.tail.tail.tail (congrArg (·+48) sp),
     Segment.save slots.tail.tail.tail.tail (congrArg (·+56) sp),
     Segment.save slots.tail.tail.tail.tail.tail (congrArg (·+64) sp),
-    PadIntegral.core 11 (PcRel.upper (recordPC+30) KA.fmtArgs),Steps.addi (d.stack+32) (congrArg (·+32) sp),
+    PadIntegral.core 11 (PcRel.upper (rv_next% recordPC [11]) KA.fmtArgs),Steps.addi (d.stack+32) (congrArg (·+32) sp),
     Steps.addi KA.fmtArgs
-      (by change PcRel.upper (recordPC+30) KA.fmtArgs +
-        BitVec.signExtend 64 (PcRel.lo12 (recordPC+30) KA.fmtArgs) = _; decide +kernel),
-    PadIntegral.core 13 (PcRel.upper (recordPC+40) KA.serialPort),
+      (by change PcRel.upper (rv_next% recordPC [11]) KA.fmtArgs +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_next% recordPC [11]) KA.fmtArgs) = _; decide +kernel),
+    PadIntegral.core 13 (PcRel.upper (rv_next% recordPC [14]) KA.serialPort),
     Segment.save slots.tail.tail.tail.tail.tail.tail (congrArg (·+72) sp),
     Segment.save slots.tail.tail.tail.tail.tail.tail.tail (congrArg (·+80) sp),
     Steps.addi KA.serialPort
-      (by change PcRel.upper (recordPC+40) KA.serialPort +
-        BitVec.signExtend 64 (PcRel.lo12 (recordPC+40) KA.serialPort) = _; decide +kernel),
+      (by change PcRel.upper (rv_next% recordPC [14]) KA.serialPort +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_next% recordPC [14]) KA.serialPort) = _; decide +kernel),
     PadIntegral.load (op := .lb) port (by change KA.serialPort+0 = _; decide +kernel)]
   rw [execute,ite_eq_left rfl]
-  change execute imageBank (recordPC+60) ⟨built d r,install m (layout d)⟩
-    [⟨recordPC+60,csrPC,.core (.simple (.branch .BNE 11 10 0x74))⟩] = _
-  erw [PadIntegral.branch (dest := KA.writeLog+0xf6) false (by decide +kernel)
+  change execute imageBank (rv_next% recordPC [20]) ⟨built d r,install m (layout d)⟩
+    [⟨(rv_next% recordPC [20]),csrPC,.core (.simple (.branch .BNE 11 10 0x74))⟩] = _
+  erw [PadIntegral.branch (dest := (rv_pc% KA.writeLog [81])) false (by decide +kernel)
     (by change bcond .BNE 2 (r.get 10) = false; rw [two]; rfl) (by decide +kernel)]
   rfl
 

@@ -13,6 +13,16 @@ open M0.Runtime.FrameAllocator M0.Runtime.Metadata.Borrow
 set_option maxRecDepth 65536
 set_option maxHeartbeats 5000000
 
+-- Put the size after the pool with another global in the gap. The
+-- aggregate is still accessible and the intervening bytes stay excluded.
+private def reversed : Memory :=
+  [⟨0x1000,buddyPoolBytes,fun _ => 0⟩,⟨0x1500,8,fun _ => 0xff⟩,⟨0x1600,8,fun _ => 0⟩]
+
+example : Report.Word reversed 0x1408 8 0 ∧ ¬ Buddy.inside 0x1500 8 0x1600 0x1000 := by
+  have count : Report.Word reversed 0x1600 8 0 := by unfold Report.Word; kernel_rfl
+  have lists : Report.Word reversed 0x1000 buddyPoolBytes 0 := by unfold Report.Word; kernel_rfl
+  exact ⟨Buddy.clearAt (by decide +kernel) count lists (by decide +kernel),by decide +kernel⟩
+
 private def memory : Memory :=
   [⟨physical Add.sp,128,fun _ => 0xff⟩,
    ⟨physical Buddy.factorVA,8,write (fun _ => 0) 0 8 Buddy.factor⟩,
@@ -43,7 +53,7 @@ example : (Early.run Split.entry (input 0x80000001 4096) Split.sites imageBank).
 
 private def branch (first : Bool) (value : BitVec 32) : Bool :=
   let r : RegMap := fun _ => 0
-  let lock := (buddyPA+8)
+  let lock := buddyLockPA
   let regs := ((r.set 19 (if first then 2 else 0)).set 20 1).set 22 Buddy.lock
   let s : State := ⟨regs,[⟨lock,4,write (fun _ => 0) 0 4 value⟩]⟩
   match Early.run Lock.entry s Lock.check imageBank with

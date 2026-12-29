@@ -112,7 +112,7 @@ theorem keep {a k x} (old : Word s.mem a k x)
     (save : apart (physical (Insert.sp+88)) 104 a k := by decide +kernel)
     (scratch : apart (physical Insert.dst) 16 a k := by decide +kernel)
     (counter : apart ListId.counter 8 a k := by decide +kernel)
-    (pool : apart (buddyPA+16) 0x408 a k := by decide +kernel)
+    (pool : apart buddyListsPA buddyListBytes a k := by decide +kernel)
     (below : a.toNat+k ≤ Input.Tail.apPA.toNat := by decide +kernel) : Word t.mem a k x :=
   h.preserve (fun m => Word m a k x) old
     (fun push before => push.keep before save scratch counter pool below)

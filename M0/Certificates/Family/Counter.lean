@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.DeviceTree.ISA.Feature
 
 /-! The extension loop increments its diagnostic counter only for an
@@ -12,7 +13,7 @@ set_option maxRecDepth 32768
 
 namespace Counter
 
-def pc := KA.extensionInit + 0x6e2
+def pc := rv_pc% KA.extensionInit [604]
 def sp := KernelInit.frameSP
 def cursor := sp + 0xc8
 
@@ -32,12 +33,12 @@ def bumped (r : Regs) (cs : Cells) (left count : PAddr) : Model :=
 
 theorem step_count (img : Image) (dt : File) (r : Regs) (cs : Cells) (left count : PAddr) :
     Reloc.step program (data img dt) pc (seed r cs left count) =
-      some (KA.extensionInit + 0xc6,bumped r cs left count) := by
+      some ((rv_pc% KA.extensionInit [63]),bumped r cs left count) := by
   let s := seed r cs left count
   let a := (((setup r).set 10 (.lit 0)).set 10 (.lit 0)).set 11 (.lit count)
-  let f := fun v : PAddr => some (pc + 10,a.set 11 (.lit v))
+  let f := fun v : PAddr => some ((rv_next% pc [4]),a.set 11 (.lit v))
   let tail := fun q : PAddr × Model =>
-    Reloc.sites (data img dt) q.1 q.2 (KernelInit.Isa.Sites.b140.drop 4)
+    Reloc.sites (data img dt) q.1 q.2 (KernelInit.Isa.Sites.extensionInit_at604.drop 4)
   have eq : Reloc.step program (data img dt) pc s =
       ((withWord (count+1) f).map fun q => (q.1,Model.mk q.2 s.cells)).bind tail := by
     dsimp only [s,f,a,tail]

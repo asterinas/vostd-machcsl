@@ -11,20 +11,20 @@ set_option maxRecDepth 65536
 
 def arguments (r : RegMap) :=
   let r := ((r.set 10 (KA.sp - 0x32a0)).set 11 (KA.sp - 0x31b0)).set 12 (r.get 18)
-  (r.set 1 (KA.nodeFind + 0x37c - 0x1000)).set 1 (KA.nodeFind + 0x384)
+  (r.set 1 ((rv_pc% KA.nodeFind [325]) - 0x1000)).set 1 (rv_pc% KA.nodeFind [327])
 
 theorem call (c : Context) {r : RegMap} (st : Bytes) (m : Memory)
     (sp : r.get 2 = KA.sp - 0x3340) (slice : r.get 9 = KA.sp - 0x31b0) :
-    program.run c.bank (KA.nodeFind + 0x376) (frame r st m) 1 =
+    program.run c.bank (rv_pc% KA.nodeFind [322]) (frame r st m) 1 =
       some (KA.nodeProperty, frame (arguments r) st m) := by
   let u := (r.set 2 (KA.sp - 0x3340)).set 9 (KA.sp - 0x31b0)
   have hu : u = r := by simp only [u, set_known r _ _ sp, set_known r _ _ slice]
   conv => lhs; rw [← hu]
-  rw [one Blocks.b574]
-  simp only [sites, Blocks.b574, basic, Option.getD_some, u]
-  rw [core (KA.nodeFind + 0x378) 10 (KA.sp - 0x32a0),
-      core (KA.nodeFind + 0x37a) 11 (KA.sp - 0x31b0),
-      core (KA.nodeFind + 0x37c) 12 (applyWord (· + ·) 0 (r.get 18)),
+  rw [one Blocks.nodeFind_at322]
+  simp only [sites, Blocks.nodeFind_at322, basic, Option.getD_some, u]
+  rw [core (rv_pc% KA.nodeFind [323]) 10 (KA.sp - 0x32a0),
+      core (rv_pc% KA.nodeFind [324]) 11 (KA.sp - 0x31b0),
+      core (rv_pc% KA.nodeFind [325]) 12 (applyWord (· + ·) 0 (r.get 18)),
       show applyWord (· + ·) 0 (r.get 18) = r.get 18 by simp [applyWord_eq]]
   change Early.run _ (frame (((u.set 10 _).set 11 _).set 12 _) st m) _ _ = _
   rw [hu]
@@ -88,7 +88,7 @@ theorem save (c : Runtime.Stack.Context) {r : RegMap} {st : Bytes} (m : Memory)
     {len : PAddr} (v : read st (dst+8) 8 = len)
     (enough : 4 ≤ len.toNat) :
     program.run c.bank KA.nodeProperty (Runtime.Stack.frame r st m) 1 =
-      some (KA.nodeProperty + 0x12, Runtime.Stack.frame (lengthRegs r len) (stack r st base) m) := by
+      some ((rv_pc% KA.nodeProperty [8]), Runtime.Stack.frame (lengthRegs r len) (stack r st base) m) := by
   have top : applyWord (· + ·) (r.get 2) (-0x40) = r.get 2 - 64 := by
     rw [applyWord_eq, BitVec.sub_eq_add_neg]
   have := layout.beforeDst
@@ -99,19 +99,19 @@ theorem save (c : Runtime.Stack.Context) {r : RegMap} {st : Bytes} (m : Memory)
     change bcond .BLTU len 4 = false
     simp only [bcond, BitVec.ult, decide_eq_false_iff_not]
     exact Nat.not_lt.mpr enough
-  rw [one Blocks.b419]
-  simp only [sites, Blocks.b419, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.nodeProperty + 2) 2 (applyWord (· + ·) (r.get 2) (-0x40)), top]
+  rw [one Blocks.nodeProperty_at0]
+  simp only [sites, Blocks.nodeProperty_at0, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [1]) 2 (applyWord (· + ·) (r.get 2) (-0x40)), top]
   change Early.run _ (Runtime.Stack.frame (push r) _ m) _ _ = _
-  rw [Ascii.saveAt c 2 1 base 56 (KA.nodeProperty + 4) (pushed sp) layout.aligned (by omega),
-      Ascii.saveAt c 2 8 base 48 (KA.nodeProperty + 6) (pushed sp) layout.aligned (by omega),
-      Ascii.saveAt c 2 9 base 40 (KA.nodeProperty + 8) (pushed sp) layout.aligned (by omega),
-      Ascii.saveAt c 2 18 base 32 (KA.nodeProperty + 10) (pushed sp) layout.aligned (by omega)]
+  rw [Ascii.saveAt c 2 1 base 56 (rv_pc% KA.nodeProperty [2]) (pushed sp) layout.aligned (by omega),
+      Ascii.saveAt c 2 8 base 48 (rv_pc% KA.nodeProperty [3]) (pushed sp) layout.aligned (by omega),
+      Ascii.saveAt c 2 9 base 40 (rv_pc% KA.nodeProperty [4]) (pushed sp) layout.aligned (by omega),
+      Ascii.saveAt c 2 18 base 32 (rv_pc% KA.nodeProperty [5]) (pushed sp) layout.aligned (by omega)]
   change Early.run _ (Runtime.Stack.frame (push r) (stack r st base) m) _ _ = _
-  rw [loadSlot c 11 14 dst 8 (KA.nodeProperty + 12) len (by exact slice) layout.dest (by omega) l]
-  rw [Runtime.Stack.core (KA.nodeProperty + 14) 13 4]
+  rw [loadSlot c 11 14 dst 8 (rv_pc% KA.nodeProperty [6]) len (by exact slice) layout.dest (by omega) l]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [7]) 13 4]
   change Early.run _ (Runtime.Stack.frame (lengthRegs r len) _ m) _ _ = _
-  rw [Runtime.Stack.branch .BLTU 14 13 0x17e false (KA.nodeProperty + 0x12) cond]
+  rw [Runtime.Stack.branch .BLTU 14 13 0x17e false (rv_pc% KA.nodeProperty [8]) cond]
   rfl
 
 def tagRegs (r : RegMap) (v len : PAddr) :=
@@ -124,18 +124,18 @@ def tagRegs (r : RegMap) (v len : PAddr) :=
 theorem checkTag (c : Runtime.Stack.Context) (r : RegMap) {st : Bytes} {m : Memory} {v : PAddr}
     {base out dst : Nat} (layout : Layout base out dst) (slice : r.get 11 = Runtime.Stack.addr dst)
     (len : PAddr) (ptr : read st dst 8 = v) (tag : Tag c.bank st m v 3) :
-    program.run c.bank (KA.nodeProperty + 0x12) (Runtime.Stack.frame (lengthRegs r len) st m) 1 =
-      some (KA.nodeProperty + 0x3e, Runtime.Stack.frame (tagRegs r v len) st m) := by
+    program.run c.bank (rv_pc% KA.nodeProperty [8]) (Runtime.Stack.frame (lengthRegs r len) st m) 1 =
+      some ((rv_pc% KA.nodeProperty [22]), Runtime.Stack.frame (tagRegs r v len) st m) := by
   have := layout.dstFits
-  rw [one Blocks.b420]
-  simp only [sites, Blocks.b420, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.nodeProperty + 0x14) 8 (applyWord (· + ·) 0 (r.get 10)),
+  rw [one Blocks.nodeProperty_at8]
+  simp only [sites, Blocks.nodeProperty_at8, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [9]) 8 (applyWord (· + ·) 0 (r.get 10)),
       show applyWord (· + ·) 0 (r.get 10) = r.get 10 by simp [applyWord_eq],
-      loadSlot c 11 10 dst 0 (KA.nodeProperty + 0x16) v (by exact slice) layout.dest (by omega) ptr]
-  rw [Runtime.Stack.byteLoad false 13 10 1 (KA.nodeProperty + 0x1a) tag.b1,
-      Runtime.Stack.byteLoad false 15 10 2 (KA.nodeProperty + 0x1e) tag.b2,
-      Runtime.Stack.byteLoad true 16 10 3 (KA.nodeProperty + 0x22) tag.lo,
-      Runtime.Stack.byteLoad false 17 10 0 (KA.nodeProperty + 0x26) tag.hi]
+      loadSlot c 11 10 dst 0 (rv_pc% KA.nodeProperty [10]) v (by exact slice) layout.dest (by omega) ptr]
+  rw [Runtime.Stack.byteLoad false 13 10 1 (rv_pc% KA.nodeProperty [11]) tag.b1,
+      Runtime.Stack.byteLoad false 15 10 2 (rv_pc% KA.nodeProperty [12]) tag.b2,
+      Runtime.Stack.byteLoad true 16 10 3 (rv_pc% KA.nodeProperty [13]) tag.lo,
+      Runtime.Stack.byteLoad false 17 10 0 (rv_pc% KA.nodeProperty [14]) tag.hi]
   rfl
 
 def fullRegs (r : RegMap) (v len : PAddr) :=
@@ -143,20 +143,20 @@ def fullRegs (r : RegMap) (v len : PAddr) :=
 
 theorem headerSize (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Memory) (v len : PAddr)
     (enough : 12 ≤ len.toNat) :
-    program.run c.bank (KA.nodeProperty + 0x3e) (Runtime.Stack.frame (tagRegs r v len) st m) 1 =
-      some (KA.nodeProperty + 0x48, Runtime.Stack.frame (fullRegs r v len) st m) := by
+    program.run c.bank (rv_pc% KA.nodeProperty [22]) (Runtime.Stack.frame (tagRegs r v len) st m) 1 =
+      some ((rv_pc% KA.nodeProperty [25]), Runtime.Stack.frame (fullRegs r v len) st m) := by
   have cond : bcond .BLTU ((fullRegs r v len).get 13) ((fullRegs r v len).get 15) = false := by
     change bcond .BLTU (len-4) 8 = false
     simp only [bcond, BitVec.ult, decide_eq_false_iff_not, BitVec.toNat_sub]
     change ¬ (2^64 - 4 + len.toNat)%(2^64) < 8
     omega
-  rw [one Blocks.b421]
-  simp only [sites, Blocks.b421, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.nodeProperty + 0x42) 13 (applyWord (· + ·) len (-4)),
+  rw [one Blocks.nodeProperty_at22]
+  simp only [sites, Blocks.nodeProperty_at22, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeProperty [23]) 13 (applyWord (· + ·) len (-4)),
       show applyWord (· + ·) len (-4) = len-4 by rw [applyWord_eq, BitVec.sub_eq_add_neg],
-      Runtime.Stack.core (KA.nodeProperty + 0x44) 15 8]
+      Runtime.Stack.core (rv_pc% KA.nodeProperty [24]) 15 8]
   change Early.run _ (Runtime.Stack.frame (fullRegs r v len) _ m) _ _ = _
-  rw [Runtime.Stack.branch .BLTU 13 15 0x158 false (KA.nodeProperty + 0x48) cond]
+  rw [Runtime.Stack.branch .BLTU 13 15 0x158 false (rv_pc% KA.nodeProperty [25]) cond]
   rfl
 end
 

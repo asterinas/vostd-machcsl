@@ -64,18 +64,18 @@ def toRestore (q : RegMap) (d : LogSite := .metadata) :=
 
 private theorem innerEnd (h : RangeResultAt d base limit r (childBytes r w xs d) u ys)
     (data : EndBytes img d) (ro : ReadOnly img (Node.Cpus.memory ys rest)) :
-    Early.run (KA.fmtWrite+0x15a) (frame u ys rest) innerDone Allocation.imageBank =
+    Early.run (rv_pc% KA.fmtWrite [124]) (frame u ys rest) innerDone Allocation.imageBank =
       some (successPC,frame (toRestore u d) ys rest) := by
   let q := ((u.set 10 0).set 23 0).set 19 (tagAt d+5)
-  have enter : Early.run (KA.fmtWrite+0x15a) (frame q ys rest) innerDone Allocation.imageBank =
-      Early.run (KA.fmtWrite+0x62) (frame (q.set 23 1) ys rest) finishTags Allocation.imageBank := by
+  have enter : Early.run (rv_pc% KA.fmtWrite [124]) (frame q ys rest) innerDone Allocation.imageBank =
+      Early.run (rv_pc% KA.fmtWrite [37]) (frame (q.set 23 1) ys rest) finishTags Allocation.imageBank := by
     unfold q
     kernel_rfl
-  have run : Early.run (KA.fmtWrite+0x15a) (frame q ys rest) innerDone Allocation.imageBank =
+  have run : Early.run (rv_pc% KA.fmtWrite [124]) (frame q ys rest) innerDone Allocation.imageBank =
       some (successPC,frame (toRestore q d) ys rest) := by
     rw [enter]
     unfold finishTags q
-    rw [load .lbu 20 19 0 (tagAt d+5) (KA.fmtWrite+0x66) (data.inner.word ro)]
+    rw [load .lbu 20 19 0 (tagAt d+5) (rv_pc% KA.fmtWrite [38]) (data.inner.word ro)]
     show Early.run _ _ _ _ = some _
     cases d <;> kernel_rfl
   unfold q at run
@@ -99,11 +99,11 @@ theorem literalRun {d : LogFrame} {q : RegMap}
   have run : Early.run returnPC (frame z ys rest) literalSites Allocation.imageBank =
       some (writerPC,frame (newlineCall z) ys rest) := by
     have enter : Early.run returnPC (frame z ys rest) literalSites Allocation.imageBank =
-        Early.run (KA.fmtWrite+0x62) (frame (z.set 23 3) ys rest) (literalSites.drop 2)
+        Early.run (rv_pc% KA.fmtWrite [37]) (frame (z.set 23 3) ys rest) (literalSites.drop 2)
           Allocation.imageBank := by unfold z; kernel_rfl
     rw [enter]
     dsimp only [literalSites,List.drop,z]
-    rw [load .lbu 20 19 0 (formatString+6) (KA.fmtWrite+0x66) (data.length.word ro)]
+    rw [load .lbu 20 19 0 (formatString+6) (rv_pc% KA.fmtWrite [38]) (data.length.word ro)]
     show Early.run _ _ _ _ = some _
     kernel_rfl
   have keep (k : BitVec 5) (hk : k ∈ saved) := ret.savedRegs k hk
@@ -118,7 +118,7 @@ theorem literalRun {d : LogFrame} {q : RegMap}
 
 theorem newline (h : RangeResultAt d base limit r (childBytes r w xs d) u ys)
     (data : EndBytes img d) (ro : ReadOnly img (Node.Cpus.memory ys rest)) :
-    Early.run (KA.fmtWrite+0x15a) (frame u ys rest) toNewline Allocation.imageBank =
+    Early.run (rv_pc% KA.fmtWrite [124]) (frame u ys rest) toNewline Allocation.imageBank =
       some (writerPC,frame (newlineCall (toLiteral r w xs u d)) ys rest) := by
   apply chain (innerEnd h data ro)
   apply chain (pop (q := toRestore u d) (d := d) (l := .inner) (savedFrames h).1 (by kernel_rfl) h.sp)
@@ -143,10 +143,10 @@ private theorem outerEnd (q : RegMap) (v : PAddr) (data : LineBytes img)
     Early.run literalPC (frame (lineSent q v) ys rest) outerDone Allocation.imageBank =
       some (successPC,frame (lastTag q v) ys rest) := by
   have enter : Early.run literalPC (frame (lineSent q v) ys rest) afterText Allocation.imageBank =
-      some (KA.fmtWrite+0x62,frame ((lineSent q v).set 19 (formatString+8)) ys rest) := by kernel_rfl
+      some ((rv_pc% KA.fmtWrite [37]),frame ((lineSent q v).set 19 (formatString+8)) ys rest) := by kernel_rfl
   apply chain enter
   unfold finishTags
-  rw [load .lbu 20 19 0 (formatString+8) (KA.fmtWrite+0x66) (data.outer.word ro)]
+  rw [load .lbu 20 19 0 (formatString+8) (rv_pc% KA.fmtWrite [38]) (data.outer.word ro)]
   show Early.run _ _ _ _ = some _
   kernel_rfl
 

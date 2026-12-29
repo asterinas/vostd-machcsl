@@ -15,12 +15,12 @@ def result (a : PAddr) (n : Nat) (r : RegMap) := (r.set 12 0).set 14 (stop a n)
 
 theorem done (p : Region bank a n) (h : Registers a n (n/8) r) (m : Memory) :
     program.step bank exitPC ⟨r,m⟩ =
-      some (fillStart + 0x5a, ⟨result a n r,m⟩) := by
+      some ((rv_pc% KA.memset [29]), ⟨result a n r,m⟩) := by
   let rem := applyWord (· &&& ·) (r.get 12) 7
   have eq : program.step bank exitPC ⟨r,m⟩ =
-      (Act.run (fillStart+0x56) (fillStart+0x5a)
+      (Act.run (rv_pc% KA.memset [28]) (rv_pc% KA.memset [29])
         ⟨(r.set 12 rem).set 14 (applyWord (· + ·) (r.get 13) rem),m⟩
-        (.core (.simple (.branch .BLTU 13 14 0x10))) bank).bind (suffixRun b665 3 bank) := by
+        (.core (.simple (.branch .BLTU 13 14 0x10))) bank).bind (suffixRun memset_at26 3 bank) := by
     unfold rem
     kernel_rfl
   have zero : rem = 0#64 := by
@@ -32,16 +32,16 @@ theorem done (p : Region bank a n) (h : Registers a n (n/8) r) (m : Memory) :
     change (r.get 13).ult (stop a n) = false
     rw [h.stop]
     simp [BitVec.ult]
-  have hb := branch (pc := fillStart+0x56) (npc := fillStart+0x5a)
+  have hb := branch (pc := rv_pc% KA.memset [28]) (npc := rv_pc% KA.memset [29])
     (bank := bank) (m := m) (k := 0x10) ok
   refine eq.trans ?_
-  exact congrArg (fun x => x.bind (suffixRun b665 3 bank)) hb
+  exact congrArg (fun x => x.bind (suffixRun memset_at26 3 bank)) hb
 
 theorem exit (bank : RamBank) (s : State) :
-    program.step bank (fillStart + 0x5a) s = some (fillStart + 0x70,s) := by kernel_rfl
+    program.step bank (rv_pc% KA.memset [29]) s = some ((rv_pc% KA.memset [37]),s) := by kernel_rfl
 
 theorem ret (bank : RamBank) (m : Memory) (h : r.get 1 = ra) (even : jumpPc ra = ra) :
-    program.step bank (fillStart+0x70) ⟨r,m⟩ = some (ra,⟨r,m⟩) := by
+    program.step bank (rv_pc% KA.memset [37]) ⟨r,m⟩ = some (ra,⟨r,m⟩) := by
   change some (withWord (r.get 1) (fun x => jumpPc (x + 0#64)),State.mk r m) = _
   rw [withWord_eq,BitVec.add_zero,h,even]
 

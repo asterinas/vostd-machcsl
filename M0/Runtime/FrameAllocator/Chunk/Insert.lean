@@ -29,12 +29,12 @@ theorem ready (h : Invoked s t first lo bytes) :
   exact ⟨call.ret,call.saved.sp,call.saved.gp,call.set,call.saved.arg,call.index,
     h.range.capacity,h.range.alignedChunk,call.space⟩
 
-theorem writes (h : Invoked s t first lo bytes) : Writes s.mem t.mem (buddyPA+8) 4 := by
+theorem writes (h : Invoked s t first lo bytes) : Writes s.mem t.mem buddyLockPA 4 := by
   obtain ⟨_,acquire,call⟩ := h.trace
   rw [call.mem]
   exact acquire.writes
 
-theorem locked (h : Invoked s t first lo bytes) : Word t.mem (buddyPA+8) 4 1 := by
+theorem locked (h : Invoked s t first lo bytes) : Word t.mem buddyLockPA 4 1 := by
   obtain ⟨_,_,call⟩ := h.trace
   exact call.locked
 
@@ -52,7 +52,7 @@ theorem invoke [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
     (access : Mapped.Access cpu cfg K) (choose : Choose.Post s u first lo bytes)
     (range : Buddy.Range lo bytes) (space : Walk.StackSpace u.mem)
-    (word : Word u.mem (buddyPA+8) 4 (if first then 0 else 1)) :
+    (word : Word u.mem buddyLockPA 4 (if first then 0 else 1)) :
     ∃ t, Binary.path phys K cpu cfg Lock.entry (u.own cpu) invokeRows Insert.entry (t.own cpu) ∧
       Invoked u t first lo bytes := by
   obtain ⟨v,run,locked⟩ := Lock.path cpu hc bank access ⟨choose.loop,choose.index,word⟩

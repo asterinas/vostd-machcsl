@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Separator
 
 /-! The next two log arguments are a slice and a nested Arguments
@@ -15,13 +16,13 @@ def nestedPC := KA.fmtArgs
 def strDisplay := KA.fmtStrDisplay
 def argsDisplay := KA.fmtArgsDisplay
 
-def afterText : List Site := rv_sites% KA.formatSnapshot [literalPC,KA.fmtWrite+0x88]
-def atTag : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c] ++ choose
-def afterArg : List Site := rv_sites% KA.formatSnapshot [returnPC,KA.fmtWrite+0x62]
-def str : List Site := rv_sites% KA.formatSnapshot [strPC,strPC+20] ++
-  rv_sites% KA.formatSnapshot [strDisplay,strDisplay+16]
-def nested : List Site := rv_sites% KA.formatSnapshot [nestedPC,nestedPC+10] ++
-  rv_sites% KA.formatSnapshot [argsDisplay,argsDisplay+18]
+def afterText : List Site := rv_sites% KA.formatSnapshot [literalPC,(rv_pc% KA.fmtWrite [50])]
+def atTag : List Site := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [37]),(rv_pc% KA.fmtWrite [40])] ++ choose
+def afterArg : List Site := rv_sites% KA.formatSnapshot [returnPC,(rv_pc% KA.fmtWrite [37])]
+def str : List Site := rv_sites% KA.formatSnapshot [strPC,rv_next% strPC [8]] ++
+  rv_sites% KA.formatSnapshot [strDisplay,rv_next% strDisplay [6]]
+def nested : List Site := rv_sites% KA.formatSnapshot [nestedPC,rv_next% nestedPC [3]] ++
+  rv_sites% KA.formatSnapshot [argsDisplay,rv_next% argsDisplay [7]]
 
 def nextSites := afterText ++ (atTag ++ (invoke ++ (str ++ (padding ++ (emit ++
   (empty ++ (afterArg ++ (atTag ++ (invoke ++ nested)))))))))
@@ -65,12 +66,12 @@ variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 theorem toSecond (d : LogFrame) (r : RegMap) (v : PAddr) (tags : Tags img)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
     Early.run literalPC (frame (afterLiteral r v d) st rest) (afterText ++ atTag) Allocation.imageBank =
-      some (KA.fmtWrite+0x46,frame (second r v d) st rest) := by
+      some ((rv_pc% KA.fmtWrite [26]),frame (second r v d) st rest) := by
   have prepare : Early.run literalPC (frame (afterLiteral r v d) st rest) afterText Allocation.imageBank =
-      some (KA.fmtWrite+0x62,frame ((afterLiteral r v d).set 19 (formatString+4)) st rest) := by kernel_rfl
+      some ((rv_pc% KA.fmtWrite [37]),frame ((afterLiteral r v d).set 19 (formatString+4)) st rest) := by kernel_rfl
   apply chain prepare
   dsimp only [atTag,List.cons_append,List.nil_append]
-  rw [load .lbu 20 19 0 (formatString+4) (KA.fmtWrite+0x66) (tags.second.word ro)]
+  rw [load .lbu 20 19 0 (formatString+4) (rv_pc% KA.fmtWrite [38]) (tags.second.word ro)]
   show Early.run _ _ _ _ = some _
   kernel_rfl
 

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.Project
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Split.Spec
@@ -34,17 +35,17 @@ theorem testRun (h : Ready s lo bytes) :
     rw [eq] at positive
     exact (by decide : ¬4096 ≤ (0 : PAddr).toNat) positive
   apply Instruction.link (ops :=
-    [⟨entry,entry+4,.core (.simple (.slli 10 9 52))⟩,
-     ⟨entry+4,entry+8,.core (.simple (.branch .BEQ 10 0 0x1e6a))⟩,
-     ⟨testPC,testPC+2,.core (.simple (.lui 10 1))⟩,
-     ⟨testPC+2,testPC+4,.core (.simple (.addi 10 10 0xfff))⟩,
-     ⟨testPC+4,testPC+6,.core (.simple (.and 10 10 8))⟩,
-     ⟨testPC+6,testPC+10,.core (.simple (.branch .BNE 10 0 0x1b0))⟩,
-     ⟨testPC+10,savePC,.core (.simple (.branch .BEQ 8 0 0x152))⟩]) (by kernel_rfl)
+    [⟨entry,(rv_next% entry [1]),.core (.simple (.slli 10 9 52))⟩,
+     ⟨(rv_next% entry [1]),(rv_next% entry [2]),.core (.simple (.branch .BEQ 10 0 0x1e6a))⟩,
+     ⟨testPC,(rv_next% testPC [1]),.core (.simple (.lui 10 1))⟩,
+     ⟨(rv_next% testPC [1]),(rv_next% testPC [2]),.core (.simple (.addi 10 10 0xfff))⟩,
+     ⟨(rv_next% testPC [2]),(rv_next% testPC [3]),.core (.simple (.and 10 10 8))⟩,
+     ⟨(rv_next% testPC [3]),(rv_next% testPC [4]),.core (.simple (.branch .BNE 10 0 0x1b0))⟩,
+     ⟨(rv_next% testPC [4]),savePC,.core (.simple (.branch .BEQ 8 0 0x152))⟩]) (by kernel_rfl)
   erw [Segment.shl 0 (by exact aligned),branch (dest := testPC) true
     (by decide +kernel) (by rfl) (by kernel_rfl),core 10 4096,core 10 4095,
-    Segment.mask 0 (by exact full),branch (dest := testPC+0x1b6) false
-      (by decide +kernel) (by rfl) (by kernel_rfl),branch (dest := testPC+0x15c) false
+    Segment.mask 0 (by exact full),branch (dest := (rv_next% testPC [142])) false
+      (by decide +kernel) (by rfl) (by kernel_rfl),branch (dest := (rv_next% testPC [111])) false
       (by decide +kernel) (by exact nz) (by kernel_rfl)]
   simp only [RegMap.set_set_same]
   rfl
@@ -63,7 +64,7 @@ def constant (s : State) : State :=
   let v := ((((u.set 10 0x5555555500000000).set 12 0x33333000).set 23 Buddy.mask1).set 24 0x33333333)
   let w := ((((v.set 10 0x3333333300000000).set 12 0x0f0f1000).set 24 Buddy.mask2).set 25 0x0f0f0f0f)
   let x := ((((w.set 10 0x0f0f0f0f00000000).set 12 0x01010000).set 25 Buddy.mask4).set 18 0x01010101)
-  ((x.set 10 0x0101010100000000).set 12 (PcRel.upper (readPC-8) Buddy.factorVA)).set 13 (PcRel.upper (readPC-4) Buddy.base)
+  ((x.set 10 0x0101010100000000).set 12 (PcRel.upper (rv_pc% KA.addFreeMemory [68]) Buddy.factorVA)).set 13 (PcRel.upper (rv_pc% KA.addFreeMemory [69]) Buddy.base)
 
 theorem setupRun (s : State) :
     Early.run setupPC s setup imageBank = some (readPC,constant s) := by kernel_rfl
@@ -79,8 +80,8 @@ theorem configRun (h : Ready s lo bytes) :
     ⟨by decide +kernel,other h.multiplier (by decide +kernel) 0⟩
   apply Instruction.link (ops := rv_ops% configure) (by kernel_rfl)
   erw [load (op := .ld) word
-      (by change PcRel.upper (readPC-8) Buddy.factorVA +
-        BitVec.signExtend 64 (PcRel.lo12 (readPC-8) Buddy.factorVA) = _; decide +kernel),
+      (by change PcRel.upper (rv_pc% KA.addFreeMemory [68]) Buddy.factorVA +
+        BitVec.signExtend 64 (PcRel.lo12 (rv_pc% KA.addFreeMemory [68]) Buddy.factorVA) = _; decide +kernel),
     core 18 Buddy.sumBytes,core 9 Buddy.base,core 22 Buddy.lock]
   rfl
 
@@ -90,10 +91,10 @@ def started (s : State) : State :=
 theorem startRun (h : Ready s lo bytes) :
     Early.run basePC (configured s) start imageBank = some (loopPC,started s) := by
   apply Instruction.link (ops :=
-    [⟨basePC,basePC+2,.store .sd 2 9 8⟩,
-     ⟨basePC+2,basePC+4,.core (.simple (.addi 9 9 16))⟩,
-     ⟨basePC+4,basePC+6,.core (.simple (.addi 19 0 2))⟩,
-     ⟨basePC+6,basePC+8,.jump 0 32⟩]) (by kernel_rfl)
+    [⟨basePC,(rv_next% basePC [1]),.store .sd 2 9 8⟩,
+     ⟨(rv_next% basePC [1]),(rv_next% basePC [2]),.core (.simple (.addi 9 9 16))⟩,
+     ⟨(rv_next% basePC [2]),(rv_next% basePC [3]),.core (.simple (.addi 19 0 2))⟩,
+     ⟨(rv_next% basePC [3]),(rv_next% basePC [4]),.jump 0 32⟩]) (by kernel_rfl)
   erw [Segment.save (StackStores.ready slots h.space).tail (by exact congrArg (· + 8) h.sp),
     core 9 Buddy.set,core 19 2,Steps.jump loopPC]
   rfl

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Compact.Spec
 
 /-! Check the loop guards, the two moving pointers, the reload of the
@@ -65,20 +66,20 @@ private theorem countPtr {r : RegMap} {n j k : Nat} (s : Scan r n j k) :
 
 theorem advance {r : RegMap} {n j k : Nat} {xs : Bytes} (dst : Bytes) (s : Scan r n j k)
     (len : read xs 0x3000 8 = word n) (hi : n ≤ 512) :
-    ∃ q, Early.run advancePC ⟨r,work xs dst⟩ b35 = some (loopPC,⟨q,work xs dst⟩) ∧
+    ∃ q, Early.run advancePC ⟨r,work xs dst⟩ normalizeRegions_at278 = some (loopPC,⟨q,work xs dst⟩) ∧
       Scan q n (j+1) k ∧ q.get 11 = word n := by
   let q := ((r.set 11 (word n)).set 10 (applyWord (· + ·) (r.get 10) 1)).set 14
     (applyWord (· + ·) (r.get 14) 24)
   let t := Early.State.mk q (work xs dst)
-  have eq : obligations (fun _ => true) loopPC (fun u => u = t) (base+0x33e)
-      ⟨r.set 11 (word n),work xs dst⟩ (b35.drop 1) =
+  have eq : obligations (fun _ => true) loopPC (fun u => u = t) (rv_next% base [279])
+      ⟨r.set 11 (word n),work xs dst⟩ (normalizeRegions_at278.drop 1) =
       (bcond .BGEU (word n) (r.get 16) = false ∧ t = t) := by unfold t q; kernel_rfl
   rw [s.bound] at eq
   obtain ⟨_,run,rfl⟩ := Conditions.sound (Eq.mpr eq ⟨below (n := 513) (by omega) (by decide),rfl⟩)
   refine ⟨q,?_,⟨s.stack,s.output,?_,s.addr,s.used,?_,s.buffer,s.bound,s.limit,s.capacity,s.last⟩,rfl⟩
-  · rw [show b35 = b35[0] :: b35.drop 1 by rfl]
+  · rw [show normalizeRegions_at278 = normalizeRegions_at278[0] :: normalizeRegions_at278.drop 1 by rfl]
     unfold work
-    rw [run_ld 11 12 0 (tmp+0x3000) (base+0x33e) 0x3000 (by kernel_rfl) rfl
+    rw [run_ld 11 12 0 (tmp+0x3000) (rv_next% base [279]) 0x3000 (by kernel_rfl) rfl
       (by kernel_rfl) (countPtr s) (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel),len]
     exact run
   · change applyWord (· + ·) (r.get 10) 1 = _
@@ -90,16 +91,16 @@ theorem advance {r : RegMap} {n j k : Nat} {xs : Bytes} (dst : Bytes) (s : Scan 
     rfl
 
 theorem storeCount {r : RegMap} {n j k : Nat} (xs dst : Bytes) (s : Scan r n j k) :
-    ∃ t, Early.run donePC ⟨r,work xs dst⟩ b36 = some (Copy.entry,t) ∧
+    ∃ t, Early.run donePC ⟨r,work xs dst⟩ normalizeRegions_at299 = some (Copy.entry,t) ∧
       Merge.check t.regs = true ∧ t.mem = work (count xs (k+1)) dst := by
   let m := work (count xs (k+1)) dst
   have eq : obligations (fun _ => false) Copy.entry (fun t => Merge.check t.regs = true ∧ t.mem = m)
-      (base+0x386) ⟨((r.set 2 sp).set 8 Collect.output).set 19 0x3000,m⟩ (b36.drop 1) =
+      (rv_next% base [300]) ⟨((r.set 2 sp).set 8 Collect.output).set 19 0x3000,m⟩ (normalizeRegions_at299.drop 1) =
       (true = true ∧ m = m) := by kernel_rfl
   rw [set_known r _ _ s.stack,set_known r _ _ s.output,set_known r _ _ s.capacity] at eq
-  rw [show b36 = b36[0] :: b36.drop 1 by rfl]
+  rw [show normalizeRegions_at299 = normalizeRegions_at299[0] :: normalizeRegions_at299.drop 1 by rfl]
   unfold work
-  rw [run_store .sd 12 13 0 (tmp+0x3000) (base+0x386) 0x3000 (by kernel_rfl) rfl
+  rw [run_store .sd 12 13 0 (tmp+0x3000) (rv_next% base [300]) 0x3000 (by kernel_rfl) rfl
     (by kernel_rfl) (countPtr s) (by decide +kernel) (by decide +kernel) (by decide +kernel),s.used]
   exact Conditions.sound (Eq.mpr eq ⟨rfl,rfl⟩)
 

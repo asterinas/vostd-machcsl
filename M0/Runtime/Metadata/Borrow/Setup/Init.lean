@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Setup.Spec
 import M0.Runtime.Metadata.Borrow.Segment.Stores
 
@@ -36,7 +37,7 @@ def initialized (r : RegMap) :=
 
 theorem init {r : RegMap} {m : Memory} (h : CanStore m (first r)) (rest : List Instruction) :
     execute imageBank setupPC ⟨r,m⟩ (initOps ++ rest) =
-      execute imageBank (setupPC+36) ⟨initialized r,install m (first r)⟩ rest := by
+      execute imageBank (rv_next% setupPC [14]) ⟨initialized r,install m (first r)⟩ rest := by
   simp only [initOps,List.cons_append,List.nil_append]
   unfold first at h
   erw [Segment.save h,core 20 0,core 23 (-1),core 22 metaBase,core 23 direct,

@@ -66,20 +66,20 @@ def wordReady (r : RegMap) := r.set 10 4
 theorem enough (c : Context) {r : RegMap} {st : Bytes} (m : Memory) {p n : PAddr}
     (cur : Cursor r p n) (size : 12 ≤ n.toNat) :
     program.run c.bank nextToken (frame r st m) 2 =
-      some (KA.nodeFind + 0x2fc, frame (wordReady r) st m) := by
+      some ((rv_pc% KA.nodeFind [280]), frame (wordReady r) st m) := by
   have j : program.run c.bank nextToken (frame r st m) 1 =
-      some (KA.nodeFind + 0x2f8, frame (wordReady r) st m) := by
+      some ((rv_pc% KA.nodeFind [279]), frame (wordReady r) st m) := by
     have cond : bcond .BLTU ((wordReady r).get 26) ((wordReady r).get 10) = false := by
       change bcond .BLTU (r.get 26) 4 = false
       rw [cur.remaining]
       simp only [bcond, BitVec.ult, decide_eq_false_iff_not, BitVec.toNat_sub]
       change ¬ (2^64 - 8 + n.toNat)%(2^64) < 4
       omega
-    rw [one Blocks.b569]
-    simp only [sites, Blocks.b569, basic, Option.getD_some]
-    rw [core (KA.nodeFind + 0x2f4) 10 4]
+    rw [one Blocks.nodeFind_at277]
+    simp only [sites, Blocks.nodeFind_at277, basic, Option.getD_some]
+    rw [core (rv_pc% KA.nodeFind [278]) 10 4]
     change Early.run _ (frame (wordReady r) st m) _ _ = _
-    rw [branch .BLTU 26 10 (-0x66) false (KA.nodeFind + 0x2f8) cond]
+    rw [branch .BLTU 26 10 (-0x66) false (rv_pc% KA.nodeFind [279]) cond]
     rfl
   refine Program.chain (n := 1) j ?_
   have cond : bcond .BLTU ((wordReady r).get 27) ((wordReady r).get 13) = false := by
@@ -87,9 +87,9 @@ theorem enough (c : Context) {r : RegMap} {st : Bytes} (m : Memory) {p n : PAddr
     rw [cur.limit, cur.word]
     simp only [bcond, BitVec.ult, decide_eq_false_iff_not]
     exact Nat.not_lt.mpr (afterToken (by omega))
-  rw [one Blocks.b570]
-  simp only [sites, Blocks.b570, basic, Option.getD_some]
-  rw [branch .BLTU 27 13 6 false (KA.nodeFind + 0x2fc) cond]
+  rw [one Blocks.nodeFind_at279]
+  simp only [sites, Blocks.nodeFind_at279, basic, Option.getD_some]
+  rw [branch .BLTU 27 13 6 false (rv_pc% KA.nodeFind [280]) cond]
   rfl
 
 end M0.Runtime.Node

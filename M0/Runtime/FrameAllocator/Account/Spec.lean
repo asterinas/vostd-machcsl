@@ -21,7 +21,7 @@ structure ImageOK (img : Image) : Prop where
 structure Post (img : Image) (q s t : State) (lo hi : PAddr) (fresh : Bool := true) : Prop where
   trace : ∃ r u v w x y z, Feed.Globals img q.mem fresh ∧ Feed.Log.Post q r lo hi ∧
     WriteLog.Post r s lo hi ∧ Console.Log.Back s u ∧ Release.Post r u v ∧
-    Feed.Post v w lo hi KA.roStart ∧ Add.Post w x lo (hi - lo) ∧ Split.Post x y lo (hi - lo) ∧
+    Feed.Post v w lo hi (Feed.dataPtr img) ∧ Add.Post w x lo (hi - lo) ∧ Split.Post x y lo (hi - lo) ∧
     Choose.Post y z true lo (hi - lo) ∧ Chunk.Invoked z t true lo (hi-lo)
 
 end M0.Runtime.FrameAllocator.Account

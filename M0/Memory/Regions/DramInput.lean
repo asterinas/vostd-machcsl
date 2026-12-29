@@ -11,7 +11,7 @@ set_option maxHeartbeats 3200000
 
 def rows := code Sites.all.flatten
 def program := replay Sites.all indices
-def endPC := KA.parse_memory_regions + 0x220
+def endPC := rv_pc% KA.parse_memory_regions [184]
 
 theorem counts : program.length = 336 ∧ rows.length = 267 := by decide +kernel
 
@@ -40,7 +40,7 @@ theorem project_eq (dt : Bytes) (h : inputOK dt = true) : project dt = dt := by
 
 def regs (r : RegMap) : RegMap :=
   let r := ((r.set 2 frameSP).set 9 (KA.sp - 0x3148)).set 18 KA.deviceTree
-  let r := ((r.set 20 (destination + 0x3000)).set 21 (KA.deviceTree - 0x20)).set 22 (frameSP + 0x3020)
+  let r := ((r.set 20 (destination + 0x3000)).set 21 fdtAnchor).set 22 (frameSP + 0x3020)
   (r.set 24 destination).set 25 2
 
 def cursor (gap : Bytes) :=

@@ -16,10 +16,6 @@ theorem collect_count : collectPCs.length = 2368 ∧ collectPCs.Nodup :=
 
 namespace Reset
 
-theorem collect_free : ∀ a ∈ unread Collect.extraRows [], afterReserved.free a.toNat :=
-  afterReserved.freshBytes [(phys KA.parse_memory_regions + 0x23c, 0x222)]
-    _ _ (by decide +kernel) (by decide +kernel)
-
 structure CollectInput (img : Image) (data : Fdt.Header) : Prop extends ReservedInput img data where
   records : Collect.inputOK (roBytes img) (fun i => data (40 + i)) = true
   recordCode : codeOK img Collect.extraRows = true
@@ -28,7 +24,7 @@ structure CollectInput (img : Image) (data : Fdt.Header) : Prop extends Reserved
 theorem CollectInput.extension {img : Image} {data : Fdt.Header} (h : CollectInput img data) :
     Extension img afterReserved Reserved.allRows Collect.extraRows :=
   ⟨h.toReservedInput.extension.checked, h.recordCode, h.recordLayout,
-    ⟨[], (by intro a ha; contradiction), collect_free⟩⟩
+    fetch_coverage% afterReserved Reserved.allRows Collect.extraRows⟩
 
 def afterCollect := afterReserved.takeRows Collect.extraRows
 

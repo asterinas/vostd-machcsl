@@ -18,7 +18,7 @@ private def out4 (r : RegMap) (p n : PAddr) :=
 
 def splitRegs (r : RegMap) (p n : PAddr) :=
   let r := (out4 r p n).set 10 (KA.sp - 0x32a0)
-  (r.set 1 (KA.nodeFind + 0x210 - 0x1000)).set 1 (KA.nodeFind + 0x218)
+  (r.set 1 ((rv_pc% KA.nodeFind [189]) - 0x1000)).set 1 (rv_pc% KA.nodeFind [191])
 
 def splitFrame (st : Bytes) (p n : PAddr) :=
   let st := write (matchedStack st p n) 0xd60 8 0
@@ -28,7 +28,7 @@ def splitFrame (st : Bytes) (p n : PAddr) :=
   write (write st 0xd98 1 1) 0xda0 2 1
 
 theorem buildIterator (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.nodeFind + 0x1ea) (frame (compared r p n) (matchedStack st p n) m) 1 =
+    program.run c.bank (rv_pc% KA.nodeFind [174]) (frame (compared r p n) (matchedStack st p n) m) 1 =
       some (KA.splitNext, frame (splitRegs r p n) (splitFrame st p n) m) := by
   have e0 : effective (out1 r p n) 2 0xa0 = KA.sp - 0x32a0 := by
     change KA.sp - 0x3340 + BitVec.signExtend 64 (0xa0#12) = _
@@ -67,31 +67,31 @@ theorem buildIterator (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n 
     simp (disch := decide +kernel) only [matchedStack, nextStack, read_write, read_other]
   have ptr : read (write (write (matchedStack st p n) 0xd60 8 0) 0xd68 8 0) 0xce8 8 = p + 4 := by
     simp (disch := decide +kernel) only [matchedStack, read_write, read_other]
-  rw [one Blocks.b551]
-  simp only [sites, Blocks.b551, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x1ec) 10 1]
+  rw [one Blocks.nodeFind_at174]
+  simp only [sites, Blocks.nodeFind_at174, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [175]) 10 1]
   change Early.run _ (frame (out1 r p n) _ m) _ _ = _
-  rw [stackStore c .sd 2 0 0xa0 (KA.sp - 0x32a0) (KA.nodeFind + 0x1ee) 0xd60 e0]
-  rw [stackLoad c .ld 12 2 0x38 (KA.sp - 0x3308) (KA.nodeFind + 0x1f0) 0xcf8 e1]
+  rw [stackStore c .sd 2 0 0xa0 (KA.sp - 0x32a0) (rv_pc% KA.nodeFind [176]) 0xd60 e0]
+  rw [stackLoad c .ld 12 2 0x38 (KA.sp - 0x3308) (rv_pc% KA.nodeFind [177]) 0xcf8 e1]
   change Early.run _ (frame ((out1 r p n).set 12 (read _ 0xcf8 8)) _ m) _ _ = _
   erw [sz]
   change Early.run _ (frame (out2 r p n) _ m) _ _ = _
-  rw [stackStore c .sd 2 12 0xa8 (KA.sp - 0x3298) (KA.nodeFind + 0x1f2) 0xd68 e2]
-  rw [stackLoad c .ld 11 2 0x28 (KA.sp - 0x3318) (KA.nodeFind + 0x1f4) 0xce8 e3]
+  rw [stackStore c .sd 2 12 0xa8 (KA.sp - 0x3298) (rv_pc% KA.nodeFind [178]) 0xd68 e2]
+  rw [stackLoad c .ld 11 2 0x28 (KA.sp - 0x3318) (rv_pc% KA.nodeFind [179]) 0xce8 e3]
   change Early.run _ (frame ((out2 r p n).set 11 (read _ 0xce8 8)) _ m) _ _ = _
   erw [ptr]
   change Early.run _ (frame (out3 r p n) _ m) _ _ = _
-  rw [stackStore c .sd 2 11 0xb0 (KA.sp - 0x3290) (KA.nodeFind + 0x1f6) 0xd70 e4]
-  rw [stackStore c .sd 2 12 0xb8 (KA.sp - 0x3288) (KA.nodeFind + 0x1f8) 0xd78 e5]
-  rw [core (KA.nodeFind + 0x1fc) 11 0x4000000000, core (KA.nodeFind + 0x200) 11 delimiter]
+  rw [stackStore c .sd 2 11 0xb0 (KA.sp - 0x3290) (rv_pc% KA.nodeFind [180]) 0xd70 e4]
+  rw [stackStore c .sd 2 12 0xb8 (KA.sp - 0x3288) (rv_pc% KA.nodeFind [181]) 0xd78 e5]
+  rw [core (rv_pc% KA.nodeFind [182]) 11 0x4000000000, core (rv_pc% KA.nodeFind [183]) 11 delimiter]
   change Early.run _ (frame (out4 r p n) _ m) _ _ = _
-  rw [stackStore c .sd 2 0 0xc0 (KA.sp - 0x3280) (KA.nodeFind + 0x202) 0xd80 e6]
-  rw [stackStore c .sd 2 12 0xc8 (KA.sp - 0x3278) (KA.nodeFind + 0x204) 0xd88 e7]
-  rw [stackStore c .sd 2 11 0xd0 (KA.sp - 0x3270) (KA.nodeFind + 0x206) 0xd90 e8]
-  rw [stackStore c .sb 2 10 0xd8 (KA.sp - 0x3268) (KA.nodeFind + 0x20a) 0xd98 e9]
-  rw [stackStore c .sh 2 10 0xe0 (KA.sp - 0x3260) (KA.nodeFind + 0x20e) 0xda0 e10]
+  rw [stackStore c .sd 2 0 0xc0 (KA.sp - 0x3280) (rv_pc% KA.nodeFind [184]) 0xd80 e6]
+  rw [stackStore c .sd 2 12 0xc8 (KA.sp - 0x3278) (rv_pc% KA.nodeFind [185]) 0xd88 e7]
+  rw [stackStore c .sd 2 11 0xd0 (KA.sp - 0x3270) (rv_pc% KA.nodeFind [186]) 0xd90 e8]
+  rw [stackStore c .sb 2 10 0xd8 (KA.sp - 0x3268) (rv_pc% KA.nodeFind [187]) 0xd98 e9]
+  rw [stackStore c .sh 2 10 0xe0 (KA.sp - 0x3260) (rv_pc% KA.nodeFind [188]) 0xda0 e10]
   have top : applyWord (· + ·) (KA.sp - 0x3340) 0xa0 = KA.sp - 0x32a0 := by decide +kernel
-  rw [core (KA.nodeFind + 0x210) 10 (applyWord (· + ·) (KA.sp - 0x3340) 0xa0), top]
+  rw [core (rv_pc% KA.nodeFind [189]) 10 (applyWord (· + ·) (KA.sp - 0x3340) 0xa0), top]
   rfl
 
 end M0.Runtime.Node

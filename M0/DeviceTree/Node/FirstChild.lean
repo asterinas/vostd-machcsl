@@ -23,7 +23,7 @@ theorem component {bank : RamBank} (inside : localBank.Within bank)
     (pub : PublishedFrom pa dt m img) (h : Recursive r (rootQuery pa dt))
     (s : Slice st 0xe50 pa dt j) :
     ∃ t st', program.run bank KA.nodeFind (frame r st (blob pa dt :: m)) 23 =
-      some (KA.nodeFind + 0x5c, frame t st' (blob pa dt :: m)) ∧ Piece t ∧
+      some ((rv_pc% KA.nodeFind [38]), frame t st' (blob pa dt :: m)) ∧ Piece t ∧
       Slice st' 0xe50 pa dt j := by
   obtain ⟨rest,rfl⟩ := pub
   let tail := ⟨Rust.PostFdt.globalPA,56,Find.raw pa dt⟩ :: rest
@@ -44,8 +44,8 @@ structure Opened (t : RegMap) (pa : PAddr) (dt : File) (j : Nat) : Prop extends 
 theorem header (c : Context) (reader : Reader c.bank m pa dt)
     (slice : Slice st 0xe50 pa dt j) (piece : Piece r)
     (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = 1) :
-    program.run c.bank (KA.nodeFind + 0x5c) (frame r st m) 3 =
-      some (KA.nodeFind + 0xba, frame (entered r pa dt j) st m) ∧
+    program.run c.bank (rv_pc% KA.nodeFind [38]) (frame r st m) 3 =
+      some ((rv_pc% KA.nodeFind [67]), frame (entered r pa dt j) st m) ∧
       Opened (entered r pa dt j) pa dt j := by
   have a := lengthCheck c m piece.slice _ slice.len (by rw [available_eq reader]; omega)
   have h := reader.tag room tag (by decide) st
@@ -54,7 +54,7 @@ theorem header (c : Context) (reader : Reader c.bank m pa dt)
   exact ⟨Program.chain (Program.chain a b) d,⟨⟨piece.sp,piece.slice,piece.key,piece.len,
     piece.tree,piece.out⟩,rfl,rfl,rfl⟩⟩
 
-def atChild := KA.nodeFind + 0xba
+def atChild := rv_pc% KA.nodeFind [67]
 
 variable [platform : Board] (i : Input machine dt pa fw) (k : Fin i.config.harts)
 

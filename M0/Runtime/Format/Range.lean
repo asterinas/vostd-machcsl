@@ -21,7 +21,7 @@ theorem toRange (s : i.Firmware k GF) (code : Console.Linked img) (dots : Consol
     let f := s.regs
     let rest := iprop(s.resource ∗ extra)
     let c := Sbi.post (afterService f) requestPC
-    resumeAt cpu c (KA.fmtWrite+0x15a) ((i.rangePoint k img n).state f real rest) ⊢
+    resumeAt cpu c (rv_pc% KA.fmtWrite [124]) ((i.rangePoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.hexLayout.pad ((i.messagePoint k img n).state f real rest) := by
   obtain ⟨access,svc,direct,cfg,ready,same,_⟩ := i.logSession k s code
   dsimp only [messagePoint,rangePoint]

@@ -34,11 +34,11 @@ structure Saved (m : Memory) : Prop where
 
 structure Returned (rs : List Region) (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = KernelInit.linked.second
-  link : t.regs.get 1 = KA.ostdInit + 0x10
+  link : t.regs.get 1 = (rv_pc% KA.ostdInit [6])
   gp : bootGP t.regs
   info : t.regs.get 10 = Copy.infoDst
-  caller : Report.Word t.mem (Extension.low+24) 8 (KA.startKernel+0xc)
-  outer : Report.Word t.mem (Publish.outerPA+8) 8 (KA.riscv_boot+0x18a)
+  caller : Report.Word t.mem (Extension.low+24) 8 (rv_pc% KA.startKernel [4])
+  outer : Report.Word t.mem (Publish.outerPA+8) 8 (rv_pc% KA.riscv_boot [125])
   status : Report.Word t.mem earlyPA 4 2
   regions : Metadata.PublishedTable t.mem rs
   shape : t.mem.map area = m.map area

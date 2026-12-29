@@ -15,7 +15,7 @@ structure Range (m : Memory) (sp lo hi : PAddr) : Prop where
   lo : Word m (physical (sp+0x170)) 8 lo
   hi : Word m (physical (sp+0x178)) 8 hi
 
-def Log.sourceLine {width : Nat} := BitVec.signExtend width (rv_addi% KA.allocatorSnapshot [Log.body-12])
+def Log.sourceLine {width : Nat} := BitVec.signExtend width (rv_addi% KA.allocatorSnapshot [rv_pc% KA.frameAllocatorInit [232]])
 
 structure Record (m : Memory) (sp lo hi : PAddr) : Prop extends Range m sp lo hi where
   enabled : Word m (physical (sp+0x180)) 8 1

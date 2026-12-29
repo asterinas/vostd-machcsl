@@ -45,7 +45,7 @@ variable {r t : RegMap} {p : PAddr} {n sp out : Nat}
 
 theorem pop (c : Context) (a : Call r sp out p n) (h : Kept (pushed r sp) t)
     (st : Bytes) (m : Memory) :
-    program.run c.bank (KA.fromUtf8+0x1fe)
+    program.run c.bank (rv_pc% KA.fromUtf8 [155])
       (frame (t.set 13 0) (body (spill r st (sp-96)) out p n) m) 1 =
       some (r.get 1,frame (restored r t) (packet r st sp out p n) m) := by
   have high := a.high
@@ -56,39 +56,39 @@ theorem pop (c : Context) (a : Call r sp out p n) (h : Kept (pushed r sp) t)
   have e : (t.set 13 0).get 10 = Stack.addr out := h.out.trans a.target
   have esp : t.get 2 = Stack.addr (sp-96) := h.sp
   obtain ⟨v8,v9,v18,v19,v20,v21,v22,v23,v24,v25,v26,v27⟩ := slots a st
-  rw [one Blocks.b644]
-  simp only [sites,Blocks.b644,basic,Option.getD_some]
-  rw [saveAt c 10 13 out 0 (KA.fromUtf8+0x200) e a.alignOut (by omega)]
+  rw [one Blocks.fromUtf8_at155]
+  simp only [sites,Blocks.fromUtf8_at155,basic,Option.getD_some]
+  rw [saveAt c 10 13 out 0 (rv_pc% KA.fromUtf8 [156]) e a.alignOut (by omega)]
   change Early.run _ (frame (t.set 13 0) (packet r st sp out p n) m) _ _ = _
-  rw [restoreAt c 8 (sp-96) 88 (KA.fromUtf8+0x202) (r.get 8)
+  rw [restoreAt c 8 (sp-96) 88 (rv_pc% KA.fromUtf8 [157]) (r.get 8)
         (by exact esp) al (by omega) v8,
-      restoreAt c 9 (sp-96) 80 (KA.fromUtf8+0x204) (r.get 9)
+      restoreAt c 9 (sp-96) 80 (rv_pc% KA.fromUtf8 [158]) (r.get 9)
         (by exact esp) al (by omega) v9,
-      restoreAt c 18 (sp-96) 72 (KA.fromUtf8+0x206) (r.get 18)
+      restoreAt c 18 (sp-96) 72 (rv_pc% KA.fromUtf8 [159]) (r.get 18)
         (by exact esp) al (by omega) v18,
-      restoreAt c 19 (sp-96) 64 (KA.fromUtf8+0x208) (r.get 19)
+      restoreAt c 19 (sp-96) 64 (rv_pc% KA.fromUtf8 [160]) (r.get 19)
         (by exact esp) al (by omega) v19,
-      restoreAt c 20 (sp-96) 56 (KA.fromUtf8+0x20a) (r.get 20)
+      restoreAt c 20 (sp-96) 56 (rv_pc% KA.fromUtf8 [161]) (r.get 20)
         (by exact esp) al (by omega) v20,
-      restoreAt c 21 (sp-96) 48 (KA.fromUtf8+0x20c) (r.get 21)
+      restoreAt c 21 (sp-96) 48 (rv_pc% KA.fromUtf8 [162]) (r.get 21)
         (by exact esp) al (by omega) v21,
-      restoreAt c 22 (sp-96) 40 (KA.fromUtf8+0x20e) (r.get 22)
+      restoreAt c 22 (sp-96) 40 (rv_pc% KA.fromUtf8 [163]) (r.get 22)
         (by exact esp) al (by omega) v22,
-      restoreAt c 23 (sp-96) 32 (KA.fromUtf8+0x210) (r.get 23)
+      restoreAt c 23 (sp-96) 32 (rv_pc% KA.fromUtf8 [164]) (r.get 23)
         (by exact esp) al (by omega) v23,
-      restoreAt c 24 (sp-96) 24 (KA.fromUtf8+0x212) (r.get 24)
+      restoreAt c 24 (sp-96) 24 (rv_pc% KA.fromUtf8 [165]) (r.get 24)
         (by exact esp) al (by omega) v24,
-      restoreAt c 25 (sp-96) 16 (KA.fromUtf8+0x214) (r.get 25)
+      restoreAt c 25 (sp-96) 16 (rv_pc% KA.fromUtf8 [166]) (r.get 25)
         (by exact esp) al (by omega) v25,
-      restoreAt c 26 (sp-96) 8 (KA.fromUtf8+0x216) (r.get 26)
+      restoreAt c 26 (sp-96) 8 (rv_pc% KA.fromUtf8 [167]) (r.get 26)
         (by exact esp) al (by omega) v26,
-      restoreAt c 27 (sp-96) 0 (KA.fromUtf8+0x218) (r.get 27)
+      restoreAt c 27 (sp-96) 0 (rv_pc% KA.fromUtf8 [168]) (r.get 27)
         (by exact esp) al (by omega) v27]
   have top : applyWord (· + ·) (t.get 2) 0x60 = r.get 2 := by
     rw [applyWord_eq,esp,a.stack]
     change Stack.addr (sp-96) + BitVec.ofNat 64 96 = _
     rw [Stack.plus,Nat.sub_add_cancel low]
-  rw [core (KA.fromUtf8+0x21a) 2 (applyWord (· + ·) (t.get 2) 0x60),top]
+  rw [core (rv_pc% KA.fromUtf8 [169]) 2 (applyWord (· + ·) (t.get 2) 0x60),top]
   have ret : withWord (t.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq,BitVec.add_zero,show t.get 1 = r.get 1 from h.ra,jump_eq a.even]
   conv => rhs; arg 1; arg 1; rw [← ret]

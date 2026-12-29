@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Allocation.LookupGate
 import M0.Runtime.Allocation.Compare.Link
@@ -18,7 +19,7 @@ abbrev Equal := Compare.Equal
 
 def compare (u : RegMap) :=
   let t := ((u.set 10 (u.get 19)).set 11 (u.get 18)).set 12 (u.get 9)
-  (t.set 1 (PcRel.upper (comparePC+6) KA.memcmp)).set 1 matchPC
+  (t.set 1 (PcRel.upper (rv_next% comparePC [3]) KA.memcmp)).set 1 matchPC
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -32,7 +33,7 @@ theorem invokeCompare (bank : RamBank) (m : Memory) (h : Regs r u off) :
     have e : program.step bank comparePC ⟨u,m⟩ =
         some (KA.memcmp,⟨((((u.set 10 (applyWord (· + ·) 0#64 (u.get 19))).set 11
           (applyWord (· + ·) 0#64 (u.get 18))).set 12 (applyWord (· + ·) 0#64 (u.get 9))).set 1
-          (PcRel.upper (comparePC+6) KA.memcmp)).set 1 matchPC,m⟩) := by kernel_rfl
+          (PcRel.upper (rv_next% comparePC [3]) KA.memcmp)).set 1 matchPC,m⟩) := by kernel_rfl
     simp only [applyWord_eq,BitVec.zero_add] at e
     exact e
   exact ⟨eq,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩,rfl⟩
@@ -53,9 +54,9 @@ theorem selectName (bank : RamBank) (m : Memory) {z : PAddr} (ret : u.get 10 = z
     program.step bank matchPC ⟨u,m⟩ =
       some (selected z,⟨u.set 10 (Compare.narrowed z),m⟩) := by
   have eq : program.step bank matchPC ⟨u,m⟩ =
-      (Act.run (matchPC+2) skipPC
+      (Act.run (rv_next% matchPC [1]) skipPC
         ⟨u.set 10 (Compare.narrowed (u.get 10 + 0#64)),m⟩
-        (.core (.simple (.branch .BEQ 10 0 0x2a))) bank).bind (suffixRun Blocks.b614 2 bank) := by
+        (.core (.simple (.branch .BEQ 10 0 0x2a))) bank).bind (suffixRun Blocks.cpuProperty_at74 2 bank) := by
     kernel_rfl
   rw [eq,BitVec.add_zero,ret]
   let v := u.set 10 (Compare.narrowed z)
@@ -63,11 +64,11 @@ theorem selectName (bank : RamBank) (m : Memory) {z : PAddr} (ret : u.get 10 = z
   split
   · rename_i hit
     have taken : bcond .BEQ (v.get 10) (v.get 0) = true := beq_iff_eq.mpr hit
-    rw [Allocation.branchTaken (pc := matchPC+2) (k := 0x2a) (dest := copyPC) taken]
+    rw [Allocation.branchTaken (pc := (rv_next% matchPC [1])) (k := 0x2a) (dest := copyPC) taken]
     rfl
   rename_i bad
   have fall : bcond .BEQ (v.get 10) (v.get 0) = false := beq_eq_false_iff_ne.mpr bad
-  rw [Allocation.branch (pc := matchPC+2) (k := 0x2a) fall]
+  rw [Allocation.branch (pc := (rv_next% matchPC [1])) (k := 0x2a) fall]
   rfl
 
 theorem compareName {steps : Nat} {z : PAddr} (h : Regs r u off)

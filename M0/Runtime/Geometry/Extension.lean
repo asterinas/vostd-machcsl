@@ -16,8 +16,8 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 32768
 
 def sites : List Site :=
-  rv_sites% KA.initSnapshot [KA.riscv_boot+0x182,KA.riscv_boot+0x18a,
-    KA.startKernel,KA.startKernel+0xc,KA.ostdInit,KA.ostdInit+0x10]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.riscv_boot [123]),(rv_pc% KA.riscv_boot [125]),
+    KA.startKernel,(rv_pc% KA.startKernel [4]),KA.ostdInit,(rv_pc% KA.ostdInit [6])]
 
 theorem flat : program.flatten [Publish.caller,KA.startKernel,KA.ostdInit] = some sites := by kernel_rfl
 
@@ -30,10 +30,10 @@ instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; inf
 def inspect (s : State) : Option Unit :=
   match s.mem with
   | [a,b] =>
-    if checkWord (s.regs.get 2) KernelInit.linked.second && checkWord (s.regs.get 1) (KA.ostdInit+0x10) &&
-      checkWord a.base low && a.len == 32 && checkWord (read a.bytes 24 8) (KA.startKernel+0xc) &&
+    if checkWord (s.regs.get 2) KernelInit.linked.second && checkWord (s.regs.get 1) (rv_pc% KA.ostdInit [6]) &&
+      checkWord a.base low && a.len == 32 && checkWord (read a.bytes 24 8) (rv_pc% KA.startKernel [4]) &&
       checkWord b.base Publish.outerPA && b.len == 16 &&
-      checkWord (read b.bytes 8 8) (KA.riscv_boot+0x18a) then some () else none
+      checkWord (read b.bytes 8 8) (rv_pc% KA.riscv_boot [125]) then some () else none
   | _ => none
 
 private theorem computed (r : RegMap) (x y : Bytes) :
@@ -42,11 +42,11 @@ private theorem computed (r : RegMap) (x y : Bytes) :
 
 structure Done (m : Memory) (t : State) : Prop where
   stack : t.regs.get 2 = KernelInit.linked.second
-  link : t.regs.get 1 = KA.ostdInit + 0x10
+  link : t.regs.get 1 = (rv_pc% KA.ostdInit [6])
   gp : bootGP t.regs
   info : t.regs.get 10 = Copy.infoDst
-  caller : Report.Word t.mem (low+24) 8 (KA.startKernel+0xc)
-  outer : Report.Word t.mem (Publish.outerPA+8) 8 (KA.riscv_boot+0x18a)
+  caller : Report.Word t.mem (low+24) 8 (rv_pc% KA.startKernel [4])
+  outer : Report.Word t.mem (Publish.outerPA+8) 8 (rv_pc% KA.riscv_boot [125])
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
@@ -65,9 +65,9 @@ private theorem slot {m : Memory} {s : Span} {a : PAddr} {n j : Nat} {v : PAddr}
   simpa only [Span.read,Span.offset,base,eq,Nat.add_sub_cancel_left] using word
 
 private theorem output {s t : State} (rel : simulation.holds s t) (h : inspect s = some ()) :
-    t.regs.get 2 = KernelInit.linked.second ∧ t.regs.get 1 = KA.ostdInit + 0x10 ∧
-    Report.Word t.mem (low+24) 8 (KA.startKernel+0xc) ∧
-    Report.Word t.mem (Publish.outerPA+8) 8 (KA.riscv_boot+0x18a) := by
+    t.regs.get 2 = KernelInit.linked.second ∧ t.regs.get 1 = (rv_pc% KA.ostdInit [6]) ∧
+    Report.Word t.mem (low+24) 8 (rv_pc% KA.startKernel [4]) ∧
+    Report.Word t.mem (Publish.outerPA+8) 8 (rv_pc% KA.riscv_boot [125]) := by
   unfold inspect at h
   split at h
   case h_2 => contradiction

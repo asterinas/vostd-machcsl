@@ -83,16 +83,16 @@ theorem saved {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = callerSP
 
 theorem push {allowHigh : Bool} (p : Plan b allowHigh) (sp : r.get 2 = KernelInit.linked.second) (h : Stack m) :
     ∃ t, program.step b.ram KA.copyBsp ⟨r,m⟩ =
-      suffixRun b338 11 b.ram (KA.copyBsp+0x16,⟨r.set 2 callerSP,t⟩) ∧
+      suffixRun copyBsp_at0 11 b.ram ((rv_pc% KA.copyBsp [11]),⟨r.set 2 callerSP,t⟩) ∧
       Writes m t framePA 80 ∧ Restores r t := by
   have eq :
       program.step b.ram KA.copyBsp ⟨r.set 2 KernelInit.linked.second,m⟩ =
-        saves b.ram (suffixRun b338 11 b.ram) (KA.copyBsp+2) stackRegs
-          (KA.copyBsp+2, ⟨(r.set 2 KernelInit.linked.second).set 2 callerSP,m⟩) := by
+        saves b.ram (suffixRun copyBsp_at0 11 b.ram) (rv_pc% KA.copyBsp [1]) stackRegs
+          ((rv_pc% KA.copyBsp [1]), ⟨(r.set 2 KernelInit.linked.second).set 2 callerSP,m⟩) := by
     kernel_rfl
   rw [set_known _ _ _ sp] at eq
-  obtain ⟨t, run, w, slots, _⟩ := saved p (r := r.set 2 callerSP) rfl (suffixRun b338 11 b.ram)
-    (KA.copyBsp+2) h stackRegs valid_regs (by decide +kernel)
+  obtain ⟨t, run, w, slots, _⟩ := saved p (r := r.set 2 callerSP) rfl (suffixRun copyBsp_at0 11 b.ram)
+    (rv_pc% KA.copyBsp [1]) h stackRegs valid_regs (by decide +kernel)
   exact ⟨t,eq.trans run,w,slots⟩
 
 theorem fields {arena : Pools.Arena} {tail upper : PAddr} (w : Writes m t framePA 80)

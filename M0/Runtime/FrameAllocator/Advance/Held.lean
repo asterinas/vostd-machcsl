@@ -89,7 +89,8 @@ theorem returned {total : PAddr}
 
 theorem finish {total : PAddr} (held : Held rs a low high x root callback s.mem)
     (e : ReturnAdd.Post callback s t total) : Ready rs a low high x root t := by
-  refine held.restore (r := t.regs) (.writes e.writes) ?_
+  obtain ⟨_,publish,release⟩ := e.writes
+  refine held.restore (r := t.regs) (.trans (.writes publish) (.writes release)) ?_
   intro k hk
   exact e.regs k (of_decide_eq_true (List.all_eq_true.mp
     (show Resume.regs.all (fun j => decide (j ∈ [1,2,8,9,18,19,20,21,22,23,24,25,26,27])) = true

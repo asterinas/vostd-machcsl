@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Code.MetadataImage
 import MachCSL.Tactic.Code
@@ -17,8 +18,8 @@ inductive Kind where
 def fromUnused : Addr := KA.segmentEarly
 
 def entry : Kind → Addr
-  | .first => fromUnused + 0x96
-  | .next => fromUnused + 0x116
+  | .first => (rv_next% fromUnused [59])
+  | .next => (rv_next% fromUnused [97])
 
 def exitPC (k : Kind) := entry k + if k = .first then 16 else 14
 
@@ -43,16 +44,16 @@ def lr : Kind → Row
   | .next => rv_row% KA.metadataSnapshot [entry .next]
 
 def check : Kind → Row
-  | .first => rv_row% KA.metadataSnapshot [entry .first+4]
-  | .next => rv_row% KA.metadataSnapshot [entry .next+4]
+  | .first => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [60])]
+  | .next => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [98])]
 
 def sc : Kind → Row
-  | .first => rv_row% KA.metadataSnapshot [entry .first+8]
-  | .next => rv_row% KA.metadataSnapshot [entry .next+8]
+  | .first => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [61])]
+  | .next => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [99])]
 
 def back : Kind → Row
-  | .first => rv_row% KA.metadataSnapshot [entry .first+12]
-  | .next => rv_row% KA.metadataSnapshot [entry .next+12]
+  | .first => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [62])]
+  | .next => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [100])]
 
 def body (k : Kind) : Switch.Code :=
   [(entry k,lr k),(entry k+4,check k),(entry k+8,sc k)]

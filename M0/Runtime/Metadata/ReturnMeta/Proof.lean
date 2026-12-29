@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.ReturnMeta.Spec
 import M0.Runtime.Metadata.Borrow.Finish.Proof
 
@@ -14,13 +15,13 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 1200000
 
 def ops : List Instruction :=
-  [⟨entry,entry+4,.load .lbu 10 2 88⟩,
-   ⟨entry+4,entry+6,.core (.simple (.branch .BNE 10 0 0xbc))⟩,
-   ⟨entry+6,entry+8,.load .ld 10 2 96⟩,
-   ⟨entry+8,popPC,.load .ld 11 2 104⟩] ++
+  [⟨entry,(rv_next% entry [1]),.load .lbu 10 2 88⟩,
+   ⟨(rv_next% entry [1]),(rv_next% entry [2]),.core (.simple (.branch .BNE 10 0 0xbc))⟩,
+   ⟨(rv_next% entry [2]),(rv_next% entry [3]),.load .ld 10 2 96⟩,
+   ⟨(rv_next% entry [3]),popPC,.load .ld 11 2 104⟩] ++
   (Finish.loads popPC Caller.callee ++
-    [⟨popPC+26,popPC+28,.core (.simple (.addi 2 2 352))⟩,
-     ⟨popPC+28,popPC+30,.core (.jalr 0 1 0)⟩])
+    [⟨(rv_next% popPC [13]),(rv_next% popPC [14]),.core (.simple (.addi 2 2 352))⟩,
+     ⟨(rv_next% popPC [14]),(rv_next% popPC [15]),.core (.jalr 0 1 0)⟩])
 
 theorem decoded : sites.map Site.instruction = ops := by kernel_rfl
 
@@ -47,7 +48,7 @@ theorem run (h : Ready r s x) :
   · apply Instruction.link decoded
     simp only [ops,List.cons_append,List.nil_append]
     erw [PadIntegral.load (op := .lbu) h.ok (by rw [h.sp]; rfl),
-      PadIntegral.branch (dest := entry+0xc0) false (by decide +kernel) (by rfl) (by rfl),
+      PadIntegral.branch (dest := (rv_next% entry [58])) false (by decide +kernel) (by rfl) (by rfl),
       PadIntegral.load (op := .ld) h.lo (by change s.regs.get 2 + 96 = _; rw [h.sp]),
       PadIntegral.load (op := .ld) h.hi (by change s.regs.get 2 + 104 = _; rw [h.sp]),
       M0.Runtime.Metadata.Borrow.Finish.pop (r := r) (by decide +kernel) (reloads h.saved ptr),

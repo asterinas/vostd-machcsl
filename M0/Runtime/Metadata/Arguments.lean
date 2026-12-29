@@ -42,7 +42,7 @@ instance (b : BootConfig) (m : Memory) : Decidable (Fixed b m) := by
      Word m (KA.highPA KA.logState) 8 2 ∧
      Word m Rust.serialPA 4 2 ∧
      Word m Logger.logPA 1 8 ∧
-     Word m (Logger.logPA + 24) 1 0)
+     Word m Logger.customPA 1 0)
   · constructor <;> rintro ⟨x0,x1,x2,x3,x4,x5,x6,x7,x8⟩ <;>
       exact ⟨x0,x1,x2,x3,x4,x5,x6,x7,x8⟩
 

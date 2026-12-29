@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Take.Spec
 import M0.Runtime.Metadata.Borrow.Proof
@@ -28,9 +29,9 @@ def setup (s : State) : State :=
 def prefixOps : List Instruction := rv_ops% callerCode
 def baseOps : List Instruction := rv_ops% base
 def ops : List Instruction :=
-  prefixOps ++ (⟨callee,callee+4,.core (.simple (.addi 2 2 frameShift))⟩ ::
-    (storeOpsAt 4 (callee+4) (slots.take 8) ++
-      (storeOps (callee+36) (slots.drop 8) ++ baseOps)))
+  prefixOps ++ ((⟨callee,rv_next% callee [1],.core (.simple (.addi 2 2 frameShift))⟩ : Instruction) ::
+    (storeOpsAt 4 (rv_next% callee [1]) (slots.take 8) ++
+      (storeOps (rv_next% callee [9]) (slots.drop 8) ++ baseOps)))
 
 theorem decoded : prologue.map Site.instruction = ops := by kernel_rfl
 

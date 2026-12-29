@@ -19,7 +19,7 @@ structure Globals (b : BootConfig) (m : Memory) : Prop where
   tree : Report.Word m oncePA 4 2
   isa : Report.Word m (KA.highPA KA.isaExtensions + 16) 4 0
   serial : Report.Word m Rust.serialPA 4 2
-  custom : Report.Word m (Logger.logPA+24) 1 0
+  custom : Report.Word m Logger.customPA 1 0
   sample : Report.Word m Log.lookup 1 5
   state : Report.Word m Logger.statePA 8 0
   max : ∃ v, Report.Word m Logger.maxPA 8 v

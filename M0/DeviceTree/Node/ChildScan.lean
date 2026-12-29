@@ -10,9 +10,9 @@ open M0.Runtime.Node.Name (count location index)
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 32768
 
-def loop := KA.nodeFind + 0xd8
-def step := KA.nodeFind + 0xde
-def found := KA.nodeFind + 0x116
+def loop := rv_pc% KA.nodeFind [77]
+def step := rv_pc% KA.nodeFind [79]
+def found := rv_pc% KA.nodeFind [97]
 
 variable [win : Runtime.Stack.Window]
 
@@ -22,9 +22,9 @@ theorem load {bank : RamBank} {r : RegMap} {st : Bytes} {m : Memory}
       some (if x = 0 then found else step, Runtime.Stack.frame (r.set 15 (x.setWidth 64)) st m) := by
   have addr : effective r 14 0 = v := by
     rw [effective, ptr, show BitVec.signExtend 64 (0 : BitVec 12) = 0#64 by decide +kernel, BitVec.add_zero]
-  rw [one Blocks.b534]
-  simp only [sites, Blocks.b534, basic, Option.getD_some]
-  rw [Runtime.Stack.byteLoad false 15 14 0 (KA.nodeFind + 0xdc) byte addr]
+  rw [one Blocks.nodeFind_at77]
+  simp only [sites, Blocks.nodeFind_at77, basic, Option.getD_some]
+  rw [Runtime.Stack.byteLoad false 15 14 0 (rv_pc% KA.nodeFind [78]) byte addr]
   change Early.run _ (Runtime.Stack.frame (r.set 15 (x.setWidth 64)) st m) _ _ = _
   by_cases h : x = 0
   · subst x
@@ -72,14 +72,14 @@ theorem advance {bank : RamBank} {r : RegMap} {st : Bytes} {m : Memory}
   have b : applyWord (· + ·) (location pa j) 1 = location pa (j+1) := by
     simp [applyWord_eq, location, BitVec.ofNat_add, BitVec.add_assoc]
   conv => lhs; rw [← hu]
-  rw [one Blocks.b535]
-  simp only [sites, Blocks.b535, basic, Option.getD_some, u]
-  rw [Runtime.Stack.core (KA.nodeFind + 0xe2) 15 (applyWord (· + ·) (r.get 23) (count used)),
+  rw [one Blocks.nodeFind_at79]
+  simp only [sites, Blocks.nodeFind_at79, basic, Option.getD_some, u]
+  rw [Runtime.Stack.core (rv_pc% KA.nodeFind [80]) 15 (applyWord (· + ·) (r.get 23) (count used)),
       applyWord_eq,
-      Runtime.Stack.core (KA.nodeFind + 0xe4) 12 (applyWord (· + ·) (count used) (-1)), a,
-      Runtime.Stack.core (KA.nodeFind + 0xe6) 15 (applyWord (· + ·) (r.get 23 + count used) (-5)),
+      Runtime.Stack.core (rv_pc% KA.nodeFind [81]) 12 (applyWord (· + ·) (count used) (-1)), a,
+      Runtime.Stack.core (rv_pc% KA.nodeFind [82]) 15 (applyWord (· + ·) (r.get 23 + count used) (-5)),
       applyWord_eq,
-      Runtime.Stack.core (KA.nodeFind + 0xe8) 14 (applyWord (· + ·) (location pa j) 1), b]
+      Runtime.Stack.core (rv_pc% KA.nodeFind [83]) 14 (applyWord (· + ·) (location pa j) 1), b]
   change Early.run _ (Runtime.Stack.frame (moved u pa j used) st m) _ _ = _
   rw [hu, Runtime.Stack.branch .BNE 15 25 (-16) true loop cond]
   rfl

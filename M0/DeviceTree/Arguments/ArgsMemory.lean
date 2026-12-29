@@ -24,13 +24,6 @@ namespace Reset
 
 def additional := Args.extraRows ++ Regions.rows
 
-def argRegions : Slots := [
-  ((KA.highPA KA.infoSlow + 0xd0), 0x78), ((KA.highPA KA.initramfs), 0xde), ((KA.highPA KA.findNode), 0x5c),
-  ((KA.highPA KA.property), 0xe0), ((KA.highPA KA.bootargs), 0xd6)]
-
-theorem args_free : ∀ a ∈ Mapped.pcs additional, available remaining.free a 4 :=
-  remaining.covered argRegions _ (by decide +kernel) (by decide +kernel)
-
 structure ArgsInput (img : Image) (data : Rust.Fdt.Header) : Prop extends ChosenInput img data where
   args : Args.inputOK (roBytes img) (fun i => data (40 + i)) = true
   extraCode : codeOK img additional = true
@@ -64,12 +57,14 @@ theorem args_memory (img : Image) (data : Rust.Fdt.Header)
     (hfit : img.fits = true) (h : ArgsInput img data) :
     windows img chosenRows ∗ rest img data ⊢@{IProp GF} |==> (
       windows img (chosenRows ++ additional) ∗ argsRest img data) := by
-  have hp := img.pool_mapped (GF := GF) (post_loaded img hfit data)
-    additional h.extraLayout args_free
+  obtain ⟨shared, hs, hf⟩ := fetch_coverage% remaining chosenRows additional
+  have hp := img.extendCode (GF := GF) (post_loaded img hfit data)
+    chosenRows additional shared h.extraLayout hs hf
   unfold rest argsRest
   rw [show afterArgs.free = afterRows remaining.free additional by rfl]
-  iintro ⟨Hprev, Hd, Hpool⟩
-  imod hp $$ Hpool with ⟨Hw, Hpool⟩
+  iintro ⟨#Hprev, Hd, Hpool⟩
+  imod hp $$ [Hpool] with ⟨Hw, Hpool⟩
+  · iframe Hprev Hpool
   imodintro
   iframe Hd Hpool
   iapply keep_windows

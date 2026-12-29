@@ -20,25 +20,25 @@ def result (d : PAddr) (r : RegMap) := (finish d r).set 2 callerSP
 variable {d : PAddr} {r : RegMap}
 
 theorem jump (bank : RamBank) (s : State) :
-    program.step bank copyExit s = some (KA.memcpyImpl + 0x160, s) := by kernel_rfl
+    program.step bank copyExit s = some ((rv_pc% KA.memcpyImpl [106]), s) := by kernel_rfl
 
 private def known (d : PAddr) (r : RegMap) :=
   (((r.set 11 KA.cpuLocal).set 12 4096).set 13 (endPtr d)).set 15 4096
 
 private theorem test (d : PAddr) (r : RegMap) (bank : RamBank) (m : Memory) :
-    program.step bank (KA.memcpyImpl+0x160) ⟨known d r,m⟩ =
-      some (KA.memcpyImpl + 0x17c, ⟨finish d (known d r),m⟩) := by
+    program.step bank (rv_pc% KA.memcpyImpl [106]) ⟨known d r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [116]), ⟨finish d (known d r),m⟩) := by
   let t := ((known d r).set 11 (KA.cpuLocal + 4096)).set 12 0
-  have eq : program.step bank (KA.memcpyImpl+0x160) ⟨known d r,m⟩ =
-      (Act.run (KA.memcpyImpl+0x168) (KA.memcpyImpl+0x16c)
+  have eq : program.step bank (rv_pc% KA.memcpyImpl [106]) ⟨known d r,m⟩ =
+      (Act.run (rv_pc% KA.memcpyImpl [109]) (rv_pc% KA.memcpyImpl [110])
         ⟨t.set 14 (applyWord (· + ·) (endPtr d) 0#64),m⟩
-        (.core (.simple (.branch .BGEU 13 14 0x14))) bank).bind (suffixRun b675 4 bank) := by
+        (.core (.simple (.branch .BGEU 13 14 0x14))) bank).bind (suffixRun memcpyImpl_at106 4 bank) := by
     unfold t
     kernel_rfl
   rw [applyWord_eq, BitVec.add_zero] at eq
-  have branch : Act.run (KA.memcpyImpl+0x168) (KA.memcpyImpl+0x16c)
+  have branch : Act.run (rv_pc% KA.memcpyImpl [109]) (rv_pc% KA.memcpyImpl [110])
       ⟨t.set 14 (endPtr d),m⟩ (.core (.simple (.branch .BGEU 13 14 0x14))) bank =
-      some (KA.memcpyImpl + 0x17c, ⟨finish d (known d r),m⟩) := by
+      some ((rv_pc% KA.memcpyImpl [116]), ⟨finish d (known d r),m⟩) := by
     simp only [Act.run, Action.compute, computeSimple]
     rw [ite_eq_left (by decide +kernel), withWord_eq, withWord_eq]
     have hb : bcond .BGEU ((t.set 14 (endPtr d)).get 13) ((t.set 14 (endPtr d)).get 14) = true := by
@@ -50,8 +50,8 @@ private theorem test (d : PAddr) (r : RegMap) (bank : RamBank) (m : Memory) :
   exact eq
 
 theorem check (h : CopyRegs d 512 r) (bank : RamBank) (m : Memory) :
-    program.step bank (KA.memcpyImpl+0x160) ⟨r,m⟩ =
-      some (KA.memcpyImpl + 0x17c, ⟨finish d r,m⟩) := by
+    program.step bank (rv_pc% KA.memcpyImpl [106]) ⟨r,m⟩ =
+      some ((rv_pc% KA.memcpyImpl [116]), ⟨finish d r,m⟩) := by
   have eq := test d r bank m
   unfold known at eq
   rw [set_known _ _ _ h.src, set_known _ _ _ h.size, set_known _ _ _ h.last,
@@ -59,9 +59,9 @@ theorem check (h : CopyRegs d 512 r) (bank : RamBank) (m : Memory) :
   exact eq
 
 theorem ret (h : CopyRegs d 512 r) (bank : RamBank) (m : Memory) :
-    program.step bank (KA.memcpyImpl + 0x17c) ⟨finish d r,m⟩ =
+    program.step bank (rv_pc% KA.memcpyImpl [116]) ⟨finish d r,m⟩ =
       some (copyLink, ⟨result d r,m⟩) := by
-  have eq : program.step bank (KA.memcpyImpl + 0x17c)
+  have eq : program.step bank (rv_pc% KA.memcpyImpl [116])
       ⟨finish d ((r.set 1 copyLink).set 2 (callerSP - 16)),m⟩ =
       some (copyLink, ⟨result d ((r.set 1 copyLink).set 2 (callerSP - 16)),m⟩) := by
     kernel_rfl

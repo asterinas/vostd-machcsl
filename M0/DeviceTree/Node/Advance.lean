@@ -29,36 +29,36 @@ private theorem atSlice (r : RegMap) (p n : PAddr) (k : BitVec 12) (va : PAddr)
 
 theorem advance (c : Context) {r : RegMap} {st : Bytes} (m : Memory)
     {p n : PAddr} (h : Utf8 r st p n) :
-    program.run c.bank (KA.nodeFind + 0x150)
+    program.run c.bank (rv_pc% KA.nodeFind [118])
       (frame (aligned r p n) (write st 0xcf8 8 0) m) 1 =
-      some (KA.nodeFind + 0x174, frame (nextRegs r p n) (nextStack st p n) m) := by
+      some ((rv_pc% KA.nodeFind [131]), frame (nextRegs r p n) (nextStack st p n) m) := by
   have a : effective ((aligned (rootRegs r p n) p n).set 12 4) 2 0xa8 = KA.sp - 0x3298 := by
     change KA.sp - 0x3340 + BitVec.signExtend 64 (0xa8#12) = _
     decide +kernel
   have b : read (write st 0xcf8 8 0) 0xd68 8 = p + 4 := h.addr
   conv => lhs; rw [← rootRegs_eq h]
-  rw [one Blocks.b541]
-  simp only [sites, Blocks.b541, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x152) 12 4,
-      stackLoad c .ld 24 2 0xa8 (KA.sp - 0x3298) (KA.nodeFind + 0x154) 0xd68 a]
+  rw [one Blocks.nodeFind_at118]
+  simp only [sites, Blocks.nodeFind_at118, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [119]) 12 4,
+      stackLoad c .ld 24 2 0xa8 (KA.sp - 0x3298) (rv_pc% KA.nodeFind [120]) 0xd68 a]
   simp only [Load.extend, Load.width, b]
-  rw [core (KA.nodeFind + 0x158) 12 (applyWord (· - ·) n 4), applyWord_eq,
-      core (KA.nodeFind + 0x15c) 17 (-1),
-      core (KA.nodeFind + 0x160) 10 (applyWord (· - ·) (n-4) 0),
+  rw [core (rv_pc% KA.nodeFind [121]) 12 (applyWord (· - ·) n 4), applyWord_eq,
+      core (rv_pc% KA.nodeFind [122]) 17 (-1),
+      core (rv_pc% KA.nodeFind [123]) 10 (applyWord (· - ·) (n-4) 0),
       show applyWord (· - ·) (n-4) 0 = n-4 by simp [applyWord_eq],
-      core (KA.nodeFind + 0x164) 12 (applyWord (· + ·) (n-4) (-4)),
+      core (rv_pc% KA.nodeFind [124]) 12 (applyWord (· + ·) (n-4) (-4)),
       show applyWord (· + ·) (n-4) (-4) = n-8 by rw [applyWord_eq, ← BitVec.sub_eq_add_neg, BitVec.sub_sub]; rfl,
-      core (KA.nodeFind + 0x166) 10 15]
+      core (rv_pc% KA.nodeFind [125]) 10 15]
   change Early.run _ (frame (nextRegs r p n) _ m) _ _ = _
-  rw [stackStore c .sd 2 13 8 (KA.sp - 0x3338) (KA.nodeFind + 0x168) 0xcc8
+  rw [stackStore c .sd 2 13 8 (KA.sp - 0x3338) (rv_pc% KA.nodeFind [126]) 0xcc8
         (atStack r p n 8 _),
-      stackStore c .sd 9 13 0 (KA.sp - 0x31b0) (KA.nodeFind + 0x16a) 0xe50
+      stackStore c .sd 9 13 0 (KA.sp - 0x31b0) (rv_pc% KA.nodeFind [127]) 0xe50
         (atSlice r p n 0 _),
-      stackStore c .sd 2 12 16 (KA.sp - 0x3330) (KA.nodeFind + 0x16c) 0xcd0
+      stackStore c .sd 2 12 16 (KA.sp - 0x3330) (rv_pc% KA.nodeFind [128]) 0xcd0
         (atStack r p n 16 _),
-      stackStore c .sd 9 12 8 (KA.sp - 0x31a8) (KA.nodeFind + 0x16e) 0xe58
+      stackStore c .sd 9 12 8 (KA.sp - 0x31a8) (rv_pc% KA.nodeFind [129]) 0xe58
         (atSlice r p n 8 _),
-      stackStore c .sd 2 14 32 (KA.sp - 0x3320) (KA.nodeFind + 0x170) 0xce0
+      stackStore c .sd 2 14 32 (KA.sp - 0x3320) (rv_pc% KA.nodeFind [130]) 0xce0
         (atStack r p n 32 _)]
   rfl
 
@@ -74,8 +74,8 @@ theorem updated (st : Bytes) (p n : PAddr) :
 theorem parseRoot (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (p n : PAddr) (hn : 8 ≤ n.toNat) :
     ∃ r' st',
-      program.run c.bank (KA.nodeFind + 0x116) (frame (nameRegs (saved r) p n) st m) 8 =
-        some (KA.nodeFind + 0x174, frame (nextRegs r' p n) (nextStack st' p n) m) ∧
+      program.run c.bank (rv_pc% KA.nodeFind [97]) (frame (nameRegs (saved r) p n) st m) 8 =
+        some ((rv_pc% KA.nodeFind [131]), frame (nextRegs r' p n) (nextStack st' p n) m) ∧
       Utf8 r' st' p n ∧ (Slash st → Slash st') ∧ r'.get 8 = r.get 8 := by
   obtain ⟨r', st', a, h, keep, out⟩ := utf8 c r st m p n
   have b := checkPad c m h hn

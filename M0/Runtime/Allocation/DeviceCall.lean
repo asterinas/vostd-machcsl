@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountCell
 import M0.Runtime.Allocation.StringRun
 
@@ -45,11 +46,11 @@ theorem Live.string {u : RegMap} {st' : Bytes} {k : Nat} (h : Live r i)
 namespace Device
 
 def slot := sp+0x188
-def ret := KA.processorCount+0x1a2
-def after := KA.processorCount+0x1b2
+def ret := rv_pc% KA.processorCount [136]
+def after := rv_pc% KA.processorCount [141]
 def call (r : RegMap) :=
   let q := (((r.set 10 slot).set 11 Pack.ptr).set 13 11).set 12 device
-  (q.set 1 (PcRel.upper (KA.processorCount+0x19a) KA.cpuProperty)).set 1 ret
+  (q.set 1 (PcRel.upper (rv_pc% KA.processorCount [134]) KA.cpuProperty)).set 1 ret
 
 theorem enter (h : Live r i) (ok : r.get 10 = 1) (bank : RamBank) (m : Memory) :
     program.run bank Pack.ret ⟨r,m⟩ 2 = some (KA.cpuProperty,⟨call r,m⟩) ∧
@@ -65,25 +66,25 @@ theorem enter (h : Live r i) (ok : r.get 10 = 1) (bank : RamBank) (m : Memory) :
 
 def string (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3ea8 8)).set 10 slot
-  (q.set 1 (PcRel.upper (ret+8) KA.nodeString)).set 1 after
+  (q.set 1 (PcRel.upper (rv_next% ret [3]) KA.nodeString)).set 1 after
 
 theorem found {size : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Found st 0x3ea8 a size) (m : Memory) :
     program.run b.ram ret (frame r st m) 2 = some (KA.nodeString,frame (string r st) st m) ∧
       Live (string r st) i ∧ AsStr.Args (string r st) st 0x3d00 0x3ea8 a size := by
   let u := r.set 10 (read st 0x3ea8 8)
-  have head : program.run b.ram ret (frame r st m) 1 = some (ret+6,frame u st m) := by
+  have head : program.run b.ram ret (frame r st m) 1 = some ((rv_next% ret [2]),frame u st m) := by
     have cond : bcond .BEQ (u.get 10) (u.get 0) = false := beq_eq_false_iff_ne.mpr data.name
     change program.run (Cpus.context p).bank _ _ _ = _
-    rw [one Blocks.b187]
-    simp only [sites,Blocks.b187,basic,Option.getD_some]
-    rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x188 (ret+2) (read st 0x3ea8 8) h.stack
+    rw [one Blocks.processorCount_at136]
+    simp only [sites,Blocks.processorCount_at136,basic,Option.getD_some]
+    rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x188 (rv_next% ret [1]) (read st 0x3ea8 8) h.stack
       (by decide) (by decide +kernel) rfl]
     change Early.run _ (frame u st m) _ _ = _
-    rw [Node.branch .BEQ 10 0 0x1efc false (ret+6) cond]
+    rw [Node.branch .BEQ 10 0 0x1efc false (rv_next% ret [2]) cond]
     rfl
-  have tail : program.run b.ram (ret+6) (frame u st m) 1 =
+  have tail : program.run b.ram (rv_next% ret [2]) (frame u st m) 1 =
       some (KA.nodeString,frame (string r st) st m) := by
-    have e : program.run b.ram (ret+6) (frame ((r.set 2 sp).set 10 (read st 0x3ea8 8)) st m) 1 =
+    have e : program.run b.ram (rv_next% ret [2]) (frame ((r.set 2 sp).set 10 (read st 0x3ea8 8)) st m) 1 =
         some (KA.nodeString,frame (string (r.set 2 sp) st) st m) := by kernel_rfl
     rw [set_known _ _ _ h.stack] at e
     exact e

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Choose.Code
@@ -10,10 +11,14 @@ open Reserve (Level)
 open Choose (commitPC failurePC)
 
 def memsetPC := Blocks.fillStart
-def returnPC (l : Level) := commitPC l + 38
+def returnPC : Level → PAddr
+  | .root => rv_pc% KA.bootBorrow [242]
+  | .middle => rv_pc% KA.bootBorrow [418]
+  | .last => rv_pc% KA.bootBorrow [125]
+
 def panicPC := KA.unwrapFailed
-def unreachablePC := failurePC + 24
-def location := rv_addr% KA.metadataSnapshot [failurePC + 8, failurePC + 12]
+def unreachablePC := rv_next% failurePC [6]
+def location := rv_addr% KA.metadataSnapshot [rv_next% failurePC [2], rv_next% failurePC [3]]
 
 def success : Level → List Site
   | .root => rv_sites% KA.metadataSnapshot [commitPC .root,returnPC .root]

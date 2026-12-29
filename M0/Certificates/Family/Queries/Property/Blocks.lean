@@ -150,7 +150,7 @@ def sizeSteps (z : Header) : List Effect :=
    .core 15 (.lit (u x.c <<< 8)), .core 5 (.lit (x.raw <<< 24)), .core 16 (.lit (x.raw &&& 65280)),
    .core 15 (.lit ((u x.c <<< 8) ||| (sx x.d &&& 255))), .core 16 (.lit ((x.raw &&& 65280) <<< 8)),
    .core 15 (.lit x.partialWord), .core 15 (.lit x.assembled), .core 15 (.lit (x.assembled <<< 32)),
-   .core 14 (.lit z.remaining), .core 9 (.lit z.len), .branch (z.remaining.ult z.len) (KA.nodeProperty + 0x130)]
+   .core 14 (.lit z.remaining), .core 9 (.lit z.len), .branch (z.remaining.ult z.len) (rv_pc% KA.nodeProperty [96])]
 
 def nameSteps (z : Header) : List Effect :=
   let y := z.name
@@ -164,7 +164,7 @@ def nameSteps (z : Header) : List Effect :=
    .core 5 (.lit ((y.raw &&& 65280) <<< 8)), .core 13 (.lit (z.len+3)),
    .core 6 (.lit 8589934588), .core 16 (.lit y.partialWord),
    .core 13 (.lit z.padded), .core 18 (.ptr (z.pos+12)), .core 10 (.lit y.assembled),
-   .branch (z.remaining.ult z.padded) (KA.nodeProperty + 0xfa)]
+   .branch (z.remaining.ult z.padded) (rv_pc% KA.nodeProperty [75])]
 
 def cursorSteps (z : Header) : List Effect :=
   let pos := z.pos + 12 + z.padded
@@ -174,12 +174,12 @@ def cursorSteps (z : Header) : List Effect :=
   [.core 15 (.ptr pos), .core 13 (.lit rest), .direct 14 (.lit underflow),
    .core 14 (.lit mask), .core 13 (.lit (rest &&& mask)), .core 10 (.lit (z.name.assembled <<< 32)),
    .store (z.cursor+0) (.ptr pos), .store (z.cursor+8) (.lit (rest &&& mask)),
-   .core 11 (.lit z.nameOffset), .core 10 (.lit (0+z.tree)), .core 1 (.lit (KA.nodeProperty + 0x112)),
-   .direct 1 (.lit (KA.nodeProperty + 0x11a))]
+   .core 11 (.lit z.nameOffset), .core 10 (.lit (0+z.tree)), .core 1 (.lit (rv_pc% KA.nodeProperty [84])),
+   .direct 1 (.lit (rv_pc% KA.nodeProperty [86]))]
 
-def pc : PAddr := (KA.nodeProperty + 0x48)
-def pcName : PAddr := (KA.nodeProperty + 0x9c)
-def pcCursor : PAddr := (KA.nodeProperty + 0xf6)
+def pc : PAddr := (rv_pc% KA.nodeProperty [25])
+def pcName : PAddr := (rv_pc% KA.nodeProperty [49])
+def pcCursor : PAddr := (rv_pc% KA.nodeProperty [74])
 def resume : PAddr := KA.strAtOffset
 
 def afterSize (z : Header) (s : Model) := output (z.seed s) z.sizeSteps
@@ -191,7 +191,7 @@ variable (z : Header) (s : Model) (h : Mask) (d : Data)
 set_option maxHeartbeats 32000000 in
 theorem size_ok (ok : z.sizeSteps.all (Effect.valid h d) = true) :
     Family.step h d pc (z.seed s) = some (pcName,z.afterSize s) := by
-  exact observed (xs := Blocks.b422.sites.getD []) (pc := pc) (s := z.seed s)
+  exact observed (xs := Blocks.nodeProperty_at25.sites.getD []) (pc := pc) (s := z.seed s)
     (pf := pcName) (by kernel_rfl) ok
 
 def nameInput (z : Header) (s : Model) : Model :=
@@ -218,7 +218,7 @@ set_option maxHeartbeats 32000000 in
 theorem name_body (ok : z.nameSteps.all (Effect.valid h d) = true) :
     Family.step h d pcName (z.nameInput s) =
       some (pcCursor,output (z.nameInput s) z.nameSteps) := by
-  exact observed (xs := Blocks.b423.sites.getD []) (pc := pcName) (s := z.nameInput s)
+  exact observed (xs := Blocks.nodeProperty_at49.sites.getD []) (pc := pcName) (s := z.nameInput s)
     (pf := pcCursor) (by kernel_rfl) ok
 
 theorem name_ok (ok : z.nameSteps.all (Effect.valid h d) = true) :
@@ -230,7 +230,7 @@ theorem name_ok (ok : z.nameSteps.all (Effect.valid h d) = true) :
 set_option maxHeartbeats 32000000 in
 theorem cursor_ok (ok : z.cursorSteps.all (Effect.valid h d) = true) :
     Family.step h d pcCursor (z.afterName s) = some (resume,z.finish s) := by
-  exact observed (xs := Blocks.b424.sites.getD []) (pc := pcCursor) (s := z.afterName s)
+  exact observed (xs := Blocks.nodeProperty_at74.sites.getD []) (pc := pcCursor) (s := z.afterName s)
     (pf := resume) (by kernel_rfl) ok
 
 end Header

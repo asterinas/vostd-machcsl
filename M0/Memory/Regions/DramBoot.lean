@@ -15,13 +15,6 @@ theorem dram_count : dramPCs.length = 2283 ∧ dramPCs.Nodup :=
 
 namespace Reset
 
-def dramIntervals : Slots := [
-  (phys KA.parse_memory_regions + 0xb8, 0x168), (phys KA.fdtU64, 0xba),
-  (phys KA.reservations, 0x1e), (phys KA.reservationFromBytes, 0x17e)]
-
-theorem dram_free : ∀ a ∈ unread Dram.rows [], afterSearch.free a.toNat :=
-  afterSearch.freshBytes dramIntervals _ _ (by decide +kernel) (by decide +kernel)
-
 structure DramInput (img : Image) (data : Rust.Fdt.Header) : Prop extends SearchInput img data where
   oldCode : codeOK img PostFdt.rows = true
   tuples : Dram.inputOK (fun i => data (40 + i)) = true
@@ -30,8 +23,11 @@ structure DramInput (img : Image) (data : Rust.Fdt.Header) : Prop extends Search
 
 theorem DramInput.extension {img : Image} {data : Fdt.Header} (h : DramInput img data) :
     Extension img afterSearch iteratorRows Dram.rows :=
-  ⟨by rw [iteratorRows, codeOK_append, searchOK img data h.toSearchInput, h.oldCode], h.dramCode, h.dramLayout,
-    ⟨[], (by intro a ha; contradiction), dram_free⟩⟩
+  ⟨by
+      change codeOK img (Search.availableRows ++ PostFdt.rows) = true
+      rw [codeOK_append, searchOK img data h.toSearchInput, h.oldCode],
+    h.dramCode, h.dramLayout,
+    fetch_coverage% afterSearch iteratorRows Dram.rows⟩
 
 def afterDram := afterSearch.takeRows Dram.rows
 def dramRows := iteratorRows ++ Dram.rows

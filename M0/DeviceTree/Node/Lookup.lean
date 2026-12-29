@@ -46,7 +46,7 @@ theorem enter (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Memory)
     (a : Args r sp off) (data : Record c.bank (⟨Runtime.Stack.base, Runtime.Stack.size, saved r st sp⟩ :: m) pa dt)
     (endOk : Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size) (small : dt.size < 2^64) :
     program.run c.bank KA.strAtOffset (Runtime.Stack.frame r st m) 1 =
-      some (KA.strAtOffset + 0x18, Runtime.Stack.frame (loaded r sp off dt) (saved r st sp) m) := by
+      some ((rv_pc% KA.strAtOffset [8]), Runtime.Stack.frame (loaded r sp off dt) (saved r st sp) m) := by
   have e : effective (pushed r sp off) 2 24 = Runtime.Stack.addr (sp-8) := by
     change Runtime.Stack.addr (sp-32) + BitVec.ofNat 64 24 = _
     rw [Runtime.Stack.plus, show sp-32+24 = sp-8 by omega]
@@ -60,23 +60,23 @@ theorem enter (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Memory)
     simp [index, bcond, BitVec.ult]
     omega
   conv => lhs; rw [← a.eq]
-  rw [one Blocks.b387]
-  simp only [sites, Blocks.b387, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.strAtOffset + 2) 2 (applyWord (· + ·) (Runtime.Stack.addr sp) (-32)), applyWord_eq,
+  rw [one Blocks.strAtOffset_at0]
+  simp only [sites, Blocks.strAtOffset_at0, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [1]) 2 (applyWord (· + ·) (Runtime.Stack.addr sp) (-32)), applyWord_eq,
       show Runtime.Stack.addr sp + (-32) = Runtime.Stack.addr (sp-32) from Runtime.Stack.minus low]
   change Early.run _ (Runtime.Stack.frame (pushed r sp off) _ m) _ _ = _
-  rw [Runtime.Stack.stackStore c .sd 2 1 24 (Runtime.Stack.addr (sp-8)) (KA.strAtOffset + 4) (sp-8) e
+  rw [Runtime.Stack.stackStore c .sd 2 1 24 (Runtime.Stack.addr (sp-8)) (rv_pc% KA.strAtOffset [2]) (sp-8) e
         (hl := slot.valid) (hc := slot.covered) (ho := slot.index),
-      Runtime.Stack.core (KA.strAtOffset + 6) 14 KA.deviceTree]
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [3]) 14 KA.deviceTree]
   change Early.run _ (Runtime.Stack.frame _ (saved r st sp) m) _ _ = _
-  rw [fieldLoad .lwu 10 10 28 (KA.strAtOffset + 10) data.start,
-      fieldLoad .lwu 15 14 48 (KA.strAtOffset + 14) data.bytes,
-      fieldLoad .ld 12 14 8 (KA.strAtOffset + 16) data.size]
+  rw [fieldLoad .lwu 10 10 28 (rv_pc% KA.strAtOffset [4]) data.start,
+      fieldLoad .lwu 15 14 48 (rv_pc% KA.strAtOffset [5]) data.bytes,
+      fieldLoad .ld 12 14 8 (rv_pc% KA.strAtOffset [6]) data.size]
   simp only [Load.extend, Load.width, z1, z2]
-  rw [Runtime.Stack.core (KA.strAtOffset + 20) 16
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [7]) 16
         (applyWord (· + ·) (index (Fdt.word dt 32)) (index (Fdt.word dt 12))), applyWord_eq]
   change Early.run _ (Runtime.Stack.frame (loaded r sp off dt) _ m) _ _ = _
-  rw [Runtime.Stack.branch .BLTU 12 16 0x62 false (KA.strAtOffset + 0x18) cond]
+  rw [Runtime.Stack.branch .BLTU 12 16 0x62 false (rv_pc% KA.strAtOffset [8]) cond]
   rfl
 
 def offsetRegs (r : RegMap) (sp off : Nat) (dt : File) :=
@@ -84,8 +84,8 @@ def offsetRegs (r : RegMap) (sp off : Nat) (dt : File) :=
 
 theorem checkOffset (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Memory)
     (sp off : Nat) (dt : File) (inside : off < Fdt.word dt 32) :
-    program.run c.bank (KA.strAtOffset + 0x18) (Runtime.Stack.frame (loaded r sp off dt) st m) 2 =
-      some (KA.strAtOffset + 0x22, Runtime.Stack.frame (offsetRegs r sp off dt) st m) := by
+    program.run c.bank (rv_pc% KA.strAtOffset [8]) (Runtime.Stack.frame (loaded r sp off dt) st m) 2 =
+      some ((rv_pc% KA.strAtOffset [11]), Runtime.Stack.frame (offsetRegs r sp off dt) st m) := by
   have size : Fdt.word dt 32 < 2^64 := by
     rw [← show (Rust.Fdt.word (Dtb.byte dt) 8).toNat = Fdt.word dt 32 from headerWord _ 8]
     omega
@@ -93,14 +93,14 @@ theorem checkOffset (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : M
     change bcond .BLTU (index (Fdt.word dt 32)) (index off) = false
     simp [index, bcond, BitVec.ult]
     omega
-  have j : program.run c.bank (KA.strAtOffset + 0x18) (Runtime.Stack.frame (loaded r sp off dt) st m) 1 =
-      some (KA.strAtOffset + 0x1e, Runtime.Stack.frame (offsetRegs r sp off dt) st m) := by
-    rw [one Blocks.b388]
-    simp only [sites, Blocks.b388, basic, Option.getD_some]
-    rw [Runtime.Stack.core (KA.strAtOffset + 0x1a) 17 (applyWord (· + ·) 0 (index off)),
+  have j : program.run c.bank (rv_pc% KA.strAtOffset [8]) (Runtime.Stack.frame (loaded r sp off dt) st m) 1 =
+      some ((rv_pc% KA.strAtOffset [10]), Runtime.Stack.frame (offsetRegs r sp off dt) st m) := by
+    rw [one Blocks.strAtOffset_at8]
+    simp only [sites, Blocks.strAtOffset_at8, basic, Option.getD_some]
+    rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [9]) 17 (applyWord (· + ·) 0 (index off)),
         show applyWord (· + ·) 0 (index off) = index off by simp [applyWord_eq]]
     change Early.run _ (Runtime.Stack.frame (offsetRegs r sp off dt) _ m) _ _ = _
-    rw [Runtime.Stack.branch .BLTU 15 11 0x6e false (KA.strAtOffset + 0x1e) h]
+    rw [Runtime.Stack.branch .BLTU 15 11 0x6e false (rv_pc% KA.strAtOffset [10]) h]
     rfl
   refine Program.chain (n := 1) j ?_
   have cond : bcond .BEQ ((offsetRegs r sp off dt).get 17) ((offsetRegs r sp off dt).get 15) = false := by
@@ -110,9 +110,9 @@ theorem checkOffset (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : M
     have ht := congrArg BitVec.toNat he
     simp [index] at ht
     omega
-  rw [one Blocks.b389]
-  simp only [sites, Blocks.b389, basic, Option.getD_some]
-  rw [Runtime.Stack.branch .BEQ 17 15 0x20 false (KA.strAtOffset + 0x22) cond]
+  rw [one Blocks.strAtOffset_at10]
+  simp only [sites, Blocks.strAtOffset_at10, basic, Option.getD_some]
+  rw [Runtime.Stack.branch .BEQ 17 15 0x20 false (rv_pc% KA.strAtOffset [11]) cond]
   rfl
 
 def startRegs (r : RegMap) (sp off : Nat) (pa : PAddr) (dt : File) :=
@@ -123,7 +123,7 @@ def startRegs (r : RegMap) (sp off : Nat) (pa : PAddr) (dt : File) :=
 theorem startLoop (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Memory)
     (sp off : Nat) {pa : PAddr} {dt : File} (inside : off < Fdt.word dt 32)
     (data : Record c.bank (⟨Runtime.Stack.base, Runtime.Stack.size, st⟩ :: m) pa dt) :
-    program.run c.bank (KA.strAtOffset + 0x22) (Runtime.Stack.frame (offsetRegs r sp off dt) st m) 1 =
+    program.run c.bank (rv_pc% KA.strAtOffset [11]) (Runtime.Stack.frame (offsetRegs r sp off dt) st m) 1 =
       some (loop, Runtime.Stack.frame (startRegs r sp off pa dt) st m) := by
   have base : Rust.linearVA pa + (index (Fdt.word dt 12) + index off) =
       location pa (Fdt.word dt 12 + off) := by
@@ -138,19 +138,19 @@ theorem startLoop (c : Runtime.Stack.Context) (r : RegMap) (st : Bytes) (m : Mem
     rw [count, ← BitVec.ofNat_sub_ofNat_of_le _ _ small (Nat.le_of_lt inside), BitVec.neg_sub,
       BitVec.add_comm, ← BitVec.sub_eq_add_neg]
     rfl
-  rw [one Blocks.b390]
-  simp only [sites, Blocks.b390, basic, Option.getD_some]
-  rw [Runtime.Stack.core (KA.strAtOffset + 0x24) 12 0,
-      fieldLoad .ld 11 14 0 (KA.strAtOffset + 0x26) data.base]
+  rw [one Blocks.strAtOffset_at11]
+  simp only [sites, Blocks.strAtOffset_at11, basic, Option.getD_some]
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [12]) 12 0,
+      fieldLoad .ld 11 14 0 (rv_pc% KA.strAtOffset [13]) data.base]
   simp only [Load.extend]
-  rw [Runtime.Stack.core (KA.strAtOffset + 0x28) 10
+  rw [Runtime.Stack.core (rv_pc% KA.strAtOffset [14]) 10
         (applyWord (· + ·) (index (Fdt.word dt 12)) (index off)), applyWord_eq,
-      Runtime.Stack.core (KA.strAtOffset + 0x2a) 11
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [15]) 11
         (applyWord (· + ·) (Rust.linearVA pa) (index (Fdt.word dt 12) + index off)),
       applyWord_eq, base,
-      Runtime.Stack.core (KA.strAtOffset + 0x2e) 10 (applyWord (· - ·) (index off) (index (Fdt.word dt 32))),
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [16]) 10 (applyWord (· - ·) (index off) (index (Fdt.word dt 32))),
       applyWord_eq, neg,
-      Runtime.Stack.core (KA.strAtOffset + 0x30) 13 (applyWord (· + ·) 0 (location pa (Fdt.word dt 12 + off))),
+      Runtime.Stack.core (rv_pc% KA.strAtOffset [17]) 13 (applyWord (· + ·) 0 (location pa (Fdt.word dt 12 + off))),
       show applyWord (· + ·) 0 (location pa (Fdt.word dt 12 + off)) =
         location pa (Fdt.word dt 12 + off) by simp [applyWord_eq]]
   rfl

@@ -33,37 +33,37 @@ theorem topAddr (r : RegMap) (k : BitVec 12) (va : PAddr) (sp : r.get 2 = KA.sp 
 
 def compareKey (r : RegMap) :=
   let r := ((r.set 24 0).set 12 0).set 11 Find.keyVA
-  (r.set 1 (KA.nodeFind + 0x224 + 0x5000)).set 1 (KA.nodeFind + 0x22c)
+  (r.set 1 ((rv_pc% KA.nodeFind [196]) + 0x5000)).set 1 (rv_pc% KA.nodeFind [198])
 
 theorem unitCompare (c : Context) (r : RegMap) {st : Bytes} (m : Memory) {p n : PAddr}
     (v : View st p n) (ptr : p+4 ≠ 0) :
-    program.run c.bank (KA.nodeFind + 0x218) (frame (Unit.returned r p n) st m) 5 =
-      some (KA.nodeFind + 0x22c, frame ((compareKey (Unit.returned r p n)).set 10 0) st m) := by
-  have j : program.run c.bank (KA.nodeFind + 0x218) (frame (Unit.returned r p n) st m) 1 =
-      some (KA.nodeFind + 0x21a, frame (Unit.returned r p n) st m) := by
-    rw [one Blocks.b552]
-    simp only [sites, Blocks.b552, basic, Option.getD_some]
+    program.run c.bank (rv_pc% KA.nodeFind [191]) (frame (Unit.returned r p n) st m) 5 =
+      some ((rv_pc% KA.nodeFind [198]), frame ((compareKey (Unit.returned r p n)).set 10 0) st m) := by
+  have j : program.run c.bank (rv_pc% KA.nodeFind [191]) (frame (Unit.returned r p n) st m) 1 =
+      some ((rv_pc% KA.nodeFind [192]), frame (Unit.returned r p n) st m) := by
+    rw [one Blocks.nodeFind_at191]
+    simp only [sites, Blocks.nodeFind_at191, basic, Option.getD_some]
     have z : bcond .BEQ ((Unit.returned r p n).get 10) ((Unit.returned r p n).get 0) = false := by
       change (p+4 == (0 : PAddr)) = false
       simpa using ptr
-    rw [branch .BEQ 10 0 0x76 false (KA.nodeFind + 0x21a) z]
+    rw [branch .BEQ 10 0 0x76 false (rv_pc% KA.nodeFind [192]) z]
     rfl
   refine Program.chain (n := 4) j ?_
-  have k : program.run c.bank (KA.nodeFind + 0x21a) (frame (Unit.returned r p n) st m) 1 =
-      some (KA.nodeFind + 0x220, frame ((Unit.returned r p n).set 24 0) st m) := by
-    rw [one Blocks.b553]
-    simp only [sites, Blocks.b553, basic, Option.getD_some]
-    rw [stackLoad c .ld 24 2 0x48 (KA.sp - 0x32f8) (KA.nodeFind + 0x21c) 0xd08
+  have k : program.run c.bank (rv_pc% KA.nodeFind [192]) (frame (Unit.returned r p n) st m) 1 =
+      some ((rv_pc% KA.nodeFind [194]), frame ((Unit.returned r p n).set 24 0) st m) := by
+    rw [one Blocks.nodeFind_at192]
+    simp only [sites, Blocks.nodeFind_at192, basic, Option.getD_some]
+    rw [stackLoad c .ld 24 2 0x48 (KA.sp - 0x32f8) (rv_pc% KA.nodeFind [193]) 0xd08
         (topAddr (Unit.returned r p n) 0x48 _)]
     simp only [Load.width, Load.extend, v.empty]
     rfl
   refine Program.chain (n := 3) k ?_
-  have cmp : program.run c.bank (KA.nodeFind + 0x220) (frame ((Unit.returned r p n).set 24 0) st m) 1 =
+  have cmp : program.run c.bank (rv_pc% KA.nodeFind [194]) (frame ((Unit.returned r p n).set 24 0) st m) 1 =
       some (KA.memcmp, frame (compareKey (Unit.returned r p n)) st m) := by
-    rw [one Blocks.b554]
-    simp only [sites, Blocks.b554, basic, Option.getD_some]
-    rw [core (KA.nodeFind + 0x222) 12 0,
-        stackLoad c .ld 11 2 0x40 (KA.sp - 0x3300) (KA.nodeFind + 0x224) 0xd00
+    rw [one Blocks.nodeFind_at194]
+    simp only [sites, Blocks.nodeFind_at194, basic, Option.getD_some]
+    rw [core (rv_pc% KA.nodeFind [195]) 12 0,
+        stackLoad c .ld 11 2 0x40 (KA.sp - 0x3300) (rv_pc% KA.nodeFind [196]) 0xd00
           (topAddr (((Unit.returned r p n).set 24 0).set 12 0) 0x40 _)]
     simp only [Load.width, Load.extend, v.key]
     rfl
@@ -76,23 +76,23 @@ def selected (r : RegMap) :=
 
 theorem choose (c : Context) (r : RegMap) {st : Bytes} (m : Memory) {p n : PAddr}
     (v : View st p n) (ptr : p+4 ≠ 0) :
-    program.run c.bank (KA.nodeFind + 0x218) (frame (Unit.returned r p n) st m) 7 =
-      some (KA.nodeFind + 0x242, frame (selected (Unit.returned r p n)) st m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [191]) (frame (Unit.returned r p n) st m) 7 =
+      some ((rv_pc% KA.nodeFind [207]), frame (selected (Unit.returned r p n)) st m) := by
   refine Program.chain (n := 2) (unitCompare c r m v ptr) ?_
-  have j : program.run c.bank (KA.nodeFind + 0x22c)
+  have j : program.run c.bank (rv_pc% KA.nodeFind [198])
       (frame ((compareKey (Unit.returned r p n)).set 10 0) st m) 1 =
-      some (KA.nodeFind + 0x274, frame (((compareKey (Unit.returned r p n)).set 10 0).set 11 0) st m) := by
-    rw [one Blocks.b555]
-    simp only [sites, Blocks.b555, basic, Option.getD_some]
-    rw [stackLoad c .ld 11 2 0x18 (KA.sp - 0x3328) (KA.nodeFind + 0x22e) 0xcd8
+      some ((rv_pc% KA.nodeFind [226]), frame (((compareKey (Unit.returned r p n)).set 10 0).set 11 0) st m) := by
+    rw [one Blocks.nodeFind_at198]
+    simp only [sites, Blocks.nodeFind_at198, basic, Option.getD_some]
+    rw [stackLoad c .ld 11 2 0x18 (KA.sp - 0x3328) (rv_pc% KA.nodeFind [199]) 0xcd8
         (topAddr ((compareKey (Unit.returned r p n)).set 10 0) 0x18 _)]
     simp only [Load.width, Load.extend, v.keep]
     rfl
   refine Program.chain (n := 1) j ?_
-  rw [one Blocks.b562]
-  simp only [sites, Blocks.b562, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0x276) 10 0,
-      stackLoad c .ld 13 2 0x20 (KA.sp - 0x3320) (KA.nodeFind + 0x278) 0xce0
+  rw [one Blocks.nodeFind_at226]
+  simp only [sites, Blocks.nodeFind_at226, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [227]) 10 0,
+      stackLoad c .ld 13 2 0x20 (KA.sp - 0x3320) (rv_pc% KA.nodeFind [228]) 0xce0
         (topAddr ((((compareKey (Unit.returned r p n)).set 10 0).set 11 0).set 10 0) 0x20 _)]
   simp only [Load.width, Load.extend, v.width]
   rfl

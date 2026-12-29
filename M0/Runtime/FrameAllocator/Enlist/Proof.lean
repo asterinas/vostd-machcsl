@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.FrameAllocator.Enlist.Spec
 import M0.Runtime.Metadata.Steps
@@ -16,7 +17,7 @@ def write (b : BootConfig) (lo : PAddr) (j : Nat) (x : PAddr) (s : State) : Stat
 def claimed (b : BootConfig) (s : State) (lo : PAddr) : State :=
   write b lo 5 0 ((s.set 10 (-1)).set 13 0)
 
-def prepared (s : State) := ((s.set 24 0).set 10 (PcRel.upper (preparePC+2) table)).set 10 table
+def prepared (s : State) := ((s.set 24 0).set 10 (PcRel.upper (rv_next% preparePC [1]) table)).set 10 table
 
 def linked (b : BootConfig) (s : State) (lo : PAddr) (k : Nat) : State :=
   let t := prepared (claimed b s lo)
@@ -31,10 +32,10 @@ theorem prepareRun (s : State) :
     Early.run preparePC s prepare imageBank = some (firstPC,prepared s) := by kernel_rfl
 
 theorem flagRun (s : State) :
-    Early.run flagPC s flag imageBank = some (flagPC+2,s.set 10 (-2)) := by kernel_rfl
+    Early.run flagPC s flag imageBank = some ((rv_next% flagPC [1]),s.set 10 (-2)) := by kernel_rfl
 
 theorem lastRun (s : State) :
-    Early.run (flagPC+4) s selectList imageBank = some (exitPC,s.set 8 (s.regs.get 27)) := by
+    Early.run (rv_next% flagPC [2]) s selectList imageBank = some (exitPC,s.set 8 (s.regs.get 27)) := by
   apply Instruction.link (ops := rv_ops% selectList) (by kernel_rfl)
   erw [PadIntegral.move (s.regs.get 27)]
   rfl

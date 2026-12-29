@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Dive.Link
 
 /-! Reuse the prologue on the level-two page. The walker skips
@@ -60,7 +61,7 @@ theorem scanLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
     rw [pos]
     decide +kernel
   have last' : (atLeaf t).regs.get 20 = Walk.cursorAt KA.bootL2 512 := last
-  have load := Dive.readPointer cpu hc .leaf loadPC (loadPC+4) 10 19 (by decide)
+  have load := Dive.readPointer cpu hc .leaf loadPC (rv_next% loadPC [1]) 10 19 (by decide)
     (atLeaf t).regs addr (owns (atLeaf t).mem)
   refine Skip.sharedLeaf cpu hc bank ⟨?_,one,by decide +kernel,?_⟩ load
   · rw [addr]

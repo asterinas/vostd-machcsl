@@ -13,13 +13,13 @@ set_option maxRecDepth 16384
 open M0.Rust.PostFdt
 
 def exchangeRows : Switch.Code :=
-  rv_code% KA.initSnapshot [KA.isaSlow + 0xe, KA.isaSlow + 0x2e]
+  rv_code% KA.initSnapshot [(rv_pc% KA.isaSlow [5]), (rv_pc% KA.isaSlow [13])]
 
 def ex : Exchange where
   start := acquirePC
   lr := exchangeRows[0].2
   middle := (exchangeRows.drop 1).take 5
-  store := KA.isaSlow + 0x26
+  store := rv_pc% KA.isaSlow [11]
   sc := exchangeRows[6].2
   back := exchangeRows[7].2
   src := 13
@@ -45,12 +45,12 @@ theorem mask (r : RegMap) : ex.midOK ((r.set 14 255).set 15 1) := by
 
 def acquired (r : RegMap) := (r.set 16 0).set 17 0
 
-def testPC := KA.isaSlow + 0x2e
+def testPC := rv_pc% KA.isaSlow [13]
 def releaseSites : List Site :=
-  rv_sites% KA.initSnapshot [KA.isaSlow + 0x2e, KA.isaSlow + 0x36,
-    KA.isaSlow + 0x6e, KA.isaSlow + 0x82,
-    KA.extensionInit + 0x7c4, KA.extensionInit + 0x7c6,
-    KA.extensionInit + 0x766, KA.extensionInit + 0x7a0]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.isaSlow [13]), (rv_pc% KA.isaSlow [15]),
+    (rv_pc% KA.isaSlow [31]), (rv_pc% KA.isaSlow [39]),
+    (rv_pc% KA.extensionInit [673]), (rv_pc% KA.extensionInit [674]),
+    (rv_pc% KA.extensionInit [648]), (rv_pc% KA.extensionInit [663])]
 
 def releaseRows := code releaseSites
 

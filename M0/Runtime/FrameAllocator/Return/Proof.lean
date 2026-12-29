@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Return.Spec
 import M0.Runtime.FrameAllocator.Take.Save
 import M0.Runtime.Metadata.Borrow.Finish.Proof
@@ -17,9 +18,9 @@ def wide : Saves := (Caller.callee.take 8).map Take.rebased
 def short : Saves := (Caller.callee.drop 8).map Take.rebased
 
 def ops : List Instruction :=
-  Finish.loadsAt 4 entry wide ++ (Finish.loadsAt 2 (entry+32) short ++
-    [⟨entry+42,entry+46,.core (.simple (.addi 2 2 576))⟩,
-     ⟨entry+46,entry+48,.core (.jalr 0 1 0)⟩])
+  Finish.loadsAt 4 entry wide ++ (Finish.loadsAt 2 (rv_next% entry [8]) short ++
+    [⟨(rv_next% entry [13]),(rv_next% entry [14]),.core (.simple (.addi 2 2 576))⟩,
+     ⟨(rv_next% entry [14]),(rv_next% entry [15]),.core (.jalr 0 1 0)⟩])
 
 theorem decoded : sites.map Site.instruction = ops := by kernel_rfl
 

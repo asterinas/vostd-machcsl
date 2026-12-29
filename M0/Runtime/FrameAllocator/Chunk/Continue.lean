@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Chunk.Insert
 import M0.Runtime.FrameAllocator.Split.Link
 import M0.Runtime.FrameAllocator.PushChunk.Returned
@@ -23,7 +24,7 @@ structure Saved (r : RegMap) (m : Memory) : Prop where
   stack : r.get 2 = Take.stack
   status : Word m (physical (Add.sp+16)) 8 0
   owner : Word m (physical (Add.sp+8)) 8 Buddy.base
-  size : Has m buddyPA 8
+  size : Has m buddySizePA 8
 
 structure Resumed (s t : State) (lo bytes : PAddr) : Prop where
   loop : Split.Loop t false (following lo bytes) (rest lo bytes)
@@ -36,7 +37,7 @@ variable {b : BootConfig} {s t u v : State} {r : RegMap} {lo bytes id total : PA
 theorem Saved.initial (add : Add.Post s t lo bytes) (split : Split.Post t u lo bytes)
     (choose : Choose.Post u v true lo bytes)
     (ra : s.regs.get 1 = Feed.returnPC) (stack : s.regs.get 2 = Take.stack)
-    (size : Has v.mem buddyPA 8) : Saved s.regs v.mem := by
+    (size : Has v.mem buddySizePA 8) : Saved s.regs v.mem := by
   rw [choose.mem] at size ⊢
   exact ⟨split.saved add,ra,stack,split.status,split.owner,size⟩
 
@@ -51,8 +52,8 @@ theorem resumeRun (ptr : s.regs.get 26 = following lo bytes) (size : s.regs.get 
     rw [size]
     by_cases eq : rest lo bytes = 0#64 <;> simp [bcond,eq]
   apply Instruction.link (ops :=
-    [⟨returnPC,returnPC+2,.core (.simple (.add 11 0 26))⟩,
-     ⟨returnPC+2,Choose.entry,.core (.simple (.branch .BEQ 8 0 0xb6))⟩]) (by kernel_rfl)
+    [⟨returnPC,(rv_next% returnPC [1]),.core (.simple (.add 11 0 26))⟩,
+     ⟨(rv_next% returnPC [1]),Choose.entry,.core (.simple (.branch .BEQ 8 0 0xb6))⟩]) (by kernel_rfl)
   erw [PadIntegral.move (following lo bytes) ptr,
     PadIntegral.branch (dest := ReturnAdd.entry) _ (by decide +kernel) (by exact cond) (by kernel_rfl)]
   simp only [decide_eq_true_eq]
@@ -84,7 +85,7 @@ theorem Resumed.again {img : Image} (h : Resumed s t lo bytes) (more : rest lo b
   Choose.ready h.loop (h.progress.more more) ok (by rw [h.mem]; exact ro)
 
 theorem Resumed.finish (h : Resumed s t lo bytes) (live : Saved r s.mem)
-    (held : Word s.mem (buddyPA+8) 4 1) (count : Word s.mem ReturnAdd.totalPA 8 total) :
+    (held : Word s.mem buddyLockPA 4 1) (count : Word s.mem ReturnAdd.totalPA 8 total) :
     ReturnAdd.Ready r t total := by
   rw [← h.mem] at live held count
   exact ⟨h.loop.sp,h.loop.flag,h.loop.gp,live.saved,live.ra,live.stack,live.status,live.owner,

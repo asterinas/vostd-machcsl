@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.AlignRoute
 
 /-! The compiled memcpy word loop for disjoint arrays in the high
@@ -95,16 +96,16 @@ theorem step (p : Plan b allowHigh) (ok : Valid c) (h : Regs c r i) (hi : i < c.
     program.step b.ram copyPC ⟨r,m⟩ =
       some ((if i+1 < c.count then copyPC else copyExit), ⟨moved r v,put (wordAt c.target i) 8 v m⟩) := by
   have eq : program.step b.ram copyPC ⟨r,m⟩ =
-      (Act.run copyPC (copyPC+4) ⟨r,m⟩ (.load .ld 17 16 0) b.ram).bind
-        (suffixRun b673 1 b.ram) := by kernel_rfl
-  have out : suffixRun b673 1 b.ram (copyPC+4, ⟨r.set 17 v,m⟩) =
-      (Act.run (copyPC+4) (copyPC+8) ⟨r.set 17 v,m⟩ (.store .sd 14 17 0) b.ram).bind
-        (suffixRun b673 2 b.ram) := by kernel_rfl
-  have tail (t : Memory) : suffixRun b673 2 b.ram (copyPC+8, ⟨r.set 17 v,t⟩) =
-      (Act.run (KA.memcpyImpl+0x9c) copyExit
+      (Act.run copyPC (rv_next% copyPC [1]) ⟨r,m⟩ (.load .ld 17 16 0) b.ram).bind
+        (suffixRun memcpyImpl_at46 1 b.ram) := by kernel_rfl
+  have out : suffixRun memcpyImpl_at46 1 b.ram ((rv_next% copyPC [1]), ⟨r.set 17 v,m⟩) =
+      (Act.run (rv_next% copyPC [1]) (rv_next% copyPC [2]) ⟨r.set 17 v,m⟩ (.store .sd 14 17 0) b.ram).bind
+        (suffixRun memcpyImpl_at46 2 b.ram) := by kernel_rfl
+  have tail (t : Memory) : suffixRun memcpyImpl_at46 2 b.ram ((rv_next% copyPC [2]), ⟨r.set 17 v,t⟩) =
+      (Act.run (rv_pc% KA.memcpyImpl [50]) copyExit
         ⟨((r.set 17 v).set 14 (applyWord (· + ·) (r.get 14) 8)).set 16
           (applyWord (· + ·) (r.get 16) 8),t⟩
-        (.core (.simple (.branch .BLTU 14 13 0x1ff4))) b.ram).bind (suffixRun b673 5 b.ram) := by
+        (.core (.simple (.branch .BLTU 14 13 0x1ff4))) b.ram).bind (suffixRun memcpyImpl_at46 5 b.ram) := by
     kernel_rfl
   have sa : r.get 16 + BitVec.signExtend 64 (0#12) = wordAt c.src i := by
     rw [show BitVec.signExtend 64 (0#12) = 0#64 by decide,BitVec.add_zero,h.ptr]
@@ -117,10 +118,10 @@ theorem step (p : Plan b allowHigh) (ok : Valid c) (h : Regs c r i) (hi : i < c.
   change physical (wordAt c.dst i) = wordAt c.target i at pd
   rw [eq,load (op := .ld) (d := 17) (rs := 16) (k := 0) sa ps ls read
     (by decide),Option.bind_some]
-  change suffixRun b673 1 b.ram (copyPC+4, ⟨r.set 17 v,m⟩) = _
+  change suffixRun memcpyImpl_at46 1 b.ram ((rv_next% copyPC [1]), ⟨r.set 17 v,m⟩) = _
   rw [out,store (op := .sd) (rs := 14) (rt := 17) (k := 0) da pd ld write,
     Option.bind_some]
-  change suffixRun b673 2 b.ram (copyPC+8, ⟨r.set 17 v,put (wordAt c.target i) 8 v m⟩) = _
+  change suffixRun memcpyImpl_at46 2 b.ram ((rv_next% copyPC [2]), ⟨r.set 17 v,put (wordAt c.target i) 8 v m⟩) = _
   rw [tail,applyWord_eq,applyWord_eq,M0.Runtime.Allocation.loopBranch,Option.bind_some]
   have hb : ((moved r v).get 14).ult ((moved r v).get 13) = decide (i+1 < c.count) := by
     rw [(h.succ v).dest,(h.succ v).last]

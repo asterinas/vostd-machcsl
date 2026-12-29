@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Iterator.Load
 
 /-! Select a high-pool piece. An exhausted inner buffer immediately
@@ -39,7 +40,7 @@ variable {n j : Nat} {s : State} {p : Pair} {d : Interval} {i : Option Side} {k 
 
 private theorem done (h : Inner n j p d k i s) :
     Early.run secondPC s (pick ++ testEnd) imageBank =
-      some (if position i == 2 then firstPC else secondPC+12,tested s) := by
+      some (if position i == 2 then firstPC else (rv_next% secondPC [4]),tested s) := by
   have cmp : bcond .BEQ (s.regs.get 8) 2 = (position i == 2) := by rw [h.index]; rfl
   apply run_chain (pickRun true h.active)
   apply Instruction.link (ops := testOps) (by kernel_rfl)
@@ -50,7 +51,7 @@ private theorem done (h : Inner n j p d k i s) :
 
 private theorem peekHigh (h : Inner n j p d k (prev l) s) :
     Early.run secondPC s (pick ++ testEnd ++ readHigh) imageBank =
-      some (if ((nested p d k).get l).nonempty then sendPC else secondPC+32,
+      some (if ((nested p d k).get l).nonempty then sendPC else (rv_next% secondPC [10]),
         checked s (nested p d k) l) := by
   have start := done h
   rw [show (position (prev l) == 2) = false by cases l <;> rfl] at start
@@ -76,7 +77,7 @@ private theorem peekHigh (h : Inner n j p d k (prev l) s) :
 private theorem emptyHigh (h : Inner n j p d k (prev l) s)
     (empty : ¬((nested p d k).get l).nonempty = true) :
     Route (pick ++ testEnd ++ readHigh ++ again) secondPC s
-      (if l.index == 2 then firstPC else secondPC+40) (retried s (nested p d k) l) := by
+      (if l.index == 2 then firstPC else (rv_next% secondPC [13])) (retried s (nested p d k) l) := by
   have head := peekHigh h
   rw [ite_eq_right empty] at head
   have cmp : bcond .BEQ l.index 2 = (l.index == 2) := rfl
@@ -89,13 +90,13 @@ private theorem emptyHigh (h : Inner n j p d k (prev l) s)
   rfl
 
 private theorem fallbackRun (h : Inner n j p d k (prev .left) s) :
-    Route (compare ++ jumpRight) (secondPC+40) (retried s (nested p d k) .left)
+    Route (compare ++ jumpRight) (rv_next% secondPC [13]) (retried s (nested p d k) .left)
       (secondDest none ((nested p d k).poll (some .left))) (retried s (nested p d k) .left) := by
   let t := retried s (nested p d k) .left
   have cmp : bcond .BGEU (s.regs.get 26) (s.regs.get 27) =
       !(nested p d k).right.nonempty := by rw [h.rightLo,h.rightHi]; rfl
-  have step : Early.run (secondPC+40) t compare imageBank =
-      some (if (nested p d k).right.nonempty then secondPC+44 else firstPC,t) := by
+  have step : Early.run (rv_next% secondPC [13]) t compare imageBank =
+      some (if (nested p d k).right.nonempty then (rv_next% secondPC [14]) else firstPC,t) := by
     apply Instruction.link (ops := compareOps) (by kernel_rfl)
     unfold compareOps
     erw [branch (dest := firstPC) _ (by decide +kernel) (by exact cmp) (by kernel_rfl)]

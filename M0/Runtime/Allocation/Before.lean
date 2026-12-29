@@ -34,7 +34,7 @@ theorem Space.before (space : Space b m) {allowHigh : Bool} (p : Plan b allowHig
   have slot : Has m savedPC 8 := hasInside space.low (by unfold Interval.inside; decide +kernel)
   have lock : Whole alloc 4 m := wholeWord space.sep ⟨_,c.lock⟩
   have whole : Whole flag 4 m := wholeWord space.sep ⟨_,c.state⟩
-  have count : Has m num 4 := hasInside space.counters (by unfold Interval.inside; decide +kernel)
+  have count : Has m num 4 := hasWord space.count
   refine ⟨space.stack, ⟨slot,lock,c.lock,c.active,c.base,c.limit,c.second,c.high,c.cursor,c.last⟩,
     ⟨c.slice,c.length,c.state,whole⟩, ⟨_,c.id⟩,count,fun _ =>
     ⟨⟨c.offset,c.mode,?_⟩,space.backing p bound,space.cells p⟩⟩
@@ -50,12 +50,18 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 
 theorem spaceBody (ra : PAddr) (r q : RegMap)
     (sep : View.separated (i.tailBody img ra r q)) : Space i.config (i.tailBody img ra r q) := by
-  refine ⟨sep,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨sep,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · refine View.available_cons.mpr (.inl ?_)
     simp only [Interval.inside,area]
     decide +kernel
   · refine ⟨⟨Rust.PostFdt.savePA.toNat,72⟩,?_,by unfold Interval.inside; decide +kernel⟩
     simp [Input.tailBody,area]
+  · refine ⟨_,?_,show Interval.inside _ _ from ⟨Nat.le_refl _,Nat.le_refl _⟩⟩
+    simp [Input.tailBody,area]
+  · intro idx
+    refine ⟨_,?_,show Interval.inside _ _ from ⟨Nat.le_refl _,Nat.le_refl _⟩⟩
+    have choices : idx = 0 ∨ idx = 1 ∨ idx = 2 := by omega
+    rcases choices with rfl|rfl|rfl <;> simp [Input.tailBody]
   all_goals
     refine ⟨_,?_,show Interval.inside _ _ from ⟨Nat.le_refl _,Nat.le_refl _⟩⟩
     simp [Input.tailBody,area]
@@ -77,8 +83,8 @@ theorem spaceTail (k : Fin i.config.harts) (f : RegFile) (r old : RegMap)
     refine ⟨w,?_,inc⟩
     rw [split,List.map_append]
     exact List.mem_append_left _ hw
-  exact ⟨sep,lift body.low,lift body.high,lift body.data,lift body.bss,lift body.globals,
-    lift body.once,lift body.after,lift body.arena,lift body.counters⟩
+  exact ⟨sep,lift body.low,lift body.high,lift body.data,fun idx => lift (body.gaps idx),
+    lift body.globals,lift body.once,lift body.arena,lift body.listId,lift body.count,lift body.logger⟩
 
 end Runtime
 end M0.Runtime.Allocation

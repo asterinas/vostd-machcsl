@@ -46,22 +46,104 @@ theorem zero_split (a b c : PAddr)
   rw [haddr, show b.toNat - a.toNat + (c.toNat - b.toNat) = c.toNat - a.toNat by omega] at hs
   exact hs
 
-theorem zero_range_word (a b : PAddr) (n : Nat)
-    (h : b.toNat - a.toNat = n := by decide +kernel) :
-    zeroRange (GF := GF) a b ⊢ bytesPointsTo a n (DFrac.own 1) 0 := by
-  rw [zeroRange, h]
-  exact Early.zero_word a n
+/-- Free zero-filled intervals in BSS. Each request consumes a range in
+one interval and leaves both sides available for later writes. No
+ordering of the requests or of the global symbols is required. -/
+abbrev Gaps := List (PAddr × PAddr)
 
-theorem zero_range_words (a b : PAddr) (n : Nat)
-    (h : b.toNat - a.toNat = 8 * n := by decide +kernel) :
-    zeroRange (GF := GF) a b ⊢ words a n (fun _ => 0) := by
-  rw [zeroRange, h]
-  exact Early.zero_words a n
+namespace Gaps
 
-/-- Exactly the parts of BSS outside the published FDT record and its
-two synchronization words. -/
-def afterGlobals : IProp GF := iprop%
-  zeroRange startPA globalPA ∗ zeroRange (oncePA + 4) earlyPA ∗ zeroRange (earlyPA + 4) endPA
+def covers (a : PAddr) (n : Nat) (r : PAddr × PAddr) : Bool :=
+  r.1.toNat ≤ a.toNat && a.toNat + n ≤ r.2.toNat
+
+def remove (a : PAddr) (n : Nat) : Gaps → Gaps
+  | [] => []
+  | r :: rs =>
+    if covers a n r then (r.1,a) :: (a + BitVec.ofNat 64 n,r.2) :: rs
+    else r :: remove a n rs
+
+def own : Gaps → IProp GF
+  | [] => iprop(emp)
+  | r :: rs => iprop(zeroRange r.1 r.2 ∗ own rs)
+
+/-- A successful bounds check transfers ownership of exactly the
+requested bytes, retaining zero-fill proofs for the residual gaps. -/
+theorem carve (a : PAddr) (n : Nat) (rs : Gaps)
+    (hit : rs.any (covers a n) = true := by decide +kernel) :
+    own (GF := GF) rs ⊢ Early.block a n (fun _ => 0) ∗ own (remove a n rs) := by
+  induction rs with
+  | nil => simp at hit
+  | cons r rs ih =>
+    rw [List.any_cons,Bool.or_eq_true] at hit
+    rw [remove,own]
+    by_cases h : covers a n r = true
+    · rw [ite_eq_left h,own,own]
+      simp only [covers, Bool.and_eq_true, decide_eq_true_eq] at h
+      have e : (a + BitVec.ofNat 64 n).toNat = a.toNat + n := by
+        rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+          Nat.mod_eq_of_lt (by omega)]
+      have hr : zeroRange (GF := GF) a (a + BitVec.ofNat 64 n) =
+          Early.block a n (fun _ => 0) := by
+        rw [zeroRange,e,Nat.add_sub_cancel_left]
+      iintro ⟨H,Hrest⟩
+      icases zero_split r.1 a r.2 (by omega) $$ H with ⟨Hlo,H⟩
+      icases zero_split a (a + BitVec.ofNat 64 n) r.2 (by omega) $$ H with ⟨H,Hhi⟩
+      rw [← hr]
+      iframe H Hlo Hhi Hrest
+    · rw [ite_eq_right h,own]
+      iintro ⟨Hr,H⟩
+      icases ih (hit.resolve_left h) $$ H with ⟨Ha,Hrest⟩
+      iframe Ha Hr Hrest
+
+end Gaps
+
+/-- Keep the complete doubleword containing the FDT status available
+for the later CPU-local copy. The other status is accessed as a word. -/
+def remaining (lo hi tree info : PAddr) :=
+  Gaps.remove (info + 0x3070) 4 (Gaps.remove tree 64 [(lo,hi)])
+
+def globalsRest (lo hi tree info : PAddr) : IProp GF := iprop%
+  Early.block (tree + 56 + 4) 4 (fun _ => 0) ∗ Gaps.own (remaining lo hi tree info)
+
+theorem split_globals_at {lo hi tree info : PAddr}
+    (h : KernelLayout.globalSlots lo.toNat hi.toNat tree.toNat info.toNat) :
+    zeroRange (GF := GF) lo hi ⊢
+      words tree 7 (fun _ => 0) ∗ status (tree + 56) 0 ∗ status (info + 0x3070) 0 ∗
+      globalsRest lo hi tree info := by
+  unfold KernelLayout.globalSlots at h
+  have ok : Gaps.covers tree 64 (lo,hi) = true := by
+    simp only [Gaps.covers,Bool.and_eq_true,decide_eq_true_eq]
+    omega
+  have tail : (info + 0x3070).toNat = info.toNat + 0x3070 := by
+    simp only [BitVec.toNat_add, show (0x3070 : PAddr).toNat = 0x3070 by rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  have stop : (tree + BitVec.ofNat 64 64).toNat = tree.toNat + 64 := by
+    simp only [BitVec.toNat_add, show (BitVec.ofNat 64 64).toNat = 64 by rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  have found : (Gaps.remove tree 64 [(lo,hi)]).any (Gaps.covers (info + 0x3070) 4) = true := by
+    rw [Gaps.remove,ite_eq_left ok]
+    simp only [List.any_cons,List.any_nil,Bool.or_false,Bool.or_eq_true,Gaps.covers,
+      Bool.and_eq_true,decide_eq_true_eq]
+    omega
+  have first : zeroRange (GF := GF) lo hi ⊢ Gaps.own [(lo,hi)] := by
+    rw [Gaps.own,Gaps.own]
+    iintro H
+    iframe H
+  refine first.trans ?_
+  unfold globalsRest remaining status
+  iintro H
+  icases Gaps.carve tree 64 [(lo,hi)] (by simp [ok]) $$ H with ⟨Htree,H⟩
+  icases Gaps.carve _ _ _ found $$ H with ⟨He,Hrest⟩
+  icases (Early.block_split tree 56 8 (fun _ => 0)).1 $$ Htree with ⟨Hw,Hflag⟩
+  icases (Early.block_split (tree + 56) 4 4 (fun _ => 0)).1 $$ Hflag with ⟨Hf,Hpad⟩
+  ihave Hw := Early.zero_words tree 7 $$ Hw
+  ihave Hf := Early.zero_word (tree + 56) 4 $$ Hf
+  ihave He := Early.zero_word (info + 0x3070) 4 $$ He
+  iframe Hw Hf He Hpad Hrest
+
+def globalGaps := remaining startPA endPA globalPA (KA.highPA KA.earlyInfo)
+
+def afterGlobals : IProp GF := globalsRest startPA endPA globalPA (KA.highPA KA.earlyInfo)
 
 theorem split_globals :
     region (GF := GF) startPA (fun _ => 0) size ⊢
@@ -69,17 +151,7 @@ theorem split_globals :
   have hall : region (GF := GF) startPA (fun _ => 0) size ⊢ zeroRange startPA endPA := by
     rw [zeroRange, show endPA.toNat - startPA.toNat = size by decide +kernel]
     exact cleared_block _ _
-  unfold afterGlobals status
-  refine hall.trans ?_
-  iintro H
-  icases zero_split startPA globalPA endPA $$ H with ⟨Hbefore, H⟩
-  icases zero_split globalPA oncePA endPA $$ H with ⟨Hglobal, H⟩
-  icases zero_split oncePA (oncePA + 4) endPA $$ H with ⟨Honce, H⟩
-  icases zero_split (oncePA + 4) earlyPA endPA $$ H with ⟨Hbetween, H⟩
-  icases zero_split earlyPA (earlyPA + 4) endPA $$ H with ⟨Hearly, Hafter⟩
-  ihave Hglobal := zero_range_words globalPA oncePA 7 $$ Hglobal
-  ihave Honce := zero_range_word oncePA (oncePA + 4) 4 $$ Honce
-  ihave Hearly := zero_range_word earlyPA (earlyPA + 4) 4 $$ Hearly
-  iframe Hglobal Honce Hearly Hbefore Hbetween Hafter
+  exact hall.trans (split_globals_at (tree := globalPA) (info := KA.highPA KA.earlyInfo)
+    KA.valid.physicalSlots)
 
 end M0.Bss

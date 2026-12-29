@@ -31,7 +31,7 @@ def restored (u r : RegMap) (sp : Nat) :=
 theorem pop (c : Context) (m : Memory) (layout : Layout sp out cursor)
     (stack : u.get 2 = addr (sp-64)) (even : (r.get 1).toNat % 2 = 0)
     (saved : Spills r st sp) :
-    program.run c.bank (KA.fdtChild+0xc8) (frame u st m) 1 =
+    program.run c.bank (rv_pc% KA.fdtChild [74]) (frame u st m) 1 =
       some (r.get 1,frame (restored u r sp) st m) := by
   have al := layout.aligned
   have low := layout.low
@@ -41,19 +41,19 @@ theorem pop (c : Context) (m : Memory) (layout : Layout sp out cursor)
   have top : applyWord (· + ·) (u.get 2) 64 = addr sp := by
     rw [applyWord_eq,stack]
     exact (Stack.plus (sp-64) 64).trans (congrArg addr (Nat.sub_add_cancel low))
-  rw [one Blocks.b99]
-  simp only [sites,Blocks.b99,basic,Option.getD_some]
-  rw [Ascii.restoreAt c 1 (sp-64) 56 (KA.fdtChild+0xca) (r.get 1)
+  rw [one Blocks.fdtChild_at74]
+  simp only [sites,Blocks.fdtChild_at74,basic,Option.getD_some]
+  rw [Ascii.restoreAt c 1 (sp-64) 56 (rv_pc% KA.fdtChild [75]) (r.get 1)
         stack aligned (by omega) saved.ra,
-      Ascii.restoreAt c 8 (sp-64) 48 (KA.fdtChild+0xcc) (r.get 8)
+      Ascii.restoreAt c 8 (sp-64) 48 (rv_pc% KA.fdtChild [76]) (r.get 8)
         (by exact stack) aligned (by omega) saved.s0,
-      Ascii.restoreAt c 9 (sp-64) 40 (KA.fdtChild+0xce) (r.get 9)
+      Ascii.restoreAt c 9 (sp-64) 40 (rv_pc% KA.fdtChild [77]) (r.get 9)
         (by exact stack) aligned (by omega) saved.s1,
-      Ascii.restoreAt c 18 (sp-64) 32 (KA.fdtChild+0xd0) (r.get 18)
+      Ascii.restoreAt c 18 (sp-64) 32 (rv_pc% KA.fdtChild [78]) (r.get 18)
         (by exact stack) aligned (by omega) saved.s2,
-      Ascii.restoreAt c 19 (sp-64) 24 (KA.fdtChild+0xd2) (r.get 19)
+      Ascii.restoreAt c 19 (sp-64) 24 (rv_pc% KA.fdtChild [79]) (r.get 19)
         (by exact stack) aligned (by omega) saved.s3,
-      core (KA.fdtChild+0xd4) 2 (applyWord (· + ·) (u.get 2) 64),top]
+      core (rv_pc% KA.fdtChild [80]) 2 (applyWord (· + ·) (u.get 2) 64),top]
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq,BitVec.add_zero,Ascii.jump_eq even]
   conv => rhs; arg 1; arg 1; rw [← ret]
@@ -63,17 +63,17 @@ def stopped (st : Bytes) (out cursor : Nat) := write (write st (cursor+72) 1 1) 
 
 theorem mark (c : Context) (m : Memory) (st : Bytes) (layout : Layout sp out cursor)
     (buf : u.get 8 = addr out) (ptr : u.get 9 = addr cursor) (bit : u.get 10 = 1) :
-    program.run c.bank (KA.fdtChild+0xc0) (frame u st m) 1 =
-      some (KA.fdtChild+0xc8,frame u (stopped st out cursor) m) := by
+    program.run c.bank (rv_pc% KA.fdtChild [72]) (frame u st m) 1 =
+      some ((rv_pc% KA.fdtChild [74]),frame u (stopped st out cursor) m) := by
   have e : effective u 9 72 = addr (cursor+72) := by
     rw [effective,ptr]
     exact Stack.plus cursor 72
   obtain ⟨l,co,idx⟩ := flagSlot layout
-  rw [one Blocks.b98]
-  simp only [sites,Blocks.b98,basic,Option.getD_some]
-  rw [stackStore c .sb 9 10 72 (addr (cursor+72)) (KA.fdtChild+0xc4) (cursor+72) e
+  rw [one Blocks.fdtChild_at72]
+  simp only [sites,Blocks.fdtChild_at72,basic,Option.getD_some]
+  rw [stackStore c .sb 9 10 72 (addr (cursor+72)) (rv_pc% KA.fdtChild [73]) (cursor+72) e
         (hl := l) (hc := co) (ho := idx),bit,
-      Ascii.saveAt c 8 0 out 0 (KA.fdtChild+0xc8) buf layout.dest layout.outFits]
+      Ascii.saveAt c 8 0 out 0 (rv_pc% KA.fdtChild [74]) buf layout.dest layout.outFits]
   rfl
 
 theorem endSpills (layout : Layout sp out cursor) (r : RegMap) (st : Bytes) :

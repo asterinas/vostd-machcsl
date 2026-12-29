@@ -25,8 +25,8 @@ def result (r : RegMap) (p n : PAddr) :=
   ((r.set 12 (-1)).set 11 0).set 10 (p+4)
 
 theorem finish (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.splitNext + 0xd6) (frame (skip r p n) (stack r st p n) m) 1 =
-      some (KA.splitNext + 0xfe, frame (result r p n) (finalStack r st p n) m) := by
+    program.run c.bank (rv_pc% KA.splitNext [73]) (frame (skip r p n) (stack r st p n) m) 1 =
+      some ((rv_pc% KA.splitNext [87]), frame (result r p n) (finalStack r st p n) m) := by
   have e0 : effective (skip r p n) 8 0x20 = KA.sp - 0x3280 := by
     change KA.sp - 0x32a0 + BitVec.signExtend 64 (0x20#12) = _
     decide +kernel
@@ -47,26 +47,26 @@ theorem finish (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr
   have stop : read (lastStack r st p n) 0xd68 8 = 0 := by
     simp (disch := decide +kernel) only [lastStack, stack, spill, splitFrame, read_write, read_away]
   have last : Load.lbu.extend (read (lastStack r st p n) 0xda0 Load.lbu.width) = 1 := by kernel_rfl
-  rw [one Blocks.b502]
-  simp only [sites, Blocks.b502, basic, Option.getD_some]
-  rw [stackStore c .sd 8 23 0x20 (KA.sp - 0x3280) (KA.splitNext + 0xda) 0xd80 e0]
+  rw [one Blocks.splitNext_at73]
+  simp only [sites, Blocks.splitNext_at73, basic, Option.getD_some]
+  rw [stackStore c .sd 8 23 0x20 (KA.sp - 0x3280) (rv_pc% KA.splitNext [74]) 0xd80 e0]
   change Early.run _ (frame _ (lastStack r st p n) m) _ _ = _
-  rw [stackLoad c .ld 10 8 0 (KA.sp - 0x32a0) (KA.splitNext + 0xdc) 0xd60 e1]
+  rw [stackLoad c .ld 10 8 0 (KA.sp - 0x32a0) (rv_pc% KA.splitNext [75]) 0xd60 e1]
   simp only [Load.width, Load.extend, start]
   change Early.run _ (frame (u1 r p n) _ m) _ _ = _
-  rw [stackLoad c .ld 11 8 8 (KA.sp - 0x3298) (KA.splitNext + 0xde) 0xd68 e2]
+  rw [stackLoad c .ld 11 8 8 (KA.sp - 0x3298) (rv_pc% KA.splitNext [76]) 0xd68 e2]
   simp only [Load.width, Load.extend, stop]
   change Early.run _ (frame (u2 r p n) _ m) _ _ = _
-  rw [stackLoad c .lbu 12 8 0x40 (KA.sp - 0x3260) (KA.splitNext + 0xe2) 0xda0 e3, last,
-      core (KA.splitNext + 0xe6) 13 0, core (KA.splitNext + 0xea) 13 0,
-      core (KA.splitNext + 0xec) 12 1, core (KA.splitNext + 0xee) 13 1]
+  rw [stackLoad c .lbu 12 8 0x40 (KA.sp - 0x3260) (rv_pc% KA.splitNext [77]) 0xda0 e3, last,
+      core (rv_pc% KA.splitNext [78]) 13 0, core (rv_pc% KA.splitNext [79]) 13 0,
+      core (rv_pc% KA.splitNext [80]) 12 1, core (rv_pc% KA.splitNext [81]) 13 1]
   change Early.run _ (frame (u3 r p n) _ m) _ _ = _
-  rw [stackStore c .sb 8 13 0x41 (KA.sp - 0x325f) (KA.splitNext + 0xf2) 0xda1 e4,
-      core (KA.splitNext + 0xf4) 12 0x8000000000000000,
-      core (KA.splitNext + 0xf6) 20 (applyWord (· + ·) (p+4) 0),
+  rw [stackStore c .sb 8 13 0x41 (KA.sp - 0x325f) (rv_pc% KA.splitNext [82]) 0xda1 e4,
+      core (rv_pc% KA.splitNext [83]) 12 0x8000000000000000,
+      core (rv_pc% KA.splitNext [84]) 20 (applyWord (· + ·) (p+4) 0),
       show applyWord (· + ·) (p+4) 0 = p+4 by simp [applyWord_eq],
-      core (KA.splitNext + 0xf8) 12 (-1), core (KA.splitNext + 0xfa) 11 0,
-      core (KA.splitNext + 0xfe) 10 (applyWord (· &&& ·) (-1) (p+4)), mask_eq]
+      core (rv_pc% KA.splitNext [85]) 12 (-1), core (rv_pc% KA.splitNext [86]) 11 0,
+      core (rv_pc% KA.splitNext [87]) 10 (applyWord (· &&& ·) (-1) (p+4)), mask_eq]
   rfl
 
 private theorem reload (c : Context) {i : Site} {ops : List Site} {pc : PAddr}
@@ -107,29 +107,29 @@ def returned (r : RegMap) (p n : PAddr) :=
   z.set 2 (KA.sp - 0x3340)
 
 theorem restore (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.splitNext + 0xfe) (frame (result r p n) (finalStack r st p n) m) 1 =
-      some (KA.nodeFind + 0x218, frame (returned r p n) (finalStack r st p n) m) := by
-  rw [one Blocks.b503]
-  simp only [sites, Blocks.b503, basic, Option.getD_some]
-  rw [reload c 1 0x58 (KA.sp - 0x3348) (KA.splitNext + 0x100) 0xcb8,
-      reload c 8 0x50 (KA.sp - 0x3350) (KA.splitNext + 0x102) 0xcb0,
-      reload c 9 0x48 (KA.sp - 0x3358) (KA.splitNext + 0x104) 0xca8,
-      reload c 18 0x40 (KA.sp - 0x3360) (KA.splitNext + 0x106) 0xca0,
-      reload c 19 0x38 (KA.sp - 0x3368) (KA.splitNext + 0x108) 0xc98,
-      reload c 20 0x30 (KA.sp - 0x3370) (KA.splitNext + 0x10a) 0xc90,
-      reload c 21 0x28 (KA.sp - 0x3378) (KA.splitNext + 0x10c) 0xc88,
-      reload c 22 0x20 (KA.sp - 0x3380) (KA.splitNext + 0x10e) 0xc80,
-      reload c 23 0x18 (KA.sp - 0x3388) (KA.splitNext + 0x110) 0xc78,
-      reload c 24 0x10 (KA.sp - 0x3390) (KA.splitNext + 0x112) 0xc70,
-      reload c 25 0x8 (KA.sp - 0x3398) (KA.splitNext + 0x114) 0xc68,
-      reload c 26 0x0 (KA.sp - 0x33a0) (KA.splitNext + 0x116) 0xc60]
+    program.run c.bank (rv_pc% KA.splitNext [87]) (frame (result r p n) (finalStack r st p n) m) 1 =
+      some ((rv_pc% KA.nodeFind [191]), frame (returned r p n) (finalStack r st p n) m) := by
+  rw [one Blocks.splitNext_at87]
+  simp only [sites, Blocks.splitNext_at87, basic, Option.getD_some]
+  rw [reload c 1 0x58 (KA.sp - 0x3348) (rv_pc% KA.splitNext [88]) 0xcb8,
+      reload c 8 0x50 (KA.sp - 0x3350) (rv_pc% KA.splitNext [89]) 0xcb0,
+      reload c 9 0x48 (KA.sp - 0x3358) (rv_pc% KA.splitNext [90]) 0xca8,
+      reload c 18 0x40 (KA.sp - 0x3360) (rv_pc% KA.splitNext [91]) 0xca0,
+      reload c 19 0x38 (KA.sp - 0x3368) (rv_pc% KA.splitNext [92]) 0xc98,
+      reload c 20 0x30 (KA.sp - 0x3370) (rv_pc% KA.splitNext [93]) 0xc90,
+      reload c 21 0x28 (KA.sp - 0x3378) (rv_pc% KA.splitNext [94]) 0xc88,
+      reload c 22 0x20 (KA.sp - 0x3380) (rv_pc% KA.splitNext [95]) 0xc80,
+      reload c 23 0x18 (KA.sp - 0x3388) (rv_pc% KA.splitNext [96]) 0xc78,
+      reload c 24 0x10 (KA.sp - 0x3390) (rv_pc% KA.splitNext [97]) 0xc70,
+      reload c 25 0x8 (KA.sp - 0x3398) (rv_pc% KA.splitNext [98]) 0xc68,
+      reload c 26 0x0 (KA.sp - 0x33a0) (rv_pc% KA.splitNext [99]) 0xc60]
   have top : applyWord (· + ·) (KA.sp - 0x33a0) 0x60 = KA.sp - 0x3340 := by decide +kernel
-  rw [core (KA.splitNext + 0x118) 2 (applyWord (· + ·) (KA.sp - 0x33a0) 0x60), top]
+  rw [core (rv_pc% KA.splitNext [100]) 2 (applyWord (· + ·) (KA.sp - 0x33a0) 0x60), top]
   rfl
 
 theorem emptyName (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (p n : PAddr) :
-    program.run c.bank (KA.nodeFind + 0x1ea) (frame (compared r p n) (matchedStack st p n) m) 8 =
-      some (KA.nodeFind + 0x218, frame (returned r p n) (finalStack r st p n) m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [174]) (frame (compared r p n) (matchedStack st p n) m) 8 =
+      some ((rv_pc% KA.nodeFind [191]), frame (returned r p n) (finalStack r st p n) m) := by
   refine Program.chain (n := 7) (buildIterator c r st m p n) ?_
   refine Program.chain (n := 6) (save c r st m p n) ?_
   refine Program.chain (n := 5) (loadView c r st m p n) ?_

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.DecodedAddress
 import M0.Layout.PcRel
 import M0.Runtime.Kspace.Record.Spec
@@ -23,8 +24,8 @@ theorem bodyDecoded : body.map Site.instruction = bodyOps := by kernel_rfl
 
 def sourceLine {width : Nat} := BitVec.signExtend width (rv_addi% KA.allocatorSnapshot [bodyPC])
 
-def moduleAddr := rv_addr% KA.allocatorSnapshot [msgPC+12,msgPC+24]
-def fileAddr := rv_addr% KA.allocatorSnapshot [msgPC+30,msgPC+34]
+def moduleAddr := rv_addr% KA.allocatorSnapshot [rv_next% msgPC [3],rv_next% msgPC [8]]
+def fileAddr := rv_addr% KA.allocatorSnapshot [rv_next% msgPC [10],rv_next% msgPC [11]]
 def payload : Stores :=
   [(stack+0xd0,1),(stack+0xd8,0),(stack+0xe0,fmt),(stack+0xe8,len),
    (stack+0xf0,moduleAddr),(stack+0xf8,0x10),(stack+0x100,fileAddr),(stack+0x108,0x38)]
@@ -33,8 +34,8 @@ def preparedRegs (r : RegMap) := (r.set 10 sourceLine).set 12 1
 def marked (m : Memory) :=
   put (physical (stack+0x114)) 1 6 (put (physical (stack+0x110)) 4 sourceLine m)
 def assembled (r : RegMap) :=
-  let a := (((r.set 10 (PcRel.upper msgPC fmt)).set 10 fmt).set 11 len).set 13 (PcRel.upper (msgPC+12) moduleAddr)
-  let b := ((a.set 10 moduleAddr).set 11 0x10).set 12 (PcRel.upper (msgPC+30) fileAddr)
+  let a := (((r.set 10 (PcRel.upper msgPC fmt)).set 10 fmt).set 11 len).set 13 (PcRel.upper (rv_next% msgPC [3]) moduleAddr)
+  let b := ((a.set 10 moduleAddr).set 11 0x10).set 12 (PcRel.upper (rv_next% msgPC [10]) fileAddr)
   let c := ((b.set 12 fileAddr).set 13 0x38).set 10 ptr
   (c.set 1 (PcRel.upper callPC KA.writeLog)).set 1 exitPC
 
@@ -67,12 +68,12 @@ theorem bodyRun (space : Walk.StackSpace m) (sp : r.get 2 = stack) (one : r.get 
   unfold payload at slots
   apply Instruction.link bodyDecoded
   unfold bodyOps
-  erw [core 10 (PcRel.upper msgPC fmt),Steps.addi fmt,literal len,core 13 (PcRel.upper (msgPC+12) moduleAddr),
+  erw [core 10 (PcRel.upper msgPC fmt),Steps.addi fmt,literal len,core 13 (PcRel.upper (rv_next% msgPC [3]) moduleAddr),
     Segment.save slots (congrArg (·+0xd0) sp) (by exact one),
     Segment.save slots.tail (congrArg (·+0xd8) sp),
     Segment.save slots.tail.tail (congrArg (·+0xe0) sp),
     Segment.save slots.tail.tail.tail (congrArg (·+0xe8) sp),
-    Steps.addi moduleAddr,literal 0x10,core 12 (PcRel.upper (msgPC+30) fileAddr),Steps.addi fileAddr,
+    Steps.addi moduleAddr,literal 0x10,core 12 (PcRel.upper (rv_next% msgPC [10]) fileAddr),Steps.addi fileAddr,
     literal 0x38,
     Segment.save slots.tail.tail.tail.tail (congrArg (·+0xf0) sp),
     Segment.save slots.tail.tail.tail.tail.tail (congrArg (·+0xf8) sp),

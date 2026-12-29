@@ -29,9 +29,7 @@ theorem atResume (post : EarlyBootPost b r xs m)
     post.report.published.2.2.2.2.2.2.1
   refine ⟨released.writes.keep (offStack cell) (by decide +kernel),?_⟩
   have space := post.space.transport (t := (frame q ys rest).mem) released.shape
-  first
-  | exact hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
-  | exact hasInside space.after (by unfold View.Interval.inside; decide +kernel)
+  exact space.bssWord
 
 theorem afterPublish {s u v w y x t origin : State} {n : BitVec 32}
     (h : Extensions origin.mem) (p : Plan b) (gp : bootGP origin.regs)

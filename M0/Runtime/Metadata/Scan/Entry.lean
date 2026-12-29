@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Scan.Frame
 
 /-! Enter the difference iterator and reload both descriptor bounds.
@@ -58,7 +59,7 @@ def indexed (m : Model) (s : State) : State :=
   let r := ((s.regs.set 26 m.d.base).set 25 m.d.stop).set 14 (metaSP+56+s.regs.get 24)
   ⟨((r.set 12 (r.get 23 + (-2))).set 12 (pendingFlag s.regs)).set 11 (gate s.regs),s.mem⟩
 
-def dispatch (r : RegMap) : PAddr := if gate r == 0 then freshPC else headerPC+24
+def dispatch (r : RegMap) : PAddr := if gate r == 0 then freshPC else (rv_next% headerPC [8])
 
 variable {m : Model} {s : State}
 
@@ -100,7 +101,7 @@ theorem headerRun (h : Inputs m s.mem) (r : Constants s.regs) :
       ((b.set 11 (gate s.regs)).get 0) = (gate s.regs == 0) := by
     simp [bcond,RegMap.get,RegMap.set]
   erw [Segment.mask (r := b) (rs := 11) (rt := 12) (gate s.regs) mask,
-    branch (dest := headerPC+60) false (by decide +kernel) (by exact ordered) (by kernel_rfl),
+    branch (dest := (rv_next% headerPC [21])) false (by decide +kernel) (by exact ordered) (by kernel_rfl),
     branch (dest := freshPC) (gate s.regs == 0) (by decide +kernel) (by exact taken) (by kernel_rfl)]
   rfl
 

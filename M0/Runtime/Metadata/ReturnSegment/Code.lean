@@ -11,9 +11,9 @@ open MachCSL M0.Early
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1800000
 
-def movePCAt (k : SegmentKind) := k.base + 0x156
-def storesPCAt (k : SegmentKind) := movePCAt k + 2
-def popPCAt (k : SegmentKind) := k.base + 0x40
+def movePCAt (k : SegmentKind) := k.relocate (rv_pc% KA.segmentEarly [118])
+def storesPCAt (k : SegmentKind) := k.relocate (rv_pc% KA.segmentEarly [119])
+def popPCAt (k : SegmentKind) := k.relocate (rv_pc% KA.segmentEarly [26])
 def entryAt (k : SegmentKind) (onePage : Bool) := if onePage then movePCAt k else storesPCAt k
 
 abbrev movePC := movePCAt .early
@@ -21,8 +21,8 @@ abbrev storesPC := storesPCAt .early
 abbrev popPC := popPCAt .early
 
 def move := rv_sites% KA.metadataSnapshot [movePC,storesPC]
-def save := rv_sites% KA.metadataSnapshot [storesPC,storesPC+14]
-def pop := rv_sites% KA.metadataSnapshot [popPC,popPC+30]
+def save := rv_sites% KA.metadataSnapshot [storesPC,rv_pc% KA.segmentEarly [123]]
+def pop := rv_sites% KA.metadataSnapshot [popPC,rv_pc% KA.segmentEarly [41]]
 
 def moveAt (k : SegmentKind) := k.atKind move
 def saveAt (k : SegmentKind) := k.atKind save

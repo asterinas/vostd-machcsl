@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupStack
 
 /-! Enter the processor property's linked search loop. All live
@@ -57,9 +58,9 @@ theorem prepare {bank : RamBank} (st : Bytes) (m : Memory) (sp : r.get 2 = addr 
   have eq : applyWord (· + ·) (r.get 2) 96 = addr (off+96) := by
     rw [applyWord_eq,sp]
     exact Runtime.Stack.plus _ _
-  rw [one Blocks.b606]
-  simp only [sites,Blocks.b606,basic,Option.getD_some]
-  rw [Runtime.Stack.core (entryPC+4) 20 (applyWord (· + ·) (r.get 2) 96),eq]
+  rw [one Blocks.cpuProperty_at32]
+  simp only [sites,Blocks.cpuProperty_at32,basic,Option.getD_some]
+  rw [Runtime.Stack.core (rv_next% entryPC [1]) 20 (applyWord (· + ·) (r.get 2) 96),eq]
   rfl
 
 theorem start {desc : Nat} (whereAt : Placement desc) (c : Runtime.Stack.Context) (layout : Layout off out) (m : Memory)

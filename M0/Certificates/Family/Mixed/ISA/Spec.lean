@@ -17,8 +17,8 @@ namespace Scan
 /-- The ELF tests riscv,isa-extensions first. Its list parser uses a
 different input slice and branches to the common intersection with
 the words already in registers. -/
-def listEntry := KA.extensionInit + 0x2f6
-def listExit := KA.extensionInit + 0x6ca
+def listEntry := rv_pc% KA.extensionInit [250]
+def listExit := rv_pc% KA.extensionInit [594]
 
 /-- Both parsers can call the UTF-8 validator. Its result is stored in
 a different temporary in the list arm. Keep the original write set

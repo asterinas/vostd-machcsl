@@ -16,8 +16,8 @@ def spill (st : Bytes) := write (write st 0xbb8 8 6) 0xbb0 8 (Find.keyVA+1)
 
 def validation (r : RegMap) (p : PAddr) (n : Nat) :=
   let r := (r.set 12 (Name.index n)).set 10 (KA.sp - 0x33f0)
-  let r := (r.set 11 p).set 1 (KA.nodeFind + 0x122 + 0x3000)
-  r.set 1 (KA.nodeFind + 0x12a)
+  let r := (r.set 11 p).set 1 ((rv_pc% KA.nodeFind [102]) + 0x3000)
+  r.set 1 (rv_pc% KA.nodeFind [104])
 
 theorem call (c : Context) (st : Bytes) (m : Memory) (h : CString r pa dt j n) :
     program.run c.bank found (frame r st m) 1 =
@@ -28,18 +28,18 @@ theorem call (c : Context) (st : Bytes) (m : Memory) (h : CString r pa dt j n) :
     simp only [u,p,set_known r _ _ h.sp,set_known r _ _ h.neg,set_known r _ _ h.start]
   have pos : applyWord (· - ·) 0 (Name.count n) = Name.index n := by
     simp [applyWord_eq, Name.count, Name.index]
-  rw [one Blocks.b537]
-  simp only [sites, Blocks.b537, basic, Option.getD_some]
-  rw [Ascii.save c 2 11 0xb70 72 (KA.nodeFind + 0x118) (by exact h.sp) (by decide)
+  rw [one Blocks.nodeFind_at97]
+  simp only [sites, Blocks.nodeFind_at97, basic, Option.getD_some]
+  rw [Ascii.save c 2 11 0xb70 72 (rv_pc% KA.nodeFind [98]) (by exact h.sp) (by decide)
         (by decide +kernel),
-      Ascii.save c 2 10 0xb70 64 (KA.nodeFind + 0x11a) (by exact h.sp) (by decide)
+      Ascii.save c 2 10 0xb70 64 (rv_pc% KA.nodeFind [99]) (by exact h.sp) (by decide)
         (by decide +kernel), h.len,h.key]
   change Early.run _ (frame r (spill st) m) _ _ = _
   conv => lhs; rw [← hu]
   simp only [u]
-  rw [core (KA.nodeFind + 0x11e) 12 (applyWord (· - ·) 0 (Name.count n)),pos,
-      core (KA.nodeFind + 0x120) 10 (KA.sp - 0x33f0),
-      core (KA.nodeFind + 0x122) 11 (applyWord (· + ·) 0 p),
+  rw [core (rv_pc% KA.nodeFind [100]) 12 (applyWord (· - ·) 0 (Name.count n)),pos,
+      core (rv_pc% KA.nodeFind [101]) 10 (KA.sp - 0x33f0),
+      core (rv_pc% KA.nodeFind [102]) 11 (applyWord (· + ·) 0 p),
       show applyWord (· + ·) 0 p = p by simp [applyWord_eq]]
   change Early.run _ (frame (((u.set 12 _).set 10 _).set 11 _) _ _) _ _ = _
   rw [hu]
@@ -47,7 +47,7 @@ theorem call (c : Context) (st : Bytes) (m : Memory) (h : CString r pa dt j n) :
 
 theorem argsUtf8 (h : CString r pa dt j n) :
     Ascii.Call (validation r (address pa dt (j+4)) n) 0xb70 0xc10 (address pa dt (j+4)) n :=
-  ⟨h.sp,rfl,rfl,rfl,by change (KA.nodeFind + 0x12a).toNat % 2 = 0; decide +kernel,
+  ⟨h.sp,rfl,rfl,rfl,by change (rv_pc% KA.nodeFind [104]).toNat % 2 = 0; decide +kernel,
     by decide,by decide,by decide,by decide,by decide +kernel⟩
 
 def scanBlocks (b : Nat) (key : Fdt.Name) := b + 34 + 2*key.length
@@ -93,7 +93,7 @@ theorem childText (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^
 def ChildAscii (img : Image) (dt : File) : Prop :=
   ∀ pos key, Group dt 8 pos → childName dt pos = some key → SupportedName img key
 
-def returnedPC := KA.nodeFind + 0x12a
+def returnedPC := rv_pc% KA.nodeFind [104]
 
 theorem parsed (linked : Linked img) (fits : img.fits i.config = true)
     (space : room i.config) (mapped : pa.toNat + dt.size ≤ 2^39)

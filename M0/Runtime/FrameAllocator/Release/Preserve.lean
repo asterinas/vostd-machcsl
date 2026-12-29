@@ -122,10 +122,7 @@ theorem globals (g : Feed.Globals img s.mem fresh) : Feed.Globals img v.mem fres
     h.footprint.has g.count,?_,fun init => h.keep (g.source init)⟩
   apply Feed.Available.move g.available
   intro a k here old
-  have full : apart initStackPA (depthAt .allocator) buddyPA buddySize ∧ apart Rust.serialPA 4 buddyPA buddySize :=
-    by decide +kernel
-  unfold Buddy.inside at here
-  apply h.footprint.keep old <;> unfold apart at full ⊢ <;> omega
+  exact h.footprint.keep old here.apart here.apart
 
 theorem saved (feed : Feed.Log.Post w s lo hi) : Feed.Saved v.mem Take.stack w.regs :=
   ⟨h.keep feed.saved.resume,h.keep feed.saved.left,h.keep feed.saved.right,
@@ -133,7 +130,7 @@ theorem saved (feed : Feed.Log.Post w s lo hi) : Feed.Saved v.mem Take.stack w.r
 
 theorem ready (feed : Feed.Log.Post w s lo hi) (g : Feed.Globals img w.mem fresh)
     (code : Feed.ImageOK img) (ordered : lo ≤ hi) :
-    Feed.Ready v lo hi KA.roStart KA.roStart Feed.exitPC :=
+    Feed.Ready v lo hi (Feed.dataPtr img) (Feed.tablePtr img) Feed.exitPC :=
   ⟨h.stack,⟨h.keep feed.record.lo,h.keep feed.record.hi⟩,
     (h.globals (g.log feed)).method code,ordered⟩
 

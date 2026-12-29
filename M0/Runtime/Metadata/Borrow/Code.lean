@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.DescriptorRegion
@@ -9,8 +10,8 @@ open MachCSL M0.Early
 
 def entry : PAddr := KA.bootBorrow
 def guardPC : PAddr := KA.incGuard
-def returnPC := Descriptor.exitPC + 0x1a
-def guardReturn := entry + 0x26
+def returnPC := rv_next% Descriptor.exitPC [11]
+def guardReturn := rv_next% entry [17]
 
 def callSites : List Site := rv_sites% KA.metadataSnapshot [Descriptor.exitPC,returnPC]
 def enterSites : List Site := rv_sites% KA.metadataSnapshot [entry,guardReturn]

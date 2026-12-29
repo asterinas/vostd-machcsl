@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Borrow.Dive.Code
 import M0.Runtime.Metadata.Borrow.Dive.Read
 import M0.Runtime.Metadata.Borrow.Skip.Linear
@@ -18,7 +19,7 @@ def enter (s : State) : State :=
   let shifts := (s.set 11 (pte <<< 2)).set 10 (pte >>> 2)
   let saved := (shifts.set 18 (childPA s)).set 23 ((pte >>> 2) &&& 0x80)
   let args := (saved.set 10 (childPA s)).set 11 (s.regs.get 9)
-  (args.set 1 (startPC+18)).set 1 returnPC
+  (args.set 1 (rv_next% startPC [6])).set 1 returnPC
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (s : State) : Binary.Contract GF where

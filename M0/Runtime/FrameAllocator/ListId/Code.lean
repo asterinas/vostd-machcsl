@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Insert.Code
 
@@ -11,16 +12,38 @@ inductive Phase where
   | probe
   | insert
 
-def entry : Phase → PAddr
-  | .probe => Insert.entry + 0xaa
-  | .insert => Insert.entry + 0x148
+def probeEntry := rv_next% Insert.entry [62]
+def insertEntry := rv_next% Insert.entry [121]
 
-def amoPC (q : Phase) := entry q + 10
-def checkPC (q : Phase) := entry q + 14
-def exitPC (q : Phase) := entry q + 22
-def failOff : Phase → BitVec 13
-  | .probe => 0x1f2
-  | .insert => 0x1b6
+def entry : Phase → PAddr
+  | .probe => probeEntry
+  | .insert => insertEntry
+
+def amoPC : Phase → PAddr
+  | .probe => rv_next% probeEntry [3]
+  | .insert => rv_next% insertEntry [3]
+
+def checkPC : Phase → PAddr
+  | .probe => rv_next% probeEntry [4]
+  | .insert => rv_next% insertEntry [4]
+
+def shiftPC : Phase → PAddr
+  | .probe => rv_next% probeEntry [5]
+  | .insert => rv_next% insertEntry [5]
+
+def branchPC : Phase → PAddr
+  | .probe => rv_next% probeEntry [6]
+  | .insert => rv_next% insertEntry [6]
+
+def exitPC : Phase → PAddr
+  | .probe => rv_next% probeEntry [7]
+  | .insert => rv_next% insertEntry [7]
+
+def failPC : Phase → PAddr
+  | .probe => rv_next% Insert.entry [251]
+  | .insert => rv_next% Insert.entry [281]
+
+def failOff (q : Phase) : BitVec 13 := (failPC q - branchPC q).truncate 13
 
 def setup : Phase → List Site
   | .probe => rv_sites% KA.allocatorSnapshot [entry .probe,amoPC .probe]

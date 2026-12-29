@@ -15,8 +15,8 @@ theorem exitReady (blob : Addr) (r : RegMap) (w : WordArray) : Early.readyAt blo
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem saved_links (r : RegMap) :
-    saved r 8 = (KA.infoOnce + 0x26) ∧ saved r 7 = KA.earlyInfo ∧
-    outer r 1 = (KA.riscv_boot + 0x182) := ⟨rfl, rfl, rfl⟩
+    saved r 8 = (rv_pc% KA.infoOnce [14]) ∧ saved r 7 = KA.earlyInfo ∧
+    outer r 1 = (rv_pc% KA.riscv_boot [123]) := ⟨rfl, rfl, rfl⟩
 
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
@@ -92,7 +92,7 @@ theorem postPath [BootWindow] (blob : Addr) (mapped : blob.toNat + 40 ≤ 2^39)
       iprop(gprFile cpu r ∗ Fdt.result (linearVA blob) len w ∗ words copyPA 7 copy ∗
         words savePA 9 save ∗ words globalPA 7 g ∗ status oncePA 0 ∗ status earlyPA 0 ∗
         Fdt.spills s0 s1 ∗ Rust.stack ra blob)
-      rows (KA.infoSlow + 0x96)
+      rows (rv_pc% KA.infoSlow [49])
       iprop(gprFile cpu (exitRegs blob r (Fdt.packAt (linearVA blob) len w)) ∗ Fdt.resultPacked (linearVA blob) len w ∗
         words copyPA 7 (Fdt.packAt (linearVA blob) len w) ∗ words savePA 9 (saved r) ∗
         words globalPA 7 (Fdt.packAt (linearVA blob) len w) ∗ status oncePA 2 ∗ status earlyPA 1 ∗

@@ -10,7 +10,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 2900000
 
 def kspacePC (b : BootConfig) :=
-  if mappedAll b then Kspace.Cache.Enter.exitPC else borrowPC b
+  if mappedAll b then Kspace.Pool.exitPC else borrowPC b
 
 def kspacePost (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (tree : Tree.Model) : Prop :=
   ∃ u, allocatorPost img b s u r tree ∧ if mappedAll b then Kspace.Post img u t else t = u

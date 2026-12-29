@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.PcRel
 import M0.Runtime.Format.Dots
 
@@ -12,7 +13,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 5200000
 
 structure RangeSaved (st : Bytes) (d : LogSite := .metadata) : Prop extends LiveFields st d where
-  ra : read st (d.top - 0xe8) 8 = KA.fmtWrite+0x15a
+  ra : read st (d.top - 0xe8) 8 = (rv_pc% KA.fmtWrite [124])
   s0 : read st (d.top - 0xf0) 8 = d.array
   s1 : read st (d.top - 0xf8) 8 = vtable
 
@@ -43,23 +44,23 @@ theorem canonical_eq {d : LogSite} (caller : RangeCaller u d) : canonical u d = 
 
 def endRegs (u : RegMap) (d : LogSite := .metadata) :=
   let q := (((canonical u d).set 11 0x62000020).set 12 (0x62000020#64 <<< 38)).set 10 ((rangeAddr d)+8)
-  let q := (((q.set 11 (innerSP d)).set 1 (KA.fmtWrite+0x15a)).set 8 d.array).set 9 vtable
-  (q.set 2 (innerSP d)).set 6 (PcRel.upper (rangePC+0x94) hexPC)
+  let q := (((q.set 11 (innerSP d)).set 1 (rv_pc% KA.fmtWrite [124])).set 8 d.array).set 9 vtable
+  (q.set 2 (innerSP d)).set 6 (PcRel.upper (rv_next% rangePC [57]) hexPC)
 
 theorem endRun {d : LogSite} (caller : RangeCaller u d) (saved : RangeSaved st d) :
     Early.run dotsReturn (frame u st m) toRangeEnd Allocation.imageBank =
       some (hexPC,frame (endRegs u d) st m) := by
   conv => lhs; arg 2; arg 1; rw [← canonical_eq caller]
   dsimp only [toRangeEnd,List.cons_append,List.nil_append]
-  rw [Node.branch .BEQ 10 0 14 true (rangePC+0x64) (by kernel_rfl),
-      load .lw 11 8 16 ((innerSP d)+16) (rangePC+0x66) (stackWord _ saved.flags),
-      Node.core (rangePC+0x6a) 12 (0x62000020#64 <<< 38),
-      Node.core (rangePC+0x6e) 10 ((rangeAddr d)+8) (ok := by intro; cases d <;> kernel_rfl),
-      Node.branch .BLT 12 0 28 true (rangePC+0x8a) (by kernel_rfl),
-      Node.core (rangePC+0x8c) 11 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),
-      load .ld 1 2 24 ((rangeSP d)+24) (rangePC+0x8e) (stackWord _ saved.ra),
-      load .ld 8 2 16 ((rangeSP d)+16) (rangePC+0x90) (stackWord _ saved.s0),
-      load .ld 9 2 8 ((rangeSP d)+8) (rangePC+0x92) (stackWord _ saved.s1)]
+  rw [Node.branch .BEQ 10 0 14 true (rv_next% rangePC [39]) (by kernel_rfl),
+      load .lw 11 8 16 ((innerSP d)+16) (rv_next% rangePC [40]) (stackWord _ saved.flags),
+      Node.core (rv_next% rangePC [41]) 12 (0x62000020#64 <<< 38),
+      Node.core (rv_next% rangePC [42]) 10 ((rangeAddr d)+8) (ok := by intro; cases d <;> kernel_rfl),
+      Node.branch .BLT 12 0 28 true (rv_next% rangePC [52]) (by kernel_rfl),
+      Node.core (rv_next% rangePC [53]) 11 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 1 2 24 ((rangeSP d)+24) (rv_next% rangePC [54]) (stackWord _ saved.ra),
+      load .ld 8 2 16 ((rangeSP d)+16) (rv_next% rangePC [55]) (stackWord _ saved.s0),
+      load .ld 9 2 8 ((rangeSP d)+8) (rv_next% rangePC [56]) (stackWord _ saved.s1)]
   show Early.run _ _ _ _ = some _
   cases d <;> kernel_rfl
 
@@ -73,14 +74,14 @@ theorem lastRun (d : LogSite) {value : PAddr} (u : RegMap)
       some (digitsPC,frame (lastDigits d value u) ((endAt d).saved st) m) := by
   have above (j : Nat) (hj : d.top ≤ j) : (endAt d).saved st j = xs j := by
     have ample : 0xe8 ≤ d.top := by cases d <;> decide +kernel
-    change write st (d.top - 0xe8) 8 (KA.fmtWrite+0x15a) j = _
+    change write st (d.top - 0xe8) 8 (rv_pc% KA.fmtWrite [124]) j = _
     rw [write,ite_eq_right (by omega),hi _ hj]
   have word : Report.Word (Node.Cpus.memory ((endAt d).saved st) m) (physical ((rangeAddr d)+8)) 8
       value := keepStackAt d word above
   unfold hexEntry
-  rw [Node.core (hexPC+2) 2 (rangeSP d) (ok := by intro; cases d <;> kernel_rfl),save (rangeSP d) 1 24 (hexPC+4) (d.top - 0xe8),
-      Node.core (hexPC+6) 16 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),Node.core (hexPC+8) 15 0]
-  change Early.run (hexPC+8) (frame ((((endRegs u d).set 2 (rangeSP d)).set 16 (innerSP d)).set 15 0)
+  rw [Node.core (rv_next% hexPC [1]) 2 (rangeSP d) (ok := by intro; cases d <;> kernel_rfl),save (rangeSP d) 1 24 (rv_next% hexPC [2]) (d.top - 0xe8),
+      Node.core (rv_next% hexPC [3]) 16 (innerSP d) (ok := by intro; cases d <;> kernel_rfl),Node.core (rv_next% hexPC [4]) 15 0]
+  change Early.run (rv_next% hexPC [4]) (frame ((((endRegs u d).set 2 (rangeSP d)).set 16 (innerSP d)).set 15 0)
     ((endAt d).saved st) m) _ _ = _
   rw [load .ld 10 10 0 ((rangeAddr d)+8) digitsPC word]
   rfl

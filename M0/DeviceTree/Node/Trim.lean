@@ -30,9 +30,9 @@ def trimStack (st : Bytes) (p n : PAddr) :=
 
 theorem trim (c : Context) {r : RegMap} (st : Bytes) (m : Memory)
     (hr : Split r) (p n : PAddr) (hn : 8 ≤ n.toNat) :
-    program.run c.bank (KA.nodeFind + 0xba)
+    program.run c.bank (rv_pc% KA.nodeFind [67])
       (frame ((tokenRegs r p n).set 12 0x1000000) st m) 1 =
-    some (KA.nodeFind + 0xd4, frame (trimRegs r p n) (trimStack st p n) m) := by
+    some ((rv_pc% KA.nodeFind [75]), frame (trimRegs r p n) (trimStack st p n) m) := by
   have asp : effective (beforeTrim r p n) 2 0x30 = KA.sp - 0x3310 := by
     change r.get 2 + BitVec.signExtend 64 (0x30#12) = _
     rw [hr.sp]
@@ -45,18 +45,18 @@ theorem trim (c : Context) {r : RegMap} (st : Bytes) (m : Memory)
     change r.get 9 + BitVec.signExtend 64 (8#12) = _
     rw [hr.slice]
     decide +kernel
-  rw [one Blocks.b532]
-  simp only [sites, Blocks.b532, basic, Option.getD_some]
-  rw [core (KA.nodeFind + 0xbe) 13 (applyWord (· + ·) p 4),
-    core (KA.nodeFind + 0xc2) 26 (applyWord (· - ·) n 0),
+  rw [one Blocks.nodeFind_at67]
+  simp only [sites, Blocks.nodeFind_at67, basic, Option.getD_some]
+  rw [core (rv_pc% KA.nodeFind [68]) 13 (applyWord (· + ·) p 4),
+    core (rv_pc% KA.nodeFind [69]) 26 (applyWord (· - ·) n 0),
     show applyWord (· - ·) n 0 = n by simp [applyWord_eq], applyWord_eq]
   change Early.run _ (frame (beforeTrim r p n) st m) _ _ = _
-  rw [stackStore c .sd 2 26 0x30 (KA.sp - 0x3310) (KA.nodeFind + 0xc4) 0xcf0 asp,
-    core (KA.nodeFind + 0xc6) 26 (applyWord (· + ·) n (-4)),
-    core (KA.nodeFind + 0xca) 12 (applyWord (· + ·) n (-4)), applyWord_eq]
+  rw [stackStore c .sd 2 26 0x30 (KA.sp - 0x3310) (rv_pc% KA.nodeFind [70]) 0xcf0 asp,
+    core (rv_pc% KA.nodeFind [71]) 26 (applyWord (· + ·) n (-4)),
+    core (rv_pc% KA.nodeFind [72]) 12 (applyWord (· + ·) n (-4)), applyWord_eq]
   change Early.run _ (frame (trimRegs r p n) _ m) _ _ = _
-  rw [stackStore c .sd 9 13 0 (KA.sp - 0x31b0) (KA.nodeFind + 0xcc) 0xe50 a0,
-    stackStore c .sd 9 26 8 (KA.sp - 0x31a8) (KA.nodeFind + 0xd0) 0xe58 a8]
+  rw [stackStore c .sd 9 13 0 (KA.sp - 0x31b0) (rv_pc% KA.nodeFind [73]) 0xe50 a0,
+    stackStore c .sd 9 26 8 (KA.sp - 0x31a8) (rv_pc% KA.nodeFind [74]) 0xe58 a8]
   have neq : n + (-4) ≠ 0 := by
     intro h
     have he := congrArg BitVec.toNat h
@@ -64,9 +64,9 @@ theorem trim (c : Context) {r : RegMap} (st : Bytes) (m : Memory)
     change (n.toNat + (2^64 - 4) % (2^64)) % (2^64) = 0 at he
     omega
   have cond : bcond .BEQ (n + (-4)) 0 = false := by rw [bcond, beq_eq_false_iff_ne]; exact neq
-  change Early.run (KA.nodeFind + 0xd0)
+  change Early.run (rv_pc% KA.nodeFind [74])
     (frame (trimRegs r p n) (trimStack st p n) m) _ c.bank = _
-  rw [branch (r := trimRegs r p n) .BEQ 12 25 0x1c false (KA.nodeFind + 0xd4) cond]
+  rw [branch (r := trimRegs r p n) .BEQ 12 25 0x1c false (rv_pc% KA.nodeFind [75]) cond]
   rfl
 
 def nameRegs (r : RegMap) (p n : PAddr) :=
@@ -75,23 +75,23 @@ def nameRegs (r : RegMap) (p n : PAddr) :=
 
 theorem rootName (c : Context) {r : RegMap} {st : Bytes} {m : Memory}
     (p n : PAddr) (h : ByteAt c.bank st m (p + 4) 0) :
-    program.run c.bank (KA.nodeFind + 0xd4) (frame (trimRegs r p n) st m) 2 =
-      some (KA.nodeFind + 0x116, frame (nameRegs r p n) st m) := by
+    program.run c.bank (rv_pc% KA.nodeFind [75]) (frame (trimRegs r p n) st m) 2 =
+      some ((rv_pc% KA.nodeFind [97]), frame (nameRegs r p n) st m) := by
   have start :
-      program.run c.bank (KA.nodeFind + 0xd4) (frame (trimRegs r p n) st m) 1 =
-      some (KA.nodeFind + 0xd8, frame (((trimRegs r p n).set 12 0).set 14 (p+4)) st m) := by
-    rw [one Blocks.b533]
-    simp only [sites, Blocks.b533, basic, Option.getD_some]
-    rw [core (KA.nodeFind + 0xd6) 12 0, core (KA.nodeFind + 0xd8) 14 (applyWord (· + ·) 0 (p+4)),
+      program.run c.bank (rv_pc% KA.nodeFind [75]) (frame (trimRegs r p n) st m) 1 =
+      some ((rv_pc% KA.nodeFind [77]), frame (((trimRegs r p n).set 12 0).set 14 (p+4)) st m) := by
+    rw [one Blocks.nodeFind_at75]
+    simp only [sites, Blocks.nodeFind_at75, basic, Option.getD_some]
+    rw [core (rv_pc% KA.nodeFind [76]) 12 0, core (rv_pc% KA.nodeFind [77]) 14 (applyWord (· + ·) 0 (p+4)),
       applyWord_eq]
     simp [Early.run]
   refine Program.chain (n := 1) start ?_
-  rw [one Blocks.b534]
-  simp only [sites, Blocks.b534, basic, Option.getD_some]
+  rw [one Blocks.nodeFind_at77]
+  simp only [sites, Blocks.nodeFind_at77, basic, Option.getD_some]
   have he : effective (((trimRegs r p n).set 12 0).set 14 (p+4)) 14 0 = p+4 := by
     change p+4 + BitVec.signExtend 64 (0#12) = _
     simp
-  rw [byteLoad false 15 14 0 (KA.nodeFind + 0xdc) h he]
+  rw [byteLoad false 15 14 0 (rv_pc% KA.nodeFind [78]) h he]
   rfl
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
@@ -101,7 +101,7 @@ theorem openRoot (ok : i.tailOK img = true) (key : Find.key img = Fdt.ascii "/ch
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : NoLeadingNop dt) (f : RegFile) :
     ∃ r st m,
       program.run i.config.ram KA.nodeFind (i.tailStart k img f) 25 =
-        some (KA.nodeFind + 0x116,
+        some ((rv_pc% KA.nodeFind [97]),
           frame (nameRegs (saved r) (Find.ptr pa dt) (Find.length pa dt)) st (blob pa dt :: m)) ∧
        Slash st ∧ r.get 8 = rootOut ∧ PublishedFrom pa dt m img := by
   obtain ⟨r, st, m, hr, split, slash, out, pub⟩ := firstDispatch i k ok key mapped hn f

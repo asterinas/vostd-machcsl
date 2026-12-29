@@ -20,7 +20,7 @@ def atBase (r : RegMap) (pa : PAddr) (dt : File) :=
 def bootRegs (r : RegMap) (pa : PAddr) (dt : File) :=
   let r := ((atBase r pa dt).set 11 (Stack.addr 0x3bc0)).set 12 path
   let r := (r.set 14 KA.deviceTree).set 15 0
-  (r.set 1 (KA.findNode + 0x3c + 0x1000)).set 1 (KA.findNode + 0x44)
+  (r.set 1 ((rv_pc% KA.findNode [25]) + 0x1000)).set 1 (rv_pc% KA.findNode [27])
 
 def slice (st : Bytes) (pa : PAddr) (dt : File) :=
   write (write st 0x3bc0 8 (Name.location pa (Fdt.word dt 8))) 0x3bc8 8 (Name.index (Fdt.word dt 36))
@@ -31,7 +31,7 @@ def savedStack (r : RegMap) (st : Bytes) (pa : PAddr) (dt : File) :=
 theorem invoke (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     {b : BootConfig} {dt : File} {pa : PAddr} (hb : c.bank = b.ram)
     (data : Fields b (memory st m) pa dt) :
-    program.run c.bank (KA.findNode + 0x26) (frame (loaded r dt) st m) 1 =
+    program.run c.bank (rv_pc% KA.findNode [15]) (frame (loaded r dt) st m) 1 =
       some (KA.nodeFind, frame (bootRegs r pa dt) (slice st pa dt) m) := by
   have base := data.tree.base
   rw [← hb] at base
@@ -42,16 +42,16 @@ theorem invoke (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
   have f : effective (atBase r pa dt) 2 8 = Stack.addr 0x3bc8 := by
     change Stack.addr 0x3bc0 + BitVec.signExtend 64 (8#12) = _
     decide +kernel
-  rw [one Blocks.b414]
-  simp only [sites, Blocks.b414, basic, Option.getD_some]
-  rw [core (KA.findNode + 0x28) 18 5, core (KA.findNode + 0x2a) 9 (Stack.addr 0x3c80)]
-  erw [Name.fieldLoad .ld 21 8 0 (KA.findNode + 0x2e) base]
+  rw [one Blocks.findNode_at15]
+  simp only [sites, Blocks.findNode_at15, basic, Option.getD_some]
+  rw [core (rv_pc% KA.findNode [16]) 18 5, core (rv_pc% KA.findNode [17]) 9 (Stack.addr 0x3c80)]
+  erw [Name.fieldLoad .ld 21 8 0 (rv_pc% KA.findNode [18]) base]
   simp only [Load.extend]
-  rw [Runtime.Stack.core (KA.findNode + 0x30) 21
+  rw [Runtime.Stack.core (rv_pc% KA.findNode [19]) 21
         (applyWord (· + ·) (Rust.linearVA pa) (Name.index (Fdt.word dt 8))), applyWord_eq]
   change Early.run _ (frame (atBase r pa dt) st m) _ _ = _
-  rw [stackStore c .sd 2 21 0 (Stack.addr 0x3bc0) (KA.findNode + 0x32) 0x3bc0 e,
-      stackStore c .sd 2 20 8 (Stack.addr 0x3bc8) (KA.findNode + 0x34) 0x3bc8 f]
+  rw [stackStore c .sd 2 21 0 (Stack.addr 0x3bc0) (rv_pc% KA.findNode [20]) 0x3bc0 e,
+      stackStore c .sd 2 20 8 (Stack.addr 0x3bc8) (rv_pc% KA.findNode [21]) 0x3bc8 f]
   rfl
 
 private theorem write_below (s : Bytes) (off : Nat) (v : PAddr) (j : Nat)
@@ -69,7 +69,7 @@ theorem safe (r : RegMap) (st : Bytes) (pa : PAddr) (dt : File) (m : Memory) :
 structure Started (b : BootConfig) (pa : PAddr) (dt : File) (t : State) : Prop where
   sp : t.regs.get 2 = Stack.addr 0x3bc0
   gp : bootGP t.regs
-  link : t.regs.get 1 = KA.findNode + 0x44
+  link : t.regs.get 1 = (rv_pc% KA.findNode [27])
   out : t.regs.get 10 = Stack.addr 0x3c80
   view : t.regs.get 11 = Stack.addr 0x3bc0
   key : t.regs.get 12 = path

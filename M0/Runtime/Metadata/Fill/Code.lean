@@ -32,12 +32,12 @@ def table : Kind → Row
   | .next => rv_row% KA.metadataSnapshot [dataPC .next]
 
 def fence : Kind → List Site
-  | .first => rv_sites% KA.metadataSnapshot [dataPC .first+4,dataPC .first+8]
-  | .next => rv_sites% KA.metadataSnapshot [dataPC .next+4,dataPC .next+8]
+  | .first => rv_sites% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [68]),(rv_pc% KA.segmentEarly [69])]
+  | .next => rv_sites% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [102]),(rv_pc% KA.segmentEarly [103])]
 
 def publish : Kind → Row
-  | .first => rv_row% KA.metadataSnapshot [dataPC .first+8]
-  | .next => rv_row% KA.metadataSnapshot [dataPC .next+8]
+  | .first => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [69])]
+  | .next => rv_row% KA.metadataSnapshot [(rv_pc% KA.segmentEarly [103])]
 
 def prepareAt (q : SegmentKind) : Kind → List Site
   | .first => q.patch (q.atKind (prepare .first))

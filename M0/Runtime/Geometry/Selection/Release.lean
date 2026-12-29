@@ -72,53 +72,53 @@ private theorem store {r : RegMap} {xs f d : Bytes} {m : Memory} {i : Site}
     hl, ite_true,memD,Early.access,h1,h2,h3,h4,Span.set,Bool.false_eq_true,ite_false,Option.map_some,Option.bind_some]
 
 private theorem storeOutput (r : RegMap) (a z u w : Addr) (xs f d : Bytes) (m : Memory) :
-    Early.run (KA.allocatorInit + 0x208) ⟨regsD r a z u w, memD xs f d m⟩
-      ((Allocator.Sites.b17.drop 3).take 7) =
-      some (KA.allocatorInit + 0x218, ⟨regsD r a z u w,memD xs f (output d a z u w) m⟩) := by
-  rw [show ((Allocator.Sites.b17.drop 3).take 7) =
-      [Allocator.Sites.b17[3],Allocator.Sites.b17[4],Allocator.Sites.b17[5],
-       Allocator.Sites.b17[6],Allocator.Sites.b17[7],Allocator.Sites.b17[8],
-       Allocator.Sites.b17[9]] by rfl]
-  refine Eq.trans (store 12 0 (KA.allocatorInit + 0x20a) 1
+    Early.run (rv_pc% KA.allocatorInit [181]) ⟨regsD r a z u w, memD xs f d m⟩
+      ((Allocator.Sites.allocatorInit_at178.drop 3).take 7) =
+      some ((rv_pc% KA.allocatorInit [188]), ⟨regsD r a z u w,memD xs f (output d a z u w) m⟩) := by
+  rw [show ((Allocator.Sites.allocatorInit_at178.drop 3).take 7) =
+      [Allocator.Sites.allocatorInit_at178[3],Allocator.Sites.allocatorInit_at178[4],Allocator.Sites.allocatorInit_at178[5],
+       Allocator.Sites.allocatorInit_at178[6],Allocator.Sites.allocatorInit_at178[7],Allocator.Sites.allocatorInit_at178[8],
+       Allocator.Sites.allocatorInit_at178[9]] by rfl]
+  refine Eq.trans (store 12 0 (rv_pc% KA.allocatorInit [182]) 1
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 10 8 (KA.allocatorInit + 0x20c) a
+  refine Eq.trans (store 10 8 (rv_pc% KA.allocatorInit [183]) a
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 11 16 (KA.allocatorInit + 0x20e) z
+  refine Eq.trans (store 11 16 (rv_pc% KA.allocatorInit [184]) z
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 9 24 (KA.allocatorInit + 0x210) u
+  refine Eq.trans (store 9 24 (rv_pc% KA.allocatorInit [185]) u
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 18 32 (KA.allocatorInit + 0x214) w
+  refine Eq.trans (store 18 32 (rv_pc% KA.allocatorInit [186]) w
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 10 40 (KA.allocatorInit + 0x216) a
+  refine Eq.trans (store 10 40 (rv_pc% KA.allocatorInit [187]) a
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
-  refine Eq.trans (store 9 48 (KA.allocatorInit + 0x218) u
+  refine Eq.trans (store 9 48 (rv_pc% KA.allocatorInit [188]) u
     (by kernel_rfl) rfl (by kernel_rfl) rfl rfl (by decide +kernel) (by decide +kernel)) ?_
   rfl
 
 private theorem storeStack (r : RegMap) (a z u w : Addr) (xs f d : Bytes) (m : Memory) :
-    Early.run splitPC ⟨fixRegs r a z u w, memD xs f d m⟩ (Allocator.Sites.b14.take 4) =
-      some (KA.allocatorInit + 0x132, ⟨fixRegs r a z u w,memD (stack xs a z u w) f d m⟩) := by
-  rw [show Allocator.Sites.b14.take 4 =
-      [Allocator.Sites.b14[0],Allocator.Sites.b14[1],Allocator.Sites.b14[2],
-       Allocator.Sites.b14[3]] by rfl]
+    Early.run splitPC ⟨fixRegs r a z u w, memD xs f d m⟩ (Allocator.Sites.allocatorInit_at102.take 4) =
+      some ((rv_pc% KA.allocatorInit [106]), ⟨fixRegs r a z u w,memD (stack xs a z u w) f d m⟩) := by
+  rw [show Allocator.Sites.allocatorInit_at102.take 4 =
+      [Allocator.Sites.allocatorInit_at102[0],Allocator.Sites.allocatorInit_at102[1],Allocator.Sites.allocatorInit_at102[2],
+       Allocator.Sites.allocatorInit_at102[3]] by rfl]
   unfold memD
   refine Eq.trans (run_store .sd 2 14 0 (Allocator.sp + 0)
-    (KA.allocatorInit + 0x12c) 0 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_pc% KA.allocatorInit [103]) 0 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) (by decide +kernel) (by decide +kernel) (by kernel_rfl)) ?_
   refine Eq.trans (run_store .sd 2 13 8 (Allocator.sp + 8)
-    (KA.allocatorInit + 0x12e) 8 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_pc% KA.allocatorInit [104]) 8 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) (by decide +kernel) (by decide +kernel) (by kernel_rfl)) ?_
   refine Eq.trans (run_store .sd 2 12 16 (Allocator.sp + 16)
-    (KA.allocatorInit + 0x130) 16 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_pc% KA.allocatorInit [105]) 16 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) (by decide +kernel) (by decide +kernel) (by kernel_rfl)) ?_
   refine Eq.trans (run_store .sd 2 10 24 (Allocator.sp + 24)
-    (KA.allocatorInit + 0x132) 24 (by kernel_rfl) rfl (by kernel_rfl)
+    (rv_pc% KA.allocatorInit [106]) 24 (by kernel_rfl) rfl (by kernel_rfl)
     (by kernel_rfl) (by decide +kernel) (by decide +kernel) (by kernel_rfl)) ?_
   rfl
 
-private def midPC := KA.allocatorInit + 0x132
+private def midPC := rv_pc% KA.allocatorInit [106]
 private def mid (high : Bool) :=
-  (Allocator.Sites.b14.drop 4) ++ Allocator.Sites.b15 ++ Allocator.Sites.b16 ++
+  (Allocator.Sites.allocatorInit_at102.drop 4) ++ Allocator.Sites.allocatorInit_at109 ++ Allocator.Sites.allocatorInit_at142 ++
     (if high then highLog else [])
 
 private def loaded (s : Early.State) (m : Memory) (u w : Addr) : Prop :=
@@ -127,7 +127,7 @@ private def loaded (s : Early.State) (m : Memory) (u w : Addr) : Prop :=
 
 private theorem skipLog (high : Bool) (r : RegMap) (a z u w : Addr) (xs f d vs : Bytes) :
     let m := memD xs f d (Allocator.tableMem vs)
-    obligations (fun pc => pc == KA.allocatorInit + 0x19a) (KA.allocatorInit + 0x202)
+    obligations (fun pc => pc == (rv_pc% KA.allocatorInit [142])) (rv_pc% KA.allocatorInit [178])
       (fun s => loaded s m u w) midPC ⟨fixRegs r a z u w,m⟩ (mid high) =
       (bcond .BGEU u w = !high ∧ Allocator.sp = Allocator.sp ∧ KA.allocator = KA.allocator ∧
         u = u ∧ w = w ∧ m = m) := by
@@ -135,10 +135,10 @@ private theorem skipLog (high : Bool) (r : RegMap) (a z u w : Addr) (xs f d vs :
   cases high <;> kernel_rfl
 
 private theorem restore (r : RegMap) (xs f d vs : Bytes) (Q : Bytes → Memory → Prop) :
-    obligations (fun _ => false) Allocator.retPC (project Q) (KA.allocatorInit + 0x218)
+    obligations (fun _ => false) Allocator.retPC (project Q) (rv_pc% KA.allocatorInit [188])
       ⟨(r.set 2 Allocator.sp).set 8 KA.allocator,
        memD (write xs 0x98 8 Allocator.retPC) (lock f) d (Allocator.tableMem vs)⟩
-      (Allocator.Sites.b17.drop 10) = Q d (Allocator.tableMem vs) := by
+      (Allocator.Sites.allocatorInit_at178.drop 10) = Q d (Allocator.tableMem vs) := by
   kernel_rfl
 
 private theorem load {r : RegMap} {xs : Bytes} {m : Memory} {i : Site}
@@ -162,15 +162,15 @@ private theorem load {r : RegMap} {xs : Bytes} {m : Memory} {i : Site}
     hl,ite_true,Early.access,hc,Span.set,Span.read,ho,Option.map_some,Option.bind_some]
 
 private theorem reload (r : RegMap) (xs : Bytes) (m : Memory) (h : r.get 2 = Allocator.sp) :
-    Early.run (KA.allocatorInit + 0x202) ⟨r,⟨phys Allocator.sp,0xa0,xs⟩ :: m⟩
-      (Allocator.Sites.b17.take 3) =
-    some (KA.allocatorInit + 0x208,⟨((r.set 10 (read xs 0 8)).set 11 (read xs 8 8)).set 12 1,
+    Early.run (rv_pc% KA.allocatorInit [178]) ⟨r,⟨phys Allocator.sp,0xa0,xs⟩ :: m⟩
+      (Allocator.Sites.allocatorInit_at178.take 3) =
+    some ((rv_pc% KA.allocatorInit [181]),⟨((r.set 10 (read xs 0 8)).set 11 (read xs 8 8)).set 12 1,
       ⟨phys Allocator.sp,0xa0,xs⟩ :: m⟩) := by
-  rw [show Allocator.Sites.b17.take 3 =
-      [Allocator.Sites.b17[0],Allocator.Sites.b17[1],Allocator.Sites.b17[2]] by rfl]
-  refine Eq.trans (load 10 0 (KA.allocatorInit + 0x204)
+  rw [show Allocator.Sites.allocatorInit_at178.take 3 =
+      [Allocator.Sites.allocatorInit_at178[0],Allocator.Sites.allocatorInit_at178[1],Allocator.Sites.allocatorInit_at178[2]] by rfl]
+  refine Eq.trans (load 10 0 (rv_pc% KA.allocatorInit [179])
     (by kernel_rfl) rfl (by kernel_rfl) h (by decide +kernel)) ?_
-  refine Eq.trans (load 11 8 (KA.allocatorInit + 0x206)
+  refine Eq.trans (load 11 8 (rv_pc% KA.allocatorInit [180])
     (by kernel_rfl) rfl (by kernel_rfl) h (by decide +kernel)) ?_
   rfl
 
@@ -233,8 +233,8 @@ private theorem project_ok {s : Early.State} {vs : Bytes} {pools : Winners}
 private theorem finishRun (r : RegMap) (xs f d vs : Bytes) (pools : Winners)
     (ha : r.get 2 = Allocator.sp) (hb : r.get 8 = KA.allocator)
     (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f) (hd : descriptorFor pools d = true) :
-    Early.observe (KA.allocatorInit + 0x218) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
-      (Allocator.Sites.b17.drop 10) Allocator.retPC (inspectFor pools) =
+    Early.observe (rv_pc% KA.allocatorInit [188]) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
+      (Allocator.Sites.allocatorInit_at178.drop 10) Allocator.retPC (inspectFor pools) =
       some (Allocator.tableMem vs) := by
   have eq := restore r xs f d vs
     (fun d m => descriptorFor pools d = true ∧ m = Allocator.tableMem vs)
@@ -256,9 +256,9 @@ private theorem publish (r : RegMap) (xs f d vs : Bytes) (pools : Winners)
     (hj : r.get 9 = pools.u) (hs : r.get 18 = pools.w)
     (hc : read xs 0x98 8 = Allocator.retPC) (hf : lock f = f)
     (h0 : read xs 0 8 = pools.a) (h8 : read xs 8 8 = pools.z) :
-    Early.observe (KA.allocatorInit + 0x202) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
-      (Allocator.Sites.b17.take 3 ++ ((Allocator.Sites.b17.drop 3).take 7 ++
-        Allocator.Sites.b17.drop 10)) Allocator.retPC (inspectFor pools) =
+    Early.observe (rv_pc% KA.allocatorInit [178]) ⟨r,memD xs f d (Allocator.tableMem vs)⟩
+      (Allocator.Sites.allocatorInit_at178.take 3 ++ ((Allocator.Sites.allocatorInit_at178.drop 3).take 7 ++
+        Allocator.Sites.allocatorInit_at178.drop 10)) Allocator.retPC (inspectFor pools) =
       some (Allocator.tableMem vs) := by
   let m := Allocator.tableMem vs
   let a := pools.a
@@ -273,9 +273,9 @@ private theorem publish (r : RegMap) (xs f d vs : Bytes) (pools : Winners)
   exact finishRun _ _ _ _ _ _ ha hb hc hf (selected pools d)
 
 private theorem finish_eq (high : Bool) :
-    (finish high).flatten = Allocator.Sites.b14.take 4 ++
-      (mid high ++ (Allocator.Sites.b17.take 3 ++ ((Allocator.Sites.b17.drop 3).take 7 ++
-        Allocator.Sites.b17.drop 10))) := by
+    (finish high).flatten = Allocator.Sites.allocatorInit_at102.take 4 ++
+      (mid high ++ (Allocator.Sites.allocatorInit_at178.take 3 ++ ((Allocator.Sites.allocatorInit_at178.drop 3).take 7 ++
+        Allocator.Sites.allocatorInit_at178.drop 10))) := by
   cases high <;> kernel_rfl
 
 private theorem suffix (pools : Winners) (r : RegMap) (xs f d vs : Bytes)

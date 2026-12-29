@@ -18,7 +18,7 @@ def chosen (r : RegMap) (d : LogFrame := .metadata) :=
 
 def argument (r : RegMap) (d : LogFrame := .metadata) :=
   let s := ((chosen r d).set 10 0).set 11 (d.caller + 0x28)
-  (((s.set 10 (d.caller+15)).set 12 levelPC).set 11 (localSP d)).set 1 (KA.fmtWrite+0x5c)
+  (((s.set 10 (d.caller+15)).set 12 levelPC).set 11 (localSP d)).set 1 (rv_pc% KA.fmtWrite [35])
 
 def formatter (xs : Bytes) (d : LogFrame := .metadata) :=
   write (write (write xs (d.top - 0x70) 8 (KA.serialPort+2)) (d.top - 0x68) 8 vtable) (d.top - 0x60) 8 0x60000020
@@ -38,38 +38,38 @@ private theorem skip {i : Site} {ops : List Site} {pc : PAddr} (npc : PAddr)
 theorem tagRun (d : LogFrame) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest))
     (arg : r.get 12 = formatString) :
     Early.run tagPC (frame (regs r d) st rest) tags Allocation.imageBank =
-      some (KA.fmtWrite + 0x6c,frame (tagged r d) st rest) := by
+      some ((rv_pc% KA.fmtWrite [40]),frame (tagged r d) st rest) := by
   have step : Early.run tagPC (frame (regs (r.set 12 formatString) d) st rest) tags Allocation.imageBank =
-      some (KA.fmtWrite + 0x6c,frame (tagged (r.set 12 formatString) d) st rest) := by
+      some ((rv_pc% KA.fmtWrite [40]),frame (tagged (r.set 12 formatString) d) st rest) := by
     unfold tags
-    rw [load .lbu 20 12 0 formatString (KA.fmtWrite+0x2a) (data.tag.word ro),
-      skip (KA.fmtWrite+0x2e),Node.core (KA.fmtWrite+0x30) 23 0,
-      load .ld 21 9 24 (vtable+24) (KA.fmtWrite+0x34) (data.writer.word ro)]
+    rw [load .lbu 20 12 0 formatString (rv_pc% KA.fmtWrite [18]) (data.tag.word ro),
+      skip (rv_pc% KA.fmtWrite [19]),Node.core (rv_pc% KA.fmtWrite [20]) 23 0,
+      load .ld 21 9 24 (vtable+24) (rv_pc% KA.fmtWrite [21]) (data.writer.word ro)]
     cases d <;> kernel_rfl
   rw [set_known _ _ _ arg] at step
   exact step
 
 theorem chooseRun (d : LogFrame) (arg : r.get 12 = formatString) :
-    Early.run (KA.fmtWrite + 0x6c) (frame (tagged r d) st rest) choose Allocation.imageBank =
-      some (KA.fmtWrite + 0x46,frame (chosen r d) st rest) := by
-  have step : Early.run (KA.fmtWrite + 0x6c) (frame (tagged (r.set 12 formatString) d) st rest)
+    Early.run (rv_pc% KA.fmtWrite [40]) (frame (tagged r d) st rest) choose Allocation.imageBank =
+      some ((rv_pc% KA.fmtWrite [26]),frame (chosen r d) st rest) := by
+  have step : Early.run (rv_pc% KA.fmtWrite [40]) (frame (tagged (r.set 12 formatString) d) st rest)
       choose Allocation.imageBank =
-      some (KA.fmtWrite + 0x46,frame (chosen (r.set 12 formatString) d) st rest) := by kernel_rfl
+      some ((rv_pc% KA.fmtWrite [26]),frame (chosen (r.set 12 formatString) d) st rest) := by kernel_rfl
   rw [set_known _ _ _ arg] at step
   exact step
 
 theorem invokeRun (d : LogFrame)
     (first : Report.Word (Node.Cpus.memory st rest) (physical (d.caller+0x28)) 8 (d.caller+15))
     (target : Report.Word (Node.Cpus.memory st rest) (physical (d.caller+0x30)) 8 levelPC) :
-    Early.run (KA.fmtWrite+0x46) (frame (chosen r d) st rest) invoke Allocation.imageBank =
+    Early.run (rv_pc% KA.fmtWrite [26]) (frame (chosen r d) st rest) invoke Allocation.imageBank =
       some (levelPC,frame (argument r d) (formatter st d) rest) := by
   unfold invoke
-  rw [Node.core (KA.fmtWrite+0x4a) 10 0,Node.core (KA.fmtWrite+0x4e) 11 (d.caller+0x28) (ok := by intro; cases d <;> kernel_rfl),
-      load .ld 10 11 0 (d.caller+0x28) (KA.fmtWrite+0x50) first,
-      load .ld 12 11 8 (d.caller+0x30) (KA.fmtWrite+0x52) target,
-      save (localSP d) 18 0 (KA.fmtWrite+0x54) (d.top - 0x70),
-      save (localSP d) 9 8 (KA.fmtWrite+0x56) (d.top - 0x68),
-      save (localSP d) 25 16 (KA.fmtWrite+0x58) (d.top - 0x60)]
+  rw [Node.core (rv_pc% KA.fmtWrite [27]) 10 0,Node.core (rv_pc% KA.fmtWrite [28]) 11 (d.caller+0x28) (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 10 11 0 (d.caller+0x28) (rv_pc% KA.fmtWrite [29]) first,
+      load .ld 12 11 8 (d.caller+0x30) (rv_pc% KA.fmtWrite [30]) target,
+      save (localSP d) 18 0 (rv_pc% KA.fmtWrite [31]) (d.top - 0x70),
+      save (localSP d) 9 8 (rv_pc% KA.fmtWrite [32]) (d.top - 0x68),
+      save (localSP d) 25 16 (rv_pc% KA.fmtWrite [33]) (d.top - 0x60)]
   cases d <;> kernel_rfl
 
 theorem keepStackAt (d : LogFrame) {a : PAddr} {n : Nat} {v : BitVec (8*n)} {xs : Bytes}
@@ -103,7 +103,7 @@ structure LevelArgs (d : LogFrame) (m : Memory) : Prop where
   target : Report.Word m (physical (d.caller+0x30)) 8 levelPC
 
 theorem invokeFromStack (d : LogFrame) (r : RegMap) (h : LevelArgs d (Node.Cpus.memory st rest)) :
-    Early.run (KA.fmtWrite+0x46) (frame (chosen r d) (spill r st d) rest) invoke Allocation.imageBank =
+    Early.run (rv_pc% KA.fmtWrite [26]) (frame (chosen r d) (spill r st d) rest) invoke Allocation.imageBank =
       some (levelPC,frame (argument r d) (formatter (spill r st d) d) rest) := by
   have eq : ∀ j, d.top ≤ j → spill r st d j = st j := fun j hi => untouchedAt d r st j (.inr hi)
   exact invokeRun d (keepStackAt d h.first eq) (keepStackAt d h.target eq)

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Probe.Existing.Link
 import M0.Runtime.Metadata.Borrow.Skip.Proof
 
@@ -8,7 +9,7 @@ namespace Tests.M0.Insert
 open MachCSL _root_.M0 M0.Early M0.Runtime M0.Runtime.Metadata
 open M0.Runtime.FrameAllocator
 open Allocation (imageBank)
-open Borrow (trackingPA)
+open Borrow (trackingPA trackingStartPA)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2200000
@@ -19,7 +20,7 @@ private def input (lo start limit : PAddr) (k : Nat) : State :=
   let r := (((r.set 12 (BitVec.ofNat 64 k)).set 18 (BitVec.ofNat 64 k)).set 19
     (Buddy.size k)).set 27 Buddy.set
   let stack : Span := ⟨physical Insert.sp,192,fun _ => 0xff⟩
-  Borrow.Skip.withEntry (trackingPA+8) start (Borrow.Skip.withEntry trackingPA limit ⟨r,[stack]⟩)
+  Borrow.Skip.withEntry trackingStartPA start (Borrow.Skip.withEntry trackingPA limit ⟨r,[stack]⟩)
 
 private def checkMask (lo : PAddr) := do
   let s := input lo 0x80000000 0x100000000 9
@@ -60,6 +61,6 @@ example : compareTag 2 Probe.Existing.compare = some Probe.exitPC := by kernel_r
 
 -- A matching tag reaches the merge branch, outside the push contract.
 example : compareTag 3 (Probe.Existing.compare.take 1) =
-    some (Probe.entry+78) := by kernel_rfl
+    some (rv_next% Probe.entry [27]) := by kernel_rfl
 
 end Tests.M0.Insert

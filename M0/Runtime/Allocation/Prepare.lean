@@ -13,7 +13,7 @@ set_option maxRecDepth 32768
 def copying (b : BootConfig) (j : Nat) (d : PAddr) (r : RegMap) :=
   let u := ((r.set 10 1).set 20 d).set 24 (ptr b (j+1))
   let v := ((u.set 10 (direct d)).set 11 KA.cpuLocal).set 12 4096
-  (v.set 1 (PcRel.upper (KA.copyBsp + 0xc8) KA.memcpy)).set 1 copyLink
+  (v.set 1 (PcRel.upper (rv_pc% KA.copyBsp [70]) KA.memcpy)).set 1 copyLink
 
 variable {b : BootConfig} {j : Nat} {r : RegMap} {d : PAddr}
 
@@ -27,15 +27,15 @@ private def ready (b : BootConfig) (j : Nat) (d : PAddr) (r : RegMap) :=
   ((((r.set 11 d).set 18 4096).set 19 KA.cpuLocal).set 22 offset).set 23 (ptr b j)
 
 private theorem setup (b : BootConfig) (j : Nat) (d : PAddr) (r : RegMap) (m : Memory) :
-    program.step b.ram (KA.copyBsp + 0xba) ⟨(ready b j d r).set 10 1,m⟩ =
+    program.step b.ram (rv_pc% KA.copyBsp [65]) ⟨(ready b j d r).set 10 1,m⟩ =
       some (KA.memcpy, ⟨copying b j d (ready b j d r),m⟩) := by
   let val := applyWord (· + ·) 0#64 d
   let after := applyWord (· + ·) (ptr b j) 8
   let va := applyWord (· + ·) d offset
-  have eq : program.step b.ram (KA.copyBsp + 0xba) ⟨(ready b j d r).set 10 1,m⟩ =
+  have eq : program.step b.ram (rv_pc% KA.copyBsp [65]) ⟨(ready b j d r).set 10 1,m⟩ =
       some (KA.memcpy,
         ⟨((((((((ready b j d r).set 10 1).set 20 val).set 24 after).set 10 va).set 11
-          KA.cpuLocal).set 12 4096).set 1 (PcRel.upper (KA.copyBsp + 0xc8) KA.memcpy)).set 1 copyLink,m⟩) := by
+          KA.cpuLocal).set 12 4096).set 1 (PcRel.upper (rv_pc% KA.copyBsp [70]) KA.memcpy)).set 1 copyLink,m⟩) := by
     unfold val after va
     kernel_rfl
   have ev : val = d := by unfold val; rw [applyWord_eq, BitVec.zero_add]
@@ -47,7 +47,7 @@ private theorem setup (b : BootConfig) (j : Nat) (d : PAddr) (r : RegMap) (m : M
 theorem prepare (h : LoopRegs b j r) (ok : r.get 10 = 1) (pa : r.get 11 = d) (m : Memory) :
     program.run b.ram pageLink ⟨r,m⟩ 2 = some (KA.memcpy, ⟨copying b j d r,m⟩) := by
   have guard : program.step b.ram pageLink ⟨r.set 10 1,m⟩ =
-      some (KA.copyBsp + 0xba, ⟨(r.set 10 1).set 10 1,m⟩) := by kernel_rfl
+      some ((rv_pc% KA.copyBsp [65]), ⟨(r.set 10 1).set 10 1,m⟩) := by kernel_rfl
   rw [set_known _ _ _ ok] at guard
   have setup := setup b j d r m
   unfold ready at setup

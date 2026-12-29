@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Init.Logger.Command.Exchange
 import M0.Runtime.Init.Logger.Callback
 import M0.Runtime.Init.KernelInit.Stack
@@ -10,19 +11,19 @@ and the remaining three bytes hold the packed callback result. -/
 namespace M0.Logger
 open MachCSL LeanRV64D M0.Bare M0.Mapped M0.Early M0.Rust.PostFdt
 
-def start := KA.ostdInit + 0x18
-def levelPC := KA.ostdInit + 0x30
-def setupPC := levelPC + 4
+def start := rv_pc% KA.ostdInit [8]
+def levelPC := rv_pc% KA.ostdInit [15]
+def setupPC := rv_next% levelPC [1]
 
 def argsMem (vs : Bytes) : Memory :=
   [⟨KA.highPA KA.earlyInfo, Copy.infoSize, vs⟩, ⟨earlyPA,4,Publish.bytes 2⟩]
 
 namespace Command
 
-def slowCall := KA.ostdInit + 0x19a
-def slowRet := slowCall + 16
-def acquiredPC := KA.cmdSlow + 0x3e
-def argsPC := KA.cmdSlow + 0x54
+def slowCall := rv_pc% KA.ostdInit [123]
+def slowRet := rv_next% slowCall [4]
+def acquiredPC := rv_pc% KA.cmdSlow [19]
+def argsPC := rv_pc% KA.cmdSlow [25]
 def sp := KernelInit.linked.second - 0x20
 def stackPA := phys sp
 /-- The same stack fragment serves all calls. The saved return address

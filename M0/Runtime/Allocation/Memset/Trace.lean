@@ -8,13 +8,13 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks
 
 inductive Site : PAddr → Prop where
   | length : Site fillStart
-  | align : Site (fillStart+6)
-  | prepare : Site (fillStart+0x22)
-  | spread : Site (fillStart+0x2e)
+  | align : Site (rv_pc% KA.memset [2])
+  | prepare : Site (rv_pc% KA.memset [12])
+  | spread : Site (rv_pc% KA.memset [16])
   | store : Site loopPC
   | done : Site exitPC
-  | exit : Site (fillStart+0x5a)
-  | ret : Site (fillStart+0x70)
+  | exit : Site (rv_pc% KA.memset [29])
+  | ret : Site (rv_pc% KA.memset [37])
 
 inductive Trace (bank : RamBank) : PAddr → State → Nat → PAddr → State → Prop where
   | nil {pc s} : Trace bank pc s 0 pc s

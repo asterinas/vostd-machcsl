@@ -82,7 +82,7 @@ theorem finish (session : Session cpu c K vec F img)
     (h : RangeResultAt d base limit r (childBytes r w xs d) u ys)
     (ra : r.get 1 = loggedPC) (data : EndBytes img d) (ro : ReadOnly img (Node.Cpus.memory ys m)) :
     windows img program.rows ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗
-      pcIs cpu (KA.fmtWrite+0x15a) ∗ K ∗ (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
+      pcIs cpu (rv_pc% KA.fmtWrite [124]) ∗ K ∗ (frame u ys m).own cpu ∗ Sbi.trap cpu vec ∗ F ∗
       (∀ z, ⌜Done d r xs (finalRegs r w xs u z d) ys⌝ -∗
         Binary.resumeAt K cpu c loggedPC
           iprop((frame (finalRegs r w xs u z d) ys m).own cpu ∗ Sbi.trap cpu vec ∗ F)) ⊢ wpLoop cpu := by

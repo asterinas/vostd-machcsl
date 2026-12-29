@@ -13,7 +13,7 @@ open M0.Runtime.Node.Property
 set_option maxHeartbeats 3400000
 set_option maxRecDepth 32768
 
-def missingPC := KA.cpuProperty + 0xcc
+def missingPC := rv_pc% KA.cpuProperty [81]
 
 def Absent (b : BootConfig) (m : Memory) (pa : PAddr) (dt : File) (j : Nat) (q n : PAddr) : Prop :=
   ∃ target, Before b m pa dt q n target j ∧ target + 4 ≤ Fdt.word dt 36 ∧
@@ -41,8 +41,8 @@ theorem endTag (initial : Bool) (c : Runtime.Stack.Context) (reader : Reader c.b
     · rw [one]; decide +kernel
     rw [two]; decide +kernel
   have test : program.run c.bank checkPC (frame v s m) 1 = some (missingPC,frame v s m) := by
-    rw [one Blocks.b609]
-    simp only [sites,Blocks.b609,basic,Option.getD_some]
+    rw [one Blocks.cpuProperty_at59]
+    simp only [sites,Blocks.cpuProperty_at59,basic,Option.getD_some]
     rw [Runtime.Stack.branch .BNE 12 24 0x3c true missingPC cond]
     rfl
   exact ⟨_,v,Program.chain dec test,h.tagged _ _⟩
@@ -56,8 +56,8 @@ theorem notFound (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u 
   have fits := l.fits
   have writeNone : program.run c.bank missingPC (frame u s m) 1 =
       some (popPC,frame u (write s out 8 0) m) := by
-    rw [one Blocks.b617]
-    simp only [sites,Blocks.b617,basic,Option.getD_some]
+    rw [one Blocks.cpuProperty_at81]
+    simp only [sites,Blocks.cpuProperty_at81,basic,Option.getD_some]
     rw [Ascii.saveAt c 8 0 out 0 popPC (h.out.trans dest) l.target (by omega)]
     rfl
   have slots : Slots r (write s out 8 0) off := by

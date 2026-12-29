@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Init.CpuLocal.Address
 import M0.Runtime.Init.Processors
 
@@ -11,12 +12,12 @@ set_option maxHeartbeats 5400000
 
 
 namespace CpuLocal
-def beginPC := KA.ostdInit + 0x88
-def storePC := KA.ostdInit + 0xa6
-def extraRows := testAt beginPC ++ addressAt (beginPC + 8)
+def beginPC := rv_pc% KA.ostdInit [40]
+def storePC := rv_pc% KA.ostdInit [50]
+def extraRows := testAt beginPC ++ addressAt (rv_next% beginPC [3])
 def allRows := Processors.allRows ++ extraRows
 
-theorem placed : Placement (beginPC + 8) KA.cpuLocal KA.currentCpu :=
+theorem placed : Placement (rv_next% beginPC [3]) KA.cpuLocal KA.currentCpu :=
   ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
 
 def before (r : RegMap) := atStore (r.set 10 0) KA.cpuLocal KA.currentCpu
@@ -75,10 +76,6 @@ theorem cpuLocal_count : cpuLocalPCs.length = 4200 ∧ cpuLocalPCs.Nodup :=
 
 namespace Reset
 
-theorem cpuLocal_free : ∀ a ∈ unread CpuLocal.extraRows [], afterProcessors.free a.toNat :=
-  afterProcessors.freshBytes [(phys KA.ostdInit + 0x88, 0x20)] _ _
-    (by decide +kernel) (by decide +kernel)
-
 structure CpuLocalInput (img : Image) (data : Fdt.Header) : Prop extends ProcessorsInput img data where
   ptrCode : codeOK img CpuLocal.extraRows = true
   ptrLayout : img.codeLayout CpuLocal.extraRows = true
@@ -86,7 +83,7 @@ structure CpuLocalInput (img : Image) (data : Fdt.Header) : Prop extends Process
 theorem CpuLocalInput.extension {img : Image} {data : Fdt.Header} (h : CpuLocalInput img data) :
     Extension img afterProcessors Processors.allRows CpuLocal.extraRows :=
   ⟨h.toProcessorsInput.extension.checked, h.ptrCode, h.ptrLayout,
-    ⟨[], (by intro a ha; contradiction), cpuLocal_free⟩⟩
+    fetch_coverage% afterProcessors Processors.allRows CpuLocal.extraRows⟩
 
 def afterCpuLocal := afterProcessors.takeRows CpuLocal.extraRows
 

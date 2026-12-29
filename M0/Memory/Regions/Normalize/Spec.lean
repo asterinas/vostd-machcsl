@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Geometry
 import M0.Memory.Regions.Collect.Result
 
@@ -15,9 +16,9 @@ def sp := frameSP - 0x6060
 def tmp := sp + 0x10
 def buf := sp + 0x3018
 def bound := buf + 0x3000
-def afterFill := base + 0x152
-def afterCopy := base + 0x16a
-def afterMerge := base + 0x396
+def afterFill := rv_next% base [119]
+def afterCopy := rv_next% base [128]
+def afterMerge := rv_next% base [305]
 
 def Region.atOffset (x : Region) (xs : Bytes) (off : Nat) : Prop :=
   read xs off 8 = x.start ∧ read xs (off + 8) 8 = x.size ∧ xs (off + 16) = x.tag

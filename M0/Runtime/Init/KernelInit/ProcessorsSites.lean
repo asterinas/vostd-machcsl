@@ -11,232 +11,244 @@ open MachCSL LeanRV64D M0.Bare M0.Early
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
-def b0 : List Site :=
-  rv_sites% KA.initSnapshot [KA.ostdInit + 0x6a, KA.ostdInit + 0x72]
+def ostdInit_at30 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.ostdInit [30], rv_pc% KA.ostdInit [32]]
 
-def b1 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount, KA.processorCount + 0x40]
+def processorCount_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.processorCount, rv_pc% KA.processorCount [20]]
 
-def b2 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x40, KA.processorCount + 0x50]
+def processorCount_at20 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [20], rv_pc% KA.processorCount [25]]
 
-def b3 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x50, KA.processorCount + 0x60]
+def processorCount_at25 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [25], rv_pc% KA.processorCount [30]]
 
-def b4 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpy, KA.memcpy + 0x8]
+def memcpy_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.memcpy, rv_pc% KA.memcpy [2]]
 
-def b5 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl, KA.memcpyImpl + 0x8]
+def memcpyImpl_at0 : List Site :=
+  rv_sites% KA.snapshot [KA.memcpyImpl, rv_pc% KA.memcpyImpl [3]]
 
-def b6 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x8, KA.memcpyImpl + 0x16]
+def memcpyImpl_at3 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [3], rv_pc% KA.memcpyImpl [7]]
 
-def b7 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x2c, KA.memcpyImpl + 0x40]
+def memcpyImpl_at16 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [16], rv_pc% KA.memcpyImpl [22]]
 
-def b8 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x8a, KA.memcpyImpl + 0x8e]
+def memcpyImpl_at44 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [44], rv_pc% KA.memcpyImpl [45]]
 
-def b9 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x8e, KA.memcpyImpl + 0x90]
+def memcpyImpl_at45 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [45], rv_pc% KA.memcpyImpl [46]]
 
-def b10 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x90, KA.memcpyImpl + 0xa0]
+def memcpyImpl_at46 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [46], rv_pc% KA.memcpyImpl [51]]
 
-def b11 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0xa0, KA.memcpyImpl + 0xa2]
+def memcpyImpl_at51 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [51], rv_pc% KA.memcpyImpl [52]]
 
-def b12 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x160, KA.memcpyImpl + 0x16c]
+def memcpyImpl_at106 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [106], rv_pc% KA.memcpyImpl [110]]
 
-def b13 : List Site :=
-  rv_sites% KA.snapshot [KA.memcpyImpl + 0x17c, KA.memcpyImpl + 0x180]
+def memcpyImpl_at116 : List Site :=
+  rv_sites% KA.snapshot [rv_pc% KA.memcpyImpl [116], rv_pc% KA.memcpyImpl [118]]
 
-def b14 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x60, KA.processorCount + 0x6c]
+def processorCount_at30 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [30], rv_pc% KA.processorCount [34]]
 
-def b15 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild, KA.fdtChild + 0x14]
+def fdtChild_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.fdtChild, rv_pc% KA.fdtChild [10]]
 
-def b16 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x14, KA.fdtChild + 0x1c]
+def fdtChild_at10 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [10], rv_pc% KA.fdtChild [13]]
 
-def b17 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x1c, KA.fdtChild + 0x26]
+def fdtChild_at13 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [13], rv_pc% KA.fdtChild [16]]
 
-def b18 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x26, KA.fdtChild + 0x2a]
+def fdtChild_at16 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [16], rv_pc% KA.fdtChild [18]]
 
-def b19 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x2a, KA.fdtChild + 0x2e]
+def fdtChild_at18 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [18], rv_pc% KA.fdtChild [20]]
 
-def b20 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x4e, KA.fdtChild + 0x54]
+def fdtChild_at32 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [32], rv_pc% KA.fdtChild [34]]
 
-def b21 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x60, KA.fdtChild + 0x6a]
+def fdtChild_at39 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [39], rv_pc% KA.fdtChild [42]]
 
-def b22 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x6a, KA.fdtChild + 0x6e]
+def fdtChild_at42 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [42], rv_pc% KA.fdtChild [44]]
 
-def b23 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x6e, KA.fdtChild + 0x76]
+def fdtChild_at44 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [44], rv_pc% KA.fdtChild [47]]
 
-def b24 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x76, KA.fdtChild + 0x84]
+def fdtChild_at47 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [47], rv_pc% KA.fdtChild [51]]
 
-def b25 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x84, KA.fdtChild + 0xa0]
+def fdtChild_at51 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [51], rv_pc% KA.fdtChild [60]]
 
-def b26 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xa0, KA.fdtChild + 0xa2]
+def fdtChild_at60 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [60], rv_pc% KA.fdtChild [61]]
 
-def b27 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xa2, KA.fdtChild + 0xb0]
+def fdtChild_at61 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [61], rv_pc% KA.fdtChild [66]]
 
-def b28 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xb0, KA.fdtChild + 0xb2]
+def fdtChild_at66 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [66], rv_pc% KA.fdtChild [67]]
 
-def b29 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xb2, KA.fdtChild + 0xbc]
+def fdtChild_at67 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [67], rv_pc% KA.fdtChild [70]]
 
-def b30 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xd6, KA.fdtChild + 0xea]
+def fdtChild_at81 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [81], rv_pc% KA.fdtChild [89]]
 
-def b31 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xea, KA.fdtChild + 0xf4]
+def fdtChild_at89 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [89], rv_pc% KA.fdtChild [92]]
 
-def b32 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xf8, KA.fdtChild + 0x106]
+def fdtChild_at94 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [94], rv_pc% KA.fdtChild [99]]
 
-def b33 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x106, KA.fdtChild + 0x132]
+def fdtChild_at99 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [99], rv_pc% KA.fdtChild [115]]
 
-def b34 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0x132, KA.fdtChild + 0x134]
+def fdtChild_at115 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [115], rv_pc% KA.fdtChild [116]]
 
-def b35 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xc8, KA.fdtChild + 0xd6]
+def fdtChild_at74 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [74], rv_pc% KA.fdtChild [81]]
 
-def b36 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x6c, KA.processorCount + 0x72]
+def processorCount_at34 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [34], rv_pc% KA.processorCount [36]]
 
-def b37 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x72, KA.processorCount + 0xa0]
+def processorCount_at36 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [36], rv_pc% KA.processorCount [50]]
 
-def b38 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xb2, KA.processorCount + 0xbc]
+def processorCount_at56 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [56], rv_pc% KA.processorCount [60]]
 
-def b39 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xc0, KA.processorCount + 0xcc]
+def processorCount_at61 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [61], rv_pc% KA.processorCount [64]]
 
-def b40 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xcc, KA.processorCount + 0xd0]
+def processorCount_at64 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [64], rv_pc% KA.processorCount [65]]
 
-def b41 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xd0, KA.processorCount + 0xd6]
+def processorCount_at65 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [65], rv_pc% KA.processorCount [67]]
 
-def b42 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xd6, KA.processorCount + 0xde]
+def processorCount_at67 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [67], rv_pc% KA.processorCount [69]]
 
-def b43 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xde, KA.processorCount + 0xe6]
+def processorCount_at69 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [69], rv_pc% KA.processorCount [72]]
 
-def b44 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x104, KA.processorCount + 0x112]
+def processorCount_at82 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [82], rv_pc% KA.processorCount [86]]
 
-def b45 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x112, KA.processorCount + 0x11e]
+def processorCount_at86 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [86], rv_pc% KA.processorCount [89]]
 
-def b46 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x11e, KA.processorCount + 0x122]
+def processorCount_at89 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [89], rv_pc% KA.processorCount [90]]
 
-def b47 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x122, KA.processorCount + 0x126]
+def processorCount_at90 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [90], rv_pc% KA.processorCount [91]]
 
-def b48 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x128, KA.processorCount + 0x12c]
+def processorCount_at92 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [92], rv_pc% KA.processorCount [93]]
 
-def b49 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x12c, KA.processorCount + 0x13a]
+def processorCount_at93 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [93], rv_pc% KA.processorCount [98]]
 
-def b50 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x13a, KA.processorCount + 0x13e]
+def processorCount_at98 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [98], rv_pc% KA.processorCount [100]]
 
-def b51 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x13e, KA.processorCount + 0x190]
+def processorCount_at100 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [100], rv_pc% KA.processorCount [129]]
 
-def b52 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x190, KA.processorCount + 0x192]
+def processorCount_at129 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [129], rv_pc% KA.processorCount [130]]
 
-def b53 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x192, KA.processorCount + 0x1a2]
+def processorCount_at130 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [130], rv_pc% KA.processorCount [136]]
 
-def b54 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1a2, KA.processorCount + 0x1a8]
+def processorCount_at136 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [136], rv_pc% KA.processorCount [138]]
 
-def b55 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1a8, KA.processorCount + 0x1b2]
+def processorCount_at138 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [138], rv_pc% KA.processorCount [141]]
 
-def b56 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1b2, KA.processorCount + 0x1c2]
+def processorCount_at141 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [141], rv_pc% KA.processorCount [146]]
 
-def b57 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1c2, KA.processorCount + 0x1ce]
+def processorCount_at146 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [146], rv_pc% KA.processorCount [150]]
 
-def b58 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1ce, KA.processorCount + 0x1d4]
+def processorCount_at150 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [150], rv_pc% KA.processorCount [152]]
 
-def b59 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1d4, KA.processorCount + 0x1e4]
+def processorCount_at152 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [152], rv_pc% KA.processorCount [158]]
 
-def b60 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1e4, KA.processorCount + 0x1ea]
+def processorCount_at158 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [158], rv_pc% KA.processorCount [160]]
 
-def b61 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1ea, KA.processorCount + 0x1f4]
+def processorCount_at160 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [160], rv_pc% KA.processorCount [163]]
 
-def b62 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeUsize, KA.nodeUsize + 0xa]
+def nodeUsize_at0 : List Site :=
+  rv_sites% KA.initSnapshot [KA.nodeUsize, rv_pc% KA.nodeUsize [4]]
 
-def b63 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeUsize + 0xa, KA.nodeUsize + 0x10]
+def nodeUsize_at4 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeUsize [4], rv_pc% KA.nodeUsize [6]]
 
-def b64 : List Site :=
-  rv_sites% KA.initSnapshot [KA.nodeUsize + 0x10, KA.nodeUsize + 0x54]
+def nodeUsize_at6 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.nodeUsize [6], rv_pc% KA.nodeUsize [30]]
 
-def b65 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1f4, KA.processorCount + 0x1fa]
+def processorCount_at163 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [163], rv_pc% KA.processorCount [165]]
 
-def b66 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x1fa, KA.processorCount + 0x1fe]
+def processorCount_at165 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [165], rv_pc% KA.processorCount [167]]
 
-def b67 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xa0, KA.processorCount + 0xac]
+def processorCount_at50 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [50], rv_pc% KA.processorCount [54]]
 
-def b68 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xac, KA.processorCount + 0xb2]
+def processorCount_at54 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [54], rv_pc% KA.processorCount [56]]
 
-def b69 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0xe6, KA.processorCount + 0xe8]
+def processorCount_at72 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [72], rv_pc% KA.processorCount [73]]
 
-def b70 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x126, KA.processorCount + 0x128]
+def processorCount_at91 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [91], rv_pc% KA.processorCount [92]]
 
-def b71 : List Site :=
-  rv_sites% KA.initSnapshot [KA.fdtChild + 0xc0, KA.fdtChild + 0xc8]
+def fdtChild_at72 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.fdtChild [72], rv_pc% KA.fdtChild [74]]
 
-def b72 : List Site :=
-  rv_sites% KA.initSnapshot [KA.processorCount + 0x200, KA.processorCount + 0x232]
+def processorCount_at168 : List Site :=
+  rv_sites% KA.initSnapshot [rv_pc% KA.processorCount [168], rv_pc% KA.processorCount [185]]
 
 def all : Blocks :=
-  [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11,
-   b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23,
-   b24, b25, b26, b27, b28, b29, b30, b31, b32, b33, b34, b35,
-   b36, b37, b38, b39, b40, b41, b42, b43, b44, b45, b46, b47,
-   b48, b49, b50, b51, b52, b53, b54, b55, b56, b57, b58, b59,
-   b60, b61, b62, b63, b64, b65, b66, b67, b68, b69, b70, b71,
-   b72]
+  [ostdInit_at30, processorCount_at0, processorCount_at20, processorCount_at25,
+   memcpy_at0, memcpyImpl_at0, memcpyImpl_at3, memcpyImpl_at16,
+   memcpyImpl_at44, memcpyImpl_at45, memcpyImpl_at46, memcpyImpl_at51,
+   memcpyImpl_at106, memcpyImpl_at116, processorCount_at30, fdtChild_at0,
+   fdtChild_at10, fdtChild_at13, fdtChild_at16, fdtChild_at18,
+   fdtChild_at32, fdtChild_at39, fdtChild_at42, fdtChild_at44,
+   fdtChild_at47, fdtChild_at51, fdtChild_at60, fdtChild_at61,
+   fdtChild_at66, fdtChild_at67, fdtChild_at81, fdtChild_at89,
+   fdtChild_at94, fdtChild_at99, fdtChild_at115, fdtChild_at74,
+   processorCount_at34, processorCount_at36, processorCount_at56, processorCount_at61,
+   processorCount_at64, processorCount_at65, processorCount_at67, processorCount_at69,
+   processorCount_at82, processorCount_at86, processorCount_at89, processorCount_at90,
+   processorCount_at92, processorCount_at93, processorCount_at98, processorCount_at100,
+   processorCount_at129, processorCount_at130, processorCount_at136, processorCount_at138,
+   processorCount_at141, processorCount_at146, processorCount_at150, processorCount_at152,
+   processorCount_at158, processorCount_at160, nodeUsize_at0, nodeUsize_at4,
+   nodeUsize_at6, processorCount_at163, processorCount_at165, processorCount_at50,
+   processorCount_at54, processorCount_at72, processorCount_at91, fdtChild_at72,
+   processorCount_at168]
 
 end M0.KernelInit.Processors.Sites

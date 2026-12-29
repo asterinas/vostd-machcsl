@@ -27,12 +27,9 @@ theorem project (h : FirstCells t) (space : Space b m) (rel : View.simulation.re
   intro a k value cell old
   have read : Has m a k := by
     cases cell with
-    | listId => exact hasInside space.counters (by unfold View.Interval.inside; decide +kernel)
+    | listId => exact hasWord space.listId
     | dismiss => exact hasInside space.data (by unfold View.Interval.inside; decide +kernel)
-    | _ =>
-      first
-      | exact hasInside space.bss (by unfold View.Interval.inside; decide +kernel)
-      | exact hasInside space.after (by unfold View.Interval.inside; decide +kernel)
+    | _ => exact space.bssWord
   obtain ⟨x,word⟩ := read
   have eq : x = value := (Prod.mk.inj (Option.some.inj ((View.simulation.word rel word).symm.trans old))).1
   exact eq ▸ word
@@ -60,28 +57,20 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 private theorem firstSeed (h : Suitable i.config) (image : Globals.imageOK img = true) (st : Bytes) :
     FirstCells (Args.memory i img st) := by
   have sep := Args.sep i img h st
-  have bss := Args.span i img (st := st) (Span.mk Bss.startPA Tail.beforeOnce (fun _ => 0))
-    (List.mem_of_getElem? (i := 9) rfl)
-  have after := Args.span i img (st := st) (Span.mk (Rust.PostFdt.oncePA+8) Tail.afterOnce (fun _ => 0))
-    (List.mem_of_getElem? (i := 6) rfl)
+  have gaps := Args.gapSpan i img (st := st)
   have elf := Args.span i img (st := st) (Globals.data img) (List.mem_of_getElem? (i := 10) rfl)
-  constructor
-  -- Relinking can move these zero-initialized words across the Once cell.
-  all_goals
-    first
-    | rw [View.field sep bss (by decide +kernel)]; decide +kernel
-    | rw [View.field sep after (by decide +kernel)]; decide +kernel
-    | skip
+  refine ⟨Args.zeroField sep gaps,?_,Args.zeroField sep gaps,Args.zeroField sep gaps,
+    Args.zeroField sep gaps,Args.zeroField sep gaps,Args.zeroField sep gaps,?_⟩
   · have hit : (Span.mk Tail.dataPA Tail.dataSize (fun _ => 0)).covers (KA.highPA KA.bootDismissed) 1 = true :=
       by decide +kernel
     rw [View.field sep elf hit]
     simp only [Globals.imageOK,Bool.and_eq_true,beq_iff_eq] at image
     exact image.2
-  · have counters := Args.span i img (st := st) (Globals.counters img)
+  · have counter := Args.span i img (st := st) (Globals.listId img)
       (List.mem_of_getElem? (i := 20) rfl)
-    have hit : (Span.mk Tail.countersPA Tail.countersSize (fun _ => 0)).covers listIdPA 8 = true :=
+    have hit : (Span.mk Tail.idPA 8 (fun _ => 0)).covers listIdPA 8 = true :=
       by decide +kernel
-    rw [View.field sep counters hit]
+    rw [View.field sep counter hit]
     simp only [Globals.imageOK,Bool.and_eq_true,beq_iff_eq] at image
     exact image.1.2
 

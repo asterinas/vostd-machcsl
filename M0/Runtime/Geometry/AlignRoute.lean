@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Align
 
 /-! Match the alignment pass to the dispatcher and lift it to the
@@ -39,7 +40,7 @@ structure Result (b : BootConfig) (m : Memory) (t : Early.State) : Prop where
   gp : bootGP t.regs
   records : ∃ ds, hasSpan t.mem (input ds) ∧
     M0.Regions.Normalize.records ds (pageUp kernelBytes) (pageUp b.blobBytes) b
-  ra : Report.Word t.mem (phys bound+0x40) 8 (entry+0x45e)
+  ra : Report.Word t.mem (phys bound+0x40) 8 (rv_next% entry [370])
   shape : t.mem.map area = m.map area
   keep : ∀ {a n v}, Report.Word m a n v → Stable a n → Report.Word t.mem a n v
 
@@ -56,7 +57,7 @@ private theorem backing {b : BootConfig} (v : (layoutFor b).Valid) (ds f g : Byt
     (Nat.le_of_lt (Nat.lt_trans v.gap (Nat.lt_trans v.blob v.after)))⟩
 
 theorem run {b : BootConfig} {s : Early.State} (v : (layoutFor b).Valid) (src : Source b s) :
-    ∃ t, program.run b.ram base s 32 = some (base+0x140,t) ∧ Result b s.mem t := by
+    ∃ t, program.run b.ram base s 32 = some ((rv_next% base [114]),t) ∧ Result b s.mem t := by
   obtain ⟨f,hf⟩ := View.take (base := phys bound) src.space
   obtain ⟨g,hg⟩ := View.take (base := Search.gapPA) src.gap
   obtain ⟨ds,hd,records⟩ := src.records

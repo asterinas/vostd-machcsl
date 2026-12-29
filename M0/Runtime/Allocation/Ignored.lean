@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.FailedStatus
 
 /-! A usable hart contributes to ISA detection but can be skipped by
@@ -37,9 +38,9 @@ private theorem absentType {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r
     (none : read st 0x3ea8 8 = 0) :
     program.run b.ram Device.ret (frame r st m) 1 = some (nextPC,frame (r.set 10 0) st m) := by
   change program.run (Cpus.context p).bank _ _ _ = _
-  rw [one Blocks.b187]
-  simp only [sites,Blocks.b187,basic,Option.getD_some]
-  rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x188 (Device.ret+2) 0 h.stack
+  rw [one Blocks.processorCount_at136]
+  simp only [sites,Blocks.processorCount_at136,basic,Option.getD_some]
+  rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x188 (rv_next% Device.ret [1]) 0 h.stack
     (by decide) (by decide +kernel) none]
   rfl
 
@@ -47,9 +48,9 @@ private theorem absentReg {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r 
     (none : read st 0x3ec8 8 = 0) :
     program.run b.ram Cell.startPC (frame r st m) 1 = some (nextPC,frame (r.set 10 0) st m) := by
   change program.run (Cpus.context p).bank _ _ _ = _
-  rw [one Blocks.b193]
-  simp only [sites,Blocks.b193,basic,Option.getD_some]
-  rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x1a8 (Cell.startPC+2) 0 h.stack
+  rw [one Blocks.processorCount_at158]
+  simp only [sites,Blocks.processorCount_at158,basic,Option.getD_some]
+  rw [Ascii.restore (Cpus.context p) 10 0x3d20 0x1a8 (rv_next% Cell.startPC [1]) 0 h.stack
     (by decide) (by decide +kernel) none]
   rfl
 
@@ -72,9 +73,9 @@ theorem WrongType.skip {n : Nat} (wrong : WrongType b m a n)
     obtain ⟨t,path,kept,raw⟩ := chk.returnTo rfl (by decide) (ret := Device.matchPC) rfl
     have tail : program.run b.ram Device.matchPC (frame t st m) 1 =
         some (nextPC,frame (t.set 10 (Compare.narrowed z)) st m) := by
-      rw [one Blocks.b191]
-      simp only [sites,Blocks.b191,basic,Option.getD_some]
-      rw [core (Device.matchPC+2) 10 (Compare.narrowed (t.get 10 + 0#64)),BitVec.add_zero,raw]
+      rw [one Blocks.processorCount_at150]
+      simp only [sites,Blocks.processorCount_at150,basic,Option.getD_some]
+      rw [core (rv_next% Device.matchPC [1]) 10 (Compare.narrowed (t.get 10 + 0#64)),BitVec.add_zero,raw]
       have take : bcond .BNE ((t.set 10 (Compare.narrowed z)).get 10)
           ((t.set 10 (Compare.narrowed z)).get 0) = true := bne_iff_ne.mpr neq
       rw [Node.branch .BNE 10 0 0x1ed0 true nextPC take]

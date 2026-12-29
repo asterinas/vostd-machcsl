@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Move
 
 /-! The two copies of the linked region-initialization loop are
@@ -19,8 +20,8 @@ inductive Loop where
 
 namespace Loop
 
-def pc : Loop → Addr | .parse => Regions.fillPC | .normalize => base+0x140
-def piece : Loop → Replay.Piece | .parse => b123 | .normalize => b30
+def pc : Loop → Addr | .parse => Regions.fillPC | .normalize => (rv_next% base [114])
+def piece : Loop → Replay.Piece | .parse => parse_memory_regions_at27 | .normalize => normalizeRegions_at114
 def start : Loop → Addr | .parse => Regions.source | .normalize => buf
 def last (p : Loop) := p.start + 0x3000
 def exit (p : Loop) := p.pc + 0x12

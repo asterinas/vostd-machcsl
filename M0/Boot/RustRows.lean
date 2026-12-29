@@ -16,31 +16,31 @@ def entry : Addr := KA.riscv_boot
 def serialPA : Addr := (KA.highPA KA.serialPort)
 def serialVA : Addr := KA.serialPort
 def stackVA : Addr := (KA.sp - 0x80)
-def firstCall : Addr := KA.riscv_boot + 0x72
-def afterPrint : Addr := KA.riscv_boot + 0x114
+def firstCall : Addr := rv_pc% KA.riscv_boot [35]
+def afterPrint : Addr := rv_pc% KA.riscv_boot [84]
 
 def prologueRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot, KA.riscv_boot + 0x12]
+  rv_code% KA.snapshot [KA.riscv_boot, (rv_pc% KA.riscv_boot [7])]
 
 def serialRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x12, KA.riscv_boot + 0x28]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [7]), (rv_pc% KA.riscv_boot [14])]
 
 def maskRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x2e, KA.riscv_boot + 0x40]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [16]), (rv_pc% KA.riscv_boot [22])]
 
 def lockRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x40, KA.riscv_boot + 0x50,
-    KA.riscv_boot + 0x64, KA.riscv_boot + 0x72]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [22]), (rv_pc% KA.riscv_boot [26]),
+    (rv_pc% KA.riscv_boot [31]), (rv_pc% KA.riscv_boot [35])]
 
 def entryRows : Switch.Code := prologueRows ++ serialRows ++ maskRows ++ lockRows
 
 theorem entry_count : entryRows.length = 28 := by decide +kernel
 
 def releaseRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x114, KA.riscv_boot + 0x11e]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [84]), (rv_pc% KA.riscv_boot [87])]
 
 def callRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x124, KA.riscv_boot + 0x13e]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [89]), (rv_pc% KA.riscv_boot [97])]
 
 def afterRows : Switch.Code := releaseRows ++ callRows
 

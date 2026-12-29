@@ -28,10 +28,10 @@ theorem cursorRange (fits : i + xs.length ≤ 512) :
   omega
 
 
-def Pass.search : Pass → PAddr | .low => KA.frameMeta+0x56 | .high => KA.frameMeta+0x9a
-def Pass.exhausted : Pass → PAddr | .low => KA.frameMeta+0x76 | .high => KA.frameMeta+0xba
-def Pass.found : Pass → PAddr | .low => KA.frameMeta+0x86 | .high => KA.frameMeta+0xca
-def Pass.initPC : Pass → PAddr | .low => KA.frameMeta+0x3f2 | .high => KA.frameMeta+0x456
+def Pass.search : Pass → PAddr | .low => (rv_pc% KA.frameMeta [33]) | .high => (rv_pc% KA.frameMeta [53])
+def Pass.exhausted : Pass → PAddr | .low => (rv_pc% KA.frameMeta [42]) | .high => (rv_pc% KA.frameMeta [62])
+def Pass.found : Pass → PAddr | .low => (rv_pc% KA.frameMeta [46]) | .high => (rv_pc% KA.frameMeta [66])
+def Pass.initPC : Pass → PAddr | .low => (rv_pc% KA.frameMeta [354]) | .high => (rv_pc% KA.frameMeta [386])
 def Pass.fetch : Pass → List Site | .low => testMin | .high => testMax
 def Pass.skip : Pass → List Site | .low => skipMin | .high => skipMax
 def Pass.first : Pass → List Site | .low => firstMin | .high => firstMax
@@ -61,19 +61,19 @@ private theorem probe (v : Seek a r i n lo) (row : Row bank m (cursor i) x) :
     rw [cursor,BitVec.add_assoc,BitVec.add_comm (offset i),← BitVec.add_assoc]
   cases a with
   | low =>
-    change Early.run (KA.frameMeta+0x5a) ⟨r.set 15 (applyWord (· + ·) (r.get 8) (r.get 14)),m⟩
+    change Early.run (rv_pc% KA.frameMeta [34]) ⟨r.set 15 (applyWord (· + ·) (r.get 8) (r.get 14)),m⟩
       (testMin.drop 1) bank = _
     rw [pos]
     change Early.run _ ⟨q,m⟩ [testMin[1],testMin[2]] bank = _
-    rw [readAt .lbu 16 15 0x48 (cursor i) (KA.frameMeta+0x5e) row.tag addr]
+    rw [readAt .lbu 16 15 0x48 (cursor i) (rv_pc% KA.frameMeta [35]) row.tag addr]
     exact branch .BLTU 10 16 0x28 _ _ _
       (by change bcond .BLTU (r.get 10) _ = _; rw [v.2.2.2.2.1]; rfl)
   | high =>
-    change Early.run (KA.frameMeta+0x9e) ⟨r.set 15 (applyWord (· + ·) (r.get 8) (r.get 14)),m⟩
+    change Early.run (rv_pc% KA.frameMeta [54]) ⟨r.set 15 (applyWord (· + ·) (r.get 8) (r.get 14)),m⟩
       (testMax.drop 1) bank = _
     rw [pos]
     change Early.run _ ⟨q,m⟩ [testMax[1],testMax[2]] bank = _
-    rw [readAt .lbu 5 15 0x48 (cursor i) (KA.frameMeta+0xa2) row.tag addr]
+    rw [readAt .lbu 5 15 0x48 (cursor i) (rv_pc% KA.frameMeta [55]) row.tag addr]
     exact branch .BLTU 16 5 0x28 _ _ _
       (by change bcond .BLTU (r.get 16) _ = _; rw [v.2.2.2.2.2.2.1]; rfl)
 
@@ -87,14 +87,14 @@ private theorem screen (v : Seek a r i n lo) (t : BitVec 8) (m : Memory) (bank :
   cases a with
   | low =>
     let u := r.get 12 >>> Sail.BitVec.extractLsb (BitVec.setWidth 64 t) 5 0
-    change Early.run (KA.frameMeta+0x6a)
+    change Early.run (rv_pc% KA.frameMeta [38])
       ⟨((query .low r i t).set 16 u).set 16 (applyWord (· &&& ·) u 1),m⟩ [skipMin[2]] bank = _
     unfold u
     rw [v.2.2.2.2.2]
     exact branch .BEQ 16 0 0x1c _ _ _ rfl
   | high =>
     let u := r.get 17 >>> Sail.BitVec.extractLsb (BitVec.setWidth 64 t) 5 0
-    change Early.run (KA.frameMeta+0xae)
+    change Early.run (rv_pc% KA.frameMeta [58])
       ⟨((query .high r i t).set 5 u).set 5 (applyWord (· &&& ·) u 1),m⟩ [skipMax[2]] bank = _
     unfold u
     rw [v.2.2.2.2.2.2.2]
@@ -141,13 +141,13 @@ private theorem increment (v : Seek a r i n lo) (m : Memory) (bank : RamBank) :
   cases a with
   | low =>
     have exec : Early.run (Pass.low.search+24) ⟨r,m⟩ (Pass.low.skip.drop 3) bank =
-        Early.run (KA.frameMeta+0x72) ⟨t,m⟩ [skipMin[5]] bank := by unfold t; kernel_rfl
+        Early.run (rv_pc% KA.frameMeta [41]) ⟨t,m⟩ [skipMin[5]] bank := by unfold t; kernel_rfl
     rw [exec]
     rw [eq]
     exact branch .BNE 11 14 0x1fe4 _ _ _ cond
   | high =>
     have exec : Early.run (Pass.high.search+24) ⟨r,m⟩ (Pass.high.skip.drop 3) bank =
-        Early.run (KA.frameMeta+0xb6) ⟨t,m⟩ [skipMax[5]] bank := by unfold t; kernel_rfl
+        Early.run (rv_pc% KA.frameMeta [61]) ⟨t,m⟩ [skipMax[5]] bank := by unfold t; kernel_rfl
     rw [exec]
     rw [eq]
     exact branch .BNE 11 14 0x1fe4 _ _ _ cond

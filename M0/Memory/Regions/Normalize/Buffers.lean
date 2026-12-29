@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Memory.Regions.Normalize.Align
 
 /-! Reuse the record loop from parse_memory_regions at its second
@@ -9,7 +10,7 @@ set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
 def callSites : List Site :=
-  rv_sites% KA.snapshot [KA.normalizeRegions + 0x152, KA.normalizeRegions + 0x16a]
+  rv_sites% KA.snapshot [(rv_pc% KA.normalizeRegions [119]), (rv_pc% KA.normalizeRegions [128])]
 
 def loopBase := base + 0x100
 
@@ -20,7 +21,7 @@ def bufferRows := loopRows ++ (invokeRows ++ Copy.rows)
 def callRegs (r : RegMap) : RegMap :=
   let r := ((r.set 10 tmp).set 11 0x3000).set 11 0x3018
   let r := ((r.set 11 buf).set 12 0x3000).set 22 tmp
-  let r := (r.set 19 0x3000).set 1 (PcRel.upper (base + 0x162) KA.memcpy)
+  let r := (r.set 19 0x3000).set 1 (PcRel.upper (rv_next% base [126]) KA.memcpy)
   r.set 1 afterCopy
 
 private theorem invoke_check (r : RegMap) :
@@ -65,7 +66,7 @@ theorem preserved (r : RegMap) (xs : Bytes) (h : Align.ready r) :
 
 theorem buffers (r : RegMap) (xs ys : Bytes)
     (hs : r.get 2 = sp) (ha : r.get 10 = buf) (hb : r.get 11 = bound) :
-    path (GF := GF) cpu c (base + 0x140)
+    path (GF := GF) cpu c (rv_next% base [114])
       iprop(gprFile cpu r ∗ block (phys buf) 0x3000 xs ∗ block (phys tmp) 0x3000 ys)
       bufferRows afterCopy
       iprop(gprFile cpu (finished r xs) ∗ block (phys buf) 0x3000 (Fill.filled xs) ∗

@@ -37,7 +37,7 @@ theorem valid (h : Ready s) : (contract (GF := GF) cpu s).Valid phys K cpu cfg :
   ipureintro
   exact post
 
-theorem enter (h : Ready s) (custom : Word s.mem (Logger.logPA+24) 1 0)
+theorem enter (h : Ready s) (custom : Word s.mem Logger.customPA 1 0)
     (serial : Word s.mem Rust.serialPA 4 2) :
     (enterContract (GF := GF) cpu s).Valid phys K cpu cfg := by
   obtain ⟨r,step,post⟩ := path cpu hc bank access h

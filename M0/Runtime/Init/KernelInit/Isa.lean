@@ -14,7 +14,7 @@ set_option maxHeartbeats 14000000
 def table := Cpus.table ++ Sites.all
 def program := replay table indices
 def extraRows := code Sites.all.flatten
-def acquirePC := KA.isaSlow + 0xe
+def acquirePC := rv_pc% KA.isaSlow [5]
 def flag := KA.isaExtensions + 16
 def flagPA := KA.highPA flag
 def logPA := KA.highPA KA.logLevel
@@ -48,7 +48,7 @@ theorem start_eq (r : RegMap) (xs ro dt : Bytes) (hc : Cpus.check r xs = true)
 
 def low : Addr := 0x27e5c80011ad
 def high : Addr := 0x20250090
-def resumePC := KA.extensionInit + 0x7c4
+def resumePC := rv_pc% KA.extensionInit [673]
 def sp := frameSP - 16
 
 def check (r : RegMap) (xs : Bytes) :=

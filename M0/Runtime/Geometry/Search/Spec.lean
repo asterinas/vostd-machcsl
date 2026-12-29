@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Conditions
 import M0.Memory.Regions.Normalize.Table
 
@@ -14,8 +15,8 @@ set_option maxRecDepth 65536
 
 def word (a : Nat) := BitVec.ofNat 64 a
 def mv (x : Addr) := applyWord (· + ·) 0 x
-def cursor := base + 0x1a4
-def emit := base + 0x2d6
+def cursor := rv_next% base [144]
+def emit := rv_next% base [246]
 
 def regsFor (k : Nat) (r : RegMap) (n x h : Addr) :=
   let r := (((r.set 2 sp).set 5 0xaaaaaaaaaaaaaaab).set 6 tmp).set 8 Collect.output

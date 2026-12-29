@@ -9,10 +9,12 @@ that a standalone `.rlib` may leave to the downstream build.
 
 [M0](m0.md#proof-boundaries) follows one boot hart. With the ordinary AP
 layout and enough mapped pages, it releases the boot page table borrow
-and follows the first page-table allocation request to `pools::alloc`
-at `0xffffffff802536ce`.
+and follows the first page-table allocation request through the local
+pool search. The current endpoint is the global fallback in `pools::alloc`
+at `0xffffffff8025388c`.
 
-1. Prove the 32 KiB cache refill, including allocation failure. Return
+1. Prove the global 32 KiB allocation, including failure. Release the
+   local borrows and refill the single-page cache on success. Return
    the requested page to `new_kernel_page_table` and follow construction
    of the permanent kernel page table.
 2. Extend the logging and descriptor proofs to AP allocations across

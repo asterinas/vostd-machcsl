@@ -1,4 +1,5 @@
 import M0.Memory.Allocator.Select
+import M0.Runtime.Early.NamedBlocks
 import M0.Runtime.Geometry.Conditions
 import M0.Runtime.Pools
 
@@ -65,40 +66,40 @@ def Route.hasHigh : Route → Bool
   | _ => true
 
 private def clip : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xce, KA.allocatorInit + 0xd0]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [72]), (rv_pc% KA.allocatorInit [73])]
 private def compareBase : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xfa, KA.allocatorInit + 0xfe]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [86]), (rv_pc% KA.allocatorInit [87])]
 private def raiseBase : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xfe, KA.allocatorInit + 0x100]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [87]), (rv_pc% KA.allocatorInit [88])]
 private def compareHigh : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x100, KA.allocatorInit + 0x120]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [88]), (rv_pc% KA.allocatorInit [97])]
 private def takeHigh : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x120, KA.allocatorInit + 0x12a]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [97]), (rv_pc% KA.allocatorInit [102])]
 def highLog : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0x19e, KA.allocatorInit + 0x1a8]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [143]), (rv_pc% KA.allocatorInit [146])]
 
 /-- Every possible visit is assembled from these blocks of the selected ELF. -/
 def loopBlocks : Blocks :=
-  [b7,b6,b8,b9,clip,b10,b11,b12,b13,compareBase,raiseBase,compareHigh,takeHigh]
-
-def visitIndices (whereAt : Side) (low high : Bool) : List Nat :=
-  let lower := [5,6] ++ (if low then [7] else [])
-  let upper := [11] ++ (if high then [12] else [])
-  match whereAt with
-  | .below => [2,3] ++ lower ++ [8]
-  | .crossing => [2,3,4] ++ lower ++ [8,9,10] ++ upper
-  | .atCut => [2,8,9,10] ++ upper
-  | .above => [2,8,9] ++ upper
+  [allocatorInit_at61,allocatorInit_at63,allocatorInit_at65,allocatorInit_at70,clip,
+   allocatorInit_at73,allocatorInit_at74,allocatorInit_at80,allocatorInit_at84,
+   compareBase,raiseBase,compareHigh,takeHigh]
 
 def visit (whereAt : Side) (low high : Bool) : Blocks :=
-  (visitIndices whereAt low high).map fun i => (loopBlocks[i]?).getD []
+  let lower := [allocatorInit_at73,allocatorInit_at74] ++ (if low then [allocatorInit_at80] else [])
+  let upper := [compareHigh] ++ (if high then [takeHigh] else [])
+  match whereAt with
+  | .below => [allocatorInit_at65,allocatorInit_at70] ++ lower ++ [allocatorInit_at84]
+  | .crossing => [allocatorInit_at65,allocatorInit_at70,clip] ++ lower ++
+      [allocatorInit_at84,compareBase,raiseBase] ++ upper
+  | .atCut => [allocatorInit_at65,allocatorInit_at84,compareBase,raiseBase] ++ upper
+  | .above => [allocatorInit_at65,allocatorInit_at84,compareBase] ++ upper
 
 def scan (p : Route) : Blocks :=
-  [b0,b1,b2,b3,b4,b5,b6,b7,b6] ++ visit .below true false ++ [b7,b6,b7,b6] ++
-    visit p.mid true p.takeMid ++ [b7,b6,b7,b6] ++ visit p.tail false p.takeLast ++ [b7]
+  [allocatorInit_at10,allocatorInit_at12,allocatorInit_at17,allocatorInit_at25,allocatorInit_at32,allocatorInit_at33,allocatorInit_at63,allocatorInit_at61,allocatorInit_at63] ++ visit .below true false ++ [allocatorInit_at61,allocatorInit_at63,allocatorInit_at61,allocatorInit_at63] ++
+    visit p.mid true p.takeMid ++ [allocatorInit_at61,allocatorInit_at63,allocatorInit_at61,allocatorInit_at63] ++ visit p.tail false p.takeLast ++ [allocatorInit_at61]
 
 def finish (high : Bool) : Blocks :=
-  [b14,b15,b16] ++ (if high then [highLog] else []) ++ [b17]
+  [allocatorInit_at102,allocatorInit_at109,allocatorInit_at142] ++ (if high then [highLog] else []) ++ [allocatorInit_at178]
 
 def sites (p : Route) := (scan p).flatten ++ (finish p.hasHigh).flatten
 def entries (p : Route) := (scan p ++ finish p.hasHigh).filterMap fun xs => xs.head?.map Site.pc

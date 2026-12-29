@@ -16,42 +16,42 @@ private theorem Site.basic (site : Site pc) :
       ∀ x ∈ Early.code xs, x ∈ rows := by
   cases site with
   | length =>
-    refine ⟨b660.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at0.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (hx)))))))
   | align =>
-    refine ⟨b661.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at2.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inl (.inl (.inl (.inl (.inr hx))))))
   | prepare =>
-    refine ⟨b662.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at12.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inl (.inl (.inl (.inr hx)))))
   | spread =>
-    refine ⟨b663.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at16.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inl (.inl (.inr hx))))
   | store =>
-    refine ⟨b664.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at23.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inl (.inr hx)))
   | done =>
-    refine ⟨b665.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at26.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inl (.inr hx))
   | exit =>
-    refine ⟨b666.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at29.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inl (.inr hx)
   | ret =>
-    refine ⟨b667.sites.getD [],by kernel_rfl,?_⟩
+    refine ⟨memset_at37.sites.getD [],by kernel_rfl,?_⟩
     intro x hx
     simp only [rows,List.mem_append]
     exact .inr hx

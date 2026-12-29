@@ -16,7 +16,7 @@ include hc
 def infoDst : Addr := KA.earlyInfo
 def infoSrc : Addr := (KA.sp - 0x3180)
 def infoSize : Nat := 0x3070
-def infoRet : Addr := (KA.infoSlow + 0x180)
+def infoRet : Addr := (rv_pc% KA.infoSlow [121])
 
 /-- The call made while constructing EarlyBootInfo copies 1550 words. -/
 theorem info (r : RegMap) (xs ys : Bytes)

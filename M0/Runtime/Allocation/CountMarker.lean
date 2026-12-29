@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.CountName
 
 /-! Execute the byte-search loop on the prefix cpu@. The address and
@@ -19,16 +20,16 @@ variable {b : BootConfig} {r : RegMap} {m : Memory} {a len : PAddr} {x : BitVec 
 
 theorem byte (h : Byte b m (r.get 11) x) :
     program.step b.ram scanPC ⟨r,m⟩ =
-      suffixRun b173 1 b.ram (scanPC+4,⟨atByte r x,m⟩) := by
+      suffixRun processorCount_at67 1 b.ram ((rv_next% scanPC [1]),⟨atByte r x,m⟩) := by
   have eq : program.step b.ram scanPC ⟨r,m⟩ =
-      (Act.run scanPC (scanPC+4) ⟨r,m⟩ (.load .lbu 13 11 0) b.ram).bind
-        (suffixRun b173 1 b.ram) := by kernel_rfl
+      (Act.run scanPC (rv_next% scanPC [1]) ⟨r,m⟩ (.load .lbu 13 11 0) b.ram).bind
+        (suffixRun processorCount_at67 1 b.ram) := by kernel_rfl
   rw [eq,load (op := .lbu) (r := r) (d := 13) (rs := 11) (k := 0)
     (BitVec.add_zero _) rfl h.legal h.read (by decide),Option.bind_some]
   rfl
 
 private theorem again (r : RegMap) (m : Memory) (bank : RamBank) (ne : r.get 12 ≠ r.get 10) :
-    Act.run (scanPC+12) (scanPC+16) ⟨r,m⟩ (.core (.simple (.branch .BNE 12 10 0x1ff4))) bank =
+    Act.run (rv_next% scanPC [4]) (rv_next% scanPC [5]) ⟨r,m⟩ (.core (.simple (.branch .BNE 12 10 0x1ff4))) bank =
       some (scanPC,⟨r,m⟩) := by
   simp only [Act.run,Action.compute,computeSimple]
   rw [ite_eq_left (by decide +kernel),withWord_eq,withWord_eq]
@@ -39,22 +40,22 @@ private theorem again (r : RegMap) (m : Memory) (bank : RamBank) (ne : r.get 12 
 theorem skip (h : Byte b m (r.get 11) x) (marker : r.get 24 = 64)
     (ne : Load.lbu.extend x ≠ 64) (more : r.get 12 ≠ r.get 10 + 0xffffffffffffffff) :
     program.run b.ram scanPC ⟨r,m⟩ 2 = some (scanPC,⟨nextByte r x,m⟩) := by
-  have eq : suffixRun b173 1 b.ram (scanPC+4,⟨atByte r x,m⟩) =
-      (Act.run (scanPC+4) (scanPC+8) ⟨atByte r x,m⟩
-        (.core (.simple (.branch .BEQ 13 24 0x2a))) b.ram).bind (suffixRun b173 2 b.ram) := by
+  have eq : suffixRun processorCount_at67 1 b.ram ((rv_next% scanPC [1]),⟨atByte r x,m⟩) =
+      (Act.run (rv_next% scanPC [1]) (rv_next% scanPC [2]) ⟨atByte r x,m⟩
+        (.core (.simple (.branch .BEQ 13 24 0x2a))) b.ram).bind (suffixRun processorCount_at67 2 b.ram) := by
     kernel_rfl
   have test : MachCSL.bcond .BEQ ((atByte r x).get 13) ((atByte r x).get 24) = false := by
     change (Load.lbu.extend x == r.get 24) = false
     rw [marker]
     exact beq_eq_false_iff_ne.mpr ne
-  rw [branch (pc := scanPC+4) (k := 0x2a) test] at eq
-  have mid : program.step b.ram scanPC ⟨r,m⟩ = some (scanPC+8,⟨atByte r x,m⟩) :=
+  rw [branch (pc := (rv_next% scanPC [1])) (k := 0x2a) test] at eq
+  have mid : program.step b.ram scanPC ⟨r,m⟩ = some ((rv_next% scanPC [2]),⟨atByte r x,m⟩) :=
     (byte h).trans (eq.trans (by rfl))
-  have tail : program.step b.ram (scanPC+8) ⟨atByte r x,m⟩ =
-      (Act.run (scanPC+12) (scanPC+16) ⟨((atByte r x).set 10
+  have tail : program.step b.ram (rv_next% scanPC [2]) ⟨atByte r x,m⟩ =
+      (Act.run (rv_next% scanPC [4]) (rv_next% scanPC [5]) ⟨((atByte r x).set 10
         (applyWord (· + ·) (r.get 10) 0xffffffffffffffff)).set 11
         (applyWord (· + ·) (r.get 11) 1),m⟩
-        (.core (.simple (.branch .BNE 12 10 0x1ff4))) b.ram).bind (suffixRun b174 3 b.ram) := by
+        (.core (.simple (.branch .BNE 12 10 0x1ff4))) b.ram).bind (suffixRun processorCount_at69 3 b.ram) := by
     kernel_rfl
   have endStep := again (nextByte r x) m b.ram more
   unfold nextByte at endStep
@@ -64,7 +65,7 @@ theorem skip (h : Byte b m (r.get 11) x) (marker : r.get 24 = 64)
 
 theorem atMark (h : Byte b m (r.get 11) 64) (marker : r.get 24 = 64) :
     program.step b.ram scanPC ⟨r,m⟩ = some (markerPC,⟨atByte r 64,m⟩) := by
-  have tail : suffixRun b173 1 b.ram (scanPC+4,⟨atByte (r.set 24 64) 64,m⟩) =
+  have tail : suffixRun processorCount_at67 1 b.ram ((rv_next% scanPC [1]),⟨atByte (r.set 24 64) 64,m⟩) =
       some (markerPC,⟨atByte (r.set 24 64) 64,m⟩) := by kernel_rfl
   rw [set_known _ _ _ marker] at tail
   exact (byte h).trans tail

@@ -50,7 +50,7 @@ theorem Post.keep {a k v} (h : Post s t) (old : Word s.mem a k v)
   exact record.keep (push.keep old save) rest
 
 theorem Post.ready (h : Post s t) (space : Walk.StackSpace s.mem)
-    (custom : Word s.mem (Logger.logPA+24) 1 0)
+    (custom : Word s.mem Logger.customPA 1 0)
     (serial : Word s.mem Rust.serialPA 4 2) :
     WriteLog.Ready t fmt len .kspace :=
   ⟨h.sp,h.arg,fun hit => h.shape.has (space hit),h.keep custom,h.keep serial,h.fields⟩

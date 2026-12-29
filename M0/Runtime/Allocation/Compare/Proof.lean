@@ -86,7 +86,7 @@ theorem Scan.run (h : Scan b m (r.get 10) (r.get 11) n k z)
         beq_eq_false_iff_ne.mpr (by rw [len]; exact positive small)
       have eq : program.step b.ram KA.memcmp ⟨r,m⟩ =
           (Act.run KA.memcmp pc ⟨r,m⟩
-            (.core (.simple (.branch .BEQ 12 0 22))) b.ram).bind (suffixRun Blocks.b677 1 b.ram) := by
+            (.core (.simple (.branch .BEQ 12 0 22))) b.ram).bind (suffixRun Blocks.memcmp_at0 1 b.ram) := by
         kernel_rfl
       rw [nextPC,ite_eq_left (bne_iff_ne.mpr (positive small)),eq,
         Allocation.branch (pc := KA.memcmp) (k := 22) test]

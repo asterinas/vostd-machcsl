@@ -28,9 +28,9 @@ def pc (j : Job) := target j.tag
 def ret (j : Job) := pc j + 20
 
 def sites : Job → List Site
-  | .unknown => rv_sites% KA.metadataSnapshot [pc .unknown,pc .unknown + 26]
-  | .kernel => rv_sites% KA.metadataSnapshot [pc .kernel,pc .kernel + 26]
-  | .dtb => rv_sites% KA.metadataSnapshot [pc .dtb,pc .dtb + 28]
+  | .unknown => rv_sites% KA.metadataSnapshot [pc .unknown,(rv_pc% KA.frameMeta [493])]
+  | .kernel => rv_sites% KA.metadataSnapshot [pc .kernel,(rv_pc% KA.frameMeta [520])]
+  | .dtb => rv_sites% KA.metadataSnapshot [pc .dtb,(rv_pc% KA.frameMeta [529])]
 
 def check (j : Job) := (sites j).take 2
 def update (j : Job) := ((sites j).drop 2).take 1

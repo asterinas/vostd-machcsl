@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.AlignStep
 
 /-! Machine execution for the first pass of region normalization.
@@ -15,13 +16,16 @@ open private M0.Runtime.Geometry.Alignment.page from M0.Runtime.Geometry.AlignSt
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 65536
 
-def initial : List (Reg × Addr) := [(1,entry+0x45e),(2,frameSP),(10,Collect.output),(11,destination)]
+def initial : List (Reg × Addr) := [(1,(rv_next% entry [370])),(2,frameSP),(10,Collect.output),(11,destination)]
 def frame (xs : Bytes) : Span := ⟨phys bound,0x60,xs⟩
 def counter (xs : Bytes) : Span := ⟨M0.Regions.Search.gapPA,0xf0,xs⟩
 def memory (dst save gap : Bytes) := work dst [frame save,counter gap]
 
-def prologue := replay Align.all [0,1]
-def scan := replay Align.all [11,12,13,14,15,16,15,16,17]
+def prologue := normalizeRegions_at0 ++ normalizeRegions_at20
+def scan :=
+  let compare := normalizeRegions_at99 ++ normalizeRegions_at97
+  normalizeRegions_at67 ++ normalizeRegions_at70 ++ normalizeRegions_at71 ++
+  normalizeRegions_at82 ++ compare ++ compare ++ normalizeRegions_at105
 
 private theorem parts : Align.program =
     prologue ++ (Kind.ram.body ++ (Kind.image.body ++ (Kind.dtb.body ++ scan))) := by kernel_rfl
@@ -31,7 +35,7 @@ def begun (ds gap : Bytes) (s : Early.State) : Prop :=
     match s.mem with
     | [a,f,g] =>
       if checkWord f.base (phys bound) && f.len == 0x60 &&
-        checkWord (read f.bytes 0x40 8) (entry + 0x45e) then
+        checkWord (read f.bytes 0x40 8) (rv_next% entry [370]) then
         a = input ds ∧ g = counter gap
       else False
     | _ => False
@@ -39,7 +43,7 @@ def begun (ds gap : Bytes) (s : Early.State) : Prop :=
 
 private theorem doPrologue (r : RegMap) (ds save gap : Bytes) :
     let g := write gap 0 8 3
-    obligations (fun _ => false) (base+0x4e) (begun ds g) base
+    obligations (fun _ => false) (rv_next% base [33]) (begun ds g) base
       ⟨Reserved.update r initial,memory ds save g⟩ prologue =
       (input ds = input ds ∧ counter g = counter g) := by
   dsimp only
@@ -47,8 +51,8 @@ private theorem doPrologue (r : RegMap) (ds save gap : Bytes) :
 
 private theorem enter (r : RegMap) (ds save gap : Bytes)
     (reg : Reserved.known r initial = true) (count : read gap 0 8 = 3) :
-    ∃ t, Early.run base ⟨r,memory ds save gap⟩ prologue = some (base+0x4e,t) ∧
-      ∃ f, Loop 0 (memory ds f gap) t ∧ read f 0x40 8 = entry + 0x45e := by
+    ∃ t, Early.run base ⟨r,memory ds save gap⟩ prologue = some ((rv_next% base [33]),t) ∧
+      ∃ f, Loop 0 (memory ds f gap) t ∧ read f 0x40 8 = (rv_next% entry [370]) := by
   have h := doPrologue r ds save gap
   dsimp only at h
   rw [Reserved.update_eq _ _ reg,Dram.unchanged _ count] at h
@@ -84,8 +88,8 @@ def stop (xs : Bytes) (j : Nat) :=
   applyWord (· + ·) (loadAt xs j) (loadAt xs (j+8))
 
 private theorem doScan (r : RegMap) (ds save gap : Bytes) (z : Addr) :
-    obligations (fun pc => pc == base+0x124) (base+0x140) (Scanned z ds save)
-      (base+0xc4) ⟨Reserved.update r (live 3),memory ds save gap⟩ scan =
+    obligations (fun pc => pc == (rv_next% base [102])) (rv_next% base [114]) (Scanned z ds save)
+      (rv_next% base [67]) ⟨Reserved.update r (live 3),memory ds save gap⟩ scan =
       (bcond .BLTU (stop ds 24) (stop ds 0) = true ∧
         bcond .BLTU (stop ds 48) (stop ds 0) = true ∧
         stop ds 0 = z ∧ [input ds,frame save] = [input ds,frame save]) := by
@@ -122,7 +126,7 @@ private theorem branch {x y : Nat} (h : x < y) (top : y < 2^64) :
 private theorem finish {b : BootConfig} (v : (layoutFor b).Valid) (ds save gap : Bytes)
     (h : records ds (pageUp kernelBytes) (pageUp b.blobBytes) b) {s : Early.State}
     (hs : Loop 3 (memory ds save gap) s) :
-    ∃ t, Early.run (base+0xc4) s scan = some (base+0x140,t) ∧
+    ∃ t, Early.run (rv_next% base [67]) s scan = some ((rv_next% base [114]),t) ∧
       Scanned b.limit ds save t := by
   obtain ⟨r,m⟩ := s
   unfold Loop at hs
@@ -179,8 +183,8 @@ private theorem outputs {b : BootConfig} (v : (layoutFor b).Valid) (ds : Bytes) 
 theorem execute {b : BootConfig} (v : (layoutFor b).Valid) (r : RegMap) (ds save gap : Bytes)
     (hr : Reserved.known r initial = true) (hg : read gap 0 8 = 3)
     (hd : records ds kernelBytes b.blobBytes b) :
-    ∃ t, Early.run base ⟨r,memory ds save gap⟩ Align.program = some (base+0x140,t) ∧
-      ∃ dst f, Scanned b.limit dst f t ∧ read f 0x40 8 = entry + 0x45e ∧
+    ∃ t, Early.run base ⟨r,memory ds save gap⟩ Align.program = some ((rv_next% base [114]),t) ∧
+      ∃ dst f, Scanned b.limit dst f t ∧ read f 0x40 8 = (rv_next% entry [370]) ∧
         records dst (pageUp kernelBytes) (pageUp b.blobBytes) b := by
   have hram : b.ram.base < b.ram.base + b.ram.size :=
     Nat.lt_trans v.before (Nat.lt_trans v.kernel (Nat.lt_trans v.gap (Nat.lt_trans v.blob v.after)))

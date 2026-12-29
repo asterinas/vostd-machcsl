@@ -48,9 +48,9 @@ def Winners.select (s : Winners) (xs : List Region) : Winners := xs.foldl Winner
 
 def SoundRow (x : Region) := x.start.toNat < x.stop ∧ x.stop < 2^64
 
-def loopPC := KA.allocatorInit + 0xae
-def nextPC := KA.allocatorInit + 0xa8
-def splitPC := KA.allocatorInit + 0x12a
+def loopPC := rv_pc% KA.allocatorInit [63]
+def nextPC := rv_pc% KA.allocatorInit [61]
+def splitPC := rv_pc% KA.allocatorInit [102]
 
 def Live (r : RegMap) (p endPtr : Addr) (s : Winners) : Prop :=
   r.get 5 = 8 ∧ r.get 6 = 0x100000000 ∧ r.get 11 = p ∧ r.get 17 = endPtr ∧
@@ -62,7 +62,7 @@ def visitBody (x : Region) (s : Winners) : List Site :=
 
 def trace (s : Winners) : List Region → List Site
   | [] => []
-  | x :: xs => b6 ++ (visitBody x s ++ (b7 ++ trace (s.step x) xs))
+  | x :: xs => allocatorInit_at63 ++ (visitBody x s ++ (allocatorInit_at61 ++ trace (s.step x) xs))
 
 theorem Winners.step_result {s : Winners} {x : Region} (v : s.Valid) (h : SoundRow x) :
     (s.step x).Valid ∧

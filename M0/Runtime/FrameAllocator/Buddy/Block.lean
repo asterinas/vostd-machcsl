@@ -15,25 +15,25 @@ def buddyVA (k : Nat) := set + (BitVec.ofNat 64 k <<< 5)
 def buddyAddr (lo : PAddr) (k : Nat) := lo ^^^ size k
 
 def Empty (m : Memory) : Prop :=
-  ∀ {a n}, inside a n → apart (buddyPA+8) 4 a n → Word m a n 0
+  ∀ {a n}, inside a n → apart buddyLockPA 4 a n → Word m a n 0
 
 structure Vacant (m : Memory) (k : Nat) (id : PAddr) (total : PAddr := 0) : Prop where
   head : Word m (physical (buddyVA k+0)) 8 0
   tail : Word m (physical (buddyVA k+8)) 8 0
   length : Word m (physical (buddyVA k+16)) 8 0
   id : Word m (physical (buddyVA k+24)) 8 id
-  total : Word m (physical (set+0x400)) 8 total
+  total : Word m totalPA 8 total
 
 abbrev ListEmpty (m : Memory) (k : Nat) := Vacant m k 0
 
 variable {k : Nat} {m t : Memory} {lo : PAddr}
 
-theorem Clear.locked (h : Clear m) (edit : Writes m t (buddyPA+8) 4) : Empty t :=
+theorem Clear.locked (h : Clear m) (edit : Writes m t buddyLockPA 4) : Empty t :=
   fun here away => edit.keep (h here) away
 
 private theorem addresses : ∀ k : Fin 32, ∀ j : Fin 4,
     let v := buddyVA k.val + BitVec.ofNat 64 (j.val * 8)
-    legal v 8 imageBank = true ∧ inside (physical v) 8 ∧ apart (buddyPA+8) 4 (physical v) 8 :=
+    legal v 8 imageBank = true ∧ inside (physical v) 8 ∧ apart buddyLockPA 4 (physical v) 8 :=
   by decide +kernel
 
 theorem legalVA (small : k < 32) (off : PAddr) (ok : off ∈ [0,8,16,24] := by decide) :

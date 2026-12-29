@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Code
 import M0.Runtime.Atomic
@@ -24,26 +25,26 @@ def delta : Direction → BitVec 12
   | .leave => 0xfff
 
 def loadStatus : Row := rv_row% KA.metadataSnapshot [guardPC]
-def maskStatus : Row := rv_row% KA.metadataSnapshot [guardPC+4]
-def branchStatus : Row := rv_row% KA.metadataSnapshot [guardPC+6]
+def maskStatus : Row := rv_row% KA.metadataSnapshot [rv_next% guardPC [1]]
+def branchStatus : Row := rv_row% KA.metadataSnapshot [rv_next% guardPC [2]]
 
 /-- Keep the ELF decoder independent of the proof carried by Replay.Piece. -/
-def statusCode := [(guardPC,loadStatus),(guardPC+4,maskStatus),(guardPC+6,branchStatus)]
+def statusCode := [(guardPC,loadStatus),((rv_next% guardPC [1]),maskStatus),((rv_next% guardPC [2]),branchStatus)]
 
 def status : Replay.Piece :=
   M0.Runtime.Atomic.statusBranch guardPC 10 .BNE 0x20 loadStatus maskStatus branchStatus
 
 def releaseLoad : Row := rv_row% KA.metadataSnapshot [releasePC]
-def releaseMask : Row := rv_row% KA.metadataSnapshot [releasePC+4]
-def releaseBranch : Row := rv_row% KA.metadataSnapshot [releasePC+6]
+def releaseMask : Row := rv_row% KA.metadataSnapshot [rv_next% releasePC [1]]
+def releaseBranch : Row := rv_row% KA.metadataSnapshot [rv_next% releasePC [2]]
 
 def statusRows : Direction → Switch.Code
   | .enter => statusCode
-  | .leave => [(releasePC,releaseLoad),(releasePC+4,releaseMask),(releasePC+6,releaseBranch)]
+  | .leave => [(releasePC,releaseLoad),((rv_next% releasePC [1]),releaseMask),((rv_next% releasePC [2]),releaseBranch)]
 
 def bodyAt : Direction → List Site
-  | .enter => rv_sites% KA.metadataSnapshot [guardPC+8,guardPC+0x26]
-  | .leave => rv_sites% KA.metadataSnapshot [releasePC+8,releasePC+0x26]
+  | .enter => rv_sites% KA.metadataSnapshot [rv_next% guardPC [3],rv_next% guardPC [14]]
+  | .leave => rv_sites% KA.metadataSnapshot [rv_next% releasePC [3],rv_next% releasePC [14]]
 
 def body := bodyAt .enter
 def rowsAt (d : Direction) := statusRows d ++ Early.code (bodyAt d)

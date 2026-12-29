@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.FrameAllocator.Take.Save
 import M0.Runtime.Metadata.Snapshot.Proof
 
@@ -36,7 +37,7 @@ def result (s : State) (a : Arena) (low high : PAddr) : State :=
 
 variable {s : State} {a : Arena} {low high : PAddr}
 
-theorem acquire (h : Ready s a low high) : lock.run (setup s) = some (lockPC+4,held s) :=
+theorem acquire (h : Ready s a low high) : lock.run (setup s) = some ((rv_next% lockPC [1]),held s) :=
   Snapshot.takeLockAt lockPC amo rfl rfl (setupFields h).flag
 
 theorem beforeRelease (h : Ready s a low high) :
@@ -59,7 +60,7 @@ theorem cacheReady (h : Ready s a low high) :
     CanStore (released s) (spillsAt (stack+32) a low high) :=
   StackStores.ready _ (fun hit => (lockWrites s).has ((setupWrites s).has (h.space hit)))
 
-theorem runTake (h : Ready s a low high) : Early.run (lockPC+4) (held s) take imageBank =
+theorem runTake (h : Ready s a low high) : Early.run (rv_next% lockPC [1]) (held s) take imageBank =
     some (exitPC,result s a low high) := by
   apply Instruction.link decodeTake
   apply (Snapshot.checkAt lockPC (setup s) _).trans
@@ -81,7 +82,7 @@ theorem runTake (h : Ready s a low high) : Early.run (lockPC+4) (held s) take im
     load (op := .ld) (x := a.lowBase) base,load (op := .ld) (x := a.highBase) second,
     load (op := .ld) (x := low) cursor,load (op := .ld) (x := high) last,
     Segment.store (op := .sd) active.1 ⟨_,active.2⟩ 0,
-    branch (dest := loaded+16+0x30c) false (by decide +kernel) (by rfl) (by kernel_rfl),
+    branch (dest := (rv_next% loaded [6])+0x30c) false (by decide +kernel) (by rfl) (by kernel_rfl),
     Commit.unlock releasePC (baseReg := 10) (r := loadedRegs s a low high)
       rfl (beforeRelease h).1 cacheOps]
   unfold cacheOps

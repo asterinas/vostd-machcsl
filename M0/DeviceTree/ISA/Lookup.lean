@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Layout.FdtKeys
 import M0.DeviceTree.ISA.Iteration
 import M0.DeviceTree.Parser.Search
@@ -28,7 +29,7 @@ theorem files [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 
 namespace Isa
 
-def requestPC := KA.extensionInit + 0x3a0
+def requestPC := rv_pc% KA.extensionInit [311]
 def keyVA := FdtKeys.isa
 def desc := off+0x138
 def out := off+0x118
@@ -37,7 +38,7 @@ def localOff := off-192
 def caller (r : RegMap) :=
   let u := (r.set 12 (PcRel.upper requestPC keyVA)).set 12 keyVA
   let u := ((u.set 10 (Stack.addr out)).set 11 (Stack.addr desc)).set 13 9
-  (u.set 1 (PcRel.upper (requestPC+14) KA.cpuProperty)).set 1 headPC
+  (u.set 1 (PcRel.upper (rv_next% requestPC [5]) KA.cpuProperty)).set 1 headPC
 
 theorem call {r : RegMap} (sp : r.get 2 = KernelInit.frameSP) (m : Memory) (bank : RamBank) :
     program.run bank requestPC ⟨r,m⟩ 1 = some (KA.cpuProperty,⟨caller r,m⟩) := by

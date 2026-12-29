@@ -50,13 +50,13 @@ def iteratorReads (skip : Bool) (form : Form) : Footprint :=
 /-- The counter increment and mask update precede the enabled path.
 They have their own proof for both old mask states. -/
 def resume : Snapshot :=
-  let regs := (((((output.regs.set 1 (.literal (KA.extensionInit + 0xd0))).set 10
+  let regs := (((((output.regs.set 1 (.literal (rv_pc% KA.extensionInit [66]))).set 10
     (.literal (KA.sp - 0x2c8))).set 11 (.lit ⟨.tailRoom,followingRoom⟩)).set 12 (.literal 4)).set
     19 (.literal 0x27e5c80011ad)).set 25 (.literal 0x20250090)
   let cells := [⟨0x3d80,1,.literal 0⟩,⟨0x3d40,8,.lit ⟨.tailRoom,followingRoom⟩⟩,
     ⟨0x3e68,8,.literal 116⟩,⟨0x3e48,8,.literal 111⟩] ++
     output.cells.take 10 ++ output.cells.drop 12
-  ⟨(KA.peekU32 + 0x8),regs,cells⟩
+  ⟨(rv_pc% KA.peekU32 [3]),regs,cells⟩
 
 def nextEntry (form : Form) : Snapshot :=
   let rename : Arg → Arg := fun v => match v with

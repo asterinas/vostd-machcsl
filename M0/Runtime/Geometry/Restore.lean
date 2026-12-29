@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Normalize
 import M0.Memory.Regions.Normalize.Restore
 
@@ -86,11 +87,11 @@ theorem Links.seed_eq {m : Memory} {up : Bytes} (h : Links m) (sep : View.separa
     Dram.unchanged _ (field sep has h.info),Dram.unchanged _ (field sep has h.ra)]
 
 private theorem small (r : RegMap) (save up : Bytes)
-    (hr : r.get 2 = sp) (ha : read save 0x40 8 = entry + 0x45e) (hl : seed up = up) :
+    (hr : r.get 2 = sp) (ha : read save 0x40 8 = (rv_next% entry [370])) (hl : seed up = up) :
     ∃ q : RegMap, Early.run afterMerge ⟨r,Restore.mem save up⟩ Restore.sites =
       some (Publish.start,⟨q,Restore.mem save up⟩) ∧ Publish.ready q := by
   have test :
-      let m := Restore.mem (write save 0x40 8 (entry+0x45e)) (seed up)
+      let m := Restore.mem (write save 0x40 8 (rv_next% entry [370])) (seed up)
       observe afterMerge ⟨r.set 2 sp,m⟩ Restore.sites Publish.start Restore.check = some m := by
     dsimp only
     kernel_rfl
@@ -98,7 +99,7 @@ private theorem small (r : RegMap) (save up : Bytes)
   rw [set_known _ _ _ hr,Dram.unchanged _ ha,hl] at test
   exact ⟨_,Restore.checked _ test⟩
 
-private theorem flat : program.flatten [afterMerge,entry+0x45e] = some Restore.sites := by
+private theorem flat : program.flatten [afterMerge,(rv_next% entry [370])] = some Restore.sites := by
   kernel_rfl
 
 theorem backing {m : Memory} {bank : RamBank} (inc : imageBank.Within bank)
@@ -109,7 +110,7 @@ theorem backing {m : Memory} {bank : RamBank} (inc : imageBank.Within bank)
 
 theorem run {m : Memory} {r : RegMap} {b : BootConfig} (plan : Plan b allowHigh)
     (sep : View.separated m) (lo : View.available m Buffers.deep) (hi : View.available m Geometry.Normalize.high)
-    (hs : r.get 2 = sp) (ra : Report.Word m (phys bound+0x40) 8 (entry+0x45e))
+    (hs : r.get 2 = sp) (ra : Report.Word m (phys bound+0x40) 8 (rv_next% entry [370]))
     (links : Links m) :
     ∃ q, program.run b.ram afterMerge ⟨r,m⟩ 2 = some (Publish.start,⟨q,m⟩) ∧
       Publish.ready q ∧ q.get 3 = r.get 3 := by
@@ -117,7 +118,7 @@ theorem run {m : Memory} {r : RegMap} {b : BootConfig} (plan : Plan b allowHigh)
     (Buffers.inside lo (by unfold Interval.inside; decide +kernel))
   obtain ⟨up,hu⟩ := View.take (base := top) (n := 0x78)
     (Buffers.inside hi (by unfold Interval.inside; decide +kernel))
-  have head : Report.Word m (slot (phys bound) 0x40) 8 (entry+0x45e) := ra
+  have head : Report.Word m (slot (phys bound) 0x40) 8 (rv_next% entry [370]) := ra
   obtain ⟨q,exec,ready⟩ := small r save up hs (field sep hf head) (links.seed_eq sep hu)
   have sub : Submem (Restore.mem save up) m := by
     intro u mem

@@ -13,8 +13,8 @@ set_option maxRecDepth 16384
 def entry : Addr := KA.parse_memory_regions
 
 def sites : List Site :=
-  rv_sites% KA.snapshot [KA.infoSlow + 0xfe, KA.infoSlow + 0x104,
-    KA.infoSlow + 0x13a, KA.infoSlow + 0x148]
+  rv_sites% KA.snapshot [(rv_pc% KA.infoSlow [81]), (rv_pc% KA.infoSlow [83]),
+    (rv_pc% KA.infoSlow [99]), (rv_pc% KA.infoSlow [104])]
 
 def rows := code sites
 
@@ -23,7 +23,7 @@ def packed (r : RegMap) : RegMap :=
 
 def called (r : RegMap) : RegMap :=
   let r := (((r.set 10 0).set 22 0).set 11 dtb).set 10 (KA.sp - 0x3148)
-  (r.set 1 (PcRel.upper (KA.infoSlow + 0x140) KA.parse_memory_regions)).set 1 (KA.infoSlow + 0x148)
+  (r.set 1 (PcRel.upper (rv_pc% KA.infoSlow [102]) KA.parse_memory_regions)).set 1 (rv_pc% KA.infoSlow [104])
 
 theorem check (r : RegMap) (stack ro dt : Bytes) :
     let m := startMem (write stack 0x3ef0 8 0) ro dt
@@ -42,7 +42,7 @@ theorem call_check (r : RegMap) (stack ro dt : Bytes) (h : Args.returned r)
   simpa only [hr, hm] using check r stack ro dt
 
 def ready (r : RegMap) : Prop :=
-  r.get 1 = (KA.infoSlow + 0x148) ∧ r.get 2 = (KA.sp - 0x3190) ∧
+  r.get 1 = (rv_pc% KA.infoSlow [104]) ∧ r.get 2 = (KA.sp - 0x3190) ∧
   r.get 8 = KA.earlyInfo ∧ r.get 9 = (KA.earlyInfo + 0x3070) ∧
   r.get 10 = (KA.sp - 0x3148) ∧ r.get 11 = dtb ∧
   r.get 18 = (KA.sp - 0x180) ∧ r.get 19 = dtb ∧

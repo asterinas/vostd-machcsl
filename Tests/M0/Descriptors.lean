@@ -62,7 +62,7 @@ private def caller (pc : PAddr) (s : State) : Nat → Option (List PAddr)
 private def referencePCs : Option (List PAddr × Nat) := do
   let setup ← caller FrameMeta.resumePC (resume bootConfig) 19
   let log := Format.Console.logTrace 8 8
-  let body := Blocks.b700.rows.map Prod.fst
+  let body := Blocks.frameMeta_at129.rows.map Prod.fst
   let borrow := Format.Console.borrowCode.map Prod.fst
   let pcs := formatPCs ++ log.eraseDups ++ setup ++ body ++ borrow
   -- The unique windows include one complete skip, one prologue, both
@@ -109,12 +109,32 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
 
 -- The prologue, static formatter, indirect call and cache miss share
 -- existing logger code. Count each new instruction address only once.
-example : Format.Console.kspaceCode.length = 119 ∧
+example : Format.Console.kspaceCode.length = 259 ∧
     (Format.Console.kspaceCode.map Prod.fst).Nodup := by decide +kernel
 
-example : Input.kspacePC bootConfig = KA.poolAlloc ∧
-    Input.kspacePC big = KA.poolAlloc ∧
-    Input.kspacePC giant = KA.poolAlloc ∧
+namespace LocalSearch
+open Kspace.Pool.Miss
+
+-- Place one nonzero count at each possible order. Orders below 3 cannot
+-- serve the request. Every usable nonempty list must leave the miss path.
+private def fixture (nonempty : Nat) : State :=
+  let r := (RegMap.set (fun _ => 0) 9 3).set 10 (KA.localPool + 8)
+  ⟨r,(List.range 18).map (fun j => ⟨countPA j,8,nthByte (n := 8) (if nonempty = j then 1 else 0)⟩)⟩
+
+private def schedule := Search.beginSearch ++ (List.replicate 14 Search.probe).flatten
+private def follows (n : Nat) :=
+  (Early.run Search.entry (fixture n) schedule Allocation.imageBank).map Prod.fst
+
+set_option maxHeartbeats 12000000 in
+example : schedule.length = 96 ∧ follows 18 = some Search.exitPC ∧
+    ∀ j : Fin 18, follows j = (if j.val < 3 then some Search.exitPC else none) := by
+  decide +kernel
+
+end LocalSearch
+
+example : Input.kspacePC bootConfig = Kspace.Pool.exitPC ∧
+    Input.kspacePC big = Kspace.Pool.exitPC ∧
+    Input.kspacePC giant = Kspace.Pool.exitPC ∧
     Metadata.Borrow.Mapping.Enough bootConfig ∧
     Metadata.Borrow.Mapping.demand bootConfig = 3 := by decide +kernel
 

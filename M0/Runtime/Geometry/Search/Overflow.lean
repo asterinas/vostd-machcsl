@@ -14,7 +14,7 @@ set_option maxRecDepth 65536
 namespace Search
 
 private def fill (rs : List Region) : Nat → Nat → List Site
-  | 0, x => (discover rs x).code ++ b14
+  | 0, x => (discover rs x).code ++ normalizeRegions_at246
   | n+1, x =>
     let a := discover rs x
     (a.code ++ push) ++ fill rs n a.hi

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.DeviceCall
 
 /-! Validate the pointer and exact length of device_type, compare all
@@ -11,15 +12,15 @@ set_option maxRecDepth 32768
 
 namespace Device
 
-def okPC := KA.processorCount+0x1c2
-def matchPC := KA.processorCount+0x1ce
-def regPC := KA.processorCount+0x1d4
+def okPC := rv_pc% KA.processorCount [146]
+def matchPC := rv_pc% KA.processorCount [150]
+def regPC := rv_pc% KA.processorCount [152]
 
 def tested (r : RegMap) := (((r.set 11 0).set 12 1).set 11 1).set 11 1
 
 def compare (r : RegMap) :=
   let s := ((tested r).set 12 3).set 11 key
-  (s.set 1 (PcRel.upper (okPC+4) KA.memcmp)).set 1 matchPC
+  (s.set 1 (PcRel.upper (rv_next% okPC [2]) KA.memcmp)).set 1 matchPC
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
@@ -56,11 +57,11 @@ theorem checkWidth (h : Live r i) (nz : r.get 10 ≠ 0)
       some (if same then okPC else nextPC,frame (checkedWidth r same) st m) ∧
       Live (checkedWidth r same) i := by
   refine ⟨?_,h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩
-  rw [one Blocks.b189]
-  simp only [sites,Blocks.b189,basic,Option.getD_some]
-  rw [core (after+2) 11 (applyWord (· + ·) (r.get 11) (-3)),applyWord_eq,
-      ← BitVec.sub_eq_add_neg,core (after+6) 12 (if (0#64).ult (r.get 10) then 1 else 0),
-      positiveSignal nz,core (after+10) 11 (if (r.get 11 - 3).ult 1 then 1 else 0),widthSignal len]
+  rw [one Blocks.processorCount_at141]
+  simp only [sites,Blocks.processorCount_at141,basic,Option.getD_some]
+  rw [core (rv_next% after [1]) 11 (applyWord (· + ·) (r.get 11) (-3)),applyWord_eq,
+      ← BitVec.sub_eq_add_neg,core (rv_next% after [2]) 12 (if (0#64).ult (r.get 10) then 1 else 0),
+      positiveSignal nz,core (rv_next% after [3]) 11 (if (r.get 11 - 3).ult 1 then 1 else 0),widthSignal len]
   cases same <;> kernel_rfl
 
 theorem check (h : Live r i) (nz : r.get 10 ≠ 0) (len : r.get 11 = 3)
@@ -95,15 +96,15 @@ theorem matchKey (h : Live r i) (arg : r.get 11 = key) (len : r.get 12 = 3)
 
 def regArgs (r : RegMap) :=
   let q := (((r.set 10 Cell.ptr).set 11 Pack.ptr).set 13 3).set 12 regName
-  (q.set 1 (PcRel.upper (regPC+8) KA.cpuProperty)).set 1 Cell.startPC
+  (q.set 1 (PcRel.upper (rv_next% regPC [4]) KA.cpuProperty)).set 1 Cell.startPC
 
 theorem reg {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (k : Word m regPA 8 regName) :
     program.step b.ram regPC ⟨r,m⟩ = some (KA.cpuProperty,⟨regArgs r,m⟩) ∧
       Live (regArgs r) i ∧ Query (regArgs r) sp Cell.ptr regName 3 Cell.startPC := by
   let q (r : RegMap) := ((r.set 10 Cell.ptr).set 11 Pack.ptr).set 13 3
   have e : program.step b.ram regPC ⟨r.set 2 sp,m⟩ =
-      (Act.run (regPC+6) (regPC+8) ⟨q (r.set 2 sp),m⟩
-        (.load .ld 12 2 0) b.ram).bind (suffixRun Blocks.b192 4 b.ram) := by
+      (Act.run (rv_next% regPC [3]) (rv_next% regPC [4]) ⟨q (r.set 2 sp),m⟩
+        (.load .ld 12 2 0) b.ram).bind (suffixRun Blocks.processorCount_at152 4 b.ram) := by
     unfold q
     kernel_rfl
   rw [set_known _ _ _ h.stack] at e

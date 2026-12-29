@@ -67,7 +67,7 @@ private theorem visitOne {r : RegMap} {n j k : Nat} {x y : Region} {xs : Bytes} 
 
 private theorem lastRow {r : RegMap} {n j k : Nat} {x : Region} {xs : Bytes} (dst : Bytes)
     (s : Scan r n j k) (hk : k < 512) (row : x.atOffset xs (k*24)) :
-    ∃ t, Early.run donePC ⟨r,work xs dst⟩ b36 = some (Copy.entry,t) ∧
+    ∃ t, Early.run donePC ⟨r,work xs dst⟩ normalizeRegions_at299 = some (Copy.entry,t) ∧
       Result xs dst k [x] t := by
   obtain ⟨t,run,ok,mem⟩ := storeCount xs dst s
   have keep : ∀ a, a < 0x3000 → count xs (k+1) a = xs a := by

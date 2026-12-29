@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Metadata.Mark.Start.Spec
 import M0.Runtime.Metadata.Steps
 import M0.Code.Project
@@ -46,7 +47,7 @@ def result (r : RegMap) (n : Nat) : RegMap :=
   let x := BitVec.ofNat 64 n
   let a := (((checked r).set 11 x).set 10 513).set 10 0
   let b := ((a.set 12 (x <<< 3)).set 11 (x <<< 4)).set 11 (BitVec.ofNat 64 (24*n))
-  let c := (b.set 12 (PcRel.upper (Scan.donePC+42) jumpBase)).set 11 (BitVec.ofNat 64 (24*n)+r.get 8)
+  let c := (b.set 12 (PcRel.upper (rv_next% Scan.donePC [14]) jumpBase)).set 11 (BitVec.ofNat 64 (24*n)+r.get 8)
   let z := ((c.set 18 jumpBase).set 21 (cursor n)).set 8 (KA.earlyInfo+0x38)
   (z.set 19 6).set 20 0x4b
 
@@ -76,10 +77,10 @@ theorem run (high : Bool) (ready : Ready rs s) :
   · apply Instruction.link (ops := readOps) (by kernel_rfl)
     unfold readOps
     erw [load (op := .ld) (x := count) word,literal 513,
-      branch (dest := Scan.donePC+0x308) false (by decide +kernel) (by exact short) (by kernel_rfl),
+      branch (dest := (rv_next% Scan.donePC [252])) false (by decide +kernel) (by exact short) (by kernel_rfl),
       branch (dest := exitPC) false (by decide +kernel) (by exact nonzero) (by kernel_rfl),
       literal 0,Segment.shl (count <<< 3),Segment.shl (count <<< 4),
-      Segment.add size (by exact scale _ ready.table.fits),core 12 (PcRel.upper (Scan.donePC+42) jumpBase),
+      Segment.add size (by exact scale _ ready.table.fits),core 12 (PcRel.upper (rv_next% Scan.donePC [14]) jumpBase),
       Segment.add (size+s.regs.get 8),core 18 jumpBase,Steps.addi (cursor rs.length) (by exact endp),
       Steps.addi (KA.earlyInfo+0x38) (by exact congrArg (·+0x38) ready.base),literal 6,literal 0x4b,
       Steps.jump loopPC]

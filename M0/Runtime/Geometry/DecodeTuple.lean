@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.DecodeWidth
 
 /-! Dispatch to the address and size readers independently. Both
@@ -57,23 +58,23 @@ def config : List (Reg × Addr) :=
 def init (w : Widths) : List (Reg × Addr) := [(1,Field.size.returnPC w.size),(10,cursor)]
 
 def addrSites : Cells → List Site
-  | .one => rv_sites% KA.snapshot [KA.parse_memory_regions+0xfe,KA.parse_memory_regions+0x10e]
-  | .two => rv_sites% KA.snapshot [KA.parse_memory_regions+0x120,KA.parse_memory_regions+0x12c]
+  | .one => rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [85]),(rv_pc% KA.parse_memory_regions [91])]
+  | .two => rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [97]),(rv_pc% KA.parse_memory_regions [102])]
 
 def sizeSites : Cells → List Site
-  | .one => (rv_sites% KA.snapshot [KA.parse_memory_regions+0x12c,KA.parse_memory_regions+0x130]) ++
-      (rv_sites% KA.snapshot [KA.parse_memory_regions+0x14c,KA.parse_memory_regions+0x15c])
-  | .two => rv_sites% KA.snapshot [KA.parse_memory_regions+0x12c,KA.parse_memory_regions+0x144]
+  | .one => (rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [102]),(rv_pc% KA.parse_memory_regions [103])]) ++
+      (rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [113]),(rv_pc% KA.parse_memory_regions [118])])
+  | .two => rv_sites% KA.snapshot [(rv_pc% KA.parse_memory_regions [102]),(rv_pc% KA.parse_memory_regions [109])]
 
 def sites (w : Widths) := addrSites w.address ++ sizeSites w.size
 def localMem (w : Widths) := [Metadata.slot sizePA 8 (BitVec.ofNat 64 w.size.count)]
 def path (w : Widths) : List Addr :=
   (match w.address with
-   | .one => [entry+0xfe,entry+0x102]
-   | .two => [entry+0x120,entry+0x124]) ++
+   | .one => [(rv_next% entry [85]),(rv_next% entry [87])]
+   | .two => [(rv_next% entry [97]),(rv_next% entry [99])]) ++
   (match w.size with
-   | .one => [entry+0x12c,entry+0x14c]
-   | .two => [entry+0x12c,entry+0x130,entry+0x134])
+   | .one => [(rv_next% entry [102]),(rv_next% entry [113])]
+   | .two => [(rv_next% entry [102]),(rv_next% entry [103]),(rv_next% entry [104])])
 
 private theorem flat (w : Widths) : program.flatten (path w) = some (sites w) := by
   rcases w with ⟨(_|_),(_|_)⟩ <;> kernel_rfl

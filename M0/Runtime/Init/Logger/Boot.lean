@@ -1,7 +1,7 @@
 import M0.Runtime.Init.Logger.Execute
 import M0.Memory.Allocator
 
-/-! Relate the state and maximum-level slots to the last bytes of
+/-! Relate the state and maximum-level slots to the cleared bytes of
 BSS. The data object is taken separately from the loaded image. -/
 namespace M0.Logger
 open MachCSL LeanRV64D Iris Iris.BI Iris.ProofMode M0.Bare M0.Mapped M0.Early
@@ -14,32 +14,26 @@ open M0.Rust.PostFdt KernelInit
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def rest : IProp GF := iprop%
-  Bss.zeroRange (earlyPA + 4) maxPA ∗ Bss.zeroRange (statePA + 8) Bss.endPA
+abbrev maxGaps := Bss.Gaps.remove maxPA 8 Allocator.allocatorGaps
+abbrev stateGaps := Bss.Gaps.remove statePA 8 maxGaps
+abbrev cmdGaps := Bss.Gaps.remove Command.pa 4 stateGaps
+abbrev logGaps := Bss.Gaps.remove customPA 1 cmdGaps
 
-theorem carve : Bss.zeroRange (GF := GF) (earlyPA + 4) Bss.endPA ⊢
-    block maxPA 8 (fun _ => 0) ∗ flag 0 ∗ rest := by
-  have h1 := Bss.zero_split (GF := GF) (earlyPA + 4) maxPA Bss.endPA
-  have h2 := Bss.zero_split (GF := GF) maxPA statePA Bss.endPA
-  have h3 := Bss.zero_split (GF := GF) statePA (statePA+8) Bss.endPA
-  have ht : Bss.zeroRange (GF := GF) maxPA statePA = block maxPA 8 (fun _ => 0) := by
-    rw [Bss.zeroRange, show statePA.toNat - maxPA.toNat = 8 by decide +kernel]
-  rw [ht] at h2
-  have hf : Bss.zeroRange (GF := GF) statePA (statePA+8) ⊢ flag 0 :=
-    Bss.zero_range_word _ _ 8
-  unfold rest
+/-- The max level, logger state, command-line cell and custom dispatch
+byte may be interleaved with other records. Only the accessed bytes
+leave the residual BSS, in the order the caller needs them. -/
+theorem carve : Bss.Gaps.own (GF := GF) Allocator.allocatorGaps ⊢
+    block maxPA 8 (fun _ => 0) ∗ flag 0 ∗ status Command.pa 0 ∗
+    block customPA 1 (fun _ => 0) ∗ Bss.Gaps.own logGaps := by
+  unfold flag status
   iintro H
-  icases h1 $$ H with ⟨Ha,H⟩
-  icases h2 $$ H with ⟨Hb,H⟩
-  icases h3 $$ H with ⟨Hd,H⟩
-  iframe Ha Hb H
-  iapply hf $$ Hd
-
-def outside : IProp GF := iprop%
-  Bss.zeroRange (oncePA + 4) Command.pa ∗ block Command.pa 4 Command.cached ∗
-  Bss.zeroRange (Command.pa + 4) Allocator.lockPA ∗
-  Bss.zeroRange (Allocator.lockPA + 4) (Allocator.lockPA + 8) ∗
-  Bss.zeroRange (Allocator.lockPA + 64) (KA.highPA KA.earlyInfo)
+  icases Bss.Gaps.carve maxPA 8 Allocator.allocatorGaps $$ H with ⟨Hmax,H⟩
+  icases Bss.Gaps.carve statePA 8 maxGaps $$ H with ⟨Hstate,H⟩
+  icases Bss.Gaps.carve Command.pa 4 stateGaps $$ H with ⟨Hcmd,H⟩
+  icases Bss.Gaps.carve customPA 1 cmdGaps $$ H with ⟨Hbyte,H⟩
+  ihave Hstate := Early.zero_word statePA 8 $$ Hstate
+  ihave Hcmd := Early.zero_word Command.pa 4 $$ Hcmd
+  iframe Hmax Hstate Hcmd Hbyte H
 
 def running (P : Addr → Bool) (cpu : CPU) (ro dt : Bytes) : IProp GF := iprop%
   Isa.initialized P cpu ∗ owns (levels ro dt)
@@ -49,8 +43,7 @@ def kept : IProp GF := iprop%
   (∃ ys : Bytes, ⌜Allocator.selected ys = true⌝ ∗ block (Allocator.lockPA+8) 56 ys) ∗
   (∃ xs ys : Bytes, ⌜fields xs ys⌝ ∗ block objectPA 16 xs ∗ block statePA 8 ys) ∗
   block isaPA 16 Isa.dataBytes ∗ status Isa.flagPA 2 ∗
-  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
-  Bss.zeroRange (Isa.flagPA + 4) logPA ∗ outside ∗ rest ∗
+  block customPA 1 (fun _ => 0) ∗ block Command.pa 4 Command.cached ∗ Bss.Gaps.own logGaps ∗
   ∃ (q : RegMap) (w u : Nat → Addr), retained q w u
 
 theorem boot (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt xs : Bytes)
@@ -60,19 +53,10 @@ theorem boot (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt xs : Byte
       extraRows retPC iprop(running P cpu ro dt ∗ kept) := by
   intro img ho
   unfold resumeAt Allocator.active Allocator.kept Isa.initialized Reset.earlyObject
-  iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨Hinit,Hobj,Hlog,Hlock,Hdata⟩,Hx,Hisa,Hflag,Ha,Hb,Hd,He,Hg,Hm,Hret⟩,HΦ⟩
+  iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨Hinit,Hobj,Hlog,Hlock,Hdata⟩,Hx,Hisa,Hflag,Hbss,Hm,Hret⟩,HΦ⟩
   icases Hinit with ⟨%r,%stack,%hs,Hr,Hstack⟩
   icases Hobj with ⟨%vs,%hv,Hvs,Hdone⟩
-  icases carve $$ Hg with ⟨Hmax,Hstate,Hout⟩
-  have ha := Bss.zero_split (GF := GF) (oncePA + 4) Command.pa Allocator.lockPA
-  have hb := Bss.zero_split (GF := GF) Command.pa (Command.pa + 4) Allocator.lockPA
-  have hz : Bss.zeroRange (GF := GF) Command.pa (Command.pa + 4) ⊢ status Command.pa 0 :=
-    Bss.zero_range_word _ _ 4
-  unfold Allocator.outside
-  icases He with ⟨He,Hlck,Hend⟩
-  icases ha $$ He with ⟨He,Hu⟩
-  icases hb $$ Hu with ⟨Hu,Hgap⟩
-  icases hz $$ Hu with Hcmd
+  icases carve $$ Hbss with ⟨Hmax,Hstate,Hcmd,Hbyte,Hout⟩
   obtain ⟨out,h⟩ := execute cpu hc r stack vs ro dt xs hs.1 hr
   have h := h img ho
   unfold resumeAt result at h
@@ -86,9 +70,8 @@ theorem boot (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c) (ro dt xs : Byte
   iframe Hw Hc Hclk Hp Ht Hr Hstack Hcmd Hvs Hdone Hlog Hmax Hm Hstate Hx
   iintro Hc Hclk Hp Ht ⟨⟨%q,%ys,%buf,%hq,Hr,Hptr,Hstate⟩,Hl,Hstack,Hcmd,Hvs,Hdone,_⟩
   iapply HΦ $$ Hc Hclk Hp Ht
-  unfold running kept outside Isa.initialized Reset.earlyObject
-  rw [show logPA = Isa.logPA from rfl]
-  iframe Hl Hlock Hdata Hisa Hflag Ha Hb Hd He Hcmd Hgap Hlck Hend Hout Hret
+  unfold running kept Isa.initialized Reset.earlyObject
+  iframe Hl Hlock Hdata Hisa Hflag Hbyte Hcmd Hout Hret
   isplitl [Hr Hstack]
   · iexists q, out
     iframe Hr Hstack

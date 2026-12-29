@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Snapshot.Code
 import M0.Runtime.Metadata.Claim.Code
@@ -8,39 +9,39 @@ namespace M0.Runtime.Metadata.Scan
 open MachCSL M0.Early M0.Bare
 
 def entry := Snapshot.exitPC
-def headerPC := entry + 0x20
-def freshPC := entry + 0x7a
-def testPC := freshPC + 0x2c
-def againPC := testPC + 8
-def choosePC := entry + 0x13a
-def savePC := choosePC + 14
-def callPC := choosePC + 36
-def returnPC := callPC + 10
-def exhaustedPC := entry + 0x28e
-def emptyPC := exhaustedPC + 8
-def donePC := entry + 0x182
+def headerPC := rv_next% entry [12]
+def freshPC := rv_next% entry [44]
+def testPC := rv_next% freshPC [17]
+def againPC := rv_next% testPC [2]
+def choosePC := rv_next% entry [116]
+def savePC := rv_next% choosePC [7]
+def callPC := rv_next% choosePC [16]
+def returnPC := rv_next% callPC [3]
+def exhaustedPC := rv_next% entry [234]
+def emptyPC := rv_next% exhaustedPC [4]
+def donePC := rv_next% entry [146]
 
 def seed := rv_sites% KA.metadataSnapshot [entry,headerPC]
-def header := rv_sites% KA.metadataSnapshot [headerPC,headerPC+24]
+def header := rv_sites% KA.metadataSnapshot [headerPC,rv_next% headerPC [8]]
 
-def check := rv_sites% KA.metadataSnapshot [freshPC,freshPC+4]
-def readEnd := rv_sites% KA.metadataSnapshot [freshPC+4,freshPC+12]
-def clampEnd := rv_sites% KA.metadataSnapshot [freshPC+12,freshPC+14]
-def readStart := rv_sites% KA.metadataSnapshot [freshPC+14,freshPC+24]
-def clampStart := rv_sites% KA.metadataSnapshot [freshPC+24,freshPC+26]
-def spill := rv_sites% KA.metadataSnapshot [freshPC+26,freshPC+40]
-def bump := rv_sites% KA.metadataSnapshot [freshPC+40,testPC]
+def check := rv_sites% KA.metadataSnapshot [freshPC,rv_next% freshPC [1]]
+def readEnd := rv_sites% KA.metadataSnapshot [rv_next% freshPC [1],rv_next% freshPC [4]]
+def clampEnd := rv_sites% KA.metadataSnapshot [rv_next% freshPC [4],rv_next% freshPC [5]]
+def readStart := rv_sites% KA.metadataSnapshot [rv_next% freshPC [5],rv_next% freshPC [8]]
+def clampStart := rv_sites% KA.metadataSnapshot [rv_next% freshPC [8],rv_next% freshPC [9]]
+def spill := rv_sites% KA.metadataSnapshot [rv_next% freshPC [9],rv_next% freshPC [15]]
+def bump := rv_sites% KA.metadataSnapshot [rv_next% freshPC [15],testPC]
 
-def leftTest := rv_sites% KA.metadataSnapshot [testPC,testPC+4]
-def rightTest := rv_sites% KA.metadataSnapshot [testPC+4,againPC]
-def endTest := rv_sites% KA.metadataSnapshot [againPC,againPC+4]
-def nextEnd := rv_sites% KA.metadataSnapshot [againPC+4,againPC+12]
-def minEnd := rv_sites% KA.metadataSnapshot [againPC+12,againPC+14]
-def nextStart := rv_sites% KA.metadataSnapshot [againPC+14,againPC+24]
-def maxStart := rv_sites% KA.metadataSnapshot [againPC+24,againPC+28]
+def leftTest := rv_sites% KA.metadataSnapshot [testPC,rv_next% testPC [1]]
+def rightTest := rv_sites% KA.metadataSnapshot [rv_next% testPC [1],againPC]
+def endTest := rv_sites% KA.metadataSnapshot [againPC,rv_next% againPC [1]]
+def nextEnd := rv_sites% KA.metadataSnapshot [rv_next% againPC [1],rv_next% againPC [4]]
+def minEnd := rv_sites% KA.metadataSnapshot [rv_next% againPC [4],rv_next% againPC [5]]
+def nextStart := rv_sites% KA.metadataSnapshot [rv_next% againPC [5],rv_next% againPC [8]]
+def maxStart := rv_sites% KA.metadataSnapshot [rv_next% againPC [8],rv_next% againPC [10]]
 
-def chooseLeft := rv_sites% KA.metadataSnapshot [choosePC,choosePC+8]
-def chooseRight := rv_sites% KA.metadataSnapshot [choosePC+8,savePC]
+def chooseLeft := rv_sites% KA.metadataSnapshot [choosePC,rv_next% choosePC [4]]
+def chooseRight := rv_sites% KA.metadataSnapshot [rv_next% choosePC [4],savePC]
 def save := rv_sites% KA.metadataSnapshot [savePC,callPC]
 def call := rv_sites% KA.metadataSnapshot [callPC,returnPC]
 def empty := rv_sites% KA.metadataSnapshot [exhaustedPC,emptyPC]

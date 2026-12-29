@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Init.KernelInit.Stack
 import M0.Memory.Allocator.Sites
 import MachCSL.WpMappedMemAmo
@@ -12,33 +13,33 @@ set_option maxRecDepth 16384
 
 open M0.Mapped.Prologue M0.Rust.PostFdt
 
-def callPC := KA.ostdInit + 0x10
-def retPC := callPC + 8
+def callPC := rv_pc% KA.ostdInit [6]
+def retPC := rv_next% callPC [2]
 def sp := KA.sp - 0x150
 def lockPA := KA.highPA KA.allocator
-def lockPC := KA.allocatorInit + 0x16
-def checkPC := KA.allocatorInit + 0x1a
+def lockPC := rv_pc% KA.allocatorInit [9]
+def checkPC := rv_pc% KA.allocatorInit [10]
 
 def pair : Call.Pair :=
   ⟨rv_row% KA.initSnapshot [callPC],
-   rv_row% KA.initSnapshot [callPC + 4]⟩
+   rv_row% KA.initSnapshot [rv_next% callPC [1]]⟩
 
 def frame : Frame 0xa0 where
   adjust := rv_row% KA.initSnapshot [KA.allocatorInit]
   saves :=
-    [save 0xa0 (rv_row% KA.initSnapshot [KA.allocatorInit + 2]) 1 0x98,
-     save 0xa0 (rv_row% KA.initSnapshot [KA.allocatorInit + 4]) 8 0x90,
-     save 0xa0 (rv_row% KA.initSnapshot [KA.allocatorInit + 6]) 9 0x88,
-     save 0xa0 (rv_row% KA.initSnapshot [KA.allocatorInit + 8]) 18 0x80,
-     save 0xa0 (rv_row% KA.initSnapshot [KA.allocatorInit + 10]) 19 0x78]
+    [save 0xa0 (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [1])]) 1 0x98,
+     save 0xa0 (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [2])]) 8 0x90,
+     save 0xa0 (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [3])]) 9 0x88,
+     save 0xa0 (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [4])]) 18 0x80,
+     save 0xa0 (rv_row% KA.initSnapshot [(rv_pc% KA.allocatorInit [5])]) 19 0x78]
   decoded := rfl
   immediate := by decide +kernel
 
 def setup : List Site :=
-  rv_sites% KA.initSnapshot [KA.allocatorInit + 0xc, KA.allocatorInit + 0x16]
+  rv_sites% KA.initSnapshot [(rv_pc% KA.allocatorInit [6]), (rv_pc% KA.allocatorInit [9])]
 
 def atomic : Switch.Code :=
-  rv_code% KA.initSnapshot [KA.allocatorInit + 0x16, KA.allocatorInit + 0x1a]
+  rv_code% KA.initSnapshot [(rv_pc% KA.allocatorInit [9]), (rv_pc% KA.allocatorInit [10])]
 
 def pushRows := Call.rows pair callPC ++ frame.rows KA.allocatorInit
 def enterRows := pushRows ++ (code setup ++ atomic)
@@ -47,7 +48,7 @@ def pushed (r : RegMap) := KernelInit.push r callPC sp
 def stored (r : RegMap) := KernelInit.store frame r callPC sp
 
 def prepared (r : RegMap) : RegMap :=
-  (((r.set 8 (PcRel.upper (KA.allocatorInit + 0xc) KA.allocator)).set 8 KA.allocator).set 10 1)
+  (((r.set 8 (PcRel.upper (rv_pc% KA.allocatorInit [6]) KA.allocator)).set 8 KA.allocator).set 10 1)
 
 def acquired (r : RegMap) := (prepared (pushed r)).set 11 0
 
@@ -55,7 +56,7 @@ theorem presence (r : RegMap) (xs : Bytes) :
     checkWord (read (stored r xs) 0x98 8) retPC = true := by kernel_rfl
 
 theorem setup_check (r : RegMap) :
-    Early.run (KA.allocatorInit + 0xc) ⟨r, []⟩ setup = some (lockPC, ⟨prepared r, []⟩) := by
+    Early.run (rv_pc% KA.allocatorInit [6]) ⟨r, []⟩ setup = some (lockPC, ⟨prepared r, []⟩) := by
   kernel_rfl
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -83,7 +84,7 @@ theorem enter (r : RegMap) (hs : r.get 2 = KernelInit.linked.second) (xs : Bytes
     ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,by decide +kernel⟩
   have h := KernelInit.pushFrame cpu hc (f := frame) r sp xs ⟨rfl,rfl,rfl,rfl⟩ hp
     (by decide +kernel) (by rw [hs]; decide +kernel) (by decide +kernel)
-  rw [show frame.exitPC KA.allocatorInit = KA.allocatorInit + 0xc by decide +kernel] at h
+  rw [show frame.exitPC KA.allocatorInit = (rv_pc% KA.allocatorInit [6]) by decide +kernel] at h
   have hi := (Early.run_path cpu c hc _ _ _ _ _ (setup_check (pushed r))).consequence
     (A := gprFile cpu (pushed r)) (B := gprFile cpu (prepared (pushed r)))
     (by simp only [State.own,owns]; iintro H; iframe H)

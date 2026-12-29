@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Message
 import Batteries.Data.List.Lemmas
 
@@ -53,7 +54,7 @@ theorem digitSteps {ds : List LowerHex.Byte} {b : BootConfig} {r q : RegMap} {v 
 theorem digitsEntry (b : BootConfig) (r : RegMap) (v : PAddr) :
     let out := digitsRegs b r v
     out.get 10 = FrameMeta.trackedStart b ∧ out.get 2 = hexSP ∧
-    out.get 16 = innerSP ∧ out.get 15 = 0 ∧ out.get 1 = rangePC+0x34 := by
+    out.get 16 = innerSP ∧ out.get 15 = 0 ∧ out.get 1 = (rv_next% rangePC [19]) := by
   dsimp only
   repeat' first | apply And.intro | kernel_rfl
 

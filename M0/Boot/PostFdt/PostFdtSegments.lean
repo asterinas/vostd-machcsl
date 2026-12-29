@@ -18,16 +18,16 @@ abbrev WordArray := Nat → Addr
 def initialOuter (s0 s1 : Addr) : WordArray := fun i => if i = 0 then s1 else s0
 
 def firstOuter (r : RegMap) : WordArray :=
-  fun i => if i = 0 then r.get 8 else (KA.riscv_boot + 0x170)
+  fun i => if i = 0 then r.get 8 else (rv_pc% KA.riscv_boot [118])
 
 def firstSaved (save : WordArray) : WordArray :=
-  fun i => if i = 8 then (KA.fdtOnce + 0x20) else save i
+  fun i => if i = 8 then (rv_pc% KA.fdtOnce [11]) else save i
 
 def outer (r : RegMap) : WordArray :=
-  fun i => if i = 0 then r.get 8 else (KA.riscv_boot + 0x182)
+  fun i => if i = 0 then r.get 8 else (rv_pc% KA.riscv_boot [123])
 
 def saved (r : RegMap) : WordArray
-  | 8 => (KA.infoOnce + 0x26)
+  | 8 => (rv_pc% KA.infoOnce [14])
   | 7 => KA.earlyInfo
   | 6 => r.get 9
   | 5 => r.get 18
@@ -46,7 +46,7 @@ def fastRegs (r : RegMap) (w : WordArray) : RegMap :=
 
 def enterRegs (r : RegMap) (w : WordArray) : RegMap :=
   let q := ((fastRegs r w).set 2 (KA.sp - 0x90)).set 8 KA.deviceTree
-  let q := ((q.set 1 (KA.fdtOnce + 0x18)).set 1 (KA.fdtOnce + 0x20)).set 2 (KA.sp - 0xa0)
+  let q := ((q.set 1 (rv_pc% KA.fdtOnce [9])).set 1 (rv_pc% KA.fdtOnce [11])).set 2 (KA.sp - 0xa0)
   ((q.set 12 255).set 13 (KA.deviceTree + 0x38)).set 14 1
 
 def acquired (r : RegMap) (w : WordArray) : RegMap :=
@@ -61,10 +61,10 @@ def releaseRegs (r : RegMap) (w : WordArray) : RegMap :=
   (publishRegs r w).set 11 2
 
 def earlyRegs (r : RegMap) (w : WordArray) : RegMap :=
-  let q := ((releaseRegs r w).set 1 (KA.fdtOnce + 0x20)).set 2 (KA.sp - 0x90)
-  let q := ((q.set 10 KA.deviceTree).set 1 (KA.riscv_boot + 0x170)).set 8 (r.get 8)
-  let q := ((q.set 2 stackVA).set 10 (PcRel.upper (KA.riscv_boot + 0x170) KA.earlyInfo)).set 10 KA.earlyInfo
-  ((q.set 11 stackVA).set 1 (PcRel.upper (KA.riscv_boot + 0x17a) KA.infoOnce)).set 1 (KA.riscv_boot + 0x182)
+  let q := ((releaseRegs r w).set 1 (rv_pc% KA.fdtOnce [11])).set 2 (KA.sp - 0x90)
+  let q := ((q.set 10 KA.deviceTree).set 1 (rv_pc% KA.riscv_boot [118])).set 8 (r.get 8)
+  let q := ((q.set 2 stackVA).set 10 (PcRel.upper (rv_pc% KA.riscv_boot [118]) KA.earlyInfo)).set 10 KA.earlyInfo
+  ((q.set 11 stackVA).set 1 (PcRel.upper (rv_pc% KA.riscv_boot [121]) KA.infoOnce)).set 1 (rv_pc% KA.riscv_boot [123])
 
 def fast2Regs (r : RegMap) (w : WordArray) : RegMap :=
   let q := ((earlyRegs r w).set 12 0x3000).set 12 (KA.earlyInfo + 0x3000)
@@ -72,7 +72,7 @@ def fast2Regs (r : RegMap) (w : WordArray) : RegMap :=
 
 def enter2Regs (blob : Addr) (r : RegMap) (w : WordArray) : RegMap :=
   let q := (((fast2Regs r w).set 2 (KA.sp - 0x90)).set 11 blob).set 8 KA.earlyInfo
-  let q := ((q.set 1 (KA.infoOnce + 0x1e)).set 1 (KA.infoOnce + 0x26)).set 2 (KA.sp - 0x280)
+  let q := ((q.set 1 (rv_pc% KA.infoOnce [12])).set 1 (rv_pc% KA.infoOnce [14])).set 2 (KA.sp - 0x280)
   let q := ((q.set 12 0x3000).set 12 0x2f10).set 2 (KA.sp - 0x3190)
   let q := ((q.set 8 KA.earlyInfo).set 18 0x3000).set 9 0x3070
   ((q.set 9 (KA.earlyInfo + 0x3070)).set 10 255).set 12 1
@@ -86,32 +86,32 @@ variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [
   (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c) (blob : Addr)
 
 theorem checkEnter (r : RegMap) (w save g : WordArray) (s0 s1 : Addr) :
-    (executor cpu c hc).Proves (KA.fdtOnce + 0x10) ⟨fastRegs r w, frameSlots blob save (initialOuter s0 s1) w g⟩
+    (executor cpu c hc).Proves (rv_pc% KA.fdtOnce [5]) ⟨fastRegs r w, frameSlots blob save (initialOuter s0 s1) w g⟩
       (enterRows ++ startRows)
-      (KA.fdtSlow + 0xe) ⟨enterRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩ := by
-  symexec_until (KA.fdtSlow + 0xe)
+      (rv_pc% KA.fdtSlow [5]) ⟨enterRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩ := by
+  symexec_until (rv_pc% KA.fdtSlow [5])
 
 theorem checkPublish (r : RegMap) (w save g : WordArray) :
-    (executor cpu c hc).Proves (KA.fdtSlow + 0x2e) ⟨acquired r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩
+    (executor cpu c hc).Proves (rv_pc% KA.fdtSlow [13]) ⟨acquired r w, frameSlots blob (firstSaved save) (firstOuter r) w g⟩
       (testRows ++ publishRows)
-      (KA.fdtSlow + 0x8e) ⟨publishRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩ := by
-  symexec_until (KA.fdtSlow + 0x8e)
+      (rv_pc% KA.fdtSlow [45]) ⟨publishRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩ := by
+  symexec_until (rv_pc% KA.fdtSlow [45])
 
 theorem checkLeave (r : RegMap) (w save : WordArray) :
-    (executor cpu c hc).Proves (KA.fdtSlow + 0x98) ⟨releaseRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
+    (executor cpu c hc).Proves (rv_pc% KA.fdtSlow [48]) ⟨releaseRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
       (leaveRows ++ returnRows ++ earlyRows)
       KA.infoOnce ⟨earlyRegs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩ := by
   symexec_until KA.infoOnce
 
 theorem checkEnter2 (r : RegMap) (w save : WordArray) :
-    (executor cpu c hc).Proves (KA.infoOnce + 0x14) ⟨fast2Regs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
+    (executor cpu c hc).Proves (rv_pc% KA.infoOnce [7]) ⟨fast2Regs r w, frameSlots blob (firstSaved save) (firstOuter r) w w⟩
       (enter2Rows ++ start2Rows)
-      (KA.infoSlow + 0x2e) ⟨enter2Regs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
-  symexec_until (KA.infoSlow + 0x2e)
+      (rv_pc% KA.infoSlow [19]) ⟨enter2Regs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
+  symexec_until (rv_pc% KA.infoSlow [19])
 
 theorem checkExit (r : RegMap) (w : WordArray) :
-    (executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨acquired2 blob r w, frameSlots blob (saved r) (outer r) w w⟩ test2Rows
-      (KA.infoSlow + 0x96) ⟨exitRegs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
-  symexec_until (KA.infoSlow + 0x96)
+    (executor cpu c hc).Proves (rv_pc% KA.infoSlow [27]) ⟨acquired2 blob r w, frameSlots blob (saved r) (outer r) w w⟩ test2Rows
+      (rv_pc% KA.infoSlow [49]) ⟨exitRegs blob r w, frameSlots blob (saved r) (outer r) w w⟩ := by
+  symexec_until (rv_pc% KA.infoSlow [49])
 
 end M0.Rust.PostFdt

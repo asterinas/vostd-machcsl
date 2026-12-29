@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Geometry.Parse
 
 /-! Use the same record initialization and memcpy rules at the first
@@ -48,8 +49,8 @@ private theorem cells {m : Memory} (lo : View.available m Buffers.deep)
   omega
 
 private theorem invoke {r : RegMap} (bank : RamBank) (m : Memory) (hr : r.get 2 = frameSP) :
-    program.run bank (entry+0x52) ⟨r,m⟩ 1 = some (Copy.entry,⟨Regions.callRegs r,m⟩) := by
-  have h : program.run bank (entry+0x52) ⟨r.set 2 frameSP,m⟩ 1 =
+    program.run bank (rv_next% entry [32]) ⟨r,m⟩ 1 = some (Copy.entry,⟨Regions.callRegs r,m⟩) := by
+  have h : program.run bank (rv_next% entry [32]) ⟨r.set 2 frameSP,m⟩ 1 =
       some (Copy.entry,⟨Regions.callRegs (r.set 2 frameSP),m⟩) := by kernel_rfl
   rw [set_known _ _ _ hr] at h
   exact h

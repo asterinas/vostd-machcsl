@@ -12,52 +12,52 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 def copyRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x13e, KA.riscv_boot + 0x170]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [97]), (rv_pc% KA.riscv_boot [118])]
 
 def fastRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtOnce, KA.fdtOnce + 0xe]
+  rv_code% KA.snapshot [KA.fdtOnce, (rv_pc% KA.fdtOnce [4])]
 
 def enterRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtOnce + 0x10, KA.fdtOnce + 0x20]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtOnce [5]), (rv_pc% KA.fdtOnce [11])]
 
 def startRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow, KA.fdtSlow + 0xe]
+  rv_code% KA.snapshot [KA.fdtSlow, (rv_pc% KA.fdtSlow [5])]
 
 def exchangeRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow + 0xe, KA.fdtSlow + 0x2e]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtSlow [5]), (rv_pc% KA.fdtSlow [13])]
 
 def testRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow + 0x2e, KA.fdtSlow + 0x36]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtSlow [13]), (rv_pc% KA.fdtSlow [15])]
 
 def publishRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow + 0x6a, KA.fdtSlow + 0x8e]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtSlow [31]), (rv_pc% KA.fdtSlow [45])]
 
 def releaseRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow + 0x8e, KA.fdtSlow + 0x98]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtSlow [45]), (rv_pc% KA.fdtSlow [48])]
 
 def leaveRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtSlow + 0x98, KA.fdtSlow + 0x9e]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtSlow [48]), (rv_pc% KA.fdtSlow [51])]
 
 def returnRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.fdtOnce + 0x20, KA.fdtSlow]
+  rv_code% KA.snapshot [(rv_pc% KA.fdtOnce [11]), KA.fdtSlow]
 
 def earlyRows : Switch.Code :=
-  rv_code% KA.snapshot [KA.riscv_boot + 0x170, KA.riscv_boot + 0x182]
+  rv_code% KA.snapshot [(rv_pc% KA.riscv_boot [118]), (rv_pc% KA.riscv_boot [123])]
 
 def fast2Rows : Switch.Code :=
-  rv_code% KA.snapshot [KA.infoOnce, KA.infoOnce + 0x12]
+  rv_code% KA.snapshot [KA.infoOnce, (rv_pc% KA.infoOnce [6])]
 
 def enter2Rows : Switch.Code :=
-  rv_code% KA.snapshot [KA.infoOnce + 0x14, KA.infoOnce + 0x26]
+  rv_code% KA.snapshot [(rv_pc% KA.infoOnce [7]), (rv_pc% KA.infoOnce [14])]
 
 def start2Rows : Switch.Code :=
-  rv_code% KA.snapshot [KA.infoSlow, KA.infoSlow + 0x2e]
+  rv_code% KA.snapshot [KA.infoSlow, (rv_pc% KA.infoSlow [19])]
 
 def exchange2Rows : Switch.Code :=
-  rv_code% KA.snapshot [KA.infoSlow + 0x2e, KA.infoSlow + 0x46]
+  rv_code% KA.snapshot [(rv_pc% KA.infoSlow [19]), (rv_pc% KA.infoSlow [27])]
 
 def test2Rows : Switch.Code :=
-  rv_code% KA.snapshot [KA.infoSlow + 0x46, KA.infoSlow + 0x4c]
+  rv_code% KA.snapshot [(rv_pc% KA.infoSlow [27]), (rv_pc% KA.infoSlow [29])]
 
 
 def rows : Switch.Code :=

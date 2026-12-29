@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.AllocatorImage
 import M0.Runtime.FrameAllocator.Lock.Code
 
@@ -7,17 +8,17 @@ namespace M0.Runtime.FrameAllocator.Chunk
 open MachCSL M0.Bare M0.Early
 
 def entry := Lock.exitPC
-def shiftPC := entry+2
-def advancePC := entry+6
-def callPC := entry+14
-def returnPC := callPC+8
+def shiftPC := rv_next% entry [1]
+def advancePC := rv_next% entry [2]
+def callPC := rv_next% entry [5]
+def returnPC := rv_next% callPC [2]
 def exitPC := KA.insertChunk
-def donePC := returnPC+0xb8
+def donePC := rv_next% returnPC [59]
 
 def init := rv_sites% KA.allocatorSnapshot [entry,shiftPC]
 def shiftRow := rv_row% KA.allocatorSnapshot [shiftPC]
 def advance := rv_sites% KA.allocatorSnapshot [advancePC,returnPC]
-def resume := rv_sites% KA.allocatorSnapshot [returnPC,returnPC+4]
+def resume := rv_sites% KA.allocatorSnapshot [returnPC,rv_next% returnPC [2]]
 def rows := code init ++ [(shiftPC,shiftRow)] ++ code advance
 
 theorem size : (rows ++ code resume).length = 9 ∧

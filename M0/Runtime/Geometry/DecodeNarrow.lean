@@ -18,10 +18,10 @@ namespace Narrow
 open Metadata Metadata.Borrow M0.Rust.PostFdt
 
 abbrev base := reader .one
-def sites := rv_sites% Blocks.extraSnapshot [base,base+0x3e]
+def sites := rv_sites% Blocks.extraSnapshot [base,(rv_pc% Blocks.fdtU32 [21])]
 private def ops := rv_ops% sites
 
-private theorem flat : program.flatten [base,base+8] = some sites := by kernel_rfl
+private theorem flat : program.flatten [base,(rv_pc% Blocks.fdtU32 [3])] = some sites := by kernel_rfl
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {ptr : PAddr} {x : Four}
 
@@ -56,7 +56,7 @@ theorem run (p : Plan b allowHigh) (f : Field) (arg : r.get 10 = cursor)
   erw [PadIntegral.load (op := .ld) (x := f.total .one) ⟨p.legal (cursor+8) 8,c.len⟩
          (by exact congrArg (·+8) arg),
     PadIntegral.literal 4,
-    PadIntegral.branch (dest := base+0x3e) false (by decide +kernel) (by exact enough) (by kernel_rfl),
+    PadIntegral.branch (dest := rv_pc% Blocks.fdtU32 [21]) false (by decide +kernel) (by exact enough) (by kernel_rfl),
     PadIntegral.load (op := .ld) (x := ptr) ⟨p.legal cursor 8,c.address⟩
       (by change r.get 10 + 0 = _; erw [arg,BitVec.add_zero]),
     PadIntegral.load (op := .lbu) (x := x.c) ⟨bytes.c.legal,bytes.c.byte⟩,

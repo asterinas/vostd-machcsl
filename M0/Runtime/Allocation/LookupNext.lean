@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Allocation.LookupGate
 
 /-! Continue to a later property when the previous key has a different
@@ -29,9 +30,9 @@ theorem skip (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u off)
       some (flagPC,frame (u.set 10 n) st m) := by
     have cond : bcond .BEQ ((u.set 10 n).get 10) ((u.set 10 n).get 0) = false :=
       beq_eq_false_iff_ne.mpr nz
-    rw [one Blocks.b615]
-    simp only [sites,Blocks.b615,basic,Option.getD_some]
-    rw [Ascii.restoreAt c 10 off 8 (skipPC+2) n h.sp al (by omega) len,
+    rw [one Blocks.cpuProperty_at76]
+    simp only [sites,Blocks.cpuProperty_at76,basic,Option.getD_some]
+    rw [Ascii.restoreAt c 10 off 8 (rv_next% skipPC [1]) n h.sp al (by omega) len,
         Runtime.Stack.branch .BEQ 10 0 0xa false flagPC cond]
     rfl
   refine ⟨Program.chain (n := 1) head ?_,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩⟩
@@ -43,9 +44,9 @@ theorem skip (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u off)
     exact Runtime.Stack.plus off 72
   have flag' := nth_read st (off+72) 1 0 (by decide)
   rw [Nat.add_zero,nthByte_one,flag] at flag'
-  rw [one Blocks.b616]
-  simp only [sites,Blocks.b616,basic,Option.getD_some]
-  rw [Runtime.Stack.stackLoad c .lbu 11 2 72 (addr (off+72)) (flagPC+4) (off+72) addr'
+  rw [one Blocks.cpuProperty_at78]
+  simp only [sites,Blocks.cpuProperty_at78,basic,Option.getD_some]
+  rw [Runtime.Stack.stackLoad c .lbu 11 2 72 (addr (off+72)) (rv_next% flagPC [1]) (off+72) addr'
     (hl := sb.1) (hc := sb.2) (ho := slot.index)]
   simp only [Load.extend,Load.width,flag']
   rfl

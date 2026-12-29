@@ -12,7 +12,7 @@ set_option maxHeartbeats 1800000
 set_option maxRecDepth 32768
 
 def pc (n : Nat) := KA.fdtU64 + BitVec.ofNat 64 n
-def ops : List Site := rv_sites% KA.snapshot [KA.fdtU64+0x2a,KA.fdtU64+0xac]
+def ops : List Site := rv_sites% KA.snapshot [(rv_pc% KA.fdtU64 [12]),(rv_pc% KA.fdtU64 [53])]
 def preserved : List Reg := [2,3,8,9,18,19,20,21,22,23,24,25,26,27]
 def snapshot (r : RegMap) := preserved.map r.get
 def loaded (r : RegMap) (x : Eight) :=

@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Init.CpuLocal.Memory
 
 /-! Register preservation facts for the parser certificates. The reset
@@ -47,7 +48,7 @@ theorem buffers_preserve (r : RegMap) (xs : Bytes) :
 
 theorem epilogues_preserve (r old : RegMap) (save lo hi : Bytes)
     (hr : r.get 2 = Normalize.sp) (ho : Regions.ready old)
-    (hs : read save 0x40 8 = Regions.entry + 0x45e) :
+    (hs : read save 0x40 8 = (rv_next% Regions.entry [370])) :
     (Normalize.Restore.restored (Normalize.Restore.state r old save lo hi)).get 3 = r.get 3 :=
   run_preserves (k := 3) (by decide +kernel)
     (Normalize.Restore.execute r old save lo hi hr ho hs).1

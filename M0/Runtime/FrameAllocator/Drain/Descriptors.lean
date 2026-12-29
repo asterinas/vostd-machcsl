@@ -25,9 +25,11 @@ theorem Step.Post.descriptor (h : Post b c job xs root model s t)
     (outside : ∀ k, (⟨a,k⟩ : Block) ∉ portion b c job) : Lists.Copy b s.mem t.mem a := by
   obtain ⟨_,u,v,_,loop,release,it⟩ := h.trace
   have interval : Lists.Copy b s.mem u.mem a := loop.computed.1.descriptor frame clear outside
-  have unlock : Lists.Copy b u.mem v.mem a := Lists.Copy.via p frame release.writes
+  obtain ⟨mid,publish,release⟩ := release.writes
+  have size : Lists.Copy b u.mem mid a := Lists.Copy.via p frame publish
+  have unlock : Lists.Copy b mid v.mem a := Lists.Copy.via p frame release
   have advance : Lists.Copy b v.mem t.mem a := Lists.Copy.via p frame it.edit.broad
-  exact fun {_ _} w ok => advance (unlock (interval w ok) ok) ok
+  exact fun {_ _} w ok => advance (unlock (size (interval w ok) ok) ok) ok
 
 theorem Trace.descriptor (h : Trace b img c root job xs model s t)
     (p : Plan b) (frame : Slot.Frame b a) (clear : Word s.mem (Slot.pa b a 7) 8 0)

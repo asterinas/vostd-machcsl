@@ -28,7 +28,7 @@ theorem ready (done : Descriptor.Done b origin xs s)
   have frames := Publish.stackWrites walk
   rw [root.mem] at frames
   have upper : Has q.mem trackingPA 8 := ⟨0,finalState.untracked⟩
-  have lower : Has t.mem (trackingPA+8) 8 :=
+  have lower : Has t.mem trackingStartPA 8 :=
     published.writes.has (frames.has (locked.writes.has ⟨0,cells.lower⟩))
   have count := wrote.word (first.keep args.ready.count.2 (by decide +kernel))
   have saved := left.saved (18,192) (List.mem_of_getElem? (i := 3) rfl)
@@ -43,8 +43,9 @@ theorem fields {r : RegMap} {d : Region}
     (finalState : Next.Ready b c q i) (left : Leave.Post r n q out)
     (post : Post out last d) : Fields b last.mem c.low.tail 0 c.high.tail metaFrame := by
   obtain ⟨_,lock,dec⟩ := left.trace
-  obtain ⟨_,global,localWrite⟩ := post.trace
-  exact moveFields (moveFields (moveFields (moveFields finalState.fields lock) dec) global) localWrite
+  obtain ⟨_,_,lo,hi,localWrite⟩ := post.trace
+  have after := moveFields (moveFields finalState.fields lock) dec
+  exact moveFields (moveFields (moveFields after lo) hi) localWrite
 
 theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF} {d : Region}

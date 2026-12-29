@@ -17,10 +17,6 @@ theorem allocator_count : allocatorPCs.length = 3767 ∧ allocatorPCs.Nodup :=
 
 namespace Reset
 
-theorem allocator_free : ∀ a ∈ unread Allocator.extraRows [], afterExtensions.free a.toNat :=
-  afterExtensions.freshBytes [(phys KA.ostdInit + 0x10, 8), (phys KA.allocatorInit, 0x230)]
-    _ _ (by decide +kernel) (by decide +kernel)
-
 structure AllocatorInput (img : Image) (data : Fdt.Header) : Prop extends ExtensionsInput img data where
   allocCode : codeOK img Allocator.extraRows = true
   allocLayout : img.codeLayout Allocator.extraRows = true
@@ -28,7 +24,7 @@ structure AllocatorInput (img : Image) (data : Fdt.Header) : Prop extends Extens
 theorem AllocatorInput.extension {img : Image} {data : Fdt.Header} (h : AllocatorInput img data) :
     Extension img afterExtensions Extensions.allRows Allocator.extraRows :=
   ⟨h.toExtensionsInput.extension.checked, h.allocCode, h.allocLayout,
-    ⟨[], (by intro a ha; contradiction), allocator_free⟩⟩
+    fetch_coverage% afterExtensions Extensions.allRows Allocator.extraRows⟩
 
 def afterAllocator := afterExtensions.takeRows Allocator.extraRows
 

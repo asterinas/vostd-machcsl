@@ -57,7 +57,8 @@ theorem gp : t.regs.get 3 = KA.cpuLocal := by
 
 theorem shape : Shape s.mem t.mem := by
   obtain ⟨_,_,_,_,loop,release,it⟩ := step.trace
-  exact (loop.shape.trans release.writes.toShape).trans it.edit.toShape
+  obtain ⟨_,publish,unlock⟩ := release.writes
+  exact ((loop.shape.trans publish.toShape).trans unlock.toShape).trans it.edit.toShape
 
 end Post
 end M0.Runtime.FrameAllocator.Drain.Step

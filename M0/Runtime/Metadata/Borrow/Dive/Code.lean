@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Code.MetadataImage
 import M0.Runtime.Metadata.Borrow.Skip.Code
 
@@ -7,8 +8,8 @@ namespace M0.Runtime.Metadata.Borrow.Dive
 open MachCSL M0.Early
 open Walk (loadPC)
 
-def startPC := loadPC+12
-def returnPC := startPC+26
+def startPC := rv_next% loadPC [3]
+def returnPC := rv_next% startPC [8]
 
 def sites : List Site := rv_sites% KA.metadataSnapshot [startPC,returnPC]
 def rows := Early.code sites

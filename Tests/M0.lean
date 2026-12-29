@@ -1,4 +1,5 @@
 import Tests.M0.Contracts
+import Tests.M0.Instruction
 import Tests.M0.Reloc
 import Tests.M0.CpuMap
 import Tests.M0.Iterator
@@ -45,7 +46,7 @@ open _root_.M0
 example :
     let entry := KA.kernelBase + 0x1000
     let pa := KA.highPA entry
-    let jump := KA._start + 0x10c
+    let jump := rv_pc% KA._start [76]
     let word : BootTrace := {prevFetch := (jump, 4), lastFetch := (pa, 4)}
     let halves : BootTrace := {prevFetch := (pa + 2, 2), lastFetch := (pa + 4, 2)}
     word.highFetch jump entry = true ∧
@@ -272,18 +273,18 @@ example : ({ fixture with file := symbols } : Image).checkSymbols
 byte produces the fall-through PC, so the same path can no longer close. -/
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
-    (Mapped.executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨r.set 13 0, xs⟩ Rust.PostFdt.test2Rows
-      (KA.infoSlow + 0x96) ⟨(r.set 13 0).set 14 0, xs⟩ := by
+    (Mapped.executor cpu c hc).Proves (rv_pc% KA.infoSlow [27]) ⟨r.set 13 0, xs⟩ Rust.PostFdt.test2Rows
+      (rv_pc% KA.infoSlow [49]) ⟨(r.set 13 0).set 14 0, xs⟩ := by
   machine_step
-  symexec_until (KA.infoSlow + 0x96)
+  symexec_until (rv_pc% KA.infoSlow [49])
 
 /-- With a nonzero low byte, stop before C.BEQZ and prove fall-through. -/
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (c : MConf) (hc : Mapped.Config (GF := GF) c) (r : RegMap) (xs : Block.Slots) :
-    (Mapped.executor cpu c hc).Proves (KA.infoSlow + 0x46) ⟨r.set 13 1, xs⟩ Rust.PostFdt.test2Rows
-      (KA.infoSlow + 0x4c) ⟨(r.set 13 1).set 14 1, xs⟩ := by
-  fail_if_success symexec_until (KA.infoSlow + 0x96)
-  symexec_until (KA.infoSlow + 0x4a)
+    (Mapped.executor cpu c hc).Proves (rv_pc% KA.infoSlow [27]) ⟨r.set 13 1, xs⟩ Rust.PostFdt.test2Rows
+      (rv_pc% KA.infoSlow [29]) ⟨(r.set 13 1).set 14 1, xs⟩ := by
+  fail_if_success symexec_until (rv_pc% KA.infoSlow [49])
+  symexec_until (rv_pc% KA.infoSlow [28])
   machine_step
   exact Binary.Executor.finish
 
@@ -310,11 +311,11 @@ private def zeroRegs : RegMap := fun _ => 0
 
 /-- If the alignment check would jump to bsp_unreachable_pa, the
 straight-line certificate must reject the state. -/
-example : Bare.checks (KA._start + 0x12) (zeroRegs.set 6 1)
+example : Bare.checks (rv_pc% KA._start [5]) (zeroRegs.set 6 1)
     [Bare.base 0x0e031263 (.branch .BNE 6 0 0xe4)] = false := by decide +kernel
 
 /-- A store with the same encoding but an unaligned target is rejected. -/
-example : Bare.checks (KA._start + 0x3a) (zeroRegs.set 28 (KA.highPA KA.loadedOffset + 1))
+example : Bare.checks (rv_pc% KA._start [16]) (zeroRegs.set 28 (KA.highPA KA.loadedOffset + 1))
     [Bare.base 0x006e3023 (.sd 28 6)] = false := by decide +kernel
 
 /-- The symbolic exit preserves both SBI arguments for any input file. -/
@@ -567,8 +568,8 @@ section Relink
 
 open MachCSL LeanRV64D Iris Iris.BI _root_.M0.Bare _root_.M0.Mapped
 
-/-- This fixture changes the stack, the BSS length and both code locations.
-It is a test of the reusable WP contracts, independent of any local ELF. -/
+/-- This fixture changes the stack, BSS extent and both code locations.
+EARLY_INFO now comes first, with DEVICE_TREE immediately after it. -/
 private def moved : KernelLayout :=
   { KA.linked with
     stackTop := KA.stackTop - 0x100
@@ -577,12 +578,37 @@ private def moved : KernelLayout :=
     bssExit := KA.bsp_zero_bss_end + 0x200
     bssStart := KA.bssStart + 8
     bssEnd := KA.bssEnd + 0x100
-    parseRegions := KA.parse_memory_regions + 0x300
+    earlyInfo := KA.bssStart + 8
+    deviceTree := KA.bssStart + 8 + 0x3078
+    parseRegions := rv_pc% KA.parse_memory_regions [254]
     memcpy := KA.memcpy + 0x2000
     memcpyImpl := KA.memcpyImpl + 0x2000 }
 
 private theorem movedBss : Bss.Placement moved :=
   ⟨by constructor <;> decide +kernel, rfl⟩
+
+-- Reserving the FDT first still leaves the complete early-info body.
+-- Both status words and the FDT itself must have disappeared from the gaps.
+example :
+    let info := moved.phys moved.earlyInfo
+    let tree := moved.phys moved.deviceTree
+    let free := Bss.remaining (moved.phys moved.bssStart) (moved.phys moved.bssEnd) tree info
+    free.any (Bss.Gaps.covers info 0x3070) = true ∧
+    free.any (Bss.Gaps.covers (info + 0x3070) 4) = false ∧
+    free.any (Bss.Gaps.covers tree 1) = false ∧
+    free.any (Bss.Gaps.covers (tree + 56) 4) = false := by decide +kernel
+
+example : ¬ KernelLayout.Valid {moved with deviceTree := moved.deviceTree - 8} := by
+  intro h
+  have slots := h.globals
+  revert slots
+  decide +kernel
+
+example : ¬ KernelLayout.Valid {moved with deviceTree := moved.deviceTree + 1} := by
+  intro h
+  have slots := h.globals
+  revert slots
+  decide +kernel
 
 private theorem movedCopy : Copy.Placement moved :=
   ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,

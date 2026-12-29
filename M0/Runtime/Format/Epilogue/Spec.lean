@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Format.Hex
 
 /-! The two formatter invocations share the success epilogue. Both
@@ -9,18 +10,18 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def successPC := KA.fmtWrite+0x194
-def restorePC := KA.fmtWrite+0x19a
-def loggedPC := KA.writeLog+0xe4
+def successPC := rv_pc% KA.fmtWrite [150]
+def restorePC := rv_pc% KA.fmtWrite [153]
+def loggedPC := rv_pc% KA.writeLog [75]
 
-def finishTags : List Site := rv_sites% KA.formatSnapshot [KA.fmtWrite+0x62,KA.fmtWrite+0x6c]
+def finishTags : List Site := rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [37]),(rv_pc% KA.fmtWrite [40])]
 def finishSites : List Site :=
-  rv_sites% KA.formatSnapshot [successPC,successPC+4] ++
-  rv_sites% KA.formatSnapshot [restorePC,KA.fmtWrite+0x1b4]
+  rv_sites% KA.formatSnapshot [successPC,rv_next% successPC [2]] ++
+  rv_sites% KA.formatSnapshot [restorePC,(rv_pc% KA.fmtWrite [166])]
 
 def innerDone : List Site :=
-  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x15a,KA.fmtWrite+0x15c] ++
-  rv_sites% KA.formatSnapshot [KA.fmtWrite+0x60,KA.fmtWrite+0x62] ++ finishTags
+  rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [124]),(rv_pc% KA.fmtWrite [125])] ++
+  rv_sites% KA.formatSnapshot [(rv_pc% KA.fmtWrite [36]),(rv_pc% KA.fmtWrite [37])] ++ finishTags
 def toNewline := innerDone ++ (finishSites ++ literalSites)
 def outerDone := afterText ++ finishTags
 def afterNewline := outerDone ++ finishSites

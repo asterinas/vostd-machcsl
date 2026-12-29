@@ -45,35 +45,35 @@ variable [platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [
 
 theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (s0 s1 : Addr) (F G : IProp GF) :
-    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
-      saveRows (KA.fromPtr + 0x8e) iprop(gprFile cpu (saveRegs r) ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G) := by
+    path cpu c (rv_pc% KA.fromPtr [41]) iprop(gprFile cpu r ∗ F ∗ spills s0 s1 ∗ G)
+      saveRows (rv_pc% KA.fromPtr [44]) iprop(gprFile cpu (saveRegs r) ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G) := by
   let r1 := saveRegs r
   have a0 : r1.get 2 + BitVec.signExtend 64 8#12 = (KA.sp - 0x88) := by
     simp +decide [r1, saveRegs, spillVA, RegMap.get]
   have a1 : r1.get 2 + BitVec.signExtend 64 0#12 = spillVA := by
     simp +decide [r1, saveRegs, RegMap.get]
   have h0 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-    (KA.fromPtr + 0x8a) (KA.fromPtr + 0x8c) 8#12 2 8 r1 (KA.stackTop - 0x88) s0
+    (rv_pc% KA.fromPtr [42]) (rv_pc% KA.fromPtr [43]) 8#12 2 8 r1 (KA.stackTop - 0x88) s0
     (by rw [a0]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a0]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   have h1 := execSpecF_sdMapped cpu c false KA.rootPPN hc.hok (T cpu) (token cpu)
-    (KA.fromPtr + 0x8c) (KA.fromPtr + 0x8e) 0#12 2 9 r1 (KA.stackTop - 0x90) s1
+    (rv_pc% KA.fromPtr [43]) (rv_pc% KA.fromPtr [44]) 0#12 2 9 r1 (KA.stackTop - 0x90) s1
     (by rw [a1]; decide +kernel) (BootWindow.ram (by decide +kernel)) (by decide +kernel)
     (by rw [a1]; exact translate cpu hc _ _ _ (Or.inr (Or.inr (Or.inl rfl))))
   rw [show r1.get 8 = r.get 8 by rfl] at h0
   rw [show r1.get 9 = r.get 9 by rfl] at h1
   unfold saveRows
-  refine step (pc' := (KA.fromPtr + 0x8a)) hc
+  refine step (pc' := (rv_pc% KA.fromPtr [42])) hc
     (regWrite (execSpecF_addi cpu _ c _ _ 0xff0 2 2 (by decide) r)
       spillVA (by rw [hsp]; decide +kernel)) ?_
-  refine step (pc' := (KA.fromPtr + 0x8c))
+  refine step (pc' := (rv_pc% KA.fromPtr [43]))
     (P' := iprop(gprFile cpu r1 ∗ F ∗ spills (r.get 8) s1 ∗ G)) hc (h0.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
     iframe H0
     iintro H0
     iframe HF HG H0 H1
-  refine step (pc' := (KA.fromPtr + 0x8e))
+  refine step (pc' := (rv_pc% KA.fromPtr [44]))
     (P' := iprop(gprFile cpu r1 ∗ F ∗ spills (r.get 8) (r.get 9) ∗ G)) hc (h1.memAccess ?_) ?_
   · unfold spills
     iintro ⟨HF, ⟨H0, H1⟩, HG⟩
@@ -85,11 +85,11 @@ theorem savePath (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
 theorem bodyPath {blob : Addr} (place : Reachable blob) (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (r : RegMap) (hsp : r.get 2 = stackVA) (hptr : r.get 11 = linearVA blob)
     (h : Header) (s0 s1 : Addr) (F : IProp GF) :
-    path cpu c (KA.fromPtr + 0x88) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ spills s0 s1 ∗ F)
-      (saveRows ++ code (KA.fromPtr + 0x8e) bodyMoves) (KA.fromPtr + 0x1c2)
+    path cpu c (rv_pc% KA.fromPtr [41]) iprop(gprFile cpu (parseRegs r h) ∗ headerAt blob h ∗ spills s0 s1 ∗ F)
+      (saveRows ++ code (rv_pc% KA.fromPtr [44]) bodyMoves) (rv_pc% KA.fromPtr [134])
       iprop(gprFile cpu (bodyRegs r h) ∗ headerAt blob h ∗ spills (r.get 8) (r.get 9) ∗ F) := by
   have hs := savePath cpu c hc (parseRegs r h) hsp s0 s1 (headerAt blob h) F
-  have hm := read_path cpu c hc (linear cpu c hc place) (KA.fromPtr + 0x8e) (KA.fromPtr + 0x1c2)
+  have hm := read_path cpu c hc (linear cpu c hc place) (rv_pc% KA.fromPtr [44]) (rv_pc% KA.fromPtr [134])
     (saveRegs (parseRegs r h)) hptr h iprop(spills (r.get 8) (r.get 9) ∗ F) bodyMoves
   exact hs.append hm
 

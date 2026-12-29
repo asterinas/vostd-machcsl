@@ -29,10 +29,7 @@ theorem initializeOnce (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   iintro ⟨⟨Hr,Hf⟩,Hs,Hd⟩
   iframe Hr Hs Hd Hf
 
-def restBss : IProp GF := iprop%
-  Bss.zeroRange Bss.startPA isaPA ∗ Bss.zeroRange (logPA + 1) globalPA ∗
-  Bss.zeroRange (flagPA + 4) logPA ∗
-  Bss.zeroRange (oncePA + 4) (KA.highPA KA.earlyInfo) ∗ Bss.zeroRange (earlyPA + 4) Bss.endPA
+def restBss : IProp GF := Bss.Gaps.own isaGaps
 
 def initialized (P : Addr → Bool) (cpu : CPU) : IProp GF := iprop%
   ∃ (r : RegMap) (xs : Bytes), ⌜r.get 2 = linked.second ∧ P (r.get 3) = true⌝ ∗
@@ -51,12 +48,9 @@ theorem fromParser (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
       onceRows Cpus.savedPC iprop(initialized P cpu ∗ preserved ro dt) := by
   intro img ho
   have hz : block (GF := GF) flagPA 4 (fun _ => 0) ⊢ status flagPA 0 := Early.zero_word _ _
-  have hd : Bss.zeroRange (GF := GF) isaPA flagPA = block isaPA 16 (fun _ => 0) := by
-    rw [Bss.zeroRange, show flagPA.toNat - isaPA.toNat = 16 by decide +kernel]
   unfold resumeAt KernelInit.done stopped afterFlags
-  rw [hd]
   simp only [State.own, work, shared, owns, Span.own]
-  iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨H,Hret⟩,Ha,Hb,Hd,Hdata,He,Hg⟩,HΦ⟩
+  iintro ⟨Hw,Hc,Hclk,Hp,Ht,⟨⟨H,Hret⟩,Hdata,Hbss⟩,HΦ⟩
   icases H with ⟨%r,%xs,%hr,Hr,Hxs,Hlog,Hflag,Hm⟩
   obtain ⟨hr,hp⟩ := withReg_eq.mp hr
   have he := initializeOnce cpu hc r xs hr img ho
@@ -68,7 +62,7 @@ theorem fromParser (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
   iintro Hc Hclk Hp Ht ⟨%q,%hs,Hr,Hxs,Hdata,Hflag⟩
   iapply HΦ $$ Hc Hclk Hp Ht
   unfold initialized preserved globals restBss
-  iframe Hdata Hflag Hlog Ha Hb Hd He Hg Hm Hret
+  iframe Hdata Hflag Hlog Hbss Hm Hret
   iexists q,xs
   iframe Hr Hxs
   ipureintro

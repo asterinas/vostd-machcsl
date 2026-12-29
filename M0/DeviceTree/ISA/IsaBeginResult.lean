@@ -12,14 +12,14 @@ set_option maxHeartbeats 3200000
 set_option maxRecDepth 32768
 
 structure Result (s t : State) : Prop where
-  link : t.regs.get 1 = KA.extensionInit+0x6c
+  link : t.regs.get 1 = (rv_pc% KA.extensionInit [30])
   stack : t.regs.get 2 = Runtime.Stack.addr 0x3c70
   out : t.regs.get 10 = Runtime.Stack.addr 0x3d00
   tree : t.regs.get 11 = KA.deviceTree
   gp : bootGP t.regs
   low : Word t.mem (initStackPA+0x3cf0) 8 0xfffffffffc2111ad
   high : Word t.mem (initStackPA+0x3cf8) 8 0x3ffffffffff
-  saved : Word t.mem (initStackPA+0x3f48) 8 (KA.ostdInit+0x10)
+  saved : Word t.mem (initStackPA+0x3f48) 8 (rv_pc% KA.ostdInit [6])
   shape : t.mem.map View.area = s.mem.map View.area
   keep : ∀ {a n v}, Word s.mem a n v → initStackPA.toNat+0x3f50 ≤ a.toNat → Word t.mem a n v
   away : ∀ {a n v}, Word s.mem a n v → apart (initStackPA+0x3cf0) 16 a n →

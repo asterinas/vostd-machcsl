@@ -1,3 +1,4 @@
+import M0.Code.Advance
 import M0.Runtime.Kspace.Record.Spec
 import M0.Layout.PcRel
 import Batteries.Tactic.OpenPrivate
@@ -21,15 +22,15 @@ def pushed (r : RegMap) :=
 def spills (r : RegMap) := assignments (pushed r) slots
 def savedMem (s : State) := install s.mem (spills s.regs)
 def checked (r : RegMap) :=
-  let t := ((pushed r).set 18 (r.get 9)).set 11 (PcRel.upper (testPC+2) KA.logLevel)
+  let t := ((pushed r).set 18 (r.get 9)).set 11 (PcRel.upper (rv_next% testPC [1]) KA.logLevel)
   ((t.set 12 8).set 11 6).set 9 (r.get 8)
 
 def callerOps : List Instruction := rv_ops% caller
 def testOps : List Instruction := rv_ops% test
 def start := caller ++ save ++ test
 def startOps : List Instruction :=
-  callerOps ++ (⟨callee,callee+2,.core (.simple (.addi 2 2 frameShift))⟩ ::
-    (storeOps (callee+2) slots ++ testOps))
+  callerOps ++ ((⟨callee,rv_next% callee [1],.core (.simple (.addi 2 2 frameShift))⟩ : Instruction) ::
+    (storeOps (rv_next% callee [1]) slots ++ testOps))
 
 theorem startDecoded : start.map Site.instruction = startOps := by kernel_rfl
 
@@ -97,7 +98,7 @@ theorem startRun (h : Ready s) :
   erw [move (s.regs.get 8),move (s.regs.get 9),M0.Runtime.Metadata.Borrow.call callee,
     RegMap.set_set_same,adjust stack (by exact congrArg (· + frameShift) h.sp),push (prepared h)]
   unfold testOps
-  erw [move (s.regs.get 9),core 11 (PcRel.upper (testPC+2) KA.logLevel),
+  erw [move (s.regs.get 9),core 11 (PcRel.upper (rv_next% testPC [1]) KA.logLevel),
     load (op := .lb) word (by kernel_rfl),
     literal 6,move (s.regs.get 8),
     branch (dest := exitPC) false (by decide +kernel) (by rfl) (by kernel_rfl)]

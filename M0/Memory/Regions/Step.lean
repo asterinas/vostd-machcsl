@@ -1,3 +1,4 @@
+import M0.Code.Move
 import M0.Layout.Reference
 import M0.Runtime.Early.EarlySequence
 import M0.Memory.Copy.Step
@@ -13,10 +14,10 @@ set_option maxRecDepth 8192
 def put (xs : Bytes) := write (write (write xs 0 8 0) 8 8 0) 16 1 0
 
 def storesAt (base : Addr) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.parse_memory_regions => base) [0x40, 0x4c]
+  rv_move% KA.snapshot (KA.parse_memory_regions [0] => base) [27, 30]
 
 def advanceAt (base : Addr) : Switch.Code :=
-  rv_reloc% KA.snapshot (KA.parse_memory_regions => base) [0x4c, 0x52]
+  rv_move% KA.snapshot (KA.parse_memory_regions [0] => base) [30, 32]
 
 def rowsAt (base : Addr) := storesAt base ++ advanceAt base
 
@@ -24,11 +25,11 @@ variable {base : Addr} (h : CodeRange base 0x54)
 
 def stores (h : CodeRange base 0x54) : List Site :=
   [site (base + 0x40) (.store .sd 10 0 0)
-     (rv_row% KA.snapshot [KA.parse_memory_regions + 0x40]) rfl (h.atOffset 0x40 rfl (by decide)),
+     (rv_row% KA.snapshot [(rv_pc% KA.parse_memory_regions [27])]) rfl (h.atOffset 0x40 rfl (by decide)),
    site (base + 0x44) (.store .sd 10 0 8)
-     (rv_row% KA.snapshot [KA.parse_memory_regions + 0x44]) rfl (h.atOffset 0x44 rfl (by decide)),
+     (rv_row% KA.snapshot [(rv_pc% KA.parse_memory_regions [28])]) rfl (h.atOffset 0x44 rfl (by decide)),
    site (base + 0x48) (.store .sb 10 0 16)
-     (rv_row% KA.snapshot [KA.parse_memory_regions + 0x48]) rfl (h.atOffset 0x48 rfl (by decide))]
+     (rv_row% KA.snapshot [(rv_pc% KA.parse_memory_regions [29])]) rfl (h.atOffset 0x48 rfl (by decide))]
 
 private theorem bounds {d : Addr} (hd : Copy.Range d 24) (k n : Nat)
     (hs : (k = 0 ∨ k = 8) ∧ n = 8 ∨ k = 16 ∧ n = 1) :

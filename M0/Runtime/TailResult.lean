@@ -72,7 +72,7 @@ def Stack (b : BootConfig) (m : Memory) : Prop :=
   Word m (metaPA + 8) 8 b.limit ∧
   Word m (metaPA + 16) 8 (FrameMeta.trackedStart b) ∧
   Word m (metaPA - 8) 8 FrameMeta.resumePC ∧
-  Word m (metaPA + 0x158) 8 (KA.ostdInit + 0xe6) ∧
+  Word m (metaPA + 0x158) 8 (rv_pc% KA.ostdInit [69]) ∧
   Word m (log + 0xf) 1 6 ∧
   Word m (log + 0x10) 8 1 ∧
   Word m (log + 0x18) 8 0 ∧

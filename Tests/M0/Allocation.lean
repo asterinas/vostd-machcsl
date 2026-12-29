@@ -17,7 +17,7 @@ example : tableBytes (config 1) = 0 ∧ Input.Tail.apSize (config 1) = 0 ∧
     requestPC (config 1) = skipPC ∧ blocks (config 1) = 7 := by decide +kernel
 
 example : tableBytes (config 2) = 4096 ∧ Input.Tail.apSize (config 2) = 8192 ∧
-    requestPC (config 2) = KA.copyBsp + 0x1c ∧ blocks (config 2) = 1092 := by decide +kernel
+    requestPC (config 2) = (rv_pc% KA.copyBsp [13]) ∧ blocks (config 2) = 1092 := by decide +kernel
 
 example : wordCount (config 512) = 512 ∧ wordCount (config 513) = 512 ∧
     wordCount (config 514) = 1024 ∧

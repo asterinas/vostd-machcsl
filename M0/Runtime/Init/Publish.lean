@@ -39,7 +39,7 @@ def state (cpu : CPU) (r : RegMap) (xs ys : Bytes) (w v : Nat → Addr) (st : Bi
 
 theorem publish (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (r : RegMap) (xs ys : Bytes) (w v : Nat → Addr) (hr : ready r)
-    (h8 : w 8 = (KA.infoOnce + 0x26)) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
+    (h8 : w 8 = (rv_pc% KA.infoOnce [14])) (h7 : w 7 = Copy.infoDst) (h1 : v 1 = caller) :
     path (GF := GF) cpu c start (state cpu r xs ys w v 1)
       rows caller (state cpu (out r xs w v) (fields r xs) (fields r xs) w v 2) := by
   have hp := (copy_path cpu hc r xs ys).frame iprop(status earlyPA 1 ∗ frames w v)

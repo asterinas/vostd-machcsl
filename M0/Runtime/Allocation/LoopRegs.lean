@@ -10,9 +10,9 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks
 set_option maxHeartbeats 2600000
 set_option maxRecDepth 32768
 
-def loopPC := KA.copyBsp + 0xaa
-def exitPC := KA.copyBsp + 0xdc
-def pageLink := KA.copyBsp + 0xb6
+def loopPC := rv_pc% KA.copyBsp [59]
+def exitPC := rv_pc% KA.copyBsp [76]
+def pageLink := rv_pc% KA.copyBsp [63]
 def offset : PAddr := 0xffff800000000000
 def left (b : BootConfig) (j : Nat) := BitVec.ofNat 64 (8 * (b.harts - 1 - j))
 def ptr (b : BootConfig) (j : Nat) := direct (slot b j)
@@ -78,7 +78,7 @@ theorem Plan.more {allowHigh : Bool} (p : Plan b allowHigh) (j : Nat) :
     omega
 
 def issued (r : RegMap) :=
-  (((r.set 10 4096).set 11 4096).set 1 (PcRel.upper (KA.copyBsp + 0xae) KA.earlyAlloc)).set 1 pageLink
+  (((r.set 10 4096).set 11 4096).set 1 (PcRel.upper (rv_pc% KA.copyBsp [61]) KA.earlyAlloc)).set 1 pageLink
 
 theorem issue (h : LoopRegs b j r) (m : Memory) :
     program.step b.ram loopPC ⟨r,m⟩ = some (KA.earlyAlloc, ⟨issued r,m⟩) := by

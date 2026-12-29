@@ -34,7 +34,7 @@ structure StringArgs (pa : PAddr) (dt : File) (r : RegMap) (st : Bytes) : Prop w
   name : (r.get 11).toNat = Name.nameOff dt
   ptr : read st 0xe50 8 = Find.ptr pa dt + 20 + BitVec.ofNat 64 (skipBytes dt)
   len : (read st 0xe58 8).toNat = Fdt.word dt 36 - 20 - skipBytes dt
-  link : r.get 1 = KA.nodeProperty + 0x11a
+  link : r.get 1 = (rv_pc% KA.nodeProperty [86])
 
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts) {img : Image}

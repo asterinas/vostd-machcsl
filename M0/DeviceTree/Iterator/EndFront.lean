@@ -19,7 +19,7 @@ variable {r u : RegMap} {st : Bytes} {m : Memory} {pa : PAddr} {dt : File}
 
 def between (u : RegMap) (tok : Nat) :=
   let u := ((u.set 10 1).set 18 4).set 11 (BitVec.ofNat 64 tok)
-  ((u.set 10 (u.get 9)).set 1 (PcRel.upper (KA.fdtChild+0x62) KA.peekU32)).set 1 (KA.fdtChild+0x6a)
+  ((u.set 10 (u.get 9)).set 1 (PcRel.upper (rv_pc% KA.fdtChild [40]) KA.peekU32)).set 1 (rv_pc% KA.fdtChild [42])
 
 def frontRegs (r : RegMap) (v len : PAddr) (tok : Nat) :=
   let t := firstCall (activeRegs r len)
@@ -28,46 +28,46 @@ def frontRegs (r : RegMap) (v len : PAddr) (tok : Nat) :=
 
 theorem testFirst (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (v len : PAddr) (tok : Nat) :
-    program.run c.bank (KA.fdtChild+0x26) (frame (peekRegs r v len tok) st m) 1 =
-      some (KA.fdtChild+0x2a,frame ((peekRegs r v len tok).set 10 1) st m) := by
-  rw [one Blocks.b86]
-  simp only [sites,Blocks.b86,basic,Option.getD_some]
+    program.run c.bank (rv_pc% KA.fdtChild [16]) (frame (peekRegs r v len tok) st m) 1 =
+      some ((rv_pc% KA.fdtChild [18]),frame ((peekRegs r v len tok).set 10 1) st m) := by
+  rw [one Blocks.fdtChild_at16]
+  simp only [sites,Blocks.fdtChild_at16,basic,Option.getD_some]
   rfl
 
 theorem prepare (c : Context) (r : RegMap) (st : Bytes) (m : Memory) :
-    program.run c.bank (KA.fdtChild+0x2a) (frame r st m) 1 =
-      some (KA.fdtChild+0x4e,frame (r.set 18 4) st m) := by
-  rw [one Blocks.b87]
-  simp only [sites,Blocks.b87,basic,Option.getD_some]
+    program.run c.bank (rv_pc% KA.fdtChild [18]) (frame r st m) 1 =
+      some ((rv_pc% KA.fdtChild [32]),frame (r.set 18 4) st m) := by
+  rw [one Blocks.fdtChild_at18]
+  simp only [sites,Blocks.fdtChild_at18,basic,Option.getD_some]
   rfl
 
 theorem noNop (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (v len : PAddr) (direct : Direct tok) :
     let u := ((peekRegs r v len tok).set 10 1).set 18 4
-    program.run c.bank (KA.fdtChild+0x4e) (frame u st m) 1 =
-      some (KA.fdtChild+0x60,frame (u.set 11 (BitVec.ofNat 64 tok)) st m) := by
+    program.run c.bank (rv_pc% KA.fdtChild [32]) (frame u st m) 1 =
+      some ((rv_pc% KA.fdtChild [39]),frame (u.set 11 (BitVec.ofNat 64 tok)) st m) := by
   dsimp only
-  rw [one Blocks.b88]
-  simp only [sites,Blocks.b88,basic,Option.getD_some]
+  rw [one Blocks.fdtChild_at32]
+  simp only [sites,Blocks.fdtChild_at32,basic,Option.getD_some]
   rcases direct with rfl | rfl | rfl | rfl <;> rfl
 
 theorem callSecond (c : Context) (r : RegMap) (st : Bytes) (m : Memory) (tok : Nat) :
     let u := ((r.set 10 1).set 18 4).set 11 (BitVec.ofNat 64 tok)
-    program.run c.bank (KA.fdtChild+0x60) (frame u st m) 1 =
+    program.run c.bank (rv_pc% KA.fdtChild [39]) (frame u st m) 1 =
       some (KA.peekU32,frame (between r tok) st m) := by
   dsimp only
-  rw [one Blocks.b89]
-  simp only [sites,Blocks.b89,basic,Option.getD_some]
-  rw [core (KA.fdtChild+0x62) 10 (applyWord (· + ·) 0 (r.get 9)),
+  rw [one Blocks.fdtChild_at39]
+  simp only [sites,Blocks.fdtChild_at39,basic,Option.getD_some]
+  rw [core (rv_pc% KA.fdtChild [40]) 10 (applyWord (· + ·) 0 (r.get 9)),
       show applyWord (· + ·) 0 (r.get 9) = r.get 9 by simp [applyWord_eq]]
   rfl
 
 theorem testSecond (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
     (v len : PAddr) (tok : Nat) :
-    program.run c.bank (KA.fdtChild+0x6a) (frame (peekRegs r v len tok) st m) 1 =
-      some (KA.fdtChild+0x6e,frame ((peekRegs r v len tok).set 10 1) st m) := by
-  rw [one Blocks.b90]
-  simp only [sites,Blocks.b90,basic,Option.getD_some]
+    program.run c.bank (rv_pc% KA.fdtChild [42]) (frame (peekRegs r v len tok) st m) 1 =
+      some ((rv_pc% KA.fdtChild [44]),frame ((peekRegs r v len tok).set 10 1) st m) := by
+  rw [one Blocks.fdtChild_at42]
+  simp only [sites,Blocks.fdtChild_at42,basic,Option.getD_some]
   rfl
 
 def testing (r : RegMap) (ret v len : PAddr) (tok : Nat) :=
@@ -78,7 +78,7 @@ theorem beforeTag (c : Context) (reader : Reader c.bank m pa dt)
     (slice : Slice st cursor pa dt j) (active : st (cursor+72) = 0)
     (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = tok) (ok : Direct tok ∨ tok = 4) :
     program.run c.bank KA.fdtChild (frame r st m) 7 =
-      some (KA.fdtChild+0x4e,frame (testing r (KA.fdtChild+0x26) (address pa dt j)
+      some ((rv_pc% KA.fdtChild [32]),frame (testing r (rv_pc% KA.fdtChild [16]) (address pa dt j)
         (Node.Property.available dt j) tok) (spill r st sp) m) := by
   let v := address pa dt j
   let len := Node.Property.available dt j
@@ -90,9 +90,9 @@ theorem beforeTag (c : Context) (reader : Reader c.bank m pa dt)
   have s := spillSlice layout slice r
   have left := Program.chain (save c m layout args slice enough) (activeCheck c m layout args flag len)
   have first := peek c reader layout (r := b) (by exact args.slice)
-    (by change (KA.fdtChild+0x26).toNat % 2 = 0; decide +kernel) s room tag ok
+    (by change (rv_pc% KA.fdtChild [16]).toNat % 2 = 0; decide +kernel) s room tag ok
   have showRegs : ((peekRegs b v len tok).set 10 1).set 18 4 =
-      testing r (KA.fdtChild+0x26) v len tok := by
+      testing r (rv_pc% KA.fdtChild [16]) v len tok := by
     funext i
     simp only [testing,b,a,firstCall,peekRegs,lengthRegs,RegMap.set]
     by_cases h1 : i = 1
@@ -108,9 +108,9 @@ theorem afterTag (c : Context) (reader : Reader c.bank m pa dt)
     (layout : Layout sp out cursor) (args : Call r sp out cursor)
     (slice : Slice st cursor pa dt j) (room : j+4 ≤ Fdt.word dt 36)
     (tag : token dt j = tok) (direct : Direct tok) (ret : PAddr) :
-    program.run c.bank (KA.fdtChild+0x4e)
+    program.run c.bank (rv_pc% KA.fdtChild [32])
       (frame (testing r ret (address pa dt j) (Node.Property.available dt j) tok) st m) 5 =
-      some (KA.fdtChild+0x6e,
+      some ((rv_pc% KA.fdtChild [44]),
         frame (frontRegs r (address pa dt j) (Node.Property.available dt j) tok) st m) := by
   let v := address pa dt j
   let len := Node.Property.available dt j
@@ -118,7 +118,7 @@ theorem afterTag (c : Context) (reader : Reader c.bank m pa dt)
   let d := peekRegs b v len tok
   let e := between d tok
   have second := peek c reader layout (r := e) (by exact args.slice)
-    (by change (KA.fdtChild+0x6a).toNat % 2 = 0; decide +kernel) slice room tag (.inl direct)
+    (by change (rv_pc% KA.fdtChild [42]).toNat % 2 = 0; decide +kernel) slice room tag (.inl direct)
   have same : (peekRegs e v len tok).set 10 1 = frontRegs r v len tok := by
     funext i
     simp only [frontRegs,e,d,b,between,firstCall,peekRegs,lengthRegs,RegMap.set]
