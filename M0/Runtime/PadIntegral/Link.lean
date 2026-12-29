@@ -15,6 +15,7 @@ set_option maxHeartbeats 4400000
 def serial : PadIntegral.Formatter := ⟨KA.serialPort+2,vtable⟩
 
 structure Endpoint where
+  site : LogSite
   sp : PAddr
   top : Nat
   ret : PAddr
@@ -29,28 +30,33 @@ def Endpoint.output (e : Endpoint) (q : RegMap) (st : Bytes) (ds : List LowerHex
 def Endpoint.forward (e : Endpoint) (q : RegMap) :=
   PadIntegral.forwarded integralLayout e.stack serial q
 
-def startFrame : Endpoint := ⟨hexSP,0x3c78,rangePC+0x34⟩
-def endFrame : Endpoint := ⟨rangeSP,0x3c98,KA.fmtWrite+0x15a⟩
+def startAt (d : LogSite) : Endpoint := ⟨d,hexSP d,d.top - 0x108,rangePC+0x34⟩
+def endAt (d : LogSite) : Endpoint := ⟨d,rangeSP d,d.top - 0xe8,KA.fmtWrite+0x15a⟩
+def startFrame := startAt .metadata
+def endFrame := endAt .metadata
 
 structure Endpoint.Valid (e : Endpoint) : Prop where
   buf : LowerHex.BufferValid e.buffer Allocation.imageBank
   slots : PadIntegral.Valid e.stack Allocation.imageBank
-  below : e.top+8 ≤ 0x3ca0
+  below : e.top+8 ≤ e.site.top - 0xe0
   addr : (physical (e.sp+24)).toNat - initStackPA.toNat = e.top
   hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (physical (e.sp+24)) 8 = true
   legal : Early.legal (e.sp+24) 8 Allocation.imageBank = true
   even : jumpPc e.ret = e.ret
 
-theorem startValid : startFrame.Valid :=
-  ⟨hexBufferValid,⟨by decide +kernel,by unfold PadIntegral.Slot; decide +kernel,
+theorem startValidAt (d : LogSite) : (startAt d).Valid := by
+  cases d <;> exact ⟨⟨by decide +kernel,by decide +kernel,by decide +kernel⟩,⟨by decide +kernel,by unfold PadIntegral.Slot; decide +kernel,
       by unfold PadIntegral.Slot; decide +kernel⟩,
     by decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel,by kernel_rfl⟩
 
-theorem endValid : endFrame.Valid :=
-  ⟨⟨by decide +kernel,by decide +kernel,by decide +kernel⟩,
+theorem endValidAt (d : LogSite) : (endAt d).Valid := by
+  cases d <;> exact ⟨⟨by decide +kernel,by decide +kernel,by decide +kernel⟩,
     ⟨by decide +kernel,by unfold PadIntegral.Slot; decide +kernel,
       by unfold PadIntegral.Slot; decide +kernel⟩,
     by decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel,by kernel_rfl⟩
+
+theorem startValid : startFrame.Valid := startValidAt .metadata
+theorem endValid : endFrame.Valid := endValidAt .metadata
 
 namespace Endpoint
 
@@ -59,8 +65,8 @@ variable {e : Endpoint} {r q : RegMap} {x : PAddr} {ds : List LowerHex.Byte}
 
 structure Ready (e : Endpoint) (r : RegMap) (st : Bytes) : Prop where
   sp : r.get 2 = e.sp
-  fmt : r.get 16 = innerSP
-  fields : LiveFields st
+  fmt : r.get 16 = innerSP e.site
+  fields : LiveFields st e.site
 
 theorem digitsAbove (v : Valid e) (st : Bytes) (j : Nat) (hj : e.top ≤ j)
     (size : ds.length ≤ 16) : e.digits st ds j = e.saved st j := by
@@ -81,8 +87,8 @@ theorem input (v : Valid e) (start : Ready e r st)
     (out : LowerHex.Output hexLayout e.buffer r x q ds)
     (ro : ReadOnly img (Node.Cpus.memory live m)) (data : Tables img) :
     PadIntegral.Input integralLayout e.stack serial Allocation.imageBank q (e.digits st ds) m := by
-  have fmt : q.get 10 = innerSP := out.formatter.trans start.fmt
-  have fields : LiveFields (PadIntegral.pushed e.stack q (e.digits st ds)) := by
+  have fmt : q.get 10 = innerSP e.site := out.formatter.trans start.fmt
+  have fields : LiveFields (PadIntegral.pushed e.stack q (e.digits st ds)) e.site := by
     apply start.fields.keep
     intro j hj
     have hi := v.below
@@ -93,13 +99,17 @@ theorem input (v : Valid e) (start : Ready e r st)
       saved,write,ite_eq_right (by omega)]
   refine ⟨(out.keep 2 (by decide) (by decide)).trans start.sp,out.positive,?_,?_,?_,?_,?_⟩
   · rw [fmt]
-    exact ⟨by decide +kernel,stackWord (innerSP+16) fields.flags⟩
+    exact ⟨by cases h : e.site <;> decide +kernel,stackWord (innerSP e.site+16) fields.flags
+      (by cases h : e.site <;> decide +kernel) (by cases h : e.site <;> decide +kernel)⟩
   · rw [fmt]
-    exact ⟨by decide +kernel,stackWord (innerSP+20) fields.width⟩
+    exact ⟨by cases h : e.site <;> decide +kernel,stackWord (innerSP e.site+20) fields.width
+      (by cases h : e.site <;> decide +kernel) (by cases h : e.site <;> decide +kernel)⟩
   · rw [fmt]
-    exact ⟨by decide +kernel,stackWord innerSP fields.receiver⟩
+    exact ⟨by cases h : e.site <;> decide +kernel,stackWord (innerSP e.site) fields.receiver
+      (by cases h : e.site <;> decide +kernel) (by cases h : e.site <;> decide +kernel)⟩
   · rw [fmt]
-    exact ⟨by decide +kernel,stackWord (innerSP+8) fields.table⟩
+    exact ⟨by cases h : e.site <;> decide +kernel,stackWord (innerSP e.site+8) fields.table
+      (by cases h : e.site <;> decide +kernel) (by cases h : e.site <;> decide +kernel)⟩
   · exact ⟨by decide +kernel,data.writer.word (ReadOnly.newStack ro _)⟩
 
 theorem returnWord (v : Valid e) (st : Bytes) (q : RegMap) (size : ds.length ≤ 16) :

@@ -33,21 +33,24 @@ theorem restore (shape : m.map area = (i.commonStart img).mem.map area)
       simulation.rel (Select.mem st pa dt img rest) m :=
   Select.canonical sep (layout shape) pub.file pub.ro pub.desc
 
-structure Result (t u : State) : Prop where
+structure Result (t u : State) (masks : Masks := .reference) : Prop where
   sp : u.regs.get 2 = KernelInit.frameSP
   gp : bootGP u.regs
-  low : Report.Word u.mem IsaExit.lo 8 0x27e5c80011ad
-  high : Report.Word u.mem IsaExit.hi 8 0x20250090
+  low : Report.Word u.mem IsaExit.lo 8 masks.low
+  high : Report.Word u.mem IsaExit.hi 8 masks.high
   keep : ∀ {a n v}, Report.Word t.mem a n v → initStackPA.toNat+0x3ee8 ≤ a.toNat →
     Report.Word u.mem a n v
 
+variable {masks : Masks}
+
 theorem executeIn (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (space : Allocation.Space i.config s.mem)
     (layoutEq : s.mem.map area = (i.commonStart img).mem.map area)
     (pub : Discover.Published img pa dt s.mem)
-    (beginning : IsaBegin.Result s t) (trace : Verified img dt n) :
-    ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u := by
+    (level : Report.Word s.mem Logger.logPA 1 0)
+    (beginning : IsaBegin.Result s t) (trace : Verified img dt n masks) :
+    ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u masks := by
   have retained : Discover.Published img pa dt t.mem := by
     apply pub.keep space.sep (Discover.above ok)
     intro a n v w lo
@@ -59,9 +62,22 @@ theorem executeIn (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img 
   have src : Node.PublishedFrom pa dt (Snapshot.data pa dt img tail) img := ⟨tail,rfl⟩
   obtain ⟨e,base,eq⟩ := environment i (j := 0) mapped (Nat.zero_le _) rfl t.regs
   have pos : e.base = Rust.linearVA pa := by rw [base,location]; simp
-  have a := Enter.access (files i ok mapped hn src) (i.plan h) pos (src.globals i ok st)
+  have a := Enter.access (files i ok mapped src) (i.plan h) pos (src.globals i ok st)
   have acc : Access e (data img dt) i.config.ram
-      (Node.blob pa dt :: Snapshot.data pa dt img tail) := ⟨a.extra,a.inside,a.text,a.ro⟩
+      (Node.blob pa dt :: Snapshot.data pa dt img tail) := by
+    refine ⟨?_,a.inside,a.text,a.ro⟩
+    intro z addr op x hit
+    change featureExtra dt addr op = some x at hit
+    cases op <;> try exact a.extra z addr _ x hit
+    rw [featureExtra] at hit
+    split at hit <;> try contradiction
+    subst addr
+    cases hit
+    have old := simulation.word rev (beginning.keep level (by decide +kernel))
+    refine ⟨(i.plan h).legal KA.logLevel 1,0,?_,rfl⟩
+    have away : (stack (fun _ => 0)).covers Logger.logPA 1 ≠ true := by decide +kernel
+    exact (Allocation.cons_word (s := stack z) away).mpr
+      ((Allocation.cons_word (s := stack st) away).mp old)
   obtain ⟨c,exec,final⟩ := trace
   have seed : Match e st initial.cells :=
     stackInit (m := Node.blob pa dt :: Snapshot.data pa dt img tail)
@@ -87,11 +103,12 @@ theorem executeIn (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img 
   exact simulation.word out.2 (outside allowed (simulation.word rev w) high)
 
 theorem execute (h : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (old : i.AtExtension img k s) (pub : Discover.Published img pa dt s.mem)
-    (beginning : IsaBegin.Result s t) (trace : Verified img dt n) :
-    ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u :=
-  executeIn h ok mapped hn old.space (Allocation.runShape old.reached) pub beginning trace
+    (level : Report.Word s.mem Logger.logPA 1 0)
+    (beginning : IsaBegin.Result s t) (trace : Verified img dt n masks) :
+    ∃ u, program.run i.config.ram KA.cpus t n = some (stop,u) ∧ Result t u masks :=
+  executeIn h ok mapped old.space (Allocation.runShape old.reached) pub level beginning trace
 
 end Feature
 

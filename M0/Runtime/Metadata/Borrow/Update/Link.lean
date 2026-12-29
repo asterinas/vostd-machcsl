@@ -1,4 +1,5 @@
 import M0.Runtime.Metadata.Borrow.Update.Proof
+import M0.Runtime.Metadata.Borrow.Segment.Subword
 import M0.Runtime.Metadata.Borrow.Walk.LevelTwo
 
 /-! The level-two return restores the parent frame. Recover each
@@ -14,21 +15,6 @@ set_option maxHeartbeats 360000
 
 variable {s t u v y out z : State}
 
-private theorem hasByte {m : Memory} {a : PAddr} (h : Has m a 8) : Has m a 1 := by
-  induction m with
-  | nil => obtain ⟨_,h⟩ := h; contradiction
-  | cons span xs ih =>
-    by_cases ha : span.covers a 1 = true
-    · exact ⟨_,(head_word ha).mpr rfl⟩
-    have miss : span.covers a 8 ≠ true := by
-      intro hit
-      apply ha
-      simp only [Span.covers,Bool.and_eq_true,decide_eq_true_eq] at hit ⊢
-      exact ⟨hit.1,Nat.le_trans (Nat.add_le_add_left (by decide : 1 ≤ 8) _) hit.2⟩
-    obtain ⟨x,hx⟩ := h
-    obtain ⟨b,hb⟩ := ih ⟨x,(cons_word miss).mp hx⟩
-    exact ⟨b,(cons_word ha).mpr hb⟩
-
 theorem readyAt {sp : PAddr} (space : Walk.StackSpace s.mem) (ptr : s.regs.get 2 = sp)
     (layout : Layout sp := by unfold M0.Runtime.Metadata.Borrow.Update.Layout; decide +kernel)
     (a : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (area sp) 8 = true :=
@@ -39,8 +25,8 @@ theorem readyAt {sp : PAddr} (space : Walk.StackSpace s.mem) (ptr : s.regs.get 2
       by decide +kernel) : Ready s := by
   constructor <;> rw [ptr]
   · exact layout
-  · exact hasByte (space a)
-  · exact hasByte (space b)
+  · exact Segment.narrow (space a) (by decide)
+  · exact Segment.narrow (space b) (by decide)
   exact space c
 
 theorem restored {p : State} {pte : PAddr} (eq : y = Dive.enter (Dive.tested p pte))

@@ -53,6 +53,7 @@ structure AtLoop (b : BootConfig) (before out : State) : Prop where
     (amount b) (some (selectedCursor b).tail) metaFrame
   fields : Fields b out.mem (remainingLow b).tail 0 (remainingHigh b).tail metaFrame
   gp : out.regs.get 3 = before.regs.get 3
+  s0 : out.regs.get 8 = before.regs.get 8
 
 end Metadata.Descriptor
 
@@ -97,7 +98,8 @@ theorem descriptorRun (h : Suitable i.config) (pre : Resume i.config s) :
     (Allocation.transfer run (Metadata.Descriptor.finish (m := t.mem) p.valid ret))
   refine ⟨3+(k+3),_,by omega,by omega,steps,?_⟩
   exact ⟨ret.stack.trans pre.stack,(ret.saved 18 (by decide)).trans pre.limit,
-    ret.saved 19 (by decide),ret.saved 9 (by decide),rfl,ret.data,rfl,rfl,writes,fields,ret.gp⟩
+    ret.saved 19 (by decide),ret.saved 9 (by decide),rfl,ret.data,rfl,rfl,writes,fields,ret.gp,
+    ret.saved 8 (by decide)⟩
 
 /-- Subsequent calls may reuse the exact returned memory and both
 cursors, including a partially consumed high range. -/

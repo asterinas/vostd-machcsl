@@ -23,19 +23,19 @@ structure AtMemory (img : Image) (n : Nat) (t : State) : Prop where
   reached : program.run i.config.ram KA.nodeFind (i.commonStart img) (n+2063) =
     some (KA.fdtMemory,t)
   space : Allocation.Space i.config t.mem
-  parser : ∃ s, Parser.Start i.config s ∧ s.regs.get 20 = 0 ∧ s.regs.get 21 = 1 ∧
+  parser : ∃ s, Parser.Start i.config s ∧
     Parser.Ready i.config s.mem t
   context : Parser.Context i.config t.mem
   origin : ∃ st, Parser.Ready i.config (Reloc.Args.memory i img st) t
 
 theorem atMemory (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (trace : Reloc.Args.Verified img dt n) :
     ∃ t, i.AtMemory img n t := by
-  obtain ⟨s,t,left,initial,len,ptr,right,ready,ctx,st,layout⟩ := i.memoryIterator h ok mapped hn trace
+  obtain ⟨s,t,left,initial,right,ready,ctx,st,layout⟩ := i.memoryIterator h ok mapped trace
   have whole := Replay.Program.chain left right
   exact ⟨t,whole,(i.spaceCommon img (i.plan h).end_le).transport (Allocation.runShape whole),
-    ⟨s,initial,len,ptr,ready⟩,ctx,st,layout ▸ ready⟩
+    ⟨s,initial,ready⟩,ctx,st,layout ▸ ready⟩
 
 def Middle (img : Image) (n m : Nat) : Prop :=
   ∀ t, i.AtMemory img n t → Snapshot.ReachedFrom KA.fdtMemory pa dt img i.config t m
@@ -59,9 +59,7 @@ theorem callFromMiddle (h : Suitable i.config allowHigh) (ok : i.tailOK img = tr
     (mapped : pa.toNat + dt.size ≤ 2^39) (trace : Reloc.Args.Verified img dt n)
     (bridge : i.Middle img n m) (valid : route.valid img dt i.config.harts = true) :
     ∃ steps, AtCall i.config (i.commonStart img) (n+2063+m+steps) := by
-  have bytes := (Bool.and_eq_true_iff.mp valid).2
-  have hn : Fdt.word dt (Fdt.word dt 8) ≠ 4 := of_decide_eq_true (Bool.and_eq_true_iff.mp bytes).1
-  obtain ⟨t,initial⟩ := i.atMemory h ok mapped hn trace
+  obtain ⟨t,initial⟩ := i.atMemory h ok mapped trace
   exact i.callFromCpus h ok mapped ((Snapshot.splitAt initial.reached).mpr (bridge t initial)) valid
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]

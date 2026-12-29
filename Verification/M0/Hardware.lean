@@ -24,17 +24,17 @@ theorem reportClear : cpuTable.reportClear := by decide +kernel
 /-- Every supported file can be recovered as a hardware assignment
 plus device data. No external proof of its construction is needed. -/
 theorem hardware_iff (target : File) :
-    SupportedDTB target ↔ ∃ hw : Hardware, hw.encodable ∧
+    SupportedDTB target ↔ ∃ hw : Hardware, hw.encodable (Fdt.memoryWidths dt) ∧
       ∃ xs : List (Payloads.Update dt), SameBytes (hardwareFile hw xs) target := by
   rw [SupportedDTB,Runtime.SupportedDTB,List.any_cons,List.any_nil,Bool.or_false]
   exact cpuTable.compatible_iff_generated uniform cpuTable_valid payloadBounds
 
-theorem hardware_readback (hw : Hardware) (fits : hw.encodable)
+theorem hardware_readback (hw : Hardware) (fits : hw.encodable (Fdt.memoryWidths dt))
     (xs : List (Payloads.Update dt)) :
     observations (hardwareFile hw xs) = some (hw.report cpuTable.rows.length).fields :=
   (cpuTable.readback uniform cpuTable_valid reportClear hw fits xs).2
 
-theorem hardware_resources (hw : Hardware) (fits : hw.encodable)
+theorem hardware_resources (hw : Hardware) (fits : hw.encodable (Fdt.memoryWidths dt))
     (xs : List (Payloads.Update dt)) :
     Runtime.discover (hardwareFile hw xs) = some (hw.resources cpuTable.rows.length) :=
   cpuTable.decode_patched hw uniform cpuTable_valid protectedPayloads fits xs
@@ -58,16 +58,18 @@ theorem m0_rebuild (target : File) (accepted : cpuTable.accepts target = true)
   rebuild_results cpuTable uniform cpuTable_valid reportClear accepted xs
 
 theorem m0_hardware_safe (hw : Hardware) (pa : PAddr) (fw hid : Nat)
+    (short : (Fdt.memoryWidths dt).size = .one → hw.ram.size < 2^32)
     (fits : (hw.resources cpuTable.rows.length).Fits machine image dt pa fw hid)
     (xs : List (Payloads.Update dt) := []) :
     SupervisorSafety (GF := GF) image (hardwareFile hw xs) pa fw hid :=
-  cpuTable.supervisor hw code.onBoard uniform cpuTable_valid protectedPayloads fits xs
+  cpuTable.supervisor hw code.onBoard uniform cpuTable_valid protectedPayloads short fits xs
 
 theorem m0_hardware_reset_safe (hw : Hardware) (fw : Nat) (a : Reset.Args)
+    (short : (Fdt.memoryWidths dt).size = .one → hw.ram.size < 2^32)
     (fits : (hw.resources cpuTable.rows.length).Fits machine image dt a.blob fw a.hid.toNat)
     (xs : List (Payloads.Update dt) := []) :
     ResetSafety (GF := GF) image (hardwareFile hw xs) fw a :=
-  cpuTable.reset hw code.onBoard uniform cpuTable_valid protectedPayloads fits xs
+  cpuTable.reset hw code.onBoard uniform cpuTable_valid protectedPayloads short fits xs
 
 /-- An existing file may come from firmware, with no proof of how it
 was constructed. These two checks use only the source field table. -/
@@ -84,21 +86,23 @@ theorem m0_external_reset_safe (target : File) (fw : Nat) (a : Reset.Args)
   exact m0_reset_safe _ _ _ (List.any_eq_true.mpr ⟨dt,.head _,compatible⟩) fit
 
 theorem m0_memory_safe (hw : Hardware) (fw hid : Nat)
+    (short : (Fdt.memoryWidths dt).size = .one → hw.ram.size < 2^32)
     (usable : Usable machine (hw.resources cpuTable.rows.length) fw hid)
     (len : dt.size + 4096 ≤ windowBytes)
     (xs : List (Payloads.Update dt) := []) :
     SupervisorSafety (GF := GF) image (hardwareFile hw xs)
       (windowStart hw.ram windowBytes) fw hid :=
-  m0_hardware_safe hw _ fw hid
+  m0_hardware_safe hw _ fw hid short
     (usable.fits (.table uniform cpuTable_valid (cpuTable.count_le hw)) len) xs
 
 theorem m0_memory_reset_safe (hw : Hardware) (fw : Nat) (a : Reset.Args)
+    (short : (Fdt.memoryWidths dt).size = .one → hw.ram.size < 2^32)
     (usable : Usable machine (hw.resources cpuTable.rows.length) fw a.hid.toNat)
     (len : dt.size + 4096 ≤ windowBytes)
     (loc : InWindow hw.ram dt.size windowBytes a.blob)
     (xs : List (Payloads.Update dt) := []) :
     ResetSafety (GF := GF) image (hardwareFile hw xs) fw a :=
-  m0_hardware_reset_safe hw fw a
+  m0_hardware_reset_safe hw fw a short
     (usable.at_address (.table uniform cpuTable_valid (cpuTable.count_le hw)) len loc) xs
 
 theorem m0_external_memory_safe (target : File) (pa : PAddr) (fw hid : Nat)
@@ -114,11 +118,12 @@ theorem m0_external_memory_safe (target : File) (pa : PAddr) (fw hid : Nat)
 /-- Pick both variable instruction words from the selected resources.
 The stub uses a low DTB address, including on boards with high RAM. -/
 theorem m0_reset_for_hart (hw : Hardware) (fw hid : Nat)
+    (short : (Fdt.memoryWidths dt).size = .one → hw.ram.size < 2^32)
     (usable : Usable machine (hw.resources cpuTable.rows.length) fw hid)
     (len : dt.size + 4096 ≤ windowBytes) (small : hid < 2^11)
     (xs : List (Payloads.Update dt) := []) :
     ResetSafety (GF := GF) image (hardwareFile hw xs) fw (firmwareFor hw.ram hid) :=
-  m0_hardware_reset_safe hw fw (firmwareFor hw.ram hid)
+  m0_hardware_reset_safe hw fw (firmwareFor hw.ram hid) short
     (usable.reset (.table uniform cpuTable_valid (cpuTable.count_le hw)) len small) xs
 
 theorem m0_external_memory_reset_safe (target : File) (fw hid : Nat)

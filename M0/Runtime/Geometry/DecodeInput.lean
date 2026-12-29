@@ -126,28 +126,32 @@ theorem field (i : Input machine dt pa firmware) :
   obtain ⟨h,head,walk⟩ := Option.bind_eq_some_iff.mp parse
   have safeMem := walkBound walk (by simp) (by simp)
   unfold Fdt.resources at res
-  obtain ⟨_,_,res⟩ := Option.bind_eq_some_iff.mp res
+  obtain ⟨w,layout,res⟩ := Option.bind_eq_some_iff.mp res
   obtain ⟨_,_,res⟩ := Option.bind_eq_some_iff.mp res
   obtain ⟨mem,get,res⟩ := Option.bind_eq_some_iff.mp res
   obtain ⟨_,valid,res⟩ := Option.bind_eq_some_iff.mp res
-  have n : mem.len = 16 := by
+  have n : mem.len = w.length := by
     unfold guard at valid
     split at valid
     · exact beq_iff_eq.mp (by assumption)
     contradiction
   have bound := Nat.le_trans (safeMem mem get) (headerBound head)
   rw [n] at bound
-  have eq : i.resources.ram = ⟨Fdt.be dt mem.off 8,Fdt.be dt (mem.off+8) 8⟩ :=
+  have eq : i.resources.ram = ⟨Fdt.be dt mem.off w.address.bytes,
+      Fdt.be dt (mem.off+w.address.bytes) w.size.bytes⟩ :=
     congrArg Resources.ram (Option.some.inj res).symm
-  refine ⟨mem.off,?_,rfl,bound,(congrArg RamBank.base eq).symm,(congrArg RamBank.size eq).symm⟩
+  have spec : Field i.config dt mem.off := by
+    rw [← Fdt.memoryWidths_eq parse layout] at bound eq
+    exact ⟨rfl,bound,(congrArg RamBank.base eq).symm,(congrArg RamBank.size eq).symm⟩
+  refine ⟨mem.off,?_,spec⟩
   exact Option.bind_eq_some_iff.mpr ⟨tree,parse,Option.bind_eq_some_iff.mpr ⟨mem,get,rfl⟩⟩
 
-/-- Read the two cells at the exact file offset selected by the
+/-- Read the two fields at the exact file offset selected by the
 firmware parser. The iterator itself is the caller's output boundary. -/
 theorem fromInput (i : Input machine dt pa firmware) {s : State}
     (p : Plan i.config allowHigh) (mapped : pa.toNat + dt.size ≤ 2^39)
     (h : Source i.config dt ((offset dt).getD 0) s) :
-    ∃ t, program.run i.config.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧
+    ∃ t, program.run i.config.ram DecodeStart.pc s (blocks (Fdt.memoryWidths dt)) = some (KA.reservations,t) ∧
       Done i.config s.mem t := by
   obtain ⟨j,hj,f⟩ := field i
   rw [hj] at h

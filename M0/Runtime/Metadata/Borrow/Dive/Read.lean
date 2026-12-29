@@ -37,7 +37,7 @@ private def shared (k : Cell) : BootMapping .sv48 :=
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 private abbrev tokenHalf (cpu : CPU) (k : Cell) : IProp GF :=
-  PagingMode.sv48.bootDual cpu (shared k) linearMapping
+  PagingMode.sv48.bootDual cpu (shared k) linearMapping outsideBoot
 
 private def highWords (q : Nat → DFrac) : IProp GF :=
   iprop((bytesPointsTo Cell.root.pa 8 (q 3) Cell.root.word ∗
@@ -50,7 +50,8 @@ private theorem splitHigh (cpu : CPU) (k : Cell) :
   have whole : (highMapping full).words (GF := GF) = highWords (fun _ => full) := by rfl
   have part : (shared k).words (GF := GF) = highWords k.share := by cases k <;> rfl
   unfold T tokenHalf PagingMode.bootDual
-  rw [whole,part,show (shared k).ok = (highMapping full).ok by rfl]
+  rw [whole,part,show (shared k).Tracked linearMapping =
+    (highMapping full).Tracked linearMapping by rfl]
   unfold highWords
   cases k <;> simp only [Cell.share] <;> constructor
   · iintro ⟨Ht,⟨⟨Hr,Hc,He⟩,Hl⟩,Hd,Htlb⟩

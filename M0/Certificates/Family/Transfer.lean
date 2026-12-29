@@ -16,7 +16,7 @@ section
 local instance : Stack.Window := Stack.Window.deep
 
 theorem discover_ok {steps : Nat} (a : Agreement (scanMask src) src dt)
-    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+    (field : bankSignature dt = bankSignature src)
     (ok : discover img src steps = true) : Discover.check img dt steps = true := by
   unfold discover at ok
   unfold Discover.check
@@ -27,7 +27,8 @@ theorem discover_ok {steps : Nat} (a : Agreement (scanMask src) src dt)
   obtain ⟨pcEq,res⟩ := Bool.and_eq_true_iff.mp ok
   refine Bool.and_eq_true_iff.mpr ⟨pcEq,decide_eq_true ?_⟩
   have ans := of_decide_eq_true res
-  simp only [Discover.Answer,field] at ans ⊢
+  obtain ⟨location,widths⟩ := Prod.mk.inj field
+  simp only [Discover.Answer,location,widths] at ans ⊢
   exact ans
 
 theorem reservations_ok (a : Agreement (scanMask src) src dt) {k : Nat}
@@ -103,41 +104,41 @@ theorem FeatureProof.ofTrace {blocks : Nat}
 
 namespace Certificate
 
-variable (c : Certificate img src n)
+variable {expected : Feature.Masks} (c : Certificate img src n expected)
 
 theorem probe_ok (a : Agreement (probeMask src) src dt) :
-    Feature.Verified img dt c.features := c.probe a
+    Feature.Verified img dt c.features expected := c.probe a
 
 /-- A new number of enabled CPUs may change the allocator path. The
 target's count and each enabled or failed branch must be rechecked.
 The ISA loop is supplied separately because it reads status itself. -/
-def rebuild {target features : Nat} (a : Agreement (scanMask src) src dt)
-    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+def rebuild {target features : Nat} {masks : Feature.Masks} (a : Agreement (scanMask src) src dt)
+    (field : bankSignature dt = bankSignature src)
     (xs : List Child.Item) (calls : walk img src xs true = true)
     (cpu : metadata img dt {c.route.children with items := xs} target = true)
-    (isa : Feature.Verified img dt features) : Reloc.Certificate img dt target := by
+    (isa : Feature.Verified img dt features masks) : Reloc.Certificate img dt target := by
   let route := {c.route with children := {c.route.children with items := xs}}
   refine ⟨c.args,c.memoryBlocks,c.reserved,c.initrd,features,route,?_,a.discover_ok field c.ram,
-    a.reservations_ok c.tables,c.globals,isa,?_⟩
+    a.reservations_ok c.tables,c.globals,masks,isa,?_⟩
   · rw [Args.Verified,a.chosen]
+    letI : Stack.Window := .whole
     exact (a.args img).assemble c.chosen
-  · rw [metadata,Bool.and_eq_true] at cpu
-    rw [Child.Route.valid,Bool.and_eq_true,Child.Schedule.valid,Bool.and_eq_true]
-    exact ⟨a.enter_ok c.cpus,cpu.1,a.verify calls cpu.2⟩
+  · rw [Child.Route.valid,Bool.and_eq_true]
+    exact ⟨a.enter_ok c.cpus,a.verify calls cpu⟩
 
 /-- The original file needs no layout comparison or parser transport. -/
 def forSource : Reloc.Certificate img src n :=
   c.rebuild (Agreement.refl _ _) rfl _ c.children c.cpuFile (c.probe_ok (Agreement.refl _ _))
 
 def transfer (a : Layout src dt)
-    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+    (field : bankSignature dt = bankSignature src)
     (cpu : metadata img dt c.route.children n = true) : Reloc.Certificate img dt n :=
   c.rebuild (a.agreement _) field _ c.children cpu (c.probe_ok (a.agreement _))
 
-def reconfigure {target features : Nat} (a : Agreement (scanMask src) src dt)
-    (field : Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src)
+def reconfigure {target features : Nat} {masks : Feature.Masks} (a : Agreement (scanMask src) src dt)
+    (field : bankSignature dt = bankSignature src)
     (cpu : metadata img dt (schedule img dt c.route.children) target = true)
-    (isa : Feature.Verified img dt features) : Reloc.Certificate img dt target :=
+    (isa : Feature.Verified img dt features masks) : Reloc.Certificate img dt target :=
   c.rebuild a field _ (by rw [walk_classify]; exact c.children) cpu isa
 
 end Certificate

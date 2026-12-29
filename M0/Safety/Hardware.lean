@@ -113,6 +113,19 @@ theorem fits (space : LaunchCapacity m img src.size hw.ram n pa fw)
   exact Resources.Fits.of_capacity space count (sub.nodup distinct)
     (fun id mem => present id (sub.subset mem)) (hw.selected slot enabled)
 
+/-- The image starts below four GiB, so either address width suffices.
+The declared size needs a separate bound only for a one-cell field. -/
+theorem encodable_of_bounds {w : Fdt.Widths} (low : hw.ram.base < Geometry.imageStart)
+    (top : hw.ram.limit < 2^64) (short : w.size = .one → hw.ram.size < 2^32) :
+    hw.encodable w := by
+  constructor
+  · have address : hw.ram.base < 2^32 := Nat.lt_trans low (by decide)
+    refine Nat.lt_of_lt_of_le address ?_
+    cases w.address <;> decide
+  cases h : w.size with
+  | one => exact short h
+  | two => exact Nat.lt_of_le_of_lt (Nat.le_add_left _ _) top
+
 end Reloc.Family.Hardware
 
 namespace Reloc.Family.CpuTable
@@ -144,38 +157,45 @@ theorem reset_iff (u : Uniform img src) (ok : t.Valid) :
 
 def patched (xs : List (Payloads.Update src)) := Payloads.patch (t.file hw) xs
 
-theorem decode_patched (u : Uniform img src) (ok : t.Valid) (safe : Payloads.protects src = true)
-    (fits : hw.encodable) (xs : List (Payloads.Update src)) :
-    Runtime.discover (t.patched hw xs) = some (hw.resources t.rows.length) :=
-  (Payloads.resources u (t.compatible hw u ok) safe xs).trans (t.decoded hw u ok fits)
+theorem decode_patched_iff (u : Uniform img src) (ok : t.Valid) (safe : Payloads.protects src = true)
+    (xs : List (Payloads.Update src)) :
+    Runtime.discover (t.patched hw xs) = some (hw.resources t.rows.length) ↔
+      hw.encodable (Fdt.memoryWidths src) := by
+  rw [patched,Payloads.resources u (t.compatible hw u ok) safe xs]
+  exact t.decoded_iff hw u ok
 
-private theorem encodable
-    (fit : (hw.resources t.rows.length).Fits m img src pa fw hid) : hw.encodable := by
-  have top : hw.ram.limit < 2^64 := fit.2.2.2.1.valid.top
-  unfold Hardware.encodable
-  unfold RamBank.limit at top
-  omega
+theorem decode_patched (u : Uniform img src) (ok : t.Valid) (safe : Payloads.protects src = true)
+    (fits : hw.encodable (Fdt.memoryWidths src)) (xs : List (Payloads.Update src)) :
+    Runtime.discover (t.patched hw xs) = some (hw.resources t.rows.length) :=
+  (t.decode_patched_iff hw u ok safe xs).mpr fits
+
+private theorem encodable (fit : (hw.resources t.rows.length).Fits m img src pa fw hid)
+    (short : (Fdt.memoryWidths src).size = .one → hw.ram.size < 2^32) :
+    hw.encodable (Fdt.memoryWidths src) :=
+  hw.encodable_of_bounds fit.2.2.2.2.2.2.2.before fit.2.2.2.1.valid.top short
 
 variable [Board] [Reset.StubWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx]
 
 theorem supervisor (linked : Linked img) (u : Uniform img src) (ok : t.Valid)
     (safe : Payloads.protects src = true)
+    (short : (Fdt.memoryWidths src).size = .one → hw.ram.size < 2^32)
     (fit : (hw.resources t.rows.length).Fits machine img src pa fw hid)
     (xs : List (Payloads.Update src)) :
     SupervisorSafety (GF := GF) img (t.patched hw xs) pa fw hid := by
   have layouts := VerifiedLayouts.single u
   exact layouts.supervisor_patched linked (.head _) (t.compatible hw u ok) safe
-    ((Resources.launch_iff (t.decoded hw u ok (t.encodable hw fit)) (t.size hw ok)).mpr fit) xs
+    ((Resources.launch_iff (t.decoded hw u ok (t.encodable hw fit short)) (t.size hw ok)).mpr fit) xs
 
 theorem reset (linked : Linked img) (u : Uniform img src) (ok : t.Valid)
     (safe : Payloads.protects src = true)
+    (short : (Fdt.memoryWidths src).size = .one → hw.ram.size < 2^32)
     (fit : (hw.resources t.rows.length).Fits machine img src a.blob fw a.hid.toNat)
     (xs : List (Payloads.Update src)) :
     ResetSafety (GF := GF) img (t.patched hw xs) fw a := by
   have layouts := VerifiedLayouts.single u
   exact layouts.reset_patched linked (.head _) (t.compatible hw u ok) safe
-    ((Resources.reset_iff (t.decoded hw u ok (t.encodable hw fit)) (t.size hw ok)).mpr fit) xs
+    ((Resources.reset_iff (t.decoded hw u ok (t.encodable hw fit short)) (t.size hw ok)).mpr fit) xs
 
 end Reloc.Family.CpuTable
 end M0.Runtime

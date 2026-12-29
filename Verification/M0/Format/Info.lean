@@ -46,8 +46,32 @@ theorem hexBytes : Console.HexBytes image := by
   unfold Console.HexBytes Literal
   decide +kernel
 
+private theorem fresh_append {xs ys : Switch.Code} :
+    Input.fresh (xs ++ ys) = true ↔ Input.fresh xs = true ∧ Input.fresh ys = true := by
+  simp only [Input.fresh,pcs,List.map_append,List.all_append,Bool.and_eq_true]
+
+/-- Check the unchanged pieces independently. Reducing one giant test
+retains a quadratic number of conservative fetch-window comparisons. -/
+private theorem borrow_fresh : Input.fresh Console.borrowCode = true := by decide +kernel
+private theorem classify_fresh : Input.fresh Metadata.Mark.Loop.fullRows = true := by decide +kernel
+private theorem submit_fresh : Input.fresh FrameAllocator.FirstLog.rows = true := by decide +kernel
+private theorem inventory_fresh : Input.fresh Console.inventoryCode = true := by
+  simp only [Console.inventoryCode,fresh_append,classify_fresh,submit_fresh,and_true]
+  refine ⟨?_,?_,⟨?_,?_⟩,?_⟩
+  all_goals decide +kernel
+private theorem allocator_fresh : Input.fresh Console.allocatorCode = true := by decide +kernel
+
+private theorem insertion_fresh : Input.fresh Console.insertionCode = true := by decide +kernel
+
+theorem service_fresh : Input.fresh Console.reservedCode = true := by
+  simp only [Console.reservedCode,fresh_append,borrow_fresh,inventory_fresh,allocator_fresh,
+    insertion_fresh,true_and,and_true]
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  all_goals decide +kernel
+
 theorem consoleCode [Board] [Reset.StubWindow] : Console.Linked image :=
   ⟨FileChecks.BootFile.output,⟨service_instructions,moveCode service_layout service_covered,
-    by decide +kernel,by decide +kernel,service_covered⟩,message,separator,logTags,messageBody,flagBytes,hexBytes⟩
+    service_fresh,by decide +kernel,service_covered⟩,message,separator,logTags,messageBody,flagBytes,hexBytes,
+    by constructor <;> unfold Literal <;> constructor <;> kernel_rfl⟩
 
 end M0.Artifact

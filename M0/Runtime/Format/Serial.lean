@@ -10,9 +10,11 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 4800000
 
-def request (r : RegMap) := WriteStr.requestAt (writerRegs (padInput r)) infoText 4 0x49
+def request (r : RegMap) (d : LogSite := .metadata) :=
+  WriteStr.requestAt (writerRegs (padInput r d) d) infoText 4 0x49
 
-def buffer (r : RegMap) (st : Bytes) := pushed (padInput r) (spill r st)
+def buffer (r : RegMap) (st : Bytes) (d : LogSite := .metadata) :=
+  pushed (padInput r d) (spill r st d) d
 
 def requestGoal (n : Nat) : Goal :=
   ⟨n+2,requestPC,fun t => decide (t.regs.get 10 = 0x49 ∧ t.regs.get 16 = 2 ∧
@@ -27,12 +29,23 @@ theorem request_observed (n : Nat) (r : RegMap) (xs : Bytes) (m : Memory) :
   apply decide_eq_true
   repeat' first | apply And.intro | kernel_rfl
 
-theorem writerRun (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run writerPC (frame (writerRegs (padInput r)) st rest) writer Allocation.imageBank =
-      some (requestPC,frame (request r) st rest) := by
-  exact WriteStr.startAt (p := infoText) (n := 4) (r := writerRegs (padInput r)) (bank := Allocation.imageBank)
+theorem writerRun (d : LogSite) (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
+    Early.run writerPC (frame (writerRegs (padInput r d) d) st rest) writer Allocation.imageBank =
+      some (requestPC,frame (request r d) st rest) := by
+  exact WriteStr.startAt (p := infoText) (n := 4) (r := writerRegs (padInput r d) d) (bank := Allocation.imageBank)
     (m := Node.Cpus.memory st rest) (x := 0x49)
     (by kernel_rfl) (by kernel_rfl) (by decide) (by decide +kernel) (data.first.word ro)
+
+theorem toRequest (d : LogSite) (data : Tables img) (h : LevelArgs d (Node.Cpus.memory st rest))
+    (arg : r.get 12 = formatString)
+    (ro : ReadOnly img (Node.Cpus.memory (spill r st d) rest)) :
+    Early.run tagPC (frame (regs r d) (spill r st d) rest) sites Allocation.imageBank =
+      some (requestPC,frame (request r d) (buffer r st d) rest) := by
+  have out := display d data ro h arg
+  have constants : ReadOnly img (Node.Cpus.memory (buffer r st d) rest) := ReadOnly.newStack ro _
+  have joined := chain out (chain (padRun d (padInput r d) (spill r st d) rest (by kernel_rfl) (by kernel_rfl))
+    (chain (emitRun d data constants (by kernel_rfl) (by kernel_rfl)) (writerRun d data constants)))
+  simpa only [sites,List.append_assoc,buffer] using joined
 
 theorem requestStep (sub : Allocation.imageBank.Within b.ram) (data : Tables img)
     (h : Report b (frame r st rest)) (ro : ReadOnly img (Node.Cpus.memory (spill r st) rest)) :
@@ -41,11 +54,8 @@ theorem requestStep (sub : Allocation.imageBank.Within b.ram) (data : Tables img
   obtain ⟨_,_,_,_,_,_,_,_,arg,_⟩ := h.arguments
   rw [route_step]
   apply run_of_within sub
-  have out := display data ro h.stack arg
-  have constants : ReadOnly img (Node.Cpus.memory (buffer r st) rest) := ReadOnly.newStack ro _
-  have joined := chain out (chain (padRun (padInput r) (spill r st) rest (by kernel_rfl) (by kernel_rfl))
-    (chain (emitRun data constants (by kernel_rfl) (by kernel_rfl)) (writerRun data constants)))
-  simpa only [sites,List.append_assoc,buffer] using joined
+  obtain ⟨_,_,_,_,_,level,_,_,_,first,target,_⟩ := h.stack
+  exact toRequest .metadata data ⟨level,first,target⟩ arg ro
 
 def AtRequest (img : Image) (b : BootConfig) (s : State) (n : Nat) : Prop :=
   ∃ r xs m, Origin b s n r xs m ∧ ReadOnly img (Node.Cpus.memory (buffer r xs) m) ∧

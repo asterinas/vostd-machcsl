@@ -47,17 +47,14 @@ theorem hardware_bank {src : File} (t : CpuTable src) (u : Uniform image src) (o
     (host : (hw.resources t.rows.length).Covered machine)
     (base : hw.ram.base % 4096 = 0) (size : hw.ram.size % 4096 = 0)
     (before : hw.ram.base < imageStart)
+    (short : (Fdt.memoryWidths src).size = .one → hw.ram.size < 2^32)
     (distinct : (hw.resources t.rows.length).ids.Nodup)
     (on : hid ∈ (hw.resources t.rows.length).ids) :
     BankResult (GF := GF) (t.patched hw xs) hw.ram (imageStart - hw.ram.base) hid
       (leastBytes hw.ram.base (hw.resources t.rows.length).ids.length src.size) := by
   have file : BootFile (t.patched hw xs) :=
     BootFile.of_profile u (u.patched (t.compatible hw u ok) xs)
-  have top : hw.ram.limit < 2^64 := Nat.lt_of_le_of_lt host.2.2 ramLimit_lt
-  have enc : hw.encodable := by
-    unfold RamBank.limit at top
-    unfold Hardware.encodable
-    omega
+  have enc := hw.encodable_of_bounds before (Nat.lt_of_le_of_lt host.2.2 ramLimit_lt) short
   have read := t.decode_patched hw u ok payloads enc xs
   have bytes : (t.patched hw xs).size = src.size := (Payloads.size _ xs).trans (t.size hw ok)
   have floor : hw.ram.base + (imageStart - hw.ram.base) = imageStart := by omega

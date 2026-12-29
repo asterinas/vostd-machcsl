@@ -19,8 +19,8 @@ structure Post (s t : State) : Prop where
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def ranges : IProp GF :=
-  iprop(words Skip.base Skip.count Skip.empty ∗ words Skip.secondBase Skip.secondCount Skip.empty ∗
+def ranges (second : Nat → PAddr := Skip.empty) : IProp GF :=
+  iprop(words Skip.base Skip.count Skip.empty ∗ words Skip.secondBase Skip.secondCount second ∗
     words KA.bootL3 Walk.childCount Skip.empty ∗
     words KA.bootL2 1 Skip.empty ∗ words (KA.bootL2+16) 509 Skip.empty ∗
     bytesPointsTo (KA.bootL2+0xff8) 8 (DFrac.own 1) 0)

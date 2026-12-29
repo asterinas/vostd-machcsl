@@ -202,6 +202,7 @@ theorem numbered_boot (t : CpuTable src) (u : Uniform image src) (ok : t.Valid)
     (ram : RamBank) (clock : BitVec 32) (enabled : Nat → Bool) (i : Nat)
     (bank : ram.Within machine.ram) (basePage : ram.base % 4096 = 0)
     (sizePage : ram.size % 4096 = 0) (low : ram.base < imageStart)
+    (short : (Fdt.memoryWidths src).size = .one → ram.size < 2^32)
     (enough : bootBytes (activeSlots t.rows.length enabled).length ≤ ram.size)
     (present : ∀ id < t.rows.length, enabled id = true → id < machine.harts)
     (selected : i < t.rows.length) (on : enabled i = true) (xs : List (Payloads.Update src) := []) :
@@ -211,13 +212,15 @@ theorem numbered_boot (t : CpuTable src) (u : Uniform image src) (ok : t.Valid)
   have limit : t.rows.length ≤ 2^32 := by unfold windowBytes at len; omega
   have usable := usable_numbered ram clock enabled limit bank basePage sizePage low enough
     present selected on
-  exact t.supervisor _ code.onBoard u ok payloads (usable.fits (.table u ok (t.count_le _)) len) xs
+  exact t.supervisor _ code.onBoard u ok payloads short
+    (usable.fits (.table u ok (t.count_le _)) len) xs
 
 theorem numbered_reset (t : CpuTable src) (u : Uniform image src) (ok : t.Valid)
     (payloads : Payloads.protects src = true) (len : src.size + 4096 ≤ windowBytes)
     (ram : RamBank) (clock : BitVec 32) (enabled : Nat → Bool) (i : Nat)
     (bank : ram.Within machine.ram) (basePage : ram.base % 4096 = 0)
     (sizePage : ram.size % 4096 = 0) (low : ram.base < imageStart)
+    (short : (Fdt.memoryWidths src).size = .one → ram.size < 2^32)
     (enough : bootBytes (activeSlots t.rows.length enabled).length ≤ ram.size)
     (present : ∀ id < t.rows.length, enabled id = true → id < machine.harts)
     (selected : i < t.rows.length) (on : enabled i = true) (small : i < 2^11)
@@ -228,6 +231,7 @@ theorem numbered_reset (t : CpuTable src) (u : Uniform image src) (ok : t.Valid)
   have limit : t.rows.length ≤ 2^32 := by unfold windowBytes at len; omega
   have usable := usable_numbered ram clock enabled limit bank basePage sizePage low enough
     present selected on
-  exact t.reset _ code.onBoard u ok payloads (usable.reset (.table u ok (t.count_le _)) len small) xs
+  exact t.reset _ code.onBoard u ok payloads short
+    (usable.reset (.table u ok (t.count_le _)) len small) xs
 
 end M0.FileChecks

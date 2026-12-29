@@ -70,7 +70,7 @@ def saved (dt : File) (x : Names) (c : Cut) : Cut :=
   let pos := first.value.off - 12
   let left := Fdt.word dt 12 - pos
   {c with cells := c.cells.map fun cell =>
-    let value := match cell.pos with
+    let value := match cell.pos - 0xc000 with
       | 3544 | 16112 => Value.ptr (BitVec.ofNat 64 (pos-8))
       | 3568 | 16136 => .ptr (BitVec.ofNat 64 pos)
       | 3576 | 16144 => .lit (BitVec.ofNat 64 left)

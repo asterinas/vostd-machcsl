@@ -1,4 +1,4 @@
-import M0.Runtime.Format.Return
+import M0.Runtime.Format.Log.Separator
 
 /-! After INFO, write the two-byte separator, dispatch the empty string
 and call the nested formatter. All transitions use the post-ECALL
@@ -25,14 +25,10 @@ def nestedPoint (img : Image) (n : Nat) : Checkpoint GF where
 
 variable {img : Image} {n : Nat}
 
-theorem toNested (code : Console.Linked img) (n : Nat)
-    (real : BootImage) (extra : IProp GF) :
-    let cpu := i.hart k
+theorem logSession (code : Console.Linked img) :
     let f := i.handoffFile k
-    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
-    let c := Sbi.post (afterService f) requestPC
-    resumeAt cpu c KA.fmtWrite ((i.nestedPoint k img n).state f real rest) ⊢
-    resumeAt cpu c Console.returnPC ((i.infoPoint k img n).state f real rest) := by
+    Console.Log.Session (i.hart k) (Sbi.post (afterService f) requestPC)
+      (T (GF := GF) (i.hart k)) (f .mtvec) (Sbi.fallbackAt Reset.vector) img := by
   let cpu := i.hart k
   let f := i.handoffFile k
   have seed := Reset.witnessAt cpu
@@ -43,47 +39,32 @@ theorem toNested (code : Console.Linked img) (n : Nat)
   have ready := before.postReady requestPC
   have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
     Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
+  have direct : BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 := by
+    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
+    decide +kernel
+  have same : Sbi.post (Sbi.post (afterService f) requestPC) requestPC =
+      Sbi.post (afterService f) requestPC := rfl
+  exact ⟨fun _ hc => Access.boot cpu hc,svc,direct,cfg,ready,same,code⟩
+
+theorem toNested (code : Console.Linked img) (n : Nat)
+    (real : BootImage) (extra : IProp GF) :
+    let cpu := i.hart k
+    let f := i.handoffFile k
+    let rest := iprop(Sbi.fallbackAt Reset.vector ∗ extra)
+    let c := Sbi.post (afterService f) requestPC
+    resumeAt cpu c KA.fmtWrite ((i.nestedPoint k img n).state f real rest) ⊢
+    resumeAt cpu c Console.returnPC ((i.infoPoint k img n).state f real rest) := by
   dsimp only [infoPoint,nestedPoint]
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %v, %facts, Hs, Hpool, #Hw, Hbase, Hchosen, Hfind,
     Hcells, Hroot, Htrap, HF, Hextra⟩
   obtain ⟨initial,ro⟩ := facts
-  have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.shortRun r v code.separator ro) img code.checked.2.1
-  have loop := WriteStr.nonempty (r := Console.short r v) (img := img)
-    (m := Node.Cpus.memory (buffer r xs) m) (bank := Allocation.imageBank)
-    (p := formatString+2) (n := 2) (dest := Console.literalPC) (stop := formatString+4)
-    svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
-      change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-      decide +kernel) Console.imageWithin code.checked.1 cfg ready
-    (Console.separatorArgs r v code.separator ro) (by kernel_rfl) (by kernel_rfl)
-    (by kernel_rfl) (by
-      unfold WriteStr.target
-      rw [show (Console.short r v).get 1 = Console.literalPC by kernel_rfl]
-      kernel_rfl)
-  have stack (s : RegMap) :
-      Early.State.mk s (Node.Cpus.memory (buffer r xs) m) = frame s (buffer r xs) m := rfl
-  simp only [stack,← Console.writerCode.eq_def,← Console.colonRequest.eq_def] at loop
-  icases literalWindows (GF := GF) img $$ Hw with Hliteral
-  icases writerWindows (GF := GF) img $$ Hw with Hloop
-  icases nextWindows (GF := GF) img $$ Hw with Hnext
-  unfold resumeAt at enter loop
-  unfold Console.afterLevel at enter
-  iapply enter
-  iframe Hliteral Hc Hclk Hp HT Hs
-  iintro Hc Hclk Hp HT Hregs
-  rw [show Sbi.post (Sbi.post (afterService f) requestPC) requestPC =
-      Sbi.post (afterService f) requestPC by rfl] at loop
-  iapply loop
-  iframe Hloop Hc Hclk Hp HT Hregs Htrap HF
-  iintro %w Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
-  have finish := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.nextRun r w code.data code.tags initial.1.post.report.stack ro) img code.checked.2.2.1
-  unfold resumeAt at finish
-  rw [← Console.dropValue r v w] at finish
-  iapply finish
-  iframe Hnext Hc Hclk Hp HT Hout
-  iintro Hc Hclk Hp HT Hchild
+  have sep := Console.Log.separator (r := r) (i.logSession (GF := GF) k code) v
+    (Console.LogArgs.report initial.1.post.report.stack) ro
+  unfold Binary.resumeAt at sep
+  iapply sep
+  iframe Hw Hc Hclk Hp HT Hs Htrap HF
+  iintro %w Hc Hclk Hp HT ⟨Hchild,Htrap,HF⟩
   iapply HΦ $$ Hc Hclk Hp HT
   iexists r, xs, m, w
   isplit

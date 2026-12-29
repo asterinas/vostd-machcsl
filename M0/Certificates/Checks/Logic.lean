@@ -103,6 +103,8 @@ def sltu : Arg → Arg → Option Arg
   | .lit x,.lit y => (x.predicate .BLTU y).map fun t => lit (Word.val (if t then 1 else 0))
   | .lit x,.ptr k =>
     if x = Word.val 0 ∧ k.top < 2^32 then some (.lit (Word.val 1)) else none
+  | .ptr k,.lit y =>
+    if y = Word.val 1 ∧ k.top < 2^32 then some (.lit (Word.val 0)) else none
   | _,_ => none
 
 theorem sltu_ok (h : sltu a b = some z) :
@@ -112,17 +114,17 @@ theorem sltu_ok (h : sltu a b = some z) :
     have k := Word.pred_ok p e
     rw [bcond] at k
     simp only [eval,Value.sltu,k,Word.const_eval]
-  rename_i x k
-  split at h <;> try contradiction
-  rename_i e
-  cases h
-  have small : (k.eval p).toNat < 2^32 := by
-    have lim := e.2
-    rw [Word.nat p _ (decide_eq_true (by omega))]
-    unfold Word.top at lim
-    have := p.bound k.axis
-    omega
-  simp only [eval,e.1,Word.const_eval,Value.sltu,small,true_and,ite_true]
+  all_goals
+    split at h <;> try contradiction
+    rename_i e
+    cases h
+    have small := (show ∀ k : Word, k.top < 2^32 → (k.eval p).toNat < 2^32 from by
+      intro k lim
+      rw [Word.nat p _ (decide_eq_true (by omega))]
+      unfold Word.top at lim
+      have := p.bound k.axis
+      omega) _ e.2
+    simp only [eval,e.1,Word.const_eval,Value.sltu,small,true_and,ite_true]
 
 def unary (f : PAddr → PAddr) : Arg → Option Arg
   | .lit x => x.known.map (fun v => .lit (Word.val (f v)))

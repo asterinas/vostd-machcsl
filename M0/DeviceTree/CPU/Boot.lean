@@ -34,9 +34,9 @@ theorem Route.run (route : Route) (p : Allocation.Plan i.config allowHigh) (ok :
     ∃ k t, program.run i.config.ram KA.cpus (Stack.frame r st (Node.blob pa dt :: m)) k =
       some (Allocation.invoke,t) ∧ Metadata.Arguments i.config t ∧
         ∃ xs, t.mem = Node.Cpus.memory xs (Node.blob pa dt :: m) := by
-  simp only [Route.valid,Schedule.valid,Bool.and_eq_true,decide_eq_true_eq] at h
-  obtain ⟨lookup,hn,steps⟩ := h
-  have f := files i ok mapped hn pub
+  simp only [Route.valid,Schedule.valid,Bool.and_eq_true] at h
+  obtain ⟨lookup,steps⟩ := h
+  have f := files i ok mapped pub
   obtain ⟨_,_,left,atChild⟩ := f.enterCpus p entry (pub.globals i ok st) lookup
   obtain ⟨_,t,right,args⟩ := enumerate f p atChild steps
   exact ⟨_,t,Allocation.transfer left right,args⟩

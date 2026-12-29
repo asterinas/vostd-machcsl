@@ -10,10 +10,23 @@ open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
-def bank (dt : File) : Hole := ⟨(Geometry.DecodeRoute.offset dt).getD 0,16⟩
+/-- A reusable trace must agree on both the field location and the two
+cell counts. Equal total length alone cannot distinguish 1+2 from 2+1. -/
+def bankSignature (dt : File) := (Geometry.DecodeRoute.offset dt,Fdt.memoryWidths dt)
+
+def bank (dt : File) : Hole :=
+  ⟨(Geometry.DecodeRoute.offset dt).getD 0,(Fdt.memoryWidths dt).length⟩
 
 private def payload (node : Fdt.Node) (key : String) : List Hole :=
   ((node.get key).map fun p => Hole.mk p.off p.len).toList
+
+/-- The kernel stores hart IDs in u32 values. In a two-cell reg
+property only the low word is editable. The upper word remains part of
+the checked source, even for a CPU that is currently disabled. -/
+def regSlot (p : Fdt.Field) : Hole :=
+  if p.len = 8 then ⟨p.off + 4,4⟩ else ⟨p.off,p.len⟩
+
+def regSlots (node : Fdt.Node) := ((node.get "reg").map regSlot).toList
 
 def cpuFields (dt : File) (status : Bool) : List Hole :=
   match Fdt.parse dt with
@@ -21,7 +34,7 @@ def cpuFields (dt : File) (status : Bool) : List Hole :=
   | some t =>
     payload t.cpus "timebase-frequency" ++ t.children.flatMap fun node =>
       if node.named "cpu" then
-        payload node "reg" ++ if status then payload node "status" else []
+        regSlots node ++ if status then payload node "status" else []
       else []
 
 def editableFields (dt : File) (status : Bool) : List Hole :=
@@ -84,13 +97,13 @@ of the execution traces. -/
 def items (img : Image) (dt : File) (parent expected : Nat) :
     List Child.Item → Bool → Nat → Nat → Bool
   | [], first, pos, n =>
-    !first && n == expected && decide (pos+4 ≤ Fdt.word dt 36) && Node.Property.token dt pos == 2
+    !first && n == expected && Runtime.Iterator.endCheck dt pos
   | x :: xs, first, pos, n =>
     (x.step.parent == parent && x.step.pos == pos && x.kind.matchesFile img dt first x.step) &&
       items img dt parent expected xs false x.step.stop (n+x.kind.delta)
 
 def metadata (img : Image) (dt : File) (q : Child.Schedule) (n : Nat) : Bool :=
-  decide (Fdt.word dt (Fdt.word dt 8) ≠ 4) && items img dt q.parent n q.items true q.start 0
+  items img dt q.parent n q.items true q.start 0
 
 /-- The DTB descriptor and length are also read outside the instruction
 guard. Compare them explicitly even for masks supplied by a client. -/
@@ -102,21 +115,22 @@ structure Agreement (h : Mask) (src dt : File) : Prop where
 /-- Transport the extension check with the same descriptor and masked
 byte agreement as an ordinary trace. A checked loop with invariant
 branches can discharge this obligation without replaying the full scan. -/
-def FeatureProof (img : Image) (src : File) (n : Nat) : Prop :=
-  ∀ {dt : File}, Agreement (probeMask src) src dt → Feature.Verified img dt n
+def FeatureProof (img : Image) (src : File) (n : Nat) (masks : Feature.Masks := .reference) : Prop :=
+  ∀ {dt : File}, Agreement (probeMask src) src dt → Feature.Verified img dt n masks
 
-structure Certificate (img : Image) (src : File) (harts : Nat) where
+structure Certificate (img : Image) (src : File) (harts : Nat)
+    (masks : Feature.Masks := .reference) where
   args : Nat
   memoryBlocks : Nat
   reserved : Nat
   initrd : Nat
   features : Nat
   route : Child.Route
-  chosen : Trace (scanMask src) (Args.data img src) Args.Final (Args.start src) args
+  chosen : @Trace Stack.Window.whole (scanMask src) (Args.data img src) Args.Final (Args.start src) args
   ram : discover img src memoryBlocks = true
   tables : reservations img src reserved initrd
   globals : Globals.imageOK img = true
-  probe : FeatureProof img src features
+  probe : FeatureProof img src features masks
   cpus : enter img src route = true
   children : walk img src route.children.items true = true
   cpuFile : metadata img src route.children harts = true

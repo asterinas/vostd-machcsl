@@ -12,10 +12,9 @@ open Allocation.Processors
 
 def positions (src : File) : List Child.Item → Nat → Bool
   | [], pos => decide (finish src ≤ Fdt.word src 8 + pos)
-  | x :: xs, _ => decide (finish src ≤ x.step.name src) && positions src xs x.step.stop
+  | x :: xs, _ => decide (finish src ≤ Classify.base (x.step.name src)) && positions src xs x.step.stop
 
 def cpuLayout (src : File) (q : Child.Schedule) : Bool :=
-  decide ((bank src).outside (Fdt.word src 8) 4) &&
     decide (finish src ≤ Fdt.word src 12) && positions src q.items q.start
 
 namespace Layout
@@ -32,38 +31,84 @@ theorem cpu_eq {i : Nat} (hi : finish src ≤ i) : cpuBytes dt i = cpuBytes src 
 variable (hs : finish src ≤ Fdt.word src 12)
 include hs
 
+theorem inspect (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j)
+    (q : PAddr) (n : Nat) (missing : Bool) (check : File → Nat → Nat → Option Bool)
+    (same : ∀ i, finish src ≤ i → ∀ k, check dt i k = check src i k) :
+    inspectText img dt j q n missing (check dt) = inspectText img src j q n missing (check src) := by
+  rw [inspectText,inspectText,a.hdr 36 (by decide),a.seek hs _ _ _ _ _ hj]
+  cases eq : seekKey img src q n j (Fdt.word src 36 / 4) with
+  | none => rfl
+  | some hit =>
+    cases hit with
+    | none => rfl
+    | some pos =>
+      have bound := lower (findKey_iff.mpr eq)
+      have hi : finish src ≤ Fdt.word src 8 + (pos+12) := by omega
+      have text (len : Nat) := Fdt.propertyText_eq (pos := Fdt.word src 8 + (pos+12)) (n := len)
+        (fun j _ => a.byte _ (.inr (Nat.le_trans hi (Nat.le_add_right _ j))))
+      simp only [Isa.dataPos,a.hdr 8 (by decide),a.count (j := pos) (by omega),
+        a.string_eq hi,text,same _ hi]
+      rfl
+
+theorem cpuStatus (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j) :
+    status? img dt j = status? img src j := by
+  apply a.inspect hs img hj Usable.statusKey 6 true (fun f p n => some (statusAt f p n))
+  intro i hi k
+  simp only [statusAt,okay,shortOkay,a.size,a.tailByte hi,a.tailAdd hi]
+
+theorem mmu (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j) :
+    mmu? img dt j = mmu? img src j := by
+  apply a.inspect hs img hj Usable.mmuKey 8 false (mmuAt img)
+  intro i hi k
+  simp only [mmuAt,differentKey,a.equalKey hi,a.tailAdd hi]
+  rfl
+
+theorem deviceType (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j) :
+    device? img dt j = device? img src j := by
+  apply a.inspect hs img hj device 11 false (deviceAt img)
+  intro i hi k
+  simp only [deviceAt,differentKey,a.cpu_eq hi,a.equalKey hi,a.tailAdd hi]
+  rfl
+
 theorem accepts (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j) :
     acceptsCpu img dt j = acceptsCpu img src j := by
-  rw [acceptsCpu,acceptsCpu,
-    a.any hs img hj Usable.statusKey 6 5 (fun f i => string f i 3 && okay f i) (by
-      intro i hi
-      simp only [a.string_eq hi,okay,a.size,a.tailByte hi,a.tailAdd hi]),
-    a.any hs img hj Usable.mmuKey 8 11 (fun f i => string f i 9 && translated img f i) (by
-      intro i hi
-      simp only [a.string_eq hi,translated,a.size,a.equalKey hi,a.tailAdd hi]),
-    a.any hs img hj device 11 4 (fun f i => string f i 2 && cpuBytes f i) (by
-      intro i hi
-      rw [a.string_eq hi,a.cpu_eq hi]),
-    a.prop hs img hj regName]
+  rw [acceptsCpu,acceptsCpu,a.cpuStatus hs img hj,a.mmu hs img hj,
+    a.prop hs img hj regName,a.prop hs img hj regName,a.deviceType hs img hj]
 
 theorem rejects (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j) :
     rejectsCpu img dt j = rejectsCpu img src j := by
-  exact a.any hs img hj Usable.statusKey 6 5 (fun f i => string f i 3 && failedStatus f i) (by
-    intro i hi
-    simp only [a.string_eq hi,failedStatus,a.size,a.tailByte hi,a.tailAdd hi])
+  rw [rejectsCpu,rejectsCpu,a.cpuStatus hs img hj,a.mmu hs img hj,ignoredCpu,ignoredCpu,
+    a.deviceType hs img hj,absentKey,absentKey,a.hdr 36 (by decide),a.seek hs _ _ _ _ _ hj]
 
 theorem kind (img : Image) (s : Child.Step) (first : Bool) (k : Child.Kind)
-    (hi : finish src ≤ s.name src) :
+    (start : finish src ≤ Classify.base (s.name src)) :
     k.matchesFile img dt first s = k.matchesFile img src first s := by
+  have hi : finish src ≤ s.name src := Nat.le_trans start (Nat.sub_le ..)
+  have eq (cpu : Bool) := Classify.check_eq (img := img) (pos := s.name src)
+    (len := s.length) (cpu := cpu) a.size
+    (fun j _ => a.byte _ (.inr (Nat.le_trans start (Nat.le_add_right _ j))))
   cases k with
-  | topology => rw [Child.Kind.matchesFile,Child.Kind.matchesFile,a.name,a.cstr hi]
+  | topology =>
+    simp only [Child.Kind.matchesFile,a.name,Classify.topology,Classify.short,a.cstr hi,eq]
   | cpu ok =>
     have props : finish src ≤ Fdt.word src 8 + s.props := by
       unfold Child.Step.name at hi
       unfold Child.Step.props
       omega
-    simp only [Child.Kind.matchesFile,countable,cpuName,a.name,a.size,a.cpu_eq hi,a.tailAdd hi,
+    simp only [Child.Kind.matchesFile,countable,cpuName,a.name,eq,a.size,a.cpu_eq hi,a.tailAdd hi,
       a.accepts hs img props,a.rejects hs img props]
+
+omit hs in
+theorem terminal_eq {j : Nat} (lo : finish src ≤ Fdt.word src 8 + j) :
+    Runtime.Iterator.endCheck dt j = Runtime.Iterator.endCheck src j := by
+  unfold Runtime.Iterator.endCheck
+  rw [a.hdr 36 (by decide)]
+  generalize (Fdt.word src 36 - j) / 4 = fuel
+  induction fuel generalizing j with
+  | zero => rfl
+  | succ _ ih =>
+    rw [Runtime.Iterator.terminal,Runtime.Iterator.terminal,a.hdr 36 (by decide),a.token lo,
+      ih (j := j+4) (by omega)]
 
 theorem items_eq (img : Image) (p n : Nat) (xs : List Child.Item) (first : Bool) (pos k : Nat)
     (ok : positions src xs pos = true) :
@@ -71,7 +116,7 @@ theorem items_eq (img : Image) (p n : Nat) (xs : List Child.Item) (first : Bool)
   induction xs generalizing first pos k with
   | nil =>
     rw [positions,decide_eq_true_eq] at ok
-    rw [items,items,a.hdr 36 (by decide),a.token ok]
+    rw [items,items,a.terminal_eq ok]
   | cons x xs ih =>
     rw [positions,Bool.and_eq_true,decide_eq_true_eq] at ok
     rw [items,items,a.kind hs img _ _ _ ok.1,ih _ _ _ ok.2]
@@ -80,8 +125,7 @@ omit hs in
 theorem metadata_eq (img : Image) {q : Child.Schedule} (n : Nat)
     (ok : cpuLayout src q = true) : metadata img dt q n = metadata img src q n := by
   simp only [cpuLayout,Bool.and_eq_true,decide_eq_true_eq] at ok
-  rw [metadata,metadata,a.hdr 8 (by decide),a.word _ ok.1.1,
-    a.items_eq ok.1.2 img _ _ _ _ _ _ ok.2]
+  exact a.items_eq ok.1 img _ _ _ _ _ _ ok.2
 
 end Layout
 end M0.Runtime.Reloc.Family

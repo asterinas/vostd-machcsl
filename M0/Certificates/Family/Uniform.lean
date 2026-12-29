@@ -44,7 +44,7 @@ theorem loop {n : Nat} {c : Certificate img src n} {p : LoopProof img src}
   exact (of_decide_eq_true (List.all_eq_true.mp
     (Bool.and_eq_true_iff.mp stable).2 r mem)).2
 
-theorem single {n i : Nat} {c : Certificate img src n}
+theorem single {n i : Nat} {ms : Feature.Masks} {c : Certificate img src n ms}
     (checks : FixedStatuses c) (one : offsets src = [i]) (on : Raw.on src i = true) :
     Uniform img src :=
   ⟨checks.checks.parser,checks.checks.inventory,checks.checks.samples,

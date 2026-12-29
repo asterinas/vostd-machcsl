@@ -2,8 +2,10 @@ import M0.Runtime.Search
 import M0.Code.LinkedProgram
 import M0.DeviceTree.FindArgs
 
-/-! Block entry keys are distinct. The success and failure exits of
-earlyAlloc share five PCs. The static union contains each address once,
+/-! Block entry keys are distinct. The allocator epilogue, the root NOP
+loop, string and property loops, and the ISA intersection share
+123 instruction addresses.
+The static union contains each address once,
 and any selected subset retains that property. -/
 
 namespace M0.Runtime.Coverage
@@ -18,11 +20,11 @@ variable {bank : RamBank} {pc : PAddr} {s : Early.State} {n : Nat}
 theorem linkedKeys : (Keys program).Nodup :=
   distinctKeys 0 _ (by decide +kernel)
 
-theorem linkedRows : program.rows.length = 4160 ∧
+theorem linkedRows : program.rows.length = 4764 ∧
     (Find.pcs ++ allPCs program).Nodup :=
   ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
-theorem distinctCount : (allPCs program).length = 4155 := by decide +kernel
+theorem distinctCount : (allPCs program).length = 4641 := by decide +kernel
 
 theorem checked (h : run program bank pc s n = some (out, last)) :
     program.run bank pc s n = some out ∧

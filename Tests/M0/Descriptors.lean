@@ -1,6 +1,6 @@
 import M0.Memory.FrameMeta
 import M0.Runtime.Format.Coverage
-import M0.Runtime.Format.Borrow
+import M0.Runtime.Format.Allocator
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
 
@@ -82,7 +82,7 @@ private def referencePCs : Option (List PAddr × Nat) := do
     borrow.length + repeated + unwind)
 
 example : (referencePCs.map fun (pcs,steps) =>
-    (pcs.length, Early.fresh 0 pcs, steps)) = some (4962,true,304052) := by decide +kernel
+    (pcs.length, Early.fresh 0 pcs, steps)) = some (5016,true,304106) := by decide +kernel
 
 -- At two complete descriptors the back edge is taken exactly once.
 private def sample (base : PAddr) : Bool := Id.run do
@@ -103,9 +103,12 @@ example : sample 0x100002000 = true := by kernel_rfl
 private def outside := config 2048 (2^39 - 8192)
 example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
-    Input.metadataPC outside = loopPC := by decide +kernel
+    Input.allocatorPC outside = loopPC := by decide +kernel
 
-example : Input.metadataPC big = 0xffffffff80255bb0 := by decide +kernel
+example : Input.allocatorPC big = 0xffffffff80256a0c ∧
+    Input.allocatorPC giant = 0xffffffff80256a0c ∧
+    Metadata.Borrow.Mapping.Enough bootConfig ∧
+    Metadata.Borrow.Mapping.demand bootConfig = 3 := by decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

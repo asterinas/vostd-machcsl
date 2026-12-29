@@ -1,8 +1,7 @@
 import M0.Runtime.Allocation.StringFrame
 
-/-! The linked string conversion walks backwards, trimming NULs. A
-single terminating NUL and a nonzero last ASCII character suffice for
-the property values used in this path. -/
+/-! One iteration of the linked string conversion. It walks backwards
+over zero bytes and returns when the first nonzero byte is found. -/
 
 namespace M0.Runtime.Allocation.Processors.AsStr
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Node M0.Runtime.Replay
@@ -44,6 +43,14 @@ theorem test (st : Bytes) (m : Memory) (bank : RamBank)
   rw [one Blocks.b431]
   simp only [sites,Blocks.b431,basic,Option.getD_some]
   rw [Node.branch .BEQ 14 0 0x74 false readPC cond]
+  rfl
+
+theorem exhausted (st : Bytes) (m : Memory) (bank : RamBank)
+    (len : r.get 14 = idx 0) :
+    program.run bank checkPC (frame r st m) 1 = some (returnPC true,frame r st m) := by
+  rw [one Blocks.b431]
+  simp only [sites,Blocks.b431,basic,Option.getD_some]
+  rw [Node.branch .BEQ 14 0 0x74 true (returnPC true) (by rw [len]; rfl)]
   rfl
 
 theorem byte (ptr : r.get 10 = p) (len : r.get 14 = idx (n+1))

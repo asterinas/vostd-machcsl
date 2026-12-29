@@ -69,12 +69,17 @@ def atMap (b : Bindings) (s : Pattern.ISA.Snapshot) (p : Pattern.Params) : Cut :
       cells := s.cells.map fun (c : Pattern.Fact) => {c with value := shift c.value}}
     state.cut p
 
+section
+local instance : M0.Runtime.Stack.Window := .whole
+
 theorem later_props {dt : File} {x : Names} {p : Bindings}
     (ok : x.chosen.isEmpty = false) :
     laterSweep dt x p =
-      Plan.sweep shallow_link x Arguments.bridge2 (Chosen.after dt x p.bridge true) := by
+      Plan.sweep arguments_link x Arguments.bridge2 (Chosen.after dt x p.bridge true) := by
   unfold laterSweep
   rw [ite_eq_right (by simp [ok])]
+
+end
 
 elab "check_later " src:ident ", " p:ident : tactic => do
   let some ns := names (← embedded src) | throwError "no CPU list"

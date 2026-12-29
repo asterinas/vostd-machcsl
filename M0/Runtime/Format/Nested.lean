@@ -9,114 +9,115 @@ open Node (frame)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def third (r : RegMap) (v : PAddr) :=
-  chooseTag ((afterEmpty r v).set 23 2) (formatString+5)
+def third (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  chooseTag ((afterEmpty r v d).set 23 2) (formatString+5)
 
-def thirdCall (r : RegMap) (v : PAddr) :=
-  callArg (third r v) 32 (logSP+0x20) nestedPC
+def thirdCall (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  callArg (third r v d) 32 (d.caller+0x20) nestedPC d
 
-def childRegs (r : RegMap) (v : PAddr) (st : Bytes) :=
-  let s := ((thirdCall r v).set 10 (metaSP+0x68)).set 6 (nestedPC+2+0xf000)
-  let s := ((s.set 14 (KA.serialPort+2)).set 11 vtable).set 12 (read st 0x3e58 8)
-  ((s.set 13 (read st 0x3e60 8)).set 10 (KA.serialPort+2)).set 6 (argsDisplay+10)
+def childRegs (r : RegMap) (v : PAddr) (st : Bytes) (d : LogSite := .metadata) :=
+  let s := ((thirdCall r v d).set 10 (payload d)).set 6 (nestedPC+2+0xf000)
+  let s := ((s.set 14 (KA.serialPort+2)).set 11 vtable).set 12 (read st (payloadOff d) 8)
+  ((s.set 13 (read st (payloadOff d+8) 8)).set 10 (KA.serialPort+2)).set 6 (argsDisplay+10)
 
-def childStack (r : RegMap) (v : PAddr) (st : Bytes) := formatter (stored r v st)
+def childStack (r : RegMap) (v : PAddr) (st : Bytes) (d : LogSite := .metadata) := formatter (stored r v st d) d
 
 variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 
-theorem toThird (r : RegMap) (v : PAddr) (tags : Tags img)
+theorem toThird (d : LogSite) (r : RegMap) (v : PAddr) (tags : Tags img)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run returnPC (frame (afterEmpty r v) st rest) (afterArg ++ atTag) Allocation.imageBank =
-      some (KA.fmtWrite+0x46,frame (third r v) st rest) := by
-  have prepare : Early.run returnPC (frame (afterEmpty r v) st rest) afterArg Allocation.imageBank =
-      some (KA.fmtWrite+0x62,frame ((afterEmpty r v).set 23 2) st rest) := by kernel_rfl
+    Early.run returnPC (frame (afterEmpty r v d) st rest) (afterArg ++ atTag) Allocation.imageBank =
+      some (KA.fmtWrite+0x46,frame (third r v d) st rest) := by
+  have prepare : Early.run returnPC (frame (afterEmpty r v d) st rest) afterArg Allocation.imageBank =
+      some (KA.fmtWrite+0x62,frame ((afterEmpty r v d).set 23 2) st rest) := by kernel_rfl
   apply chain prepare
   dsimp only [atTag,List.cons_append,List.nil_append]
   rw [load .lbu 20 19 0 (formatString+5) (KA.fmtWrite+0x66) (tags.third.word ro)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
-theorem stored_above (r : RegMap) (v : PAddr) (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) :
-    stored r v st j = st j :=
-  (pushed_above _ _ _ hi).trans (buffer_above _ _ _ hi)
+theorem stored_above (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
+    stored r v st d j = st j :=
+  (pushed_above d _ _ _ hi).trans (buffer_above d _ _ _ hi)
 
-theorem invokeThird (r : RegMap) (v : PAddr)
-    (h : Report.Stack b (Node.Cpus.memory st rest)) :
-    Early.run (KA.fmtWrite+0x46) (frame (third r v) (stored r v st) rest) invoke Allocation.imageBank =
-      some (nestedPC,frame (thirdCall r v) (childStack r v st) rest) := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,ptr,fn,_⟩ := h
+theorem invokeThird (d : LogSite) (r : RegMap) (v : PAddr)
+    (h : LogArgs d (Node.Cpus.memory st rest)) :
+    Early.run (KA.fmtWrite+0x46) (frame (third r v d) (stored r v st d) rest) invoke Allocation.imageBank =
+      some (nestedPC,frame (thirdCall r v d) (childStack r v st d) rest) := by
+  have ptr := h.third
+  have fn := h.dataFmt
   unfold invoke
-  rw [Node.core (KA.fmtWrite+0x4a) 10 32,Node.core (KA.fmtWrite+0x4e) 11 (logSP+0x48),
-      load .ld 10 11 0 (logSP+0x48) (KA.fmtWrite+0x50) (keepStack ptr (stored_above r v st)),
-      load .ld 12 11 8 (logSP+0x50) (KA.fmtWrite+0x52) (keepStack fn (stored_above r v st)),
-      save localSP 18 0 (KA.fmtWrite+0x54) 0x3d10,
-      save localSP 9 8 (KA.fmtWrite+0x56) 0x3d18,
-      save localSP 25 16 (KA.fmtWrite+0x58) 0x3d20]
+  rw [Node.core (KA.fmtWrite+0x4a) 10 32,Node.core (KA.fmtWrite+0x4e) 11 (d.caller+0x48) (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 10 11 0 (d.caller+0x48) (KA.fmtWrite+0x50) (keepStackAt d ptr (stored_above d r v st)),
+      load .ld 12 11 8 (d.caller+0x50) (KA.fmtWrite+0x52) (keepStackAt d fn (stored_above d r v st)),
+      save (localSP d) 18 0 (KA.fmtWrite+0x54) (d.top - 0x70),
+      save (localSP d) 9 8 (KA.fmtWrite+0x56) (d.top - 0x68),
+      save (localSP d) 25 16 (KA.fmtWrite+0x58) (d.top - 0x60)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
 private theorem stackWord {a : PAddr} (k : Nat) {x : PAddr}
     (word : read st k 8 = x)
     (hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers (physical a) 8 = true :=
-      by decide +kernel)
+      by cases ‹LogSite› <;> decide +kernel)
     (pos : (Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical a) = k :=
-      by decide +kernel) :
+      by cases ‹LogSite› <;> decide +kernel) :
     Report.Word (Node.Cpus.memory st rest) (physical a) 8 x := by
   apply (Allocation.head_word (s := Span.mk _ _ st) hit).mpr
   change read st ((Span.mk initStackPA initStackSize (fun _ => 0)).offset (physical a)) 8 = x
   rw [pos]
   exact word
 
-theorem nestedRun (r : RegMap) (v : PAddr)
-    (h : Report.Stack b (Node.Cpus.memory st rest)) :
-    Early.run nestedPC (frame (thirdCall r v) (childStack r v st) rest) nested Allocation.imageBank =
-      some (KA.fmtWrite,frame (childRegs r v st) (childStack r v st) rest) := by
-  obtain ⟨_,_,_,_,_,_,_,_,ptr,_⟩ := h
-  have hi : ∀ j, 0x3d80 ≤ j → childStack r v st j = st j :=
-    fun j hj => (above _ j hj).trans (stored_above _ _ _ j hj)
-  have serial : Report.Word (Node.Cpus.memory (childStack r v st) rest)
-      (physical (localSP+0)) 8 (KA.serialPort+2) :=
-    stackWord 0x3d10 (by
-      rw [childStack,formatter,Node.read_other _ _ _ _ (by decide),Node.read_other _ _ _ _ (by decide),
+theorem nestedRun (d : LogSite) (r : RegMap) (v : PAddr)
+    (h : LogArgs d (Node.Cpus.memory st rest)) :
+    Early.run nestedPC (frame (thirdCall r v d) (childStack r v st d) rest) nested Allocation.imageBank =
+      some (KA.fmtWrite,frame (childRegs r v st d) (childStack r v st d) rest) := by
+  have ptr := h.payloadPtr
+  have hi : ∀ j, d.top ≤ j → childStack r v st d j = st j :=
+    fun j hj => (above d _ j hj).trans (stored_above d _ _ _ j hj)
+  have serial : Report.Word (Node.Cpus.memory (childStack r v st d) rest)
+      (physical ((localSP d)+0)) 8 (KA.serialPort+2) :=
+    stackWord (d.top - 0x70) (by
+      rw [childStack,formatter,Node.read_other _ _ _ _ (by cases d <;> decide +kernel),Node.read_other _ _ _ _ (by cases d <;> decide +kernel),
         Node.read_write])
-  have table : Report.Word (Node.Cpus.memory (childStack r v st) rest) (physical (localSP+8)) 8 vtable :=
-    stackWord 0x3d18 (by rw [childStack,formatter,Node.read_other _ _ _ _ (by decide),Node.read_write])
-  have text : Report.Word (Node.Cpus.memory st rest) (physical (metaSP+0x68)) 8 (read st 0x3e58 8) :=
-    stackWord 0x3e58 rfl
-  have args : Report.Word (Node.Cpus.memory st rest) (physical (metaSP+0x70)) 8 (read st 0x3e60 8) :=
-    stackWord 0x3e60 rfl
-  have enter : Early.run nestedPC (frame (thirdCall r v) (childStack r v st) rest)
+  have table : Report.Word (Node.Cpus.memory (childStack r v st d) rest) (physical ((localSP d)+8)) 8 vtable :=
+    stackWord (d.top - 0x68) (by rw [childStack,formatter,Node.read_other _ _ _ _ (by cases d <;> decide +kernel),Node.read_write])
+  have text : Report.Word (Node.Cpus.memory st rest) (physical (payload d)) 8 (read st (payloadOff d) 8) :=
+    stackWord (payloadOff d) rfl
+  have args : Report.Word (Node.Cpus.memory st rest) (physical (payload d+8)) 8 (read st (payloadOff d+8) 8) :=
+    stackWord (payloadOff d+8) rfl
+  have enter : Early.run nestedPC (frame (thirdCall r v d) (childStack r v st d) rest)
         (nested.take 3) Allocation.imageBank =
-      some (argsDisplay,frame (((thirdCall r v).set 10 (metaSP+0x68)).set 6 (nestedPC+2+0xf000))
-        (childStack r v st) rest) := by
+      some (argsDisplay,frame (((thirdCall r v d).set 10 (payload d)).set 6 (nestedPC+2+0xf000))
+        (childStack r v st d) rest) := by
     dsimp only [nested,List.cons_append,List.nil_append,List.take]
-    rw [load .ld 10 10 0 (logSP+0x20) (nestedPC+2) (keepStack ptr hi)]
+    rw [load .ld 10 10 0 (d.caller+0x20) (nestedPC+2) (keepStackAt d ptr hi)]
     show Early.run _ _ _ _ = some _
-    kernel_rfl
+    cases d <;> kernel_rfl
   rw [← List.take_append_drop 3 nested]
   apply chain enter
   dsimp only [nested,List.cons_append,List.nil_append,List.drop]
-  rw [load .ld 14 11 0 (localSP+0) (argsDisplay+2) serial,
-      load .ld 11 11 8 (localSP+8) (argsDisplay+4) table,
-      load .ld 12 10 0 (metaSP+0x68) (argsDisplay+6) (keepStack text hi),
-      load .ld 13 10 8 (metaSP+0x70) (argsDisplay+8) (keepStack args hi)]
+  rw [load .ld 14 11 0 ((localSP d)+0) (argsDisplay+2) serial,
+      load .ld 11 11 8 ((localSP d)+8) (argsDisplay+4) table,
+      load .ld 12 10 0 (payload d) (argsDisplay+6) (keepStackAt d text hi),
+      load .ld 13 10 8 (payload d+8) (argsDisplay+8) (keepStackAt d args hi)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
-theorem nextRun (r : RegMap) (v : PAddr) (data : Tables img) (tags : Tags img)
-    (h : Report.Stack b (Node.Cpus.memory st rest))
-    (ro : ReadOnly img (Node.Cpus.memory (buffer r st) rest)) :
-    Early.run literalPC (frame (afterLiteral r v) (buffer r st) rest) nextSites Allocation.imageBank =
-      some (KA.fmtWrite,frame (childRegs r v st) (childStack r v st) rest) := by
-  have steps := chain (toSecond r v tags ro) (chain (emptyDisplay r v data h ro)
-    (chain (toThird r v tags (ReadOnly.newStack ro (stored r v st)))
-      (chain (invokeThird r v h) (nestedRun r v h))))
+theorem nextRun (d : LogSite) (r : RegMap) (v : PAddr) (data : Tables img) (tags : Tags img)
+    (h : LogArgs d (Node.Cpus.memory st rest))
+    (ro : ReadOnly img (Node.Cpus.memory (buffer r st d) rest)) :
+    Early.run literalPC (frame (afterLiteral r v d) (buffer r st d) rest) nextSites Allocation.imageBank =
+      some (KA.fmtWrite,frame (childRegs r v st d) (childStack r v st d) rest) := by
+  have steps := chain (toSecond d r v tags ro) (chain (emptyDisplay d r v data h ro)
+    (chain (toThird d r v tags (ReadOnly.newStack ro (stored r v st d)))
+      (chain (invokeThird d r v h) (nestedRun d r v h))))
   simpa only [nextSites,List.append_assoc] using steps
 
-theorem childArgs (r : RegMap) (v : PAddr) (st : Bytes) :
-    let out := childRegs r v st
-    out.get 2 = localSP ∧ out.get 1 = returnPC ∧ out.get 10 = KA.serialPort+2 ∧
-    out.get 11 = vtable ∧ out.get 12 = read st 0x3e58 8 ∧ out.get 13 = read st 0x3e60 8 := by
+theorem childArgs (d : LogSite) (r : RegMap) (v : PAddr) (st : Bytes) :
+    let out := childRegs r v st d
+    out.get 2 = (localSP d) ∧ out.get 1 = returnPC ∧ out.get 10 = KA.serialPort+2 ∧
+    out.get 11 = vtable ∧ out.get 12 = read st (payloadOff d) 8 ∧ out.get 13 = read st (payloadOff d+8) 8 := by
   dsimp only
   repeat' first | apply And.intro | kernel_rfl
 

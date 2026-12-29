@@ -25,25 +25,44 @@ theorem preemptAddr : preemptPA = 0x8028b980 := by decide +kernel
 
 variable {b : BootConfig} {s t u : State} {xs : Bytes} {n : Nat} {x : BitVec 32}
 
-theorem preserved (p : Plan b) (h : Descriptor.Through b s xs t n)
-    (word : Word s.mem preemptPA 4 x) : Word t.mem preemptPA 4 x := by
-  obtain ⟨q,entry,init⟩ := h.execution
-  have miss : (Descriptor.spanFor b xs).covers preemptPA 4 ≠ true := by
-    intro hit
-    have lo : preemptPA.toNat < Input.Tail.apPA.toNat := by decide +kernel
-    exact Nat.not_le_of_gt (Nat.lt_of_lt_of_le lo (Descriptor.above p)) (View.inside_iff.mpr hit).1
-  have old : Word (Descriptor.extend b s xs).mem preemptPA 4 x := (cons_word miss).mpr word
-  refine init.keep ?_ (.inr (Nat.le_trans (by decide +kernel) (Descriptor.above p)))
-  rcases entry.writes with ⟨_,e⟩ | ⟨_,e⟩
-  all_goals
-    rw [e]
-    exact other (other (other (other old (by decide +kernel) _) (by decide +kernel) _)
-      (by decide +kernel) _) (by decide +kernel) _
+def ApartFromSetup (a : PAddr) (k : Nat) : Prop :=
+  (a.toNat + k ≤ Input.Tail.apPA.toNat ∧ a.toNat < Input.Tail.apPA.toNat) ∧
+  apart metaFrame.slot 8 a k ∧ apart Report.alloc 4 a k ∧
+  apart bump 8 a k ∧ apart (Report.alloc+0x38) 8 a k ∧ apart Report.alloc 1 a k
 
-private theorem disjointSlots : ∀ a ∈ slots, apart (physical a) 8 preemptPA 4 := by
-  have test : slots.all (fun a => decide (apart (physical a) 8 preemptPA 4)) = true := by
-    decide +kernel
-  exact fun a ha => of_decide_eq_true (List.all_eq_true.mp test _ ha)
+instance (a : PAddr) (k : Nat) : Decidable (ApartFromSetup a k) := by
+  unfold ApartFromSetup
+  infer_instance
+
+/-- The allocator writes the stack and cursor fields before the descriptor
+loop. Everything else below the managed area retains its old value. -/
+theorem preserved {a : PAddr} {k : Nat} {v : BitVec (8*k)}
+    (p : Plan b) (d : Descriptor.Through b s xs t n)
+    (word : Word s.mem a k v) (sep : ApartFromSetup a k := by decide +kernel) :
+    Word t.mem a k v := by
+  obtain ⟨_,entry,init⟩ := d.execution
+  obtain ⟨lo,slot,lock,low,high,unlock⟩ := sep
+  have miss : (Descriptor.spanFor b xs).covers a k ≠ true := by
+    intro hit
+    exact Nat.not_le_of_gt (Nat.lt_of_lt_of_le lo.2 (Descriptor.above p)) (View.inside_iff.mpr hit).1
+  have old : Word (Descriptor.extend b s xs).mem a k v := (cons_word miss).mpr word
+  refine init.keep ?_ (.inr (Nat.le_trans lo.1 (Descriptor.above p)))
+  have step := other (other old slot Descriptor.returnPC) lock (1 : BitVec 32)
+  rcases entry.writes with ⟨_,e⟩ | ⟨_,e⟩
+  · rw [e]
+    exact other (other step low _) unlock _
+  rw [e]
+  exact other (other step high _) unlock _
+
+theorem Post.offFrame {a : PAddr} {k : Nat} {v : BitVec (8*k)}
+    (post : Post t u) (sp : t.regs.get 2 = FrameMeta.metaSP)
+    (old : Word t.mem a k v)
+    (clear : slots.all (fun x => decide (apart (physical x) 8 a k)) = true := by decide +kernel) :
+    Word u.mem a k v := by
+  apply post.keep old
+  intro item hi
+  have inside : item.1 ∈ slots := by rw [← location sp]; exact List.mem_map_of_mem hi
+  exact of_decide_eq_true (List.all_eq_true.mp clear _ inside)
 
 theorem Post.guardWords (p : Plan b) (gp : bootGP s.regs) (word : Word s.mem preemptPA 4 x)
     (h : Descriptor.Through b s xs t n) (post : Post t u) :
@@ -52,11 +71,7 @@ theorem Post.guardWords (p : Plan b) (gp : bootGP s.regs) (word : Word s.mem pre
   · unfold bootGP
     rw [post.regs]
     exact h.gp.trans gp
-  apply post.keep (preserved p h word)
-  intro item hi
-  apply disjointSlots
-  rw [← location h.stack]
-  exact List.mem_map_of_mem hi
+  exact post.offFrame h.stack (preserved p h word)
 
 theorem atGuard (p : Plan b) (gp : bootGP s.regs) (read : Has s.mem preemptPA 4)
     (h : Descriptor.Through b s xs t n) (post : Post t u) :

@@ -1,7 +1,7 @@
 import M0.DeviceTree.Parser.Search
 import M0.Runtime.Allocation.CountNode
 
-/-! Extract byte and small-string facts from checked slices of an
+/-! Extract byte and ASCII string facts from checked slices of an
 arbitrarily placed device tree. Nothing depends on physical hart IDs. -/
 
 namespace M0.Runtime.Reloc
@@ -40,19 +40,45 @@ theorem Files.atByte (f : Files i img m) (k : Nat) (lim : start+k < dt.size) {x 
   exact f.reader.file st _ lim
 
 def string (dt : File) (start n : Nat) : Bool :=
-  start + (n+2) ≤ dt.size &&
-    (List.range (n+2)).all (fun j => (Dtb.byte dt (start+j)).toNat < 128) &&
-    Dtb.byte dt (start+n) != 0 && Dtb.byte dt (start+(n+1)) == 0
+  start+n ≤ dt.size &&
+    (List.range n).all (fun j => (Dtb.byte dt (start+j)).toNat < 128)
 
-theorem Files.value (f : Files i img m) (ok : string dt start n = true) (short : n+2 < 16) :
-    AsStr.Value i.config.ram (Node.blob pa dt :: m) (location pa start) n := by
-  simp only [string,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_range,
-    bne_iff_ne,beq_iff_eq] at ok
-  obtain ⟨⟨⟨fits,ascii⟩,nz⟩,zero⟩ := ok
-  have text := Ascii.textFile i (Nat.le_of_lt f.above) f.mapped m start (n+2) fits ascii
-    (by intro h; omega)
-  exact ⟨text,⟨_,f.atByte (start := start) n (by omega) rfl,ascii n (by omega),nz⟩,
-    f.atByte _ (by omega) zero⟩
+theorem byteNat (dt : File) (j : Nat) : (Dtb.byte dt j).toNat = dt.byte j := by
+  have small : dt.byte j < 256 := by
+    unfold MachCSL.Binary.File.byte
+    split
+    · exact Nat.mod_lt _ (by decide)
+    decide
+  simp [Dtb.byte,Nat.mod_eq_of_lt small]
+
+private theorem Files.trim (f : Files i img m) (fits : start+n ≤ dt.size)
+    (ascii : ∀ j < n, (Dtb.byte dt (start+j)).toNat < 128) :
+    AsStr.Trim i.config.ram (Node.blob pa dt :: m) (location pa start) n
+      (Fdt.propertyText dt start n).length := by
+  induction n with
+  | zero => exact .empty
+  | succ n ih =>
+    by_cases h : dt.byte (start+n) = 0
+    · rw [Fdt.propertyText_zero h]
+      exact .zero (ih (by omega) (fun j hj => ascii _ (by omega)))
+        (f.atByte n (by omega) (by rw [Dtb.byte,h]; rfl))
+    rw [Fdt.propertyText_last h]
+    refine .last (f.atByte n (by omega) rfl) (ascii n (by omega)) ?_
+    intro bad
+    exact h ((byteNat _ _).symm.trans (congrArg BitVec.toNat bad))
+
+theorem Files.value (f : Files i img m) (ok : string dt start n = true)
+    (wide : 16 ≤ n → read (roBytes img) 0x190 8 = Ascii.mask) :
+    AsStr.Value i.config.ram (Node.blob pa dt :: m) (location pa start) n
+      (Fdt.propertyText dt start n).length := by
+  simp only [string,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_range] at ok
+  obtain ⟨fits,ascii⟩ := ok
+  have text := Ascii.textFile i (Nat.le_of_lt f.above) f.mapped m start n fits ascii (by
+    intro long st
+    obtain ⟨rest,rfl⟩ := f.published
+    exact Ascii.maskRead f.inside (Nat.le_of_lt f.above) st (roBytes img)
+      (⟨Rust.PostFdt.globalPA,56,Find.raw pa dt⟩ :: rest) (wide long))
+  exact ⟨text,f.trim fits ascii⟩
 
 def cpuBytes (dt : File) (pos : Nat) : Bool :=
   pos+3 ≤ dt.size && Dtb.byte dt pos == 99 && Dtb.byte dt (pos+1) == 112 &&

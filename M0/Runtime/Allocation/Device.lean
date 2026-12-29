@@ -13,8 +13,8 @@ namespace Device
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
-theorem run {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (tr : Traversal b (Cpus.memory st m))
-    (data : Found st 0x3ea8 a 4) (val : AsStr.Value b.ram m a 2) (nz : a ≠ 0)
+theorem run {size : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (tr : Traversal b (Cpus.memory st m))
+    (data : Found st 0x3ea8 a size) (val : AsStr.Value b.ram m a size 3) (nz : a ≠ 0)
     (cpu : ∀ st, Cpu b (Cpus.memory st m) a) (ro : ∀ st, Cpu b (Cpus.memory st m) key) :
     ∃ k t st', program.run b.ram ret (frame r st m) k = some (KA.cpuProperty,frame t st' m) ∧
       Live t i ∧ Query t sp Cell.ptr regName 3 Cell.startPC ∧

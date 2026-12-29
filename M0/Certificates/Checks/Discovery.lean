@@ -47,7 +47,7 @@ theorem execute (obs : observed img dt p = true) :
   exact ⟨t,rr,of_decide_eq_true ans⟩
 
 theorem atEnd {t : State} (p : Params) (loc : DecodeRoute.offset dt = some (456+p.delta (.afterField .platform)))
-    (ans : Final t) : Discover.Answer dt (t.eval p) := by
+    (wide : Fdt.memoryWidths dt = .wide) (ans : Final t) : Discover.Answer dt (t.eval p) := by
   obtain ⟨regs,gp,ptr,len,addr,size⟩ := ans
   refine ⟨?_,?_,?_,?_,?_,?_⟩
   · apply List.all_eq_true.mpr
@@ -58,21 +58,22 @@ theorem atEnd {t : State} (p : Params) (loc : DecodeRoute.offset dt = some (456+
   · rw [State.eval,Bank.get_eval,gp]; rfl
   · simp only [State.eval,lookup_ok p ptr,loc,Option.getD_some,Arg.eval,Word.eval,Ascii.idx,BitVec.ofNat_add]
     rfl
-  all_goals simp only [State.eval,lookup_ok p len,lookup_ok p addr,lookup_ok p size,Bank.literal]
+  all_goals simp only [State.eval,lookup_ok p len,lookup_ok p addr,lookup_ok p size,Bank.literal,wide]; rfl
 
 def fits (img : Image) (dt : File) : Bool :=
   match parameters dt 0 (Fdt.word dt 12 - namesBase) 0 0 0 0 0 0 with
   | none => false
   | some p => DecodeRoute.offset dt == some (456+p.delta (.afterField .platform)) &&
-      observed img dt p
+      (Fdt.memoryWidths dt == .wide && observed img dt p)
 
 theorem fits_ok (ok : fits img dt = true) : Family.discover img dt count = true := by
   unfold fits at ok
   split at ok <;> try contradiction
   rename_i p _
-  obtain ⟨loc,obs⟩ := Bool.and_eq_true_iff.mp ok
+  simp only [Bool.and_eq_true] at ok
+  obtain ⟨loc,wide,obs⟩ := ok
   obtain ⟨_,exec,ans⟩ := execute obs
-  have result := atEnd p (beq_iff_eq.mp loc) ans
+  have result := atEnd p (beq_iff_eq.mp loc) (beq_iff_eq.mp wide) ans
   unfold Family.discover
   generalize count = n at exec ⊢
   rw [exec]

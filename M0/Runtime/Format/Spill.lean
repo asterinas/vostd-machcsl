@@ -21,14 +21,19 @@ theorem restore (r : RegMap) (xs : Bytes) (rs : List (BitVec 5)) (i j : Nat)
     (bound : 8 * (i + rs.length) ≤ 0x3d80) (hj : j < rs.length) :
     read (pushAll r xs rs i) (slot (i+j)) 8 = r.get rs[j] := Spill.restore r xs rs i j bound hj
 
-theorem saved_word (r : RegMap) (xs : Bytes) (j : Nat) (hj : j < saved.length) :
-    read (spill r xs) (slot j) 8 = r.get saved[j] := by
-  have h := restore r xs saved 0 j (by decide) hj
+theorem saved_word (r : RegMap) (xs : Bytes) (j : Nat) (hj : j < saved.length)
+    (d : LogSite := .metadata) :
+    read (spill r xs d) (Spill.slot d.top j) 8 = r.get saved[j] := by
+  have h := Spill.restore (top := d.top) r xs saved 0 j (by cases d <;> decide +kernel) hj
   rw [Nat.zero_add] at h
   exact h
 
+theorem untouchedAt (d : LogSite) (r : RegMap) (xs : Bytes) (k : Nat)
+    (h : k < d.top - 88 ∨ d.top ≤ k) : spill r xs d k = xs k :=
+  Spill.outside (top := d.top) r xs saved 0 k (by cases d <;> decide +kernel) h
+
 theorem untouched (r : RegMap) (xs : Bytes) (k : Nat) (h : k < 0x3d28 ∨ 0x3d80 ≤ k) :
-    spill r xs k = xs k :=
-  outside r xs saved 0 k (by decide) h
+    (spill r xs) k = xs k :=
+  untouchedAt .metadata r xs k h
 
 end M0.Runtime.Format

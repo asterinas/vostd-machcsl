@@ -59,13 +59,13 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} (i : Input machi
 
 theorem processor (layout : Geometry.Suitable i.config)
     (linked : Linked img) (fits : img.fits i.config = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : Node.NoLeadingNop dt) (pub : Node.PublishedFrom pa dt m img)
+    (pub : Node.PublishedFrom pa dt m img)
     (image : roOK (roBytes img) = true) (check : supports img dt j = true)
     (h : Ready r st pa dt j) :
     ∃ k t u, program.run i.config.ram requestPC (Stack.frame r st (Node.blob pa dt :: m))
         (k+blocks) = some (nextPC,Stack.frame t u (Node.blob pa dt :: m)) ∧
       After r t st u := by
-  have f := files i (i.geometryFits layout linked.tailLayout fits) mapped hn pub
+  have f := files i (i.geometryFits layout linked.tailLayout fits) mapped pub
   have p := Allocation.fromInput i (i.validLayout layout) (layout.room i.supported.valid)
   unfold supports at check
   cases eq : findKey img dt keyVA 9 j (Fdt.word dt 36 / 4) with

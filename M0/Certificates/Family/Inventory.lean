@@ -10,16 +10,26 @@ open MachCSL Feature Feature.Canonical
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 32768
 
-def fixed (src : File) (node : Fdt.Node) (key : String) :=
-  (node.get key).any fun p => decide ((scanMask src).outside p.off p.len)
+/-- Editing the low word cannot turn a two-cell ID into a value
+outside the kernel's u32 range. The high bytes must stay unmasked. -/
+def register (src : File) (p : Fdt.Field) : Bool :=
+  decide (RegLayout src p ∧ (p.len = 8 → (scanMask src).outside p.off 4))
+
+theorem register_layout {src dt : File} {p : Fdt.Field}
+    (a : Agreement (scanMask src) src dt) (ok : register src p = true) :
+    RegLayout dt p := by
+  obtain ⟨valid,fixed⟩ := of_decide_eq_true ok
+  rcases valid with h | ⟨w,zero⟩
+  · exact .inl h
+  exact .inr ⟨w,(a.word _ (fixed w)).trans zero⟩
 
 /-- Check the static bindings of a CPU. No hart ID or choice of status
 is fixed. Non-CPU nodes, including the topology, contribute no IDs. -/
 def binding (src : File) (node : Fdt.Node) :=
   if !node.named "cpu" then true else
     (node.get "status").any (fun p => p.len == 5) &&
-    (node.get "reg").any (fun p => p.len == 4) &&
-    fixed src node "mmu-type" && fixed src node "device_type" &&
+    (node.get "reg").any (register src) &&
+    (scanMask src).fixed node "mmu-type" && (scanMask src).fixed node "device_type" &&
     (Fdt.stringProp src node "mmu-type").isSome &&
     Fdt.stringProp src node "mmu-type" != some (Fdt.ascii "riscv,none") &&
     Fdt.stringProp src node "device_type" == some (Fdt.ascii "cpu")
@@ -31,37 +41,31 @@ def inventory (src : File) :=
 
 variable {src dt : File} {node : Fdt.Node}
 
-theorem string_eq (a : Agreement (scanMask src) src dt) {key : String}
-    (h : fixed src node key = true) :
-    Fdt.stringProp dt node key = Fdt.stringProp src node key := by
-  rw [Fdt.stringProp,Fdt.stringProp]
-  unfold fixed at h
-  cases e : node.get key with
-  | none => rfl
-  | some p =>
-    rw [e,Option.any_some,decide_eq_true_eq] at h
-    exact Census.stringEq (fun j hj => a.byte _ (Mask.sub h hj))
+theorem statusProp {s : Fdt.Field} (st : node.get "status" = some s)
+    (len : (s.len == 5) = true) (code : encoded dt (Census.position node) = true) :
+    Fdt.stringProp dt node "status" = some (label (on dt (Census.position node))) := by
+  have eq := beq_iff_eq.mp code
+  simp only [Census.position,st,Option.getD_some] at eq ⊢
+  rw [Fdt.stringProp,st,Option.map_some,beq_iff_eq.mp len]
+  cases bit : on dt s.off <;> rw [bit] at eq
+  · exact congrArg some (Fdt.propertyText_cstr (s := label false) eq)
+  exact congrArg some (Fdt.propertyText_cstr (s := label true) eq)
 
 theorem id_eq (a : Agreement (scanMask src) src dt) (valid : binding src node = true)
     (named : node.named "cpu" = true) (code : encoded dt (Census.position node) = true) :
     Fdt.hartId dt node = if on dt (Census.position node)
-      then some ((Fdt.cell dt node "reg").getD 0) else none := by
+      then some ((Fdt.regId dt node).getD 0) else none := by
   simp only [binding,named,Bool.not_true,Bool.false_eq_true,ite_false,Bool.and_eq_true,
     beq_iff_eq,bne_iff_ne,Option.isSome_iff_exists] at valid
   obtain ⟨⟨⟨⟨⟨⟨status,reg⟩,mm⟩,ty⟩,⟨mmu,hmm⟩⟩,ne⟩,hty⟩ := valid
   rw [hmm,ne_eq,Option.some.injEq] at ne
   obtain ⟨s,st,len⟩ := (Option.any_eq_true _ _).mp status
   obtain ⟨r,rp,width⟩ := (Option.any_eq_true _ _).mp reg
-  have read : Fdt.cell dt node "reg" = some (Fdt.word dt r.off) := by
-    simp [Fdt.cell,rp,guard,beq_iff_eq.mp width]
-  have seen : Fdt.stringProp dt node "status" = some (label (on dt (Census.position node))) := by
-    have eq := beq_iff_eq.mp code
-    simp only [Census.position,st,Option.getD_some] at eq ⊢
-    rw [Fdt.stringProp,st]
-    simpa only [bind,Option.bind,beq_iff_eq.mp len] using eq
+  have read := (register_layout a width).read rp
+  have seen := statusProp st len code
   simp [Fdt.ascii] at ne
   cases bit : on dt (Census.position node) <;> rw [bit] at seen <;>
-    simp [Fdt.hartId,named,st,seen,label,guard,Fdt.ascii,string_eq a mm,string_eq a ty,hmm,
+    simp [Fdt.hartId,Fdt.usableHart,bind,Option.bind,failure,named,st,seen,label,guard,Fdt.ascii,a.stringProp mm,a.stringProp ty,hmm,
       ne,hty,read]
 
 theorem collect (a : Agreement (scanMask src) src dt) (nodes : List Fdt.Node)
@@ -77,7 +81,7 @@ theorem collect (a : Agreement (scanMask src) src dt) (nodes : List Fdt.Node)
     rw [List.filterMap_cons,tail,List.filter_cons]
     cases named : n.named "cpu" with
     | false =>
-      have bad : Fdt.hartId dt n = none := by simp [Fdt.hartId,named,guard]
+      have bad : Fdt.hartId dt n = none := Fdt.hartId_nonCpu _ named
       rw [bad]
       rfl
     | true =>

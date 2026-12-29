@@ -15,7 +15,6 @@ def tableSize (b : BootConfig) := BitVec.ofNat 64 (tableBytes b)
 def wordCount (b : BootConfig) := tableBytes b / 8
 def tableLink := KA.copyBsp + 0x5a
 def fillLink := KA.copyBsp + 0x76
-def stop (b : BootConfig) := ptr b (wordCount b)
 def TableSpace (b : BootConfig) (m : Memory) := ∀ i < wordCount b, Has m (slot b i) 8
 
 variable {b : BootConfig} {i : Nat}
@@ -56,39 +55,6 @@ theorem cell_eq (hi : i ≤ wordCount b) : (slot b i).toNat = (table b).toNat + 
 
 theorem cellTop (hi : i < wordCount b) : (slot b i).toNat + 8 ≤ copiesStart b := by
   rw [p.cell_eq (Nat.le_of_lt hi), ← p.tableEnd, ← p.words.1]
-  omega
-
-theorem pointer_eq (limit : copiesStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
-    (ptr b i).toNat = 0xffff800000000000 + (table b).toNat + 8 * i := by
-  have eq := p.cell_eq hi
-  have w := p.words.1
-  have a := p.tableEnd
-  rw [ptr, direct_eq (by omega), eq, Nat.add_assoc]
-
-theorem lessStop (limit : copiesStart b ≤ linearLimit) (hi : i ≤ wordCount b) :
-    (ptr b i).ult (stop b) = decide (i < wordCount b) := by
-  rw [BitVec.ult, stop, p.pointer_eq limit hi, p.pointer_eq limit (Nat.le_refl _)]
-  exact decide_eq_decide.mpr (by omega)
-
-theorem aligned : (tableSize b).toNat % 8 = 0 := by
-  rw [p.bytes_eq, ← p.words.1]
-  omega
-
-theorem stop_eq : stop b = tableSize b + direct (table b) := by
-  rw [stop, ptr, slot, p.words.1, direct_add, BitVec.add_comm]
-  rfl
-
-theorem cellLegal (limit : copiesStart b ≤ linearLimit) (hi : i < wordCount b) :
-    physical (ptr b i) = slot b i ∧ Early.legal (ptr b i) 8 b.ram = true := by
-  have high := p.cellTop hi
-  have top := p.startLimit
-  have eq := p.cell_eq (Nat.le_of_lt hi)
-  have bot := p.bottom
-  have endlt := p.end_le
-  have lim := p.top.1
-  refine linear (a := slot b i) (by omega) ?_ ⟨by omega, by omega⟩
-  rw [eq, p.base]
-  have := p.layout.kernelPage
   omega
 
 end Plan

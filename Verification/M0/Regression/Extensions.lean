@@ -38,7 +38,7 @@ private theorem valid : table.Valid := by decide +kernel
 
 theorem exactly (other : File) :
     Raw.compatible moved other = true ↔
-      ∃ hw : Hardware, hw.encodable ∧
+      ∃ hw : Hardware, hw.encodable (Fdt.memoryWidths moved) ∧
         ∃ xs : List (Payloads.Update moved), SameBytes (table.patched hw xs) other :=
   table.compatible_iff_generated profile valid (by decide +kernel)
 
@@ -60,7 +60,8 @@ theorem reset (on : Nat → Bool)
 
 /-- The same alternate probe proof handles any new IDs, clock,
 nonempty subset at launch, RAM bank and protected edits. -/
-theorem reconfigured (hw : Hardware) (fits : hw.encodable) (xs : List (Payloads.Update moved))
+theorem reconfigured (hw : Hardware) (fits : hw.encodable (Fdt.memoryWidths moved))
+    (xs : List (Payloads.Update moved))
     (wanted reserve : Option Nat) :
     Result (GF := GF) (table.patched hw xs) wanted reserve
       (some (planFor moved (hw.resources table.rows.length) wanted reserve)) :=

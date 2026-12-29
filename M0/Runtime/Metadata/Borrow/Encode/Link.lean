@@ -1,8 +1,8 @@
 import M0.Runtime.Metadata.Borrow.Encode.Proof
 
-/-! The caller provided a page-table variant of PteScalar, flag 0x40
-and the physical address of the boot L2 table. The returned register
-contains the proposed PTE. There is no write to the table in this block. -/
+/-! Instantiate the page-table variant of PteScalar at a caller-provided
+stack offset. The walker updates existing pointers at SP+8 and the mapper
+creates fresh ones at SP+104. The PTE store follows this call. -/
 namespace M0.Runtime.Metadata.Borrow.Encode
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation
 open FrameMeta (metaSP)
@@ -19,25 +19,27 @@ theorem firmwarePointer :
     encoded KA.bootL2 0x40 = kPtr KA.l2PPN ||| 0x100 ∧
     encoded KA.bootL2 0x40 = 0x20081101 := by decide +kernel
 
-def Frame (sp : PAddr) :=
+def Frame (sp : PAddr) (off : PAddr := 8) :=
   let top := sp + (-16)
   let save := top + 8
   let stack : Span := ⟨initStackPA,initStackSize,fun _ => 0⟩
   legal top 8 imageBank = true ∧ legal save 8 imageBank = true ∧
   stack.covers (physical top) 8 = true ∧ stack.covers (physical save) 8 = true ∧
   (physical save).toNat = (physical top).toNat + 8 ∧
-  apart (physical save) 8 (physical (sp+8)) 1 ∧
-  apart (physical save) 8 (physical (sp+8+1)) 1 ∧
-  apart (physical save) 8 (physical (sp+8+8)) 8
+  apart (physical save) 8 (physical (sp+off)) 1 ∧
+  apart (physical save) 8 (physical (sp+off+1)) 1 ∧
+  apart (physical save) 8 (physical (sp+off+8)) 8
 
-theorem readyAt {sp : PAddr}
+theorem readyAt {sp off : PAddr}
     (tag : PadIntegral.Read imageBank z.mem (z.regs.get 10) 1 1)
     (attrs : PadIntegral.Read imageBank z.mem (z.regs.get 10+1) 1 flags)
     (page : PadIntegral.Read imageBank z.mem (z.regs.get 10+8) 8 pa)
-    (base : z.regs.get 10 = z.regs.get 2 + 8)
+    (base : z.regs.get 10 = z.regs.get 2 + off)
     (space : Walk.StackSpace z.mem) (ptr : z.regs.get 2 = sp)
     (ok : guardMask &&& pa = 0 := by decide +kernel)
-    (frame : Frame sp := by unfold M0.Runtime.Metadata.Borrow.Encode.Frame; dsimp only; decide +kernel) : Ready z pa flags := by
+    (frame : Frame sp off := by
+      unfold M0.Runtime.Metadata.Borrow.Encode.Frame; dsimp only; decide +kernel) :
+    Ready z pa flags := by
   obtain ⟨lo,hi,x,y,adj,a,b,c⟩ := frame
   refine ⟨tag,attrs,page,ok,?_,?_,?_,?_,?_,?_,?_,?_⟩
   all_goals simp only [slot,link,savedRA,localSP,base,ptr]

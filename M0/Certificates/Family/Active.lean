@@ -41,7 +41,8 @@ theorem statusFields_of_inventory {src : File} (ok : Raw.inventory src = true) :
   · exact .inl (.inr payload)
 
 namespace FixedStatuses
-variable {img : Image} {src dt : File} {n : Nat} {c : Family.Certificate img src n}
+variable {img : Image} {src dt : File} {n : Nat} {ms : Feature.Masks}
+    {c : Family.Certificate img src n ms}
     (cache : FixedStatuses c)
 
 include cache in
@@ -65,7 +66,7 @@ theorem sameProbe (ok : Raw.compatible src dt = true)
   have left := Raw.hit_of_encoded (status i mem) (cache.checks.samples i mem)
   have right := Raw.hit_of_encoded (cache.encoded i mem).1 (cache.checks.samples i mem)
   rw [same i mem] at left
-  simp only [hit,List.all_eq_true,List.mem_range,beq_iff_eq] at left right
+  simp only [hit,StatusWidth.size,List.all_eq_true,List.mem_range,beq_iff_eq] at left right
   simp only [Hole.outside] at overlap
   have eq := (left (j - i) (by omega)).symm.trans (right (j - i) (by omega))
   rwa [Nat.add_sub_of_le (show i ≤ j by omega)] at eq

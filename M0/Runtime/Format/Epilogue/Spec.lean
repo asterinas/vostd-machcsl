@@ -30,16 +30,16 @@ def outerDone := afterText ++ finishTags
 def afterNewline := outerDone ++ finishSites
 def finalPath := toNewline ++ afterNewline
 
-structure EndBytes (img : Image) : Prop where
-  inner : Literal img (Metadata.message+54) 1 0
+structure EndBytes (img : Image) (d : LogSite := .metadata) : Prop where
+  inner : Literal img (tagAt d+5) 1 0
   length : Literal img (formatString+6) 1 1
   byte : Literal img (formatString+7) 1 10
   outer : Literal img (formatString+8) 1 0
 
 /-- The frame contains the values saved by this invocation. The
 offset is measured in doublewords below the outer caller's stack. -/
-def SavedAt (xs : Bytes) (r : RegMap) (off : Nat) :=
-  ∀ j (hj : j < saved.length), read xs (slot (off+j)) 8 = r.get saved[j]
+def SavedAt (xs : Bytes) (r : RegMap) (off : Nat) (d : LogSite := .metadata) :=
+  ∀ j (hj : j < saved.length), read xs (Spill.slot d.top (off+j)) 8 = r.get saved[j]
 
 structure Returned (r q : RegMap) (sp : PAddr) : Prop where
   stack : q.get 2 = sp

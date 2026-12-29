@@ -92,10 +92,16 @@ theorem run (link : Linked l c) (ok : Valid s bank) (h : Input l s f bank r xs m
   run_chain (enterRun link ok h) (run_chain (callRun link h)
     (run_chain (helperRun link ok (helperArgs l s f r) (pushed s r xs) m rfl rfl rfl rfl) (finishRun link ok h)))
 
+theorem validWith [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg) (within : bank.Within machine.ram)
+    {K : IProp GF} (access : Mapped.Access cpu cfg K) (link : Linked l c) (ok : Valid s bank) (h : Input l s f bank r xs m) :
+    (contract (GF := GF) cpu l s f c.sites r xs m).Valid phys K cpu cfg :=
+  Early.run_pathWith within cpu cfg hc access _ _ _ _ _ (run link ok h)
+
 theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg) (within : bank.Within machine.ram)
     (link : Linked l c) (ok : Valid s bank) (h : Input l s f bank r xs m) :
     (contract (GF := GF) cpu l s f c.sites r xs m).Valid phys (T cpu) cpu cfg :=
-  Early.run_pathIn within cpu cfg hc _ _ _ _ _ (run link ok h)
+  validWith cpu hc within (Mapped.Access.boot cpu hc) link ok h
 
 end M0.Runtime.PadIntegral

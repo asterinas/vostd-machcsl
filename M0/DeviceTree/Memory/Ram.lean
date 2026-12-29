@@ -16,11 +16,11 @@ set_option maxRecDepth 16384
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) {img : Image} {n m budget search : Nat} {s t : State}
 
-/-- Node lookup stops at the big-endian decoder. DecodeRoute.fromInput
-then takes exactly 23 blocks to store the first RAM region. -/
-def ramBlocks (search : Nat) := search + 23
+/-- Count the actual block path for this tuple. The narrow address
+reader has an extra dispatch branch, including on exhaustion. -/
+def ramBlocks (dt : File) (search : Nat) := search + DecodeRoute.blocks (Fdt.memoryWidths dt)
 
-def reservationPoint (args search : Nat) := args + 2063 + ramBlocks search
+def reservationPoint (dt : File) (args search : Nat) := args + 2063 + ramBlocks dt search
 
 structure AtReservations (img : Image) (prefixBlocks : Nat) (t : State) : Prop where
   reached : program.run i.config.ram KA.nodeFind (i.commonStart img) prefixBlocks =
@@ -37,10 +37,10 @@ section
 local instance : Stack.Window := Stack.Window.deep
 
 theorem ramFromMemoryFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (atMem : i.AtMemory img n s) (cert : Discover.check img dt search = true) :
-    ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks search) = some (KA.reservations,t) ∧
-      i.AtReservations img (reservationPoint n search) t ∧
+    ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks dt search) = some (KA.reservations,t) ∧
+      i.AtReservations img (reservationPoint dt n search) t ∧
       (∀ {a k x}, Report.Word s.mem a k x → Discover.Safe a k →
         DecodeRoute.Stable a k → Report.Word t.mem a k x) := by
   obtain ⟨st,has,initial⟩ := Discover.initial h ok atMem
@@ -49,7 +49,7 @@ theorem ramFromMemoryFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img 
     (s.regs.set 1 (read st 0x6c48 8))
   have linear : e.base = Rust.linearVA pa := by rw [base,location]; simp
   have gp : bootGP e.regs := by rw [init]; exact ready.gp
-  have acc := Discover.access (img := img) i (i.plan h) ok mapped hn base
+  have acc := Discover.access (img := img) i (i.plan h) ok mapped base
   have entry := Discover.entered (m := Discover.tail img pa dt) ready.args init
   unfold Discover.check at cert
   split at cert
@@ -69,7 +69,7 @@ theorem ramFromMemoryFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img 
     (fun w safe => free (Discover.outsideTail hi safe.1) w)
     (Allocation.runShape left)
   obtain ⟨t,right,d⟩ := DecodeRoute.fromInput i (i.plan h) mapped src
-  obtain ⟨_,src0,_,_,saved⟩ := atMem.parser
+  obtain ⟨_,src0,saved⟩ := atMem.parser
   have flag := saved.keep src0.flag (by decide +kernel)
   have pub : Discover.Published img pa dt v.mem :=
     Discover.published (u := u) rel.2
@@ -83,21 +83,21 @@ theorem ramFromMemoryFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img 
   exact d.keep (free (Discover.outsideTail hi far.1) old) safe
 
 theorem ramFromMemory (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (atMem : i.AtMemory img n s) (cert : Discover.check img dt search = true) :
-    ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks search) = some (KA.reservations,t) ∧
-      i.AtReservations img (reservationPoint n search) t := by
-  obtain ⟨t,run,post,_⟩ := ramFromMemoryFrame i h ok mapped hn atMem cert
+    ∃ t, program.run i.config.ram KA.fdtMemory s (ramBlocks dt search) = some (KA.reservations,t) ∧
+      i.AtReservations img (reservationPoint dt n search) t := by
+  obtain ⟨t,run,post,_⟩ := ramFromMemoryFrame i h ok mapped atMem cert
   exact ⟨t,run,post⟩
 
 end
 
 theorem atReservations (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true) :
-    ∃ t, i.AtReservations img (reservationPoint n search) t := by
-  obtain ⟨_,atMem⟩ := i.atMemory h ok mapped hn trace
-  obtain ⟨t,_,post⟩ := i.ramFromMemory h ok mapped hn atMem cert
+    ∃ t, i.AtReservations img (reservationPoint dt n search) t := by
+  obtain ⟨_,atMem⟩ := i.atMemory h ok mapped trace
+  obtain ⟨t,_,post⟩ := i.ramFromMemory h ok mapped atMem cert
   exact ⟨t,post⟩
 
 def AfterRAM (img : Image) (n m : Nat) : Prop :=
@@ -116,11 +116,11 @@ theorem afterRamOfPrefix (h : Suitable i.config allowHigh)
     (Snapshot.search_sound (i.spaceCommon img (i.plan h).end_le) found)
 
 theorem middleOfRAM (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
-    (cert : Discover.check img dt search = true) (bridge : i.AfterRAM img (reservationPoint n search) m) :
-    i.Middle img n (ramBlocks search+m) := by
+    (mapped : pa.toNat + dt.size ≤ 2^39)
+    (cert : Discover.check img dt search = true) (bridge : i.AfterRAM img (reservationPoint dt n search) m) :
+    i.Middle img n (ramBlocks dt search+m) := by
   intro s old
-  obtain ⟨t,left,post⟩ := i.ramFromMemory h ok mapped hn old cert
+  obtain ⟨t,left,post⟩ := i.ramFromMemory h ok mapped old cert
   unfold Snapshot.ReachedFrom
   simp only [Replay.Program.run_add,left,Option.bind_some]
   exact bridge t post

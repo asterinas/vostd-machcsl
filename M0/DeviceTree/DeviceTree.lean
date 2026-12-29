@@ -1,10 +1,11 @@
-import M0.Code.Elf
+import M0.DeviceTree.CellWidths
 
 /-! Extract boot resources from an FDT without assuming offsets, a
 particular RAM size or a fixed list of harts. This is a specification
 of the input, separate from the machine code implementing the traversal.
-The supported binding has one memory tuple with two cells per field
-and a single address cell for hart IDs. -/
+The supported binding has one memory tuple with one or two cells per field
+and one or two address cells for hart IDs. The IDs themselves must
+fit the u32 values used by the kernel. -/
 namespace M0.Runtime
 open MachCSL
 
@@ -132,27 +133,166 @@ def cell (dt : File) (n : Node) (key : String) : Option Nat := do
   guard (p.len == 4)
   return word dt p.off
 
-def stringProp (dt : File) (n : Node) (key : String) : Option Name := do
-  let p ← n.get key
-  cstr dt p.off p.len
+/-- CPU property values follow NodeProperty.as_str. Remove the trailing
+NULs, including any padding in the declared length. A NUL in the middle
+of the property remains part of the value. Property names still use
+the first terminator in the strings block. -/
+def propertyText (dt : File) (pos : Nat) : Nat → Name
+  | 0 => []
+  | n+1 =>
+    let tail := propertyText dt (pos+1) n
+    let x := dt.byte pos
+    if x == 0 && tail.isEmpty then [] else x :: tail
 
-/-- Status, MMU, type and reg checks for well-formed CPU nodes. -/
-def hartId (dt : File) (node : Node) : Option Nat := do
+theorem propertyText_eq {d e : File} {pos n : Nat}
+    (same : ∀ j < n, d.byte (pos+j) = e.byte (pos+j)) :
+    propertyText d pos n = propertyText e pos n := by
+  induction n generalizing pos with
+  | zero => rfl
+  | succ n ih =>
+    have first := same 0 (Nat.zero_lt_succ _)
+    rw [Nat.add_zero] at first
+    have tail := ih (pos := pos+1) (fun j hj => by
+      rw [Nat.add_assoc]
+      exact same (1+j) (by omega))
+    rw [propertyText,propertyText,first,tail]
+
+theorem propertyText_zero {dt : File} {pos n : Nat} (last : dt.byte (pos+n) = 0) :
+    propertyText dt pos (n+1) = propertyText dt pos n := by
+  induction n generalizing pos with
+  | zero => rw [Nat.add_zero] at last; simp [propertyText,last]
+  | succ n ih =>
+    have tail := ih (pos := pos+1) (by rw [show pos+1+n = pos+(n+1) by omega]; exact last)
+    conv => rhs; rw [propertyText]
+    rw [propertyText,tail]
+
+theorem propertyText_last {dt : File} {pos n : Nat} (last : dt.byte (pos+n) ≠ 0) :
+    (propertyText dt pos (n+1)).length = n+1 := by
+  induction n generalizing pos with
+  | zero => rw [Nat.add_zero] at last; simp [propertyText,last]
+  | succ n ih =>
+    have tail := ih (pos := pos+1) (by rw [show pos+1+n = pos+(n+1) by omega]; exact last)
+    have nz : (propertyText dt (pos+1) (n+1)).isEmpty = false := by
+      rw [List.isEmpty_eq_false_iff]
+      intro h
+      rw [h,List.length_nil] at tail
+      omega
+    rw [propertyText]
+    simp only [nz,Bool.and_false,Bool.false_eq_true,
+      ite_false,List.length_cons,tail]
+
+theorem propertyText_length (dt : File) (pos n : Nat) : (propertyText dt pos n).length ≤ n := by
+  induction n generalizing pos with
+  | zero => exact Nat.le_refl _
+  | succ n ih =>
+    rw [propertyText]
+    dsimp only
+    split
+    · exact Nat.zero_le _
+    exact Nat.succ_le_succ (ih _)
+
+theorem propertyText_cstr {dt : File} {pos : Nat} {s : Name}
+    (h : cstr dt pos (s.length+1) = some s) :
+    propertyText dt pos (s.length+1) = s := by
+  induction s generalizing pos with
+  | nil =>
+    simp only [List.length_nil,cstr] at h
+    split at h <;> simp_all [propertyText]
+  | cons x xs ih =>
+    rw [List.length_cons,cstr] at h
+    dsimp only at h
+    split at h
+    · cases h
+    rename_i nz
+    obtain ⟨_,read,eq⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl,rfl⟩ := List.cons.inj eq
+    rw [List.length_cons,propertyText,ih read]
+    simp [nz]
+
+def stringProp (dt : File) (n : Node) (key : String) : Option Name :=
+  (n.get key).map fun p => propertyText dt p.off p.len
+
+/-- Decode the complete big-endian reg property before considering the
+kernel's narrowing conversion. The layout check rejects a nonzero
+upper word instead of silently truncating it. -/
+def regId (dt : File) (node : Node) : Option Nat := do
+  let p ← node.get "reg"
+  guard (p.len == 4 || p.len == 8)
+  return be dt p.off p.len
+
+theorem regId_of_cell {dt : File} {node : Node} {id : Nat}
+    (h : cell dt node "reg" = some id) : regId dt node = some id := by
+  rw [cell] at h
+  obtain ⟨p,field,h⟩ := Option.bind_eq_some_iff.mp h
+  by_cases size : p.len = 4
+  · simpa [regId,field,guard,size,word] using h
+  simp [guard,size] at h
+  cases h
+
+/-- CPU reg properties must agree with the parent bus declaration.
+A disabled CPU need not have a reg property. -/
+def regFits (dt : File) (cells : Option Nat) (node : Node) : Bool :=
+  !node.named "cpu" || (node.get "reg").all fun p =>
+    ((cells == some 1 && p.len == 4) || (cells == some 2 && p.len == 8)) &&
+    (regId dt node).any fun id => decide (id < 2^32)
+
+def cpuCells (dt : File) (xs : List Node) (cells : Option Nat) : Bool :=
+  (cells == some 1 || cells == some 2) && xs.all (regFits dt cells)
+
+/-- The ISA intersection uses every CPU with an enabled status and a
+usable MMU, even if it is not selected by the later hart ID iterator. -/
+def usableHart (dt : File) (node : Node) : Option Unit := do
   guard (node.named "cpu")
   if (node.get "status").isSome then
     let status ← stringProp dt node "status"
     guard (status == ascii "okay" || status == ascii "ok")
   let mmu ← stringProp dt node "mmu-type"
   guard (mmu != ascii "riscv,none")
+
+/-- The processor count additionally requires a CPU descriptor and a
+representable hart ID. The kernel skips a missing ID, but does not skip
+an invalid reg length. The latter is excluded by cpuCells. -/
+def hartId (dt : File) (node : Node) : Option Nat := do
+  usableHart dt node
   guard ((← stringProp dt node "device_type") == ascii "cpu")
-  cell dt node "reg"
+  regId dt node
+
+theorem usable_of_id {dt : File} {node : Node} {id : Nat} (h : hartId dt node = some id) :
+    usableHart dt node = some () := by
+  obtain ⟨_,usable,_⟩ := Option.bind_eq_some_iff.mp h
+  exact usable
+
+theorem hartId_nonCpu (dt : File) {node : Node} (h : node.named "cpu" = false) :
+    hartId dt node = none := by
+  unfold hartId usableHart
+  rw [h]
+  rfl
+
+/-- The linked node iterator defaults an absent root count to two
+address cells or one size cell. An explicit property must still hold
+one complete, supported count. -/
+def widths (dt : File) (root : Node) : Option Widths := do
+  let addr := if (root.get "#address-cells").isNone then some 2 else cell dt root "#address-cells"
+  let size := if (root.get "#size-cells").isNone then some 1 else cell dt root "#size-cells"
+  Widths.ofCounts (← addr) (← size)
+
+/-- The default is used only to give executable observers a total width.
+Successful discovery always identifies the precise counts in the file. -/
+def memoryWidths (dt : File) : Widths :=
+  ((parse dt).bind fun t => widths dt t.root).getD .wide
+
+theorem memoryWidths_eq {dt : File} {tree : Tree} {w : Widths}
+    (parsed : parse dt = some tree) (hw : widths dt tree.root = some w) :
+    memoryWidths dt = w := by
+  simp only [memoryWidths,parsed,Option.bind_some,hw,Option.getD_some]
 
 def resources (dt : File) (t : Tree) : Option Resources := do
-  guard (cell dt t.root "#address-cells" == some 2 && cell dt t.root "#size-cells" == some 2)
-  guard (cell dt t.cpus "#address-cells" == some 1 && cell dt t.cpus "#size-cells" == some 0)
+  let w ← widths dt t.root
+  guard (cpuCells dt t.children (cell dt t.cpus "#address-cells") &&
+    cell dt t.cpus "#size-cells" == some 0)
   let mem ← t.memory.get "reg"
-  guard (mem.len == 16)
-  let bank : RamBank := ⟨be dt mem.off 8, be dt (mem.off+8) 8⟩
+  guard (mem.len == w.length)
+  let bank : RamBank := ⟨be dt mem.off w.address.bytes, be dt (mem.off + w.address.bytes) w.size.bytes⟩
   return ⟨bank, t.children.filterMap (hartId dt)⟩
 
 end Fdt

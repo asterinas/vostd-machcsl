@@ -21,7 +21,7 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 local instance : Stack.Window := Stack.Window.deep
 
 theorem collectFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : AtInitrd img pa dt i.config s)
     (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
     ∃ v, program.run i.config.ram KA.initramfs s k = some (CollectEnd.pc,v) ∧
@@ -34,7 +34,7 @@ theorem collectFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true
   obtain ⟨e,base,eq⟩ := environment i (j := 0) mapped (Nat.zero_le _) rfl s.regs
   have path := Cut.correct trace
   rw [initStart,Cut.thaw] at path
-  have acc := Reserve.access (img := img) i (i.plan h) ok mapped hn base
+  have acc := Reserve.access (img := img) i (i.plan h) ok mapped base
   have init : Match e st (seed CollectStart.final []).cells := by intro v hv; cases hv
   obtain ⟨u,small,mem,allow⟩ := run_eq acc init path
   obtain ⟨dest,args,gp,word⟩ := post endOk mem (by rw [eq]; exact r.gp)
@@ -67,36 +67,36 @@ theorem collectFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true
     fun old far => free (safe (top ok) far) old⟩
 
 theorem publishFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : AtInitrd img pa dt i.config s)
     (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
     ∃ t, program.run i.config.ram KA.initramfs s (k+5386) = some (KA.extensionInit,t) ∧
       ∃ m, Bridge.Done i.config m t ∧ View.separated m ∧ Published img pa dt m ∧
         (∀ {a n x}, Report.Word s.mem a n x → Safe a n → Report.Word m a n x) := by
-  obtain ⟨v,first,src,saved,pub,keep⟩ := collectFrame i h ok mapped hn r trace endOk
+  obtain ⟨v,first,src,saved,pub,keep⟩ := collectFrame i h ok mapped r trace endOk
   obtain ⟨t,last,d⟩ := Parser.finish (i.plan h) (Parser.dtbSize i) src saved
   exact ⟨t,Replay.Program.chain first last,v.mem,d,src.sep,pub,keep⟩
 
 theorem publish (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : AtInitrd img pa dt i.config s)
     (trace : Cut.advance (initData img dt) initStart k = some c) (endOk : noInitrd c = true) :
     ∃ t, program.run i.config.ram KA.initramfs s (k+5386) = some (KA.extensionInit,t) ∧
       ∃ m, Bridge.Done i.config m t := by
-  obtain ⟨t,run,m,done,_⟩ := publishFrame i h ok mapped hn r trace endOk
+  obtain ⟨t,run,m,done,_⟩ := publishFrame i h ok mapped r trace endOk
   exact ⟨t,run,m,done⟩
 
 def blocks (n k : Nat) := 4 + (n+3) + (k+5386)
 
 theorem execute (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : i.AtReservations img j s) (cert : Verified img dt n k) :
     ∃ t, program.run i.config.ram KA.reservations s (blocks n k) = some (KA.extensionInit,t) ∧
       ∃ m, Bridge.Done i.config m t := by
   obtain ⟨bound,⟨_,lookup,empty⟩,_,check,absent⟩ := cert
   obtain ⟨v,openMap,ready⟩ := prepare i (i.plan h) ok r bound
-  obtain ⟨w,first,init⟩ := kernel i h ok mapped hn ready lookup empty
-  obtain ⟨t,last,result⟩ := publish i h ok mapped hn init check absent
+  obtain ⟨w,first,init⟩ := kernel i h ok mapped ready lookup empty
+  obtain ⟨t,last,result⟩ := publish i h ok mapped init check absent
   exact ⟨t,Replay.Program.chain (Replay.Program.chain openMap first) last,result⟩
 
 end Reserve

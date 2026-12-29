@@ -1,3 +1,4 @@
+import M0.Runtime.Reloc.Split
 import M0.Certificates.Checks.ISA.Segment
 import M0.Certificates.Checks.Topology.Boundary
 
@@ -16,8 +17,8 @@ structure Frame where
   cursor : Nat
   key : Nat
 
-def args : Frame := ⟨0xb20,0xe50,6⟩
-def argsAgain : Frame := ⟨0x9f0,0xce0,6⟩
+def args : Frame := ⟨0xcb20,0xce50,6⟩
+def argsAgain : Frame := ⟨0xc9f0,0xcce0,6⟩
 def initrd : Frame := ⟨0x6880,0x6b70,6⟩
 def reserved : Frame := ⟨0x6950,0x6c40,15⟩
 def reservedAgain : Frame := ⟨0x6950,0x6cb8,7⟩
@@ -159,10 +160,10 @@ end
 
 set_option maxHeartbeats 48000000
 
-theorem args_checked (k : Kind) (form : Form) : @checked Stack.Window.initial args k form = true := by
+theorem args_checked (k : Kind) (form : Form) : @checked Stack.Window.whole args k form = true := by
   cases k <;> cases form <;> kernel_rfl
 
-theorem argsAgain_checked (k : Kind) (form : Form) : @checked Stack.Window.initial argsAgain k form = true := by
+theorem argsAgain_checked (k : Kind) (form : Form) : @checked Stack.Window.whole argsAgain k form = true := by
   cases k <;> cases form <;> kernel_rfl
 
 theorem initrd_checked (k : Kind) (form : Form) : @checked Stack.Window.deep initrd k form = true := by

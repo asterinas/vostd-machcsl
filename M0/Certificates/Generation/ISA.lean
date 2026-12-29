@@ -17,14 +17,15 @@ open Family
 deriving instance Lean.ToExpr for Round
 deriving instance Lean.ToExpr for Plan
 
-private def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
-    (mayStop : Bool) : Except String (Pieces × Cut) := do
+def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
+    (mayStop : Bool) (nextCpu := false) (alternative : PAddr → Bool := fun _ => false) :
+    Except String (Pieces × Cut) := do
   let mut pc := c.pc
   let mut s := c.model
   let mut pieces := #[]
   let mut n := 0
-  for _ in [:proposalBudget d.size] do
-    if pc == endPC then
+  for j in [:proposalBudget d.size] do
+    if pc == endPC || alternative pc || (nextCpu && j > 0 && pc == KA.usableHarts) then
       let t := Cut.freeze pc s
       if n > 0 then pieces := pieces.push (n,t)
       return (pieces.toList,t)
@@ -49,13 +50,45 @@ private def branch (a : Pattern.ISA.Arm) (img : Image) (dt : File) (guard : Mask
   | some (n,t) => .ok ([(n,t)],t)
   | none => traceTo (framed img dt) guard c endPC mayStop
 
-private def strip (c : Cut) : Cut :=
+def strip (c : Cut) : Cut :=
   { c with cells := c.cells.filter (fun x => x.pos + x.width ≤ 0x3cd8 || 0x3d00 ≤ x.pos) }
 
 private def common (x y : Cut) : Cut :=
   { x with cells := x.cells.filter (fun c => decide (lookup c.pos c.width y.cells = some c.value)) }
 
-private def proposeFor (img : Image) (src : File) (canEnable : Nat → Bool) : Except String Plan := do
+private def resumeProbe (img : Image) (src : File) (tail : Cut) (pos : Nat) :
+    Except String (Cut × Pieces × Cut) := do
+  let guard := scanMask src
+  let some updated := Family.advance guard (data img src) (invariant tail false) 1
+    | throw s!"cannot compute extension intersection at {pos}"
+  let some after := Counter.nextCut img src updated
+    | throw s!"unsupported counter branch at {updated.pc}"
+  let resume := strip after
+  unless update img src tail resume false && update img src tail resume true do
+    throw s!"inconsistent mask update at {pos}"
+  let (back,right) ← branch .resume img src guard resume stop true
+  return (resume,back,right)
+
+def joinRound (left right : Cut) (pos : Nat) (last : Bool) : Except String Cut := do
+  let out := common left right
+  if last then
+    unless decide (Final (invariant left true)) && decide (Final (invariant right true)) do
+      throw s!"incomplete ISA exits at {pos}: {left.pc} vs {right.pc}"
+  else
+    unless covers left out && covers right out do
+      throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"
+  return out
+
+private def proposeRound (img : Image) (src : File) (c : Cut) (pos : Nat)
+    (last : Bool) : Except String Round := do
+  let mask := branchMask src pos
+  let (skip,left) ← branch .disabled img (paint src pos false) mask c stop true
+  let (probe,tail) ← branch .inspect img (paint src pos true) mask c (KA.extensionInit + 0x6c2) false
+  let (resume,back,right) ← resumeProbe img src tail pos
+  let out ← joinRound left right pos last
+  return ⟨pos,skip,probe,resume,back,out⟩
+
+def proposePlan (img : Image) (src : File) : Except String Plan := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
   let guard := scanMask src
   let (before,first) ← match Pattern.ISA.Lead.applyAt img src guard start with
@@ -69,44 +102,11 @@ private def proposeFor (img : Image) (src : File) (canEnable : Nat → Bool) : E
   for node in cpus, i in [:cpus.length] do
     let some field := node.get "status" | throw "missing status"
     unless field.len == 5 do throw "expected a five-byte CPU status"
-    let pos := field.off
-    let mask := branchMask src pos
-    let (skip,left) ← branch .disabled img (paint src pos false) mask c stop true
-    if !canEnable pos then
-      let out := strip left
-      unless covers left out do throw s!"cannot frame disabled CPU at {pos}"
-      rounds := rounds.push ⟨pos,skip,[],out,[],out⟩
-      c := out
-      continue
-    let (probe,tail) ← branch .inspect img (paint src pos true) mask c
-      (KA.extensionInit + 0x6c2) false
-    let some updated := Family.advance guard (data img src) (invariant tail false) 1
-      | throw s!"cannot compute extension intersection at {pos}"
-    let some after := Counter.nextCut img src updated
-      | throw s!"unsupported counter branch at {updated.pc}"
-    let resume := strip after
-    unless update img src tail resume false && update img src tail resume true do
-      throw s!"inconsistent mask update at {pos}"
-    let (back,right) ← branch .resume img src guard resume stop true
-    let out := common left right
-    if i + 1 == cpus.length then
-      unless decide (Final (invariant left true)) && decide (Final (invariant right true)) do
-        throw s!"incomplete ISA exits at {pos}: {left.pc} vs {right.pc}"
-    else
-      unless covers left out && covers right out do
-        throw s!"branch mismatch at {pos}: {left.pc} vs {right.pc}"
-    rounds := rounds.push ⟨pos,skip,probe,resume,back,out⟩
-    c := out
+    let r ← proposeRound img src c field.off (i + 1 == cpus.length)
+    rounds := rounds.push r
+    c := r.out
   unless decide (Final (invariant c true)) do throw s!"incomplete ISA return at {c.pc}"
   return ⟨before,entry,rounds.toList⟩
-
-def proposePlan (img : Image) (src : File) : Except String Plan :=
-  proposeFor img src fun _ => true
-
-/-- Do not propose an enabled path for slots already disabled in the
-source. The restricted verifier checks this choice against both files. -/
-def proposeRestricted (img : Image) (src : File) : Except String Plan :=
-  proposeFor img src fun pos => hit src src pos true
 
 def proposeLoop (img : Image) (src : File) : Lean.Elab.Term.TermElabM Lean.Expr := do
   let plan ← match proposePlan img src with
@@ -116,12 +116,16 @@ def proposeLoop (img : Image) (src : File) : Lean.Elab.Term.TermElabM Lean.Expr 
     (length r.skip, length r.probe + 4 + length r.back)}"
   return Lean.toExpr plan
 
-macro "check_isa_parts" : tactic =>
+macro "advance_isa_parts" : tactic =>
   `(tactic| (
     repeat' first
       | refine Pattern.ISA.push (by as_aux_lemma => kernel_rfl) ?_
       | refine Pattern.ISA.Lead.push (by as_aux_lemma => kernel_rfl) ?_
-      | refine Family.push (by as_aux_lemma => kernel_rfl) ?_
+      | refine Family.push (by as_aux_lemma => kernel_rfl) ?_))
+
+macro "check_isa_parts" : tactic =>
+  `(tactic| (
+    advance_isa_parts
     exact ⟨by kernel_rfl,by decide +kernel⟩))
 
 macro "check_isa_round" : tactic =>

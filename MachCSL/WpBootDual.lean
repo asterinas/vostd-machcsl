@@ -6,12 +6,8 @@ even when the two leaves have different levels and the hashes collide. -/
 
 namespace MachCSL
 
-variable [platform : Board] [TorRam]
-
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail LeanRV64D LeanRV64D.Functions
-
-variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
@@ -73,7 +69,7 @@ theorem Disjoint.symm {a b : BootMapping m} (h : a.Disjoint b) : b.Disjoint a :=
   obtain ⟨i, ha, hb, hi, hne⟩ := h
   exact ⟨i, hb, ha, hi, Ne.symm hne⟩
 
-def words [CurCtx] (a : BootMapping m) : IProp GF := iprop%
+def words [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] (a : BootMapping m) : IProp GF := iprop%
   a.path.ptrsTo a.vpn a.leaf m.rootLevel ∗
   bytesPointsTo (a.path.addr a.vpn a.leaf) 8 (a.path.frac a.leaf) (bootLeaf a.ppn)
 
@@ -96,62 +92,108 @@ theorem fill {a b : BootMapping m} {tlb : Tlb} (h : a.ok tlb ∧ b.ok tlb)
     obtain ⟨i, ha, hb, hj, hne⟩ := hd
     exact ⟨i, hb, ha, hj, fun he => hne ((hi i ha hj).trans he.symm)⟩
 
+/-- On a hit outside both active root slots, retain a caller's
+additional property. A bootstrap can for example exclude stale
+translations for a future mapping without requiring an empty TLB. -/
+def Tracked (a b : BootMapping m) (other : BitVec m.vpnBits → TLB_Entry → Prop) (tlb : Tlb) : Prop :=
+  (a.ok tlb ∧ b.ok tlb) ∧
+    ∀ (q : BitVec m.vpnBits) ent, tlb[tlbHash q]'(tlbHash_lt q) = some ent →
+      match_TLB_Entry ent 0#16 0#14 (BitVec.signExtend 47 q) .S_Stage = true →
+      vpnIdx q m.rootLevel ≠ vpnIdx a.vpn m.rootLevel →
+      vpnIdx q m.rootLevel ≠ vpnIdx b.vpn m.rootLevel → other q ent
+
+theorem tracked_unrestricted (a b : BootMapping m) (tlb : Tlb) :
+    a.Tracked b (fun _ _ => True) tlb ↔ a.ok tlb ∧ b.ok tlb :=
+  ⟨And.left,fun h => ⟨h,fun _ _ _ _ _ _ => trivial⟩⟩
+
+variable {a b : BootMapping m} {other : BitVec m.vpnBits → TLB_Entry → Prop} {tlb : Tlb}
+
+theorem Tracked.swap (h : a.Tracked b other tlb) : b.Tracked a other tlb :=
+  ⟨h.1.symm,fun q e hit hm hb ha => h.2 q e hit hm ha hb⟩
+
+theorem Tracked.fill (h : a.Tracked b other tlb)
+    {v : BitVec m.vpnBits} (hi : sameLeafIndices a.leaf m.rootLevel a.vpn v)
+    (hd : a.Disjoint b) :
+    a.Tracked b other (vectorUpdate tlb (tlbHash v)
+      (some (pageEntry a.leaf v (pagePpn a.leaf a.ppn v) (bootLeaf a.ppn)
+        (a.path.addr a.vpn a.leaf)))) := by
+  refine ⟨BootMapping.fill h.1 hi hd,?_⟩
+  intro q e hit hm ha hb
+  rw [vectorUpdate,Vector.getElem_set! (tlbHash_lt q)] at hit
+  split at hit
+  · obtain rfl := Option.some.inj hit
+    obtain ⟨i,ha',_,bound,_⟩ := hd
+    have le := Nat.le_trans ha' bound
+    exact (ha ((m.page_hit_indices hm _ le (Nat.le_refl _)).symm.trans
+      (hi _ le (Nat.le_refl _)).symm)).elim
+  exact h.2 q e hit hm ha hb
+
 end BootMapping
 
-variable [CurCtx]
+variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 /-- Only the first path is owned. The second range is tracked so its
 path can be supplied later without requiring a fence or an empty TLB. -/
-def PagingMode.bootGuard (m : PagingMode) (cpu : CPU) (a b : BootMapping m) : IProp GF := iprop%
+def PagingMode.bootGuard (m : PagingMode) (cpu : CPU) (a b : BootMapping m)
+    (other : BitVec m.vpnBits → TLB_Entry → Prop := fun _ _ => True) : IProp GF := iprop%
   ctxTok cpu curCtx ∗ a.words ∗
-  ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜a.ok tlb ∧ b.ok tlb⌝
+  ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜a.Tracked b other tlb⌝
 
 /-- The two paths share one token and one concrete TLB. -/
-def PagingMode.bootDual (m : PagingMode) (cpu : CPU) (a b : BootMapping m) : IProp GF := iprop%
+def PagingMode.bootDual (m : PagingMode) (cpu : CPU) (a b : BootMapping m)
+    (other : BitVec m.vpnBits → TLB_Entry → Prop := fun _ _ => True) : IProp GF := iprop%
   ctxTok cpu curCtx ∗ a.words ∗ b.words ∗
-  ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜a.ok tlb ∧ b.ok tlb⌝
+  ∃ tlb : Tlb, Register.tlb ↦ᵣ[cpu] tlb ∗ ⌜a.Tracked b other tlb⌝
 
-theorem PagingMode.bootGuard_token (m : PagingMode) (cpu : CPU) (a b : BootMapping m) :
-    m.bootGuard (GF := GF) cpu a b ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ m.bootGuard cpu a b) := by
+theorem PagingMode.bootGuard_token (m : PagingMode) {other : BitVec m.vpnBits → TLB_Entry → Prop}
+    (cpu : CPU) (a b : BootMapping m) :
+    m.bootGuard (GF := GF) cpu a b other ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ m.bootGuard cpu a b other) := by
   unfold bootGuard
   iintro ⟨Ht, Hrest⟩
   iframe Ht
   iintro Ht
   iframe Ht Hrest
 
-theorem PagingMode.bootDual_token (m : PagingMode) (cpu : CPU) (a b : BootMapping m) :
-    m.bootDual (GF := GF) cpu a b ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ m.bootDual cpu a b) := by
+theorem PagingMode.bootDual_token (m : PagingMode) {other : BitVec m.vpnBits → TLB_Entry → Prop}
+    (cpu : CPU) (a b : BootMapping m) :
+    m.bootDual (GF := GF) cpu a b other ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ m.bootDual cpu a b other) := by
   unfold bootDual
   iintro ⟨Ht, Hrest⟩
   iframe Ht
   iintro Ht
   iframe Ht Hrest
 
-theorem PagingMode.bootDual_intro (m : PagingMode) (cpu : CPU) (a b : BootMapping m) :
-    m.bootGuard cpu a b ∗ b.words ⊢ m.bootDual (GF := GF) cpu a b := by
+theorem PagingMode.bootDual_intro (m : PagingMode) {other : BitVec m.vpnBits → TLB_Entry → Prop}
+    (cpu : CPU) (a b : BootMapping m) :
+    m.bootGuard cpu a b other ∗ b.words ⊢ m.bootDual (GF := GF) cpu a b other := by
   unfold bootGuard bootDual
   iintro ⟨⟨Ht, Ha, Htlb⟩, Hb⟩
   iframe Ht Ha Hb Htlb
 
-theorem PagingMode.bootDual_open (m : PagingMode) (cpu : CPU) (a b : BootMapping m) :
-    m.bootDual (GF := GF) cpu a b ⊢ m.bootGuard cpu a b ∗ b.words := by
+theorem PagingMode.bootDual_open (m : PagingMode) {other : BitVec m.vpnBits → TLB_Entry → Prop}
+    (cpu : CPU) (a b : BootMapping m) :
+    m.bootDual (GF := GF) cpu a b other ⊢ m.bootGuard cpu a b other ∗ b.words := by
   unfold bootGuard bootDual
   iintro ⟨Ht, Ha, Hb, Htlb⟩
   iframe Ht Ha Hb Htlb
 
-theorem PagingMode.bootDual_swap (m : PagingMode) (cpu : CPU) (a b : BootMapping m) :
-    m.bootDual (GF := GF) cpu a b ⊢ m.bootDual cpu b a := by
+theorem PagingMode.bootDual_swap (m : PagingMode) {other : BitVec m.vpnBits → TLB_Entry → Prop}
+    (cpu : CPU) (a b : BootMapping m) :
+    m.bootDual (GF := GF) cpu a b other ⊢ m.bootDual cpu b a other := by
   unfold bootDual
   iintro ⟨Ht, Ha, Hb, %tlb, Htlb, %h⟩
   iframe Ht Ha Hb
   iexists tlb
   iframe Htlb
   ipureintro
-  exact h.symm
+  exact h.swap
+
+variable [TorRam]
 
 /-- Translate through the first mapping while tracking hits for the
 second. Each access may choose a different subpage within the leaf. -/
 theorem PagingMode.swp_translateAddr_bootGuard (m : PagingMode)
+    {other : BitVec m.vpnBits → TLB_Entry → Prop}
     (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (a b : BootMapping m)
     (hok : m.SConfKpt (GF := GF) c (a.path.base m.rootLevel) sie)
     (va : BitVec 64) (hcanon : m.canonical va)
@@ -161,8 +203,8 @@ theorem PagingMode.swp_translateAddr_bootGuard (m : PagingMode)
     (hi : sameLeafIndices a.leaf m.rootLevel a.vpn (m.vpnOf va))
     (hd : a.Disjoint b)
     (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
-    confCells cpu dq .Supervisor c ∗ m.bootGuard cpu a b ∗
-    (confCells cpu dq .Supervisor c -∗ m.bootGuard cpu a b -∗
+    confCells cpu dq .Supervisor c ∗ m.bootGuard cpu a b other ∗
+    (confCells cpu dq .Supervisor c -∗ m.bootGuard cpu a b other -∗
       Φ (.Ok (.Physaddr (paOf (pagePpn a.leaf a.ppn (m.vpnOf va)) va), .PBMT_PMA, ())))
     ⊢ swp cpu (translateAddr (.Virtaddr va) acc .Supervisor) Φ := by
   have ha : a.path.addr a.vpn a.leaf = a.path.addr (m.vpnOf va) a.leaf := by
@@ -173,9 +215,9 @@ theorem PagingMode.swp_translateAddr_bootGuard (m : PagingMode)
     rw [← hi i h1 h2]
     exact haddr i h1 h2
   have ht := m.swp_translateAddr_boot_with cpu dq c sie a.path hok va hcanon acc hacc
-    a.ppn a.leaf hl halign hv (fun tlb => a.ok tlb ∧ b.ok tlb)
-    (by intro tlb h; rw [← ha]; exact h.1 _ hi)
-    (by intro tlb h; rw [← ha]; exact BootMapping.fill h hi hd) Φ
+    a.ppn a.leaf hl halign hv (a.Tracked b other)
+    (by intro tlb h; rw [← ha]; exact h.1.1 _ hi)
+    (by intro tlb h; rw [← ha]; exact h.fill hi hd) Φ
   unfold bootGuard BootMapping.words paOf
   rw [a.path.ptrsTo_eq_of_indices hi, ha]
   unfold PagingMode.bootPageWith OwnedPath.bootWords at ht
@@ -189,6 +231,7 @@ theorem PagingMode.swp_translateAddr_bootGuard (m : PagingMode)
   iframe Ht Ha Htlb
 
 theorem PagingMode.swp_translateAddr_bootDual_left (m : PagingMode)
+    {other : BitVec m.vpnBits → TLB_Entry → Prop}
     (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (a b : BootMapping m)
     (hok : m.SConfKpt (GF := GF) c (a.path.base m.rootLevel) sie)
     (va : BitVec 64) (hcanon : m.canonical va)
@@ -198,20 +241,21 @@ theorem PagingMode.swp_translateAddr_bootDual_left (m : PagingMode)
     (hi : sameLeafIndices a.leaf m.rootLevel a.vpn (m.vpnOf va))
     (hd : a.Disjoint b)
     (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
-    confCells cpu dq .Supervisor c ∗ m.bootDual cpu a b ∗
-    (confCells cpu dq .Supervisor c -∗ m.bootDual cpu a b -∗
+    confCells cpu dq .Supervisor c ∗ m.bootDual cpu a b other ∗
+    (confCells cpu dq .Supervisor c -∗ m.bootDual cpu a b other -∗
       Φ (.Ok (.Physaddr (paOf (pagePpn a.leaf a.ppn (m.vpnOf va)) va), .PBMT_PMA, ())))
     ⊢ swp cpu (translateAddr (.Virtaddr va) acc .Supervisor) Φ := by
   iintro ⟨Hc, Hdual, HΦ⟩
-  icases m.bootDual_open cpu a b $$ Hdual with ⟨Hg, Hb⟩
-  iapply (m.swp_translateAddr_bootGuard cpu dq c sie a b hok va hcanon acc hacc hl halign haddr hi hd)
+  icases m.bootDual_open (other := other) cpu a b $$ Hdual with ⟨Hg, Hb⟩
+  iapply (m.swp_translateAddr_bootGuard (other := other) cpu dq c sie a b hok va hcanon acc hacc hl halign haddr hi hd)
   iframe Hc Hg
   iintro Hc Hg
   iapply HΦ $$ Hc [Hg Hb]
-  iapply m.bootDual_intro cpu a b
+  iapply m.bootDual_intro (other := other) cpu a b
   iframe Hg Hb
 
 theorem PagingMode.swp_translateAddr_bootDual_right (m : PagingMode)
+    {other : BitVec m.vpnBits → TLB_Entry → Prop}
     (cpu : CPU) (dq : DFrac) (c : MConf) (sie : Bool) (a b : BootMapping m)
     (hok : m.SConfKpt (GF := GF) c (b.path.base m.rootLevel) sie)
     (va : BitVec 64) (hcanon : m.canonical va)
@@ -221,16 +265,16 @@ theorem PagingMode.swp_translateAddr_bootDual_right (m : PagingMode)
     (hi : sameLeafIndices b.leaf m.rootLevel b.vpn (m.vpnOf va))
     (hd : a.Disjoint b)
     (Φ : Result (physaddr × page_based_mem_type × Unit) (ExceptionContext × Unit) → IProp GF) :
-    confCells cpu dq .Supervisor c ∗ m.bootDual cpu a b ∗
-    (confCells cpu dq .Supervisor c -∗ m.bootDual cpu a b -∗
+    confCells cpu dq .Supervisor c ∗ m.bootDual cpu a b other ∗
+    (confCells cpu dq .Supervisor c -∗ m.bootDual cpu a b other -∗
       Φ (.Ok (.Physaddr (paOf (pagePpn b.leaf b.ppn (m.vpnOf va)) va), .PBMT_PMA, ())))
     ⊢ swp cpu (translateAddr (.Virtaddr va) acc .Supervisor) Φ := by
   iintro ⟨Hc, Hdual, HΦ⟩
-  ihave Hswap := m.bootDual_swap cpu a b $$ Hdual
-  iapply (m.swp_translateAddr_bootDual_left cpu dq c sie b a hok va hcanon acc hacc hl halign haddr hi hd.symm)
+  ihave Hswap := m.bootDual_swap (other := other) cpu a b $$ Hdual
+  iapply (m.swp_translateAddr_bootDual_left (other := other) cpu dq c sie b a hok va hcanon acc hacc hl halign haddr hi hd.symm)
   iframe Hc Hswap
   iintro Hc Hswap
   iapply HΦ $$ Hc [Hswap]
-  iapply m.bootDual_swap cpu b a $$ Hswap
+  iapply m.bootDual_swap (other := other) cpu b a $$ Hswap
 
 end MachCSL

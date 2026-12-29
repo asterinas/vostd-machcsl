@@ -31,12 +31,11 @@ def entry (src base : File) (rs : List Round) (node : Fdt.Node) : Bool :=
       outside rs node "reg" && (Fdt.stringProp base node "mmu-type").isSome &&
       Fdt.stringProp base node "mmu-type" != some (Fdt.ascii "riscv,none") &&
       Fdt.stringProp base node "device_type" == some (Fdt.ascii "cpu") &&
-      (Fdt.cell base node "reg").isSome &&
+      (Fdt.regId base node).isSome &&
       Fdt.cstr (paint src p.off true) p.off 5 == some (Fdt.ascii "okay") &&
       Fdt.cstr (paint src p.off false) p.off 5 == some (Fdt.ascii "fail")
 
 def layout (src base : File) (rs : List Round) (tree : Fdt.Tree) : Bool :=
-  outside rs tree.root "#address-cells" && outside rs tree.root "#size-cells" &&
   outside rs tree.cpus "#address-cells" && outside rs tree.cpus "#size-cells" &&
   outside rs tree.memory "reg" &&
   tree.children.all (entry src base rs) &&
@@ -44,7 +43,7 @@ def layout (src base : File) (rs : List Round) (tree : Fdt.Tree) : Bool :=
 
 def ids (base : File) (on : Nat → Bool) (nodes : List Fdt.Node) :=
   ((nodes.filter (·.named "cpu")).filter (fun n => on (position n))).map fun n =>
-    (Fdt.cell base n "reg").getD 0
+    (Fdt.regId base n).getD 0
 
 variable {src base : File} {rs : List Round} {node : Fdt.Node} {key : String}
     (on : Nat → Bool)
@@ -57,7 +56,7 @@ theorem bytes {pos n j : Nat} (ok : clear rs pos n = true) (hj : j < n) :
     rw [clear,List.all_cons,Bool.and_eq_true] at ok
     have head := Bool.or_eq_true_iff.mp ok.1
     simp only [decide_eq_true_eq] at head
-    rw [assign,paint,Edit.outside _ _ _ _ _ (by omega)]
+    rw [assign,paint,StatusWidth.size,Edit.outside _ _ _ _ _ (by omega)]
     exact ih ok.2
 
 theorem stringEq {d e : File} {pos n : Nat}
@@ -81,7 +80,8 @@ theorem string (ok : outside rs node key = true) :
   | none => rfl
   | some p =>
     rw [q,Option.any_some] at ok
-    exact stringEq (fun _ hj => bytes on ok hj)
+    simp only [Option.map_some]
+    exact congrArg some (Fdt.propertyText_eq (fun _ hj => bytes on ok hj))
 
 theorem cell (ok : outside rs node key = true) :
     Fdt.cell (assign on base rs) node key = Fdt.cell base node key := by
@@ -99,10 +99,17 @@ theorem cell (ok : outside rs node key = true) :
     simp [guard,w]
     rfl
 
+theorem regId (ok : outside rs node "reg" = true) :
+    Fdt.regId (assign on base rs) node = Fdt.regId base node := by
+  obtain ⟨p,field,safe⟩ := (Option.any_eq_true _ _).mp ok
+  have eq : Fdt.be (assign on base rs) p.off p.len = Fdt.be base p.off p.len :=
+    Edit.be_eq (fun _ hj => bytes on safe hj)
+  simp only [Fdt.regId,field,bind,Option.bind,eq]
+
 theorem cpu (ok : entry src base rs node = true) (named : node.named "cpu" = true)
     (read : hit src (assign on base rs) (position node) (on (position node)) = true) :
     Fdt.hartId (assign on base rs) node =
-      if on (position node) then some ((Fdt.cell base node "reg").getD 0) else none := by
+      if on (position node) then some ((Fdt.regId base node).getD 0) else none := by
   simp only [entry,named,Bool.not_true,Bool.false_eq_true,ite_false] at ok
   cases st : node.get "status" with
   | none => simp [st] at ok
@@ -113,16 +120,18 @@ theorem cpu (ok : entry src base rs node = true) (named : node.named "cpu" = tru
     rw [hmm,ne_eq,Option.some.injEq] at ne
     simp only [position,st,Option.getD_some] at read ⊢
     simp only [hit,List.all_eq_true,List.mem_range,beq_iff_eq] at read
-    have same := stringEq read
+    have same := Fdt.propertyText_eq read
     have status : Fdt.stringProp (assign on base rs) node "status" =
-        Fdt.cstr (paint src p.off (on p.off)) p.off 5 := by
-      rw [Fdt.stringProp,st]
-      simp only [bind,Option.bind,width,same]
+        some (Fdt.propertyText (paint src p.off (on p.off)) p.off 5) := by
+      rw [Fdt.stringProp,st,Option.map_some,width,same]
     cases bit : on p.off
-    · rw [bit,no] at status
-      simp [Fdt.hartId,named,st,status,guard,Fdt.ascii]
-    · rw [bit,yes] at status
-      simp [Fdt.hartId,named,st,status,guard,string on mm,string on ty,cell on reg,
+    · rw [bit,show Fdt.propertyText _ _ 5 = Fdt.ascii "fail" from
+        Fdt.propertyText_cstr (s := Fdt.ascii "fail") no] at status
+      simp [Fdt.hartId,Fdt.usableHart,bind,Option.bind,failure,named,st,status,guard,Fdt.ascii]
+    · rw [bit,show Fdt.propertyText _ _ 5 = Fdt.ascii "okay" from
+        Fdt.propertyText_cstr (s := Fdt.ascii "okay") yes] at status
+      have readId := (regId on reg).trans hid
+      simp [Fdt.hartId,Fdt.usableHart,bind,Option.bind,failure,named,st,status,guard,string on mm,string on ty,readId,
         hmm,ne,hty,hid]
 
 theorem collect (a : Agreement (scanMask src) src base)
@@ -140,7 +149,7 @@ theorem collect (a : Agreement (scanMask src) src base)
     cases named : n.named "cpu" with
     | false =>
       have bad : Fdt.hartId (assign on base rs) n = none := by
-        simp [Fdt.hartId,named,guard]
+        exact Fdt.hartId_nonCpu _ named
       rw [bad]
       rfl
     | true =>
@@ -151,6 +160,21 @@ theorem collect (a : Agreement (scanMask src) src base)
       simp only [ite_true,List.filter_cons]
       cases on (position n) <;> rfl
 
+private theorem cpuLayout (xs : List Fdt.Node) (checks : xs.all (entry src base rs) = true)
+    (cells : Option Nat) :
+    Fdt.cpuCells (assign on base rs) xs cells = Fdt.cpuCells base xs cells := by
+  apply sameCpuCells
+  intro node hn named
+  have ok := List.all_eq_true.mp checks node hn
+  simp only [entry,named,Bool.not_true,Bool.false_eq_true,ite_false] at ok
+  cases st : node.get "status" with
+  | none => simp [st] at ok
+  | some p =>
+    rw [st] at ok
+    simp only [Bool.and_eq_true,Option.isSome_iff_exists] at ok
+    obtain ⟨⟨⟨⟨⟨⟨⟨_,reg⟩,_⟩,_⟩,_⟩,⟨id,hid⟩⟩,_⟩,_⟩ := ok
+    exact regId on reg
+
 theorem discover (a : Agreement (scanMask src) src base)
     (hs : Edit.packed src) (hp : Edit.packed base) (bounds : Slots src rs)
     (parser : parserClear (scanMask src) src = true)
@@ -160,7 +184,7 @@ theorem discover (a : Agreement (scanMask src) src base)
     Runtime.discover (assign on base rs) = some ⟨old.ram,ids base on tree.children⟩ ∧
       (ids base on tree.children).length = ((rs.map Round.pos).filter on).length := by
   simp only [layout,Bool.and_eq_true,beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨⟨⟨ra,rz⟩,ca⟩,cz⟩,ram⟩,nodes⟩,positions⟩ := ok
+  obtain ⟨⟨⟨⟨ca,cz⟩,ram⟩,nodes⟩,positions⟩ := ok
   refine ⟨?_,?_⟩
   · have fields := collect on a hs hp bounds tree.children nodes (by
       intro n hn named
@@ -170,27 +194,20 @@ theorem discover (a : Agreement (scanMask src) src base)
       exact List.mem_map.mp mem)
     rw [Runtime.discover,a.parse parser,parsed,Option.bind_some] at prior
     rw [Runtime.discover,(unchanged on a bounds).parse parser,parsed,Option.bind_some,Fdt.resources,
-      cell on ra,cell on rz,cell on ca,cell on cz,fields]
+      (unchanged on a bounds).widths parser parsed,← a.widths parser parsed,
+      cell on ca,cell on cz,fields,cpuLayout on _ nodes]
     obtain ⟨u,root,prior⟩ := Option.bind_eq_some_iff.mp prior
     obtain ⟨v,cpus,prior⟩ := Option.bind_eq_some_iff.mp prior
     obtain ⟨mem,field,prior⟩ := Option.bind_eq_some_iff.mp prior
     obtain ⟨w,len,prior⟩ := Option.bind_eq_some_iff.mp prior
-    rw [outside,field,Option.any_some,clear,List.all_eq_true] at ram
-    have width : mem.len = 16 := by
+    rw [outside,field,Option.any_some] at ram
+    have width : mem.len = u.length := by
       apply Classical.byContradiction
       intro bad
       simp [guard,bad] at len
-    have first : Fdt.be (assign on base rs) mem.off 8 = Fdt.be base mem.off 8 := by
-      apply Edit.be_eq
-      intro j hj
-      exact bytes on (show clear rs mem.off 16 = true from (by
-        rw [clear,List.all_eq_true,← width]; exact ram)) (by omega)
-    have last : Fdt.be (assign on base rs) (mem.off+8) 8 = Fdt.be base (mem.off+8) 8 := by
-      apply Edit.be_eq
-      intro j hj
-      rw [Nat.add_assoc]
-      exact bytes on (show clear rs mem.off 16 = true from (by
-        rw [clear,List.all_eq_true,← width]; exact ram)) (by omega)
+    rw [width] at ram
+    obtain ⟨first,last⟩ := sameBankBytes (src := base) (dt := assign on base rs)
+      (pos := mem.off) u (fun _ hj => bytes on ram hj)
     cases prior
     exact Option.bind_eq_some_iff.mpr ⟨u,root,Option.bind_eq_some_iff.mpr
       ⟨v,cpus,Option.bind_eq_some_iff.mpr ⟨mem,field,Option.bind_eq_some_iff.mpr

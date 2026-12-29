@@ -87,11 +87,11 @@ structure Traversal (img : Image) (dt : File) (n : Nat) where
   children : walk img dt route.children.items true = true
   cpuFile : metadata img dt route.children n = true
 
-def Traversal.certificate {n na nr ni ne : Nat} (t : Traversal img dt n)
-    (args : Trace (scanMask dt) (Args.data img dt) Args.Final (Args.start dt) na)
+def Traversal.certificate {n na nr ni ne : Nat} {masks : Feature.Masks} (t : Traversal img dt n)
+    (args : @Trace Stack.Window.whole (scanMask dt) (Args.data img dt) Args.Final (Args.start dt) na)
     (tables : reservations img dt nr ni)
-    (globals : Globals.imageOK img = true) (probe : FeatureProof img dt ne) :
-    Certificate img dt n where
+    (globals : Globals.imageOK img = true) (probe : FeatureProof img dt ne masks) :
+    Certificate img dt n masks where
   args := na
   memoryBlocks := t.memoryBlocks
   reserved := nr

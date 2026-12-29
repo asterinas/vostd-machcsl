@@ -19,17 +19,21 @@ def dt : File := required_tree%
 def input := Reloc.Args.data image dt
 def start := Reloc.Args.start dt
 
+section
+local instance : Stack.Window := .whole
+
 elab "args_trace%" : term =>
   proposeCuts (Family.scanMask dt) input start M0.Args.returnPC
-    (Pattern.Sweep.propose Pattern.Sweep.shallow dt (Family.scanMask dt) input)
+    (Pattern.Sweep.propose Pattern.Sweep.argumentSites dt (Family.scanMask dt) input)
 
 def parts : List (Nat × Cut) := args_trace%
 
 theorem certificate : Family.checked (Family.scanMask dt) input Reloc.Args.Final start parts := by
-  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.shallow) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.argumentSites) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
   exact ⟨by kernel_rfl,by decide +kernel⟩
 
 def blocks := (parts.map Prod.fst).sum
+end
 
 section
 local instance : Runtime.Stack.Window := Runtime.Stack.Window.deep
@@ -111,7 +115,7 @@ theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
 theorem globals : Reloc.Globals.imageOK image = true := by kernel_rfl
 
-def total := Runtime.Input.regionBlocks blocks Pattern.Discovery.count lookupBlocks initrdBlocks
+def total := Runtime.Input.regionBlocks dt blocks Pattern.Discovery.count lookupBlocks initrdBlocks
 
 def family : Family.Certificate image dt harts :=
   ⟨blocks,Pattern.Discovery.count,lookupBlocks,initrdBlocks,featureBlocks,route,
@@ -134,10 +138,6 @@ theorem tableTrace : Reserve.Verified image dt lookupBlocks initrdBlocks := evid
 theorem featureTrace : Feature.Verified image dt featureBlocks := evidence.probe
 theorem cpuTrace : route.valid image dt harts = true := evidence.cpus
 
-theorem noLeadingNop : Runtime.Node.NoLeadingNop dt := by
-  unfold Runtime.Node.NoLeadingNop
-  decide +kernel
-
 /-- No concrete prefix run is required for this ELF and DTB. -/
 theorem throughMemory [platform : Board] [Reset.StubWindow]
     {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -145,7 +145,7 @@ theorem throughMemory [platform : Board] [Reset.StubWindow]
     (a : Reset.Args) (args : i.Stub k a)
     (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config) :
     i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.fdtMemory (blocks+2063)) :=
-  i.bootMemoryIterator k a args code.onBoard fits h noLeadingNop trace
+  i.bootMemoryIterator k a args code.onBoard fits h trace
 
 /-- The linked code reaches the reservation query with one RAM row. -/
 theorem throughReservations [platform : Board] [Reset.StubWindow]
@@ -153,8 +153,8 @@ theorem throughReservations [platform : Board] [Reset.StubWindow]
     {pa : PAddr} {fw : Nat} (i : Runtime.Input machine dt pa fw) (k : Fin i.config.harts)
     (a : Reset.Args) (args : i.Stub k a)
     (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config) :
-    i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.reservations (Runtime.Input.reservationPoint blocks Pattern.Discovery.count)) :=
-  i.bootReservations k a args code.onBoard fits h noLeadingNop trace memoryCert
+    i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.reservations (Runtime.Input.reservationPoint dt blocks Pattern.Discovery.count)) :=
+  i.bootReservations k a args code.onBoard fits h trace memoryCert
 
 /-- All six entries at publication, for any allowed placement and selected hart. -/
 theorem throughRegions [platform : Board] [Reset.StubWindow]
@@ -164,7 +164,7 @@ theorem throughRegions [platform : Board] [Reset.StubWindow]
     (fits : image.fits i.config = true) (h : Runtime.Geometry.Suitable i.config) :
     i.bootTo k a image (i.segmentPoint (GF := GF) k image KA.extensionInit total) ∧
       i.RegionResult k image total :=
-  i.bootRegions k a args code.onBoard fits h noLeadingNop trace memoryCert tableTrace
+  i.bootRegions k a args code.onBoard fits h trace memoryCert tableTrace
 
 theorem counted {m : MachineConfig} {pa : PAddr} {fw : Nat} (i : Runtime.Input m dt pa fw) :
     Nonempty (Reloc.Certificate image dt i.config.harts) := by

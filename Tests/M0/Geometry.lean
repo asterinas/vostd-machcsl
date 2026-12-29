@@ -1,9 +1,12 @@
+import M0.Runtime.Geometry.DecodeRoute
 import M0.Runtime.Geometry.ParserInput
 import M0.Runtime.Geometry.Logger
 import M0.Runtime.Geometry.Merge
 import M0.Runtime.Geometry.Scan
 import M0.Runtime.Geometry.Selection
 import M0.Runtime.Geometry.Allocation
+import M0.Runtime.Metadata.DescriptorRegion
+import M0.Runtime.Metadata.Borrow.Mapping.Link
 
 /-! Boundary cases for the boot geometry and the linked instruction
 schedules. No machine image or externally produced execution log is used. -/
@@ -29,6 +32,39 @@ example : (shifted exactPages).Valid ∧ Suitable (shifted exactPages) :=
   ⟨by constructor <;> decide +kernel, by decide +kernel⟩
 example : ¬ Suitable (shifted (exactPages - 1)) := by decide +kernel
 example : ¬ Suitable {bootConfig with dtbBytes := bootConfig.dtbReserve} := by decide +kernel
+
+-- See docs/m0-audit.md. This is a sizing fixture. No DTB with 514
+-- CPUs has to be parsed in order to check these arithmetic boundaries.
+open Metadata.Borrow.Captured in
+theorem shiftedBudget :
+    let b := shifted exactPages
+    let c := Pools.Cursors.afterMetadata b
+    exactPages = 1709 ∧ b.dtbStart = 0x804ae000 ∧
+    FrameMeta.pageCount b.ram = 27 ∧ Metadata.Descriptor.covered b ∧
+    (selectedCursor b).tail = 0x80493000 ∧ c.low.tail = b.dtb ∧
+    (c.step 4096).1 = none ∧ Demand.rootLeft b 0 = 3 ∧
+    [1709,1710,1711,1712].map (fun n =>
+      directBytes (Pools.Cursors.afterMetadata (shifted n))) = [0,4096,8192,12288] := by
+  decide +kernel
+
+-- The same endpoint used by the linked machine-code contract. Merely
+-- fitting the descriptor allocation does not suffice for the page walk.
+open Metadata.Borrow in
+theorem shiftedMapping :
+    [1709,1710,1711,1712].map (fun n => Mapping.dest (shifted n)) =
+      [Commit.panicPC,Commit.panicPC,Commit.panicPC,Leaf.done] := by
+  decide +kernel
+
+-- The four descriptor pages consume the whole pool. Even on the reference
+-- board, reaching their last store does not guarantee a free page table.
+private def exhausted : BootConfig :=
+  {bootConfig with ram := ⟨0x801ff000,0x98000⟩, firmwareBytes := 4096, dtbReserve := 0x3000}
+
+example : exhausted.SupportedBy MachCSL.bootMachine ∧ Suitable exhausted ∧
+    Metadata.Descriptor.covered exhausted ∧
+    ((Pools.Cursors.afterMetadata exhausted).step 4096).1 = none :=
+  ⟨⟨by constructor <;> decide +kernel,by decide,by constructor <;> decide +kernel⟩,
+    by decide +kernel,by decide +kernel,by decide +kernel⟩
 
 private def above4G : BootConfig :=
   {bootConfig with ram := ⟨0x80000000,0x100000000⟩, harts := 64}
@@ -94,25 +130,35 @@ example : (BigEndian.Eight.fromFile raw 1).value = above4G.base ∧
 example : (BigEndian.Eight.fromFile ⟨8,[0xefcdab8967452301]⟩ 0).assembled =
     0x0123456789abcdef := by decide +kernel
 
-private def initial (n : Nat) : State :=
+private def initial (w : Fdt.Widths) (data : File) (n : Nat) : State :=
   ⟨Reserved.update (fun _ => 0) DecodeStart.initial,
    [⟨phys destination,0x3000,zeroBytes⟩,Metadata.slot Search.gapPA 8 0,
     Metadata.slot DecodeStart.src 8 ptr,Metadata.slot (DecodeStart.src+8) 8 (BitVec.ofNat 64 n),
-    Metadata.slot (DecodeStart.src+16) 8 2,Metadata.slot (DecodeStart.src+24) 8 2,
-    ⟨Decode.pos,32,zeroBytes⟩,Decode.blob above4G.dtb raw]⟩
+    Metadata.slot (DecodeStart.src+16) 8 (BitVec.ofNat 64 w.address.count),
+    Metadata.slot (DecodeStart.src+24) 8 (BitVec.ofNat 64 w.size.count),
+    ⟨Decode.pos,32,zeroBytes⟩,Decode.blob above4G.dtb data]⟩
 
-private def recorded (n : Nat) : Bool :=
-  match program.run above4G.ram DecodeStart.pc (initial n) 23 with
+private def recorded (w : Fdt.Widths) (data : File) (a z : PAddr) (n : Nat) : Bool :=
+  match program.run above4G.ram DecodeStart.pc (initial w data n) (DecodeRoute.blocks w) with
   | some (pf,t) =>
     pf == KA.reservations &&
     (access Search.gapPA 8 none t.mem).map Prod.fst == some 1 &&
-    (access (phys destination) 8 none t.mem).map Prod.fst == some above4G.base &&
-    (access (phys destination+8) 8 none t.mem).map Prod.fst == some above4G.bytes &&
+    (access (phys destination) 8 none t.mem).map Prod.fst == some a &&
+    (access (phys destination+8) 8 none t.mem).map Prod.fst == some z &&
     (access (phys destination+16) 1 none t.mem).map Prod.fst == some 8
   | none => false
 
-example : recorded 16 = true := by decide +kernel
-example : recorded 15 = false := by decide +kernel
+example : recorded .wide raw above4G.base above4G.bytes 16 = true := by decide +kernel
+example : recorded .wide raw above4G.base above4G.bytes 15 = false := by decide +kernel
+
+-- Set the sign bit in every single-cell field. For double-cell
+-- fields exercise a nonzero upper word. Each payload is unaligned.
+example : recorded ⟨.one,.one⟩ ⟨9,[0x97f0cd90aa719280aa]⟩
+    0x809271aa 0x90cdf097 8 = true := by decide +kernel
+example : recorded ⟨.one,.two⟩ ⟨13,[0x97f0cd9001000000aa719280aa]⟩
+    0x809271aa 0x190cdf097 12 = true := by decide +kernel
+example : recorded ⟨.two,.one⟩ ⟨13,[0x97f0cd90aa71928001000000aa]⟩
+    0x1809271aa 0x90cdf097 12 = true := by decide +kernel
 
 end Iterator
 end Tests.M0.Geometry

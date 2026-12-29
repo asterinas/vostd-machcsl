@@ -7,16 +7,20 @@ The outer return context above the formatter remains intact. -/
 namespace M0.Runtime.Format.Console
 open MachCSL M0.Early M0.Mapped
 
-structure RangeResult (b : BootConfig) (r : RegMap) (st : Bytes) (u : RegMap) (ys : Bytes) : Prop where
+structure RangeResultAt (d : LogSite) (base limit : PAddr) (r : RegMap) (st : Bytes) (u : RegMap) (ys : Bytes) : Prop where
   ok : u.get 10 = 0
-  sp : u.get 2 = innerSP
-  cursor : u.get 19 = Metadata.message+54
+  sp : u.get 2 = innerSP d
+  cursor : u.get 19 = tagAt d+5
   index : u.get 23 = 0
   gp : u.get 3 = r.get 3
-  stack : ∀ j, 0x3cb8 ≤ j → ys j = st j
-  digits : ∃ lo hi q t, LowerHex.Encoding (FrameMeta.trackedStart b).toNat lo ∧
-    LowerHex.Encoding b.limit.toNat hi ∧
-    ys = endFrame.output t (startFrame.output q (rangeStack st) lo) hi
+  s10 : u.get 26 = r.get 26
+  s11 : u.get 27 = r.get 27
+  stack : ∀ j, d.top - 0xc8 ≤ j → ys j = st j
+  digits : ∃ lo hi q t, LowerHex.Encoding base.toNat lo ∧
+    LowerHex.Encoding limit.toNat hi ∧
+    ys = (endAt d).output t ((startAt d).output q (rangeStack st d) lo) hi
+
+abbrev RangeResult (b : BootConfig) := RangeResultAt .metadata (FrameMeta.trackedStart b) b.limit
 
 end M0.Runtime.Format.Console
 

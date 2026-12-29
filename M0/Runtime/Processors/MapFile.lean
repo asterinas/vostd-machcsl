@@ -35,7 +35,7 @@ theorem Skippable.hartId {node : Fdt.Node} (h : Skippable node.name) (dt : File)
   have off : node.named "cpu" = false := by
     rw [Fdt.Node.named,unchanged node.name h.2.2.2.1,beq_eq_false_iff_ne]
     exact fun eq => h.2.2.1 (congrArg List.length eq)
-  simp [Fdt.hartId,off,guard]
+  exact Fdt.hartId_nonCpu dt off
 
 theorem hartId (dt : File) (node : Fdt.Node) (h : node.name = Fdt.ascii "cpu-map") :
     Fdt.hartId dt node = none :=

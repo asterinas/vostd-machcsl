@@ -62,7 +62,7 @@ theorem assemble {machine : MachineConfig} {fw : Nat} (i : Input machine dt pa f
   have hit : (Span.mk initRoPA initRoSize (fun _ => 0)).covers Log.lookup 1 = true :=
     by decide +kernel
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
-  have sample := (View.field sep pub.ro hit).mpr ok.1.1.1
+  have sample := (View.field sep pub.ro hit).mpr ok.1.1.1.1
   refine ⟨h.lock,h.level,?_,?_,pub.flag,h.isa,h.serial,h.custom,sample,h.state,h.max,
     h.ptr,h.length,h.empty,h.offset,h.mode,h.id⟩
   · rw [i.address,View.field sep pub.desc

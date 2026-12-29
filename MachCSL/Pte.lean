@@ -58,56 +58,99 @@ theorem bv1_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by revert x; decide
 theorem ppn_of_mkPte (ppn : BitVec 44) (flags : BitVec 8) : PPN_of_PTE (mkPte ppn flags) = ppn := by
   change BitVec.extractLsb' 10 44 (mkPte ppn flags) = ppn
   unfold mkPte
-  bv_decide
+  ext i hi
+  simp (disch := omega) only [BitVec.getElem_extractLsb',BitVec.getLsbD_append,
+    ite_eq_left,ite_eq_right]
+  rw [show 10 + i - 8 - 2 = i by omega, BitVec.getLsbD_eq_getElem]
 
 theorem flags_of_mkPte (ppn : BitVec 44) (flags : BitVec 8) :
     Sail.BitVec.extractLsb (mkPte ppn flags) 7 0 = flags := by
-  unfold mkPte Sail.BitVec.extractLsb; bv_decide
+  change BitVec.extractLsb' 0 8 (mkPte ppn flags) = flags
+  unfold mkPte
+  ext i hi
+  rw [BitVec.getElem_extractLsb',Nat.zero_add,BitVec.getLsbD_append,
+    ite_eq_left hi,BitVec.getLsbD_eq_getElem]
 
 theorem ext_of_mkPte (ppn : BitVec 44) (flags : BitVec 8) : ext_bits_of_PTE (mkPte ppn flags) = 0#10 := by
   simp only [ext_bits_of_PTE, Mk_PTE_Ext, Sail.BitVec.length, Nat.reduceBEq, ↓reduceIte,
     Sail.BitVec.extractLsb, BitVec.extractLsb, mkPte]
-  bv_decide
+  ext i hi
+  simp (disch := omega) only [BitVec.getElem_extractLsb',BitVec.getLsbD_append,
+    ite_eq_right]
+  simp
+
+private theorem lowByte (x : BitVec 64) (y : BitVec 8) (i : Nat) (hi : i < 64) :
+    (Sail.BitVec.updateSubrange x 7 0 y).getLsbD i =
+      if i < 8 then y.getLsbD i else x.getLsbD i := by
+  simp only [Sail.BitVec.updateSubrange,Sail.BitVec.updateSubrange',BitVec.shiftLeft_zero,
+    BitVec.getLsbD_or,BitVec.getLsbD_and,BitVec.getLsbD_not,BitVec.zeroExtend,
+    BitVec.getLsbD_setWidth,BitVec.getLsbD_allOnes,hi,decide_true,Bool.true_and]
+  by_cases h : i < 8
+  · simp [h]
+  simp [h,BitVec.getLsbD_of_ge y i (by omega)]
+
+private theorem upper (pte : BitVec 64) (a d : BitVec 1) (i : Nat)
+    (lo : 8 ≤ i) (hi : i < 64) :
+    (pteSetAD pte a d).getLsbD i = pte.getLsbD i := by
+  rw [pteSetAD,lowByte _ _ i hi,ite_eq_right (by omega)]
 
 theorem ppn_of_pteSetAD (pte : BitVec 64) (a d : BitVec 1) : PPN_of_PTE (pteSetAD pte a d) = PPN_of_PTE pte := by
   change BitVec.extractLsb' 10 44 (pteSetAD pte a d) = BitVec.extractLsb' 10 44 pte
-  simp only [pteSetAD, Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange',
-    BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  ext i hi
+  rw [BitVec.getElem_extractLsb',BitVec.getElem_extractLsb',upper _ _ _ _ (by omega) (by omega)]
 
 theorem ext_of_pteSetAD (pte : BitVec 64) (a d : BitVec 1) : ext_bits_of_PTE (pteSetAD pte a d) = ext_bits_of_PTE pte := by
-  simp only [ext_bits_of_PTE, Mk_PTE_Ext, pteSetAD, Sail.BitVec.length, Nat.reduceBEq, ↓reduceIte,
-    Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange',
-    BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  change BitVec.extractLsb' 54 10 (pteSetAD pte a d) = BitVec.extractLsb' 54 10 pte
+  ext i hi
+  rw [BitVec.getElem_extractLsb',BitVec.getElem_extractLsb',upper _ _ _ _ (by omega) (by omega)]
 
 theorem flags_of_pteSetAD (pte : BitVec 64) (a d : BitVec 1) :
     Sail.BitVec.extractLsb (pteSetAD pte a d) 7 0 =
       _update_PTE_Flags_D (_update_PTE_Flags_A (Sail.BitVec.extractLsb pte 7 0) a) d := by
-  simp only [pteSetAD, Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange,
-    Sail.BitVec.updateSubrange', BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  ext i hi
+  rw [Sail.BitVec.extractLsb,BitVec.extractLsb,BitVec.getElem_extractLsb',Nat.zero_add,
+    pteSetAD,lowByte _ _ i (by omega),ite_eq_left hi,BitVec.getLsbD_eq_getElem]
+
+private theorem adBit (p : BitVec 64) (a d : BitVec 1) (i : Nat) (hi : i < 64) :
+    (pteSetAD p a d).getLsbD i =
+      if i = 7 then d.getLsbD 0 else if i = 6 then a.getLsbD 0 else p.getLsbD i := by
+  by_cases h : i < 8
+  · rw [pteSetAD,lowByte _ _ i hi,ite_eq_left h]
+    have eq : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+    rcases eq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp [_update_PTE_Flags_D,_update_PTE_Flags_A,Sail.BitVec.updateSubrange,
+        Sail.BitVec.updateSubrange',Sail.BitVec.extractLsb,BitVec.extractLsb]
+  rw [upper _ _ _ _ (by omega) hi,ite_eq_right (by omega),ite_eq_right (by omega)]
 
 /-- Setting `A`/`D` twice keeps only the last pair. -/
 theorem pteSetAD_pteSetAD (p : BitVec 64) (a d a' d' : BitVec 1) :
     pteSetAD (pteSetAD p a d) a' d' = pteSetAD p a' d' := by
-  simp only [pteSetAD, Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange,
-    Sail.BitVec.updateSubrange', BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  ext i hi
+  rw [← BitVec.getLsbD_eq_getElem,← BitVec.getLsbD_eq_getElem,adBit _ _ _ i hi,
+    adBit _ _ _ i hi,adBit _ _ _ i hi]
+  split <;> simp_all
 
 /-- The `A` bit of `pteSetAD p a d` is `a`. -/
 theorem A_of_pteSetAD (p : BitVec 64) (a d : BitVec 1) :
     _get_PTE_Flags_A (Sail.BitVec.extractLsb (pteSetAD p a d) 7 0) = a := by
-  simp only [pteSetAD, _get_PTE_Flags_A, Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange,
-    Sail.BitVec.updateSubrange', BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  ext i hi
+  have : i = 0 := by omega
+  subst i
+  rw [_get_PTE_Flags_A,Sail.BitVec.extractLsb,BitVec.extractLsb,
+    BitVec.getElem_extractLsb',Sail.BitVec.extractLsb,BitVec.extractLsb,
+    BitVec.getLsbD_extractLsb',adBit _ _ _ _ (by decide)]
+  simp
 
 /-- The `D` bit of `pteSetAD p a d` is `d`. -/
 theorem D_of_pteSetAD (p : BitVec 64) (a d : BitVec 1) :
     _get_PTE_Flags_D (Sail.BitVec.extractLsb (pteSetAD p a d) 7 0) = d := by
-  simp only [pteSetAD, _get_PTE_Flags_D, Sail.BitVec.extractLsb, Sail.BitVec.updateSubrange,
-    Sail.BitVec.updateSubrange', BitVec.extractLsb, _update_PTE_Flags_A, _update_PTE_Flags_D]
-  bv_decide
+  ext i hi
+  have : i = 0 := by omega
+  subst i
+  rw [_get_PTE_Flags_D,Sail.BitVec.extractLsb,BitVec.extractLsb,
+    BitVec.getElem_extractLsb',Sail.BitVec.extractLsb,BitVec.extractLsb,
+    BitVec.getLsbD_extractLsb',adBit _ _ _ _ (by decide)]
+  simp
 
 /-- `pteSetAD_pteSetAD` in the shape `update_PTE_Bits` leaves behind. -/
 private theorem updateSubrange_pteSetAD (p : BitVec 64) (a d a' d' : BitVec 1) :
@@ -164,20 +207,18 @@ theorem kLeaf_flag_bits (perm : KPerm) (a d : BitVec 1) :
 /-- A kernel leaf is never the zero word: `V` is set. -/
 theorem kLeaf_ne_zero (ppn : BitVec 44) (perm : KPerm) (a d : BitVec 1) :
     kLeaf ppn perm a d ≠ 0#64 := by
-  cases perm <;>
-    simp only [kLeaf, pteSetAD, mkPte, KPerm.flags, Sail.BitVec.extractLsb,
-      Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', BitVec.extractLsb,
-      _update_PTE_Flags_A, _update_PTE_Flags_D] <;>
-    bv_decide
+  intro eq
+  have valid := (kLeaf_flag_bits perm a d).1
+  rw [← flags_of_kLeaf ppn,eq] at valid
+  contradiction
 
 /-- A pointer entry is never a leaf entry: the leaf has `R` set. -/
 theorem kPtr_ne_kLeaf (ppn ppn' : BitVec 44) (perm : KPerm) (a d : BitVec 1) :
     kPtr ppn ≠ kLeaf ppn' perm a d := by
-  cases perm <;>
-    simp only [kPtr, kLeaf, pteSetAD, mkPte, ptrFlags, KPerm.flags, Sail.BitVec.extractLsb,
-      Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', BitVec.extractLsb,
-      _update_PTE_Flags_A, _update_PTE_Flags_D] <;>
-    bv_decide
+  intro eq
+  have readable := (kLeaf_flag_bits perm a d).2.2.2.2.2.1
+  rw [← flags_of_kLeaf ppn',← eq,flags_of_kPtr] at readable
+  contradiction
 
 /-! ## The hardware's `A`/`D` update -/
 
@@ -222,6 +263,12 @@ theorem kLeaf_inj {ppn ppn' : BitVec 44} {perm perm' : KPerm} {a d a' d' : BitVe
 
 /-- The `V` bit of a pointer entry: set. -/
 theorem kPtr_valid (b : BitVec 44) : kPtr b &&& 1#64 = 1#64 := by
-  simp only [kPtr, mkPte, ptrFlags]; bv_decide
+  ext i hi
+  by_cases h : i = 0
+  · subst i
+    simp [kPtr, mkPte, ptrFlags]
+    rw [← BitVec.getLsbD_eq_getElem,BitVec.getLsbD_append]
+    rfl
+  simp [h]
 
 end MachCSL

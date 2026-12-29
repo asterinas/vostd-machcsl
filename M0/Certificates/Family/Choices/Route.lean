@@ -12,13 +12,14 @@ set_option maxRecDepth 16384
 def route (img : Image) (src base : File) (mask : Mask) (parent : Nat) :
     List Child.Item → List Round → Bool → Nat → Bool
   | [], rest, first, pos =>
-    rest.isEmpty && !first && decide (pos+4 ≤ Fdt.word base 36) &&
-    avoids mask (Fdt.word base 8 + pos) 4 && Node.Property.token base pos == 2
+    rest.isEmpty && !first &&
+      Runtime.Iterator.endCheck base pos (fun i => avoids mask (Fdt.word base 8 + i) 4)
   | x::xs, rest, first, pos =>
     x.step.parent == parent && x.step.pos == pos &&
     match x.kind with
     | .topology =>
-      avoids mask (x.step.name base) (x.step.length+1) && Child.Kind.topology.matchesFile img base first x.step &&
+      avoids mask (Classify.base (x.step.name base)) (Classify.span (x.step.name base) x.step.length + 1) &&
+      Child.Kind.topology.matchesFile img base first x.step &&
       route img src base mask parent xs rest false x.step.stop
     | .cpu _ =>
       match rest with
@@ -29,7 +30,6 @@ def route (img : Image) (src base : File) (mask : Mask) (parent : Nat) :
 def coveredWith (img : Image) (src base : File) (mask : Mask)
     (rs : List Round) (q : Child.Schedule) :=
   decide (mask.before (Fdt.word base 12)) &&
-  avoids mask (Fdt.word base 8) 4 && decide (Fdt.word base (Fdt.word base 8) ≠ 4) &&
   route img src base mask q.parent q.items rs true q.start
 
 def statusMask (rs : List Round) : Mask := ⟨⟨0,0⟩,rs.map (fun r => ⟨r.pos,5⟩)⟩
@@ -39,6 +39,35 @@ def covered (img : Image) (src base : File) (rs : List Round) (q : Child.Schedul
 
 variable {img : Image} {src base dt : File} {rs : List Round}
     {parent expected pos k : Nat} {on : Nat → Bool}
+
+theorem Stable.terminal {mask : Mask} (a : Stable mask base dt)
+    (ok : Runtime.Iterator.endCheck base pos (fun i => avoids mask (Fdt.word base 8 + i) 4) = true) :
+    Runtime.Iterator.endCheck dt pos = true := by
+  unfold Runtime.Iterator.endCheck at *
+  rw [a.hdr 36 (by decide)]
+  generalize (Fdt.word base 36 - pos) / 4 = fuel at *
+  induction fuel generalizing pos with
+  | zero => contradiction
+  | succ _ ih =>
+    rw [Runtime.Iterator.terminal,Bool.and_eq_true,Bool.and_eq_true] at ok
+    obtain ⟨⟨clear,room⟩,stop⟩ := ok
+    rw [Runtime.Iterator.terminal,a.hdr 36 (by decide),a.tokenEq clear,room]
+    simp only [Bool.true_and,Bool.or_eq_true,Bool.and_eq_true] at stop ⊢
+    exact stop.imp_right fun h => ⟨h.1,ih h.2⟩
+
+theorem Stable.topology {mask : Mask} (a : Stable mask base dt)
+    {s : Child.Step} {first : Bool}
+    (clear : avoids mask (Classify.base (s.name base)) (Classify.span (s.name base) s.length + 1) = true) :
+    Child.Kind.topology.matchesFile img dt first s =
+      Child.Kind.topology.matchesFile img base first s := by
+  have text (j : Nat) (hj : j < s.length+1) :
+      dt.byte (s.name base+j) = base.byte (s.name base+j) := by
+    have eq := a.holes clear (s.name base % 8 + j) (by unfold Classify.span; omega)
+    rwa [show Classify.base (s.name base) + (s.name base % 8 + j) = s.name base+j by
+      unfold Classify.base; omega] at eq
+  rw [Child.Kind.matchesFile,Child.Kind.matchesFile,a.name,
+    Classify.topology,Classify.topology,Classify.short,Classify.short,
+    Census.stringEq text,Classify.check_eq a.size (fun j hj => a.holes clear j (by omega))]
 
 theorem route_ok {mask : Mask} (a : Stable mask base dt)
     (statuses : ∀ r ∈ rs, Same dt (paint src r.pos (on r.pos)) r.pos 5)
@@ -50,10 +79,10 @@ theorem route_ok {mask : Mask} (a : Stable mask base dt)
   induction xs generalizing rest first pos k with
   | nil =>
     simp only [route,Bool.and_eq_true,List.isEmpty_iff] at ok
-    obtain ⟨⟨⟨⟨rfl,nf⟩,lim⟩,clear⟩,stop⟩ := ok
+    obtain ⟨⟨rfl,nf⟩,closed⟩ := ok
     simp only [List.map_nil,List.filter_nil,List.length_nil,Nat.add_zero] at total
-    rw [List.map_nil,Family.items,a.hdr 36 (by decide),a.tokenEq clear,total,stop,lim,nf]
-    simp
+    change (!first && k == expected && Runtime.Iterator.endCheck dt pos) = true
+    simp only [nf,total,a.terminal closed,beq_self_eq_true,Bool.and_self]
   | cons x xs ih =>
     obtain ⟨s,kind⟩ := x
     rw [route.eq_def] at ok
@@ -66,10 +95,7 @@ theorem route_ok {mask : Mask} (a : Stable mask base dt)
       obtain ⟨clear,named⟩ := Bool.and_eq_true_iff.mp pair
       constructor
       · change (_ && _ && Child.Kind.topology.matchesFile img dt first s) = true
-        have eq : Child.Kind.topology.matchesFile img dt first s =
-            Child.Kind.topology.matchesFile img base first s := by
-          rw [Child.Kind.matchesFile,Child.Kind.matchesFile,a.name,
-            Census.stringEq (n := s.length+1) (fun j hj => a.holes clear j hj)]
+        have eq := a.topology (img := img) (first := first) (s := s) clear
         exact Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr ⟨p,q⟩,eq.symm ▸ named⟩
       · exact ih tail sub total
     | cpu old =>
@@ -93,13 +119,9 @@ theorem metadata_of_reads (on : Nat → Bool) {q : Child.Schedule} {mask : Mask}
     (bytes : ∀ {i n}, avoids mask i n = true → ∀ j < n, dt.byte (i+j) = base.byte (i+j))
     (values : ∀ r ∈ rs, Same dt (paint src r.pos (on r.pos)) r.pos 5) :
     Family.metadata img dt (Family.schedule img dt q) ((rs.map Round.pos).filter on).length = true := by
-  simp only [coveredWith,Bool.and_eq_true,decide_eq_true_eq] at ok
-  obtain ⟨⟨⟨names,clear⟩,tag⟩,path⟩ := ok
-  have stable : Stable mask base dt := ⟨size,header,bytes,names⟩
-  have root := stable.word (k := 0) clear (by decide)
-  rw [Nat.add_zero] at root
-  rw [Family.metadata,Bool.and_eq_true,stable.hdr 8 (by decide),root]
-  exact ⟨decide_eq_true tag,route_ok stable values path (List.Subset.refl _) (Nat.zero_add _)⟩
+  obtain ⟨names,path⟩ := Bool.and_eq_true_iff.mp ok
+  have stable : Stable mask base dt := ⟨size,header,bytes,of_decide_eq_true names⟩
+  exact route_ok stable values path (List.Subset.refl _) (Nat.zero_add _)
 
 theorem metadata_ok (on : Nat → Bool) {q : Child.Schedule}
     (a : Agreement (scanMask src) src base) (hs : Edit.packed src) (hp : Edit.packed base)

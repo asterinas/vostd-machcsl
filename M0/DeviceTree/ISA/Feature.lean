@@ -14,8 +14,14 @@ set_option maxRecDepth 16384
 
 namespace Feature
 
+/-- When neither ISA property exists the generated code checks the
+logger threshold. This byte is still zero before logger setup. -/
+def featureExtra (dt : File) (a : PAddr) : Load → Option Value
+  | .lb => if a = KA.logLevel then some (.lit 0) else none
+  | op => Enter.extra dt a op
+
 def data (img : Image) (dt : File) : Data :=
-  { Enter.data dt (roBytes img) with writable := fun k => k < 0x3ee8 }
+  { Enter.data dt (roBytes img) with writable := fun k => k < 0x3ee8, extra := featureExtra dt }
 
 def initial : Model :=
   ⟨(((Regs.init.set 1 (.lit (KA.extensionInit+0x6c))).set 2 (.lit KernelInit.frameSP)).set
@@ -25,15 +31,27 @@ def initial : Model :=
 def start := Cut.freeze KA.cpus initial
 def stop := KA.extensionInit+0x6f2
 
-def Final (t : Cut) : Prop :=
+/-- The two words are the exact values computed by the linked extension
+loop. In particular the high word is later read by the PTE encoder. -/
+structure Masks where
+  low : PAddr
+  high : PAddr
+  deriving DecidableEq
+
+def Masks.reference : Masks := ⟨KernelInit.Isa.low,KernelInit.Isa.high⟩
+
+def FinalFor (masks : Masks) (t : Cut) : Prop :=
   t.pc = stop ∧ t.model.regs.get 2 = .lit KernelInit.frameSP ∧
     t.model.regs.get 3 = .reg 3 ∧
-    lookup 0x3cf0 8 t.cells = some (.lit 0x27e5c80011ad) ∧
-    lookup 0x3cf8 8 t.cells = some (.lit 0x20250090)
+    lookup 0x3cf0 8 t.cells = some (.lit masks.low) ∧
+    lookup 0x3cf8 8 t.cells = some (.lit masks.high)
 
-instance (c : Cut) : Decidable (Final c) := by
-  unfold Final
+instance (masks : Masks) (c : Cut) : Decidable (FinalFor masks c) := by
+  unfold FinalFor
   infer_instance
+
+/-- The canonical templates still require both original mask words. -/
+abbrev Final := FinalFor Masks.reference
 
 /-- A segment in the actual linked dispatcher. Stack facts at a join
 can be forgotten, while the write footprint remains explicit. -/
@@ -64,12 +82,12 @@ theorem weaken (pc : c.pc = t.pc) (regs : c.regs = t.regs)
 
 end Path
 
-def Verified (img : Image) (dt : File) (n : Nat) : Prop :=
-  ∃ t, Path (data img dt) start t n ∧ Final t
+def Verified (img : Image) (dt : File) (n : Nat) (masks : Masks := .reference) : Prop :=
+  ∃ t, Path (data img dt) start t n ∧ FinalFor masks t
 
-theorem verifiedOfTrace {img : Image} {dt : File} {n : Nat}
-    (trace : ∃ t, Cut.advance (data img dt) start n = some t ∧ Final t) :
-    Verified img dt n := by
+theorem verifiedOfTrace {masks : Masks} {img : Image} {dt : File} {n : Nat}
+    (trace : ∃ t, Cut.advance (data img dt) start n = some t ∧ FinalFor masks t) :
+    Verified img dt n masks := by
   obtain ⟨t,run,post⟩ := trace
   exact ⟨t,Path.ofAdvance run,post⟩
 

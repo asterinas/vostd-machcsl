@@ -1,7 +1,8 @@
 import M0.Runtime.Format.Resume
 import M0.Runtime.Format.Unlock.Link
 import M0.Runtime.Metadata.Borrow.First
-import M0.Runtime.Metadata.Borrow.Publish.Available
+import M0.Runtime.Metadata.Borrow.Captured.Extensions
+import M0.Runtime.Metadata.Mark.Resume
 
 /-! Re-enter frame metadata initialization after the logger returns.
 All premises refer to the early boot report and the formatter's local
@@ -19,14 +20,42 @@ structure DescriptorReady (b : BootConfig) (s : State) : Prop where
   cells : Borrow.FirstCells s.mem
   read : Allocation.Has s.mem Borrow.preemptPA 4
   payload : Allocation.Has s.mem (Borrow.Acquire.tagPA+8) 8
+  extensions : Borrow.Captured.Extensions s.mem
+  s0 : s.regs.get 8 = KA.earlyInfo
+  early : Mark.Table (M0.Regions.Normalize.layoutFor b).regions s.mem
+  saved : Caller.Held s.mem
 
 variable {b : BootConfig} {r q : RegMap} {xs ys : Bytes} {m rest : Memory}
+
+private theorem callerAfterUnlock (post : EarlyBootPost b r xs m)
+    (keep : ∀ j, 0x3d80 ≤ j → ys j = xs j) (released : Unlock.Post b ys m q rest) :
+    Caller.Held (frame q ys rest).mem := by
+  apply post.saved.transport
+  intro a v old lo hi
+  apply released.writes.keep _ (.inr (Nat.le_trans hi (by decide +kernel)))
+  have cover (vs : Bytes) : (Span.mk initStackPA initStackSize vs).covers a 8 =
+      (Span.mk initStackPA initStackSize xs).covers a 8 := rfl
+  by_cases hit : (Span.mk initStackPA initStackSize xs).covers a 8 = true
+  · have word := (Allocation.head_word (m := m) hit).mp old
+    apply (Allocation.head_word (m := m) ((cover ys).trans hit)).mpr
+    refine Eq.trans (Allocation.read_ext ys xs _ 8 ?_) word
+    intro j _
+    have start : initStackPA.toNat + 0x3d80 ≤ Caller.first.toNat := by decide +kernel
+    apply keep
+    simp only [Span.offset]
+    omega
+  exact (Allocation.cons_word (s := ⟨initStackPA,initStackSize,ys⟩) hit).mpr
+    ((Allocation.cons_word (s := ⟨initStackPA,initStackSize,xs⟩) hit).mp old)
 
 theorem DescriptorReady.afterUnlock (post : EarlyBootPost b r xs m)
     (keep : ∀ j, 0x3d80 ≤ j → ys j = xs j) (released : Unlock.Post b ys m q rest) :
     DescriptorReady b (frame q ys rest) :=
   ⟨afterRelease post.report keep (post.separated ys) released,released.gp,
-    post.cells.release released,post.preemptAtResume released,post.payloadAtResume released⟩
+    post.cells.release released,post.preemptAtResume released,post.payloadAtResume released,
+    Borrow.Captured.Extensions.atResume post released,
+    released.s0.trans ((Allocation.read_ext ys xs 0x3de0 8
+      (fun j _ => keep _ (by omega))).trans post.s0),Mark.Table.atResume post released,
+    callerAfterUnlock post keep released⟩
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

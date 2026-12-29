@@ -89,10 +89,11 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 /-- A firmware call may change the configuration. With zero bytes the
 original configuration reaches the return continuation unchanged. -/
 def Contract (l : Layout) (cpu : CPU) (c : MConf) (vec : PAddr) (F : IProp GF)
-    (img : Image) (r : RegMap) (m : Memory) (xs : List (BitVec 8)) : Prop :=
+    (img : Image) (r : RegMap) (m : Memory) (xs : List (BitVec 8))
+    (K : IProp GF := T cpu) : Prop :=
   windows img (l.rows xs) ∗ sConf cpu (DFrac.own 1) c ∗ clockCells cpu ∗ pcIs cpu l.entry ∗
-    T cpu ∗ (Early.State.mk r m).own cpu ∗ trap cpu vec ∗ F ∗
-    (∀ v, resumeAt cpu (after l c xs) (target r)
+    K ∗ (Early.State.mk r m).own cpu ∗ trap cpu vec ∗ F ∗
+    (∀ v, Binary.resumeAt K cpu (after l c xs) (target r)
       iprop((Early.State.mk (result r v xs) m).own cpu ∗ trap cpu vec ∗ F)) ⊢ wpLoop cpu
 
 end M0.Runtime.WriteStr

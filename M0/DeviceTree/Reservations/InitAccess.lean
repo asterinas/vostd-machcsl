@@ -78,9 +78,9 @@ theorem top [platform : Board] {i : Input machine dt pa fw} (ok : i.tailOK img =
 
 theorem access [platform : Board] (i : Input machine dt pa fw)
     (p : Plan i.config allowHigh) (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : Node.NoLeadingNop dt) {e : Env} (base : e.base = location pa 0) :
+    {e : Env} (base : e.base = location pa 0) :
     Access e (initData img dt) i.config.ram (extra img pa dt) := by
-  have prev := Discover.access (img := img) i p ok mapped hn base
+  have prev := Discover.access (img := img) i p ok mapped base
   have rel (s : Bytes) : View.simulation.rel (bytes s (tail img pa dt)) (bytes s (extra img pa dt)) :=
     restrict (Discover.above ok) (View.relate (extended (top ok)) (extended (top ok)) (Submem.refl _))
   refine ⟨?_,prev.inside,?_,?_⟩

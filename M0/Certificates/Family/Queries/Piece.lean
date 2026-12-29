@@ -1,3 +1,4 @@
+import M0.DeviceTree.Arguments.Arguments
 import M0.Certificates.Family.Queries.Layout
 import M0.Certificates.Checks.ISA.Reads
 
@@ -57,7 +58,7 @@ theorem correct {s : Piece} {p : Params} {d : Data} {h : Mask} {n : Nat}
 
 end Piece
 
-def argsWrite (j : Nat) : Bool := j < 0xe70 || (0x3e80 ≤ j && j < 0x3f28)
+abbrev argsWrite := Args.writable
 def deepWrite (j : Nat) : Bool := j < 0x6d10 || (0x9d20 ≤ j && j < 0x9e40)
 
 structure Checked (w : Stack.Window) (write : Nat → Bool) (n : Nat) where

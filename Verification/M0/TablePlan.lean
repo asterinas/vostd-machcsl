@@ -55,7 +55,8 @@ include u valid in
 /-- The planner needs no DTB bytes from the particular hardware.
 Arbitrary protected device payloads share exactly the same proposal. -/
 theorem hardware_result (safe : Payloads.protects src = true)
-    (hw : Hardware) (enc : hw.encodable) (xs : List (Payloads.Update src)) :
+    (hw : Hardware) (enc : hw.encodable (Fdt.memoryWidths src))
+    (xs : List (Payloads.Update src)) :
     Result (GF := GF) (t.patched hw xs) wanted reserve
       (some (planFor src (hw.resources t.rows.length) wanted reserve)) := by
   have file : BootFile (t.patched hw xs) :=

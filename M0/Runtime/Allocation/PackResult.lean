@@ -68,11 +68,22 @@ theorem assembled {allowHigh : Bool} (p : Plan b allowHigh) (live : Live r i) (k
   · exact fun hv hi => w.keep hv (Or.inl (Nat.le_trans (by decide +kernel) hi))
   decide +kernel
 
+/-- Both inlined short names and names handled by memchr reach the
+same packing block. The exact number of executed blocks can differ. -/
+def Recognized (b : BootConfig) (m : Memory) (a len : PAddr) : Prop :=
+  ∀ {allowHigh : Bool} {r : RegMap} {i : Nat}, Plan b allowHigh → Live r i → r.get 20 = a →
+    ∃ k t, program.run b.ram nodePC ⟨r,m⟩ k = some (Name.buildPC,⟨t,m⟩) ∧
+      Live t i ∧ t.get 20 = a ∧ t.get 27 = len
+
+theorem short (tag : Tag b m a len) : Recognized b m a len := by
+  intro _ _ _ p h addr
+  exact ⟨26,_,Name.run p h addr tag⟩
+
 theorem toUsable {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (addr : r.get 20 = a)
-    (tag : Tag b m a len) (tr : Traversal b m) :
-    ∃ s, program.run b.ram nodePC ⟨r,m⟩ 27 = some (KA.usableHarts,s) ∧ Ready b m a len i s := by
-  obtain ⟨head,live,k,n⟩ := Name.run p h addr tag
+    (tag : Recognized b m a len) (tr : Traversal b m) :
+    ∃ count s, program.run b.ram nodePC ⟨r,m⟩ count = some (KA.usableHarts,s) ∧ Ready b m a len i s := by
+  obtain ⟨_,_,head,live,k,n⟩ := tag p h addr
   obtain ⟨t,last,ok⟩ := assembled p live k n tr
-  exact ⟨t,transfer head last,ok⟩
+  exact ⟨_,t,transfer head last,ok⟩
 
 end M0.Runtime.Allocation.Processors.Pack

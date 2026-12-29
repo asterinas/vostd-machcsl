@@ -6,83 +6,79 @@ is a short literal length. The call reuses the writer and the loop. -/
 namespace M0.Runtime.Format.Console
 open MachCSL LeanRV64D M0.Early M0.Mapped FrameMeta
 open Node (frame)
-open Metadata (message argArray)
 open private M0.Runtime.Format.skip from M0.Runtime.Format.Argument
 
 set_option maxHeartbeats 6200000
 set_option maxRecDepth 65536
 
-def innerSP := localSP - 0x70
+def innerSP (d : LogSite := .metadata) := Layer.sp d .inner
+def messageAt : LogSite → PAddr
+  | .metadata => Metadata.message
+  | .allocator => 0xffffffff80280070
+
+def messageLen : LogSite → Nat
+  | .metadata => 48
+  | .allocator => 37
+
+def firstByte : LogSite → BitVec 8
+  | .metadata => 0x49
+  | .allocator => 0x41
+
+def tagAt (d : LogSite) := messageAt d + BitVec.ofNat 64 (messageLen d + 1)
+
 def innerSites : List Site := rv_sites% snapshot [KA.fmtWrite+0x6c,literalPC]
 def innerPath := entrySites ++ (tags ++ (innerSites ++ writer))
 
-def innerSaved (r : RegMap) (st : Bytes) := pushAll r st saved 14
-def innerRegs (r : RegMap) :=
-  ((((r.set 2 innerSP).set 8 argArray).set 9 vtable).set 11 0).set 18 (KA.serialPort+2)
+def innerSaved (r : RegMap) (st : Bytes) (d : LogSite := .metadata) :=
+  Layer.spill d .inner r st
+def innerRegs (r : RegMap) (d : LogSite := .metadata) := Layer.regs d .inner r
 
-def innerTag (r : RegMap) :=
-  let s := (((innerRegs r).set 20 48).set 23 0).set 21 writerPC
+def innerTag (r : RegMap) (d : LogSite := .metadata) :=
+  let s := (((innerRegs r d).set 20 (BitVec.ofNat 64 (messageLen d))).set 23 0).set 21 writerPC
   (((s.set 22 0x80).set 10 0x60000000).set 24 0xc0).set 25 0x60000020
 
-def innerCall (r : RegMap) :=
-  let s := (((innerTag r).set 10 0x3000000000000000).set 19 (message+1)).set 10 (KA.serialPort+2)
-  ((s.set 11 (message+1)).set 12 48).set 1 literalPC
+def innerCall (r : RegMap) (d : LogSite := .metadata) :=
+  let n := BitVec.ofNat 64 (messageLen d)
+  let s := (((innerTag r d).set 10 (n <<< 56)).set 19 (messageAt d + 1)).set 10 (KA.serialPort+2)
+  ((s.set 11 (messageAt d + 1)).set 12 n).set 1 literalPC
 
-def innerRequest (r : RegMap) := WriteStr.requestAt (innerCall r) (message+1) 48 0x49
+def innerRequest (r : RegMap) (d : LogSite := .metadata) :=
+  WriteStr.requestAt (innerCall r d) (messageAt d + 1) (BitVec.ofNat 64 (messageLen d)) (firstByte d)
 
 variable {img : Image} {st : Bytes} {rest : Memory} {r : RegMap}
 
-theorem innerEntry (sp : r.get 2 = localSP) (a0 : r.get 10 = KA.serialPort+2)
-    (a1 : r.get 11 = vtable) (a3 : r.get 13 = argArray) :
+theorem innerEntry (d : LogSite) (sp : r.get 2 = localSP d) (a0 : r.get 10 = KA.serialPort+2)
+    (a1 : r.get 11 = vtable) (a3 : r.get 13 = d.array) :
     Early.run KA.fmtWrite (frame r st rest) entrySites Allocation.imageBank =
-      some (tagPC,frame (innerRegs r) (innerSaved r st) rest) := by
-  let q := (((r.set 2 localSP).set 10 (KA.serialPort+2)).set 11 vtable).set 13 argArray
-  have step : Early.run KA.fmtWrite (frame q st rest) entrySites Allocation.imageBank =
-      some (tagPC,frame (innerRegs q) (innerSaved q st) rest) := by
-    dsimp only [q,entrySites]
-    rw [Node.core (KA.fmtWrite+2) 2 innerSP,
-      save innerSP 1 0x68 (KA.fmtWrite + 4) 0x3d08,
-      save innerSP 8 0x60 (KA.fmtWrite + 6) 0x3d00,
-      save innerSP 9 0x58 (KA.fmtWrite + 8) 0x3cf8,
-      save innerSP 18 0x50 (KA.fmtWrite + 10) 0x3cf0,
-      save innerSP 19 0x48 (KA.fmtWrite + 12) 0x3ce8,
-      save innerSP 20 0x40 (KA.fmtWrite + 14) 0x3ce0,
-      save innerSP 21 0x38 (KA.fmtWrite + 16) 0x3cd8,
-      save innerSP 22 0x30 (KA.fmtWrite + 18) 0x3cd0,
-      save innerSP 23 0x28 (KA.fmtWrite + 20) 0x3cc8,
-      save innerSP 24 0x20 (KA.fmtWrite + 22) 0x3cc0,
-      save innerSP 25 0x18 (KA.fmtWrite + 24) 0x3cb8]
-    kernel_rfl
-  dsimp only [q] at step
-  rw [set_known _ _ _ sp,set_known _ _ _ a0,set_known _ _ _ a1,set_known _ _ _ a3] at step
-  exact step
+      some (tagPC,frame (innerRegs r d) (innerSaved r st d) rest) :=
+  Layer.run d .inner sp a0 a1 a3
 
-theorem innerSelect (arg : r.get 12 = message) (data : Tables img)
-    (size : Literal img message 1 48) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run tagPC (frame (innerRegs r) st rest) (tags ++ innerSites) Allocation.imageBank =
-      some (writerPC,frame (innerCall r) st rest) := by
-  have step : Early.run tagPC (frame (innerRegs (r.set 12 message)) st rest)
+theorem innerSelect (d : LogSite) (arg : r.get 12 = messageAt d) (data : Tables img)
+    (size : Literal img (messageAt d) 1 (BitVec.ofNat 8 (messageLen d))) (ro : ReadOnly img (Node.Cpus.memory st rest)) :
+    Early.run tagPC (frame (innerRegs r d) st rest) (tags ++ innerSites) Allocation.imageBank =
+      some (writerPC,frame (innerCall r d) st rest) := by
+  have step : Early.run tagPC (frame (innerRegs (r.set 12 (messageAt d)) d) st rest)
       (tags ++ innerSites) Allocation.imageBank =
-      some (writerPC,frame (innerCall (r.set 12 message)) st rest) := by
+      some (writerPC,frame (innerCall (r.set 12 (messageAt d)) d) st rest) := by
     dsimp only [tags,List.cons_append,List.nil_append]
-    rw [load .lbu 20 12 0 message (KA.fmtWrite+0x2a) (size.word ro),
-      M0.Runtime.Format.skip (KA.fmtWrite+0x2e),Node.core (KA.fmtWrite+0x30) 23 0,
+    rw [load .lbu 20 12 0 (messageAt d) (KA.fmtWrite+0x2a) (size.word ro),
+      M0.Runtime.Format.skip (KA.fmtWrite+0x2e) (ok := by intro; cases d <;> kernel_rfl),Node.core (KA.fmtWrite+0x30) 23 0,
       load .ld 21 9 24 (vtable+24) (KA.fmtWrite+0x34) (data.writer.word ro)]
     show Early.run _ _ _ _ = some _
-    kernel_rfl
+    cases d <;> kernel_rfl
   rw [set_known _ _ _ arg] at step
   exact step
 
-theorem innerWriter (r : RegMap) (first : Literal img (message+1) 1 0x49)
+theorem innerWriter (d : LogSite) (r : RegMap) (first : Literal img (messageAt d+1) 1 (firstByte d))
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run writerPC (frame (innerCall r) st rest) writer Allocation.imageBank =
-      some (requestPC,frame (innerRequest r) st rest) := by
-  exact WriteStr.startAt (p := (message+1)) (n := 48) (r := innerCall r) (bank := Allocation.imageBank)
-    (m := Node.Cpus.memory st rest) (x := 0x49)
-    (by kernel_rfl) (by kernel_rfl) (by decide) (by decide +kernel) (first.word ro)
+    Early.run writerPC (frame (innerCall r d) st rest) writer Allocation.imageBank =
+      some (requestPC,frame (innerRequest r d) st rest) := by
+  exact WriteStr.startAt (p := (messageAt d+1)) (n := BitVec.ofNat 64 (messageLen d)) (r := innerCall r d) (bank := Allocation.imageBank)
+    (m := Node.Cpus.memory st rest) (x := (firstByte d))
+    (by kernel_rfl) (by kernel_rfl) (by cases d <;> decide) (by cases d <;> decide +kernel) (first.word ro)
 
-theorem innerLive (r : RegMap) :
-    Live literalPC (innerRequest r) (message+1) (message+49) 0x49 := by
-  constructor <;> kernel_rfl
+theorem innerLive (r : RegMap) (d : LogSite := .metadata) :
+    Live literalPC (innerRequest r d) (messageAt d+1) (tagAt d) (firstByte d) := by
+  constructor <;> cases d <;> kernel_rfl
 
 end M0.Runtime.Format.Console

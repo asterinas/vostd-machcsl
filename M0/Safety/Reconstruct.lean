@@ -22,7 +22,7 @@ private def fieldAt (n : Fdt.Node) (k : String) : List Hole :=
   ((n.get k).map fun x => Hole.mk x.off x.len).toList
 
 private def nodeFields (n : Fdt.Node) :=
-  if n.named "cpu" then fieldAt n "reg" ++ fieldAt n "status" else []
+  if n.named "cpu" then regSlots n ++ fieldAt n "status" else []
 
 private def keyFields (k : Nat × Nat) : List Hole := [⟨k.2,4⟩,⟨k.1,5⟩]
 
@@ -39,8 +39,10 @@ private theorem fields_of_nodes (ns : List Fdt.Node)
       simp only [Raw.binding,cpu,Bool.not_true,Bool.false_eq_true,ite_false,Bool.and_eq_true] at good
       obtain ⟨s,st,len⟩ := (Option.any_eq_true _ _).mp good.1.1.1.1.1.1
       obtain ⟨r,reg,w⟩ := (Option.any_eq_true _ _).mp good.1.1.1.1.1.2
-      simp [nodeFields,fieldAt,key,keyFields,Census.position,cpu,st,reg,
-        beq_iff_eq.mp len,beq_iff_eq.mp w]
+      have same := Raw.register_layout (Agreement.refl _ _) w
+      rcases same with width | ⟨width,_⟩ <;>
+        simp [nodeFields,regSlots,regSlot,fieldAt,key,keyFields,Census.position,cpu,st,reg,
+          beq_iff_eq.mp len,width]
     · simp [nodeFields,cpu]
 
 include u ok in
@@ -82,7 +84,7 @@ private theorem status_bytes (accepted : t.accepts dt = true) {r : CpuRow src}
     exact List.mem_map_of_mem mem
   have valid := List.all_eq_true.mp (Bool.and_eq_true_iff.mp accepted).2 r mem
   have read := Raw.hit_of_encoded valid (u.samples _ pos)
-  simp only [hit,List.all_eq_true,List.mem_range,beq_iff_eq] at read
+  simp only [hit,StatusWidth.size,List.all_eq_true,List.mem_range,beq_iff_eq] at read
   simp only [Hole.outside] at inside
   have h := (read (j-r.status) (by omega)).symm
   rwa [show r.status+(j-r.status) = j by omega] at h
@@ -97,9 +99,10 @@ private theorem hardware_byte (a : t.accepts dt = true) (b : t.accepts other = t
   have clock := congrArg Report.timebase eq
   have slots := congrArg Report.slots eq
   simp only [report,List.map_inj_left,Prod.mk.injEq] at slots
-  by_cases before : (Hole.mk (bank src).start 8).outside j 1
+  by_cases before : (Hole.mk (bank src).start (Fdt.memoryWidths src).address.bytes).outside j 1
   case neg => exact field_bytes lo before
-  by_cases after : (Hole.mk ((bank src).start+8) 8).outside j 1
+  by_cases after : (Hole.mk ((bank src).start + (Fdt.memoryWidths src).address.bytes)
+      (Fdt.memoryWidths src).size.bytes).outside j 1
   case neg => exact field_bytes hi after
   by_cases clear : (scanMask src).outside j 1
   · have h := Agreement.check (Bool.and_eq_true_iff.mp ((t.accepts_iff u ok).mp a)).1
@@ -109,7 +112,8 @@ private theorem hardware_byte (a : t.accepts dt = true) (b : t.accepts other = t
     intro missed
     apply clear
     constructor
-    · change (Hole.mk (bank src).start 16).outside j 1
+    · change (Hole.mk (bank src).start (Fdt.memoryWidths src).length).outside j 1
+      rw [Fdt.Widths.length]
       simp only [Hole.outside] at before after ⊢
       omega
     intro f mem
@@ -166,7 +170,7 @@ hardware beyond the field widths. The separate launch theorem checks
 whether the resulting configuration can actually boot. -/
 theorem compatible_iff_generated (bounds : Payloads.Copyable src) :
     Raw.compatible src dt = true ↔
-      ∃ hw : Hardware, hw.encodable ∧
+      ∃ hw : Hardware, hw.encodable (Fdt.memoryWidths src) ∧
         ∃ xs : List (Payloads.Update src), SameBytes (t.patched hw xs) dt := by
   rw [← t.accepts_iff u ok]
   constructor

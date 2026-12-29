@@ -45,7 +45,8 @@ example : (propose (table.file (exampleBoard (fun _ => false)))).map
 
 theorem selections [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (hw : Hardware) (fits : hw.encodable) (xs : List (Payloads.Update target))
+    (hw : Hardware) (fits : hw.encodable (Fdt.memoryWidths target))
+    (xs : List (Payloads.Update target))
     (wanted reserve : Option Nat) :
     Result (GF := GF) (table.patched hw xs) wanted reserve
       (some (planFor target (hw.resources table.rows.length) wanted reserve)) :=

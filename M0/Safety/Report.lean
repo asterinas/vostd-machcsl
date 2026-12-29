@@ -33,7 +33,7 @@ def observations (dt : File) :=
   (Fdt.parse dt).map fun tr =>
     (Fdt.cell dt tr.cpus "timebase-frequency",
      (tr.children.filter (·.named "cpu")).map fun node =>
-       (Fdt.cell dt node "reg",Fdt.stringProp dt node "status"))
+       (Fdt.regId dt node,Fdt.stringProp dt node "status"))
 
 def Report.fields (r : Report) :=
   (some r.timebase,r.slots.map fun x => (some x.1,some (Raw.label x.2)))
@@ -56,7 +56,7 @@ theorem report_resources : (t.report dt).resources = t.extract dt := by
   rfl
 
 include u ok in
-theorem report_file (hw : Hardware) (enc : hw.encodable) :
+theorem report_file (hw : Hardware) (enc : hw.encodable (Fdt.memoryWidths src)) :
     t.report (t.file hw) = hw.report t.rows.length := by
   obtain ⟨base,size⟩ := t.ram hw ok enc
   have clock : Fdt.word (t.file hw) t.clock.off = hw.timebase.toNat :=
@@ -103,12 +103,8 @@ theorem report_external (accepted : t.accepts dt = true) :
   simp only [Raw.binding,cpu,Bool.not_true,Bool.false_eq_true,ite_false,Bool.and_eq_true] at good
   obtain ⟨s,st,len⟩ := (Option.any_eq_true _ _).mp good.1.1.1.1.1.1
   obtain ⟨r,reg,w⟩ := (Option.any_eq_true _ _).mp good.1.1.1.1.1.2
-  have status : Fdt.stringProp dt n "status" = some (Raw.label (Raw.on dt (Census.position n))) := by
-    have value := beq_iff_eq.mp code
-    simp only [Census.position,st,Option.getD_some] at value ⊢
-    rw [Fdt.stringProp,st]
-    simpa only [bind,Option.bind,beq_iff_eq.mp len] using value
-  simp [status,decode,key,Fdt.cell,reg,beq_iff_eq.mp w,guard]
+  have status := Raw.statusProp st len code
+  simp [status,decode,key,reg,(Raw.register_layout a w).read reg]
 
 /-- A representative assignment for the finite slots in this table.
 Values outside the table cannot be read and are filled with zeros. -/
@@ -117,8 +113,8 @@ def recover (dt : File) : Hardware :=
   let slot := fun i : Nat => r.slots[i]?.getD (0,false)
   ⟨r.ram,BitVec.ofNat 32 r.timebase,fun i => BitVec.ofNat 32 (slot i).1,fun i => (slot i).2⟩
 
-theorem recover_encodable (dt : File) : (t.recover dt).encodable :=
-  ⟨Fdt.be_lt dt (bank src).start 8,Fdt.be_lt dt ((bank src).start+8) 8⟩
+theorem recover_encodable (dt : File) : (t.recover dt).encodable (Fdt.memoryWidths src) :=
+  t.extract_bounds
 
 theorem recover_report (dt : File) :
     (t.recover dt).report t.rows.length = t.report dt := by
@@ -151,7 +147,7 @@ theorem reencode (dt : File) :
 timebase and the IDs of inactive CPUs from the payload editor. -/
 def reportClear : Prop :=
   let guard := Payloads.mask src
-  guard.outside (bank src).start 16 ∧ guard.outside t.clock.off 4 ∧
+  guard.outside (bank src).start (Fdt.memoryWidths src).length ∧ guard.outside t.clock.off 4 ∧
     ∀ r ∈ t.rows, guard.outside r.reg.off 4 ∧ guard.outside r.status 5
 
 instance : Decidable t.reportClear := by unfold reportClear; dsimp; infer_instance
@@ -163,15 +159,8 @@ theorem report_patch (clear : t.reportClear) (xs : List (Payloads.Update src)) :
     | nil => exact Agreement.refl _ _
     | cons x xs ih => exact ih.write x.allowed x.header x.value
   obtain ⟨ram,clock,rows⟩ := clear
-  have base : Fdt.be (Payloads.patch dt xs) (bank src).start 8 =
-      Fdt.be dt (bank src).start 8 :=
-    Edit.be_eq (fun j hj => a.byte _ (Mask.sub ram (by omega)))
-  have size : Fdt.be (Payloads.patch dt xs) ((bank src).start+8) 8 =
-      Fdt.be dt ((bank src).start+8) 8 := by
-    apply Edit.be_eq
-    intro j hj
-    rw [Nat.add_assoc]
-    exact a.byte _ (Mask.sub ram (by omega))
+  obtain ⟨base,size⟩ := sameBankBytes (src := dt) (dt := Payloads.patch dt xs)
+    (pos := (bank src).start) (Fdt.memoryWidths src) (fun _ hj => a.byte _ (Mask.sub ram hj))
   simp only [report,extract,base,size,a.word t.clock.off clock]
   congr 1
   apply List.map_congr_left
@@ -183,7 +172,7 @@ theorem report_patch (clear : t.reportClear) (xs : List (Payloads.Update src)) :
   rfl
 
 include u ok in
-theorem readback (clear : t.reportClear) (hw : Hardware) (enc : hw.encodable)
+theorem readback (clear : t.reportClear) (hw : Hardware) (enc : hw.encodable (Fdt.memoryWidths src))
     (xs : List (Payloads.Update src)) :
     Runtime.discover (t.patched hw xs) = some (hw.resources t.rows.length) ∧
       observations (t.patched hw xs) = some (hw.report t.rows.length).fields := by

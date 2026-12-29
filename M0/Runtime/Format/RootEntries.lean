@@ -1,4 +1,5 @@
 import M0.Runtime.Format.Progress
+import M0.Runtime.Metadata.Borrow.Captured.Storage
 import M0.Runtime.Metadata.Borrow.Traversal.Spec
 
 /-! Recover the empty entries traversed in the three bootstrap tables.
@@ -39,17 +40,28 @@ private def gaps : List Gap :=
 
 def tablesClear (img : Image) := rootClear img && children.all (Gap.clear img)
 
+private theorem gapBounds : ∀ g ∈ gaps, g.addr.toNat + 8*g.count ≤ Bss.startPA.toNat + Bss.size ∧
+      tailStatic.allows g.addr (8*g.count) = true ∧
+      avoids (pcs Format.Console.program.rows) 4 g.addr (8*g.count) = true ∧
+      g.addr.toNat + 8*g.count ≤ Tail.apPA.toNat := by decide +kernel
+
+private theorem retainAbove (addr : Nat) (lo : Tail.apPA.toNat ≤ addr)
+    (pool : FreeRAM) (prior : pool.free addr) (xs : List Gap) (included : xs ⊆ gaps) :
+    (xs.foldl Gap.remove pool).free addr := by
+  induction xs generalizing pool with
+  | nil => exact prior
+  | cons g xs ih =>
+    have before := (gapBounds g (included List.mem_cons_self)).2.2.2
+    exact ih (Gap.remove pool g) ⟨prior,Or.inr (Nat.le_trans before lo)⟩
+      (fun _ mem => included (List.mem_cons_of_mem g mem))
+
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw)
 
 private theorem tableGapFree {img : Image} (geo : Geometry.Suitable i.config)
     (code : Parser img) (fits : img.fits i.config = true) (g : Gap) (hg : g ∈ gaps) :
     available i.descriptorPool.free g.addr (8*g.count) := by
-  have safe : ∀ g ∈ gaps, g.addr.toNat + 8*g.count ≤ Bss.startPA.toNat + Bss.size ∧
-      tailStatic.allows g.addr (8*g.count) = true ∧
-      avoids (pcs Format.Console.program.rows) 4 g.addr (8*g.count) = true ∧
-      g.addr.toNat + 8*g.count ≤ Tail.apPA.toNat := by decide +kernel
-  obtain ⟨low,ok,unused,before⟩ := safe g hg
+  obtain ⟨low,ok,unused,before⟩ := gapBounds g hg
   have free := i.tailPool.sound (i.tailKeeps code fits _ _ low ok)
   exact (free.after_rows unused).after_range
     (.inr (Nat.le_trans before (Descriptor.above (i.plan geo))))
@@ -62,6 +74,13 @@ theorem suffixFree {img : Image} (geo : Geometry.Suitable i.config)
 /-- Remaining physical memory after the walker takes the seven disjoint
 intervals. No ownership is removed on the blocked descriptor branch. -/
 def scanRAM : FreeRAM := gaps.foldl Gap.remove i.descriptorPool
+
+/-- The root and the two boot tables lie below every later allocation. -/
+theorem scanCursors {img : Image} (geo : Geometry.Suitable i.config)
+    (code : ProgramCode img Format.Console.program) :
+    (Pools.Cursors.afterMetadata i.config).Valid i.scanRAM machine.ram :=
+  (i.afterValidFor geo code).keepAbove (i.remainingAbove geo)
+    (fun addr lo prior => retainAbove addr lo i.descriptorPool prior gaps (List.Subset.refl _))
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

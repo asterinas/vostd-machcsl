@@ -32,49 +32,49 @@ def rangeEntry : List Site := rv_sites% rangeSnapshot [rangePC,rangePC+0x16] ++
 def hexEntry : List Site := rv_sites% rangeSnapshot [hexPC,hexPC+10]
 def rangePath := afterText ++ (longTag ++ (flags ++ (fields ++ (rangeEntry ++ hexEntry))))
 
-structure FlagBytes (img : Image) : Prop where
-  tag : Literal img (message+49) 1 0xc1
-  lo : Literal img (message+50) 1 0x20
-  m1 : Literal img (message+51) 1 0
-  m2 : Literal img (message+52) 1 0
-  hi : Literal img (message+53) 1 0x62
+structure FlagBytes (img : Image) (d : LogSite := .metadata) : Prop where
+  tag : Literal img (tagAt d) 1 0xc1
+  lo : Literal img (tagAt d+1) 1 0x20
+  m1 : Literal img (tagAt d+2) 1 0
+  m2 : Literal img (tagAt d+3) 1 0
+  hi : Literal img (tagAt d+4) 1 0x62
 
-def returned (r : RegMap) (v : PAddr) := sent (innerRequest r) (message+49) v
+def returned (r : RegMap) (v : PAddr) (d : LogSite := .metadata) := sent (innerRequest r d) (tagAt d) v
 
-def longRegs (r : RegMap) (v : PAddr) :=
-  let s := (((returned r v).set 19 (message+49)).set 20 0xc1).set 12 (message+49)
-  ((((s.set 10 0xc100000000000000).set 19 (message+50)).set 10 1).set 11 0x60000020)
+def longRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  let s := (((returned r v d).set 19 (tagAt d)).set 20 0xc1).set 12 (tagAt d)
+  ((((s.set 10 0xc100000000000000).set 19 (tagAt d+1)).set 10 1).set 11 0x60000020)
 
-def flagRegs (r : RegMap) (v : PAddr) :=
-  let s := ((((longRegs r v).set 10 0).set 11 0).set 13 0x62).set 14 0x20
+def flagRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  let s := ((((longRegs r v d).set 10 0).set 11 0).set 13 0x62).set 14 0x20
   let s := (((s.set 10 0).set 11 0).set 13 0x62000000).set 10 0x20
-  let s := (((s.set 11 0x62000000).set 11 0x62000020).set 19 (message+54)).set 10 0
+  let s := (((s.set 11 0x62000000).set 11 0x62000020).set 19 (tagAt d+5)).set 10 0
   (((((s.set 12 0).set 10 0).set 13 0).set 10 0).set 10 0).set 10 0
 
 variable {img : Image} {st : Bytes} {rest : Memory}
 
-theorem longRun (r : RegMap) (v : PAddr) (data : FlagBytes img)
+theorem longRun (r : RegMap) (v : PAddr) {d : LogSite} (data : FlagBytes img d)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run literalPC (frame (returned r v) st rest) (afterText ++ longTag) Allocation.imageBank =
-      some (flagsPC,frame (longRegs r v) st rest) := by
-  have prepare : Early.run literalPC (frame (returned r v) st rest) afterText Allocation.imageBank =
-      some (KA.fmtWrite+0x62,frame ((returned r v).set 19 (message+49)) st rest) := by kernel_rfl
+    Early.run literalPC (frame (returned r v d) st rest) (afterText ++ longTag) Allocation.imageBank =
+      some (flagsPC,frame (longRegs r v d) st rest) := by
+  have prepare : Early.run literalPC (frame (returned r v d) st rest) afterText Allocation.imageBank =
+      some (KA.fmtWrite+0x62,frame ((returned r v d).set 19 (tagAt d)) st rest) := by cases d <;> kernel_rfl
   apply chain prepare
   dsimp only [longTag,atTag,List.cons_append,List.nil_append]
-  rw [load .lbu 20 19 0 (message+49) (KA.fmtWrite+0x66) (data.tag.word ro)]
+  rw [load .lbu 20 19 0 (tagAt d) (KA.fmtWrite+0x66) (data.tag.word ro)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
-theorem flagRun (r : RegMap) (v : PAddr) (data : FlagBytes img)
+theorem flagRun (r : RegMap) (v : PAddr) {d : LogSite} (data : FlagBytes img d)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run flagsPC (frame (longRegs r v) st rest) flags Allocation.imageBank =
-      some (fieldsPC,frame (flagRegs r v) st rest) := by
+    Early.run flagsPC (frame (longRegs r v d) st rest) flags Allocation.imageBank =
+      some (fieldsPC,frame (flagRegs r v d) st rest) := by
   dsimp only [flags,List.cons_append,List.nil_append]
-  rw [load .lbu 10 12 2 (message+51) (flagsPC+4) (data.m1.word ro),
-      load .lbu 11 12 3 (message+52) (flagsPC+8) (data.m2.word ro),
-      load .lbu 13 12 4 (message+53) (flagsPC+12) (data.hi.word ro),
-      load .lbu 14 12 1 (message+50) (flagsPC+16) (data.lo.word ro)]
+  rw [load .lbu 10 12 2 (tagAt d+2) (flagsPC+4) (data.m1.word ro),
+      load .lbu 11 12 3 (tagAt d+3) (flagsPC+8) (data.m2.word ro),
+      load .lbu 13 12 4 (tagAt d+4) (flagsPC+12) (data.hi.word ro),
+      load .lbu 14 12 1 (tagAt d+1) (flagsPC+16) (data.lo.word ro)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
 end M0.Runtime.Format.Console

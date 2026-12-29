@@ -52,7 +52,7 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 abbrev hold (cpu : CPU) (p : Marks) : IProp GF := withRSW cpu p.atLevel
 
 private abbrev guard (cpu : CPU) : IProp GF :=
-  PagingMode.sv48.bootGuard cpu linearMapping (highMapping (.own 1))
+  PagingMode.sv48.bootGuard cpu linearMapping (highMapping (.own 1)) outsideBoot
 
 private def entry (k : Slot) (v : BitVec 2) : IProp GF :=
   bytesPointsTo k.pa 8 (DFrac.own 1) (ptrWithRSW k.ppn v)
@@ -77,22 +77,21 @@ private theorem expose (cpu : CPU) (p : Marks) :
     dsimp only [a] at addr ⊢
     rw [addr.1,addr.2.1,addr.2.2]
     rfl
-  have ok : (highWithRSW p.atLevel).ok = (highMapping (.own 1)).ok := rfl
   unfold hold withRSW guard PagingMode.bootDual PagingMode.bootGuard
-  rw [words,ok]
+  rw [words]
   constructor
   · iintro ⟨Ht,⟨⟨Hr,Hc,_⟩,Hl⟩,Hd,%tlb,Htlb,%h⟩
     iframe Ht Hd Hr Hc Hl
     iexists tlb
     iframe Htlb
     ipureintro
-    exact h.symm
+    exact h.swap
   iintro ⟨⟨Ht,Hd,%tlb,Htlb,%h⟩,Hr,Hc,Hl⟩
   iframe Ht Hd Hr Hc Hl
   iexists tlb
   iframe Htlb
   ipureintro
-  exact h.symm
+  exact h.swap
 
 /-- Repackage the unmodified bootstrap resources without assuming a
 fresh or empty TLB. -/
@@ -100,15 +99,21 @@ theorem start (cpu : CPU) : T (GF := GF) cpu ⊢ hold cpu initial := by
   unfold T hold withRSW PagingMode.bootDual
   have eq : (highWithRSW initial.atLevel).words (GF := GF) =
       (highMapping (.own 1)).words := by rfl
-  rw [eq, show (highWithRSW initial.atLevel).ok = (highMapping (.own 1)).ok by rfl]
+  rw [eq, show (highWithRSW initial.atLevel).Tracked linearMapping =
+    (highMapping (.own 1)).Tracked linearMapping by rfl]
 
 variable [BootWindow] {cfg : MConf}
 
-theorem access (cpu : CPU) (hc : Config (GF := GF) cfg) (p : Marks) :
-    Access cpu cfg (hold (GF := GF) cpu p) :=
+theorem accessWith (cpu : CPU) (hc : Config (GF := GF) cfg) (p : Marks)
+    (other : BitVec PagingMode.sv48.vpnBits → TLB_Entry → Prop) :
+    Access cpu cfg (withRSW (GF := GF) cpu p.atLevel other) :=
   ⟨PagingMode.sv48.bootDual_token cpu _ _,
     fun va pa acc ha hr => translateWith p.atLevel cpu hc va pa acc ha hr,
     fun va pa acc ha hr => translateLinearWith p.atLevel cpu hc va pa acc ha hr⟩
+
+theorem access (cpu : CPU) (hc : Config (GF := GF) cfg) (p : Marks) :
+    Access cpu cfg (hold (GF := GF) cpu p) :=
+  accessWith cpu hc p outsideBoot
 
 private theorem translation (cpu : CPU) (hc : Config (GF := GF) cfg) (k : Slot) :
     transSpecA cpu cfg (guard (GF := GF) cpu) k.va (.Store .Data) k.pa := by

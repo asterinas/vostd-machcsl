@@ -1,3 +1,4 @@
+import M0.Runtime.Format.Log.Body
 import M0.Runtime.Format.Continue
 import M0.Runtime.LowerHex.Slice
 import M0.Memory.FrameMeta.Extrema.Boot
@@ -41,60 +42,27 @@ theorem toMessage (code : Console.Linked img)
     let c := Sbi.post (afterService f) requestPC
     resumeAt cpu c Console.hexLayout.pad ((i.messagePoint k img n).state f real rest) ⊢
     resumeAt cpu c KA.fmtWrite ((i.nestedPoint k img n).state f real rest) := by
-  let cpu := i.hart k
-  let f := i.handoffFile k
-  have seed := Reset.witnessAt cpu
-  have before : Sbi.Ready (afterService f) := (seed.readyAt _ _).postReady _
-  have base : Config (GF := GF) (afterService f) :=
-    Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
-  have cfg := Sbi.post_config base before requestPC
-  have ready := before.postReady requestPC
-  have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
-    Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
   dsimp only [nestedPoint,messagePoint]
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r, %xs, %m, %w, %facts, Hs, Hpool, #Hw, Hbase, Hchosen, Hfind,
     Hcells, Hroot, Htrap, HF, Hextra⟩
   obtain ⟨⟨initial,_⟩,ro⟩ := facts
-  have pair := initial.post.pair
-  have live : ReadOnly img (Node.Cpus.memory (Console.childBytes r w xs) m) :=
-    ReadOnly.newStack ro _
-  have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.innerRun r w code.data code.body pair ro) img code.checked.2.2.2.1
-  have loop := Console.writeSlice svc (show BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 by
-    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel) Console.imageWithin code.loopOK cfg ready
-    (Console.innerLive (Console.childRegs r w xs)) (code.body.tail live)
-  icases hexWindows (GF := GF) img $$ Hw with Hhex
-  icases rangeWindows (GF := GF) img $$ Hw with Hrange
-  icases innerWindows (GF := GF) img $$ Hw with Hinner
-  icases loopWindows (GF := GF) img $$ Hw with Hloop
-  unfold resumeAt at enter loop
-  iapply enter
-  iframe Hinner Hc Hclk Hp HT Hs
-  iintro Hc Hclk Hp HT Hregs
-  rw [show Sbi.post (Sbi.post (afterService f) requestPC) requestPC =
-      Sbi.post (afterService f) requestPC by rfl] at loop
-  iapply loop
-  iframe Hloop Hc Hclk Hp HT Hregs Htrap HF
-  iintro %v Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
-  have digits := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.toDigits r w v code.flags initial.post.report.stack live) img code.checked.2.2.2.2.1
-  unfold resumeAt Console.returned at digits
-  iapply digits
-  iframe Hrange Hc Hclk Hp HT Hout
-  iintro Hc Hclk Hp HT Hdigits
-  have pad := Console.toPad cpu cfg i.config (Console.childRegs r w xs) v
-    (Console.digitsStack (Console.childBytes r w xs)) code.digits live img code.checked.2.2.2.2.2.1
-  unfold resumeAt at pad
-  iapply pad
-  iframe Hhex Hc Hclk Hp HT Hdigits
-  iintro Hc Hclk Hp HT ⟨%q,%ds,%out,Hpad⟩
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,ptr,fn⟩ := initial.post.report.stack
+  have run := Console.Log.body (r := r) (w := w) (i.logSession (GF := GF) k code) code.body code.flags
+    initial.post.pair ⟨ptr,fn⟩ initial.post.report.stack.1 ro
+  have eq (ds : List LowerHex.Byte) :
+      (Console.startAt .metadata).digits (Console.rangeStack (Console.childBytes r w xs)) ds =
+        LowerHex.deposit (Console.digitsStack (Console.childBytes r w xs)) Console.hexBuffer.top ds := rfl
+  simp only [eq] at run
+  unfold Binary.resumeAt at run
+  iapply run
+  iframe Hw Hc Hclk Hp HT Hs Htrap HF
+  iintro %v %q %ds %out Hc Hclk Hp HT ⟨Hpad,Htrap,HF⟩
   iapply HΦ $$ Hc Hclk Hp HT
   iexists r, xs, m, w, v, q, ds
   isplit
   · ipureintro
-    exact ⟨initial,out,ReadOnly.newStack live _⟩
+    exact ⟨initial,out,ReadOnly.newStack ro _⟩
   iframe Hpad Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeMessage (code : Console.Linked img)

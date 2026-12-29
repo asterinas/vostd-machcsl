@@ -38,9 +38,9 @@ def prepared (r : RegMap) (off : Nat) :=
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
 theorem Slots.keep {t : Bytes} (h : Slots r st off)
-    (keep : ∀ k, off+112 ≤ k → t k = st k) : Slots r t off := by
-  have eq (i : Nat) (hi : 112 ≤ i) : read t (off + i) 8 = read st (off + i) 8 :=
-    Allocation.read_ext _ _ _ _ fun j _ => keep _ (by omega)
+    (keep : ∀ k, off+112 ≤ k → k < off+192 → t k = st k) : Slots r t off := by
+  have eq (i : Nat) (hi : 112 ≤ i ∧ i+8 ≤ 192) : read t (off + i) 8 = read st (off + i) 8 :=
+    Allocation.read_ext _ _ _ _ fun j _ => keep _ (by omega) (by omega)
   exact ⟨(eq 184 (by decide)).trans h.r1,
     (eq 176 (by decide)).trans h.r8,
     (eq 168 (by decide)).trans h.r9,
@@ -85,7 +85,7 @@ theorem start {desc : Nat} (whereAt : Placement desc) (c : Runtime.Stack.Context
   obtain ⟨a,b,d,flag⟩ := initialized len ptr tree s off
   refine ⟨_,_,Program.chain head tail,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,
     ⟨(slots r st off).keep ?_,d,flag,?_⟩,⟨a,b⟩,len⟩
-  · intro k hk
+  · intro k hk _
     exact initializedKeep _ _ (by omega)
   intro k hk
   exact (initializedKeep t s (by omega)).trans (spillKeep r st hk)

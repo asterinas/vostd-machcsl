@@ -19,13 +19,13 @@ def put (d : Data) (cs : Cells) (op : Store) (a v : Value) : Option Cells :=
     else none
   | _ => none
 
-variable {d : Data} {e : Env} {st : Bytes} {cs cs' : Cells} {m : Memory} {bank : RamBank}
+variable {d : Data} {e : Env} {st : Bytes} {cs cs' : Cells} {frame : Bytes → Memory} {bank : RamBank}
 
-theorem Access.store (h : Access e d bank m) (mem : Match e st cs)
+theorem Backing.store (h : Backing e d bank frame) (mem : Match e st cs)
     {op : Store} {a v : Value} (ok : put d cs op a v = some cs') :
     legal (a.eval e) op.width bank = true ∧
-    ∃ t x, access (physical (a.eval e)) op.width (some (op.value (v.eval e))) (bytes st m) =
-      some (x,bytes t m) ∧ Match e t cs' ∧ Allows d st t := by
+    ∃ t x, access (physical (a.eval e)) op.width (some (op.value (v.eval e))) (frame st) =
+      some (x,frame t) ∧ Match e t cs' ∧ Allows d st t := by
   cases a with
   | reg | ptr => cases ok
   | lit va =>
@@ -37,9 +37,8 @@ theorem Access.store (h : Access e d bank m) (mem : Match e st cs)
     cases ok
     let c := Cell.mk (offset va) op.width v
     refine ⟨h.legalAt valid,c.apply e st,read st (offset va) op.width,?_,mem.put c,?_⟩
-    · change (Span.mk Stack.base Stack.size st).covers (physical va) op.width = true at hit
-      rw [Value.eval,bytes,access,ite_eq_left hit,storeValue]
-      rfl
+    · rw [storeValue]
+      exact h.stack st va op.width (some _) (by cases op <;> decide) valid hit
     intro j hj
     change write st (offset va) op.width _ j = _
     rw [write,ite_eq_right]

@@ -129,27 +129,26 @@ def entries : Program → List Piece
   | .leaf b => [b]
   | .fork _ l r => entries l ++ entries r
 
-/-- The allocator's short return path enters the epilogue of its
-successful return block. Such a pair occupies adjacent sibling leaves.
-Suppress the shorter list only if both blocks were selected and their
-actual PC lists certify the suffix relation. -/
-private def shared (live : PAddr → Bool) : Program → Program → Bool
-  | .leaf a, .leaf b => live a.pc && live b.pc &&
-      (b.rows.map Prod.fst).isSuffixOf (a.rows.map Prod.fst)
-  | _, _ => false
+/-- A block can also be entered at multiple interior addresses.
+When the left child is one block, suppress the right subtree only
+if its selected PCs are a subsequence of that selected block. -/
+private def shared (l : Program) (xs ys : List PAddr) : Bool :=
+  match l with
+  | .leaf _ => ys.isSublist xs
+  | .fork .. => false
 
-private theorem shared_spec {live : PAddr → Bool} {l r : Program}
-    (h : shared live l r = true) :
-    ∃ a b, l = .leaf a ∧ r = .leaf b ∧ live a.pc = true ∧ live b.pc = true ∧
-      (b.rows.map Prod.fst).isSuffixOf (a.rows.map Prod.fst) = true := by
-  cases l <;> cases r <;> simp only [shared, Bool.and_eq_true] at h
-  · exact ⟨_,_,rfl,rfl,h.1.1,h.1.2,h.2⟩
-  all_goals contradiction
+private theorem shared_sublist {l : Program} {xs ys : List PAddr}
+    (h : shared l xs ys = true) : ys.Sublist xs := by
+  cases l
+  · exact List.isSublist_iff_sublist.mp h
+  contradiction
 
 private def selectRows (live : PAddr → Bool) : Program → List PAddr
   | .leaf b => if live b.pc then b.rows.map Prod.fst else []
   | .fork _ l r =>
-    if shared live l r then selectRows live l else selectRows live l ++ selectRows live r
+    let xs := selectRows live l
+    let ys := selectRows live r
+    if shared l xs ys then xs else xs ++ ys
 
 def pcs (p : Program) (m : Seen) : List PAddr := selectRows m.has p
 def allPCs (p : Program) : List PAddr := selectRows (fun _ => true) p
@@ -163,13 +162,10 @@ private theorem mem_selectRows (live : PAddr → Bool) (p : Program) (q : PAddr)
   | leaf b =>
     cases h : live b.pc <;> simp [selectRows,entries,h]
   | fork pivot l r ihl ihr =>
-    rw [selectRows,entries,List.filter_append,List.flatMap_append,List.mem_append,← ihl,← ihr]
+    simp only [selectRows,entries,List.filter_append,List.flatMap_append,List.mem_append,← ihl,← ihr]
     split
     · rename_i h
-      obtain ⟨a,b,rfl,rfl,ha,hb,sub⟩ := shared_spec h
-      simp only [selectRows,ite_eq_left ha,ite_eq_left hb]
-      exact ⟨Or.inl, fun h => h.elim id (fun hq =>
-        (List.isSuffixOf_iff_suffix.mp sub).sublist.subset hq)⟩
+      exact ⟨Or.inl,fun hx => hx.elim id (fun v => (shared_sublist h).subset v)⟩
     exact List.mem_append
 
 /-- The selected PC list remains a subsequence of the static list even
@@ -180,18 +176,23 @@ theorem subset_all (p : Program) (m : Seen) : (pcs p m).Sublist (allPCs p) := by
   | leaf b =>
     cases h : m.has b.pc <;> simp [selectRows,h]
   | fork pivot l r ihl ihr =>
-    rw [selectRows,selectRows]
+    simp only [selectRows]
+    by_cases h : shared l (selectRows (fun _ => true) l) (selectRows (fun _ => true) r) = true
+    · rw [ite_eq_left h]
+      cases l with
+      | fork => contradiction
+      | leaf a =>
+        have sub := ihr.trans (shared_sublist h)
+        simp only [selectRows,ite_true] at sub ⊢
+        by_cases live : m.has a.pc = true
+        · simp [live,shared,sub]
+        simp only [ite_eq_right live,List.nil_append]
+        split
+        · exact List.nil_sublist _
+        exact sub
+    rw [ite_eq_right h]
     split
-    · rename_i h
-      obtain ⟨a,b,rfl,rfl,_,_,sub⟩ := shared_spec h
-      simp [shared,sub,ihl]
-    rename_i absent
-    split
-    · rename_i h
-      obtain ⟨a,b,rfl,rfl,_,_,sub⟩ := shared_spec h
-      cases ha : m.has a.pc <;> cases hb : m.has b.pc <;>
-        simp [selectRows,ha,hb,shared,sub] at absent ⊢
-      exact (List.isSuffixOf_iff_suffix.mp sub).sublist
+    · exact ihl.trans (List.sublist_append_left _ _)
     exact ihl.append ihr
 
 theorem subset (p : Program) (m : Seen) :
@@ -201,7 +202,7 @@ theorem subset (p : Program) (m : Seen) :
   | leaf b =>
     cases h : m.has b.pc <;> simp [selectRows,Program.rows,h]
   | fork pivot l r ihl ihr =>
-    rw [selectRows,Program.rows,List.map_append]
+    simp only [selectRows,Program.rows,List.map_append]
     split
     · exact ihl.trans (List.sublist_append_left _ _)
     exact ihl.append ihr

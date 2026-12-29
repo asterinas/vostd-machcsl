@@ -1,7 +1,7 @@
 import M0.DeviceTree.Arguments.Arguments
 import M0.Runtime.Metadata.Prefix
 
-/-! The search changes only the initial stack span. Obtain the caller's
+/-! The search can use both writable stack spans. Obtain the caller's
 save slots, the global descriptor, the once flags and the offset cell
 directly from the boot memory. -/
 
@@ -26,16 +26,23 @@ def body :=
   let q := Rust.Fdt.returnRegs (Rust.fdtRegsAt pa (firstRegs f)) (Dtb.byte dt)
   i.tailBody img (f .x1) (Input.atChosen pa dt f) q
 
-def rest := (body i img).drop 2
+def below (img : Image) := Input.Tail.fromImage img Input.Tail.deepPA
 
-def memory (st : Bytes) := Node.Cpus.memory st (Node.blob pa dt :: rest i img)
+def mid : Memory := (body i img).drop 1 |>.take 3
 
-theorem published : Node.PublishedFrom pa dt (rest i img) img :=
-  ⟨(rest i img).drop 2,rfl⟩
+def rest (lo : Bytes) : Memory :=
+  (mid i img).drop 1 ++ ⟨Input.Tail.deepPA,Input.Tail.deepSize,lo⟩ :: (body i img).drop 5
 
-theorem sep (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
-    View.separated (memory i img st) := by
-  have eq : (memory i img st).map View.area =
+def parts (lo hi : Bytes) := Node.Cpus.memory hi (Node.blob pa dt :: rest i img lo)
+
+def memory (st : Bytes) := parts i img (Split.lower (below img) st) (Split.upper st)
+
+theorem published (lo : Bytes) : Node.PublishedFrom pa dt (rest i img lo) img :=
+  ⟨(rest i img lo).drop 2,rfl⟩
+
+theorem sepParts (h : Geometry.Suitable i.config allowHigh) (lo st : Bytes) :
+    View.separated (parts i img lo st) := by
+  have eq : (parts i img lo st).map View.area =
       (body i img).map View.area := by
     change List.map View.area (Span.mk initStackPA initStackSize st :: _) =
       List.map View.area (Span.mk initStackPA initStackSize _ :: _)
@@ -45,13 +52,16 @@ theorem sep (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
   rw [eq]
   exact i.separatedBody img _ _ _ (i.plan h).end_le
 
+theorem sep (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
+    View.separated (memory i img st) := sepParts i img h _ _
+
 theorem span {st : Bytes} (s : Span) (h : s ∈ memory i img st) :
     View.hasSpan (memory i img st) s := ⟨s,h,Subspan.refl s⟩
 
-theorem onceByte (h : Geometry.Suitable i.config allowHigh) (st : Bytes) :
-    Word (memory i img st) oncePA 1 2 := by
-  refine (View.field (sep i img h st)
-    (span i img ⟨oncePA,8,nthByte (n := 8) 2⟩ (List.mem_of_getElem? (i := 5) rfl)) (by decide +kernel)).mpr ?_
+theorem onceByte (h : Geometry.Suitable i.config allowHigh) (lo st : Bytes) :
+    Word (parts i img lo st) oncePA 1 2 := by
+  refine (View.field (sepParts i img h lo st)
+    (s := ⟨oncePA,8,nthByte (n := 8) 2⟩) ⟨_,List.mem_of_getElem? (i := 5) rfl,Subspan.refl _⟩ (by decide +kernel)).mpr ?_
   kernel_rfl
 
 structure Source (m : Memory) (pa : PAddr) (dt : File) : Prop where

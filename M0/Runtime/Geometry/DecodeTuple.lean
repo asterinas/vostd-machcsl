@@ -1,9 +1,8 @@
-import M0.Runtime.Geometry.DecodeCall
+import M0.Runtime.Geometry.DecodeWidth
 
-/-! Run the read of a 2-cell address, the intervening branch on
-#size-cells and the read of a 2-cell length. There is no fixed file
-offset or baked-in address/size. Both u64 calls read a single DTB
-already in machine memory. -/
+/-! Dispatch to the address and size readers independently. Both
+fields are taken from one in-memory FDT and the second read starts
+exactly where the first one finished. -/
 
 variable {allowHigh : Bool}
 
@@ -11,6 +10,7 @@ namespace M0.Runtime.Geometry.Decode
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Regions
 open M0.Runtime.Geometry.BigEndian M0.Runtime.Allocation M0.Runtime.View
 open M0.Runtime.Geometry.Conditions
+open Fdt (Widths Cells)
 
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 32768
@@ -54,20 +54,47 @@ theorem saved (h : snapshot q = snapshot r) (k : Reg) (hk : k ∈ preserved := b
 def sizePA := pos+24
 def config : List (Reg × Addr) :=
   [(2,frameSP),(10,1),(22,frameSP+0x3020),(25,2),(26,1)]
-def init : List (Reg × Addr) := [(1,Field.size.link),(10,cursor)]
-def sites : List Site := rv_sites% KA.snapshot [KA.parse_memory_regions+0x120,KA.parse_memory_regions+0x144]
-def localMem := [Metadata.slot sizePA 8 2]
+def init (w : Widths) : List (Reg × Addr) := [(1,Field.size.returnPC w.size),(10,cursor)]
 
-private theorem flat : program.flatten [entry+0x120,entry+0x124,entry+0x12c,entry+0x130,entry+0x134] =
-    some sites := by kernel_rfl
+def addrSites : Cells → List Site
+  | .one => rv_sites% KA.snapshot [KA.parse_memory_regions+0xfe,KA.parse_memory_regions+0x10e]
+  | .two => rv_sites% KA.snapshot [KA.parse_memory_regions+0x120,KA.parse_memory_regions+0x12c]
 
-def check (r : RegMap) (s : State) : Prop :=
-  if Reserved.known s.regs init then s.regs.get 19 = r.get 11 else False
+def sizeSites : Cells → List Site
+  | .one => (rv_sites% KA.snapshot [KA.parse_memory_regions+0x12c,KA.parse_memory_regions+0x130]) ++
+      (rv_sites% KA.snapshot [KA.parse_memory_regions+0x14c,KA.parse_memory_regions+0x15c])
+  | .two => rv_sites% KA.snapshot [KA.parse_memory_regions+0x12c,KA.parse_memory_regions+0x144]
 
-private theorem computed (r : RegMap) :
-    obligations (fun _ => false) KA.fdtU64 (check (Reserved.update r config))
-      Field.address.link ⟨Reserved.update r config,localMem⟩ sites =
-      (applyWord (· + ·) 0#64 (r.get 11) = r.get 11) := by kernel_rfl
+def sites (w : Widths) := addrSites w.address ++ sizeSites w.size
+def localMem (w : Widths) := [Metadata.slot sizePA 8 (BitVec.ofNat 64 w.size.count)]
+def path (w : Widths) : List Addr :=
+  (match w.address with
+   | .one => [entry+0xfe,entry+0x102]
+   | .two => [entry+0x120,entry+0x124]) ++
+  (match w.size with
+   | .one => [entry+0x12c,entry+0x14c]
+   | .two => [entry+0x12c,entry+0x130,entry+0x134])
+
+private theorem flat (w : Widths) : program.flatten (path w) = some (sites w) := by
+  rcases w with ⟨(_|_),(_|_)⟩ <;> kernel_rfl
+
+def check (w : Widths) (r : RegMap) (s : State) : Prop :=
+  if Reserved.known s.regs (init w) then s.regs.get 19 = clean w.address (r.get 11) else False
+
+def converted : Cells → Addr → Addr
+  | .one => fun x => withWord (withWord x (· <<< 32)) (· >>> 32)
+  | .two => applyWord (· + ·) 0
+
+theorem converted_eq (c : Cells) (x : Addr) : converted c x = clean c x := by
+  cases c <;> simp [converted,clean,zero32,withWord_eq,applyWord_eq]
+
+abbrev addrReturn (w : Widths) := (Field.address w.size).returnPC w.address
+
+private theorem computed (w : Widths) (r : RegMap) :
+    obligations (fun _ => false) (reader w.size) (check w (Reserved.update r config))
+      (addrReturn w) ⟨Reserved.update r config,localMem w⟩ (sites w) =
+      (converted w.address (r.get 11) = clean w.address (r.get 11)) := by
+  rcases w with ⟨(_|_),(_|_)⟩ <;> kernel_rfl
 
 structure Saved (r : RegMap) : Prop where
   sp : r.get 2 = frameSP
@@ -75,27 +102,27 @@ structure Saved (r : RegMap) : Prop where
   two : r.get 25 = 2
   one : r.get 26 = 1
 
-private theorem between (p : Plan b allowHigh) (sep : View.separated m) (h : Saved r) (ok : r.get 10 = 1)
-    (size : Report.Word m sizePA 8 2) :
-    ∃ q, program.run b.ram Field.address.link ⟨r,m⟩ 5 = some (KA.fdtU64,⟨q,m⟩) ∧
-      q.get 1 = Field.size.link ∧ q.get 10 = cursor ∧ snapshot q = snapshot (r.set 19 (r.get 11)) := by
+private theorem between (w : Widths) (p : Plan b allowHigh) (sep : View.separated m) (h : Saved r) (ok : r.get 10 = 1)
+    (size : Report.Word m sizePA 8 (BitVec.ofNat 64 w.size.count)) :
+    ∃ q, program.run b.ram (addrReturn w) ⟨r,m⟩ (path w).length = some (reader w.size,⟨q,m⟩) ∧
+      q.get 1 = Field.size.returnPC w.size ∧ q.get 10 = cursor ∧ snapshot q = snapshot (r.set 19 (clean w.address (r.get 11))) := by
   have hr : Reserved.known r config = true := by
     simp only [Reserved.known,config,List.all_cons,List.all_nil,Bool.and_eq_true,
       checkWord_eq,bne_iff_ne,h.sp,h.iter,h.two,h.one,ok,and_true]
     decide +kernel
-  have test := computed r
-  rw [Reserved.update_eq _ _ hr,applyWord_eq,BitVec.zero_add] at test
+  have test := computed w r
+  rw [Reserved.update_eq _ _ hr,converted_eq] at test
   obtain ⟨u,exec,good⟩ := Conditions.sound (Eq.mpr test rfl)
-  have sub : Submem localMem m := by
+  have sub : Submem (localMem w) m := by
     intro d hd
     obtain rfl := List.mem_singleton.mp hd
     exact Metadata.extract size
-  have ss : View.separated localMem := by decide +kernel
-  have bk : View.backed imageBank localMem := by unfold View.backed; decide +kernel
+  have ss : View.separated (localMem w) := by rcases w with ⟨(_|_),(_|_)⟩ <;> decide +kernel
+  have bk : View.backed imageBank (localMem w) := by unfold View.backed; rcases w with ⟨(_|_),(_|_)⟩ <;> decide +kernel
   have lifted := View.sites_bank (Return.backing p.image bk) exec
-  have rel : simulation.holds ⟨r,localMem⟩ ⟨r,m⟩ := ⟨rfl,relate ss sep sub⟩
-  obtain ⟨⟨q,v⟩,large,eq,_⟩ := simulation.block b.ram Field.address.link sites rel lifted
-  have same : v = m := Return.readOnly (by decide +kernel) large
+  have rel : simulation.holds ⟨r,(localMem w)⟩ ⟨r,m⟩ := ⟨rfl,relate ss sep sub⟩
+  obtain ⟨⟨q,v⟩,large,eq,_⟩ := simulation.block b.ram (addrReturn w) (sites w) rel lifted
+  have same : v = m := Return.readOnly (by rcases w with ⟨(_|_),(_|_)⟩ <;> decide +kernel) large
   subst v
   unfold check at good
   split at good
@@ -105,42 +132,45 @@ private theorem between (p : Plan b allowHigh) (sep : View.separated m) (h : Sav
     checkWord_eq,bne_iff_ne,and_true] at ready
   change u.regs = q at eq
   subst q
-  refine ⟨_,Replay.Program.of_sites flat large,ready.1.2,ready.2.2,?_⟩
+  refine ⟨_,Replay.Program.of_sites (flat w) large,ready.1.2,ready.2.2,?_⟩
   apply List.map_congr_left
   intro k hk
   by_cases e : k = 19
   · subst k; exact good
-  have test : keepsRegs (preserved.erase 19) sites = true := by decide +kernel
+  have test : keepsRegs (preserved.erase 19) (sites w) = true := by rcases w with ⟨(_|_),(_|_)⟩ <;> decide +kernel
   have kept := Early.run_preserves (List.all_eq_true.mp test k ((List.mem_erase_of_ne e).mpr hk)) exec
   simp only [RegMap.get,RegMap.set,e,ite_false] at kept ⊢
   exact kept
 
-structure Source (b : BootConfig) (dt : File) (j : Nat) (s : State) : Prop where
+structure Source (w : Widths) (b : BootConfig) (dt : File) (j : Nat) (s : State) : Prop where
   sep : View.separated s.mem
   length : dt.size = b.dtbBytes
   mapped : b.dtb.toNat + dt.size ≤ 2^39
   file : View.hasSpan s.mem (blob b.dtb dt)
-  valid : j+16 ≤ dt.size
+  valid : j+w.length ≤ dt.size
   regs : Saved s.regs
   arg : s.regs.get 10 = cursor
-  link : s.regs.get 1 = Field.address.link
-  pair : Cursor s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j) 16
-  size : Report.Word s.mem sizePA 8 2
+  link : s.regs.get 1 = addrReturn w
+  pair : Cursor s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j) ((Field.address w.size).total w.address)
+  size : Report.Word s.mem sizePA 8 (BitVec.ofNat 64 w.size.count)
 
-structure Tuple (dt : File) (j : Nat) (s t : State) : Prop where
+structure Tuple (w : Widths) (dt : File) (j : Nat) (s t : State) : Prop where
   some : t.regs.get 10 = 1
-  base : (t.regs.get 19).toNat = Fdt.be dt j 8
-  size : (t.regs.get 11).toNat = Fdt.be dt (j+8) 8
+  base : (t.regs.get 19).toNat = Fdt.be dt j w.address.bytes
+  size : (clean w.size (t.regs.get 11)).toNat = Fdt.be dt (j+w.address.bytes) w.size.bytes
   empty : Report.Word t.mem remPA 8 0
   keep : ∀ k ∈ preserved, k ≠ 19 → t.regs.get k = s.regs.get k
   writes : Writes s.mem t.mem pos 16
 
-theorem tuple {dt : File} {j : Nat} {s : State} (p : Plan b allowHigh) (h : Source b dt j s) :
-    ∃ t, program.run b.ram KA.fdtU64 s 9 = some (Field.size.link,t) ∧ Tuple dt j s t := by
+def blocks (w : Widths) := 2 + ((path w).length + 2)
+
+theorem tuple {w : Widths} {dt : File} {j : Nat} {s : State} (p : Plan b allowHigh) (h : Source w b dt j s) :
+    ∃ t, program.run b.ram (reader w.address) s (blocks w) = some (Field.size.returnPC w.size,t) ∧ Tuple w dt j s t := by
   have hr : b.ram.contains b.dtb dt.size := h.length.symm ▸ p.valid.reserved.2.2
   have valid := h.valid
-  have first := octetsFile hr h.mapped h.sep h.file j (by omega)
-  obtain ⟨u,address,d⟩ := run p .address h.arg h.link h.pair first
+  unfold Widths.length at valid
+  obtain ⟨u,address,d⟩ := readField p w.address (.address w.size) j h.arg h.link h.pair hr
+    h.mapped h.sep h.file (by omega)
   have shape := runShape address
   have sep : View.separated u.mem := by unfold View.separated; rw [shape]; exact h.sep
   have file : View.hasSpan u.mem (blob b.dtb dt) := by
@@ -156,16 +186,19 @@ theorem tuple {dt : File} {j : Nat} {s : State} (p : Plan b allowHigh) (h : Sour
   have regs : Saved u.regs := ⟨(saved d.saved 2).trans h.regs.sp,(saved d.saved 22).trans h.regs.iter,
     (saved d.saved 25).trans h.regs.two,(saved d.saved 26).trans h.regs.one⟩
   obtain ⟨q,mid,link,arg,snapshot'⟩ :=
-    between p sep regs d.some (d.writes.keep h.size (by decide +kernel))
-  have second := octetsFile hr h.mapped sep file (j+8) (by omega)
-  rw [BitVec.ofNat_add,← BitVec.add_assoc] at second
-  obtain ⟨t,length,done⟩ := run p .size arg link d.updated second
+    between w p sep regs d.some (d.writes.keep h.size (by decide +kernel))
+  have pair := d.updated
+  rw [BitVec.add_assoc,← BitVec.ofNat_add] at pair
+  have rest : (Field.address w.size).rest = Field.size.total w.size := by
+    exact (BitVec.add_zero (BitVec.ofNat 64 w.size.bytes)).symm
+  rw [rest] at pair
+  obtain ⟨t,length,done⟩ := readField p w.size .size (j+w.address.bytes) arg link pair
+    hr h.mapped sep file (by omega)
   have eq := done.saved.trans snapshot'
-  have nineteen : t.regs.get 19 = u.regs.get 11 := saved eq 19
-  refine ⟨t,transfer address (transfer mid length),done.some,?_,?_,done.updated.len,?_,
+  have nineteen : t.regs.get 19 = clean w.address (u.regs.get 11) := saved eq 19
+  refine ⟨t,transfer address (transfer mid length),done.some,?_,done.result,done.updated.len,?_,
     d.writes.trans done.writes⟩
-  · rw [nineteen,d.result,Eight.file]
-  · rw [done.result,Eight.file]
+  · rw [nineteen]; exact d.result
   intro k hk ne
   rw [saved eq k hk]
   have old := saved d.saved k hk

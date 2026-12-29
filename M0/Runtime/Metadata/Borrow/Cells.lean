@@ -6,29 +6,52 @@ namespace M0.Runtime.Metadata.Borrow
 open MachCSL M0.Early M0.Mapped Allocation
 open Report (Word)
 
+/-- The allocator dispatch reads the upper bound before the descriptor
+mapping is published. It is still zero on the first borrow. -/
+def trackingPA : PAddr := 0x8028c330
+
+/-- The allocator's global size, lock, 32 lists and aggregate size
+occupy a contiguous interval of cleared BSS. -/
+def buddyPA : PAddr := 0x8028bd38
+def buddySize : Nat := 0x418
+
+/-- The nonzero list identifier source is in the initialized data
+immediately following the CPU count, outside the cleared BSS. -/
+def listIdPA : PAddr := KA.highPA KA.numCpus + 8
+
 structure FirstCells (m : Memory) : Prop where
   lock : Word m 0x8028c158 4 0
   dismiss : Word m 0x8028b820 1 0
   empty : Word m 0x8028c160 8 0
+  tracking : Word m trackingPA 8 0
+  lower : Word m (trackingPA+8) 8 0
+  buddy : Word m buddyPA buddySize 0
+  listId : Word m listIdPA 8 1
 
 namespace FirstCells
 
 variable {m rest : Memory} {xs : Bytes}
 
-def field (a : PAddr) (k : Nat) :=
-  (a = 0x8028c158 ∧ k = 4) ∨ (a = 0x8028b820 ∧ k = 1) ∨ (a = 0x8028c160 ∧ k = 8)
+inductive field : PAddr → Nat → Prop where
+  | lock : field 0x8028c158 4
+  | dismiss : field 0x8028b820 1
+  | empty : field 0x8028c160 8
+  | tracking : field trackingPA 8
+  | lower : field (trackingPA+8) 8
+  | buddy : field buddyPA buddySize
+  | listId : field listIdPA 8
 
 theorem move (h : FirstCells m)
-    (keep : ∀ {a k}, field a k → Word m a k 0 → Word rest a k 0) : FirstCells rest :=
-  ⟨keep (.inl ⟨rfl,rfl⟩) h.lock,keep (.inr (.inl ⟨rfl,rfl⟩)) h.dismiss,
-    keep (.inr (.inr ⟨rfl,rfl⟩)) h.empty⟩
+    (keep : ∀ {a k v}, field a k → Word m a k v → Word rest a k v) : FirstCells rest :=
+  ⟨keep .lock h.lock,keep .dismiss h.dismiss,keep .empty h.empty,keep .tracking h.tracking,
+    keep .lower h.lower,keep .buddy h.buddy,keep .listId h.listId⟩
 
 theorem newStack (h : FirstCells (Node.Cpus.memory xs m)) (ys : Bytes) :
     FirstCells (Node.Cpus.memory ys m) := by
   apply h.move
-  intro a k cell old
+  intro a k value cell old
   have miss : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a k ≠ true := by
-    rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
+    cases cell <;> decide +kernel
   exact (cons_word (s := ⟨initStackPA,initStackSize,ys⟩) miss).mpr
     ((cons_word (s := ⟨initStackPA,initStackSize,xs⟩) miss).mp old)
 

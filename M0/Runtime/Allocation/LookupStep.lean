@@ -25,7 +25,7 @@ theorem Layout.prop (h : Layout off out) : Node.Property.Layout (off-64) (off+80
   obtain ⟨low,al,before,_⟩ := h
   constructor <;> omega
 
-theorem Regs.tagged (h : Regs r u off) (p : PAddr) : Regs r (Lookup.tagged u p) off :=
+theorem Regs.tagged (h : Regs r u off) (p : PAddr) (tok := 3) : Regs r (Lookup.tagged u p tok) off :=
   ⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩
 
 theorem Regs.call (h : Regs r u off) : Regs r (Lookup.call u off) off :=
@@ -42,7 +42,7 @@ theorem Regs.returned (h : Regs r u off) (post : Returned u v) : Regs r v off :=
 theorem StackData.advance (h : StackData r st s off) (layout : Layout off out)
     (k : Kept s t (off-64) (off+80) off) : StackData r st t off := by
   have := layout.low
-  refine ⟨h.toSlots.keep (fun i hi => k i (by omega) (by omega) (by omega)),?_,
+  refine ⟨h.toSlots.keep (fun i hi _ => k i (by omega) (by omega) (by omega)),?_,
     (k _ (by omega) (by omega) (by omega)).trans h.flag,fun i hi =>
       (k i (by omega) (by omega) (by omega)).trans (h.stable i hi)⟩
   exact (Allocation.read_ext _ _ _ _ (fun i hi => k _ (by omega) (by omega) (by omega))).trans h.owner
@@ -71,23 +71,24 @@ theorem invoke (c : Runtime.Stack.Context) (l : Layout off out) (h : Regs r u of
   change afterPC.toNat % 2 = 0
   decide +kernel
 
-theorem step (c : Runtime.Stack.Context) (reader : Reader c.bank m pa dt)
+theorem step (initial : Bool) (c : Runtime.Stack.Context) (reader : Reader c.bank m pa dt)
     (l : Layout off out) (h : Regs r u off) (data : StackData r st s off)
     (cursor : Slice s off pa dt j) (len : u.get 10 = Node.Property.available dt j)
     (item : Item dt j key) (text : Ascii.Text c.bank m (keyVA pa dt (keyOff dt j)) key.length) :
-    ∃ blocks v t, program.run c.bank loopPC (frame u s m) blocks = some (afterPC,frame v t m) ∧
+    ∃ blocks v t, program.run c.bank (cursorPC initial)
+        (frame (cursorRegs u (Node.Property.address pa dt j) initial) s m) blocks = some (afterPC,frame v t m) ∧
       Regs r v off ∧ StackData r st t off ∧ Slice t off pa dt (afterItem dt j) ∧
       Parsed t (off+80) pa dt j key := by
   have room := item.fits
   unfold afterItem at room
   have hdr := reader.tag (by omega) item.tag (by decide) s
-  have left := enough h c.bank s m (by rw [len,available_eq reader]; omega)
-  have dec := tag c l h cursor.ptr hdr
+  obtain ⟨_,dec⟩ := decode c l h cursor.ptr (by rw [len,available_eq reader]; omega)
+    hdr (by decide) initial
   have chk := property h (Node.Property.address pa dt j) c.bank s m
   have regs := h.tagged (Node.Property.address pa dt j)
   obtain ⟨arg,ok⟩ := invoke c l regs data m
   obtain ⟨k,v,t,run,post,after',output,keep⟩ := Node.Property.run c reader l.prop ok cursor item text
-  exact ⟨_,v,t,Program.chain left (Program.chain dec (Program.chain chk (Program.chain arg run))),
+  exact ⟨_,v,t,Program.chain dec (Program.chain chk (Program.chain arg run)),
     regs.call.returned post,data.advance l keep,after',output⟩
 
 end M0.Runtime.Allocation.Processors.Lookup

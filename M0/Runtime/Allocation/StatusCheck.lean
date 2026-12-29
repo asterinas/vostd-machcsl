@@ -1,7 +1,7 @@
 import M0.Runtime.Allocation.UsableCall
 
-/-! Compare all four bytes of "okay" against the linked immediate and
-pass the same node to the mmu-type query. -/
+/-! Both outcomes of the four-byte CPU status check, including signed
+extension of its last byte and the immediate in the linked image. -/
 
 namespace M0.Runtime.Allocation.Processors
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Node M0.Runtime.Replay M0.Runtime.Report
@@ -14,27 +14,38 @@ namespace Usable
 def comparePC := KA.usableHarts+0x5a
 def statusDone := KA.usableHarts+0x2c
 
-structure Okay (bank : RamBank) (m : Memory) (a : PAddr) : Prop where
-  o : ∀ st, ByteAt bank st m a 111
-  k : ∀ st, ByteAt bank st m (a+1) 107
-  letterA : ∀ st, ByteAt bank st m (a+2) 97
-  y : ∀ st, ByteAt bank st m (a+3) 121
+def rejectPC := KA.usableHarts + 0x82
 
-def afterOkay (r : RegMap) :=
-  (((((r.set 11 107).set 12 111).set 13 97).set 10 121).set 11 0x6b00).set 11 0x6b6f
+def pair (x y : BitVec 8) : PAddr :=
+  (BitVec.setWidth 64 y <<< 8) ||| BitVec.setWidth 64 x
 
-def complete (r : RegMap) :=
-  let q := (((afterOkay r).set 13 0x610000).set 10 0x79000000).set 10 0x79610000
-  ((q.set 12 0x79617000).set 10 0x79616b6f).set 11 0x79616b6f
+def quartet (x y u v : BitVec 8) : PAddr :=
+  ((BitVec.signExtend 64 v <<< 24) ||| (BitVec.setWidth 64 u <<< 16)) ||| pair x y
+
+inductive Four (bank : RamBank) (m : Memory) (a : PAddr) : Bool → Prop where
+  | bytes {x y u v : BitVec 8}
+      (first : ∀ st, ByteAt bank st m a x) (second : ∀ st, ByteAt bank st m (a+1) y)
+      (third : ∀ st, ByteAt bank st m (a+2) u) (fourth : ∀ st, ByteAt bank st m (a+3) v) :
+      Four bank m a (quartet x y u v == 0x79616b6f)
+
+def complete (r : RegMap) (x y a d : BitVec 8) :=
+  let u := ((r.set 11 (BitVec.setWidth 64 y)).set 12 (BitVec.setWidth 64 x)).set 13 (BitVec.setWidth 64 a)
+  let v := ((u.set 10 (BitVec.signExtend 64 d)).set 11 (BitVec.setWidth 64 y <<< 8)).set 11 (pair x y)
+  let q := (v.set 13 (BitVec.setWidth 64 a <<< 16)).set 10 (BitVec.signExtend 64 d <<< 24)
+  let s := q.set 10 ((BitVec.signExtend 64 d <<< 24) ||| (BitVec.setWidth 64 a <<< 16))
+  ((s.set 12 0x79617000).set 10 (quartet x y a d)).set 11 0x79616b6f
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
-theorem compare (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : Okay b.ram m a) :
-    program.run b.ram comparePC (frame r st m) 1 = some (mmuPC,frame (complete r) st m) ∧
-      Saved b (complete r) st m i := by
-  let u := r.set 11 107
-  let v := u.set 12 111
-  let w := v.set 13 97
+theorem compare {yes : Bool} (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : Four b.ram m a yes) :
+    ∃ t, program.run b.ram comparePC (frame r st m) 1 =
+      some ((if yes then mmuPC else rejectPC),frame t st m) ∧ Saved b t st m i := by
+  cases ok
+  rename_i x y s d first second third fourth
+  let u := r.set 11 (BitVec.setWidth 64 y)
+  let v := u.set 12 (BitVec.setWidth 64 x)
+  let w := v.set 13 (BitVec.setWidth 64 s)
+  let result := complete r x y s d
   have e₁ : effective r 10 1 = a+1 := by rw [effective,ptr]; rfl
   have e₂ : effective u 10 0 = a := by
     change r.get 10 + 0#64 = _
@@ -47,18 +58,31 @@ theorem compare (h : Saved b r st m i) (ptr : r.get 10 = a) (ok : Okay b.ram m a
     change r.get 10 + 3#64 = _
     rw [ptr]
     rfl
-  refine ⟨?_,h.stack,h.node,h.link,
+  refine ⟨result,?_,h.stack,h.node,h.link,
     ⟨rfl,h.live.gp,h.live.count,h.live.cpu,h.live.type,h.live.fromPtr,h.live.toPtr,
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩
   rw [one Blocks.b110]
   simp only [sites,Blocks.b110,basic,Option.getD_some]
-  rw [byteLoad false 11 10 1 (comparePC+4) (ok.k st) e₁]
+  rw [byteLoad false 11 10 1 (comparePC+4) (second st) e₁]
   change Early.run _ (frame u st m) _ _ = _
-  rw [byteLoad false 12 10 0 (comparePC+8) (ok.o st) e₂]
+  rw [byteLoad false 12 10 0 (comparePC+8) (first st) e₂]
   change Early.run _ (frame v st m) _ _ = _
-  rw [byteLoad false 13 10 2 (comparePC+12) (ok.letterA st) e₃]
+  rw [byteLoad false 13 10 2 (comparePC+12) (third st) e₃]
   change Early.run _ (frame w st m) _ _ = _
-  rw [byteLoad true 10 10 3 (comparePC+16) (ok.y st) e₄]
+  rw [byteLoad true 10 10 3 (comparePC+16) (fourth st) e₄]
+  unfold w v u
+  rw [core (comparePC+18) 11 (withWord (BitVec.setWidth 64 y) (· <<< 8)),withWord_eq,
+      core (comparePC+20) 11 (applyWord (· ||| ·) (BitVec.setWidth 64 y <<< 8) (BitVec.setWidth 64 x)),applyWord_eq,core (comparePC+22) 13 (withWord (BitVec.setWidth 64 s) (· <<< 16)),withWord_eq,
+      core (comparePC+24) 10 (withWord (BitVec.signExtend 64 d) (· <<< 24)),withWord_eq,
+      core (comparePC+26) 10 (applyWord (· ||| ·) (BitVec.signExtend 64 d <<< 24) (BitVec.setWidth 64 s <<< 16)),applyWord_eq,
+      core (comparePC+30) 12 0x79617000, core (comparePC+32) 10 (applyWord (· ||| ·)
+        ((BitVec.signExtend 64 d <<< 24) ||| (BitVec.setWidth 64 s <<< 16)) (pair x y)),applyWord_eq,
+      core (comparePC+36) 11 0x79616b6f]
+  change Early.run _ (frame result st m) _ _ = _
+  have test : bcond .BEQ (result.get 10) (result.get 11) = (quartet x y s d == 0x79616b6f) := rfl
+  cases eq : (quartet x y s d == 0x79616b6f)
+  · rw [Node.branch .BEQ 10 11 0xe false rejectPC (test.trans eq)]; rfl
+  rw [Node.branch .BEQ 10 11 0xe true mmuPC (test.trans eq)]
   rfl
 
 def mmuQuery (r : RegMap) :=

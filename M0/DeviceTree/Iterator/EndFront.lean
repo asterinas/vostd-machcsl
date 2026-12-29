@@ -70,31 +70,65 @@ theorem testSecond (c : Context) (r : RegMap) (st : Bytes) (m : Memory)
   simp only [sites,Blocks.b90,basic,Option.getD_some]
   rfl
 
-theorem front (c : Context) (reader : Reader c.bank m pa dt)
+def testing (r : RegMap) (ret v len : PAddr) (tok : Nat) :=
+  ((peekRegs ((activeRegs r len).set 1 ret) v len tok).set 10 1).set 18 4
+
+theorem beforeTag (c : Context) (reader : Reader c.bank m pa dt)
     (layout : Layout sp out cursor) (args : Call r sp out cursor)
     (slice : Slice st cursor pa dt j) (active : st (cursor+72) = 0)
-    (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = tok) (direct : Direct tok) :
-    program.run c.bank KA.fdtChild (frame r st m) 12 =
-      some (KA.fdtChild+0x6e,
-        frame (frontRegs r (address pa dt j) (Node.Property.available dt j) tok) (spill r st sp) m) := by
+    (room : j+4 ≤ Fdt.word dt 36) (tag : token dt j = tok) (ok : Direct tok ∨ tok = 4) :
+    program.run c.bank KA.fdtChild (frame r st m) 7 =
+      some (KA.fdtChild+0x4e,frame (testing r (KA.fdtChild+0x26) (address pa dt j)
+        (Node.Property.available dt j) tok) (spill r st sp) m) := by
   let v := address pa dt j
   let len := Node.Property.available dt j
   let stk := spill r st sp
   let a := activeRegs r len
   let b := firstCall a
-  let d := peekRegs b v len tok
-  let e := between d tok
   have enough : 4 ≤ len.toNat := by rw [show len.toNat = _ from available_eq reader j]; omega
   have flag : stk (cursor+72) = 0 := (spillActive layout r st).trans active
   have s := spillSlice layout slice r
   have left := Program.chain (save c m layout args slice enough) (activeCheck c m layout args flag len)
   have first := peek c reader layout (r := b) (by exact args.slice)
-    (by change (KA.fdtChild+0x26).toNat % 2 = 0; decide +kernel) s room tag direct
-  have second := peek c reader layout (r := e) (by exact args.slice)
-    (by change (KA.fdtChild+0x6a).toNat % 2 = 0; decide +kernel) s room tag direct
+    (by change (KA.fdtChild+0x26).toNat % 2 = 0; decide +kernel) s room tag ok
+  have showRegs : ((peekRegs b v len tok).set 10 1).set 18 4 =
+      testing r (KA.fdtChild+0x26) v len tok := by
+    funext i
+    simp only [testing,b,a,firstCall,peekRegs,lengthRegs,RegMap.set]
+    by_cases h1 : i = 1
+    · subst i; simp
+    by_cases h10 : i = 10
+    · subst i; simp
+    simp only [h1,h10,ite_false]
+  rw [← showRegs]
   exact Program.chain left <| Program.chain (callFirst c a stk m) <| Program.chain first <|
-    Program.chain (testFirst c b stk m v len tok) <| Program.chain (prepare c _ stk m) <|
-    Program.chain (noNop c b stk m v len direct) <| Program.chain (callSecond c d stk m tok) <|
-    Program.chain second (testSecond c e stk m v len tok)
+    Program.chain (testFirst c b stk m v len tok) (prepare c _ stk m)
+
+theorem afterTag (c : Context) (reader : Reader c.bank m pa dt)
+    (layout : Layout sp out cursor) (args : Call r sp out cursor)
+    (slice : Slice st cursor pa dt j) (room : j+4 ≤ Fdt.word dt 36)
+    (tag : token dt j = tok) (direct : Direct tok) (ret : PAddr) :
+    program.run c.bank (KA.fdtChild+0x4e)
+      (frame (testing r ret (address pa dt j) (Node.Property.available dt j) tok) st m) 5 =
+      some (KA.fdtChild+0x6e,
+        frame (frontRegs r (address pa dt j) (Node.Property.available dt j) tok) st m) := by
+  let v := address pa dt j
+  let len := Node.Property.available dt j
+  let b := (activeRegs r len).set 1 ret
+  let d := peekRegs b v len tok
+  let e := between d tok
+  have second := peek c reader layout (r := e) (by exact args.slice)
+    (by change (KA.fdtChild+0x6a).toNat % 2 = 0; decide +kernel) slice room tag (.inl direct)
+  have same : (peekRegs e v len tok).set 10 1 = frontRegs r v len tok := by
+    funext i
+    simp only [frontRegs,e,d,b,between,firstCall,peekRegs,lengthRegs,RegMap.set]
+    by_cases h1 : i = 1
+    · subst i; simp
+    by_cases h10 : i = 10
+    · subst i; simp
+    simp only [h1,h10,ite_false]
+  rw [← same]
+  exact Program.chain (noNop c b st m v len direct) <| Program.chain (callSecond c d st m tok) <|
+    Program.chain second (testSecond c e st m v len tok)
 
 end M0.Runtime.Iterator

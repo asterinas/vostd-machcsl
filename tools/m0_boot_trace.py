@@ -5,8 +5,8 @@ Usage from the repository root:
     python tools/m0_boot_trace.py --write
 
 The four inputs and a synthetic variant are described in docs/m0.md. The
-allocator also has branches for RAM reaching or exceeding 4 GiB. These
-blocks are checked against the ELF independently of the example runs.
+additional allocator and FDT parser blocks are checked against the ELF
+independently of the example runs.
 All traces are proposals. The generated files contain only instruction boundaries,
 additional fetch windows and a lookup tree. Lean checks instruction bytes,
 operands, control flow and memory operations for the actual input.
@@ -34,7 +34,9 @@ INPUTS = {
 }
 AP = 0xFFFFFFFF80259BF8
 FILL = 0xFFFFFFFF802784CE
-ANCHORS = {**{v: f"KA.{k}" for k, v in KA.items()}, AP: "apOnceStart", FILL: "fillStart"}
+FDT_U32 = KA["fdtU64"] - 0x42
+ANCHORS = {**{v: f"KA.{k}" for k, v in KA.items()}, AP: "apOnceStart", FILL: "fillStart",
+           FDT_U32: "(KA.fdtU64 - 0x42)"}
 
 # Append blocks absent from the example runs in a separate, stable order.
 # Proofs refer to the original b0 ... b682 identifiers directly.
@@ -65,6 +67,112 @@ ALLOCATOR_BLOCKS.update({
         (0x16e, 0x174), (0x174, 0x178), (0x178, 0x18a), (0x18a, 0x1ae),
     )
 })
+
+# Alternative status strings, long node names and NOPs before the root.
+# Keep old block numbers stable. The backedges of the NOP and memchr
+# loops re-enter the middle of a block in the original traces.
+PARSER_BLOCKS = {
+    KA[label] + start: KA[label] + stop
+    for label, ranges in (
+        ("usableHarts", ((0x34, 0x3a), (0x3a, 0x50), (0x50, 0x52), (0x52, 0x5a))),
+        ("processorCount", ((0xe8, 0xf4), (0xf4, 0xf8))),
+        ("isaNext", ((0x94, 0x96),)),
+        ("splitNext", ((0x94, 0x96),)),
+        ("nodeFind", ((0xa0, 0xb0), (0x74, 0xa0))),
+        ("memchrAligned", ((0x8e, 0x94), (0xb4, 0xb8), (0x5e, 0x8e))),
+        ("processorCount", ((0xf8, 0x102), (0x102, 0x104))),
+        # Iterator NOPs, optional boot arguments and multibyte strings.
+        ("fdtChild", (
+            (0x30, 0x4a), (0x4a, 0x4e), (0x54, 0x5a), (0x5a, 0x60),
+        )),
+        ("extensionInit", ((0xb6, 0xc6), (0xdc, 0xe2), (0xe2, 0xe8))),
+        ("property", ((0x58, 0x78), (0x78, 0x80))),
+        ("skipNode", ((0x19e, 0x1a6), (0x1a6, 0x1ce), (0x1ce, 0x1d4))),
+        ("nodeFind", (
+            (0x314, 0x338), (0x338, 0x34a), (0x3de, 0x3e6), (0x3e6, 0x40e),
+            (0x40e, 0x414),
+        )),
+        ("bootargs", (
+            (0x56, 0x76), (0x76, 0x86), (0xc2, 0xd4), (0xd4, 0xdc),
+            (0xdc, 0xe8), (0xe8, 0xf4),
+        )),
+        ("cpuProperty", ((0x5e, 0x7e), (0x7e, 0x8e))),
+        ("fromUtf8", (
+            (0xdc, 0xee), (0xee, 0xf2), (0xf2, 0xf6), (0xf6, 0xfe),
+            (0xfe, 0x10c), (0x10e, 0x116), (0x116, 0x120), (0x120, 0x126),
+            (0x126, 0x12e), (0x130, 0x138), (0x138, 0x142), (0x142, 0x148),
+            (0x148, 0x150), (0x152, 0x156), (0x15c, 0x164), (0x166, 0x16e),
+            (0x170, 0x178), (0x178, 0x180), (0x180, 0x188), (0x188, 0x190),
+            (0x190, 0x19c), (0x1ae, 0x1b6), (0x1b6, 0x1c0), (0x1c0, 0x1c8),
+            (0x1c8, 0x1d4), (0x1d4, 0x1dc),
+        )),
+        ("usableHarts", ((0xde, 0xe8),)),
+        ("skipNode", ((0x1a2, 0x1a6),)),
+        ("extensionInit", ((0x59c, 0x5a0),)),
+        ("nodeUsize", ((0x54, 0xe2),)),
+        # The one-cell address and size branches use the same iterator.
+        ("parse_memory_regions", ((0xea, 0xee), (0xee, 0xfe), (0xfe, 0x102),
+                                  (0x102, 0x10e), (0x14c, 0x15c), (0x15c, 0x160),
+                                  (0x160, 0x166))),
+    )
+    for start, stop in ranges
+}
+PARSER_BLOCKS.update({
+    FDT_U32 + start: FDT_U32 + stop
+    for start, stop in ((0, 8), (8, 0x3e), (0x3e, 0x42))
+})
+# A CPU can report a NUL-separated riscv,isa-extensions list instead of
+# a legacy riscv,isa string. Its final intersection uses the same suffix
+# but receives both result words in registers.
+PARSER_BLOCKS.update({
+    KA["extensionInit"] + start: KA["extensionInit"] + stop
+    for start, stop in (
+        (0x2f6, 0x302), (0x302, 0x304), (0x304, 0x308), (0x308, 0x310),
+        (0x310, 0x31a), (0x31a, 0x324), (0x324, 0x32a), (0x32a, 0x32c),
+        (0x32c, 0x338), (0x338, 0x342), (0x342, 0x348), (0x348, 0x35e),
+        (0x35e, 0x368), (0x368, 0x370), (0x370, 0x380), (0x380, 0x384),
+        (0x384, 0x39a), (0x39a, 0x3a0), (0x6ca, 0x6e2),
+        # Empty or unprefixed legacy strings, non-ASCII characters,
+        # and the quiet no-property arm (counter only).
+        (0x3d0, 0x3d4), (0x3d4, 0x3d6), (0x3d6, 0x3e2), (0x48c, 0x490),
+        (0x490, 0x494), (0x494, 0x49a), (0x4a8, 0x4d4), (0x504, 0x514),
+        (0x514, 0x526), (0x526, 0x53e), (0x53e, 0x548), (0x548, 0x550),
+        (0x588, 0x58c), (0x5e6, 0x5ea), (0x622, 0x624), (0x6de, 0x6e2),
+    )
+})
+# NodeProperty.as_str trims trailing NULs and decodes the preceding
+# scalar, including the empty return and non-ASCII final characters.
+PARSER_BLOCKS.update({
+    KA["nodeString"] + start: KA["nodeString"] + stop
+    for start, stop in (
+        (0x16, 0x18), (0x3c, 0x4a), (0x4a, 0x5a), (0x5a, 0x70),
+        (0x70, 0x82), (0x82, 0x84), (0x84, 0x8a), (0x8a, 0xa0),
+        (0xa0, 0xa2), (0xa2, 0xaa),
+    )
+})
+# parse_initramfs_range also returns None when a size cannot be decoded
+# or a valid linux,initrd-start has no corresponding linux,initrd-end.
+# Both lookups can match a key. The Some arm stays out of this table.
+PARSER_BLOCKS.update({
+    KA[name] + start: KA[name] + stop
+    for name, ranges in (
+        ("property", ((0xa4, 0xb2), (0xb2, 0xb6), (0xde, 0xf2), (0xc6, 0xde))),
+        ("nodeUsize", ((0xe2, 0xe6),)),
+        ("initramfs", ((0x72, 0x8c), (0x8c, 0x90), (0x90, 0xa8), (0xa8, 0xac),
+                       (0xac, 0xc6), (0xc6, 0xca))),
+    )
+    for start, stop in ranges
+})
+SUPPLEMENTAL_BLOCKS = {**ALLOCATOR_BLOCKS, **PARSER_BLOCKS}
+SHARED_SUFFIXES = (
+    UNLOCK, KA["nodeFind"] + 0x74, KA["memchrAligned"] + 0x5e,
+    KA["property"] + 0x58, KA["nodeFind"] + 0x314,
+    KA["bootargs"] + 0x56, KA["bootargs"] + 0xc2, KA["cpuProperty"] + 0x5e,
+    KA["extensionInit"] + 0x4a8, KA["extensionInit"] + 0x6ca,
+    KA["extensionInit"] + 0x6de, KA["property"] + 0xc6,
+)
+# This backedge shares an instruction with another supplemental block only.
+SIBLING_SUFFIXES = (*SHARED_SUFFIXES, KA["skipNode"] + 0x1a2)
 
 # The addresses denote entry and continuation, so the interval can
 # contain skipped instructions (e.g. the SIE branch in logStatus).
@@ -263,18 +371,18 @@ def partition(traces: Paths, windows: Windows) -> Spans:
     return spans
 
 
-def allocator_pcs(dis: dict[int, tuple[str, str]], image: dict[int, int]) -> set[int]:
+def supplemental_pcs(dis: dict[int, tuple[str, str]], image: dict[int, int]) -> set[int]:
     """Check instruction boundaries and reject any internal control transfer."""
     pcs = set()
-    for start, stop in ALLOCATOR_BLOCKS.items():
+    for start, stop in SUPPLEMENTAL_BLOCKS.items():
         pc = start
         while pc < stop:
             if pc not in dis:
-                raise ValueError(f"no instruction at allocator PC {pc:#x}")
+                raise ValueError(f"no instruction at supplemental PC {pc:#x}")
             word = sum(image[pc - KERNEL + j] << (8 * j) for j in range(4))
             nxt = pc + width(word)
             if nxt > stop or (transfer(word) and nxt != stop):
-                raise ValueError(f"invalid allocator block end {stop:#x} at {pc:#x}")
+                raise ValueError(f"invalid supplemental block end {stop:#x} at {pc:#x}")
             pcs.add(pc)
             pc = nxt
     return pcs
@@ -300,10 +408,20 @@ def tree(entries: list[tuple[int, str]], level: int = 0) -> str:
     if len(entries) == 1:
         return f"(.leaf {entries[0][1]})"
     # Preserve the original pivots. Only subdivide the leaves that gain
-    # allocator branches, balancing the new subtrees by their own PCs.
-    original = [pc for pc, _ in entries if pc not in ALLOCATOR_BLOCKS]
+    # supplemental branches, balancing the new subtrees by their own PCs.
+    original = [pc for pc, _ in entries if pc not in SUPPLEMENTAL_BLOCKS]
     left = (bisect_left(entries, (original[len(original) // 2], ""))
             if len(original) > 1 else len(entries) // 2)
+    # Keep an overlapping suffix group together until its longest
+    # block can be isolated on the left, including the ISA triple.
+    if len(entries) > 2 and entries[left][0] in SIBLING_SUFFIXES:
+        while left > 1 and entries[left][0] in SIBLING_SUFFIXES:
+            left -= 1
+        if entries[left][0] in SIBLING_SUFFIXES:
+            end = left + 1
+            while end < len(entries) and entries[end][0] in SIBLING_SUFFIXES:
+                end += 1
+            left = end if end < len(entries) else 1
     split = entries[left][0]
     indent = "\n" + "  " * (level + 2) if len(entries) > 3 else " "
     return (f"(.fork {split:#x}" + indent + tree(entries[:left], level + 1)
@@ -383,10 +501,11 @@ def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
         variant.mem.update(enumerate(new, pa + offset))
     traces[3] = capture(variant)
     pcs = set.union(*map(set, traces.values()))
-    supplemental = allocator_pcs(variant.dis, image)
-    shared = {pc for pc in supplemental if UNLOCK <= pc < ALLOCATOR_BLOCKS[UNLOCK]}
+    supplemental = supplemental_pcs(variant.dis, image)
+    shared = {pc for pc in supplemental
+              if any(a <= pc < SUPPLEMENTAL_BLOCKS[a] for a in SHARED_SUFFIXES)}
     if supplemental & pcs != shared:
-        raise ValueError("unexpected allocator overlap outside the shared unlock sequence")
+        raise ValueError("unexpected supplemental overlap outside the shared suffixes")
     pcs.update(supplemental)
     extra_source = extra(pcs, windows, image)
     for pc in pcs:
@@ -394,7 +513,7 @@ def collect(folder: Path, exe: Path) -> tuple[Paths, Windows, Spans, str]:
         if word != windows[pc][1]:
             raise ValueError(f"stale snapshot at {pc:#x}, regenerate the linked image snapshots")
     spans = partition(traces, windows)
-    spans.extend(ALLOCATOR_BLOCKS.items())
+    spans.extend(SUPPLEMENTAL_BLOCKS.items())
     return traces, windows, spans, extra_source
 
 

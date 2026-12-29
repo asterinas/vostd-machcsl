@@ -80,8 +80,8 @@ theorem retained {ap : Nat} {t : State} (h : Geometry.Suitable i.config)
     have safe := ReadOnly.stable hit
     exact keep ((ro.simulate R rel.2) hit) safe.1 safe.2
   apply (cells.simulate R rel.2).move
-  intro a j cell word
+  intro a j value cell word
   apply keep word
-  all_goals rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
+  all_goals cases cell <;> decide +kernel
 
 end M0.Runtime.Input

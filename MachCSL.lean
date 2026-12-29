@@ -13,6 +13,7 @@ import MachCSL.Binary.Decode
 import MachCSL.Binary.Elf
 import MachCSL.Binary.Embed
 import MachCSL.Binary.Function
+import MachCSL.Binary.Bind
 import MachCSL.Binary.Symbols
 import MachCSL.Binary.Text
 import MachCSL.BoardFacts

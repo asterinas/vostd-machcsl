@@ -43,13 +43,13 @@ def Plan.stable (p : Plan) (src : File) :=
 
 variable {img : Image} {src dt : File} {p : Plan}
 
-private theorem stableHit (a : Agreement (probeMask src) src dt) {r : Round}
-    (ok : r.pos + 5 ≤ src.size ∧ (probeMask src).outside r.pos 5) (b : Bool) :
-    hit src dt r.pos b = hit src src r.pos b := by
+theorem stableHit (a : Agreement (probeMask src) src dt) {r : Round} {width : StatusWidth}
+    (ok : r.pos + width.size ≤ src.size ∧ (probeMask src).outside r.pos width.size) (b : Bool) :
+    hit src dt r.pos b width = hit src src r.pos b width := by
   unfold hit
   apply Bool.eq_iff_iff.mpr
   simp only [List.all_eq_true,List.mem_range]
-  have eq (j : Nat) (lt : j < 5) : dt.byte (r.pos+j) = src.byte (r.pos+j) :=
+  have eq (j : Nat) (lt : j < width.size) : dt.byte (r.pos+j) = src.byte (r.pos+j) :=
     a.bytes _ (by omega) (Mask.sub ok.2 lt)
   exact ⟨fun f j lt => by rw [← eq j lt]; exact f j lt,
     fun f j lt => by rw [eq j lt]; exact f j lt⟩
@@ -66,7 +66,7 @@ theorem Plan.transfer (stable : p.stable src = true)
   simp only [Plan.stable,Plan.supports,Bool.and_eq_true,List.all_eq_true,
     decide_eq_true_eq,List.any_eq_true] at stable
   obtain ⟨⟨allows,active⟩,clear⟩ := stable
-  have same (r : Round) (hr : r ∈ p.rounds) := stableHit a (clear r hr)
+  have same (r : Round) (hr : r ∈ p.rounds) := stableHit (width := .usual) a (clear r hr)
   have supports : p.supports src dt = true := by
     simp only [Plan.supports,Bool.and_eq_true,List.all_eq_true,List.any_eq_true]
     refine ⟨fun r hr => ?_,?_⟩

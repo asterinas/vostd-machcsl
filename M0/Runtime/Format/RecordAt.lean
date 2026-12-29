@@ -26,19 +26,22 @@ theorem earlyBootPost {ap : Nat} {r : RegMap} {st : Bytes} {m : Memory}
     Allocation.spaceTail i img k (i.handoffFile k) _ _ (i.separatedStart k img p.end_le)
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) (i.mappedOfSuitable geo)
-  have pair := pairAtFormat p (i.linearBound p bound) (space.transport (Allocation.runShape first))
+  obtain ⟨pair,caller,flags⟩ := pairAtFormat p (i.linearBound p bound) (space.transport (Allocation.runShape first))
     args last
   obtain rfl := (Prod.mk.inj (Option.some.inj ((Replay.Program.chain first last).symm.trans run))).2
-  refine ⟨⟨report,space.transport (Allocation.runShape run),cells,?_⟩,ro⟩
   have hit (a : PAddr) (h : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a 8 = true) :
       (Span.mk initStackPA initStackSize st).covers a 8 = true := h
   have left := (Allocation.head_word (hit (Report.metaPA+0x68) (by decide +kernel))
-    (m := m)).mp pair.1
+    (m := m)).mp pair.1.1
   have right := (Allocation.head_word (hit (Report.metaPA+0x70) (by decide +kernel))
-    (m := m)).mp pair.2
+    (m := m)).mp pair.1.2
   have a : (Report.metaPA+0x68).toNat - initStackPA.toNat = 0x3e58 := by decide +kernel
   have b : (Report.metaPA+0x70).toNat - initStackPA.toNat = 0x3e60 := by decide +kernel
   simp only [Span.read,Span.offset,a,b] at left right
-  exact ⟨left,right⟩
+  have saved := (Allocation.head_word (hit (Report.metaPA-16) (by decide +kernel))
+    (m := m)).mp pair.2
+  have c : (Report.metaPA-16).toNat - initStackPA.toNat = 0x3de0 := by decide +kernel
+  refine ⟨⟨report,space.transport (Allocation.runShape run),cells,⟨left,right⟩,?_,caller,flags⟩,ro⟩
+  simpa only [Span.read,Span.offset,c] using saved
 
 end M0.Runtime.Input

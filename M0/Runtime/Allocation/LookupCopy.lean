@@ -54,20 +54,8 @@ theorem storeAway (st : Bytes) (out : Nat) (name size raw len : PAddr)
 
 theorem storeSlots (l : Layout off out) (h : Slots r st off) (name size raw len : PAddr) :
     Slots r (store st out name size raw len) off := by
-  have eq (k : Nat) (ok : k + 8 ≤ 192) :
-      read (store st out name size raw len) (off+k) 8 = read st (off+k) 8 := by
-    have := l.slot
-    exact Allocation.read_ext _ _ _ _ fun j hj => storeAway _ _ _ _ _ _ (by omega)
-  exact ⟨(eq 184 (by decide)).trans h.r1,
-    (eq 176 (by decide)).trans h.r8,
-    (eq 168 (by decide)).trans h.r9,
-    (eq 160 (by decide)).trans h.r18,
-    (eq 152 (by decide)).trans h.r19,
-    (eq 144 (by decide)).trans h.r20,
-    (eq 136 (by decide)).trans h.r21,
-    (eq 128 (by decide)).trans h.r22,
-    (eq 120 (by decide)).trans h.r23,
-    (eq 112 (by decide)).trans h.r24⟩
+  have := l.slot
+  exact h.keep fun _ _ _ => storeAway _ _ _ _ _ _ (by omega)
 
 theorem stored (st : Bytes) (out : Nat) (pa : PAddr) (dt : File) (j : Nat) (key : Fdt.Name) :
     Parsed (store st out (keyVA pa dt (keyOff dt j)) (Node.Name.index key.length)

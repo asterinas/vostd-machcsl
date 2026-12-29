@@ -7,13 +7,12 @@ that a standalone `.rlib` may leave to the downstream build.
 
 ## From M0 to M1
 
-[M0](m0.md#proof-boundaries) follows one boot hart. On the fully mapped
-path, `boot_pt::with_borrow` has published the root after walking all three
-bootstrap tables. The borrow lock is still held.
-The next priorities for reaching `kernel_main` are listed below.
+[M0](m0.md#proof-boundaries) follows one boot hart. With the ordinary AP
+layout and enough mapped pages, it releases the boot page table borrow
+and returns from frame allocator setup at `0xffffffff80256a0c`.
 
-1. Follow the captured arguments at `0xffffffff80255bb0`, prove the
-   descriptor mappings and track the lock through the release of the borrow.
+1. Follow `kspace::init_kernel_page_table`, including the static log
+   message and the construction of the permanent kernel page table.
 2. Extend the logging and descriptor proofs to AP allocations across
    4 GiB. Account for descriptor stores beyond the bootstrap mapping.
 3. Transfer ownership from the [temporary mappings](../MachCSL/WpBootPage.lean)

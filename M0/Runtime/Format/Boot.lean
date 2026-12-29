@@ -19,7 +19,8 @@ def goal (blocks : Nat) : Goal :=
 
 theorem observed (blocks : Nat) (r : RegMap) (xs : Bytes) (m : Memory) :
     (goal blocks).observe (Node.frame (regs r) xs m) = true := by
-  simp [goal,Node.frame,regs,RegMap.get,RegMap.set]
+  apply decide_eq_true
+  repeat' first | apply And.intro | kernel_rfl
 
 private theorem head {m : Memory} {xs : Bytes} {tail : Memory}
     (h : m.map View.area = (⟨initStackPA,initStackSize,xs⟩ :: tail).map View.area) :

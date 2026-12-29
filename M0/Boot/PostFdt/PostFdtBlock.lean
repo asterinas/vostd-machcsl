@@ -171,16 +171,17 @@ theorem Action.sound {bank : RamBank} (within : bank.Within machine.ram)
       iprop(T cpu ∗ State.own cpu ⟨r, xs⟩) iprop(T cpu ∗ t.own cpu) :=
   a.soundWith within cpu c hc (Access.boot cpu hc) pc npc r xs pf t h
 
-theorem certifyIn {bank : RamBank} (within : bank.Within machine.ram)
+theorem certifyWith {bank : RamBank} (within : bank.Within machine.ram)
     (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    {K : IProp GF} (access : Access cpu c K)
     (pc : Addr) (s : State) (code : Switch.Code) (pf : Addr) (t : State)
     (h : run pc s code bank = some (pf, t) := by rfl) :
-    path (GF := GF) cpu c pc (s.own cpu) code pf (t.own cpu) := by
+    Binary.path phys K cpu c pc (s.own cpu) code pf (t.own cpu) := by
   induction code generalizing pc s with
   | nil =>
     rw [run] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-    exact done cpu c pc _
+    exact Binary.done cpu c pc _
   | cons row rest ih =>
     obtain ⟨p, i⟩ := row
     rw [run, withWord_eq] at h
@@ -188,9 +189,16 @@ theorem certifyIn {bank : RamBank} (within : bank.Within machine.ram)
     rename_i hr
     obtain ⟨rfl, hf⟩ := hr
     obtain ⟨⟨q, u⟩, hs, ht⟩ := Option.bind_eq_some_iff.mp h
-    have he := (recover i.op).val.sound within cpu c hc pc (i.npc pc) s.regs s.slots q u hs
+    have he := (recover i.op).val.soundWith within cpu c hc access pc (i.npc pc) s.regs s.slots q u hs
     rw [(recover i.op).property] at he
-    exact step hc he (ih q u ht) (hf.start (by decide))
+    exact access.step hc he (ih q u ht) (hf.start (by decide))
+
+theorem certifyIn {bank : RamBank} (within : bank.Within machine.ram)
+    (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
+    (pc : Addr) (s : State) (code : Switch.Code) (pf : Addr) (t : State)
+    (h : run pc s code bank = some (pf, t) := by rfl) :
+    path (GF := GF) cpu c pc (s.own cpu) code pf (t.own cpu) :=
+  certifyWith within cpu c hc (Access.boot cpu hc) pc s code pf t h
 
 theorem certify (cpu : CPU) (c : MConf) (hc : Config (GF := GF) c)
     (pc : Addr) (s : State) (code : Switch.Code) (pf : Addr) (t : State)

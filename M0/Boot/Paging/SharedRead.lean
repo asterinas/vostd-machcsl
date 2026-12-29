@@ -55,7 +55,7 @@ variable [CurCtx]
 
 private def shared : BootMapping .sv48 := { linearMapping with path := highPath half }
 private abbrev tokenHalf (cpu : CPU) : IProp GF :=
-  PagingMode.sv48.bootDual cpu (highMapping (.own 1)) shared
+  PagingMode.sv48.bootDual cpu (highMapping (.own 1)) shared outsideBoot
 
 def linearEntry := KA.rootPageTable + 0x800
 
@@ -72,7 +72,8 @@ private theorem share (cpu : CPU) :
   change linearMapping.words (GF := GF) = _ at full
   have part := equal half
   change shared.words (GF := GF) = _ at part
-  rw [full,part,show shared.ok = linearMapping.ok by rfl]
+  rw [full,part,show (highMapping (.own 1)).Tracked shared =
+    (highMapping (.own 1)).Tracked linearMapping by rfl]
   constructor
   · iintro ⟨Ht,Ha,⟨He,Hb⟩,Htlb⟩
     icases split.1 $$ Hb with ⟨Hl,Hr⟩

@@ -29,6 +29,9 @@ theorem sound {plan : (x : Names) → Bindings → Plan dt d (count x s)}
   exact (Option.any_eq_true _ _).mpr ⟨x,hx,(Option.any_eq_true _ _).mpr ⟨t,(plan x p).sound ht,last⟩⟩
 end
 
+section
+local instance : Stack.Window := .whole
+
 def throughArguments (dt : File) (x : Names) (p : Bindings) :=
   let d := Reloc.Args.data image dt
   let target := Root.toChosen dt d rfl rfl .chosen x 168 Arguments.toChosen p.normal
@@ -45,17 +48,17 @@ reuse only the four slots required by the bridge. -/
 def laterSweep (dt : File) (x : Names) (p : Bindings) :
     Plan dt (Reloc.Args.data image dt) (traversal x) :=
   if x.chosen.isEmpty then
-    Plan.sweepWith shallow_link x (Plan.withFrame Arguments.bridgeFrame p.bridge
+    Plan.sweepWith arguments_link x (Plan.withFrame Arguments.bridgeFrame p.bridge
       (fun _ ok => (Bool.and_eq_true_iff.mp ok).1))
-  else Plan.sweep shallow_link x Arguments.bridge2 (Chosen.after dt x p.bridge true)
+  else Plan.sweep arguments_link x Arguments.bridge2 (Chosen.after dt x p.bridge true)
 
 def argPlan (dt : File) (x : Names) (p : Bindings) :
     Plan dt (Reloc.Args.data image dt) (count x .arguments) :=
-  let fixed {n} (a : Checked Stack.Window.initial argsWrite n) :
+  let fixed {n} (a : Checked Stack.Window.whole argsWrite n) :
       Plan dt (Reloc.Args.data image dt) n := Plan.fixed a p.normal
-  let loop (a : Checked Stack.Window.initial argsWrite 114) :
+  let loop (a : Checked Stack.Window.whole argsWrite 114) :
       Plan dt (Reloc.Args.data image dt) (traversal x) :=
-    Plan.sweep shallow_link x a p.bridge
+    Plan.sweep arguments_link x a p.bridge
   let d := Reloc.Args.data image dt
   let laterParams := Chosen.after dt x p.normal false
   let first := ((fixed Arguments.entry).seq (loop Arguments.bridge1)).seq (throughArguments dt x p)
@@ -68,7 +71,9 @@ def argsFit (dt : File) :=
   accepts (s := .arguments) (argPlan dt) (Reloc.Args.start dt) (fun t => decide (Reloc.Args.Final t))
 
 theorem arguments_ok {dt : File} (ok : argsFit dt = true) : Queries.arguments image dt = true :=
-  sound shallow ok
+  sound argumentSites ok
+
+end
 
 section
 local instance : Stack.Window := Stack.Window.deep

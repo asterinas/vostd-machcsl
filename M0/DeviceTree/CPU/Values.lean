@@ -1,8 +1,8 @@
 import M0.DeviceTree.Parser.Bytes
 import M0.DeviceTree.ISA.Lookup
 
-/-! Sufficient checks for the accepted status and MMU comparison paths.
-The latter looks for the first mismatch with the linked no-MMU key. -/
+/-! A single checked property lookup yields its presence, length and
+validated string for both the enabled and rejected CPU branches. -/
 
 namespace M0.Runtime.Reloc
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -15,46 +15,99 @@ open M0.Runtime.Allocation.Processors
 variable {machine : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
   {i : Input machine dt pa fw} {img : Image} {m : Memory} {start n : Nat}
 
+/-- The two equality tests in usable_harts use immediates in the ELF. -/
+def shortOkay (dt : File) (pos : Nat) : Bool :=
+  pos+2 ≤ dt.size && Usable.pair (Dtb.byte dt pos) (Dtb.byte dt (pos+1)) == 0x6b6f
+
 def okay (dt : File) (pos : Nat) : Bool :=
-  pos+4 ≤ dt.size && Dtb.byte dt pos == 111 && Dtb.byte dt (pos+1) == 107 &&
-    Dtb.byte dt (pos+2) == 97 && Dtb.byte dt (pos+3) == 121
+  pos+4 ≤ dt.size && Usable.quartet (Dtb.byte dt pos) (Dtb.byte dt (pos+1))
+    (Dtb.byte dt (pos+2)) (Dtb.byte dt (pos+3)) == 0x79616b6f
 
-theorem Files.okay (f : Files i img m) (ok : Reloc.okay dt start = true) :
-    Usable.Okay i.config.ram (Node.blob pa dt :: m) (location pa start) := by
-  simp only [Reloc.okay,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨bound,o⟩,k⟩,a⟩,y⟩ := ok
-  have l := f.atByte (start := start) 0 (by omega) o
-  rw [show Ascii.idx 0 = 0#64 from rfl,BitVec.add_zero] at l
-  exact ⟨l,f.atByte (start := start) 1 (by omega) k,f.atByte (start := start) 2 (by omega) a,
-    f.atByte (start := start) 3 (by omega) y⟩
+def statusAt (dt : File) (pos n : Nat) : Bool :=
+  if n = 4 then okay dt pos else if n = 2 then shortOkay dt pos else false
 
-theorem diffBytes {a q : PAddr} {b : BootConfig} {n : Nat}
-    (pre : Lookup.Equal b m a q n)
-    (left : Byte b m (a+Ascii.idx n) 115) (right : Byte b m (q+Ascii.idx n) 110) :
-    Usable.Diff b m a q n := by
-  induction n generalizing a q with
-  | zero =>
-    simp [Ascii.idx] at left right
-    exact ⟨left,right⟩
-  | succ n ih =>
-    obtain ⟨same,pre⟩ := pre
-    have shift (v : PAddr) : v + 1 + Ascii.idx n = v + Ascii.idx (n+1) := by
-      rw [Nat.add_comm n 1,Ascii.idx,Ascii.idx,BitVec.ofNat_add,BitVec.add_assoc]
-      rfl
-    exact ⟨same,ih pre (by rw [shift]; exact left) (by rw [shift]; exact right)⟩
+def mmuAt (img : Image) (dt : File) (pos n : Nat) : Option Bool :=
+  if n = 10 then
+    if equalKey img dt pos Usable.noneKey 10 then some false
+    else if differentKey img dt pos Usable.noneKey 10 then some true
+    else none
+  else some true
 
-def translated (img : Image) (dt : File) (pos : Nat) : Bool :=
-  pos+6 < dt.size && equalKey img dt pos Usable.noneKey 6 &&
-    Dtb.byte dt (pos+6) == 115 && keyByte img (Usable.noneKey+Ascii.idx 6) 110
+/-- Inspect a single text property, keeping a genuine node boundary
+distinct from malformed data or a search that exceeded its fuel. -/
+def inspectText (img : Image) (dt : File) (j : Nat) (key : PAddr) (width : Nat)
+    (missing : Bool) (check : Nat → Nat → Option Bool) : Option Bool :=
+  match seekKey img dt key width j (Fdt.word dt 36 / 4) with
+  | none => none
+  | some none => some missing
+  | some (some pos) =>
+    let start := Isa.dataPos dt pos
+    let len := Node.Property.count dt pos
+    if (len < 16 ∨ read (roBytes img) 0x190 8 = Ascii.mask) ∧
+        string dt start len = true then check start (Fdt.propertyText dt start len).length
+    else none
 
-theorem Files.diff (f : Files i img m) (ok : translated img dt start = true) (st : Bytes) :
-    Usable.Diff i.config (Node.Cpus.memory st (Node.blob pa dt :: m)) (location pa start)
-      Usable.noneKey 6 := by
-  simp only [translated,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at ok
-  obtain ⟨⟨⟨fits,pre⟩,d⟩,key⟩ := ok
-  have left := f.data (start := start) st 6 fits
-  rw [d] at left
-  exact diffBytes (f.equal (by omega) pre st) left (f.byte key st)
+def status? (img : Image) (dt : File) (j : Nat) :=
+  inspectText img dt j Usable.statusKey 6 true fun pos n => some (statusAt dt pos n)
+
+def mmu? (img : Image) (dt : File) (j : Nat) :=
+  inspectText img dt j Usable.mmuKey 8 false (mmuAt img dt)
+
+theorem Files.statusAt (f : Files i img m) (lim : start+n ≤ dt.size) :
+    Usable.Status i.config.ram (Node.blob pa dt :: m) (location pa start) n
+      (Reloc.statusAt dt start n) := by
+  have mapped := f.mapped
+  unfold Reloc.statusAt
+  split
+  · rename_i eq
+    subst n
+    have head := f.atByte (start := start) 0 (by omega) rfl
+    rw [show Ascii.idx 0 = 0#64 from rfl,BitVec.add_zero] at head
+    simp only [okay,decide_eq_true (show start+4 ≤ dt.size by omega),Bool.true_and]
+    exact .four (.bytes head (f.atByte (start := start) 1 (by omega) rfl)
+      (f.atByte (start := start) 2 (by omega) rfl) (f.atByte (start := start) 3 (by omega) rfl))
+  split
+  · rename_i eq
+    subst n
+    have head := f.atByte (start := start) 0 (by omega) rfl
+    rw [show Ascii.idx 0 = 0#64 from rfl,BitVec.add_zero] at head
+    simp only [shortOkay,decide_eq_true (show start+2 ≤ dt.size by omega),Bool.true_and]
+    exact .two (.bytes head (f.atByte (start := start) 1 (by omega) rfl))
+  apply Usable.Status.other <;> intro eq <;>
+    have h := congrArg BitVec.toNat eq <;>
+    rw [Ascii.idx,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)] at h
+  · change n = 4 at h
+    omega
+  change n = 2 at h
+  omega
+
+theorem Files.mmuAt (f : Files i img m) {yes : Bool} (lim : start+n ≤ dt.size)
+    (ok : Reloc.mmuAt img dt start n = some yes) :
+    Usable.Mode i.config (Node.blob pa dt :: m) (location pa start) n yes := by
+  have mapped := f.mapped
+  unfold Reloc.mmuAt at ok
+  split at ok
+  · rename_i eq
+    subst n
+    split at ok
+    · rename_i same
+      cases ok
+      exact .compare (fun st => ⟨_,_,Compare.Equal.scan (f.equal (by omega) same st),rfl⟩)
+    split at ok
+    case isFalse => cases ok
+    rename_i bad
+    cases ok
+    apply Usable.Mode.compare
+    intro st
+    obtain ⟨k,z,h,nz⟩ := f.different (by omega) bad st
+    exact ⟨k,z,h,bne_iff_ne.mpr nz⟩
+  cases ok
+  apply Usable.Mode.other
+  intro eq
+  have h := congrArg BitVec.toNat eq
+  rw [Ascii.idx,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)] at h
+  change n = 10 at h
+  omega
 
 def property (img : Image) (dt : File) (j : Nat) (q : PAddr) (n len : Nat) : Option Nat := do
   let pos ← findKey img dt q n j (Fdt.word dt 36 / 4)
@@ -73,5 +126,39 @@ theorem Files.request (f : Files i img m) {j len : Nat} {q : PAddr}
   cases h
   obtain ⟨key,search,_⟩ := f.search index
   exact ⟨⟨pos,key,search,rfl,ok.1⟩,ok.2,f.nonzero (Nat.le_trans (Nat.le_add_right _ _) ok.2)⟩
+
+theorem Files.inspect (f : Files i img m) {j width : Nat} {key : PAddr} {missing yes : Bool}
+    {check : Nat → Nat → Option Bool} (ok : inspectText img dt j key width missing check = some yes) :
+    (Lookup.Absent i.config (Node.blob pa dt :: m) pa dt j key (Ascii.idx width) ∧ missing = yes) ∨
+    ∃ pos size n, Lookup.Request i.config (Node.blob pa dt :: m) pa dt j key (Ascii.idx width)
+        (location pa pos) size ∧ location pa pos ≠ 0 ∧
+      AsStr.Value i.config.ram (Node.blob pa dt :: m) (location pa pos) size n ∧
+      pos+n ≤ dt.size ∧ check pos n = some yes := by
+  unfold inspectText at ok
+  cases path : seekKey img dt key width j (Fdt.word dt 36 / 4) with
+  | none => rw [path] at ok; cases ok
+  | some hit =>
+    rw [path] at ok
+    cases hit with
+    | none => exact .inl ⟨f.absent (beq_iff_eq.mpr path),Option.some.inj ok⟩
+    | some pos =>
+      dsimp only at ok
+      split at ok
+      case isFalse => cases ok
+      rename_i valid
+      obtain ⟨hi,txt⟩ := valid
+      let size := Node.Property.count dt pos
+      have fits : Isa.dataPos dt pos+size ≤ dt.size :=
+        of_decide_eq_true (Bool.and_eq_true_iff.mp txt).1
+      have found : property img dt j key width size = some (Isa.dataPos dt pos) := by
+        rw [property,findKey_iff.mpr path]
+        simp only [bind,Option.bind]
+        rw [ite_eq_left ⟨rfl,fits⟩]
+      obtain ⟨req,_,nz⟩ := f.request found
+      have wide : 16 ≤ size → read (roBytes img) 0x190 8 = Ascii.mask := by
+        intro long
+        exact hi.resolve_left (by unfold size at long; omega)
+      exact .inr ⟨_,size,_,req,nz,f.value txt wide,
+        Nat.le_trans (Nat.add_le_add_left (Fdt.propertyText_length _ _ _) _) fits,ok⟩
 
 end M0.Runtime.Reloc

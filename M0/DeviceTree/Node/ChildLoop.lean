@@ -74,7 +74,7 @@ theorem scanned (linked : Linked img) (fits : img.fits i.config = true)
   obtain ⟨pos,blocks,u,s,m,g,tag,a,h,_,pub⟩ := enterChild i k linked fits space mapped hn child keys
   obtain ⟨key,valid⟩ := nameExists i hn g tag
   let c : Context := ⟨i.config.ram,blob pa dt,m,(bounds i ok).1,(bounds i ok).2⟩
-  obtain ⟨t,st,b,last,cur⟩ := parseName c (rootReader i ok mapped hn pub.descriptor) s h valid
+  obtain ⟨t,st,b,last,cur⟩ := parseName c (rootReader i ok mapped pub.descriptor) s h valid
   have chain := Program.chain a b
   exact ⟨pos,key,blocks,t,st,m,g,valid,chain,last,cur,pub⟩
 

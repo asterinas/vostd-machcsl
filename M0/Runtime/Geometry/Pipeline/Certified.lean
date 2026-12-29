@@ -20,12 +20,12 @@ scan. Both AP layouts share this exact producer. -/
 theorem collected (c : Certificate img dt i.config.harts)
     (geo : Suitable i.config allowHigh) (ok : i.tailOK img = true) :
     ∃ s, program.run i.config.ram KA.nodeFind (i.commonStart img)
-        (collectBlocks c.args c.memoryBlocks c.reserved c.initrd + 35) = some (Pipeline.start,s) ∧
+        (collectBlocks dt c.args c.memoryBlocks c.reserved c.initrd + 35) = some (Pipeline.start,s) ∧
       Boot i img s.mem ∧ Aligned (BootSweep.input (layoutFor i.config)) i.config.ram.limit s ∧
       Bridge.Saved s.mem := by
   have p := i.plan geo
   obtain ⟨v,st,head,src,saved,pub,keep⟩ := i.collectGlobals geo ok (i.mappedOfSuitable geo)
-    c.header c.chosen c.ram c.tables
+    c.chosen c.ram c.tables
   obtain ⟨u,add,rows,f,fr⟩ := Geometry.Parser.prepare p (Geometry.Parser.dtbSize i) src saved
   obtain ⟨s,scan,a⟩ := Alignment.run p.layout rows
   have run := Replay.Program.chain head (Replay.Program.chain add scan)
@@ -53,12 +53,12 @@ theorem certifiedAllocator [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     ∃ s t : State, path (GF := GF) cpu cfg KA.nodeFind ((i.commonStart img).own cpu)
       allCode Allocator.retPC (t.own cpu) ∧
       program.run i.config.ram KA.nodeFind (i.commonStart img)
-        (collectBlocks c.args c.memoryBlocks c.reserved c.initrd + 35) = some (Pipeline.start,s) ∧
+        (collectBlocks dt c.args c.memoryBlocks c.reserved c.initrd + 35) = some (Pipeline.start,s) ∧
       FullTrace i.config (BootSweep.input (layoutFor i.config)) i.config.ram.limit c.features s t ∧
       Allocation.Fields i.config t.mem (Allocation.table i.config) := by
   obtain ⟨s,run,env,a,saved⟩ := i.collected c geo ok
   have v := i.validLayout geo
-  obtain ⟨t,tr⟩ := (Boot.input v).full geo ok (i.mappedOfSuitable geo) c.header c.probe env a saved
+  obtain ⟨t,tr⟩ := (Boot.input v).full geo ok (i.mappedOfSuitable geo) c.probe env a saved
   refine ⟨s,t,?_,run,tr,Boot.fields v geo.prefer tr⟩
   have first := program.sound cpu hc i.supported.bank run
   refine Replay.Program.embed (first.append (tr.path cpu hc i.supported.bank)) ?_

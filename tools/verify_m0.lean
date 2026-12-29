@@ -52,10 +52,15 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let b := p.resources.config tree s.pa p.fw
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
-    let stop := if n < total then "before the first inaccessible store" else "after marking both pointers and publishing the boot page-table root"
+    let stop := if n < total then "before the first inaccessible store"
+      else if Input.allocatorPC b == FrameAllocator.Take.returnPC then
+        "after inserting all scheduled free intervals and returning from frame allocator setup"
+      else if Input.allocatorPC b == Runtime.Metadata.Borrow.Commit.panicPC then
+        "at unwrap_failed after exhausting the early pools"
+      else "at memset before clearing an unmapped table page"
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
-      s!"and stops {stop} (PC {hex (Input.metadataPC b).toNat})."
+      s!"and stops {stop} (PC {hex (Input.allocatorPC b).toNat})."
 
 private def report (path : System.FilePath) (tree : M0.File) (plan : Option FileChecks.Proposal) :
     Elab.Command.CommandElabM Unit := do

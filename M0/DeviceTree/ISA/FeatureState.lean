@@ -26,12 +26,14 @@ def Preserved (m t : Memory) : Prop :=
 
 variable {b : BootConfig} {s t u v : State} {m l : Memory} {pa : PAddr} {dt : File} {img : Image}
 
-theorem beforeExit (beginning : IsaBegin.Result s t) (loop : Result t u)
+variable {masks : Masks}
+
+theorem beforeExit (beginning : IsaBegin.Result s t) (loop : Result t u masks)
     {a n x} (w : Word s.mem a n x) (lo : initStackPA.toNat+0x3f50 ≤ a.toNat) :
     Word u.mem a n x :=
   loop.keep (beginning.keep w lo) (Nat.le_trans (by decide +kernel) lo)
 
-theorem preserved (beginning : IsaBegin.Result s t) (loop : Result t u)
+theorem preserved (beginning : IsaBegin.Result s t) (loop : Result t u masks)
     (done : IsaExit.Done b u.mem v) : Preserved s.mem v.mem :=
   fun w ok => done.keep (beforeExit beginning loop w ok.1) ok.2
 
@@ -70,7 +72,7 @@ theorem beforeLog (keep : Preserved s.mem l)
 variable [platform : Board] {fw : Nat} {i : Input machine dt pa fw} {k n : Nat}
 
 theorem source (old : i.AtExtension img k s) (init : Globals i.config s.mem)
-    (beginning : IsaBegin.Result s t) (loop : Result t u)
+    (beginning : IsaBegin.Result s t) (loop : Result t u masks)
     (run : program.run i.config.ram KA.cpus t n = some (stop,u)) : IsaExit.Source i.config u := by
   have shape := (Allocation.runShape run).trans beginning.shape
   refine ⟨old.space.transport shape,?_,loop.sp,loop.gp,

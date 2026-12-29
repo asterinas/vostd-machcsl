@@ -19,10 +19,8 @@ variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : 
 
 variable {b : BootConfig} {u : RegMap} {s : Bytes} {key : Fdt.Name} {target : Nat}
 
-theorem Search.name (h : Search b m pa dt q n target key j) : keyVA pa dt (keyOff dt target) ≠ 0 := by
-  induction h with
-  | hit f _ _ _ => exact f.nonzero
-  | miss _ _ _ ih => exact ih
+theorem Search.name (h : Search b m pa dt q n target key j) : keyVA pa dt (keyOff dt target) ≠ 0 :=
+  h.field.nonzero
 
 def Request (b : BootConfig) (m : Memory) (pa : PAddr) (dt : File) (j : Nat)
     (q n a : PAddr) (k : Nat) :=

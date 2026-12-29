@@ -19,25 +19,26 @@ structure TransferChecks (src : File) (children : Child.Schedule) : Prop where
   header : 40 ≤ (bank src).start
   within : finish src ≤ src.size
 
-structure Template (img : Image) (src : File) (harts : Nat) where
-  cert : Certificate img src harts
+structure Template (img : Image) (src : File) (harts : Nat)
+    (masks : Feature.Masks := .reference) where
+  cert : Certificate img src harts masks
   checks : TransferChecks src cert.route.children
 
-variable {src dt : File} {img : Image} {harts : Nat}
+variable {src dt : File} {img : Image} {harts : Nat} {masks : Feature.Masks}
 
-def Template.instantiate (c : Template img src harts) (layout : Layout src dt) :
+def Template.instantiate (c : Template img src harts masks) (layout : Layout src dt) :
     Reloc.Certificate img dt harts :=
   c.cert.transfer layout (layout.offset c.checks.parser)
     ((layout.metadata_eq img harts c.checks.cpus).trans c.cert.cpuFile)
 
-theorem Template.self (c : Template img src harts) : Layout src src :=
+theorem Template.self (c : Template img src harts masks) : Layout src src :=
   ⟨c.checks.header,c.checks.within,rfl,fun _ _ _ => rfl⟩
 
 /-- When constructing a DTB in Lean even the byte comparison is unnecessary. -/
-theorem Template.layout (c : Template img src harts) (ram : RamBank) :
+theorem Template.layout (c : Template img src harts masks) (ram : RamBank) :
     Layout src (withBank src ram) := layout_withBank c.checks.header c.checks.within ram
 
-def Template.forBank (c : Template img src harts) (ram : RamBank) :
+def Template.forBank (c : Template img src harts masks) (ram : RamBank) :
     Reloc.Certificate img (withBank src ram) harts :=
   c.instantiate (c.layout ram)
 
@@ -45,7 +46,7 @@ end Reloc.Family
 
 open Reloc.Family
 variable [platform : Board] {dt src : File} {pa : PAddr} {fw hid harts : Nat} {img : Image}
-    {a : Reset.Args} (c : Template img src harts)
+    {a : Reset.Args} {masks : Feature.Masks} (c : Template img src harts masks)
 
 variable [Reset.StubWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

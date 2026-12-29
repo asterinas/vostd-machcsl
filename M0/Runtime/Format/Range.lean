@@ -1,4 +1,4 @@
-import M0.Runtime.Format.RangeResult
+import M0.Runtime.Format.WriteRange
 
 /-! Continue the live boot hart through both hexadecimal endpoints,
 the separator and the range callback's return to the nested formatter. -/
@@ -23,78 +23,28 @@ theorem toRange (code : Console.Linked img) (dots : Console.Dots img)
     let c := Sbi.post (afterService f) requestPC
     resumeAt cpu c (KA.fmtWrite+0x15a) ((i.rangePoint k img n).state f real rest) ⊢
     resumeAt cpu c Console.hexLayout.pad ((i.messagePoint k img n).state f real rest) := by
-  let cpu := i.hart k
-  let f := i.handoffFile k
-  have seed := Reset.witnessAt cpu
-  have before : Sbi.Ready (afterService f) := (seed.readyAt _ _).postReady _
-  have base : Config (GF := GF) (afterService f) :=
-    Sbi.post_config (HandoffAt.enabled (seed.handoffAt _ _)) (seed.readyAt _ _) _
-  have cfg := Sbi.post_config base before requestPC
-  have ready := before.postReady requestPC
-  have svc : Sbi.Service cpu (f .mtvec) (Sbi.fallbackAt (GF := GF) Reset.vector) :=
-    Sbi.fallback_service_at cpu Reset.vector (Reset.StubWindow.ram (by decide)) (by decide)
-  have direct : BitVec.extractLsb' 0 2 (f .mtvec) = 0#2 := by
-    change BitVec.extractLsb' 0 2 Reset.vector = 0#2
-    decide +kernel
-  have same : Sbi.post (Sbi.post (afterService f) requestPC) requestPC =
-      Sbi.post (afterService f) requestPC := rfl
+  obtain ⟨access,svc,direct,cfg,ready,same,_⟩ := i.logSession (GF := GF) k code
   dsimp only [messagePoint,rangePoint]
   unfold resumeAt tailFrame
   iintro HΦ Hc Hclk Hp HT ⟨%r,%xs,%m,%w,%v,%q,%ds,%facts,Hs,Hpool,#Hw,Hbase,Hchosen,Hfind,
     Hcells,Hroot,Htrap,HF,Hextra⟩
   obtain ⟨initial,out,ro⟩ := facts
-  let st := Console.childBytes r w xs
-  let written := Console.startFrame.output q (Console.rangeStack st) ds
-  have first := Console.Endpoint.emit svc direct cfg ready code ro Console.startValid
-    (Console.startReady i.config (Console.childRegs r w xs) v st) out
-  have pre : Console.startFrame.digits (Console.rangeStack st) ds =
+  have write := Console.writeRange (d := .metadata) access
+    svc direct cfg ready same code dots
+    (show Console.First .metadata (FrameMeta.trackedStart i.config) r w v xs q ds from out)
+    initial.post.report.stack.2.1 ro
+  have eq : (Console.startAt .metadata).digits (Console.rangeStack (Console.childBytes r w xs)) ds =
       LowerHex.deposit (Console.digitsStack (Console.childBytes r w xs)) Console.hexBuffer.top ds := rfl
-  rw [same,pre] at first
-  unfold resumeAt at first
-  iapply first
+  rw [eq] at write
+  unfold Binary.resumeAt at write
+  iapply write
   iframe Hw Hc Hclk Hp HT Hs Htrap HF
-  iintro %a Hc Hclk Hp HT ⟨Hu,Htrap,HF⟩
-  have caller := Console.startCaller out a
-  have saved := Console.startSaved out st
-  have live : ReadOnly img (Node.Cpus.memory written m) := ReadOnly.newStack ro _
-  have enter := run_pathIn Console.imageWithin cpu _ cfg _ _ _ _ _
-    (Console.dotsRun caller saved.toLiveFields code.data live) img code.integralParts.2.2.1
-  have loop := WriteStr.nonempty (r := Console.dotsRegs (Console.startFrame.returned q ds a))
-    (img := img) (m := Node.Cpus.memory written m) (bank := Allocation.imageBank)
-    (p := Console.dotsText) (n := 2) (dest := Console.dotsReturn) (stop := Console.dotsText+2)
-    svc direct Console.imageWithin code.checked.1 cfg ready
-    (Console.dotsArgs _ dots live) (by kernel_rfl) (by kernel_rfl)
-    (by kernel_rfl) (by
-      unfold WriteStr.target
-      rw [show (Console.dotsRegs (Console.startFrame.returned q ds a)).get 1 =
-        Console.dotsReturn by kernel_rfl]
-      kernel_rfl)
-  have frameEq (u : RegMap) :
-      Early.State.mk u (Node.Cpus.memory written m) = frame u written m := rfl
-  simp only [frameEq,← Console.writerCode.eq_def,← Console.afterDots.eq_def,same] at loop
-  icases Console.integralWindows (GF := GF) img Console.toDots
-    (fun _ h => List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ h))) $$
-      Hw with Henter
-  icases writerWindows (GF := GF) img $$ Hw with Hwriter
-  unfold resumeAt at enter loop
-  iapply enter
-  iframe Henter Hc Hclk Hp HT Hu
-  iintro Hc Hclk Hp HT Hv
-  iapply loop
-  iframe Hwriter Hc Hclk Hp HT Hv Htrap HF
-  iintro %z Hc Hclk Hp HT ⟨Hz,Htrap,HF⟩
-  have finish := Console.writeLimit svc direct cfg ready code live
-    (Console.afterDots_caller caller z) saved initial.post.report.stack (Console.startAbove out)
-  rw [same,show Console.endFrame.ret = KA.fmtWrite+0x15a by rfl] at finish
-  unfold resumeAt at finish
-  iapply finish
-  iframe Hw Hc Hclk Hp HT Hz Htrap HF
-  iintro %t %hi %y %last Hc Hclk Hp HT ⟨Hout,Htrap,HF⟩
+  iintro Hc Hclk Hp HT ⟨%u,%ys,%result,Hout,Htrap,HF⟩
   iapply HΦ $$ Hc Hclk Hp HT
-  iexists r, xs, m, w, Console.endFrame.returned t hi y, Console.endFrame.output t written hi
+  iexists r, xs, m, w, u, ys
   isplit
   · ipureintro
-    exact ⟨initial,Console.completed out a z y last,ReadOnly.newStack live _⟩
+    exact ⟨initial,result,ReadOnly.newStack ro _⟩
   iframe Hout Hpool Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 theorem resumeRange (code : Console.Linked img) (dots : Console.Dots img)

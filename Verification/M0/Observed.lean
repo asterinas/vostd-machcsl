@@ -10,7 +10,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
 def argumentRun (dt : File) (n : Nat) :=
-  Family.Trace (scanMask dt) (Reloc.Args.data image dt) Reloc.Args.Final (Reloc.Args.start dt) n
+  @Family.Trace Stack.Window.whole (scanMask dt) (Reloc.Args.data image dt) Reloc.Args.Final (Reloc.Args.start dt) n
 
 def reserveRun (dt : File) (n : Nat) :=
   @Family.Trace Stack.Window.deep (scanMask dt) (Discover.data image dt)
@@ -27,6 +27,7 @@ elab "observed_cuts% " src:ident ", " path:ident : term => do
   let dt ← embedded src
   match path.getId.eraseMacroScopes with
   | `arguments =>
+    letI : Stack.Window := .whole
     proposeCuts (scanMask dt) (Reloc.Args.data image dt) (Reloc.Args.start dt) M0.Args.returnPC
   | `reservations =>
     letI : Stack.Window := Stack.Window.deep
@@ -42,7 +43,7 @@ elab "check_run " src:ident ", " path:ident " as " name:ident : command => do
   let parts := mkIdent (name.getId.appendAfter "Cuts")
   let steps := mkIdent (name.getId.appendAfter "Blocks")
   let (post,window) ← match path.getId.eraseMacroScopes with
-    | `arguments => pure (← `(argumentRun),← `(Stack.Window.initial))
+    | `arguments => pure (← `(argumentRun),← `(Stack.Window.whole))
     | `reservations => pure (← `(reserveRun),← `(Stack.Window.deep))
     | `initramfs => pure (← `(initrdRun),← `(Stack.Window.deep))
     | `extensions => pure (← `(extensionRun),← `(Stack.Window.initial))

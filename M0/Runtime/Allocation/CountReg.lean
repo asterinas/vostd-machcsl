@@ -1,8 +1,9 @@
 import M0.Runtime.Allocation.PackResult
 
-/-! The reg property in the accepted DTB format is one big-endian
-32-bit cell. The counting routine checks only the Some discriminant.
-The payload bytes can take arbitrary values. -/
+/-! The reg property can have one or two big-endian cells. The ELF
+branches on its byte count before loading the payload. The counting
+routine consumes the Some discriminant only. ID bounds are checked
+separately when decoding the boot resources. -/
 
 namespace M0.Runtime.Allocation.Processors.Cell
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Runtime.Blocks M0.Runtime.Report
@@ -14,22 +15,22 @@ def startPC := KA.processorCount + 0x1e4
 def ret := KA.processorCount + 0x1f4
 def ptr := sp+0x1a8
 def pa := KA.highPA ptr
-def readPC := KA.nodeUsize + 0x10
+def readPC (n : Nat) := KA.nodeUsize + (if n = 8 then 0x54 else 0x10)
 
-structure Data (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
+def checks (n : Nat) := if n = 8 then 1 else 2
+
+structure Data (b : BootConfig) (m : Memory) (a : PAddr) (n : Nat) : Prop where
   name : ∃ n, Word m pa 8 n ∧ n ≠ 0
   ptr : Word m (pa+16) 8 a
-  len : Word m (pa+24) 8 4
-  zero : ∃ x, Byte b m a x
-  one : ∃ x, Byte b m (a+1) x
-  two : ∃ x, Byte b m (a+2) x
-  three : ∃ x, Byte b m (a+3) x
+  len : Word m (pa+24) 8 (BitVec.ofNat 64 n)
+  width : n = 4 ∨ n = 8
+  bytes : ∀ j, j < n → ∃ x, Byte b m (a+BitVec.ofNat 64 j) x
 
-variable {b : BootConfig} {r : RegMap} {m : Memory} {i : Nat} {a : PAddr}
+variable {n : Nat} {b : BootConfig} {r : RegMap} {m : Memory} {i : Nat} {a : PAddr}
 
 def args (r : RegMap) := ((r.set 10 ptr).set 1 (startPC+8+0x13000)).set 1 ret
 
-theorem call {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a) :
+theorem call {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a n) :
     ∃ q, program.run b.ram startPC ⟨r,m⟩ 2 = some (KA.nodeUsize,⟨q,m⟩) ∧
       Live q i ∧ q.get 1 = ret ∧ q.get 10 = ptr := by
   obtain ⟨n,w,nz⟩ := data.name
@@ -56,26 +57,32 @@ theorem call {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Da
   exact ⟨_,first head (first (k := 0) (enter (r.set 10 n) h.stack) rfl),
     ⟨h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩,rfl,rfl⟩
 
-def checked (r : RegMap) (a : PAddr) := (((r.set 11 4).set 10 a).set 12 8).set 12 4
+def checked (r : RegMap) (a : PAddr) (n : Nat) :=
+  let q := ((r.set 11 (BitVec.ofNat 64 n)).set 10 a).set 12 8
+  if n = 8 then q else q.set 12 4
 
-theorem size {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a) (arg : r.get 10 = ptr) :
-    program.run b.ram KA.nodeUsize ⟨r,m⟩ 2 = some (readPC,⟨checked r a,m⟩) ∧
-      Live (checked r a) i := by
+theorem size {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Data b m a n) (arg : r.get 10 = ptr) :
+    program.run b.ram KA.nodeUsize ⟨r,m⟩ (checks n) = some (readPC n,⟨checked r a n,m⟩) ∧
+      Live (checked r a n) i ∧ (checked r a n).get 1 = r.get 1 ∧ (checked r a n).get 10 = a := by
   have eq : program.step b.ram KA.nodeUsize ⟨r,m⟩ =
       (Act.run KA.nodeUsize (KA.nodeUsize+2) ⟨r,m⟩
         (.load .ld 11 10 24) b.ram).bind (suffixRun b433 1 b.ram) := by kernel_rfl
-  have rest : suffixRun b433 1 b.ram (KA.nodeUsize+2,⟨r.set 11 4,m⟩) =
-      (Act.run (KA.nodeUsize+2) (KA.nodeUsize+4) ⟨r.set 11 4,m⟩
+  have rest : suffixRun b433 1 b.ram (KA.nodeUsize+2,⟨r.set 11 (BitVec.ofNat 64 n),m⟩) =
+      (Act.run (KA.nodeUsize+2) (KA.nodeUsize+4) ⟨r.set 11 (BitVec.ofNat 64 n),m⟩
         (.load .ld 10 10 16) b.ram).bind (suffixRun b433 2 b.ram) := by kernel_rfl
-  refine ⟨?_,h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩
-  rw [Replay.Program.run,eq,load (op := .ld) (r := r) (d := 11) (rs := 10) (k := 24)
+  constructor
+  case right =>
+    rcases data.width with rfl | rfl <;>
+      exact ⟨⟨h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩,rfl,rfl⟩
+  have steps : checks n = (if n = 8 then 0 else 1) + 1 := by rcases data.width with rfl | rfl <;> rfl
+  rw [steps,Replay.Program.run,eq,load (op := .ld) (r := r) (d := 11) (rs := 10) (k := 24)
     (va := ptr+24) (a := pa+24) (by rw [arg]; rfl) rfl (p.legal (ptr+24) 8) data.len
     (by decide),Option.bind_some]
-  change (suffixRun b433 1 b.ram (KA.nodeUsize+2,⟨r.set 11 4,m⟩)).bind _ = _
-  have st : (r.set 11 4).get 10 = ptr := arg
-  rw [rest,load (op := .ld) (r := r.set 11 4) (d := 10) (rs := 10) (k := 16)
+  change (suffixRun b433 1 b.ram (KA.nodeUsize+2,⟨r.set 11 (BitVec.ofNat 64 n),m⟩)).bind _ = _
+  have st : (r.set 11 (BitVec.ofNat 64 n)).get 10 = ptr := arg
+  rw [rest,load (op := .ld) (r := r.set 11 (BitVec.ofNat 64 n)) (d := 10) (rs := 10) (k := 16)
     (va := ptr+16) (a := pa+16) (by rw [st]; rfl) rfl (p.legal (ptr+16) 8) data.ptr
     (by decide),Option.bind_some]
-  rfl
+  rcases data.width with rfl | rfl <;> rfl
 
 end M0.Runtime.Allocation.Processors.Cell

@@ -13,6 +13,7 @@ set_option maxHeartbeats 48000000
 
 private def table : CpuTable dt8 := (CpuTable.read dt8).get (by kernel_rfl)
 private theorem valid : table.Valid := by decide +kernel
+private theorem fullSize : (Fdt.memoryWidths dt8).size ≠ .one := by decide +kernel
 private theorem protectedFields : Payloads.protects dt8 = true := by kernel_rfl
 private theorem source : Uniform image dt8 := Platforms.layouts dt8 (.tail _ (.tail _ (.tail _ (.head _))))
 private theorem slots : table.rows.length = 8 := by kernel_rfl
@@ -57,10 +58,10 @@ theorem all_sizes (clock : BitVec 32) (enabled : Nat → Bool) (xs : List (Paylo
     exact present
   have selected : i < table.rows.length := by rw [slots]; exact slot
   have sup := numbered_boot (GF := GF) table source valid protectedFields length_ok machine.ram clock enabled i
-    bank platform.compatible.basePage platform.compatible.sizePage before room existsOnBoard
+    bank platform.compatible.basePage platform.compatible.sizePage before (fun h => (fullSize h).elim) room existsOnBoard
     selected active xs
   have rst := numbered_reset (GF := GF) table source valid protectedFields length_ok machine.ram clock enabled i
-    bank platform.compatible.basePage platform.compatible.sizePage before room existsOnBoard
+    bank platform.compatible.basePage platform.compatible.sizePage before (fun h => (fullSize h).elim) room existsOnBoard
     selected active (by omega) xs
   rw [fw] at sup rst
   exact ⟨sup,rst⟩
@@ -99,7 +100,7 @@ theorem exact_sizes (clock : BitVec 32) (enabled : Nat → Bool) (xs : List (Pay
     rw [read]
     exact .inr ((by decide +kernel : LowSpace 8 dt8.size).shorten count)
   have proof := hardware_bank (GF := GF) table source valid protectedFields hw space xs i host
-    platform.compatible.basePage platform.compatible.sizePage before distinct on
+    platform.compatible.basePage platform.compatible.sizePage before (fun h => (fullSize h).elim) distinct on
   have fw : Geometry.imageStart - hw.ram.base = windowBytes := by
     change Geometry.imageStart - machine.ram.base = _
     rw [base]

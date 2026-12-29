@@ -67,9 +67,9 @@ def string (r : RegMap) (st : Bytes) :=
   let q := (r.set 10 (read st 0x3ea8 8)).set 10 slot
   (q.set 1 (ret+8+0x13000)).set 1 after
 
-theorem found {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Found st 0x3ea8 a 4) (m : Memory) :
+theorem found {size : Nat} {allowHigh : Bool} (p : Plan b allowHigh) (h : Live r i) (data : Found st 0x3ea8 a size) (m : Memory) :
     program.run b.ram ret (frame r st m) 2 = some (KA.nodeString,frame (string r st) st m) ∧
-      Live (string r st) i ∧ AsStr.Args (string r st) st 0x3d00 0x3ea8 a 4 := by
+      Live (string r st) i ∧ AsStr.Args (string r st) st 0x3d00 0x3ea8 a size := by
   let u := r.set 10 (read st 0x3ea8 8)
   have head : program.run b.ram ret (frame r st m) 1 = some (ret+6,frame u st m) := by
     have cond : bcond .BEQ (u.get 10) (u.get 0) = false := beq_eq_false_iff_ne.mpr data.name

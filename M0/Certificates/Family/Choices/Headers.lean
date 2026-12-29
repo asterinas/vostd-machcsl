@@ -16,7 +16,8 @@ def headers (mask : Mask) (base : File) (j : Nat) : Nat → Bool
   | 0 => true
   | fuel+1 =>
     avoids mask (Fdt.word base 8 + j) 12 &&
-      (token base j != 3 || headers mask base (afterItem base j) fuel)
+      (if token base j = 4 then headers mask base (j+4) fuel
+       else token base j != 3 || headers mask base (afterItem base j) fuel)
 
 structure Stable (mask : Mask) (base dt : File) : Prop where
   size : dt.size = base.size
@@ -57,12 +58,12 @@ theorem keyEq (img : Image) (i : Nat) (q : PAddr) (n : Nat) :
     equalKey img base (Fdt.word base 12 + i) q n := by
   simp only [equalKey,Dtb.byte,a.namesEq]
 
-theorem find (img : Image) (q : PAddr) (n j fuel : Nat)
+theorem seek (img : Image) (q : PAddr) (n j fuel : Nat)
     (ok : headers mask base j fuel = true) :
-    findKey img dt q n j fuel = findKey img base q n j fuel ∧
-    ∀ pos, findKey img base q n j fuel = some pos → count dt pos = count base pos := by
+    seekKey img dt q n j fuel = seekKey img base q n j fuel ∧
+    ∀ pos, seekKey img base q n j fuel = some (some pos) → count dt pos = count base pos := by
   induction fuel generalizing j with
-  | zero => exact ⟨rfl,by simp [findKey]⟩
+  | zero => exact ⟨rfl,by simp [seekKey]⟩
   | succ fuel ih =>
     rw [headers,Bool.and_eq_true] at ok
     have eq (k : Nat) (hk : k+4 ≤ 12) : token dt (j+k) = token base (j+k) := by
@@ -72,23 +73,41 @@ theorem find (img : Image) (q : PAddr) (n j fuel : Nat)
     have key : keyOff dt j = keyOff base j := eq 8 (by decide)
     have len : count dt j = count base j := eq 4 (by decide)
     have step : afterItem dt j = afterItem base j := by rw [afterItem,afterItem,len]
-    by_cases valid : token base j = 3
-    · have tail := ih (afterItem base j) (by simpa [valid] using ok.2)
+    by_cases nop : token base j = 4
+    · have tail := ih (j+4) (by simpa [nop] using ok.2)
       constructor
-      · simp only [findKey,key,a.lookupEq,tag,step,a.hdr 36 (by decide),
-          a.hdr 32 (by decide),a.hdr 12 (by decide),a.keyEq,tail.1]
+      · simp only [seekKey,tag,nop,ite_true,a.hdr 36 (by decide),tail.1]
+      intro pos h
+      rw [seekKey,ite_eq_left nop] at h
+      split at h
+      · exact tail.2 _ h
+      cases h
+    by_cases valid : token base j = 3
+    · have tail := ih (afterItem base j) (by simpa [nop,valid] using ok.2)
+      constructor
+      · simp only [seekKey,key,a.lookupEq,tag,nop,ite_false,step,a.hdr 36 (by decide),
+          a.hdr 32 (by decide),a.hdr 12 (by decide),differentKey,a.keyEq,tail.1,
+          Dtb.byte,a.namesEq]
+        rfl
       · intro pos h
-        rw [findKey] at h
+        rw [seekKey,ite_eq_right nop,ite_eq_left valid] at h
         obtain ⟨name,_,h⟩ := Option.bind_eq_some_iff.mp h
         split at h
-        · split at h
-          · split at h
-            · cases h; exact len
-            · cases h
-          · exact tail.2 _ h
-        · cases h
-    · simp only [findKey,key,a.lookupEq,tag,valid,false_and,ite_false]
-      cases Node.Property.lookup base (keyOff base j) <;> simp
+        case isFalse => cases h
+        split at h
+        · cases h; exact len
+        split at h
+        · exact tail.2 _ h
+        cases h
+    simp only [seekKey,tag,nop,valid,ite_false,a.hdr 36 (by decide)]
+    split <;> simp
+
+theorem find (img : Image) (q : PAddr) (n j fuel : Nat)
+    (ok : headers mask base j fuel = true) :
+    findKey img dt q n j fuel = findKey img base q n j fuel ∧
+    ∀ pos, findKey img base q n j fuel = some pos → count dt pos = count base pos := by
+  obtain ⟨eq,counts⟩ := a.seek img q n j fuel ok
+  exact ⟨by rw [findKey,findKey,eq],fun pos h => counts pos (findKey_iff.mp h)⟩
 
 theorem prop (img : Image) (q : PAddr) (n len j : Nat)
     (ok : headers mask base j (Fdt.word base 36 / 4) = true) :

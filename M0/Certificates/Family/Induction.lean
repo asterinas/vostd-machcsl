@@ -1,6 +1,6 @@
 import M0.Certificates.Family.Rounds
 
-/-! Induction over CPU slots. A decision reads only the five status
+/-! Induction over CPU slots. A decision reads only the configured status
 bytes of the current slot. Neither the number of CPUs nor the earlier
 status choices are indices of the local branch proofs. -/
 
@@ -15,24 +15,24 @@ open Family
 variable {img : Image} {src dt : File} {pos : Nat} {c t : Cut}
 
 theorem focus (a : Agreement (scanMask src) src dt) (header : 40 ≤ pos) {b : Bool}
-    (selected : hit src dt pos b = true) :
-    Agreement (branchMask src pos) (paint src pos b) dt := by
+    {width : StatusWidth} (selected : hit src dt pos b width = true) :
+    Agreement (branchMask src pos width) (paint src pos b width) dt := by
   simp only [hit,List.all_eq_true,List.mem_range,beq_iff_eq] at selected
   refine ⟨by rw [paint,Edit.size,a.size],?_,?_⟩
   · intro j hj
     rw [paint,Edit.outside _ _ _ _ _ (.inl (by omega)),a.header j hj]
   intro j hj out
   rw [paint,Edit.size] at hj
-  by_cases hx : (⟨pos,5⟩ : Hole).outside j 1
+  by_cases hx : (⟨pos,width.size⟩ : Hole).outside j 1
   · have ok : (scanMask src).outside j 1 := by
       refine ⟨out.1,fun p hp => ?_⟩
-      by_cases same : p = ⟨pos,5⟩
+      by_cases same : p = ⟨pos,width.size⟩
       · exact same.symm ▸ hx
       exact out.2 p (List.mem_filter.mpr ⟨hp,decide_eq_true same⟩)
     rw [paint,Edit.outside _ _ _ _ _ (by
-      change j+1 ≤ pos ∨ pos + 5 ≤ j at hx
+      change j+1 ≤ pos ∨ pos + width.size ≤ j at hx
       omega),a.bytes j hj ok]
-  change ¬(j+1 ≤ pos ∨ pos+5 ≤ j) at hx
+  change ¬(j+1 ≤ pos ∨ pos+width.size ≤ j) at hx
   have eq := selected (j-pos) (by omega)
   rw [show pos+(j-pos) = j by omega] at eq
   exact eq.symm
@@ -53,30 +53,44 @@ theorem update_ok (a : Agreement (scanMask src) src dt) {seen : Bool}
 
 /-- Keep the actual endpoint. Only an intermediate iteration projects
 this state to the next common boundary. -/
+theorem Round.executeVia (a : Agreement (scanMask src) src dt) (before after : Masks) {r : Round}
+    {probeResult post : Cut → Prop} {n : Nat} {width : StatusWidth}
+    (ok : r.checkVia img src c probeResult post width)
+    (allowed : (hit src dt r.pos true width || hit src dt r.pos false width) = true)
+    (finishProbe : ∀ t, probeResult t → Agreement (branchMask src r.pos width) (paint src r.pos true width) dt →
+      Path (data img dt) (masked t before) (masked r.resume after) (n + 4)) :
+    ∃ q, Path (data img dt) (masked c before) (masked q (if hit src dt r.pos true width then after else before))
+      (if hit src dt r.pos true width then length r.probe + n + 4 + length r.back else length r.skip) ∧ post q := by
+  obtain ⟨header,skip,probe,back⟩ := ok
+  cases selected : hit src dt r.pos true width with
+  | false =>
+    have failed : hit src dt r.pos false width = true := by
+      simpa only [selected,Bool.false_or] using allowed
+    simp only [Bool.false_eq_true,ite_false]
+    obtain ⟨q,run,last⟩ := part (framedCompatible (focus a header failed) img) skip
+    exact ⟨q,preserveMasks run before,last⟩
+  | true =>
+    simp only [ite_true,Nat.add_assoc (length r.probe) n 4]
+    have fixed := focus a header selected
+    obtain ⟨u,run,result⟩ := part (framedCompatible fixed img) probe
+    obtain ⟨t,ret,finish⟩ := part (framedCompatible a img) back
+    exact ⟨t,Path.trans (Path.trans (preserveMasks run before) (finishProbe u result fixed))
+      (preserveMasks ret after),finish⟩
+
 theorem Round.execute (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Round}
     {post : Cut → Prop} (ok : r.check img src c post) (allowed : r.supports src dt = true) :
     ∃ q, Path (data img dt) (invariant c seen) (invariant q (seen || r.enabled src dt))
       (r.blocks src dt) ∧ post q := by
-  obtain ⟨header,skip,probe,back⟩ := ok
-  unfold Round.blocks
-  cases selected : r.enabled src dt with
-  | false =>
-    have failed : hit src dt r.pos false = true := by
-      simpa only [Round.supports,selected,Bool.false_or] using allowed
-    simp only [Bool.or_false, Bool.false_eq_true, ite_false]
-    obtain ⟨q,run,last⟩ := part (framedCompatible (focus a header failed) img) skip
-    exact ⟨q,preserve run seen,last⟩
-  | true =>
-    simp only [Bool.or_true,ite_true]
-    obtain ⟨q,run,last⟩ := part (framedCompatible (focus a header selected) img) probe
-    have both := Bool.and_eq_true_iff.mp last
-    have pass : update img src q r.resume seen = true := by
-      cases seen
-      · exact both.1
-      · exact both.2
-    obtain ⟨t,ret,finish⟩ := part (framedCompatible a img) back
-    exact ⟨t,Path.trans (Path.trans (preserve run seen) (update_ok a pass))
-      (preserve ret true),finish⟩
+  have branch : Masks.seen (seen || r.enabled src dt) =
+      (if r.enabled src dt then .reference else Masks.seen seen) := by
+    cases r.enabled src dt <;> simp [Masks.seen]
+  simp only [invariant,branch]
+  apply Round.executeVia (n := 0) (width := .usual) a (.seen seen) .reference ok allowed
+  intro t result _
+  obtain ⟨cold,warm⟩ := Bool.and_eq_true_iff.mp result
+  cases seen
+  · exact update_ok a (seen := false) cold
+  · exact update_ok a (seen := true) warm
 
 theorem Round.path (a : Agreement (scanMask src) src dt) (seen : Bool) {r : Round}
     (ok : r.valid img src c) (allowed : r.supports src dt = true) :

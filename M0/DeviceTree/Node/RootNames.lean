@@ -52,7 +52,7 @@ theorem asciiDescent (linked : Linked img) (fits : img.fits i.config = true)
   have ok := i.tailFits linked.tailLayout fits space
   refine descendWith i k ok linked.key mapped hn child (i.handoffFile k) ?_
   intro m pub j key reach item
-  exact supportedText i (bounds i ok).1 (bounds i ok).2 mapped (rootGroup i hn).2
+  exact supportedText i (bounds i ok).1 (bounds i ok).2 mapped i.tableBounds.2
     pub item (keys j key reach item)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]

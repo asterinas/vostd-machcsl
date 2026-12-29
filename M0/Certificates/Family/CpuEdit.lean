@@ -24,7 +24,7 @@ theorem Agreement.write {h : Mask} (a : Agreement h src dt) {field : Hole}
 
 theorem masked_reg (cpu : cpuNode src index = some node)
     (reg : node.get "reg" = some p) (status : Bool) :
-    (⟨p.off,p.len⟩ : Hole) ∈ editableFields src status := by
+    regSlot p ∈ editableFields src status := by
   obtain ⟨tree,parsed,atIndex⟩ := Option.bind_eq_some_iff.mp cpu
   obtain ⟨member,named⟩ := List.mem_filter.mp (List.mem_of_getElem? atIndex)
   apply List.mem_append_left
@@ -33,18 +33,17 @@ theorem masked_reg (cpu : cpuNode src index = some node)
   refine List.mem_flatMap.mpr ⟨node,member,?_⟩
   rw [ite_eq_left named]
   apply List.mem_append_left
-  change (⟨p.off,p.len⟩ : Hole) ∈ ((node.get "reg").map fun q => Hole.mk q.off q.len).toList
-  simp [reg]
+  simp [regSlots,reg]
 
-/-- Witness a usable CPU slot once. The ID value is left symbolic. -/
+/-- A writable 32-bit ID in a one- or two-cell CPU binding. -/
 structure Slot (src : File) (index : Nat) where
   node : Fdt.Node
   field : Fdt.Field
   cpu : cpuNode src index = some node
   reg : node.get "reg" = some field
-  width : field.len = 4
-  header : 40 ≤ field.off
-  inside : field.off + 4 ≤ src.size
+  width : RegLayout src field
+  header : 40 ≤ (regSlot field).start
+  inside : (regSlot field).start + 4 ≤ src.size
   packed : Edit.packed src
 
 namespace Slot
@@ -56,37 +55,38 @@ def find (src : File) (index : Nat) : Option (Slot src index) :=
     match k : node.get "reg" with
     | none => none
     | some p =>
-      if ok : p.len = 4 ∧ 40 ≤ p.off ∧ p.off + 4 ≤ src.size ∧
+      if ok : RegLayout src p ∧ 40 ≤ (regSlot p).start ∧ (regSlot p).start + 4 ≤ src.size ∧
           src.size ≤ src.chunks.length * MachCSL.Binary.chunkSize then
         some ⟨node,p,h,k,ok.1,ok.2.1,ok.2.2.1,ok.2.2.2⟩
       else none
 
 variable (s : Slot src index) (id : BitVec 32)
 
-def setId := Edit.write src s.field.off 4 id.toNat
+def setId := Edit.write src (regSlot s.field).start 4 id.toNat
 
-theorem read : Fdt.word (s.setId id) s.field.off = id.toNat :=
+theorem read : Fdt.word (s.setId id) (regSlot s.field).start = id.toNat :=
   Edit.read_write s.packed _ _ _ s.inside id.isLt
 
 theorem changed (status : Bool) :
     Agreement ⟨bank src,editableFields src status⟩ src (s.setId id) := by
-  have field := masked_reg s.cpu s.reg status
-  rw [s.width] at field
-  exact (Agreement.refl ⟨bank src,editableFields src status⟩ src).write
-    (field := ⟨s.field.off,4⟩) field s.header id.toNat
+  simpa only [s.width.size,setId] using
+    (Agreement.refl ⟨bank src,editableFields src status⟩ src).write
+      (field := regSlot s.field) (masked_reg s.cpu s.reg status) s.header id.toNat
 
 theorem withId_eq : withId src index id = some (s.setId id) := by
-  rw [withId,s.cpu]
-  simp only [bind,Option.bind,s.reg]
-  change (do
-    guard (s.field.len == 4 && s.field.off + 4 ≤ src.size &&
-      src.size ≤ src.chunks.length * MachCSL.Binary.chunkSize)
-    pure (Edit.write src s.field.off 4 id.toNat)) = some (s.setId id)
-  have len := s.width
-  have room := s.inside
   have packed := s.packed
   unfold Edit.packed at packed
-  simp [guard,len,room,packed,setId]
+  simp [withId,s.cpu,s.reg,guard,s.width,s.inside,packed,setId]
+
+theorem readId : Fdt.regId (s.setId id) s.node = some id.toNat := by
+  have valid : RegLayout (s.setId id) s.field := by
+    rcases s.width with h | ⟨w,hi⟩
+    · exact .inl h
+    refine .inr ⟨w,Eq.trans ?_ hi⟩
+    apply Edit.be_eq
+    intro j hj
+    exact Edit.outside _ _ _ _ _ (.inl (by simp only [regSlot,w,ite_true]; omega))
+  rw [valid.read s.reg,s.read]
 
 theorem locate (parser : parserClear (scanMask src) src = true) :
     cpuNode (s.setId id) index = some s.node := by
@@ -94,9 +94,8 @@ theorem locate (parser : parserClear (scanMask src) src = true) :
   exact s.cpu
 
 theorem cell (parser : parserClear (scanMask src) src = true) :
-    ((cpuNode (s.setId id) index).bind fun n => Fdt.cell (s.setId id) n "reg") = some id.toNat := by
-  rw [s.locate id parser,Option.bind_some,Fdt.cell,s.reg]
-  simp [guard,s.width,s.read]
+    ((cpuNode (s.setId id) index).bind (Fdt.regId (s.setId id))) = some id.toNat := by
+  rw [s.locate id parser,Option.bind_some,s.readId]
 
 /-- The source proof works for every value of the reg cell. Target CPU
 properties and the location of memory/reg are pure file checks. -/

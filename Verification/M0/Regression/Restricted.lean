@@ -1,17 +1,18 @@
 import Verification.M0.Regression.RestrictedSource
 import Verification.M0.Output
 
-/-! Use an all-disabled template to launch two CPUs. Neither was
-active in the representative. The incompatible first CPU must stay
-disabled, and the original template admits no launch. -/
+/-! An all-disabled template supplies both Zfh and Zfa branches.
+Check the distinct mask intersection for the two-CPU target. The
+first slot lacks an ISA and must stay disabled. -/
 namespace M0.RestrictedChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family M0.FileChecks
+open M0.Artifact (image)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
 private def switched (dt : File) : Option File := do
-  let a ← withStatus dt 2 true
+  let a ← withStatus dt 1 true
   let on ← withStatus a 3 true
   let b ← withId on 3 13
   let c ← withTimebase b 12000000
@@ -27,7 +28,12 @@ def unsupported := (withStatus target 0 true).get (by decide +kernel)
 
 example : Runtime.discover sourceProfileRepresentative =
     some ⟨⟨0x80000000,2^27⟩,[1]⟩ := by kernel_rfl
-example : sourceProfileExtra = [1096,1496,1896] := by kernel_rfl
+example : sourceProfileActiveISA.steps.filterMap
+    (fun | .choice r => some r.pos | _ => none) = [1096,1496,1896] := by kernel_rfl
+example : sourceProfileActiveISA.result source sourceProfileRepresentative =
+    ⟨0x27e5c80011ad,0x20250014⟩ := by kernel_rfl
+example : sourceProfileActiveISA.result source target =
+    ⟨0x27e5c80011ad,0x20250010⟩ := by kernel_rfl
 example : (propose source).map (fun p => (p.supervisor,p.reset)) = some (none,none) := by
   kernel_rfl
 
@@ -36,26 +42,29 @@ theorem noSourceLaunch (m : MachineConfig) (img : Image) (fw : Nat) :
     (∀ a, ¬ ResetConditions m img source fw a) :=
   noLaunch_of_empty empty rfl m img fw
 
-example : Restricted.accepts source target = false := by kernel_rfl
+def permitted (tree : File) := Family.Mixed.accepts image source tree
+  sourceProfileActiveCertificate.route.children sourceProfileActiveISA
+
+example : permitted source = false := by kernel_rfl
 
 verify_input target using_restricted source, sourceProfile as selected
 
-example : Runtime.discover target = some ⟨⟨0x80000000,2^33⟩,[2,13]⟩ := by kernel_rfl
+example : Runtime.discover target = some ⟨⟨0x80000000,2^33⟩,[1,13]⟩ := by kernel_rfl
 example : selectedPlan.map (fun p => (p.supervisor.isSome,p.reset.isSome)) = some (true,true) := by
   kernel_rfl
 example : Raw.compatible source unsupported = true := by kernel_rfl
-example : Restricted.accepts source unsupported sourceProfileExtra = false := by kernel_rfl
-example : Restricted.accepts source (Edit.put target 852 97) sourceProfileExtra = false := by kernel_rfl
+example : permitted unsupported = false := by kernel_rfl
+example : permitted (Edit.put target 1252 97) = false := by kernel_rfl
 
--- Replace Zfa by Zfh on the remaining three CPUs as well. Without
+-- Remove the remaining three riscv,isa properties as well. Without
 -- a usable representative no parser template should be synthesized.
 elab "blocked_cpus%" : term => do
-  let blocked := [1252,1652,2052].foldl (fun dt i => Edit.put dt i 104) source
+  let blocked := [1164,1564,1964].foldl (fun dt i => Edit.write dt i 4 51) source
   return M0.Regression.fileExpr blocked
 
 private def blocked : File := blocked_cpus%
 
-/-- error: No CPU slot supplied a usable ISA representative -/
+/-- error: No editable CPU slot supplied a usable ISA representative -/
 #guard_msgs in
 verify_restricted_source blocked as blockedFile, blockedProfile
 
@@ -64,9 +73,9 @@ variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFuncto
 
 theorem log : LogSafety (GF := GF) target := selectedFile.log
 
-theorem reuse {dt : File} (ok : Restricted.accepts source dt sourceProfileExtra = true) :
+theorem reuse {dt : File} (ok : permitted dt = true) :
     LogSafety (GF := GF) dt :=
-  (BootFile.of_restricted sourceProfile ok).log
+  (BootFile.of_mixed sourceProfile ok).log
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub

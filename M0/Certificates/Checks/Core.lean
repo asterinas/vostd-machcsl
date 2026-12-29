@@ -60,7 +60,8 @@ def core (pc npc : PAddr) (r : Bank) : Action → Option (PAddr × Bank)
 
 def integer (r : Bank) : IntegerOp → Option Arg
   | .sltu s t => Arg.sltu (r.get s) (r.get t)
-  | .sltiu s k => Arg.unary (fun x => if x.ult (k.signExtend 64) then 1 else 0) (r.get s)
+  | .sltiu s k => Arg.sltu (r.get s) (.literal (k.signExtend 64))
+  | .xori s k => Arg.unary (· ^^^ k.signExtend 64) (r.get s)
   | .addiw s k => Arg.unary (fun x =>
       BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (x + k.signExtend 64))) (r.get s)
   | .slliw s k => Arg.unary (fun x =>
@@ -144,7 +145,7 @@ theorem integer_ok {op : IntegerOp} {v : Arg} (h : integer r op = some v) :
   cases op <;> simp only [integer,reduceCtorEq] at h <;> try contradiction
   all_goals
     simp only [Regs.integer,get_eval]
-    first | exact Arg.sltu_ok p h | exact Arg.binary_ok p _ h | exact Arg.unary_ok p _ h
+    first | simpa only [literal] using Arg.sltu_ok p h | exact Arg.binary_ok p _ h | exact Arg.unary_ok p _ h
 
 end Bank
 end M0.Runtime.Reloc.Pattern

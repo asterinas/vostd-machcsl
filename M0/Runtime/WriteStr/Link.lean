@@ -78,6 +78,40 @@ theorem linked : Blocks writerLayout where
   more err val live ne ok word := loopStep live err val ne ok word
   last err val m bank live eq := lastStep live err val eq
 
+theorem writeStrWith [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
+    [MachGS hlc GF] [CurCtx] {cpu : CPU} {vec : Addr} {F : IProp GF}
+    {img : Image} {r : RegMap} {c : MConf} {m : Memory} {bank : RamBank}
+    {xs : List (BitVec 8)} {K : IProp GF} (access : ∀ c, Config (GF := GF) c → Access cpu c K)
+    (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
+    (sub : bank.Within machine.ram) (hw : codeOK img (writerLayout.rows xs) = true)
+    (hc : Config (GF := GF) c) (hr : Ready c) (args : Args bank m r xs) :
+    Contract writerLayout cpu c vec F img r m xs K :=
+  valid access linked hs hd sub hw hc hr args
+
+/-- Use known ABI arguments at a call site without reducing the caller's
+entire symbolic register file when constructing the continuation. -/
+theorem nonemptyWith [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
+    [MachGS hlc GF] [CurCtx] {cpu : CPU} {vec : Addr} {F : IProp GF}
+    {img : Image} {r : RegMap} {c : MConf} {m : Memory} {bank : RamBank}
+    {p n dest stop : PAddr} {x : BitVec 8} {xs : List (BitVec 8)}
+    {K : IProp GF} (access : ∀ c, Config (GF := GF) c → Access cpu c K)
+    (hs : Service cpu vec F) (hd : BitVec.extractLsb' 0 2 vec = 0#2)
+    (sub : bank.Within machine.ram) (hw : codeOK img (Early.code writer ++ Console.code) = true)
+    (hc : Config (GF := GF) c) (hr : Ready c) (args : Args bank m r (x :: xs))
+    (hp : r.get 11 = p) (hn : r.get 12 = n) (endPtr : p+n = stop) (ra : target r = dest) :
+    windows img (Early.code writer ++ Console.code) ∗ sConf cpu (DFrac.own 1) c ∗
+      clockCells cpu ∗ pcIs cpu writerPC ∗ K ∗ (Early.State.mk r m).own cpu ∗
+      trap cpu vec ∗ F ∗ (∀ w, Binary.resumeAt K cpu (post c requestPC) dest
+        iprop((Early.State.mk (sent (requestAt r p n x) stop w) m).own cpu ∗ trap cpu vec ∗ F))
+        ⊢ wpLoop cpu := by
+  have h := writeStrWith (xs := x :: xs) (img := img) access hs hd sub hw hc hr args
+  have bound : limit r = stop := by
+    unfold limit
+    rw [hp,hn,BitVec.add_comm,endPtr]
+  unfold Contract at h
+  simp only [result,request_eq hp hn,bound,ra] at h
+  exact h
+
 theorem writeStr [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cpu : CPU} {vec : Addr} {F : IProp GF}
     {img : Image} {r : RegMap} {c : MConf} {m : Memory} {bank : RamBank}
@@ -85,10 +119,8 @@ theorem writeStr [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     (sub : bank.Within machine.ram) (hw : codeOK img (writerLayout.rows xs) = true)
     (hc : Config (GF := GF) c) (hr : Ready c) (args : Args bank m r xs) :
     Contract writerLayout cpu c vec F img r m xs :=
-  valid linked hs hd sub hw hc hr args
+  writeStrWith (fun _ c => Access.boot cpu c) hs hd sub hw hc hr args
 
-/-- Use known ABI arguments at a call site without reducing the caller's
-entire symbolic register file when constructing the continuation. -/
 theorem nonempty [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cpu : CPU} {vec : Addr} {F : IProp GF}
     {img : Image} {r : RegMap} {c : MConf} {m : Memory} {bank : RamBank}
@@ -101,13 +133,7 @@ theorem nonempty [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
       clockCells cpu ∗ pcIs cpu writerPC ∗ T cpu ∗ (Early.State.mk r m).own cpu ∗
       trap cpu vec ∗ F ∗ (∀ w, resumeAt cpu (post c requestPC) dest
         iprop((Early.State.mk (sent (requestAt r p n x) stop w) m).own cpu ∗ trap cpu vec ∗ F))
-        ⊢ wpLoop cpu := by
-  have h := writeStr (xs := x :: xs) (img := img) hs hd sub hw hc hr args
-  have bound : limit r = stop := by
-    unfold limit
-    rw [hp,hn,BitVec.add_comm,endPtr]
-  unfold Contract at h
-  simp only [result,request_eq hp hn,bound,ra] at h
-  exact h
+        ⊢ wpLoop cpu :=
+  nonemptyWith (fun _ c => Access.boot cpu c) hs hd sub hw hc hr args hp hn endPtr ra
 
 end M0.Runtime.WriteStr

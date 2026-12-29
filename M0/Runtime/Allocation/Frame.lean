@@ -10,23 +10,36 @@ open MachCSL LeanRV64D M0.Early M0.Runtime.Report
 
 set_option maxHeartbeats 1600000
 
+/-- Word writes cannot move, merge or reorder spans. The byte
+contents are deliberately omitted so a later call can recover its
+stack independently of all intervening stores. -/
+def spanLayout (m : Memory) := m.map (fun s => (s.base,s.len))
+
 structure Shape (m t : Memory) : Prop where
   has : ∀ {a n}, Has m a n → Has t a n
   whole : ∀ {a n}, Whole a n m → Whole a n t
+  spans : spanLayout t = spanLayout m
 
 structure Writes (m t : Memory) (a : PAddr) (n : Nat) : Prop extends Shape m t where
   keep : ∀ {q k v}, Word m q k v → apart a n q k → Word t q k v
 
 variable {a d : PAddr} {n i : Nat} {m t u : Memory} {b : BootConfig}
 
-theorem Shape.refl (m : Memory) : Shape m m := ⟨id,id⟩
+theorem Shape.refl (m : Memory) : Shape m m := ⟨id,id,rfl⟩
 
 theorem Shape.trans (h : Shape m t) (g : Shape t u) : Shape m u :=
-  ⟨fun h' => g.has (h.has h'), fun h' => g.whole (h.whole h')⟩
+  ⟨fun h' => g.has (h.has h'), fun h' => g.whole (h.whole h'),g.spans.trans h.spans⟩
 
 theorem Shape.put (m : Memory) (a : PAddr) (n : Nat) (v : BitVec (8*n)) :
     Shape m (Allocation.put a n v m) :=
-  ⟨fun h => h.put _ _ _, fun h => h.put _ _ _⟩
+  ⟨fun h => h.put _ _ _, fun h => h.put _ _ _, by
+    induction m with
+    | nil => rfl
+    | cons s m ih =>
+      rw [Allocation.put]
+      split
+      · rfl
+      exact congrArg (List.cons (s.base,s.len)) ih⟩
 
 theorem Shape.returned (m : Memory) (pc newTail : PAddr) :
     Shape m (Allocation.returned m pc newTail) :=

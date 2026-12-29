@@ -56,7 +56,7 @@ private theorem Publication.afterProbe (h : Input rs top) (pub : Publication rs 
 
 theorem Input.features (h : Input rs top) (suitable : Geometry.Suitable i.config allowHigh)
     (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : Node.NoLeadingNop dt) (probe : Feature.Verified img dt n)
+    {masks : Feature.Masks} (probe : Feature.Verified img dt n masks)
     (env : Boot i img m) (stack : View.available m Geometry.Normalize.high)
     (out : Output rs top m s vs) :
     ∃ t, program.run i.config.ram KA.extensionInit s (2+n+9) = some (Allocator.callPC,t) ∧
@@ -71,9 +71,9 @@ theorem Input.features (h : Input rs top) (suitable : Geometry.Suitable i.config
   obtain ⟨u,first,beg⟩ := IsaBegin.fromRegisters p space d.stack d.link d.gp pub.flag
     (Allocation.hasInside avail (by unfold Interval.inside; decide +kernel))
     (Allocation.hasInside avail (by unfold Interval.inside; decide +kernel))
-  obtain ⟨v,run,loop⟩ := Feature.executeIn suitable ok mapped hn space shape pub beg probe
-  have sh := (Allocation.runShape run).trans beg.shape
   have level := d.keep env.level (by decide +kernel)
+  obtain ⟨v,run,loop⟩ := Feature.executeIn suitable ok mapped space shape pub level beg probe
+  have sh := (Allocation.runShape run).trans beg.shape
   have flag := d.keep env.isa (by decide +kernel)
   have src : IsaExit.Source i.config v := by
     refine ⟨space.transport sh,?_,loop.sp,loop.gp,

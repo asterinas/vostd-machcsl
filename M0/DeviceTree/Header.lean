@@ -26,15 +26,7 @@ variable {dt : File} {pa : PAddr} {fw : Nat} {m : MachineConfig}
 include i in
 theorem header : Rust.Fdt.Accepts (Dtb.byte dt) ∧
     (Rust.Fdt.word (Dtb.byte dt) 1).toNat = dt.size := by
-  obtain ⟨_, ht, _⟩ := Option.bind_eq_some_iff.mp i.decoded
-  obtain ⟨_, hh, _⟩ := Option.bind_eq_some_iff.mp ht
-  unfold Fdt.header at hh
-  obtain ⟨_, hn, _⟩ := Option.bind_eq_some_iff.mp hh
-  simp only [guard, Pure.pure] at hn
-  split at hn <;> try contradiction
-  rename_i ha
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ha
-  obtain ⟨⟨hle,hm⟩,he⟩ := ha
+  obtain ⟨hle,hm,he⟩ := i.fileHeader
   have size : (Rust.Fdt.word (Dtb.byte dt) 1).toNat = dt.size := (headerWord dt 1).trans he
   exact ⟨⟨BitVec.eq_of_toNat_eq ((headerWord dt 0).trans hm), size.symm ▸ hle⟩, size⟩
 

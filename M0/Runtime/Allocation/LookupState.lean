@@ -62,9 +62,10 @@ theorem traversal (h : Traversal b (memory st m)) (keep : Outside st s 0x3c60 ou
   simp only [src,dst,Span.read,Span.offset,show regPA.toNat - initStackPA.toNat = 0x3d20 by decide +kernel]
   exact Allocation.read_ext _ _ _ _ fun j hj => keep _ (by omega) (by omega)
 
-theorem regData {a : PAddr} (found : Found st 0x3ec8 a 4)
-    (bytes : ∀ j, j < 4 → ∃ x, Byte b (memory st m) (a+Ascii.idx j) x) :
-    Cell.Data b (memory st m) a := by
+theorem regData {a : PAddr} {n : Nat} (found : Found st 0x3ec8 a n)
+    (width : n = 4 ∨ n = 8)
+    (bytes : ∀ j, j < n → ∃ x, Byte b (memory st m) (a+Ascii.idx j) x) :
+    Cell.Data b (memory st m) a n := by
   have base (j : Nat) (hj : j ≤ 24) (ok : j % 8 = 0) :
       let a := Cell.pa + Ascii.idx j
       Word (memory st m) a 8 (read st (0x3ec8+j) 8) := by
@@ -76,8 +77,6 @@ theorem regData {a : PAddr} (found : Found st 0x3ec8 a 4)
     dsimp only
     rw [memory,head_word (s := Span.mk initStackPA initStackSize st) hit]
     simp only [Span.read,Span.offset,off]
-  have first := bytes 0 (by decide)
-  rw [show Ascii.idx 0 = 0#64 by rfl, BitVec.add_zero] at first
   have ptr := base 16 (by decide) (by decide)
   have len := base 24 (by decide) (by decide)
   rw [found.ptr] at ptr
@@ -85,6 +84,6 @@ theorem regData {a : PAddr} (found : Found st 0x3ec8 a 4)
   have name := base 0 (by decide) (by decide)
   dsimp only at name
   rw [show Ascii.idx 0 = 0#64 by rfl,BitVec.add_zero] at name
-  exact ⟨⟨_,name,found.name⟩,ptr,len,first,bytes 1 (by decide),bytes 2 (by decide),bytes 3 (by decide)⟩
+  exact ⟨⟨_,name,found.name⟩,ptr,len,width,bytes⟩
 
 end M0.Runtime.Allocation.Processors.Lookup

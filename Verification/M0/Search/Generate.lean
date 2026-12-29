@@ -123,7 +123,7 @@ private def sample [Stack.Window] (d : Data) (c : Cut) (skip n : Nat) :
 
 private def exampleAt (s : String) (dt : File) (skip n : Nat) : Except String Sample :=
   match s with
-  | "args" => @sample Stack.Window.initial (Reloc.Args.data image dt) (Reloc.Args.start dt) skip n
+  | "args" => @sample Stack.Window.whole (Reloc.Args.data image dt) (Reloc.Args.start dt) skip n
   | "reserve" => @sample Stack.Window.deep (Discover.data image dt) (Reserve.start dt) skip n
   | "initrd" => @sample Stack.Window.deep (Reserve.initData image dt) Reserve.initStart skip n
   | _ => .error s!"unknown search {s}"
@@ -186,8 +186,8 @@ The proposed split must reach the real property reader and satisfy
 its entire input contract. -/
 private def rootHeaders (name : String) (skip : Nat) : Option (Nat × Nat × Nat × Nat × Nat) :=
   match name,skip with
-  | "args",0 => some (3664,235,390,407,637)
-  | "args",5339 => some (3296,237,390,407,637)
+  | "args",0 => some (0xc000+3664,235,390,407,637)
+  | "args",5339 => some (0xc000+3296,237,390,407,637)
   | "initrd",0 => some (27504,239,390,407,637)
   | "reserve",0 => some (27712,249,426,434,673)
   | "reserve",6066 => some (27832,235,394,402,641)

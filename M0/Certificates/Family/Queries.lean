@@ -111,7 +111,7 @@ theorem reduce {steps : List (Nat × Cut)}
 end
 
 def arguments (img : Image) (dt : File) :=
-  reached shallow dt (Args.data img dt) (Args.start dt) (schedule dt .arguments)
+  @reached Stack.Window.whole argumentSites dt (Args.data img dt) (Args.start dt) (schedule dt .arguments)
     (fun t => decide (Args.Final t))
 
 def reservations (img : Image) (dt : File) :=
@@ -121,8 +121,8 @@ def initramfs (img : Image) (dt : File) :=
   @reached Stack.Window.deep deep dt (Reserve.initData img dt) Reserve.initStart (schedule dt .initramfs) Reserve.noInitrd
 
 theorem args_ok {img : Image} {dt : File} (ok : arguments img dt = true) :
-    Trace (scanMask dt) (Args.data img dt) Args.Final (Args.start dt) (schedule dt .arguments).sum := by
-  have run := trace ok
+    @Trace Stack.Window.whole (scanMask dt) (Args.data img dt) Args.Final (Args.start dt) (schedule dt .arguments).sum := by
+  have run := trace (w := Stack.Window.whole) ok
   simpa only [decide_eq_true_eq] using run
 
 theorem tables_ok {img : Image} {dt : File} (room : (Reserve.off dt).toNat < dt.size)

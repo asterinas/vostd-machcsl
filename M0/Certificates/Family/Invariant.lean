@@ -1,8 +1,8 @@
 import M0.Certificates.Family.Processors
 
 /-! Frame the four live extension-mask words through code that may not
-write them. At CPU boundaries the only two possibilities are the initial
-pair and the intersection with the extensions of an enabled CPU. -/
+write them. The ordinary QEMU template needs only the initial and
+reference pairs. The same frame rule also preserves any other pair. -/
 
 namespace M0.Runtime.Reloc.Feature
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
@@ -12,12 +12,20 @@ set_option maxRecDepth 32768
 
 open Family
 
-def words (seen : Bool) : Cells :=
-  let lo := Value.lit (if seen then 0x27e5c80011ad else 0xfffffffffc2111ad)
-  let hi := Value.lit (if seen then 0x20250090 else 0x3ffffffffff)
-  [⟨0x3cd8,8,lo⟩,⟨0x3ce0,8,hi⟩,⟨0x3cf0,8,lo⟩,⟨0x3cf8,8,hi⟩]
+def Masks.initial : Masks := ⟨0xfffffffffc2111ad,0x3ffffffffff⟩
 
-def invariant (c : Cut) (seen : Bool) : Cut := { c with cells := words seen ++ c.cells }
+def Masks.meet (cpu incoming : Masks) : Masks :=
+  ⟨cpu.low &&& incoming.low,cpu.high &&& incoming.high⟩
+
+def Masks.cells (ms : Masks) : Cells :=
+  [⟨0x3cd8,8,.lit ms.low⟩,⟨0x3ce0,8,.lit ms.high⟩,
+    ⟨0x3cf0,8,.lit ms.low⟩,⟨0x3cf8,8,.lit ms.high⟩]
+
+def Masks.seen (b : Bool) : Masks := if b then .reference else .initial
+
+def masked (c : Cut) (ms : Masks) : Cut := { c with cells := ms.cells ++ c.cells }
+
+def invariant (c : Cut) (seen : Bool) : Cut := masked c (.seen seen)
 
 def framed (img : Image) (dt : File) : Data :=
   { data img dt with writable := fun k => k < 0x3ee8 && (k < 0x3cd8 || 0x3d00 ≤ k) }
@@ -26,10 +34,11 @@ variable {img : Image} {dt src : File} {c q t : Cut} {n : Nat} {h : Mask}
 
 theorem framedCompatible (a : Agreement h src dt) (img : Image) :
     Compatible h (framed img src) (framed img dt) :=
-  ⟨a.size,rfl,rfl,a.enter_eq,a.octet⟩
+  ⟨a.size,rfl,rfl,a.feature_eq,a.octet⟩
 
-theorem preserve (run : Path (framed img dt) c q n) (seen : Bool) :
-    Path (data img dt) (invariant c seen) (invariant q seen) n := by
+private theorem retain (run : Path (framed img dt) c q n) (ys : Cells)
+    (inside : ∀ x ∈ ys, 0x3cd8 ≤ x.pos ∧ x.pos + x.width ≤ 0x3d00) :
+    Path (data img dt) { c with cells := ys ++ c.cells } { q with cells := ys ++ q.cells } n := by
   intro e bank m st acc mem
   have guard : Access e (framed img dt) bank m := ⟨acc.extra,acc.inside,acc.text,acc.ro⟩
   obtain ⟨u,path,post,allowed⟩ := run guard
@@ -42,9 +51,7 @@ theorem preserve (run : Path (framed img dt) c q n) (seen : Bool) :
       apply Allocation.read_ext
       intro j hj
       apply allowed
-      have bounds : 0x3cd8 ≤ x.pos ∧ x.pos + x.width ≤ 0x3d00 := by
-        simp only [words,List.mem_cons,List.not_mem_nil,or_false] at hw
-        rcases hw with rfl|rfl|rfl|rfl <;> simp
+      have bounds := inside x hw
       simp only [framed,Bool.and_eq_false_imp,decide_eq_true_eq,Bool.or_eq_false_iff,
         decide_eq_false_iff_not]
       omega
@@ -53,6 +60,20 @@ theorem preserve (run : Path (framed img dt) c q n) (seen : Bool) :
     apply allowed
     change decide (j < 0x3ee8) = false at hj
     simp only [framed,hj,Bool.false_and]
+
+theorem unframe (run : Path (framed img dt) c q n) : Path (data img dt) c q n :=
+  retain run [] (by simp)
+
+theorem preserveMasks (run : Path (framed img dt) c q n) (ms : Masks) :
+    Path (data img dt) (masked c ms) (masked q ms) n := by
+  refine retain run ms.cells ?_
+  intro x hx
+  simp only [Masks.cells,List.mem_cons,List.not_mem_nil,or_false] at hx
+  rcases hx with rfl | rfl | rfl | rfl <;> simp
+
+theorem preserve (run : Path (framed img dt) c q n) (seen : Bool) :
+    Path (data img dt) (invariant c seen) (invariant q seen) n :=
+  preserveMasks run (.seen seen)
 
 /-- The target may retain a subset of the stack facts. Registers and
 the next PC must agree exactly. -/

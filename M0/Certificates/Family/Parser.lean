@@ -2,7 +2,8 @@ import M0.Certificates.Family.Suffix
 
 /-! Check the footprint of the independent resource parser once on
 the template. Tokens, node names and property headers are read. Property
-payloads are skipped, and the strings block lies beyond all variable fields. -/
+payloads are skipped apart from the two root width cells. The strings
+block lies beyond all variable fields. -/
 
 namespace M0.Runtime.Reloc.Family
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped
@@ -40,7 +41,14 @@ def clear (mask : Mask) (src : File) (stop pos : Nat) : Nat → Bool
         clear mask src stop (Fdt.align4 (pos+12+Fdt.word src (pos+4))) fuel
     | _ => true
 
+def Mask.fixed (mask : Mask) (node : Fdt.Node) (key : String) : Bool :=
+  match node.get key with
+  | none => true
+  | some p => decide (mask.outside p.off p.len)
+
 def parserClear (mask : Mask) (src : File) : Bool :=
+  ((Fdt.parse src).all fun t =>
+    mask.fixed t.root "#address-cells" && mask.fixed t.root "#size-cells") &&
   match Fdt.header src with
   | none => false
   | some h => decide (mask.before h.strings) && clear mask src h.stop h.start ((h.stop-h.start)/4)
@@ -59,6 +67,19 @@ theorem byte (j : Nat) (out : mask.outside j 1) : dt.byte j = src.byte j := by
 theorem word (j : Nat) (out : mask.outside j 4) : Fdt.word dt j = Fdt.word src j := by
   have eq (k : Nat) (hk : k < 4) := a.byte (j+k) (Mask.sub out hk)
   simp only [Fdt.word,Fdt.be,eq 0 (by decide),eq 1 (by decide),eq 2 (by decide),eq 3 (by decide)]
+
+theorem cell {node : Fdt.Node} {key : String} (ok : mask.fixed node key = true) :
+    Fdt.cell dt node key = Fdt.cell src node key := by
+  unfold Mask.fixed at ok
+  rw [Fdt.cell,Fdt.cell]
+  cases eq : node.get key with
+  | none => rfl
+  | some p =>
+    by_cases len : p.len = 4
+    · simp only [eq,len] at ok
+      simp only [bind,Option.bind,a.word p.off (of_decide_eq_true ok)]
+    simp [len,guard]
+    rfl
 
 theorem names {e : Nat} (before : mask.before e) (i n : Nat) :
     Fdt.cstr dt (e + i) n = Fdt.cstr src (e + i) n := by
@@ -119,7 +140,8 @@ theorem walk_eq (h : Fdt.Header) (strings : mask.before h.strings) (fuel pos : N
     | 0 | 5 | 6 | 7 | 8 | 9 | _+10 => rfl
 
 theorem parse (ok : parserClear mask src = true) : Fdt.parse dt = Fdt.parse src := by
-  rw [parserClear] at ok
+  rw [parserClear,Bool.and_eq_true] at ok
+  replace ok := ok.2
   split at ok
   · contradiction
   rename_i h header
@@ -127,9 +149,17 @@ theorem parse (ok : parserClear mask src = true) : Fdt.parse dt = Fdt.parse src 
   rw [Fdt.parse,Fdt.parse,a.header_eq,header]
   exact a.walk_eq h ok.1 _ _ ok.2 [] {}
 
+theorem widths {tree : Fdt.Tree} (ok : parserClear mask src = true)
+    (parsed : Fdt.parse src = some tree) : Fdt.widths dt tree.root = Fdt.widths src tree.root := by
+  rw [parserClear,Bool.and_eq_true,parsed,Option.all_some,Bool.and_eq_true] at ok
+  rw [Fdt.widths,Fdt.widths,a.cell ok.1.1,a.cell ok.1.2]
+
 theorem offset (ok : parserClear mask src = true) :
-    Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src := by
-  rw [Geometry.DecodeRoute.offset,Geometry.DecodeRoute.offset,a.parse ok]
+    bankSignature dt = bankSignature src := by
+  simp only [bankSignature,Geometry.DecodeRoute.offset,Fdt.memoryWidths,a.parse ok]
+  cases parsed : Fdt.parse src with
+  | none => rfl
+  | some t => simp only [Option.bind_some,a.widths ok parsed]
 
 end Agreement
 
@@ -141,8 +171,8 @@ theorem parse (ok : parserLayout src = true) : Fdt.parse dt = Fdt.parse src :=
   (a.agreement []).parse ok
 
 theorem offset (ok : parserLayout src = true) :
-    Geometry.DecodeRoute.offset dt = Geometry.DecodeRoute.offset src := by
-  rw [Geometry.DecodeRoute.offset,Geometry.DecodeRoute.offset,a.parse ok]
+    bankSignature dt = bankSignature src :=
+  (a.agreement []).offset ok
 
 end Layout
 end M0.Runtime.Reloc.Family

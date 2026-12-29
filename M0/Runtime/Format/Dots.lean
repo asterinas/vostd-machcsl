@@ -24,11 +24,11 @@ def dotsRegs (u : RegMap) :=
 def afterDots (u : RegMap) (w : PAddr) :=
   sent (WriteStr.requestAt (dotsRegs u) dotsText 2 0x2e) (dotsText+2) w
 
-structure RangeCaller (u : RegMap) : Prop where
+structure RangeCaller (u : RegMap) (d : LogSite := .metadata) : Prop where
   ok : u.get 10 = 0
-  sp : u.get 2 = rangeSP
-  fmt : u.get 8 = innerSP
-  arg : u.get 9 = metaSP
+  sp : u.get 2 = (rangeSP d)
+  fmt : u.get 8 = (innerSP d)
+  arg : u.get 9 = (rangeAddr d)
 
 variable {img : Image} {m : Memory} {u r : RegMap} {st : Bytes}
 
@@ -41,21 +41,21 @@ theorem dotsArgs (u : RegMap) (dots : Dots img) (ro : ReadOnly img (Node.Cpus.me
   exact ⟨by decide +kernel,by decide +kernel,dots.first.word ro,
     by decide +kernel,by decide +kernel,dots.second.word ro,show dotsText+1+1 = dotsText+2 by kernel_rfl⟩
 
-theorem dotsRun (caller : RangeCaller u) (fields : LiveFields st)
+theorem dotsRun {d : LogSite} (caller : RangeCaller u d) (fields : LiveFields st d)
     (data : Tables img) (ro : ReadOnly img (Node.Cpus.memory st m)) :
-    Early.run startFrame.ret (frame u st m) toDots Allocation.imageBank =
+    Early.run (rangePC+0x34) (frame u st m) toDots Allocation.imageBank =
       some (writerPC,frame (dotsRegs u) st m) := by
   dsimp only [toDots,List.cons_append,List.nil_append]
   rw [Node.branch .BEQ 10 0 16 true (rangePC+0x44) (by rw [caller.ok]; rfl),
-      load .ld 11 8 8 (innerSP+8) (rangePC+0x46) (stackWord _ fields.table)
+      load .ld 11 8 8 ((innerSP d)+8) (rangePC+0x46) (stackWord _ fields.table)
         (by rw [effective,caller.fmt]; rfl),
-      load .ld 10 8 0 innerSP (rangePC+0x48) (stackWord _ fields.receiver)
+      load .ld 10 8 0 (innerSP d) (rangePC+0x48) (stackWord _ fields.receiver)
         (by change u.get 8 + 0#64 = _; rw [caller.fmt,BitVec.add_zero]),
       load .ld 13 11 24 (vtable+24) (rangePC+0x4a) (data.writer.word ro)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
-theorem afterDots_caller (caller : RangeCaller u) (w : PAddr) :
-    RangeCaller (afterDots u w) := ⟨rfl,caller.sp,caller.fmt,caller.arg⟩
+theorem afterDots_caller {d : LogSite} (caller : RangeCaller u d) (w : PAddr) :
+    RangeCaller (afterDots u w) d := ⟨rfl,caller.sp,caller.fmt,caller.arg⟩
 
 end M0.Runtime.Format.Console

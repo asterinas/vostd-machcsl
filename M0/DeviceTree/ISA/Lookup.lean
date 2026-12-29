@@ -18,9 +18,9 @@ open M0.Runtime.Allocation.Processors
 theorem files [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) {img : Image} {m : Memory}
     (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : Node.NoLeadingNop dt) (pub : Node.PublishedFrom pa dt m img) :
+    (pub : Node.PublishedFrom pa dt m img) :
     Files i img m := by
-  refine ⟨(Node.bounds i ok).1,?_,mapped,pub,Node.Property.rootReader i ok mapped hn pub.descriptor⟩
+  refine ⟨(Node.bounds i ok).1,?_,mapped,pub,Node.Property.rootReader i ok mapped pub.descriptor⟩
   simp only [Input.tailOK,Bool.and_eq_true,decide_eq_true_eq] at ok
   exact Nat.lt_of_lt_of_le (show Stack.localBank.limit < Input.Tail.apPA.toNat by decide +kernel)
     (Nat.le_trans (Nat.le_add_right _ _) ok.2)

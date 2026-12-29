@@ -12,7 +12,7 @@ open MachCSL LeanRV64D M0.Early Geometry Reloc M0.Rust.PostFdt
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16384
 
-def regionBlocks (n search x y : Nat) := reservationPoint n search + Reserve.blocks x y
+def regionBlocks (dt : File) (n search x y : Nat) := reservationPoint dt n search + Reserve.blocks x y
 
 structure PublishedRegions (b : BootConfig) (s : State) : Prop where
   stack : s.regs.get 2 = KernelInit.linked.second
@@ -41,12 +41,12 @@ structure AtExtension (img : Image) (prefixBlocks : Nat) (s : State) : Prop wher
   report : PublishedRegions i.config s
 
 theorem extension (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
-    ∃ t, i.AtExtension img (regionBlocks n search x y) t := by
-  obtain ⟨s,r⟩ := i.atReservations h ok mapped hn trace cert
-  obtain ⟨t,run,_,d⟩ := Reserve.execute i h ok mapped hn r tables
+    ∃ t, i.AtExtension img (regionBlocks dt n search x y) t := by
+  obtain ⟨s,r⟩ := i.atReservations h ok mapped trace cert
+  obtain ⟨t,run,_,d⟩ := Reserve.execute i h ok mapped r tables
   exact ⟨t,Replay.Program.chain r.reached run,r.space.transport (Allocation.runShape run),
     d.stack,d.link,d.gp,d.info,d.caller,d.outer,d.status,d.regions⟩
 
@@ -57,11 +57,11 @@ def RegionResult (img : Image) (n : Nat) : Prop :=
     some (KA.extensionInit,t) ∧ PublishedRegions i.config t
 
 theorem regionResult (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
-    i.RegionResult k img (regionBlocks n search x y) := by
-  obtain ⟨_,post⟩ := i.extension h ok mapped hn trace cert tables
+    i.RegionResult k img (regionBlocks dt n search x y) := by
+  obtain ⟨_,post⟩ := i.extension h ok mapped trace cert tables
   let R := Simulation.suffix Rust.hartPA 4 [hartSpan (i.hart k).val]
   have start : R.holds (i.commonStart img) (i.tailStart k img (i.handoffFile k)) := by
     rw [← replayStart_eq,replay_extends]
@@ -88,12 +88,10 @@ theorem afterRegionsOfPrefix (h : Suitable i.config allowHigh)
 theorem callFromRegions {route : Child.Route} (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     (mapped : pa.toNat + dt.size ≤ 2^39) (trace : Reloc.Args.Verified img dt n)
     (cert : Discover.check img dt search = true) (tables : Reserve.Verified img dt x y)
-    (bridge : i.AfterRegions img (regionBlocks n search x y) m)
+    (bridge : i.AfterRegions img (regionBlocks dt n search x y) m)
     (valid : route.valid img dt i.config.harts = true) :
-    ∃ steps, Metadata.AtCall i.config (i.commonStart img) (regionBlocks n search x y+m+steps) := by
-  have hn : Fdt.word dt (Fdt.word dt 8) ≠ 4 :=
-    of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp valid).2).1
-  obtain ⟨t,initial⟩ := i.extension h ok mapped hn trace cert tables
+    ∃ steps, Metadata.AtCall i.config (i.commonStart img) (regionBlocks dt n search x y+m+steps) := by
+  obtain ⟨t,initial⟩ := i.extension h ok mapped trace cert tables
   exact i.callFromCpus h ok mapped ((Snapshot.splitAt initial.reached).mpr (bridge t initial)) valid
 
 end M0.Runtime.Input

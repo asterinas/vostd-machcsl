@@ -33,8 +33,8 @@ theorem checked (seen : Bool) : (piece seen).checked (fun k => k < 0x3ee8) 1 = t
 theorem initial (p : Params) (seen : Bool) :
     invariant (output.cut p) seen = (before seen).cut p := by
   simp only [before,Snapshot.cut,Snapshot.state,State.eval,Cut.freeze,invariant,List.map_append]
-  cases seen <;> simp only [Feature.words,mask,List.map_cons,List.map_nil,Fact.eval,Arg.literal,Arg.eval,
-    Word.const_eval,ite_true,ite_false,Bool.false_eq_true]
+  cases seen <;> simp only [Feature.masked,Masks.cells,Masks.seen,Masks.initial,Masks.reference,mask,List.map_cons,List.map_nil,Fact.eval,Arg.literal,Arg.eval,
+    Word.const_eval,KernelInit.Isa.low,KernelInit.Isa.high,ite_true,ite_false,Bool.false_eq_true]
 
 def result (r : Regs) (cs : Cells) (left : PAddr) : Cut :=
   let s := Counter.bumped r cs left 0

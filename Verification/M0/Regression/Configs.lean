@@ -649,7 +649,7 @@ regression_window
 theorem route1 : plan1.valid image dt1 1 = true := by check_children
 theorem before1 : one.untilAllocator image 200000 = some 58821 := by decide +native
 theorem results1 : Checkpoints one
-    (Runtime.Input.regionBlocks 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 9179 58874 :=
+    (Runtime.Input.regionBlocks dt1 10675 Runtime.Reloc.Pattern.Discovery.count 23654 5338) 9126 9179 58874 :=
   by
     apply checkpoints one (q := plan1) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before1
@@ -663,7 +663,7 @@ regression_window
 theorem route2 : plan2.valid image dt2 2 = true := by check_children
 theorem before2 : two.untilAllocator image 200000 = some 70861 := by decide +native
 theorem results2 : Checkpoints two
-    (Runtime.Input.regionBlocks 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 15544 70914 :=
+    (Runtime.Input.regionBlocks dt2 12945 Runtime.Reloc.Pattern.Discovery.count 25924 6473) 15491 15544 70914 :=
   by
     apply checkpoints two (q := plan2) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before2
@@ -677,7 +677,7 @@ regression_window
 theorem route3 : plan3.valid image sparse 3 = true := by check_children
 theorem before3 : three.untilAllocator image 200000 = some 90113 := by decide +native
 theorem results3 : Checkpoints three
-    (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 23446 90166 :=
+    (Runtime.Input.regionBlocks sparse 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 23393 23446 90166 :=
   by
     apply checkpoints three (q := plan3) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before3
@@ -691,7 +691,7 @@ regression_window
 theorem route4 : plan4.valid image dt4 4 = true := by check_children
 theorem before4 : four.untilAllocator image 200000 = some 94941 := by decide +native
 theorem results4 : Checkpoints four
-    (Runtime.Input.regionBlocks 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 28274 94994 :=
+    (Runtime.Input.regionBlocks dt4 17485 Runtime.Reloc.Pattern.Discovery.count 30464 8743) 28221 28274 94994 :=
   by
     apply checkpoints four (q := plan4) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before4
@@ -705,7 +705,7 @@ regression_window
 theorem route8 : plan8.valid image dt8 8 = true := by check_children
 theorem before8 : eight.untilAllocator image 200000 = some 143101 := by decide +native
 theorem results8 : Checkpoints eight
-    (Runtime.Input.regionBlocks 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 53734 143154 :=
+    (Runtime.Input.regionBlocks dt8 26565 Runtime.Reloc.Pattern.Discovery.count 39544 13283) 53681 53734 143154 :=
   by
     apply checkpoints eight (q := plan8) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     · exact before8

@@ -33,9 +33,9 @@ def LinkProof (pick : Cut → SiteProof w) : Prop :=
 
 end
 
-theorem shallow_link : LinkProof shallow := by
+theorem arguments_link : @LinkProof Stack.Window.whole argumentSites := by
   intro c k
-  unfold shallow
+  unfold argumentSites
   split <;> cases k <;> kernel_rfl
 
 theorem deep_link : @LinkProof Stack.Window.deep deep := by

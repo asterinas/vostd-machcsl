@@ -37,10 +37,10 @@ variable {r : RegMap} {st : Bytes} {rest : Memory}
 theorem load {i : Site} {ops : List Site} {pc : PAddr}
     (op : Load) (d rs : BitVec 5) (k : BitVec 12) (va npc : PAddr)
     {x : BitVec (8*op.width)} (word : Report.Word (Node.Cpus.memory st rest) (physical va) op.width x)
-    (he : effective r rs k = va := by kernel_rfl)
+    (he : effective r rs k = va := by first | cases ‹LogSite› <;> kernel_rfl | kernel_rfl)
     (hp : pc = i.pc := by kernel_rfl) (ha : i.act = .load op d rs k := by kernel_rfl)
     (hn : i.row.npc i.pc = npc := by kernel_rfl)
-    (hl : legal va op.width Allocation.imageBank = true := by decide +kernel)
+    (hl : legal va op.width Allocation.imageBank = true := by first | decide +kernel | cases ‹LogSite› <;> decide +kernel)
     (reg : d ≠ 0 := by decide +kernel) :
     Early.run pc (frame r st rest) (i :: ops) Allocation.imageBank =
       Early.run npc (frame (r.set d (op.extend x)) st rest) ops Allocation.imageBank := by

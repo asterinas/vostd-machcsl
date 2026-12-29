@@ -109,7 +109,7 @@ theorem descendWith (ok : i.tailOK img = true) (path : Find.key img = Fdt.ascii 
       Recursive t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
   obtain ⟨pos,n,u,s,m,g,h,live,slice,pub⟩ := rootFields i k ok path mapped hn child f text
   let c : Context := ⟨i.config.ram, blob pa dt, m, (bounds i ok).1, (bounds i ok).2⟩
-  obtain ⟨t,b,state⟩ := descend c (rootReader i ok mapped hn pub.descriptor) live slice g.last.1 (child pos g)
+  obtain ⟨t,b,state⟩ := descend c (rootReader i ok mapped pub.descriptor) live slice g.last.1 (child pos g)
   exact ⟨pos,n,t,s,m,g,Program.chain h b,state,slice,pub⟩
 
 theorem firstDescent (linked : Linked img) (fits : img.fits i.config = true)
@@ -122,7 +122,7 @@ theorem firstDescent (linked : Linked img) (fits : img.fits i.config = true)
       Recursive t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
   have ok := i.tailFits linked.tailLayout fits space
   exact descendWith i k ok linked.key mapped hn child (i.handoffFile k)
-    fun _ pub => shortTexts (rootReader i ok mapped hn pub.descriptor) short
+    fun _ pub => shortTexts (rootReader i ok mapped pub.descriptor) short
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 

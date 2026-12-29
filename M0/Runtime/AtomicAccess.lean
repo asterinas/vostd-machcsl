@@ -31,15 +31,42 @@ def run (u : Update) (s : State) : Option (Addr × State) :=
 
 variable [platform : Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def valid (u : Update) (cpu : CPU) (c : MConf) : Prop :=
+def validWith (u : Update) (K : IProp GF) (cpu : CPU) (c : MConf) : Prop :=
   ∀ r : RegMap, u.accept r = true →
-    path (GF := GF) cpu c u.pc
+    Binary.path phys K cpu c u.pc
       iprop(gprFile cpu r ∗ bytesPointsTo u.pa u.width (DFrac.own 1) u.old) u.rows u.target
       iprop(gprFile cpu (u.updated r) ∗ bytesPointsTo u.pa u.width (DFrac.own 1) u.new)
 
-theorem lift {u : Update} {cpu : CPU} {c : MConf} (h : u.valid (GF := GF) cpu c)
+def valid (u : Update) (cpu : CPU) (c : MConf) : Prop :=
+  u.validWith (T (GF := GF) cpu) cpu c
+
+/-- Open the target word for a machine path, then restore the full
+state with the new value and every disjoint byte unchanged. -/
+theorem liftWord {K : IProp GF} {cpu : CPU} {c : MConf} {pc pf pa : Addr}
+    {s : State} {r : RegMap} {m : Memory} {rows : Switch.Code} {width : Nat}
+    {old new : BitVec (8*width)}
+    (he : access pa width (some new) s.mem = some (old,m))
+    (h : Binary.path phys K cpu c pc
+      iprop(gprFile cpu s.regs ∗ bytesPointsTo pa width (DFrac.own 1) old) rows pf
+      iprop(gprFile cpu r ∗ bytesPointsTo pa width (DFrac.own 1) new)) :
+    Binary.path phys K cpu c pc (s.own cpu) rows pf ((State.mk r m).own cpu) := by
+  have openWord := access_own (GF := GF) he
+  simp only [Option.getD_some] at openWord
+  have hp := h.frame iprop(bytesPointsTo pa width (DFrac.own 1) new -∗ owns m)
+  refine hp.consequence ?_ ?_
+  · unfold State.own
+    iintro ⟨Hr,Hm⟩
+    icases openWord $$ Hm with ⟨Hw,Hclose⟩
+    iframe Hr Hw
+    iexact Hclose
+  · unfold State.own
+    iintro ⟨⟨Hr,Hw⟩,Hclose⟩
+    iframe Hr
+    iapply Hclose $$ Hw
+
+theorem liftWith {u : Update} {K : IProp GF} {cpu : CPU} {c : MConf} (h : u.validWith K cpu c)
     {s : State} {pf : Addr} {t : State} (hr : u.run s = some (pf, t)) :
-    path (GF := GF) cpu c u.pc (s.own cpu) u.rows pf (t.own cpu) := by
+    Binary.path phys K cpu c u.pc (s.own cpu) u.rows pf (t.own cpu) := by
   unfold run at hr
   split at hr
   case isFalse => contradiction
@@ -51,19 +78,12 @@ theorem lift {u : Update} {cpu : CPU} {c : MConf} (h : u.valid (GF := GF) cpu c)
     simp [he] at hr
     obtain ⟨hw, rfl, rfl⟩ := hr
     subst w
-    have openWord := access_own (GF := GF) he
-    simp only [Option.getD_some] at openWord
-    have hp := (h s.regs hok).frame iprop(bytesPointsTo u.pa u.width (DFrac.own 1) u.new -∗ owns m)
-    refine hp.consequence ?_ ?_
-    · unfold State.own
-      iintro ⟨Hr,Hm⟩
-      icases openWord $$ Hm with ⟨Hw,Hclose⟩
-      iframe Hr Hw
-      iexact Hclose
-    · unfold State.own
-      iintro ⟨⟨Hr,Hw⟩,Hclose⟩
-      iframe Hr
-      iapply Hclose $$ Hw
+    exact liftWord he (h s.regs hok)
+
+theorem lift {u : Update} {cpu : CPU} {c : MConf} (h : u.valid (GF := GF) cpu c)
+    {s : State} {pf : Addr} {t : State} (hr : u.run s = some (pf, t)) :
+    path (GF := GF) cpu c u.pc (s.own cpu) u.rows pf (t.own cpu) :=
+  liftWith h hr
 
 def piece (u : Update)
     (sound : ∀ [_platform : Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}

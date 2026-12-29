@@ -24,8 +24,8 @@ theorem certifiedProbe (h : Suitable i.config allowHigh) (ok : i.tailOK img = tr
     i.ISAProbe img c.regionCount c.probeBlocks ∧
     ∃ v, program.run i.config.ram KA.nodeFind (i.commonStart img)
         (c.regionCount+c.probeBlocks) = some (Allocator.callPC,v) ∧
-      Report.Word v.mem IsaExit.payload 8 KernelInit.Isa.low ∧
-      Report.Word v.mem (IsaExit.payload+8) 8 KernelInit.Isa.high ∧
+      Report.Word v.mem IsaExit.payload 8 c.masks.low ∧
+      Report.Word v.mem (IsaExit.payload+8) 8 c.masks.high ∧
       Report.Word v.mem KernelInit.Isa.flagPA 4 2 := by
   obtain ⟨s,t,u,old,pub,init,run,beginning,loop,src⟩ := Feature.ready i c h ok mapped
   obtain ⟨v,last,done⟩ := IsaExit.run (i.plan h) src

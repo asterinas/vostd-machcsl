@@ -2,7 +2,7 @@ import M0.Runtime.Reloc.Globals
 import M0.DeviceTree.Arguments.ArgMemory
 
 /-! Separate the untouched BSS and data words from the read-only view
-used by the parser. Only four linked data fields have prescribed ELF
+used by the parser. Only five linked data fields have prescribed ELF
 values. Everything else follows from BSS clearing or earlier stores. -/
 
 variable {allowHigh : Bool}
@@ -24,7 +24,8 @@ def imageOK (img : Image) : Bool :=
   (ro img).read Log.lookup 1 == 5 &&
   (data img).read (wordAt sourcePA 131) 8 == 0xffffffff00000000 &&
   (data img).read (wordAt sourcePA 134) 8 == 8 &&
-  (data img).read current 4 == 0
+  (data img).read current 4 == 0 &&
+  (data img).read (Input.Tail.dataPA+8) 8 == 1
 
 structure Saved (m : Memory) : Prop where
   lock : Report.Word m Report.alloc 4 0
@@ -53,7 +54,7 @@ private theorem seed {m : Memory} {img : Image} (sep : View.separated m)
     (serial : hasSpan m ⟨Rust.serialPA,4,nthByte (n := 4) 2⟩)
     (elf : hasSpan m (data img)) (ok : imageOK img = true) : Saved m := by
   simp only [imageOK,Bool.and_eq_true,beq_iff_eq] at ok
-  obtain ⟨⟨⟨_,offset⟩,mode⟩,id⟩ := ok
+  obtain ⟨⟨⟨⟨_,offset⟩,mode⟩,id⟩,_⟩ := ok
   refine ⟨?_,?_,?_,?_,?_,?_,⟨0,?_⟩,?_,?_,?_,imageWord sep elf offset,
     imageWord sep elf mode,imageWord sep elf id⟩
   all_goals

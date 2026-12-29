@@ -19,9 +19,9 @@ structure WordField (src : File) where
 variable {src : File} {index : Nat}
 
 def Slot.regField (s : Slot src index) : WordField src :=
-  ⟨s.field.off, s.header, s.inside, fun status => by
-    have mem := masked_reg s.cpu s.reg status
-    rwa [s.width] at mem⟩
+  ⟨(regSlot s.field).start,s.header,s.inside,fun status => by
+    rw [← s.width.size]
+    exact masked_reg s.cpu s.reg status⟩
 
 def timebaseField (src : File) : Option (WordField src) := do
   let t ← Fdt.parse src
@@ -85,26 +85,32 @@ theorem read (hp : Edit.packed src) (ok : Disjoint xs) (x : Setting src) (mem : 
       exact Edit.outside _ _ _ _ _ (by omega)
 
 theorem readBank (hp : Edit.packed src) (bound : finish src ≤ src.size) (ok : Disjoint xs)
-    (base : ram.base < 2^64) (capacity : ram.size < 2^64) :
-    Fdt.be (applyAll ram xs) (bank src).start 8 = ram.base ∧
-      Fdt.be (applyAll ram xs) ((bank src).start+8) 8 = ram.size := by
+    (base : ram.base < 256^(Fdt.memoryWidths src).address.bytes)
+    (capacity : ram.size < 256^(Fdt.memoryWidths src).size.bytes) :
+    Fdt.be (applyAll ram xs) (bank src).start (Fdt.memoryWidths src).address.bytes = ram.base ∧
+      Fdt.be (applyAll ram xs) ((bank src).start + (Fdt.memoryWidths src).address.bytes)
+        (Fdt.memoryWidths src).size.bytes = ram.size := by
   induction xs with
   | nil => exact read_bank hp bound base capacity
   | cons y ys ih =>
     obtain ⟨out,pairs⟩ := ok
-    have clear : y.1.off + 4 ≤ (bank src).start ∨ (bank src).start + 16 ≤ y.1.off :=
-      out y (.head _)
+    have clear := out y (.head _)
     obtain ⟨a,b⟩ := ih ⟨fun x h => out x (List.mem_cons_of_mem _ h),
       (List.pairwise_cons.mp pairs).2⟩
     rw [applyAll]
-    exact ⟨(Edit.be_eq (fun j hj => Edit.outside _ _ _ _ _ (by omega))).trans a,
-      (Edit.be_eq (fun j hj => Edit.outside _ _ _ _ _ (by omega))).trans b⟩
+    have same := sameBankBytes (src := applyAll ram ys)
+      (dt := Edit.write (applyAll ram ys) y.1.off 4 y.2.toNat)
+      (pos := (bank src).start) (Fdt.memoryWidths src) (fun j hj => by
+        apply Edit.outside
+        change y.1.off + 4 ≤ (bank src).start ∨ (bank src).start + (Fdt.memoryWidths src).length ≤ y.1.off at clear
+        omega)
+    exact ⟨same.1.trans a,same.2.trans b⟩
 
 end Setting
 
 namespace Template
-variable {img : Image} {n : Nat} (c : Template img src n) (ram : RamBank)
-    (xs : List (Setting src))
+variable {img : Image} {n : Nat} {masks : Feature.Masks} (c : Template img src n masks)
+    (ram : RamBank) (xs : List (Setting src))
 
 include c in
 theorem parseSettings (parser : parserClear (scanMask src) src = true) :

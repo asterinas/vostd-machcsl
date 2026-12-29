@@ -20,7 +20,14 @@ slots do not contribute a physical ID to the ordered resource list. -/
 def Hardware.resources (hw : Hardware) (n : Nat) : Resources :=
   ⟨hw.ram,((List.range n).filter hw.enabled).map (fun i => (hw.hartId i).toNat)⟩
 
-def Hardware.encodable (hw : Hardware) := hw.ram.base < 2^64 ∧ hw.ram.size < 2^64
+/-- The two big-endian values have independent widths. Encoding is
+lossless exactly when each fits its own field. -/
+def Hardware.encodable (hw : Hardware) (w : Fdt.Widths) : Prop :=
+  hw.ram.base < 256^w.address.bytes ∧ hw.ram.size < 256^w.size.bytes
+
+instance (hw : Hardware) (w : Fdt.Widths) : Decidable (hw.encodable w) := by
+  unfold Hardware.encodable
+  infer_instance
 
 structure CpuRow (src : File) where
   status : Nat
@@ -54,15 +61,14 @@ def file (hw : Hardware) := configure src hw.ram (t.settings hw) (select src hw)
 def words := t.clock :: t.rows.map CpuRow.reg
 
 def key (n : Fdt.Node) : Nat × Nat :=
-  (Census.position n,((n.get "reg").getD default).off)
-
-def matchesCell (src : File) (n : Fdt.Node) (k : String) (v : Nat) :=
-  Raw.fixed src n k && Fdt.cell src n k == some v
+  (Census.position n,(regSlot ((n.get "reg").getD default)).start)
 
 def binds (tree : Fdt.Tree) :=
-  matchesCell src tree.root "#address-cells" 2 && matchesCell src tree.root "#size-cells" 2 &&
-  matchesCell src tree.cpus "#address-cells" 1 && matchesCell src tree.cpus "#size-cells" 0 &&
-  (tree.memory.get "reg").any (fun p => p.off == (bank src).start && p.len == 16) &&
+  Fdt.widths src tree.root == some (Fdt.memoryWidths src) &&
+  ((scanMask src).fixed tree.cpus "#address-cells" &&
+    Fdt.cpuCells src tree.children (Fdt.cell src tree.cpus "#address-cells")) &&
+  ((scanMask src).fixed tree.cpus "#size-cells" && Fdt.cell src tree.cpus "#size-cells" == some 0) &&
+  (tree.memory.get "reg").any (fun p => p.off == (bank src).start && p.len == (Fdt.memoryWidths src).length) &&
   (tree.cpus.get "timebase-frequency").any (fun p => p.off == t.clock.off && p.len == 4) &&
   (tree.children.filter (·.named "cpu")).map key == t.rows.map (fun r => (r.status,r.reg.off))
 
@@ -72,7 +78,7 @@ def Valid : Prop :=
   Editable src ∧
   (Fdt.parse src).any t.binds = true ∧
   t.rows.map (fun r => index src r.status) = List.range t.rows.length ∧
-  Census.clear (rounds src (offsets src)) (bank src).start 16 = true ∧
+  Census.clear (rounds src (offsets src)) (bank src).start (Fdt.memoryWidths src).length = true ∧
   (∀ w ∈ t.words, (bank src).outside w.off 4 ∧
     Census.clear (rounds src (offsets src)) w.off 4 = true) ∧
   t.words.Pairwise (fun x y => x.off + 4 ≤ y.off ∨ y.off + 4 ≤ x.off)
@@ -106,19 +112,18 @@ theorem word (ok : t.Valid) {x : Setting src} (mem : x ∈ t.settings hw) :
   rw [file,configure,edit_eq _ _ src,← Setting.read hw.ram _ ok.1.1 (t.disjoint hw ok) x mem]
   exact Edit.be_eq fun _ hj => Census.bytes _ (ok.2.2.2.2.1 _ f).2 hj
 
-theorem ram (ok : t.Valid) (fits : hw.encodable) :
-    Fdt.be (t.file hw) (bank src).start 8 = hw.ram.base ∧
-    Fdt.be (t.file hw) ((bank src).start+8) 8 = hw.ram.size := by
-  obtain ⟨a,b⟩ := Setting.readBank hw.ram _ ok.1.1 ok.1.2.2.1 (t.disjoint hw ok) fits.1 fits.2
+theorem ram (ok : t.Valid) (fits : hw.encodable (Fdt.memoryWidths src)) :
+    Fdt.be (t.file hw) (bank src).start (Fdt.memoryWidths src).address.bytes = hw.ram.base ∧
+    Fdt.be (t.file hw) ((bank src).start + (Fdt.memoryWidths src).address.bytes)
+      (Fdt.memoryWidths src).size.bytes = hw.ram.size := by
+  obtain ⟨a,b⟩ := Setting.readBank hw.ram _ ok.1.1 ok.1.2.2.1
+    (t.disjoint hw ok) fits.1 fits.2
   rw [file,configure,edit_eq _ _ src]
-  constructor
-  · refine Eq.trans (Edit.be_eq ?_) a
-    intro j hj
-    exact Census.bytes _ ok.2.2.2.1 (by omega)
-  · refine Eq.trans (Edit.be_eq ?_) b
-    intro j hj
-    rw [Nat.add_assoc]
-    exact Census.bytes _ ok.2.2.2.1 (by omega)
+  have same := sameBankBytes (src := Setting.applyAll hw.ram (t.settings hw))
+    (dt := assign (select src hw) (Setting.applyAll hw.ram (t.settings hw))
+      (rounds src (offsets src))) (pos := (bank src).start) (Fdt.memoryWidths src)
+    (fun _ hj => Census.bytes _ ok.2.2.2.1 hj)
+  exact ⟨same.1.trans a,same.2.trans b⟩
 
 theorem compatible {img : Image} (u : Uniform img src) (ok : t.Valid) :
     Raw.compatible src (t.file hw) = true := u.configured ok.1 _ _ _

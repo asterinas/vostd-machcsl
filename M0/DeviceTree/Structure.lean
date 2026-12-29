@@ -11,10 +11,11 @@ set_option maxRecDepth 32768
 
 namespace Input
 
-theorem structureBounds {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
+theorem tableBounds {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input m dt pa fw) :
-    40 ≤ Fdt.word dt 8 ∧ Fdt.word dt 8 % 4 = 0 ∧
-    Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size := by
+    (40 ≤ Fdt.word dt 8 ∧ Fdt.word dt 8 % 4 = 0 ∧
+      Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size) ∧
+    Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size := by
   obtain ⟨_, ht, _⟩ := Option.bind_eq_some_iff.mp i.decoded
   obtain ⟨_, hh, _⟩ := Option.bind_eq_some_iff.mp ht
   unfold Fdt.header at hh
@@ -25,7 +26,13 @@ theorem structureBounds {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
   split at hh <;> try contradiction
   rename_i h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  omega
+  exact ⟨by omega, h.2⟩
+
+theorem structureBounds {m : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
+    (i : Input m dt pa fw) :
+    40 ≤ Fdt.word dt 8 ∧ Fdt.word dt 8 % 4 = 0 ∧
+    Fdt.word dt 8 + Fdt.word dt 36 ≤ dt.size :=
+  i.tableBounds.1
 
 end Input
 

@@ -33,6 +33,8 @@ def binary (f : PAddr → PAddr → PAddr) : Value → Value → Option Value
 def sltu : Value → Value → Option Value
   | .lit x,.lit y => some (.lit (if x.ult y then 1 else 0))
   | .lit x,.ptr k => if x = 0 ∧ k.toNat < 2^32 then some (.lit 1) else none
+  -- SEQZ is SLTIU with immediate 1. A relocated DTB pointer cannot be zero.
+  | .ptr k,.lit y => if y = 1 ∧ k.toNat < 2^32 then some (.lit 0) else none
   | _,_ => none
 
 def literal : Value → Option PAddr
@@ -55,13 +57,14 @@ theorem sltu_eq (h : sltu x y = some z) :
     (if (x.eval e).ult (y.eval e) then 1 else 0 : PAddr) = z.eval e := by
   cases x <;> cases y <;> simp [sltu] at h
   · subst z; rfl
-  obtain ⟨⟨rfl,bound⟩,rfl⟩ := h
-  rename_i k
-  have pos : 0 < (e.base + k).toNat := by
-    apply Nat.pos_of_ne_zero
-    exact fun eq => nonzero e k bound (BitVec.eq_of_toNat_eq eq)
-  simp only [eval,BitVec.ult_iff_toNat_lt]
-  exact ite_eq_left pos
+  all_goals
+    obtain ⟨⟨rfl,bound⟩,rfl⟩ := h
+    rename_i k
+    have pos : 0 < (e.base + k).toNat :=
+      Nat.pos_of_ne_zero fun eq => nonzero e k bound (BitVec.eq_of_toNat_eq eq)
+    simp only [eval,BitVec.ult_iff_toNat_lt]
+  · exact ite_eq_left pos
+  exact ite_eq_right (Nat.not_lt.mpr pos)
 
 theorem literal_eq {v : PAddr} (h : literal x = some v) : x.eval e = v := by
   cases x <;> simp [literal] at h
@@ -106,7 +109,8 @@ theorem write_eq {e : Env} {pc pf : PAddr} {r s : Regs} {d : Reg} {v : Option Va
 
 def integer (r : Regs) : IntegerOp → Option Value
   | .sltu s t => Value.sltu (r.get s) (r.get t)
-  | .sltiu s k => Value.unary (fun x => if x.ult (k.signExtend 64) then 1 else 0) (r.get s)
+  | .sltiu s k => Value.sltu (r.get s) (.lit (k.signExtend 64))
+  | .xori s k => Value.unary (· ^^^ k.signExtend 64) (r.get s)
   | .addiw s k => Value.unary (fun x =>
       BitVec.signExtend 64 (BitVec.extractLsb' 0 32 (x + k.signExtend 64))) (r.get s)
   | .slliw s k => Value.unary (fun x =>

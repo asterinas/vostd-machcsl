@@ -1,5 +1,5 @@
 import M0.Runtime.Allocation.LookupGate
-import M0.Runtime.Allocation.CountCompare
+import M0.Runtime.Allocation.Compare.Link
 
 /-! Bytewise comparison of the linked property key with a nonempty
 name in the FDT string table, for arbitrary equal key lengths. -/
@@ -13,9 +13,7 @@ open M0.Runtime.Node.Property
 set_option maxHeartbeats 3400000
 set_option maxRecDepth 32768
 
-def Equal (b : BootConfig) (m : Memory) : PAddr → PAddr → Nat → Prop
-  | _,_,0 => True
-  | a,d,n+1 => (∃ x, Byte b m a x ∧ Byte b m d x) ∧ Equal b m (a+1) (d+1) n
+abbrev Equal := Compare.Equal
 
 def compare (u : RegMap) :=
   let t := ((u.set 10 (u.get 19)).set 11 (u.get 18)).set 12 (u.get 9)
@@ -38,63 +36,59 @@ theorem invokeCompare (bank : RamBank) (m : Memory) (h : Regs r u off) :
     exact e
   exact ⟨eq,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩,rfl⟩
 
-theorem positive (small : k+1 < 2^64) : Ascii.idx (k+1) ≠ 0 := by
-  intro eq
-  have he := congrArg BitVec.toNat eq
-  rw [Ascii.idx,BitVec.toNat_ofNat,Nat.mod_eq_of_lt small] at he
-  change k+1 = 0 at he
-  omega
+theorem Regs.preserve {t : RegMap} (h : Regs r u off) (kept : Compare.Preserved u t) :
+    Regs r t off :=
+  ⟨(kept 2 (by decide)).trans h.sp,(kept 3 (by decide)).trans h.gp,
+    (kept 4 (by decide)).trans h.tp,(kept 8 (by decide)).trans h.out,
+    (kept 9 (by decide)).trans h.len,(kept 18 (by decide)).trans h.key,
+    (kept 20 (by decide)).trans h.buf,(kept 21 (by decide)).trans h.four,
+    (kept 22 (by decide)).trans h.nop,(kept 23 (by decide)).trans h.seven,
+    (kept 24 (by decide)).trans h.prop,(kept 25 (by decide)).trans h.high.1,
+    (kept 26 (by decide)).trans h.high.2.1,(kept 27 (by decide)).trans h.high.2.2⟩
 
-theorem walk (h : Regs r u off) (link : u.get 1 = matchPC) (len : u.get 12 = Ascii.idx k)
-    (small : k < 2^64) (bytes : Equal b m (u.get 10) (u.get 11) k) :
-    ∃ v, program.run b.ram (Compare.nextPC (Ascii.idx k)) ⟨u,m⟩ (2*k+1) =
-      some (matchPC,⟨v,m⟩) ∧ Regs r v off ∧ v.get 19 = u.get 19 ∧ v.get 10 = 0 := by
-  induction k generalizing u with
-  | zero =>
-    have eq : program.step b.ram Compare.endPC ⟨u.set 1 matchPC,m⟩ =
-        some (matchPC,⟨(u.set 1 matchPC).set 10 0,m⟩) := by kernel_rfl
-    rw [set_known _ _ _ link] at eq
-    exact ⟨_,first (k := 0) eq rfl,⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩,rfl,rfl⟩
-  | succ k ih =>
-    obtain ⟨⟨x,l,d⟩,tail⟩ := bytes
-    have dec : u.get 12 + 0xffffffffffffffff = Ascii.idx k := by
-      rw [len,Ascii.idx,BitVec.ofNat_add,BitVec.add_assoc]
-      change BitVec.ofNat 64 k + 0#64 = _
-      exact BitVec.add_zero _
-    have step := Compare.step (r := u) l d dec
-    have kept : Regs r (Compare.update u x (Ascii.idx k)) off :=
-      ⟨h.sp,h.gp,h.tp,h.out,h.len,h.key,h.buf,h.four,h.nop,h.seven,h.prop,h.high⟩
-    obtain ⟨v,last,post,key,zero⟩ := ih kept link rfl (by omega) tail
-    rw [Compare.nextPC,ite_eq_left (bne_iff_ne.mpr (positive small)),
-      show 2*k.succ+1 = 2+(2*k+1) by omega]
-    exact ⟨v,transfer step last,post,key,zero⟩
+def selected (z : PAddr) := if Compare.narrowed z = 0 then copyPC else skipPC
 
-theorem matchName (h : Regs r u off) (len : r.get 13 = Ascii.idx k) (small : k < 2^64)
-    (nz : 0 < k) (bytes : Equal b m (u.get 19) (r.get 12) k) :
-    ∃ v, program.run b.ram comparePC ⟨u,m⟩ (2*k+1+3) = some (copyPC,⟨v,m⟩) ∧
+theorem selectName (bank : RamBank) (m : Memory) {z : PAddr} (ret : u.get 10 = z) :
+    program.step bank matchPC ⟨u,m⟩ =
+      some (selected z,⟨u.set 10 (Compare.narrowed z),m⟩) := by
+  have eq : program.step bank matchPC ⟨u,m⟩ =
+      (Act.run (matchPC+2) skipPC
+        ⟨u.set 10 (Compare.narrowed (u.get 10 + 0#64)),m⟩
+        (.core (.simple (.branch .BEQ 10 0 0x2a))) bank).bind (suffixRun Blocks.b614 2 bank) := by
+    kernel_rfl
+  rw [eq,BitVec.add_zero,ret]
+  let v := u.set 10 (Compare.narrowed z)
+  unfold selected
+  split
+  · rename_i hit
+    have taken : bcond .BEQ (v.get 10) (v.get 0) = true := beq_iff_eq.mpr hit
+    rw [Allocation.branchTaken (pc := matchPC+2) (k := 0x2a) (dest := copyPC) taken]
+    rfl
+  rename_i bad
+  have fall : bcond .BEQ (v.get 10) (v.get 0) = false := beq_eq_false_iff_ne.mpr bad
+  rw [Allocation.branch (pc := matchPC+2) (k := 0x2a) fall]
+  rfl
+
+theorem compareName {steps : Nat} {z : PAddr} (h : Regs r u off)
+    (len : r.get 13 = Ascii.idx k) (small : k < 2^64)
+    (scan : Compare.Scan b m (u.get 19) (r.get 12) k steps z) :
+    ∃ v, program.run b.ram comparePC ⟨u,m⟩ (steps+3) = some (selected z,⟨v,m⟩) ∧
       Regs r v off ∧ v.get 19 = u.get 19 := by
   obtain ⟨call,regs,_⟩ := invokeCompare b.ram m h
   have n : (compare u).get 12 = Ascii.idx k := h.len.trans len
-  have bytes' : Equal b m ((compare u).get 10) ((compare u).get 11) k := by
-    change Equal b m (u.get 19) (u.get 18) k
+  have bytes : Compare.Scan b m ((compare u).get 10) ((compare u).get 11) k steps z := by
+    change Compare.Scan b m (u.get 19) (u.get 18) k steps z
     rwa [h.key]
-  obtain ⟨v,run,post,unchanged,zero⟩ := walk regs rfl n small bytes'
-  have neq : Ascii.idx k ≠ 0 := by cases k with
-    | zero => omega
-    | succ => exact positive small
-  rw [Compare.nextPC,ite_eq_left (bne_iff_ne.mpr neq)] at run
-  have test : bcond .BEQ ((compare u).get 12) ((compare u).get 0) = false :=
-    beq_eq_false_iff_ne.mpr (show (compare u).get 12 ≠ 0 from n ▸ neq)
-  have head : program.step b.ram KA.memcmp ⟨compare u,m⟩ = some (Compare.pc,⟨compare u,m⟩) := by
-    have eq : program.step b.ram KA.memcmp ⟨compare u,m⟩ =
-        (Act.run KA.memcmp Compare.pc ⟨compare u,m⟩
-          (.core (.simple (.branch .BEQ 12 0 22))) b.ram).bind (suffixRun Blocks.b677 1 b.ram) := by
-      kernel_rfl
-    rw [eq,Allocation.branch (pc := KA.memcmp) (k := 22) test]
-    rfl
-  have last : program.step b.ram matchPC ⟨v.set 10 0,m⟩ =
-      some (copyPC,⟨(v.set 10 0).set 10 0,m⟩) := by kernel_rfl
-  rw [set_known _ _ _ zero,set_known _ _ _ zero] at last
-  exact ⟨v,first call (first head (transfer run (first (k := 0) last rfl))),post,unchanged⟩
+  obtain ⟨v,run,post,ret⟩ := bytes.returnTo (ret := matchPC) n small rfl
+  have check := selectName b.ram m ret
+  have stable := post.set 10 (Compare.narrowed z)
+  exact ⟨_,first call (transfer run (first (k := 0) check rfl)),regs.preserve stable,
+    stable 19 (by decide)⟩
+
+theorem matchName (h : Regs r u off) (len : r.get 13 = Ascii.idx k) (small : k < 2^64)
+    (bytes : Equal b m (u.get 19) (r.get 12) k) :
+    ∃ v, program.run b.ram comparePC ⟨u,m⟩ (2*k+1+3) = some (copyPC,⟨v,m⟩) ∧
+      Regs r v off ∧ v.get 19 = u.get 19 :=
+  compareName h len small (Compare.Equal.scan bytes)
 
 end M0.Runtime.Allocation.Processors.Lookup

@@ -53,12 +53,12 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
 
 theorem Input.full (h : Input rs top) (suitable : Geometry.Suitable i.config allowHigh)
     (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : Node.NoLeadingNop dt) (probe : Feature.Verified img dt n)
+    {masks : Feature.Masks} (probe : Feature.Verified img dt n masks)
     (env : Boot i img s.mem) (a : Aligned rs top s) (saved : Bridge.Saved s.mem) :
     ∃ t, FullTrace i.config rs top n s t := by
   have p := i.plan suitable
   obtain ⟨u,vs,tr,out⟩ := h.produce p a saved
-  obtain ⟨v,run,atCall⟩ := h.features suitable ok mapped hn probe env saved.hi out
+  obtain ⟨v,run,atCall⟩ := h.features suitable ok mapped probe env saved.hi out
   obtain ⟨t,call,result⟩ := h.call p.image atCall
   exact ⟨t,⟨u,v,vs,tr,out,run,atCall,call,result⟩⟩
 
@@ -95,11 +95,11 @@ theorem FullTrace.path [BootWindow] (tr : FullTrace b rs top n s t)
 theorem Input.fullValid [BootWindow] (h : Input rs top) (cpu : CPU)
     {cfg : MConf} (hc : Config (GF := GF) cfg)
     (suitable : Geometry.Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
-    (probe : Feature.Verified img dt n)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
+    {masks : Feature.Masks} (probe : Feature.Verified img dt n masks)
     (env : Boot i img s.mem) (a : Aligned rs top s) (saved : Bridge.Saved s.mem) :
     (fullContract (GF := GF) cpu i.config rs top n s).Valid phys (T cpu) cpu cfg := by
-  obtain ⟨t,tr⟩ := h.full suitable ok mapped hn probe env a saved
+  obtain ⟨t,tr⟩ := h.full suitable ok mapped probe env a saved
   unfold Binary.Contract.Valid
   dsimp only [fullContract]
   apply Binary.path.consequence (tr.path cpu hc i.supported.bank)

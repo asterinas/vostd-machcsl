@@ -53,25 +53,33 @@ theorem disjointMappings (dq : DFrac) : (highMapping dq).Disjoint linearMapping 
     vpnIdx (PagingMode.sv48.vpnOf 0xffff800000000000) 3
   decide +kernel
 
+/-- Before new root entries are installed, any S-stage hit outside
+the bootstrap roots must still refer to the low half of SV48. -/
+def outsideBoot (vpn : BitVec PagingMode.sv48.vpnBits) (_ : TLB_Entry) : Prop :=
+  (vpnIdx vpn 3).getLsbD 8 = false
+
+theorem lowTlb.outside {tlb : Tlb} (h : lowTlb tlb)
+    (vpn : BitVec PagingMode.sv48.vpnBits) (e : TLB_Entry)
+    (slot : tlb[tlbHash vpn]'(tlbHash_lt vpn) = some e)
+    (hit : LeanRV64D.Functions.match_TLB_Entry e 0#16 0#14 (BitVec.signExtend 47 vpn) .S_Stage = true) :
+    outsideBoot vpn e := by
+  have hs := h ⟨tlbHash vpn,tlbHash_lt vpn⟩
+  simp only [slot,Bool.and_eq_true,Bool.not_eq_true'] at hs
+  simp only [LeanRV64D.Functions.match_TLB_Entry,Bool.and_eq_true,beq_iff_eq] at hit
+  have hb := congrArg (fun x : BitVec 47 => x.getLsbD 35) hit.2.1
+  simp only [BitVec.getLsbD_signExtend,BitVec.getLsbD_and,BitVec.getLsbD_not,
+    show 35 < 47 by decide,show 35 < PagingMode.sv48.vpnBits by decide,decide_true,
+    Bool.true_and,hs.1,hs.2,Bool.not_false,Bool.and_true,ite_true] at hb
+  simpa only [outsideBoot,vpnIdx,BitVec.getLsbD_extractLsb',Nat.reduceMul,Nat.reduceAdd,
+    show 8 < 9 by decide,decide_true,Bool.true_and] using hb.symm
+
 theorem lowTlb.range {tlb : Tlb} (h : lowTlb tlb) (a : BootMapping .sv48)
     (hl : a.leaf ≤ 3) (hh : (vpnIdx a.vpn 3).getLsbD 8 = true)
     (addr : BitVec 64 := a.path.addr a.vpn a.leaf) :
     bootRangeOk a.leaf 3 tlb a.vpn a.ppn addr := by
   intro other hidx e he hm
-  have hs := h ⟨tlbHash other, tlbHash_lt other⟩
-  simp only [he, Bool.and_eq_true, Bool.not_eq_true'] at hs
-  have hv : other.getLsbD 35 = true := by
-    have ht := congrArg (fun x : BitVec 9 => x.getLsbD 8) (hidx 3 hl (by decide)).symm
-    simp only [vpnIdx, BitVec.getLsbD_extractLsb', Nat.reduceMul, Nat.reduceAdd,
-      show 8 < 9 by decide, decide_true, Bool.true_and] at ht
-    simp only [vpnIdx, BitVec.getLsbD_extractLsb', Nat.reduceMul, Nat.reduceAdd,
-      show 8 < 9 by decide, decide_true, Bool.true_and] at hh
-    exact ht.trans hh
-  simp only [LeanRV64D.Functions.match_TLB_Entry, Bool.and_eq_true, beq_iff_eq] at hm
-  have hb := congrArg (fun x : BitVec 47 => x.getLsbD 35) hm.2.1
-  simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_and, BitVec.getLsbD_not,
-    show 35 < 47 by decide, show 35 < PagingMode.sv48.vpnBits by decide, decide_true,
-    Bool.true_and, hs.1, hs.2, hv] at hb
+  have low := h.outside other e he hm
+  rw [outsideBoot,← hidx 3 hl (by decide),hh] at low
   contradiction
 
 theorem lowTlb.high {tlb : Tlb} (h : lowTlb tlb) (addr : BitVec 64) :
@@ -110,7 +118,7 @@ variable [platform : Board]
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def highPage (cpu : CPU) (dq : DFrac) : IProp GF :=
-  PagingMode.sv48.bootGuard cpu (highMapping dq) linearMapping
+  PagingMode.sv48.bootGuard cpu (highMapping dq) linearMapping outsideBoot
 
 /-- The expected three post-store words suffice for the first walk.
 The translation does not require a globally empty TLB. -/
@@ -121,8 +129,9 @@ theorem high_page_intro (img : Image) (cpu : CPU) (dq : DFrac) (tlb : Tlb)
     bytesPointsTo (KA.bootL3 + 0xff0) 8 dq (img.pte bootStores.reverse (KA.bootL3 + 0xff0)) ∗
     bytesPointsTo (KA.bootL2 + 8) 8 dq (img.pte bootStores.reverse (KA.bootL2 + 8)) ∗
     Register.tlb ↦ᵣ[cpu] tlb ⊢ highPage (GF := GF) cpu dq := by
-  have hr : (highMapping dq).ok tlb ∧ linearMapping.ok tlb :=
-    ⟨hlow.high _, hlow.range linearMapping (by decide) (by decide +kernel)⟩
+  have hr : (highMapping dq).Tracked linearMapping outsideBoot tlb :=
+    ⟨⟨hlow.high _,hlow.range linearMapping (by decide) (by decide +kernel)⟩,
+      fun q e hs hm _ _ => hlow.outside q e hs hm⟩
   unfold highPage PagingMode.bootGuard BootMapping.words
   simp only [highMapping]
   simp only [PagingMode.rootLevel, OwnedPath.ptrsTo]

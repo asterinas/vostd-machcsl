@@ -74,8 +74,9 @@ private theorem sltu (hit : Value.sltu a b = some x) :
     Value.sltu (value σ a) (value σ b) = some (value σ x) := by
   cases a <;> cases b <;> simp [Value.sltu] at hit
   · subst x; rfl
-  obtain ⟨⟨e,k⟩,rfl⟩ := hit
-  simp [value,Value.sltu,e,k]
+  all_goals
+    obtain ⟨⟨e,k⟩,rfl⟩ := hit
+    simp [value,Value.sltu,e,k]
 
 private theorem integer {op : IntegerOp} (hit : r.integer op = some x) :
     (regs σ r).integer op = some (value σ x) := by

@@ -35,43 +35,44 @@ structure Tags (img : Image) : Prop where
   second : Literal img (formatString+4) 1 0xc0
   third : Literal img (formatString+5) 1 0xc0
 
-def afterLiteral (r : RegMap) (w : PAddr) := sent (colonRequest r 0) (formatString+4) w
+def afterLiteral (r : RegMap) (w : PAddr) (d : LogSite := .metadata) := sent (colonRequest r 0 d) (formatString+4) w
 
-theorem dropValue (r : RegMap) (v w : PAddr) :
-    sent (colonRequest r v) (formatString+4) w = afterLiteral r w := by
+theorem dropValue (r : RegMap) (v w : PAddr) (d : LogSite := .metadata) :
+    sent (colonRequest r v d) (formatString+4) w = afterLiteral r w d := by
   funext i
   by_cases hi : i = 11
   · subst i
     kernel_rfl
-  have eq : afterLevel r v i = afterLevel r 0 i := by
+  have eq : afterLevel r v d i = afterLevel r 0 d i := by
     simp only [afterLevel,sent,RegMap.set,ite_eq_right hi]
   simp only [afterLiteral,colonRequest,WriteStr.requestAt,short,sent,RegMap.set,eq]
 
-theorem pushed_above (r : RegMap) (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) :
-    pushed r st j = st j := by
+theorem pushed_above (d : LogSite) (r : RegMap) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
+    pushed r st d j = st j := by
   unfold pushed
-  rw [outside _ _ _ _ _ (by decide) (Or.inr (by omega))]
+  have ample : 0xd0 ≤ d.top := by cases d <;> decide +kernel
+  rw [Spill.outside _ _ _ _ _ (by cases d <;> decide +kernel) (Or.inr (by omega))]
   unfold formatter
   rw [write,ite_eq_right (by omega),write,ite_eq_right (by omega),write,ite_eq_right (by omega)]
 
-theorem buffer_above (r : RegMap) (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) :
-    buffer r st j = st j :=
-  (pushed_above _ _ _ hi).trans (untouched _ _ _ (Or.inr hi))
+theorem buffer_above (d : LogSite) (r : RegMap) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
+    buffer r st d j = st j :=
+  (pushed_above d _ _ _ hi).trans (untouchedAt d _ _ _ (Or.inr hi))
 
 def chooseTag (r : RegMap) (pos : PAddr) :=
   ((((r.set 20 0xc0).set 12 pos).set 10 0xc000000000000000).set 19 (pos+1))
 
-def second (r : RegMap) (v : PAddr) :=
-  chooseTag ((afterLiteral r v).set 19 (formatString+4)) (formatString+4)
+def second (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  chooseTag ((afterLiteral r v d).set 19 (formatString+4)) (formatString+4)
 
 variable {img : Image} {st : Bytes} {rest : Memory} {b : BootConfig}
 
-theorem toSecond (r : RegMap) (v : PAddr) (tags : Tags img)
+theorem toSecond (d : LogSite) (r : RegMap) (v : PAddr) (tags : Tags img)
     (ro : ReadOnly img (Node.Cpus.memory st rest)) :
-    Early.run literalPC (frame (afterLiteral r v) st rest) (afterText ++ atTag) Allocation.imageBank =
-      some (KA.fmtWrite+0x46,frame (second r v) st rest) := by
-  have prepare : Early.run literalPC (frame (afterLiteral r v) st rest) afterText Allocation.imageBank =
-      some (KA.fmtWrite+0x62,frame ((afterLiteral r v).set 19 (formatString+4)) st rest) := by kernel_rfl
+    Early.run literalPC (frame (afterLiteral r v d) st rest) (afterText ++ atTag) Allocation.imageBank =
+      some (KA.fmtWrite+0x46,frame (second r v d) st rest) := by
+  have prepare : Early.run literalPC (frame (afterLiteral r v d) st rest) afterText Allocation.imageBank =
+      some (KA.fmtWrite+0x62,frame ((afterLiteral r v d).set 19 (formatString+4)) st rest) := by kernel_rfl
   apply chain prepare
   dsimp only [atTag,List.cons_append,List.nil_append]
   rw [load .lbu 20 19 0 (formatString+4) (KA.fmtWrite+0x66) (tags.second.word ro)]

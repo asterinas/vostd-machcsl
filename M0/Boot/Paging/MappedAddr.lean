@@ -72,7 +72,7 @@ structure Config (c : MConf) : Prop where
 variable [CurCtx]
 
 abbrev T (cpu : CPU) : IProp GF :=
-  PagingMode.sv48.bootDual cpu (highMapping (.own 1)) linearMapping
+  PagingMode.sv48.bootDual cpu (highMapping (.own 1)) linearMapping outsideBoot
 
 theorem token [TorRam] (cpu : CPU) : T (GF := GF) cpu ⊢ ctxTok cpu curCtx ∗ (ctxTok cpu curCtx -∗ T cpu) :=
   PagingMode.sv48.bootDual_token cpu _ _
@@ -81,7 +81,7 @@ theorem fromHigh [TorRam] (cpu : CPU) :
     highPage cpu (DFrac.own 1) ∗ bytesPointsTo (KA.rootPageTable + 0x800) 8 (DFrac.own 1) (bootLeaf 0)
       ⊢ T (GF := GF) cpu := by
   iintro ⟨Hh, Hl⟩
-  iapply (PagingMode.sv48.bootDual_intro cpu (highMapping (.own 1)) linearMapping)
+  iapply (PagingMode.sv48.bootDual_intro (other := outsideBoot) cpu (highMapping (.own 1)) linearMapping)
   unfold highPage
   iframe Hh
   unfold BootMapping.words
@@ -98,14 +98,16 @@ software bits in the high mapping's non-leaf words. -/
 def highWithRSW (rsw : Nat → BitVec 2) : BootMapping .sv48 :=
   { highMapping (.own 1) with path := { highPath (.own 1) with rsw := rsw } }
 
-abbrev withRSW (cpu : CPU) (rsw : Nat → BitVec 2) : IProp GF :=
-  PagingMode.sv48.bootDual cpu (highWithRSW rsw) linearMapping
+abbrev withRSW (cpu : CPU) (rsw : Nat → BitVec 2)
+    (other : BitVec PagingMode.sv48.vpnBits → TLB_Entry → Prop := outsideBoot) : IProp GF :=
+  PagingMode.sv48.bootDual cpu (highWithRSW rsw) linearMapping other
 
-theorem translateWith [BootWindow] (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+theorem translateWith [BootWindow] {other : BitVec PagingMode.sv48.vpnBits → TLB_Entry → Prop}
+    (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffffffff80200000 ≤ va.toNat ∧ va.toNat < 0xffffffff80400000 ∧ phys va = pa :=
       by decide +kernel) :
-    transSpecA cpu c (withRSW (GF := GF) cpu rsw) va acc pa := by
+    transSpecA cpu c (withRSW (GF := GF) cpu rsw other) va acc pa := by
   obtain ⟨hl, hu, rfl⟩ := hrange
   obtain ⟨hcanon, hi, hpa⟩ := geometry va hl hu
   rw [← hpa]
@@ -115,11 +117,12 @@ theorem translateWith [BootWindow] (rsw : Nat → BitVec 2) (cpu : CPU) {c : MCo
     (by change pageAligned 1 KA.basePPN; decide) (high_addresses (.own 1)) hi
     (disjointMappings (.own 1))
 
-theorem translateLinearWith [BootWindow] (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
+theorem translateLinearWith [BootWindow] {other : BitVec PagingMode.sv48.vpnBits → TLB_Entry → Prop}
+    (rsw : Nat → BitVec 2) (cpu : CPU) {c : MConf} (hc : Config (GF := GF) c)
     (va pa : Addr) (acc : MemoryAccessType mem_payload) (hacc : kernelAccess acc)
     (hrange : 0xffff800000000000 ≤ va.toNat ∧ va.toNat < 0xffff808000000000 ∧ physLinear va = pa :=
       by decide +kernel) :
-    transSpecA cpu c (withRSW (GF := GF) cpu rsw) va acc pa := by
+    transSpecA cpu c (withRSW (GF := GF) cpu rsw other) va acc pa := by
   obtain ⟨hl, hu, rfl⟩ := hrange
   obtain ⟨hcanon, hi, hpa⟩ := linearGeometry va hl hu
   have ha : linearMapping.path.validTo linearMapping.vpn 3 3 := by

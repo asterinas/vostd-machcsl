@@ -32,7 +32,7 @@ abbrev span (st : Bytes) : Span := ⟨Stack.base,Stack.size,st⟩
 
 theorem iterator (h : Answer dt v) (mem : Match e st v.cells)
     (pos : e.base = Rust.linearVA pa) :
-    DecodeStart.Iterator (bytes st m)
+    DecodeStart.Iterator (Fdt.memoryWidths dt) (bytes st m)
       (Rust.linearVA pa + BitVec.ofNat 64 ((DecodeRoute.offset dt).getD 0)) := by
   obtain ⟨_,_,ptr,len,ac,sc⟩ := h
   constructor

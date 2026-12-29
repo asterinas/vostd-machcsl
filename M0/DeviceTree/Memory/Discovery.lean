@@ -33,9 +33,9 @@ def Answer (dt : File) (t : Model) : Prop :=
   (DecodeStart.initial.all fun (j,v) => j != 0 && decide (t.regs.get j = .lit v)) = true ∧
   t.regs.get 3 = .reg 3 ∧
   lookup 0x9d20 8 t.cells = some (.ptr (Ascii.idx ((DecodeRoute.offset dt).getD 0))) ∧
-  lookup 0x9d28 8 t.cells = some (.lit 16) ∧
-  lookup 0x9d30 8 t.cells = some (.lit 2) ∧
-  lookup 0x9d38 8 t.cells = some (.lit 2)
+  lookup 0x9d28 8 t.cells = some (.lit (BitVec.ofNat 64 (Fdt.memoryWidths dt).length)) ∧
+  lookup 0x9d30 8 t.cells = some (.lit (BitVec.ofNat 64 (Fdt.memoryWidths dt).address.count)) ∧
+  lookup 0x9d38 8 t.cells = some (.lit (BitVec.ofNat 64 (Fdt.memoryWidths dt).size.count))
 
 instance (dt : File) (t : Model) : Decidable (Answer dt t) := by
   unfold Answer
@@ -61,12 +61,12 @@ theorem outside {op : Load} {a : PAddr} {x : Value}
 
 theorem access [platform : Board] (i : Input machine dt pa fw)
     (p : Allocation.Plan i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (base : e.base = location pa 0) :
     Access e (data img dt) i.config.ram (tail img pa dt) := by
   have pub : Node.PublishedFrom pa dt
       [⟨initRoPA,initRoSize,roBytes img⟩,⟨globalPA,56,Find.raw pa dt⟩] img := ⟨[],rfl⟩
-  have f := files i ok mapped hn pub
+  have f := files i ok mapped pub
   have linear : e.base = Rust.linearVA pa := by rw [base,location]; simp
   have desc := Enter.descriptor (ro := roBytes img) p linear f.reader
     (pub.globals i ok (fun _ => 0))

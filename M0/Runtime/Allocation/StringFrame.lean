@@ -48,21 +48,34 @@ theorem result (c : Context) (a : Args r st off prop p n) (m : Memory)
     Allocation.read_ext _ _ _ _ fun j _ => valid.kept (off+24+j) (by omega) (by omega)
   rw [eq,saved,read_write]
 
-theorem pop (c : Context) (a : Args r st off prop p n) (m : Memory)
+def returnPC (empty : Bool) := if empty then KA.nodeString + 0xa2 else popPC
+
+def prepare (r : RegMap) (empty : Bool) := if empty then r.set 11 0 else r
+
+theorem pop (c : Context) (a : Args r st off prop p n) (m : Memory) (empty : Bool)
     (stack : u.get 2 = loc off) (link : read st' (off+24) 8 = r.get 1) :
-    program.run c.bank popPC (frame u st' m) 1 =
-      some (r.get 1,frame (restored u (r.get 1) off) st' m) := by
+    program.run c.bank (returnPC empty) (frame u st' m) 1 =
+      some (r.get 1,frame (restored (prepare u empty) (r.get 1) off) st' m) := by
   have high := a.high
   have before := a.before
   have top : applyWord (· + ·) (u.get 2) 32 = loc (off+32) := by
     rw [applyWord_eq,stack]
     exact Node.Stack.plus off 32
-  rw [one Blocks.b428]
-  simp only [sites,Blocks.b428,basic,Option.getD_some]
-  rw [Ascii.restore c 1 off 24 (KA.nodeString+0x1a) (r.get 1) stack a.aligned (by omega) link,
-      core (KA.nodeString+0x1c) 2 (applyWord (· + ·) (u.get 2) 32),top]
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq,BitVec.add_zero,Ascii.jump_eq a.ret]
+  cases empty
+  · rw [one Blocks.b428]
+    simp only [sites,Blocks.b428,basic,Option.getD_some]
+    rw [Ascii.restore c 1 off 24 (KA.nodeString+0x1a) (r.get 1) stack a.aligned (by omega) link,
+        core (KA.nodeString+0x1c) 2 (applyWord (· + ·) (u.get 2) 32),top]
+    conv => rhs; arg 1; arg 1; rw [← ret]
+    rfl
+  rw [one Blocks.b825]
+  simp only [sites,Blocks.b825,basic,Option.getD_some]
+  rw [core (KA.nodeString+0xa4) 11 0,
+      Ascii.restore c 1 off 24 (KA.nodeString+0xa6) (r.get 1) (by exact stack) a.aligned
+        (by omega) link,
+      core (KA.nodeString+0xa8) 2 (applyWord (· + ·) (u.get 2) 32),top]
   conv => rhs; arg 1; arg 1; rw [← ret]
   rfl
 

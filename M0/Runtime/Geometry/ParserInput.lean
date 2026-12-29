@@ -79,10 +79,10 @@ theorem memory (h : Suitable i.config allowHigh) {k : Fin i.config.harts} {a : R
     (stub : i.Stub k a) (c : Context i.config s.mem)
     (regs : Reserved.known s.regs DecodeStart.initial = true) (gp : bootGP s.regs)
     (file : View.hasSpan s.mem (Decode.blob pa dt))
-    (iterator : DecodeStart.Iterator s.mem
+    (iterator : DecodeStart.Iterator (Fdt.memoryWidths dt) s.mem
       (Rust.linearVA pa + BitVec.ofNat 64 ((DecodeRoute.offset dt).getD 0)))
     (count : Report.Word s.mem Search.gapPA 8 0) :
-    ∃ t, program.run i.config.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧
+    ∃ t, program.run i.config.ram DecodeStart.pc s (DecodeRoute.blocks (Fdt.memoryWidths dt)) = some (KA.reservations,t) ∧
       DecodeRoute.Done i.config s.mem t ∧ Context i.config t.mem := by
   obtain ⟨t,trace,d⟩ := DecodeRoute.fromInput i (i.plan h) stub.mapped
     (s := s) ⟨c.sep,c.frame.lo,regs,gp,by rw [i.address]; exact file,

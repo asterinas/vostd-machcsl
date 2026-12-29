@@ -1,5 +1,6 @@
 import M0.DeviceTree.CPU.Cpus
 import M0.Runtime.Reloc.Cut
+import M0.Runtime.Reloc.Split
 import M0.Runtime.Geometry.ParserInput
 import M0.DeviceTree.Node.Published
 
@@ -22,32 +23,36 @@ def extra (dt : File) (a : PAddr) : Load → Option Value
   | .lb => if a = KA.logLevel + 0x58 then some (.lit 2) else none
   | op => Enter.extra dt a op
 
+def writable (j : Nat) : Bool := j < 0xce70 || (0xfe80 ≤ j && j < 0xff28)
+
 def data (img : Image) (dt : File) : Data :=
-  ⟨Dtb.byte dt,dt.size,roBytes img,fun j => j < 0xe70 || (0x3e80 ≤ j && j < 0x3f28),extra dt⟩
+  ⟨Dtb.byte dt,dt.size,roBytes img,writable,extra dt⟩
 
 def initial (dt : File) : Model :=
   let r := ((Regs.init.set 1 (.lit (KA.chosen+0x3c))).set 2 (.lit (KA.sp-0x31f0))).set 8 (.lit (KA.sp-0x110))
   let a := (r.set 10 (.lit (KA.sp-0x31e8))).set 11 (.lit (KA.sp-0x31b0))
   let b := ((a.set 12 (.lit Find.keyVA)).set 13 (.lit 7)).set 14 (.lit KA.deviceTree)
   let c := ((b.set 15 (.lit 0)).set 18 (.lit (KA.sp-0x180))).set 22 (.lit (KA.sp-0x110))
-  ⟨c.set 9 (.lit Publish.flag),[⟨0xe50,8,Child.ptr dt 0⟩,⟨0xe58,8,Child.len dt 0⟩,
-    ⟨0xe60,8,.lit KA.earlyInfo⟩,⟨0xe68,8,.lit Chosen.returnPC⟩]⟩
+  ⟨c.set 9 (.lit Publish.flag),[⟨0xc000 + 0xe50,8,Child.ptr dt 0⟩,⟨0xc000 + 0xe58,8,Child.len dt 0⟩,
+    ⟨0xc000 + 0xe60,8,.lit KA.earlyInfo⟩,⟨0xc000 + 0xe68,8,.lit Chosen.returnPC⟩]⟩
 
 def start (dt : File) := Cut.freeze KA.nodeFind (initial dt)
 
+/-- Only require the registers and stack cell consumed by ParseCall.
+A present bootargs property leaves its length and string address in
+s4 and s5. Neither value is fixed by the next contract. -/
 def Final (c : Cut) : Prop :=
   c.pc = M0.Args.returnPC ∧
   c.model.regs.get 2 = .lit Publish.stack ∧ c.model.regs.get 3 = .reg 3 ∧
   c.model.regs.get 8 = .lit Copy.infoDst ∧ c.model.regs.get 9 = .lit Publish.flag ∧
   c.model.regs.get 18 = .lit (KA.sp-0x180) ∧ c.model.regs.get 19 = .reg 19 ∧
-  c.model.regs.get 20 = .lit 0 ∧ c.model.regs.get 21 = .lit 1 ∧
   c.model.regs.get 22 = .lit (KA.sp-0x110) ∧
-  lookup 0x3ef0 8 c.cells = some (.lit 0)
+  lookup (0xc000+0x3ef0) 8 c.cells = some (.lit 0)
 
 instance (c : Cut) : Decidable (Final c) := by unfold Final; infer_instance
 
 def Verified (img : Image) (dt : File) (n : Nat) :=
-  ∃ c, Cut.advance (data img dt) (start dt) n = some c ∧ Final c
+  ∃ c, @Cut.advance Stack.Window.whole (data img dt) (start dt) n = some c ∧ Final c
 
 variable {machine : MachineConfig} {dt : File} {pa : PAddr} {fw : Nat}
     {i : Input machine dt pa fw} {img : Image} {m : Memory} {e : Env} {st : Bytes}
@@ -83,13 +88,18 @@ theorem regs (pa : PAddr) (dt : File) (f : RegFile) (eq : e.regs = inputRegs pa 
     set_known _ 13 _ (by rfl),set_known _ 14 _ (by rfl),set_known _ 15 _ (by rfl),
     set_known _ 18 _ (by rfl),set_known _ 22 _ (by rfl),set_known _ 9 _ (by rfl)]
 
-theorem stack (img : Image) (f : RegFile) (base : e.base = Rust.linearVA pa) :
-    Match e (Find.stack img pa dt (Input.atChosen pa dt f)) (initial dt).cells := by
+private theorem read_join (lo hi : Bytes) (j n : Nat) :
+    read (Split.join lo hi) (0xc000+j) n = read hi j n := by
+  change read (Split.join lo hi) (Input.Tail.deepSize+j) n = _
+  rw [← Split.read_upper,Split.upper_join]
+
+theorem stack (lo : Bytes) (img : Image) (f : RegFile) (base : e.base = Rust.linearVA pa) :
+    Match e (Split.join lo (Find.stack img pa dt (Input.atChosen pa dt f))) (initial dt).cells := by
   let r := Input.atChosen pa dt f
   obtain ⟨ptr,len⟩ := Node.descriptor img pa dt r
   intro c hc
   simp only [initial,List.mem_cons,List.not_mem_nil,or_false] at hc
-  rcases hc with rfl|rfl|rfl|rfl <;> simp only [Cell.agrees,trunc8,Child.ptr,Child.len,Value.eval]
+  rcases hc with rfl|rfl|rfl|rfl <;> simp only [Cell.agrees,read_join,trunc8,Child.ptr,Child.len,Value.eval]
   · rw [ptr,Find.ptr,applyWord_eq,Find.base_eq,base,Nat.add_zero]
     simp [← Find.start_eq pa dt,Ascii.idx]
   · rw [len,Node.Property.available,Nat.sub_zero,← Find.length_eq pa dt]

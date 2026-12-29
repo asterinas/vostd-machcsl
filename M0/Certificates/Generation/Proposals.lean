@@ -1,4 +1,5 @@
 import M0.DeviceTree.CPU.Boot
+import M0.DeviceTree.Arguments.Diagnostic
 import M0.Certificates.Checks
 import M0.Certificates.Checks.Search
 import M0.Certificates.Generation.File
@@ -55,8 +56,7 @@ def propose (img : Image) (dt : File) (budget := proposalBudget dt.size) : Optio
   let mut pos := start
   let mut children := #[]
   for node in tree.children do
-    let kind ← if node.named "cpu" then some (Kind.cpu (Fdt.hartId dt node).isSome)
-      else if CpuMap.Skippable node.name then some Kind.topology else none
+    let kind := if node.named "cpu" then Kind.cpu (Fdt.hartId dt node).isSome else Kind.topology
     let f := counting children.isEmpty
     let step : Step := ⟨parent,pos,0,node.name.length,0⟩
     let candidate := match kind with
@@ -114,8 +114,10 @@ def proposeCuts (mask : Family.Mask) (d : Data) (start : Cut) (stop : PAddr)
       state := t.model
       pc := t.pc
     | none =>
-      let some (dest,t) := Family.step mask d pc state
-        | throwError "unsupported operation or a load overlapping a protected DTB payload in block {total} at {pc}"
+      let some (dest,t) := Family.step mask d pc state | do
+        if let some cause := Diagnostic.identify pc state then
+          throwError "DTB parser stopped at {pc} in block {total}. {cause.message}"
+        throwError "unsupported operation or a load overlapping a protected DTB payload in block {total} at {pc}"
       state := t
       pc := dest
       steps := steps+1

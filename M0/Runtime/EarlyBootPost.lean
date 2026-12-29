@@ -1,3 +1,4 @@
+import M0.Runtime.Metadata.Caller
 import M0.Runtime.Metadata.Borrow.Cells
 import M0.Runtime.Metadata.Scan
 import M0.Runtime.Allocation.Space
@@ -9,11 +10,19 @@ namespace M0.Runtime
 open MachCSL M0.Early
 open Node (frame)
 
+/-- Runtime verbosity and the custom logger installation flag. -/
+structure Metadata.LogFlags (m : Memory) : Prop where
+  level : Report.Word m Logger.logPA 1 8
+  custom : Report.Word m (Logger.logPA+24) 1 0
+
 structure EarlyBootPost (b : BootConfig) (r : RegMap) (xs : Bytes) (m : Memory) : Prop where
   report : Report b (frame r xs m)
   space : Allocation.Space b (frame r xs m).mem
   cells : Metadata.Borrow.FirstCells (frame r xs m).mem
   pair : read xs 0x3e58 8 = Metadata.message ∧ read xs 0x3e60 8 = Metadata.argArray
+  s0 : read xs 0x3de0 8 = KA.earlyInfo
+  saved : Metadata.Caller.Held (frame r xs m).mem
+  flags : Metadata.LogFlags (frame r xs m).mem
 
 /-- Keep the exact prefix for users of the full boot theorem. A continuation
 can reason about the call using only `post`, independently of the parser. -/

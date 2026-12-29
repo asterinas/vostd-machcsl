@@ -12,15 +12,15 @@ set_option maxRecDepth 32768
 
 open Family
 
-def branchMask (src : File) (pos : Nat) : Mask :=
-  { scanMask src with fields := (scanMask src).fields.filter (fun p => decide (p ≠ ⟨pos,5⟩)) }
+def branchMask (src : File) (pos : Nat) (width : StatusWidth := .usual) : Mask :=
+  { scanMask src with fields := (scanMask src).fields.filter (fun p => decide (p ≠ ⟨pos,width.size⟩)) }
 
-def paint (src : File) (pos : Nat) (enabled : Bool) : File :=
-  Edit.write src pos 5 (if enabled then 0x6f6b617900 else 0x6661696c00)
+def paint (src : File) (pos : Nat) (enabled : Bool) (width : StatusWidth := .usual) : File :=
+  Edit.write src pos width.size (width.value enabled)
 
-def hit (src dt : File) (pos : Nat) (enabled : Bool) : Bool :=
-  let sample := paint src pos enabled
-  (List.range 5).all fun j => sample.byte (pos+j) == dt.byte (pos+j)
+def hit (src dt : File) (pos : Nat) (enabled : Bool) (width : StatusWidth := .usual) : Bool :=
+  let sample := paint src pos enabled width
+  (List.range width.size).all fun j => sample.byte (pos+j) == dt.byte (pos+j)
 
 structure Round where
   pos : Nat
@@ -43,14 +43,19 @@ def update (img : Image) (src : File) (a b : Cut) (seen : Bool) : Bool :=
 /-- Both status branches must establish the same predicate. At a loop
 boundary we need a common state for the next round. At the return we
 only need the architectural observations in Final. -/
+def Round.checkVia (img : Image) (src : File) (c : Cut) (r : Round)
+    (probeResult post : Cut → Prop) (width : StatusWidth := .usual) : Prop :=
+  40 ≤ r.pos ∧
+  checked (branchMask src r.pos width) (framed img (paint src r.pos false width))
+    post c r.skip ∧
+  checked (branchMask src r.pos width) (framed img (paint src r.pos true width))
+    probeResult c r.probe ∧
+  checked (scanMask src) (framed img src) post r.resume r.back
+
 def Round.check (img : Image) (src : File) (c : Cut) (r : Round)
     (post : Cut → Prop) : Prop :=
-  40 ≤ r.pos ∧
-  checked (branchMask src r.pos) (framed img (paint src r.pos false))
-    post c r.skip ∧
-  checked (branchMask src r.pos) (framed img (paint src r.pos true))
-    (fun t => (update img src t r.resume false && update img src t r.resume true) = true) c r.probe ∧
-  checked (scanMask src) (framed img src) post r.resume r.back
+  r.checkVia img src c
+    (fun t => (update img src t r.resume false && update img src t r.resume true) = true) post
 
 def Round.valid (img : Image) (src : File) (c : Cut) (r : Round) : Prop :=
   r.check img src c (fun t => covers t r.out = true)

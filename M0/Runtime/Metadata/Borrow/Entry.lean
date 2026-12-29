@@ -42,6 +42,13 @@ private theorem accessSlots : ∀ v ∈ slots, legal v 8 imageBank = true ∧
       (physical v).toNat < Input.Tail.apPA.toNat)) = true := by decide +kernel
   exact fun v hv => of_decide_eq_true (List.all_eq_true.mp ok _ hv)
 
+theorem entryShape {a t : State} (entry : Descriptor.AtLoop b a t) :
+    Shape a.mem t.mem := by
+  rcases entry.writes with ⟨_,e⟩ | ⟨_,e⟩
+  all_goals
+    rw [e]
+    exact (((Shape.put ..).trans (.put ..)).trans (.put ..)).trans (.put ..)
+
 theorem stackAtExit (p : Plan b) (h : Resume b (frame q ys m))
     (d : Done b (frame q ys m) xs s) :
     Ready s ∧ Word s.mem (Report.metaPA+16) 8 (FrameMeta.trackedStart b) := by
@@ -50,12 +57,7 @@ theorem stackAtExit (p : Plan b) (h : Resume b (frame q ys m))
       (Descriptor.spanFor b xs).covers a 8 ≠ true := by
     intro hit
     exact Nat.not_le_of_gt (Nat.lt_of_lt_of_le lo (Descriptor.above p)) (View.inside_iff.mpr hit).1
-  have shape : Shape (Descriptor.extend b (frame q ys m) xs).mem t.mem := by
-    rcases entry.writes with ⟨_,e⟩ | ⟨_,e⟩
-    · rw [e]
-      exact (((Shape.put ..).trans (.put ..)).trans (.put ..)).trans (.put ..)
-    rw [e]
-    exact (((Shape.put ..).trans (.put ..)).trans (.put ..)).trans (.put ..)
+  have shape := entryShape entry
   have start : Word (Descriptor.extend b (frame q ys m) xs).mem
       (Report.metaPA+16) 8 (FrameMeta.trackedStart b) :=
     (cons_word (sep (by decide +kernel))).mpr h.start

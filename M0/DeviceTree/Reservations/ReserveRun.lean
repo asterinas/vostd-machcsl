@@ -58,7 +58,7 @@ structure AtInitrd (img : Image) (pa : PAddr) (dt : File) (b : BootConfig) (t : 
 variable [platform : Board] (i : Input machine dt pa fw)
 
 theorem kernelFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : Ready img pa dt i.config s)
     (trace : Cut.advance (data img dt) (start dt) n = some c) (endOk : empty c = true) :
     ∃ t, program.run i.config.ram pc s (n+3) = some (KA.initramfs,t) ∧
@@ -72,7 +72,7 @@ theorem kernelFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
   have pos : e.base = Rust.linearVA pa := by rw [base,location]; simp
   have path := Cut.correct trace
   rw [start,Cut.thaw] at path
-  have acc := Discover.access (img := img) i (i.plan h) ok mapped hn base
+  have acc := Discover.access (img := img) i (i.plan h) ok mapped base
   obtain ⟨u,small,mem,allow⟩ := run_eq acc (stack pos r has) path
   obtain ⟨dest,args,gp,word⟩ := post endOk mem (by rw [eq]; exact r.gp)
   rw [seed_eq _ _ e _ _ (by rw [eq]; exact r.regs),eq,dest] at small
@@ -101,12 +101,12 @@ theorem kernelFrame (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
     initRoPA.toNat by decide +kernel) lo))
 
 theorem kernel (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39)
     (r : Ready img pa dt i.config s)
     (trace : Cut.advance (data img dt) (start dt) n = some c) (endOk : empty c = true) :
     ∃ t, program.run i.config.ram pc s (n+3) = some (KA.initramfs,t) ∧
       AtInitrd img pa dt i.config t := by
-  obtain ⟨t,run,post,_⟩ := kernelFrame i h ok mapped hn r trace endOk
+  obtain ⟨t,run,post,_⟩ := kernelFrame i h ok mapped r trace endOk
   exact ⟨t,run,post⟩
 
 end Reserve

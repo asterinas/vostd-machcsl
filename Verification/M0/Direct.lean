@@ -20,7 +20,8 @@ def fromSearches (dt : File) (p : Feature.Plan)
   t.certificate (Queries.args_ok args) (Queries.tables_ok room tables initrd)
     (by kernel_rfl) (Feature.Plan.evidence isa stable)
 
-theorem BootFile.of_searches {dt : File} (c : Family.Certificate image dt (harts dt)) :
+theorem BootFile.of_searches {dt : File} {masks : Feature.Masks}
+    (c : Family.Certificate image dt (harts dt) masks) :
     BootFile dt := by
   intro r read _
   rw [← FromFile.harts_eq read]

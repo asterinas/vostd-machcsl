@@ -3,7 +3,18 @@ import M0.Runtime.Format.Request
 import M0.Runtime.Format.Epilogue.Spec
 import M0.Runtime.Format.Unlock.Spec
 import M0.Runtime.Metadata.Borrow.Writeback.Code
-import M0.Runtime.Metadata.Borrow.Publish.Code
+import M0.Runtime.Metadata.Borrow.Resume.Code
+import M0.Runtime.Metadata.Borrow.Mapping.Code
+import M0.Runtime.Metadata.Borrow.Leave.Code
+import M0.Runtime.Metadata.Inventory.Code
+import M0.Runtime.Metadata.Mark.Loop.Code
+import M0.Runtime.FrameAllocator.Begin.Code
+import M0.Runtime.FrameAllocator.FirstLog.Code
+import M0.Runtime.FrameAllocator.Chunk.Code
+import M0.Runtime.FrameAllocator.PushChunk.More.Code
+import M0.Runtime.FrameAllocator.ReturnAdd.Code
+import M0.Runtime.FrameAllocator.Advance.Code
+import M0.Runtime.Metadata.Mark.Jump
 
 /-! Specialize the general output loop to the INFO slice at the
 selected formatter request, using the exact post-replay memory. -/
@@ -22,10 +33,19 @@ structure Message (img : Image) : Prop where
 def writerCode := Early.code writer ++ code
 def borrowEntry := Early.code Metadata.Borrow.sites ++ (Metadata.Borrow.Guard.rows ++
   (Metadata.Borrow.Acquire.rows ++ Metadata.Borrow.Root.rows))
-def borrowCode := borrowEntry ++ (Metadata.Borrow.Writeback.allRows ++ Metadata.Borrow.Publish.rows)
+def afterWalk := Metadata.Borrow.Publish.rows ++ Metadata.Borrow.Resume.rows
+def borrowCode := borrowEntry ++ (Metadata.Borrow.Writeback.allRows ++ afterWalk)
+def inventoryCode := Metadata.Track.rows ++ (Metadata.Snapshot.rows ++
+  (((Metadata.Inventory.rows ++ Metadata.Mark.Start.rows) ++ Metadata.Mark.Loop.fullRows) ++
+   (FrameAllocator.Begin.rows ++ FrameAllocator.FirstLog.rows)))
+def accountCode := Early.code FrameAllocator.Feed.sites ++ FrameAllocator.Add.rows
+def allocatorCode := (accountCode ++ Early.code (FrameAllocator.Split.sites ++ FrameAllocator.Choose.sites)) ++
+  (FrameAllocator.Lock.rows ++ FrameAllocator.Chunk.rows)
+def insertionCode := (FrameAllocator.PushChunk.More.rows ++ Early.code FrameAllocator.Chunk.resume) ++
+  FrameAllocator.ReturnAdd.rows ++ FrameAllocator.Advance.extraRows
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
-    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ borrowCode))))))))
+    (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ (borrowCode ++ (Metadata.Borrow.Mapping.extra ++ (Metadata.Borrow.Leave.rows ++ (inventoryCode ++ (allocatorCode ++ insertionCode)))))))))))))
 def program := toWriter.reserve reservedCode
 
 structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
@@ -36,13 +56,17 @@ structure Linked [Board] (img : Image) : Prop extends Input.OutputCode img where
   body : Body img
   flags : FlagBytes img
   digits : HexBytes img
+  jumps : Metadata.Mark.Jump.ImageOK img
 
 theorem Linked.checked [Board] {img : Image} (h : Linked img) :
     codeOK img writerCode = true ∧ codeOK img (Early.code literalSites) = true ∧
     codeOK img (Early.code nextSites) = true ∧ codeOK img (Early.code innerPath) = true ∧
     codeOK img (Early.code rangePath) = true ∧ codeOK img (Early.code hexCode.sites) = true ∧
     codeOK img (Early.code integralPath) = true ∧ codeOK img (Early.code finalPath) = true ∧
-    codeOK img (Early.code Unlock.sites) = true ∧ codeOK img borrowCode = true := by
+    codeOK img (Early.code Unlock.sites) = true ∧ codeOK img borrowCode = true ∧
+    codeOK img Metadata.Borrow.Mapping.extra = true ∧ codeOK img Metadata.Borrow.Leave.rows = true ∧
+    codeOK img inventoryCode = true ∧ codeOK img allocatorCode = true ∧
+    codeOK img insertionCode = true := by
   have ok := h.loop.instructions
   simpa only [reservedCode,codeOK_append,Bool.and_eq_true] using ok
 
@@ -56,7 +80,7 @@ theorem Linked.unlockOK [Board] {img : Image} (h : Linked img) :
     codeOK img (Early.code Unlock.sites) = true := h.checked.2.2.2.2.2.2.2.2.1
 
 theorem Linked.borrowOK [Board] {img : Image} (h : Linked img) :
-    codeOK img borrowCode = true := h.checked.2.2.2.2.2.2.2.2.2
+    codeOK img borrowCode = true := h.checked.2.2.2.2.2.2.2.2.2.1
 
 theorem Linked.loopOK [Board] {img : Image} (h : Linked img) :
     codeOK img code = true := by
@@ -74,7 +98,7 @@ theorem message {img : Image} {m : Memory} (h : Message img) (ro : ReadOnly img 
     by decide +kernel,by decide +kernel,h.third.word ro,
     by decide +kernel,by decide +kernel,h.fourth.word ro,by decide +kernel⟩
 
-theorem requestLive (r : RegMap) : Live returnPC (request r) infoText (infoText+4) 0x49 := by
+theorem requestLive (r : RegMap) (d : LogSite := .metadata) : Live returnPC (request r d) infoText (infoText+4) 0x49 := by
   constructor <;> kernel_rfl
 
 theorem imageWithin [platform : Board] [BootWindow] : Allocation.imageBank.Within machine.ram :=

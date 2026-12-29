@@ -14,9 +14,10 @@ set_option maxHeartbeats 16000000
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-/-- Both launch modes reach root publication when the descriptor array fits.
-The supervisor entry also supports AP copies across the split through
-the first formatting call. Use `LogSafety.apReady` for a common report. -/
+/-- With an ordinary AP layout and sufficient mapped pages, both launch
+modes return from frame allocator setup. The supervisor entry also
+supports AP copies across the split through the first formatting call.
+Use `LogSafety.apReady` for the common report. -/
 theorem hardwareLog (hw : Hardware) (xs : List (Payloads.Update dt) := []) :
     LogSafety (GF := GF) (hardwareFile hw xs) :=
   logsFor uniform (uniform.patched (cpuTable.compatible hw uniform cpuTable_valid) xs)

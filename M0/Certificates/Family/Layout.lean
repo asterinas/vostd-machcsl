@@ -122,6 +122,10 @@ theorem args_eq (a : Agreement h src dt) : Args.extra dt = Args.extra src := by
   funext p op
   cases op <;> simp only [Args.extra,a.enter_eq]
 
+theorem feature_eq (a : Agreement h src dt) : Feature.featureExtra dt = Feature.featureExtra src := by
+  funext p op
+  cases op <;> simp only [Feature.featureExtra,a.enter_eq]
+
 variable (a : Agreement h src dt) (img : Image)
 include a
 
@@ -135,7 +139,7 @@ theorem initrd : Compatible h (Reserve.initData img src) (Reserve.initData img d
   ⟨a.size,rfl,rfl,a.args_eq,a.octet⟩
 
 theorem features : Compatible h (Feature.data img src) (Feature.data img dt) :=
-  ⟨a.size,rfl,rfl,a.enter_eq,a.octet⟩
+  ⟨a.size,rfl,rfl,a.feature_eq,a.octet⟩
 
 theorem cpus : Compatible h (Enter.data src (roBytes img)) (Enter.data dt (roBytes img)) :=
   ⟨a.size,rfl,rfl,a.enter_eq,a.octet⟩

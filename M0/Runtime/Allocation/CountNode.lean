@@ -1,6 +1,6 @@
 import M0.Runtime.Allocation.NodeInfo
 
-/-! A complete accepted child iteration. Starting with a short cpu@
+/-! A complete accepted child iteration. Starting with a CPU
 node from the child iterator, package its fields, check status, MMU and
 device_type, read the hart ID, increment s0, and ask for the next child.
 The next iterator call sees exactly the original non-stack memory and all 80 bytes of its own state. -/
@@ -21,7 +21,7 @@ variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i 
 
 variable {pa len : PAddr} {dt : File} {j : Nat} {s : Bytes}
 
-private theorem stackRead (st : Bytes) (m : Memory) (a : PAddr) (off : Nat)
+theorem stackRead (st : Bytes) (m : Memory) (a : PAddr) (off : Nat)
     (hit : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a 8 = true)
     (loc : a.toNat - initStackPA.toNat = off) :
     Word (memory st m) a 8 (read st off 8) := by
@@ -49,11 +49,11 @@ theorem ChildData.packed (h : ChildData st pa dt j)
     (field p 2 (by decide)).trans h.slice.len⟩
 
 theorem NodeInfo.iteration (info : NodeInfo b m pa dt j) {allowHigh : Bool} (p : Plan b allowHigh)
-    (h : Live r i) (ptr : r.get 20 = a) (tag : Processors.Tag b (memory st m) a len)
+    (h : Live r i) (ptr : r.get 20 = a) (tag : Pack.Recognized b (memory st m) a len)
     (tr : Traversal b (memory st m)) (src : ChildData st pa dt j) :
     ∃ k t s, program.run b.ram nodePC (frame r st m) k = some (KA.fdtChild,frame t s m) ∧
       AtNext b (i+1) m t s st := by
-  obtain ⟨⟨u,mem⟩,left,post⟩ := Pack.toUsable p h ptr tag tr
+  obtain ⟨_,⟨u,mem⟩,left,post⟩ := Pack.toUsable p h ptr tag tr
   obtain ⟨t,eq⟩ := post.rest st m rfl
   change mem = memory t m at eq
   subst mem
@@ -67,24 +67,18 @@ structure Child (b : BootConfig) (m : Memory) (st : Bytes) (pa : PAddr) (dt : Fi
   ptr : read st 0x3e00 8 = a
   size : read st 0x3e08 8 = len
   nz : a ≠ 0
-  lo : 3 < len.toNat
-  hi : len.toNat ≤ 15
-  cpu : ∀ t, Cpu b (memory t m) a
-  mark : ∀ t, Byte b (memory t m) (a+3) 64
-  key : ∀ t, Cpu b (memory t m) Processors.key
+  name : ∀ t, read t 0x3e08 8 = len → Pack.Recognized b (memory t m) a len
 
 theorem Child.node (h : Child b m st pa dt j a len) : Word (memory st m) childPA 8 a := by
   rw [← h.ptr]
   exact stackRead st m childPA 0x3e00 (by decide +kernel) (by decide +kernel)
 
-theorem Child.tag (h : Child b m st pa dt j a len) : Processors.Tag b (memory st m) a len := by
-  refine ⟨?_,h.lo,h.hi,h.cpu st,h.mark st,h.key st⟩
-  rw [← h.size]
-  exact stackRead st m Name.lengthPA 0x3e08 (by decide +kernel) (by decide +kernel)
+theorem Child.tag (h : Child b m st pa dt j a len) : Pack.Recognized b (memory st m) a len :=
+  h.name st h.size
 
 theorem Child.initializeKey (h : Child b m st pa dt j a len) :
     Child b m (write st 0x3d20 8 regName) pa dt j a len := by
-  refine ⟨⟨?_,?_,?_⟩,?_,?_,h.nz,h.lo,h.hi,h.cpu,h.mark,h.key⟩
+  refine ⟨⟨?_,?_,?_⟩,?_,?_,h.nz,h.name⟩
   all_goals rw [Node.read_other _ _ _ _ (by decide)]
   · exact h.tree
   · exact h.slice.ptr

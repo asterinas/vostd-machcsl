@@ -1,4 +1,4 @@
-import Verification.M0.Traverse
+import Verification.M0.Mixed
 
 /-! Choose a method of proving the parser obligations from the input
 file. The same dispatcher checks a standalone target and builds a
@@ -50,6 +50,14 @@ private def singleProfile (src u cert : Ident) : CommandElabM Unit := do
 private def checkActive (src file : Ident) (profile : Option Ident) : CommandElabM Unit := do
   let tree ← liftTermElabM (embedded src)
   let cert := follow file "Certificate"
+  let positions := Feature.Canonical.offsets tree
+  -- With one slot every launch takes the same active branch. Its actual
+  -- ISA mask is enough for the reusable profile, even on a pattern miss.
+  if (profile.isNone || positions.length == 1) &&
+      !Feature.Canonical.accepts image tree positions then
+    selectedBoot src file
+    if let some u := profile then singleProfile src u cert
+    return
   match methodFor tree with
   | .shared =>
     let ready := follow file "Ready"
@@ -68,14 +76,16 @@ private def checkActive (src file : Ident) (profile : Option Ident) : CommandEla
     elabCommand (← `(theorem $file : BootFile $src := BootFile.of_searches $cert))
     if let some u := profile then loopProfile src u cert cert
   | .observed =>
-    if profile.isSome && (Feature.Canonical.offsets tree).length != 1 then
+    if profile.isSome && positions.length != 1 then
       throwError "The ISA branches did not join. A reusable source needs a proof for every nonempty selection. The selected path can be checked with M0_TARGET_DTB."
     logInfo "Checking the actual status branches and query lengths"
     elabCommand (← `(trace_boot $src as $file))
     if let some u := profile then singleProfile src u cert
 
-elab "sample_active% " src:ident ", " pos:num : term => do
-  let dt := Feature.paint (← embedded src) pos.getNat true
+elab "sample_active% " src:ident ", " pos:num ", " len:num : term => do
+  let some width := StatusWidth.ofLength len.getNat
+    | throwError "The CPU status field does not have an editable width"
+  let dt := Feature.paint (← embedded src) pos.getNat true width
   return mkApp2 (mkConst ``MachCSL.Binary.File.mk) (toExpr dt.size) (toExpr dt.chunks)
 
 -- Compare the offsets as ordinary data. Reducing definitional equality
@@ -100,6 +110,21 @@ original input again, including its masks and every immutable byte. -/
 def deriveFile (src file : Ident) (profile : Option Ident := none) : CommandElabM Unit := do
   let tree ← liftTermElabM (embedded src)
   let positions := Feature.Canonical.offsets tree
+  -- A missing status is enabled by the kernel. Longer values such as
+  -- "disabled" and the short "ok" also fall outside the five-byte editor.
+  -- Use the actual child classifications, without inventing a status slot.
+  -- When count_processors skips an otherwise usable CPU there is no
+  -- one-to-one mapping from editable status slots to counted harts.
+  if positions.isEmpty || (positions.any fun i => !Raw.encoded tree i) ||
+      (profile.isNone && !Raw.inventory tree) then
+    if profile.isSome then
+      throwError "A mutable five-byte status profile needs an explicit okay/fail field on each CPU. Use verify_input for this layout."
+    let some parsed := Fdt.parse tree | throwError "Invalid DTB"
+    unless parsed.children.any (fun n => (Fdt.hartId tree n).isSome) do
+      throwError "No enabled CPU in the selected DTB"
+    logInfo "Checking the actual CPU status encodings and ISA probe"
+    selectedBoot src file
+    return
   if positions.any (Raw.on tree) then
     checkActive src file profile
     return
@@ -109,7 +134,7 @@ def deriveFile (src file : Ident) (profile : Option Ident := none) : CommandElab
   let evidence := follow file "Layout"
   logInfo "No active CPU. Checking one enabled representative and transferring its layout."
   let idx := Syntax.mkNumLit (toString i)
-  elabCommand (← `(def $base : File := sample_active% $src, $idx))
+  elabCommand (← `(def $base : File := sample_active% $src, $idx, 5))
   checkActive base active (some evidence)
   elabCommand (← `(theorem $file : BootFile $src :=
     BootFile.of_profile $evidence (by kernel_rfl)))

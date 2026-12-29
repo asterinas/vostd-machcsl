@@ -13,11 +13,16 @@ open M0.Runtime.View M0.Runtime.Allocation
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 32768
 
+def blocks (w : Fdt.Widths) :=
+  (DecodeStart.path w).length + (Decode.blocks w + (DecodeStore.path w).length)
+
+theorem wideBlocks : blocks .wide = 23 := by decide +kernel
+
 structure Field (b : BootConfig) (dt : File) (j : Nat) : Prop where
   length : dt.size = b.dtbBytes
-  valid : j+16 ≤ dt.size
-  base : Fdt.be dt j 8 = b.ram.base
-  size : Fdt.be dt (j+8) 8 = b.ram.size
+  valid : j+(Fdt.memoryWidths dt).length ≤ dt.size
+  base : Fdt.be dt j (Fdt.memoryWidths dt).address.bytes = b.ram.base
+  size : Fdt.be dt (j+(Fdt.memoryWidths dt).address.bytes) (Fdt.memoryWidths dt).size.bytes = b.ram.size
 
 structure Source (b : BootConfig) (dt : File) (j : Nat) (s : State) : Prop where
   sep : View.separated s.mem
@@ -25,7 +30,7 @@ structure Source (b : BootConfig) (dt : File) (j : Nat) (s : State) : Prop where
   regs : Reserved.known s.regs DecodeStart.initial = true
   gp : bootGP s.regs
   file : View.hasSpan s.mem (Decode.blob b.dtb dt)
-  iterator : DecodeStart.Iterator s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j)
+  iterator : DecodeStart.Iterator (Fdt.memoryWidths dt) s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j)
   count : Report.Word s.mem Search.gapPA 8 0
 
 def Stable (a : PAddr) (n : Nat) := DecodeStart.Stable a n ∧ DecodeStore.Stable a n
@@ -43,8 +48,8 @@ variable {b : BootConfig} {dt : File} {j : Nat} {s u v : State}
 
 private theorem ready (p : Plan b allowHigh) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
     (f : Field b dt j) (h : Source b dt j s)
-    (d : DecodeStart.Done s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j) u) :
-    Decode.Source b dt j u := by
+    (d : DecodeStart.Done (Fdt.memoryWidths dt) s.mem (Rust.linearVA b.dtb + BitVec.ofNat 64 j) u) :
+    Decode.Source (Fdt.memoryWidths dt) b dt j u := by
   have r := d.regs
   simp only [Reserved.known,DecodeStart.final,DecodeStart.initial,List.cons_append,List.nil_append,
     List.all_cons,List.all_nil,Bool.and_eq_true,checkWord_eq,bne_iff_ne,and_true] at r
@@ -60,8 +65,8 @@ private theorem ready (p : Plan b allowHigh) (mapped : b.dtb.toNat + dt.size ≤
   simp only [DecodeStart.Stable,DecodeStart.region,Interval.apart]
   omega
 
-private theorem registers (h : Reserved.known u.regs DecodeStart.final = true)
-    (r : Decode.Tuple dt j u v) : Reserved.known v.regs DecodeStore.initial = true := by
+private theorem registers (h : Reserved.known u.regs (DecodeStart.final (Fdt.memoryWidths dt)) = true)
+    (r : Decode.Tuple (Fdt.memoryWidths dt) dt j u v) : Reserved.known v.regs DecodeStore.initial = true := by
   simp only [Reserved.known,DecodeStart.final,DecodeStart.initial,DecodeStore.initial,
     List.cons_append,List.nil_append,List.all_cons,List.all_nil,Bool.and_eq_true,
     checkWord_eq,bne_iff_ne,and_true] at h ⊢
@@ -82,16 +87,16 @@ private theorem registers (h : Reserved.known u.regs DecodeStart.final = true)
 
 theorem run (p : Plan b allowHigh) (mapped : b.dtb.toNat + dt.size ≤ 2^39)
     (f : Field b dt j) (h : Source b dt j s) :
-    ∃ t, program.run b.ram DecodeStart.pc s 23 = some (KA.reservations,t) ∧ Done b s.mem t := by
+    ∃ t, program.run b.ram DecodeStart.pc s (blocks (Fdt.memoryWidths dt)) = some (KA.reservations,t) ∧ Done b s.mem t := by
   obtain ⟨u,start,d⟩ := DecodeStart.run p h.sep h.space h.regs h.gp h.iterator
   obtain ⟨v,readPair,r⟩ := Decode.tuple p (ready p mapped f h d)
   have shape := (runShape readPair).trans d.shape
   have base : v.regs.get 19 = b.base := by
     rw [BootConfig.base,← f.base,← r.base,BitVec.ofNat_toNat,BitVec.setWidth_eq]
-  have size : v.regs.get 11 = b.bytes := by
+  have size : Decode.clean (Fdt.memoryWidths dt).size (v.regs.get 11) = b.bytes := by
     rw [BootConfig.bytes,← f.size,← r.size,BitVec.ofNat_toNat,BitVec.setWidth_eq]
   have gp : bootGP v.regs := (r.keep 3 (by decide) (by decide)).trans d.gp
-  have src : DecodeStore.Source b v :=
+  have src : DecodeStore.Source (Fdt.memoryWidths dt) b v :=
     ⟨by unfold View.separated; rw [shape]; exact h.sep,registers d.regs r,base,size,gp,
      by unfold View.available; rw [shape]; exact h.space,
      r.writes.keep (d.keep h.count (by decide +kernel)) (by decide +kernel),

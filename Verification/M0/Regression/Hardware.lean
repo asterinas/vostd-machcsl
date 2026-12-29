@@ -15,6 +15,7 @@ set_option maxHeartbeats 64000000
 
 private def table : CpuTable dt4 := (CpuTable.read dt4).get (by kernel_rfl)
 private theorem valid : table.Valid := by decide +kernel
+private theorem fullSize : (Fdt.memoryWidths dt4).size ≠ .one := by decide +kernel
 private theorem covered : Payloads.protects dt4 = true := by kernel_rfl
 private theorem source : Uniform image dt4 := Platforms.layouts dt4 (.tail _ (.tail _ (.head _)))
 private theorem slots : table.rows.length = 4 := by kernel_rfl
@@ -36,7 +37,8 @@ private theorem ids : (profile clock disabled).resources table.rows.length = ⟨
 
 theorem decoded :
     Runtime.discover (table.patched (profile clock disabled) xs) = some ⟨bank,[15,13,9]⟩ := by
-  have bounds : (profile clock disabled).encodable := by
+  have bounds : (profile clock disabled).encodable (Fdt.memoryWidths dt4) := by
+    rw [show Fdt.memoryWidths dt4 = .wide by kernel_rfl]
     change bank.base < 2^64 ∧ bank.size < 2^64
     decide
   rw [table.decode_patched _ source valid covered bounds,ids]
@@ -71,24 +73,25 @@ variable {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx
 theorem supervisor :
     SupervisorSafety (GF := GF) image (table.patched (profile clock disabled) xs)
       0x83e00000 0x200000 9 := by
-  apply table.supervisor _ code.onBoard source valid covered
+  apply table.supervisor _ code.onBoard source valid covered (fun h => (fullSize h).elim)
   rw [ids]
   decide +kernel
 
 theorem reset :
     ResetSafety (GF := GF) image (table.patched (profile clock disabled) xs) 0x200000 stub := by
-  apply table.reset _ code.onBoard source valid covered
+  apply table.reset _ code.onBoard source valid covered (fun h => (fullSize h).elim)
   rw [ids]
   decide +kernel
 
 theorem any_mask (enabled : Nat → Bool) (i : Nat) (slot : i < 4) (on : enabled i = true) :
     SupervisorSafety (GF := GF) image (table.patched (policy clock enabled) xs)
       0x83e00000 0x200000 ((policy clock enabled).hartId i).toNat :=
-  table.supervisor _ code.onBoard source valid covered (selected clock enabled i slot on) xs
+  table.supervisor _ code.onBoard source valid covered (fun h => (fullSize h).elim)
+    (selected clock enabled i slot on) xs
 
 theorem reset_any_mask (enabled : Nat → Bool) (on : enabled 1 = true) :
     ResetSafety (GF := GF) image (table.patched (policy clock enabled) xs) 0x200000 stub := by
-  apply table.reset _ code.onBoard source valid covered
+  apply table.reset _ code.onBoard source valid covered (fun h => (fullSize h).elim)
   exact selected clock enabled 1 (by decide) on
 
 end M0.HardwareChecks

@@ -61,25 +61,35 @@ theorem saved (h : CanStore m us) (sep : (us.map Prod.fst).Pairwise disjoint) :
 
 open M0.Early.Instruction (execute)
 
-def storeOps (pc : PAddr) : Saves → List Instruction
+def storeOpsAt (stride : Nat) (pc : PAddr) : Saves → List Instruction
   | [] => []
-  | c :: cs => ⟨pc,pc+2,.store .sd 2 c.1 c.2⟩ :: storeOps (pc+2) cs
+  | c :: cs => ⟨pc,pc+BitVec.ofNat 64 stride,.store .sd 2 c.1 c.2⟩ ::
+    storeOpsAt stride (pc+BitVec.ofNat 64 stride) cs
+
+abbrev storeOps := storeOpsAt 2
+
+theorem pushAt (stride : Nat) {pc : PAddr} {ops : List Instruction} {r : RegMap} {xs : Saves}
+    (h : CanStore m (assignments r xs)) :
+    execute imageBank pc ⟨r,m⟩ (storeOpsAt stride pc xs ++ ops) =
+      execute imageBank (pc + BitVec.ofNat 64 (xs.length * stride))
+        ⟨r,install m (assignments r xs)⟩ ops := by
+  induction xs generalizing m pc with
+  | nil => simp [storeOpsAt,assignments,install]
+  | cons c xs ih =>
+    obtain ⟨ok,slot⟩ := h _ List.mem_cons_self
+    have tail := (CanStore.split (us := assignments r [c]) (vs := assignments r xs) h).2
+    rw [storeOpsAt,List.cons_append,execute,ite_eq_left rfl]
+    rw [store (op := .sd) (r := r) (rs := 2) (rt := c.1) (k := c.2)
+      rfl rfl ok slot,Option.bind_some]
+    refine (ih (pc := pc+BitVec.ofNat 64 stride) tail).trans ?_
+    rw [List.length_cons,Nat.succ_mul,Nat.add_comm _ stride,BitVec.ofNat_add,BitVec.add_assoc]
+    rfl
 
 theorem push {pc : PAddr} {ops : List Instruction} {r : RegMap} {xs : Saves}
     (h : CanStore m (assignments r xs)) :
     execute imageBank pc ⟨r,m⟩ (storeOps pc xs ++ ops) =
       execute imageBank (pc + BitVec.ofNat 64 (xs.length * 2))
-        ⟨r,install m (assignments r xs)⟩ ops := by
-  induction xs generalizing m pc with
-  | nil => simp [storeOps,assignments,install]
-  | cons c xs ih =>
-    obtain ⟨ok,slot⟩ := h _ List.mem_cons_self
-    have tail := (CanStore.split (us := assignments r [c]) (vs := assignments r xs) h).2
-    rw [storeOps,List.cons_append,execute,ite_eq_left rfl]
-    rw [store (op := .sd) (r := r) (rs := 2) (rt := c.1) (k := c.2)
-      rfl rfl ok slot,Option.bind_some]
-    refine (ih (pc := pc+2) tail).trans ?_
-    rw [List.length_cons,Nat.succ_mul,Nat.add_comm _ 2,BitVec.ofNat_add,BitVec.add_assoc]
-    rfl
+        ⟨r,install m (assignments r xs)⟩ ops :=
+  pushAt 2 h
 
 end M0.Runtime.Metadata.Borrow

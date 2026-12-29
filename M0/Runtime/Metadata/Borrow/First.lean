@@ -4,12 +4,11 @@ import M0.Runtime.Metadata.Borrow.Guard.Spec
 
 /-! State of the boot page table on its first borrow. The stack
 epilogues, allocator stores, descriptor initialization, borrow frame
-and guard update all preserve these three distinct fields. -/
+and guard update all preserve these distinct fields. -/
 namespace M0.Runtime.Metadata.Borrow
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation
 open Node (frame)
 open Report (Word)
-open private slots location from M0.Runtime.Metadata.Borrow.Entry
 
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 65536
@@ -23,56 +22,29 @@ theorem release (h : FirstCells (Node.Cpus.memory xs m))
     (released : Format.Console.Unlock.Post b ys m q rest) :
     FirstCells (frame q ys rest).mem := by
   apply (h.newStack ys).move
-  intro a k cell old
+  intro a k value cell old
   apply released.writes.keep old
-  rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
+  cases cell <;> decide +kernel
 
 theorem descriptors (h : FirstCells s.mem) (p : Plan b) (d : Descriptor.Through b s data t n) :
     FirstCells t.mem := by
-  obtain ⟨v,entry,init⟩ := d.execution
   apply h.move
-  intro a k cell word
-  have lo : a.toNat + k ≤ Input.Tail.apPA.toNat ∧ a.toNat < Input.Tail.apPA.toNat := by
-    rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
-  have miss : (Descriptor.spanFor b data).covers a k ≠ true := by
-    intro hit
-    exact Nat.not_le_of_gt (Nat.lt_of_lt_of_le lo.2 (Descriptor.above p)) (View.inside_iff.mpr hit).1
-  have old : Word (Descriptor.extend b s data).mem a k 0 := (cons_word miss).mpr word
-  refine init.keep ?_ (.inr (Nat.le_trans lo.1 (Descriptor.above p)))
-  have sep : apart metaFrame.slot 8 a k ∧ apart Report.alloc 4 a k ∧
-      apart bump 8 a k ∧ apart (Report.alloc+0x38) 8 a k ∧ apart Report.alloc 1 a k := by
-    rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
-  obtain ⟨slot,lock,low,high,unlock⟩ := sep
-  have step := other (other old slot Descriptor.returnPC) lock (1 : BitVec 32)
-  rcases entry.writes with ⟨_,e⟩ | ⟨_,e⟩
-  · rw [e]
-    exact other (other step low _) unlock _
-  rw [e]
-  exact other (other step high _) unlock _
-
-private theorem clear {a : PAddr} {k : Nat} (cell : field a k) :
-    ∀ v ∈ slots, apart (physical v) 8 a k := by
-  have test : slots.all (fun v => decide (apart (physical v) 8 a k)) = true := by
-    rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
-  exact fun v hv => of_decide_eq_true (List.all_eq_true.mp test _ hv)
+  intro a k value cell word
+  exact preserved p d word (by cases cell <;> decide +kernel)
 
 theorem borrow (h : FirstCells t.mem) (sp : t.regs.get 2 = FrameMeta.metaSP) (post : Post t u) :
     FirstCells u.mem := by
   apply h.move
-  intro a k cell word
-  apply post.keep word
-  intro item hi
-  apply clear cell
-  rw [← location sp]
-  exact List.mem_map_of_mem hi
+  intro a k value cell word
+  exact post.offFrame sp word (by cases cell <;> decide +kernel)
 
 theorem inc (h : FirstCells u.mem) (gp : bootGP u.regs) (post : Guard.Post x u out) :
     FirstCells out.mem := by
   apply h.move
-  intro a k cell word
+  intro a k value cell word
   apply post.writes.keep word
   rw [Guard.counter,show u.regs.get 3 = KA.cpuLocal from gp]
-  rcases cell with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
+  cases cell <;> decide +kernel
 
 end FirstCells
 

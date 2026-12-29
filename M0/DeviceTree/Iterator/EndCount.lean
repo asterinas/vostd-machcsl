@@ -42,7 +42,8 @@ theorem endLive (h : Live r b.harts) (abi : Node.Property.Returned r t) :
     (abi.saved 24 (by decide) (by decide)).trans h.marker,
     (abi.saved 25 (by decide) (by decide)).trans h.three⟩
 
-theorem endHeld (h : Held b (memory st m)) (kept : Kept st s 0x3d20 0x3e00 0x3db0) :
+theorem endHeld {mid : Bytes} (h : Held b (memory st m)) (off : Away st mid 0x3db0)
+    (kept : Kept mid s 0x3d20 0x3e00 0x3db0) :
     Held b (memory s m) := by
   apply h.keep (t := memory s m) rfl
   intro a n v w ha
@@ -58,7 +59,7 @@ theorem endHeld (h : Held b (memory st m)) (kept : Kept st s 0x3d20 0x3e00 0x3db
     have gap : 0x3e08 ≤ src.offset a + k := by
       change 0x3e08 ≤ a.toNat - initStackPA.toNat + k
       omega
-    exact kept (src.offset a + k) (by omega) (by omega) (by omega)
+    exact (kept (src.offset a + k) (by omega) (by omega) (by omega)).trans (off _ (by omega))
   rw [memory,cons_word (s := dst) hit]
   exact (cons_word (s := src) hit).mp w
 
@@ -78,35 +79,27 @@ theorem countBack (p : Plan b allowHigh) (live : Live r b.harts) (held : Held b 
   exact ⟨_,Allocation.first step exit,⟨rfl,live'.gp,live'.count,
     held.contents,held.fixed,held.regions⟩,rfl⟩
 
-theorem endBlocks (p : Plan b allowHigh) (reader : Reader b.ram m pa dt)
-    (live : Live r b.harts) (held : Held b (memory st m)) (ra : r.get 1 = backPC)
-    (dst : r.get 10 = sp+0xe0) (ptr : r.get 11 = Buffer.dst)
-    (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
-    (room : j+4 ≤ Fdt.word dt 36) (stop : Stop dt j) :
-    ∃ t, program.run b.ram KA.fdtChild (Stack.frame r st m) 18 =
-      some (Allocation.invoke,t) ∧ Metadata.Arguments b t ∧ ∃ xs, t.mem = memory xs m := by
-  obtain ⟨t,s,run,post⟩ := endRun (Node.Cpus.context p).window reader countLayout
-    (countCall live ra dst ptr) slice active room stop
-  rw [ra] at run
-  obtain ⟨u,rest,args,mem⟩ := countBack p (endLive live post.abi) (endHeld held post.kept) post.empty
-  exact ⟨u,Program.chain run rest,args,s,mem⟩
-
 theorem endCount (p : Plan b allowHigh) (reader : Reader b.ram m pa dt)
     (live : Live r b.harts) (held : Held b (memory st m)) (ra : r.get 1 = backPC)
     (dst : r.get 10 = sp+0xe0) (ptr : r.get 11 = Buffer.dst)
     (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
-    (room : j+4 ≤ Fdt.word dt 36) (stop : Stop dt j) :
+    (closed : endCheck dt j = true) :
     ∃ k t, program.run b.ram KA.fdtChild (Stack.frame r st m) k =
-      some (Allocation.invoke,t) ∧ Metadata.Arguments b t ∧ ∃ xs, t.mem = memory xs m :=
-  ⟨18,endBlocks p reader live held ra dst ptr slice active room stop⟩
+      some (Allocation.invoke,t) ∧ Metadata.Arguments b t ∧ ∃ xs, t.mem = memory xs m := by
+  obtain ⟨_,steps,room,stop⟩ := endCheck.sound closed
+  obtain ⟨_,t,_,s,run,off,post⟩ := endRun (Node.Cpus.context p).window reader countLayout
+    (countCall live ra dst ptr) slice active steps room (.inl stop)
+  rw [ra] at run
+  obtain ⟨u,rest,args,mem⟩ := countBack p (endLive live post.abi) (endHeld held off post.kept) post.empty
+  exact ⟨_,u,Program.chain run rest,args,s,mem⟩
 
 theorem endNext (p : Plan b allowHigh) (reader : Reader b.ram m pa dt) (h : AtNext b b.harts m r s st)
     (slice : Slice st 0x3db0 pa dt j) (active : st 0x3df8 = 0)
-    (room : j+4 ≤ Fdt.word dt 36) (stop : Stop dt j) :
+    (closed : endCheck dt j = true) :
     ∃ k t, program.run b.ram KA.fdtChild (Stack.frame r s m) k =
       some (Allocation.invoke,t) ∧ Metadata.Arguments b t := by
     obtain ⟨k,t,run,args,_⟩ := endCount p reader h.live h.held.toHeld h.ra h.dst h.ptr
-      (h.kept.slice slice) (h.kept.flag.trans active) room stop
+      (h.kept.slice slice) (h.kept.flag.trans active) closed
     exact ⟨k,t,run,args⟩
 
 end M0.Runtime.Iterator

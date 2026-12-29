@@ -24,14 +24,18 @@ namespace Compare
 def pc := KA.memcmp + 2
 def stepPC := KA.memcmp + 0xe
 def endPC := KA.memcmp + 0x16
-def both (r : RegMap) (x : BitVec 8) := (r.set 13 (Load.lbu.extend x)).set 14 (Load.lbu.extend x)
+def diffPC := KA.memcmp + 0x1a
+def loaded (r : RegMap) (x y : BitVec 8) := (r.set 13 (Load.lbu.extend x)).set 14 (Load.lbu.extend y)
+def both (r : RegMap) (x : BitVec 8) := loaded r x x
 def update (r : RegMap) (x : BitVec 8) (z : PAddr) :=
   (((both r x).set 12 z).set 11 (r.get 11 + 1)).set 10 (r.get 10 + 1)
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {x : BitVec 8}
 
-theorem pair (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x) :
-    program.step b.ram pc ⟨r,m⟩ = some (stepPC,⟨both r x,m⟩) := by
+theorem loadPair {y : BitVec 8} (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) y)
+    (different : Bool) (test : bcond .BNE (Load.lbu.extend x) (Load.lbu.extend y) = different) :
+    program.step b.ram pc ⟨r,m⟩ =
+      some ((if different then diffPC else stepPC),⟨loaded r x y,m⟩) := by
   have eq : program.step b.ram pc ⟨r,m⟩ =
       (Act.run pc (pc+4) ⟨r,m⟩ (.load .lbu 13 10 0) b.ram).bind
         (suffixRun b678 1 b.ram) := by kernel_rfl
@@ -39,21 +43,26 @@ theorem pair (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x) :
   have rest : suffixRun b678 1 b.ram (pc+4,⟨s,m⟩) =
       (Act.run (pc+4) (pc+8) ⟨s,m⟩ (.load .lbu 14 11 0) b.ram).bind
         (suffixRun b678 2 b.ram) := by kernel_rfl
-  have tail : suffixRun b678 2 b.ram (pc+8,⟨both r x,m⟩) =
-      (Act.run (pc+8) stepPC ⟨both r x,m⟩ (.core (.simple (.branch .BNE 13 14 16))) b.ram).bind
+  have tail : suffixRun b678 2 b.ram (pc+8,⟨loaded r x y,m⟩) =
+      (Act.run (pc+8) stepPC ⟨loaded r x y,m⟩ (.core (.simple (.branch .BNE 13 14 16))) b.ram).bind
         (suffixRun b678 3 b.ram) := by kernel_rfl
-  have test : MachCSL.bcond .BNE ((both r x).get 13) ((both r x).get 14) = false := by
-    change (Load.lbu.extend x != Load.lbu.extend x) = false
-    simp
+  change bcond .BNE ((loaded r x y).get 13) ((loaded r x y).get 14) = different at test
   have addr (a : PAddr) : a + BitVec.signExtend 64 (0#12) = a := BitVec.add_zero _
   rw [eq,load (r := r) (op := .lbu) (d := 13) (rs := 10) (k := 0)
     (addr _) rfl l.legal l.read (by decide),Option.bind_some]
   change suffixRun b678 1 b.ram (pc+4,⟨s,m⟩) = _
   rw [rest,load (r := s) (op := .lbu) (d := 14) (rs := 11) (k := 0)
     (addr (r.get 11)) rfl k.legal k.read (by decide),Option.bind_some]
-  change suffixRun b678 2 b.ram (pc+8,⟨both r x,m⟩) = _
-  rw [tail,branch (pc := pc+8) (k := 16) test]
+  change suffixRun b678 2 b.ram (pc+8,⟨loaded r x y,m⟩) = _
+  cases different
+  · rw [tail,branch (pc := pc+8) (k := 16) test]
+    rfl
+  rw [tail,branchTaken (pc := pc+8) (k := 16) (dest := diffPC) test]
   rfl
+
+theorem pair (l : Byte b m (r.get 10) x) (k : Byte b m (r.get 11) x) :
+    program.step b.ram pc ⟨r,m⟩ = some (stepPC,⟨both r x,m⟩) :=
+  loadPair l k false (by simp [bcond])
 
 def nextPC (z : PAddr) := if z != 0 then pc else endPC
 
@@ -83,7 +92,7 @@ theorem keeps (r : RegMap) : Keeps r (matched r) := by
   intro i hi
   have diff (k : Reg) (hk : k.toNat = 0 ∨ 10 ≤ k.toNat ∧ k.toNat < 18) : i ≠ k :=
     by intro e; subst i; omega
-  simp only [matched,update,both,RegMap.get,RegMap.set]
+  simp only [matched,update,both,loaded,RegMap.get,RegMap.set]
   repeat' rw [ite_eq_right (diff _ (by decide +kernel))]
 
 theorem cpu (len : r.get 12 = 3) (l : Cpu b m (r.get 10)) (k : Cpu b m (r.get 11)) :

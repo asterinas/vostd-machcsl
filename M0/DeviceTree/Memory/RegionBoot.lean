@@ -17,26 +17,26 @@ variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat}
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 
 theorem bootRegions (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
-    (fits : img.fits i.config = true) (h : Suitable i.config) (hn : Node.NoLeadingNop dt)
+    (fits : img.fits i.config = true) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
-    i.bootTo k a img (i.segmentPoint (GF := GF) k img KA.extensionInit (regionBlocks n search x y)) ∧
-      i.RegionResult k img (regionBlocks n search x y) := by
-  have post := i.regionResult k h (i.geometryFits h linked.tailLayout fits) args.mapped hn trace cert tables
+    i.bootTo k a img (i.segmentPoint (GF := GF) k img KA.extensionInit (regionBlocks dt n search x y)) ∧
+      i.RegionResult k img (regionBlocks dt n search x y) := by
+  have post := i.regionResult k h (i.geometryFits h linked.tailLayout fits) args.mapped trace cert tables
   refine ⟨?_,post⟩
   obtain ⟨_,actual,_⟩ := post
   exact i.bootSegment k a args linked fits (i.plan h).capacity actual
 
 theorem supervisorRegions (linked : Linked img) (fits : img.fits i.config = true)
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
-    (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config) (hn : Node.NoLeadingNop dt)
+    (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
     (tables : Reserve.Verified img dt x y) :
-    i.supervisorTo k img (i.segmentPoint (GF := GF) k img KA.extensionInit (regionBlocks n search x y)) ∧
-      i.RegionResult k img (regionBlocks n search x y) := by
+    i.supervisorTo k img (i.segmentPoint (GF := GF) k img KA.extensionInit (regionBlocks dt n search x y)) ∧
+      i.RegionResult k img (regionBlocks dt n search x y) := by
   have bound : pa.toNat + 40 ≤ 2^39 :=
     Nat.le_trans (Nat.add_le_add_left i.supported.valid.header _) mapped
-  have post := i.regionResult k h (i.geometryFits h linked.tailLayout fits) mapped hn trace cert tables
+  have post := i.regionResult k h (i.geometryFits h linked.tailLayout fits) mapped trace cert tables
   refine ⟨?_,post⟩
   obtain ⟨_,actual,_⟩ := post
   exact i.supervisorSegment k linked fits reserved bound (i.plan h).capacity actual
@@ -44,7 +44,7 @@ theorem supervisorRegions (linked : Linked img) (fits : img.fits i.config = true
 theorem bootFromRegions (a : Reset.Args) (args : i.Stub k a) (linked : Linked img)
     (fits : img.fits i.config = true) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
-    (tables : Reserve.Verified img dt x y) (bridge : i.AfterRegions img (regionBlocks n search x y) m)
+    (tables : Reserve.Verified img dt x y) (bridge : i.AfterRegions img (regionBlocks dt n search x y) m)
     (valid : route.valid img dt i.config.harts = true) :
     i.reachesFormat (GF := GF) k img (i.bootTo k a img) := by
   obtain ⟨_,call⟩ := i.callFromRegions h (i.geometryFits h linked.tailLayout fits) args.mapped
@@ -55,7 +55,7 @@ theorem supervisorFromRegions (linked : Linked img) (fits : img.fits i.config = 
     (reserved : Reset.pc.toNat + Reset.size ≤ i.config.kernelFloor)
     (mapped : pa.toNat + dt.size ≤ 2^39) (h : Suitable i.config)
     (trace : Reloc.Args.Verified img dt n) (cert : Discover.check img dt search = true)
-    (tables : Reserve.Verified img dt x y) (bridge : i.AfterRegions img (regionBlocks n search x y) m)
+    (tables : Reserve.Verified img dt x y) (bridge : i.AfterRegions img (regionBlocks dt n search x y) m)
     (valid : route.valid img dt i.config.harts = true) :
     i.reachesFormat (GF := GF) k img (i.supervisorTo k img) := by
   have bound : pa.toNat + 40 ≤ 2^39 :=

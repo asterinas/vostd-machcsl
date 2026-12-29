@@ -85,12 +85,17 @@ theorem cons [w : Stack.Window] (pick : Cut → SiteProof w)
   · exact series_ok hit
   exact rest y tail
 
+section
+local instance : Stack.Window := .whole
+
 elab "chosen_cases%" : term =>
-  sample shallow (Reloc.Args.data image dt) (Reloc.Args.start dt) M0.Args.returnPC 2
+  sample argumentSites (Reloc.Args.data image dt) (Reloc.Args.start dt) M0.Args.returnPC 2
 
 theorem chosen : Verified (Reloc.Args.data image dt) chosen_cases% := by
-  repeat' refine cons shallow (by as_aux_lemma => kernel_rfl) ?_
+  repeat' refine cons argumentSites (by as_aux_lemma => kernel_rfl) ?_
   simp [Verified]
+
+end
 
 section
 local instance : Stack.Window := Stack.Window.deep

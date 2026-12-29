@@ -60,7 +60,7 @@ theorem Uniform.patched (u : Uniform img src) (ok : Raw.compatible src dt = true
     Census.stringEq (fun j hj => c.byte _ (Mask.sub clear hj))
   simpa only [Raw.encoded,Raw.on,eq] using hit
 
-private theorem editAgreement (lo : 40 ≤ (bank src).start) (hi : finish src ≤ src.size)
+theorem editAgreement (lo : 40 ≤ (bank src).start) (hi : finish src ≤ src.size)
     (ram : RamBank) (xs : List (Setting src)) (ys : List (Payloads.Update src)) (status : Bool) :
     Agreement ⟨bank src,editableFields src status⟩ src
       (Payloads.patch (Setting.applyAll ram xs) ys) := by

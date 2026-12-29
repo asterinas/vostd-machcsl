@@ -1,8 +1,8 @@
-import M0.Runtime.Geometry.DecodeCall
+import M0.Runtime.Geometry.DecodeTuple
 import M0.Memory.Regions.DramSites
 
 /-! The non-empty RAM branch appends the first record. Re-entering
-the iterator after two u64 calls takes the empty branch. The return
+the iterator after the two field reads takes the empty branch. The return
 address and arguments are ready for the reservations query. -/
 
 variable {allowHigh : Bool}
@@ -15,8 +15,40 @@ open private M0.Runtime.Geometry.Normalize.output from M0.Runtime.Geometry.Merge
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 32768
 
-def pc := Decode.Field.size.link
-def sites := replay Dram.Sites.all [10,11,12,13,14,1,2,3,15,5,16]
+open Fdt (Cells Widths)
+
+def pc (w : Widths) := Decode.Field.size.returnPC w.size
+
+def dispatch : Cells → List Site
+  | .one => Dram.Sites.b1 ++ rv_sites% KA.snapshot [KA.parse_memory_regions+0xea,KA.parse_memory_regions+0xfe]
+  | .two => Dram.Sites.b1 ++ Dram.Sites.b2
+
+def dispatchPath : Cells → List Addr
+  | .one => [entry+0xe2,entry+0xea,entry+0xee]
+  | .two => [entry+0xe2,entry+0x110]
+
+def endReader : Cells → List Site
+  | .one => (rv_sites% Blocks.extraSnapshot [Decode.Narrow.base,Decode.Narrow.base+8]) ++
+      (rv_sites% Blocks.extraSnapshot [Decode.Narrow.base+0x3e,Decode.Narrow.base+0x42]) ++
+      (rv_sites% KA.snapshot [KA.parse_memory_regions+0xfe,KA.parse_memory_regions+0x102])
+  | .two => replay Dram.Sites.all [3,15,5]
+
+def checkSize : Cells → List Site
+  | .one => rv_sites% KA.snapshot [KA.parse_memory_regions+0x15c,KA.parse_memory_regions+0x166]
+  | .two => replay Dram.Sites.all [10,11,12]
+
+def sites (w : Widths) := checkSize w.size ++ replay Dram.Sites.all [13,14] ++
+  dispatch w.address ++ endReader w.address ++ Dram.Sites.b16
+
+def path (w : Widths) : List Addr :=
+  (match w.size with
+    | .one => [pc w,entry+0x160]
+    | .two => [pc w,entry+0x148,entry+0x14a]) ++
+  [entry+0x166,entry+0x16a] ++ dispatchPath w.address ++
+  (match w.address with
+    | .one => [Decode.Narrow.base,Decode.Narrow.base+0x3e,entry+0xfe]
+    | .two => [KA.fdtU64,KA.fdtU64+0xb4,entry+0x120]) ++ [entry+0x18a]
+
 def initial : List (Reg × Addr) := [(2,frameSP),(8,8),(9,Collect.output),(10,1),
   (18,KA.deviceTree),(20,destination+0x3000),(21,KA.deviceTree-0x20),
   (22,frameSP+0x3020),(23,0),(24,destination),(25,2),(26,1),(27,512)]
@@ -24,17 +56,16 @@ def final : List (Reg × Addr) := [(1,entry+0x19c),(10,frameSP+0x3040),(11,KA.de
   (18,KA.deviceTree),(24,destination),(25,2)] ++ CollectStart.initial
 def addrPA := Decode.pos+16
 
-def work (ds : Bytes) : Memory :=
-  [Geometry.Normalize.input ds,Metadata.slot Search.gapPA 8 0,Metadata.slot addrPA 8 2,
+def work (w : Widths) (ds : Bytes) : Memory :=
+  [Geometry.Normalize.input ds,Metadata.slot Search.gapPA 8 0,Metadata.slot addrPA 8 (BitVec.ofNat 64 w.address.count),
    Metadata.slot Decode.remPA 8 0]
-def footprint := (work (fun _ => 0)).map area
+def footprint := (work .wide (fun _ => 0)).map area
 def Stable (a : PAddr) (n : Nat) := ∀ d ∈ footprint, d.apart ⟨a.toNat,n⟩
 instance (a : PAddr) (n : Nat) : Decidable (Stable a n) := by unfold Stable; infer_instance
 
-private theorem flat :
-    program.flatten [pc,entry+0x148,entry+0x14a,entry+0x166,entry+0x16a,
-      entry+0xe2,entry+0x110,KA.fdtU64,KA.fdtU64+0xb4,entry+0x120,entry+0x18a] =
-        some sites := by kernel_rfl
+private theorem flat (w : Widths) :
+    program.flatten (path w) = some (sites w) := by
+  rcases w with ⟨(_|_),(_|_)⟩ <;> kernel_rfl
 
 def complete (xs : Bytes) (s : State) : Prop :=
   if Reserved.known s.regs final then
@@ -53,12 +84,23 @@ def rawSet (ds : Bytes) (a n : Addr) :=
   let d := d.set (physical (destination+8)) 8 (some n)
   d.set (physical (destination+16)) 1 (some 8)
 
-private theorem computed (r : RegMap) (ds : Bytes) :
-    obligations (fun p => p == entry+0x148) KA.reservations (complete (insert ds (r.get 19) (r.get 11)))
-      pc ⟨Reserved.update r initial,work ds⟩ sites =
-      (bcond .BEQ (r.get 11) 0 = false ∧
-       rawSet ds (r.get 19) (r.get 11) = Geometry.Normalize.input (insert ds (r.get 19) (r.get 11))) := by
-  kernel_rfl
+def sizeReg : Cells → Addr → Addr
+  | .one => fun x => withWord (withWord x (· <<< 32)) (· >>> 32)
+  | .two => id
+
+private theorem clean (c : Cells) (x : Addr) : sizeReg c x = Decode.clean c x := by
+  cases c <;> simp [sizeReg,Decode.clean,Decode.zero32,withWord_eq]
+
+def branch (w : Widths) := if w.size == .one then entry+0x164 else entry+0x148
+
+private theorem computed (w : Widths) (r : RegMap) (ds : Bytes) :
+    let n := sizeReg w.size (r.get 11)
+    obligations (fun p => p == branch w) KA.reservations (complete (insert ds (r.get 19) n))
+      (pc w) ⟨Reserved.update r initial,work w ds⟩ (sites w) =
+      (bcond .BEQ n 0 = false ∧
+       rawSet ds (r.get 19) n = Geometry.Normalize.input (insert ds (r.get 19) n)) := by
+  dsimp only
+  rcases w with ⟨(_|_),(_|_)⟩ <;> kernel_rfl
 
 theorem row (b : BootConfig) (ds : Bytes) :
     (ramFor b).atOffset (insert ds b.base b.bytes) 0 := by
@@ -67,15 +109,15 @@ theorem row (b : BootConfig) (ds : Bytes) :
   · apply Eq.trans _ (pack_eq _); kernel_rfl
   kernel_rfl
 
-structure Source (b : BootConfig) (s : State) : Prop where
+structure Source (w : Widths) (b : BootConfig) (s : State) : Prop where
   sep : View.separated s.mem
   regs : Reserved.known s.regs initial = true
   base : s.regs.get 19 = b.base
-  size : s.regs.get 11 = b.bytes
+  size : Decode.clean w.size (s.regs.get 11) = b.bytes
   gp : bootGP s.regs
   space : View.available s.mem Buffers.deep
   count : Report.Word s.mem Search.gapPA 8 0
-  addr : Report.Word s.mem addrPA 8 2
+  addr : Report.Word s.mem addrPA 8 (BitVec.ofNat 64 w.address.count)
   empty : Report.Word s.mem Decode.remPA 8 0
 
 structure Done (b : BootConfig) (m : Memory) (t : State) : Prop where
@@ -128,8 +170,8 @@ private theorem inspect {s t : State} {xs : Bytes}
   rw [View.field q.2.2.1 hg hit]
   simpa only [Span.read,Span.offset,base,Nat.sub_self] using value
 
-theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s) :
-    ∃ t, program.run b.ram pc s 11 = some (KA.reservations,t) ∧ Done b s.mem t := by
+theorem run {w : Widths} {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source w b s) :
+    ∃ t, program.run b.ram (pc w) s (path w).length = some (KA.reservations,t) ∧ Done b s.mem t := by
   obtain ⟨ds,hd⟩ := View.take (base := phys destination) (n := 0x3000)
     (Buffers.inside h.space (by unfold Interval.inside; decide +kernel))
   have nz : bcond .BEQ b.bytes 0 = false := by
@@ -141,11 +183,12 @@ theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s)
     unfold RamBank.limit at top
     change b.ram.size % (2^64) = 0 at eq
     omega
-  have test := computed s.regs ds
-  rw [Reserved.update_eq _ _ h.regs,rawSet_eq,h.base,h.size] at test
+  have test := computed w s.regs ds
+  dsimp only at test
+  rw [Reserved.update_eq _ _ h.regs,rawSet_eq,h.base,clean,h.size] at test
   obtain ⟨u,exec,complete⟩ := Conditions.sound (Eq.mpr test ⟨nz,rfl⟩)
-  have eq : (work ds).map area = footprint := rfl
-  have sub : Submem (work ds) s.mem := by
+  have eq : (work w ds).map area = footprint := rfl
+  have sub : Submem (work w ds) s.mem := by
     intro v hv
     simp only [work,List.mem_cons,List.not_mem_nil,or_false] at hv
     rcases hv with rfl|rfl|rfl|rfl
@@ -153,12 +196,12 @@ theorem run {b : BootConfig} {s : State} (p : Plan b allowHigh) (h : Source b s)
     · exact Metadata.extract h.count
     · exact Metadata.extract h.addr
     exact Metadata.extract h.empty
-  have ss : View.separated (work ds) := by unfold View.separated; rw [eq]; decide +kernel
-  have bk : View.backed imageBank (work ds) := by unfold View.backed; rw [eq]; decide +kernel
+  have ss : View.separated (work w ds) := by unfold View.separated; rw [eq]; decide +kernel
+  have bk : View.backed imageBank (work w ds) := by unfold View.backed; rw [eq]; decide +kernel
   have lifted := View.sites_bank (Return.backing p.image bk) exec
-  have rel : simulation.holds ⟨s.regs,work ds⟩ s := ⟨rfl,relate ss h.sep sub⟩
-  obtain ⟨t,ht,q,fr,_⟩ := View.run rel (Replay.Program.of_sites flat lifted)
-  have gp : bootGP u.regs := (Early.run_preserves (k := 3) (by decide +kernel) exec).trans h.gp
+  have rel : simulation.holds ⟨s.regs,work w ds⟩ s := ⟨rfl,relate ss h.sep sub⟩
+  obtain ⟨t,ht,q,fr,_⟩ := View.run rel (Replay.Program.of_sites (flat w) lifted)
+  have gp : bootGP u.regs := (Early.run_preserves (k := 3) (by rcases w with ⟨(_|_),(_|_)⟩ <;> decide +kernel) exec).trans h.gp
   obtain ⟨regs,rowsOut,count⟩ := inspect q complete
   refine ⟨t,ht,regs,by rw [← q.1]; exact gp,⟨_,rowsOut,row b ds⟩,count,runShape ht,?_⟩
   intro a n v old free

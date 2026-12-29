@@ -44,8 +44,8 @@ structure SiteProof (w : Stack.Window) where
   frame : Frame
   code : ∀ k form, @checked w frame k form = true
 
-def shallow (c : Cut) : SiteProof Stack.Window.initial :=
-  if c.regs[8]? = some (.lit (@Stack.addr Stack.Window.initial args.cursor))
+def argumentSites (c : Cut) : SiteProof Stack.Window.whole :=
+  if c.regs[8]? = some (.lit (@Stack.addr Stack.Window.whole args.cursor))
   then ⟨args,args_checked⟩ else ⟨argsAgain,argsAgain_checked⟩
 
 def deep (c : Cut) : SiteProof Stack.Window.deep :=

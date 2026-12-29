@@ -1,0 +1,12 @@
+import M0.Runtime.Metadata.Borrow.Unlock.Code
+
+namespace M0.Runtime.Metadata.Borrow.Restore
+open MachCSL M0.Early
+open Unlock (restoredPC)
+
+def sites : List Site := rv_sites% Unlock.snapshot [restoredPC,restoredPC+32]
+def rows := Early.code sites
+
+theorem size : rows.length = 16 ∧ (rows.map Prod.fst).Nodup := by decide +kernel
+
+end M0.Runtime.Metadata.Borrow.Restore

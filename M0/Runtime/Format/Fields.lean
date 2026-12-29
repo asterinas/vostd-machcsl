@@ -5,18 +5,25 @@ range argument. All fields and both pointers are from the checked log. -/
 namespace M0.Runtime.Format.Console
 open MachCSL LeanRV64D M0.Early M0.Mapped FrameMeta
 open Node (frame)
-open Metadata (argArray)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 5600000
 
-def rangeRegs (r : RegMap) (v : PAddr) :=
-  let s := (((flagRegs r v).set 10 0).set 14 argArray).set 10 metaSP
-  ((s.set 14 rangePC).set 11 innerSP).set 1 (KA.fmtWrite+0x15a)
+def rangeAddr : LogSite → PAddr
+  | .metadata => metaSP
+  | .allocator => KernelInit.linked.second + (-576) + 0x170
 
-def fieldStack (st : Bytes) :=
-  let s := write (write st 0x3ca0 8 (KA.serialPort+2)) 0x3ca8 8 vtable
-  write (write (write s 0x3cb0 4 0x62000020) 0x3cb4 2 0) 0x3cb6 2 0
+structure RangeArg (d : LogSite) (m : Memory) : Prop where
+  ptr : Report.Word m (physical d.array) 8 (rangeAddr d)
+  format : Report.Word m (physical (d.array+8)) 8 rangePC
+
+def rangeRegs (r : RegMap) (v : PAddr) (d : LogSite := .metadata) :=
+  let s := (((flagRegs r v d).set 10 0).set 14 d.array).set 10 (rangeAddr d)
+  ((s.set 14 rangePC).set 11 (innerSP d)).set 1 (KA.fmtWrite+0x15a)
+
+def fieldStack (st : Bytes) (d : LogSite := .metadata) :=
+  let s := write (write st (d.top - 0xe0) 8 (KA.serialPort+2)) (d.top - 0xd8) 8 vtable
+  write (write (write s (d.top - 0xd0) 4 0x62000020) (d.top - 0xcc) 2 0) (d.top - 0xca) 2 0
 
 variable {b : BootConfig} {st : Bytes} {rest : Memory} {r : RegMap}
 
@@ -25,11 +32,11 @@ private theorem fieldStore {i : Site} {ops : List Site} {pc : PAddr} (op : Store
     (he : effective r 2 k = sp + BitVec.signExtend 64 k := by kernel_rfl)
     (hp : pc = i.pc := by kernel_rfl) (ha : i.act = .store op 2 rt k := by kernel_rfl)
     (hn : i.row.npc i.pc = npc := by kernel_rfl)
-    (hl : legal (sp + BitVec.signExtend 64 k) op.width Allocation.imageBank = true := by decide +kernel)
+    (hl : legal (sp + BitVec.signExtend 64 k) op.width Allocation.imageBank = true := by cases ‹LogSite› <;> decide +kernel)
     (hc : (Span.mk initStackPA initStackSize (fun _ => 0)).covers
-      (physical (sp + BitVec.signExtend 64 k)) op.width = true := by decide +kernel)
+      (physical (sp + BitVec.signExtend 64 k)) op.width = true := by cases ‹LogSite› <;> decide +kernel)
     (ho : (Span.mk initStackPA initStackSize (fun _ => 0)).offset
-      (physical (sp + BitVec.signExtend 64 k)) = off := by decide +kernel) :
+      (physical (sp + BitVec.signExtend 64 k)) = off := by cases ‹LogSite› <;> decide +kernel) :
     Early.run pc (frame r st rest) (i :: ops) Allocation.imageBank =
       Early.run npc (frame r (write st off op.width (op.value (r.get rt))) rest) ops
         Allocation.imageBank := by
@@ -40,30 +47,32 @@ private theorem fieldStore {i : Site} {ops : List Site} {pc : PAddr} (op : Store
   simp only [frame,Act.run,Store.run,withWord_eq,applyWord_eq,he,hl,
     ite_true,access,hc,Span.set,ho,Option.map_some,Option.bind_some]
 
-theorem child_above (r : RegMap) (w : PAddr) (st : Bytes) (j : Nat) (hi : 0x3d80 ≤ j) :
-    childBytes r w st j = st j := by
-  unfold childBytes innerSaved childStack
-  rw [outside _ _ _ _ _ (by decide) (Or.inr (by omega)),above _ _ hi,stored_above _ _ _ _ hi]
+theorem child_above (d : LogSite) (r : RegMap) (w : PAddr) (st : Bytes) (j : Nat) (hi : d.top ≤ j) :
+    childBytes r w st d j = st j := by
+  unfold childBytes innerSaved Layer.spill childStack
+  have ample : 0xe0 ≤ d.top := by cases d <;> decide +kernel
+  rw [Spill.outside _ _ _ _ _ (by cases d <;> decide +kernel) (Or.inr (by omega)),above d _ _ hi,stored_above d _ _ _ _ hi]
 
-theorem fieldRun (r : RegMap) (w v : PAddr)
-    (h : Report.Stack b (Node.Cpus.memory st rest)) :
-    Early.run fieldsPC (frame (flagRegs (childRegs r w st) v) (childBytes r w st) rest)
+theorem fieldRun (d : LogSite) (r : RegMap) (w v : PAddr)
+    (h : RangeArg d (Node.Cpus.memory st rest)) :
+    Early.run fieldsPC (frame (flagRegs (childRegs r w st d) v d) (childBytes r w st d) rest)
       fields Allocation.imageBank =
-      some (rangePC,frame (rangeRegs (childRegs r w st) v) (fieldStack (childBytes r w st)) rest) := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,ptr,fn⟩ := h
+      some (rangePC,frame (rangeRegs (childRegs r w st d) v d) (fieldStack (childBytes r w st d) d) rest) := by
+  obtain ⟨ptr,fn⟩ := h
   unfold fields
-  rw [Node.core (fieldsPC+4) 10 0,Node.core (fieldsPC+8) 14 argArray,
-      load .ld 10 14 0 argArray (fieldsPC+10) (keepStack ptr (child_above r w st)),
-      load .ld 14 14 8 (metaSP+0x40) (fieldsPC+12) (keepStack fn (child_above r w st)),
-      save innerSP 18 0 (fieldsPC+14) 0x3ca0,
-      save innerSP 9 8 (fieldsPC+16) 0x3ca8,
-      fieldStore .sw innerSP 11 16 (fieldsPC+18) 0x3cb0,
-      fieldStore .sh innerSP 12 20 (fieldsPC+22) 0x3cb4,
-      fieldStore .sh innerSP 13 22 (fieldsPC+26) 0x3cb6]
+  rw [Node.core (fieldsPC+4) 10 0,Node.core (fieldsPC+8) 14 d.array (ok := by intro; cases d <;> kernel_rfl),
+      load .ld 10 14 0 d.array (fieldsPC+10) (keepStackAt d ptr (child_above d r w st)),
+      load .ld 14 14 8 (d.array+8) (fieldsPC+12) (keepStackAt d fn (child_above d r w st)),
+      save (innerSP d) 18 0 (fieldsPC+14) (d.top - 0xe0),
+      save (innerSP d) 9 8 (fieldsPC+16) (d.top - 0xd8),
+      fieldStore .sw (innerSP d) 11 16 (fieldsPC+18) (d.top - 0xd0),
+      fieldStore .sh (innerSP d) 12 20 (fieldsPC+22) (d.top - 0xcc),
+      fieldStore .sh (innerSP d) 13 22 (fieldsPC+26) (d.top - 0xca)]
   show Early.run _ _ _ _ = some _
-  kernel_rfl
+  cases d <;> kernel_rfl
 
-theorem field_above (st : Bytes) (j : Nat) (hi : 0x3cb8 ≤ j) : fieldStack st j = st j := by
+theorem field_above (d : LogSite) (st : Bytes) (j : Nat) (hi : (d.top - 0xc8) ≤ j) : fieldStack st d j = st j := by
+  have ample : 0xe0 ≤ d.top := by cases d <;> decide +kernel
   unfold fieldStack
   repeat' rw [write,ite_eq_right (by omega)]
 

@@ -24,6 +24,8 @@ structure Registers (e : Endpoint) (r u : RegMap) : Prop where
   s1 : u.get 9 = r.get 9
   s3 : u.get 19 = r.get 19
   s7 : u.get 23 = r.get 23
+  s10 : u.get 26 = r.get 26
+  s11 : u.get 27 = r.get 27
 
 variable {e : Endpoint} {q r : RegMap} {ds : List LowerHex.Byte} {x : PAddr} {m : Memory}
 
@@ -33,7 +35,8 @@ theorem regs (out : LowerHex.Output hexLayout e.buffer r x q ds) (v : PAddr) :
   cases ds.reverse <;>
     exact ⟨rfl,rfl,rfl,out.keep 3 (by decide) (by decide),out.keep 8 (by decide) (by decide),
       out.keep 9 (by decide) (by decide),out.keep 19 (by decide) (by decide),
-      out.keep 23 (by decide) (by decide)⟩
+      out.keep 23 (by decide) (by decide),out.keep 26 (by decide) (by decide),
+      out.keep 27 (by decide) (by decide)⟩
 
 private theorem pop (valid : Valid e) (u : RegMap) (st : Bytes) (sp : u.get 2 = e.sp)
     (word : Report.Word (Node.Cpus.memory st m) (physical (e.sp+24)) 8 e.ret) :

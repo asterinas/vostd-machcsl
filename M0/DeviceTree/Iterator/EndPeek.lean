@@ -51,7 +51,7 @@ theorem peekBytes (c : Context) {v : PAddr} (len : PAddr)
     (layout : Layout sp out cursor) (input : r.get 10 = addr cursor)
     (even : (r.get 1).toNat % 2 = 0)
     (ptr : Early.read st cursor 8 = v)
-    (tag : Node.Tag c.bank st m v tok) (direct : Direct tok) :
+    (tag : Node.Tag c.bank st m v tok) (direct : Direct tok ∨ tok = 4) :
     program.run c.bank (KA.peekU32+8) (frame (lengthRegs r len) st m) 1 =
       some (r.get 1,frame (peekRegs r v len tok) st m) := by
   have := layout.fits
@@ -64,7 +64,7 @@ theorem peekBytes (c : Context) {v : PAddr} (len : PAddr)
       byteLoad false 10 10 1 (KA.peekU32+0x1a) tag.b1]
   rw [core (KA.peekU32+0x1e) 12 (BitVec.ofNat 64 tok) (ok := by
         intro mem
-        rcases direct with rfl | rfl | rfl | rfl <;> kernel_rfl),
+        rcases direct with (rfl | rfl | rfl | rfl) | rfl <;> kernel_rfl),
       core (KA.peekU32+0x20) 11 0,
       core (KA.peekU32+0x22) 10 0,
       core (KA.peekU32+0x26) 13 0,
@@ -77,13 +77,13 @@ theorem peekBytes (c : Context) {v : PAddr} (len : PAddr)
   have ret : withWord (r.get 1) (fun x => jumpPc (x + 0#64)) = r.get 1 := by
     rw [withWord_eq, BitVec.add_zero, Ascii.jump_eq even]
   conv => rhs; arg 1; arg 1; rw [← ret]
-  rcases direct with rfl | rfl | rfl | rfl <;> rfl
+  rcases direct with (rfl | rfl | rfl | rfl) | rfl <;> rfl
 
 theorem peek (c : Context) (reader : Reader c.bank m pa dt)
     (layout : Layout sp out cursor) (input : r.get 10 = addr cursor)
     (even : (r.get 1).toNat % 2 = 0)
     (slice : Slice st cursor pa dt j) (room : j+4 ≤ Fdt.word dt 36)
-    (tag : token dt j = tok) (direct : Direct tok) :
+    (tag : token dt j = tok) (direct : Direct tok ∨ tok = 4) :
     program.run c.bank KA.peekU32 (frame r st m) 2 =
       some (r.get 1,frame (peekRegs r (address pa dt j) (Node.Property.available dt j) tok) st m) := by
   have enough : 4 ≤ (Node.Property.available dt j).toNat := by rw [available_eq reader]; omega

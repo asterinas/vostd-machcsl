@@ -58,33 +58,46 @@ theorem names (hs : finish src ≤ Fdt.word src 12) (i : Nat) :
 variable (hs : finish src ≤ Fdt.word src 12)
 include hs
 
-theorem find (img : Image) (q : PAddr) (n j fuel : Nat) (hj : finish src ≤ Fdt.word src 8 + j) :
-    findKey img dt q n j fuel = findKey img src q n j fuel := by
+theorem seek (img : Image) (q : PAddr) (n j fuel : Nat) (hj : finish src ≤ Fdt.word src 8 + j) :
+    seekKey img dt q n j fuel = seekKey img src q n j fuel := by
   induction fuel generalizing j with
   | zero => rfl
   | succ fuel ih =>
     have more : finish src ≤ Fdt.word src 8 + afterItem src j := by unfold afterItem; omega
     have str : finish src ≤ Fdt.word src 12 + keyOff src j := by omega
-    simp only [findKey,a.key hj,a.names hs,a.token hj,a.nextPos hj,a.hdr 36 (by decide),
-      a.hdr 32 (by decide),a.hdr 12 (by decide),a.equalKey str,ih _ more]
+    simp only [seekKey,a.key hj,a.names hs,a.token hj,a.nextPos hj,a.hdr 36 (by decide),
+      a.hdr 32 (by decide),a.hdr 12 (by decide),differentKey,a.equalKey str,a.tailAdd str,ih _ more,
+      ih (j+4) (by omega)]
+    rfl
+
+theorem find (img : Image) (q : PAddr) (n j fuel : Nat) (hj : finish src ≤ Fdt.word src 8 + j) :
+    findKey img dt q n j fuel = findKey img src q n j fuel := by
+  rw [findKey,findKey,a.seek hs _ _ _ _ _ hj]
 
 omit a hs in
 theorem lower {img : Image} {q : PAddr} {n j pos fuel : Nat}
     (ok : findKey img src q n j fuel = some pos) : j ≤ pos := by
+  rw [findKey_iff] at ok
   induction fuel generalizing j with
   | zero => cases ok
   | succ fuel ih =>
-    rw [findKey] at ok
-    obtain ⟨name,_,ok⟩ := Option.bind_eq_some_iff.mp ok
+    rw [seekKey] at ok
     split at ok
     · split at ok
-      · split at ok
-        · cases ok; exact Nat.le_refl _
-        · cases ok
-      · have x := ih ok
-        unfold afterItem at x
-        omega
-    · cases ok
+      · exact Nat.le_trans (Nat.le_add_right _ 4) (ih ok)
+      cases ok
+    split at ok
+    case isFalse => split at ok <;> cases ok
+    obtain ⟨name,_,ok⟩ := Option.bind_eq_some_iff.mp ok
+    split at ok
+    case isFalse => cases ok
+    split at ok
+    · cases ok; exact Nat.le_refl _
+    split at ok
+    · have x := ih ok
+      unfold afterItem at x
+      omega
+    cases ok
 
 theorem prop (img : Image) {j : Nat} (hj : finish src ≤ Fdt.word src 8 + j)
     (q : PAddr) (n len : Nat) : property img dt j q n len = property img src j q n len := by

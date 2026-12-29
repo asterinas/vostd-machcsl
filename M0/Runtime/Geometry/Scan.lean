@@ -30,7 +30,7 @@ structure Input (l : RegionLayout) (vs : Bytes) (s : State) : Prop where
   table : TableAt (Allocator.seedFor l.regions vs) (entered s).mem
 
 def resume (l : RegionLayout) (s : State) (q : RegMap) : State :=
-  ⟨(((q.set 2 FrameMeta.metaSP).set 3 (s.regs.get 3)).set 10
+  ⟨((((q.set 8 KA.earlyInfo).set 2 FrameMeta.metaSP).set 3 (s.regs.get 3)).set 10
     (BitVec.ofNat 64 l.ram.base)).set 18 (BitVec.ofNat 64 l.ram.limit),(entered s).mem⟩
 
 def logging := FrameMeta.Sites.report ++ (FrameMeta.Sites.dispatch ++ FrameMeta.Sites.fallback)
@@ -115,10 +115,13 @@ theorem execute {l : RegionLayout} {s : State} {post : State → Prop}
   have sp : q.get 2 = FrameMeta.metaSP :=
     (run_preserves (k := 2) (by change keeps 2 (guardSites ++ bootPath l) = true; kernel_rfl)
       body).trans data.stack
+  have base : q.get 8 = KA.earlyInfo :=
+    (run_preserves (k := 8) (by change keeps 8 (guardSites ++ bootPath l) = true; kernel_rfl)
+      body).trans data.base
   have gp : q.get 3 = s.regs.get 3 :=
     run_preserves (k := 3) (by kernel_rfl) (run_chain data.setup body)
   obtain ⟨t,final,out⟩ := Conditions.sound ((done q).mpr (justified v mem))
-  rw [resume,set_known _ _ _ sp,set_known _ _ _ gp,set_known _ _ _ lo,set_known _ _ _ hi] at final
+  rw [resume,set_known _ _ _ base,set_known _ _ _ sp,set_known _ _ _ gp,set_known _ _ _ lo,set_known _ _ _ hi] at final
   rw [schedule l]
   exact ⟨t,run_chain data.setup (run_chain body final),out⟩
 

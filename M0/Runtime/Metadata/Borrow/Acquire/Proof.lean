@@ -1,5 +1,5 @@
 import M0.Runtime.Metadata.Borrow.Acquire.Spec
-import M0.Runtime.Metadata.Borrow.Guard.Proof
+import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 
 /-! Execute the uncontended branch of the lock and the two checks
 before lazy initialization. The locked word is the only modification. -/
@@ -7,7 +7,6 @@ namespace M0.Runtime.Metadata.Borrow.Acquire
 open MachCSL LeanRV64D M0.Early M0.Mapped M0.Bare Allocation
 open M0.Early.Instruction (execute)
 open PadIntegral (core move branch)
-open private M0.Runtime.Metadata.Borrow.Guard.addBase from M0.Runtime.Metadata.Borrow.Guard.Proof
 
 set_option maxHeartbeats 1200000
 set_option maxRecDepth 32768
@@ -59,7 +58,7 @@ theorem inspectRun (h : Ready s) :
   unfold ops
   erw [move (s.regs.get 3),core 11 (checkPC+10+0x36000),core 12 (checkPC+14+0x36000),
     core 11 KA.cpuLocal, core 12 (KA.cpuLocal+0x418),core 12 0x418,
-    M0.Runtime.Metadata.Borrow.Guard.addBase (dismissed s.regs)]
+    Segment.add (dismissed s.regs)]
   have addr : (addressed (checked s.regs)).get 10 + BitVec.signExtend 64 0#12 =
       dismissed s.regs := by
     change dismissed s.regs + 0 = _

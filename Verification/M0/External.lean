@@ -95,7 +95,7 @@ elab "verify_input " target:ident " using_restricted " src:ident ", " profile:id
   let plan := decl "Plan"
   let eq := decl "Plan_eq"
   elabCommand (← `(theorem $file : BootFile $target :=
-    BootFile.of_restricted (src := $src) $profile (by kernel_rfl)))
+    BootFile.of_mixed (src := $src) $profile (by kernel_rfl)))
   emitPlan target plan eq
   emitResult target name file plan eq
 

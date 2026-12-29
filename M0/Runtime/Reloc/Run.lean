@@ -28,12 +28,12 @@ def run (p : Replay.Program) (d : Data) (pc : PAddr) (s : Model) :
   | 0 => some (pc,s)
   | n+1 => (step p d pc s).bind fun q => run p d q.1 q.2 n
 
-variable {p : Replay.Program} {d : Data} {e : Env} {st : Bytes} {m : Memory}
+variable {p : Replay.Program} {d : Data} {e : Env} {st : Bytes} {frame : Bytes → Memory}
   {bank : RamBank} {pc pf : PAddr} {s t : Model}
 
-theorem sites_eq (acc : Access e d bank m) (mem : Match e st s.cells)
+theorem sites_eq (acc : Backing e d bank frame) (mem : Match e st s.cells)
     {xs : List Site} (h : sites d pc s xs = some (pf,t)) :
-    ∃ u, Early.run pc (s.state e st m) xs bank = some (pf,t.state e u m) ∧
+    ∃ u, Early.run pc (s.atFrame e st frame) xs bank = some (pf,t.atFrame e u frame) ∧
       Match e u t.cells ∧ Allows d st u := by
   induction xs generalizing pc s st with
   | nil =>
@@ -51,21 +51,21 @@ theorem sites_eq (acc : Access e d bank m) (mem : Match e st s.cells)
     rw [Early.run,ite_eq_left ok,hx,Option.bind_some]
     exact hz
 
-theorem step_eq (acc : Access e d bank m) (mem : Match e st s.cells)
+theorem step_eq (acc : Backing e d bank frame) (mem : Match e st s.cells)
     (h : step p d pc s = some (pf,t)) :
-    ∃ u, p.step bank pc (s.state e st m) = some (pf,t.state e u m) ∧
+    ∃ u, p.step bank pc (s.atFrame e st frame) = some (pf,t.atFrame e u frame) ∧
       Match e u t.cells ∧ Allows d st u := by
   obtain ⟨b,look,h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨xs,hx,run⟩ := Option.bind_eq_some_iff.mp h
   have eq := b.agrees
   rw [hx] at eq
-  have se : b.run bank (s.state e st m) = Early.run b.pc (s.state e st m) xs bank := eq _ _
+  have se : b.run bank (s.atFrame e st frame) = Early.run b.pc (s.atFrame e st frame) xs bank := eq _ _
   rw [Replay.Program.step,look,Option.bind_some,se,← (Replay.Program.selected look).1]
   exact sites_eq acc mem run
 
-theorem run_eq (acc : Access e d bank m) (mem : Match e st s.cells)
+theorem Backing.run_eq (acc : Backing e d bank frame) (mem : Match e st s.cells)
     {n : Nat} (h : run p d pc s n = some (pf,t)) :
-    ∃ u, p.run bank pc (s.state e st m) n = some (pf,t.state e u m) ∧
+    ∃ u, p.run bank pc (s.atFrame e st frame) n = some (pf,t.atFrame e u frame) ∧
       Match e u t.cells ∧ Allows d st u := by
   induction n generalizing pc s st with
   | zero =>
@@ -79,5 +79,11 @@ theorem run_eq (acc : Access e d bank m) (mem : Match e st s.cells)
     refine ⟨z,?_,mz,au.trans az⟩
     rw [Replay.Program.run,hx,Option.bind_some]
     exact hz
+
+theorem run_eq {m : Memory} (acc : Access e d bank m) (mem : Match e st s.cells)
+    {n : Nat} (h : run p d pc s n = some (pf,t)) :
+    ∃ u, p.run bank pc (s.state e st m) n = some (pf,t.state e u m) ∧
+      Match e u t.cells ∧ Allows d st u :=
+  (Access.backing acc).run_eq mem h
 
 end M0.Runtime.Reloc

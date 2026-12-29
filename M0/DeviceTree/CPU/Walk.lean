@@ -1,10 +1,10 @@
 import M0.DeviceTree.CPU.Preserve
 import M0.DeviceTree.CPU.Count
-import M0.Runtime.Processors.Initial
+import M0.DeviceTree.CPU.Classify.Link
 
 /-! One step of count_processors, including the iterator call. The
 plan supplies file offsets and block counts, never concrete pointers or
-registers. It can include failed CPUs and short non-CPU names at any position. -/
+registers. It can include failed CPUs and non-CPU names at any position. -/
 
 variable {allowHigh : Bool}
 
@@ -31,8 +31,7 @@ structure Item where
 
 def Kind.matchesFile (img : Image) (dt : File) (_first : Bool) (s : Step) : Kind → Bool
   | .cpu ok => countable img dt s ok
-  | .topology => (Fdt.cstr dt (s.name dt) (s.length+1)).any fun name =>
-      decide (name.length = s.length ∧ CpuMap.Skippable name)
+  | .topology => Classify.topology img dt (s.name dt) s.length
 
 def Item.valid (img : Image) (dt : File) (first : Bool) (parent pos : Nat) (x : Item) :=
   x.step.parent == parent && x.step.pos == pos && check img dt (counting first) x.step &&
@@ -82,21 +81,17 @@ theorem runItem (f : Files i img m) (p : Plan i.config allowHigh) {x : Item}
     obtain ⟨_,v,w,right,done⟩ := f.countChild p first ok n step res sp' pre yes
     exact ⟨_,v,w,transfer left right,advance cur done⟩
   | topology =>
-    obtain ⟨name,parsed,ok⟩ := (Option.any_eq_true _ _).mp yes
-    obtain ⟨len,short⟩ := of_decide_eq_true ok
-    have ret : CpuMap.Returned u (Node.Name.location pa (step.name dt)) name.length := by
-      rw [len]
-      exact ⟨res.name,res.length⟩
+    have pass := Classify.bypass f p yes
+    have ret : CpuMap.Returned u (location pa (step.name dt)) step.length := ⟨res.name,res.length⟩
     cases first with
     | false =>
       change Live t n ∧ Traversal _ _ at pre
-      obtain ⟨q,right,post⟩ := CpuMap.fromName p pre.1 f.reader parsed short ret
-      exact ⟨_,q,u,transfer left right,advance cur
-        ⟨post.live,post.link,post.out,post.it,pre.2,Processors.Iterator.Kept.refl _⟩⟩
+      obtain ⟨_,q,right,done⟩ := CpuMap.later p pre.1 pre.2 pass ret
+      exact ⟨_,q,u,transfer left right,advance cur done⟩
     | true =>
       change n = 0 ∧ bootGP t ∧ Held _ _ at pre
       obtain ⟨rfl,gp,held⟩ := pre
-      obtain ⟨_,q,w,right,done⟩ := CpuMap.initial p sp' gp held f.reader parsed short ret
+      obtain ⟨_,q,w,right,done⟩ := CpuMap.initial p sp' gp held pass ret
       exact ⟨_,q,w,transfer left right,advance cur done⟩
 
 end Child

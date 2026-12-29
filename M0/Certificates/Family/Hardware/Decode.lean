@@ -1,4 +1,5 @@
 import M0.Certificates.Family.Hardware
+import M0.DeviceTree.Capacity
 
 /-! Decode an external DTB by looking up the fields of the checked
 source table. The result agrees with the independent FDT parser. For
@@ -9,21 +10,8 @@ open MachCSL Feature Feature.Canonical
 set_option maxHeartbeats 4800000
 set_option maxRecDepth 65536
 
-variable {img : Image} {src dt : File} {tree : Fdt.Tree} {n : Fdt.Node}
+variable {img : Image} {src dt : File} {tree : Fdt.Tree}
     (t : CpuTable src) (hw : Hardware)
-
-private theorem cell {k : String} {v : Nat} (a : Agreement (scanMask src) src dt)
-    (check : matchesCell src n k v = true) : Fdt.cell dt n k = some v := by
-  obtain ⟨fixed,old⟩ := Bool.and_eq_true_iff.mp check
-  obtain ⟨p,field,out⟩ := (Option.any_eq_true _ _).mp fixed
-  have target := beq_iff_eq.mp old
-  rw [Fdt.cell,field] at target ⊢
-  by_cases w : p.len = 4
-  · have clear : (scanMask src).outside p.off 4 := w ▸ of_decide_eq_true out
-    simp only [bind,Option.bind,a.word p.off clear] at target ⊢
-    exact target
-  · simp [guard,w] at target
-    cases target
 
 private def entries (dt : File) (xs : List (Nat × Nat)) :=
   (xs.filter (fun x => Raw.on dt x.1)).map fun x => Fdt.word dt x.2
@@ -49,7 +37,7 @@ private theorem collect (u : Uniform img src) (parsed : Fdt.parse src = some tre
   have valid := List.all_eq_true.mp nodes n mem
   simp only [Raw.binding,cpu,Bool.not_true,Bool.false_eq_true,ite_false,Bool.and_eq_true] at valid
   obtain ⟨p,reg,len⟩ := (Option.any_eq_true _ _).mp valid.1.1.1.1.1.2
-  simp [key,Fdt.cell,reg,beq_iff_eq.mp len,guard]
+  simp [key,reg,(Raw.register_layout a len).read reg]
 
 theorem positions (u : Uniform img src) (ok : t.Valid) :
     t.rows.map CpuRow.status = offsets src := by
@@ -76,7 +64,9 @@ theorem accepts_iff (u : Uniform img src) (ok : t.Valid) :
 /-- This expression never parses the target. Its meaning requires the
 compatibility check, which excludes malformed status encodings. -/
 def extract (dt : File) : Resources :=
-  ⟨⟨Fdt.be dt (bank src).start 8,Fdt.be dt ((bank src).start+8) 8⟩,
+  ⟨⟨Fdt.be dt (bank src).start (Fdt.memoryWidths src).address.bytes,
+      Fdt.be dt ((bank src).start + (Fdt.memoryWidths src).address.bytes)
+        (Fdt.memoryWidths src).size.bytes⟩,
     entries dt (t.rows.map (fun r => (r.status,r.reg.off)))⟩
 
 /-- Count the disjoint status encodings in a checked table. This bound
@@ -146,11 +136,33 @@ theorem timebase (u : Uniform img src) (ok : t.Valid) :
   rw [a.parse u.parser,parsed,Option.bind_some]
   simp [Fdt.cell,prop,h.1,h.2,read,guard]
 
+private theorem cellLayout (u : Uniform img src) (parsed : Fdt.parse src = some tree)
+    (a : Agreement (scanMask src) src dt) {cells : Option Nat}
+    (old : Fdt.cpuCells src tree.children cells = true) :
+    Fdt.cpuCells dt tree.children cells = true := by
+  have inv := u.inventory
+  rw [Raw.inventory,parsed,Option.any_some,Bool.and_eq_true] at inv
+  obtain ⟨width,rows⟩ := Bool.and_eq_true_iff.mp old
+  refine Bool.and_eq_true_iff.mpr ⟨width,List.all_eq_true.mpr ?_⟩
+  intro n hn
+  by_cases cpu : n.named "cpu" = true
+  · have ok := List.all_eq_true.mp inv.1 n hn
+    simp only [Raw.binding,cpu,Bool.not_true,Bool.false_eq_true,ite_false,Bool.and_eq_true] at ok
+    obtain ⟨r,field,valid⟩ := (Option.any_eq_true _ _).mp ok.1.1.1.1.1.2
+    have same := (Raw.register_layout a valid).read field
+    have row := List.all_eq_true.mp rows n hn
+    simp only [Fdt.regFits,cpu,Bool.not_true,Bool.false_or,field,Option.all_some,
+      Bool.and_eq_true] at row ⊢
+    refine ⟨row.1,?_⟩
+    rw [same,Option.any_some]
+    exact decide_eq_true (Fdt.be_lt dt (regSlot r).start 4)
+  simp [Fdt.regFits,cpu]
+
 theorem external (u : Uniform img src) (ok : t.Valid) (accepted : t.accepts dt = true) :
     Runtime.discover dt = some (t.extract dt) := by
   obtain ⟨tr,parsed,tests⟩ := (Option.any_eq_true _ _).mp ok.2.1
   simp only [binds,Bool.and_eq_true,beq_iff_eq] at tests
-  obtain ⟨⟨⟨⟨⟨⟨ra,rz⟩,ca⟩,cz⟩,mem⟩,_⟩,keys⟩ := tests
+  obtain ⟨⟨⟨⟨⟨root,⟨ca,layout⟩⟩,⟨cz,zero⟩⟩,mem⟩,_⟩,keys⟩ := tests
   obtain ⟨p,prop,h⟩ := (Option.any_eq_true _ _).mp mem
   simp only [Bool.and_eq_true,beq_iff_eq] at h
   have compat := (t.accepts_iff u ok).mp accepted
@@ -158,14 +170,32 @@ theorem external (u : Uniform img src) (ok : t.Valid) (accepted : t.accepts dt =
   have ids := collect u parsed compat
   rw [keys] at ids
   rw [Runtime.discover,a.parse u.parser,parsed,Option.bind_some,Fdt.resources,
-    cell a ra,cell a rz,cell a ca,cell a cz,prop,ids]
+    a.widths u.parser parsed,root,a.cell ca,a.cell cz,zero,prop,ids,cellLayout u parsed a layout]
   simp [guard,h.1,h.2,extract]
 
-theorem decoded (u : Uniform img src) (ok : t.Valid) (fits : hw.encodable) :
+theorem decoded (u : Uniform img src) (ok : t.Valid)
+    (fits : hw.encodable (Fdt.memoryWidths src)) :
     Runtime.discover (t.file hw) = some (hw.resources t.rows.length) := by
   have accepted := (t.accepts_iff u ok).mpr (t.compatible hw u ok)
   obtain ⟨base,size⟩ := t.ram hw ok fits
   rw [t.external u ok accepted,extract,base,size,t.select_ids hw u ok (t.positions u ok)]
   rfl
+
+theorem extract_bounds :
+    (t.extract dt).ram.base < 256^(Fdt.memoryWidths src).address.bytes ∧
+    (t.extract dt).ram.size < 256^(Fdt.memoryWidths src).size.bytes :=
+  ⟨Fdt.be_lt dt (bank src).start (Fdt.memoryWidths src).address.bytes,
+    Fdt.be_lt dt ((bank src).start + (Fdt.memoryWidths src).address.bytes)
+      (Fdt.memoryWidths src).size.bytes⟩
+
+/-- Oversize values cannot silently satisfy a hardware contract. -/
+theorem decoded_iff (u : Uniform img src) (ok : t.Valid) :
+    Runtime.discover (t.file hw) = some (hw.resources t.rows.length) ↔
+      hw.encodable (Fdt.memoryWidths src) := by
+  refine ⟨fun read => ?_,t.decoded hw u ok⟩
+  have accepted := (t.accepts_iff u ok).mpr (t.compatible hw u ok)
+  have bounds := t.extract_bounds (dt := t.file hw)
+  rw [Option.some.inj ((t.external u ok accepted).symm.trans read)] at bounds
+  exact bounds
 
 end M0.Runtime.Reloc.Family.CpuTable

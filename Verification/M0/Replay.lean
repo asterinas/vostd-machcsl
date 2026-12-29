@@ -24,7 +24,9 @@ private def scheduled [Stack.Window] (tree : File) (d : Data) (initial : Cut)
 elab "schedule_cuts% " src:ident ", " which:ident : term => do
   let tree ← embedded src
   match which.getId.eraseMacroScopes with
-  | `arguments => scheduled tree (Reloc.Args.data image tree) (Reloc.Args.start tree) .arguments
+  | `arguments =>
+    letI : Stack.Window := .whole
+    scheduled tree (Reloc.Args.data image tree) (Reloc.Args.start tree) .arguments
   | `reservations =>
     letI : Stack.Window := Stack.Window.deep
     scheduled tree (Discover.data image tree) (Reserve.start tree) .reservations
@@ -50,7 +52,7 @@ elab "check_query " src:ident ", " path:ident " as " result:ident : command => d
   -- Giving the kernel a closed instance keeps each auxiliary equality
   -- closed even for the lower stack used in the reservation searches.
   let frame ← if path.getId.eraseMacroScopes == `arguments then
-    `(Stack.Window.initial) else `(Stack.Window.deep)
+    `(Stack.Window.whole) else `(Stack.Window.deep)
   elabCommand (← `(theorem $result : $query image $src = true := by
     unfold $query
     verify_cuts $parts using $frame))

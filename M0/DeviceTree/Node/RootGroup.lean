@@ -52,17 +52,17 @@ theorem firstSlice {bank : RamBank} {m : Memory} {pa : PAddr} {dt : File} {st : 
 variable {dt : File} {pa : PAddr} {fw : Nat}
 
 theorem rootGroup {machine : MachineConfig} (i : Input machine dt pa fw) (hn : NoLeadingNop dt) :
-    (∃ pos, Group dt 8 pos) ∧ Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size := by
-  obtain ⟨_,_,_,hs,he,hz,ht,a,e,hw⟩ := rootWalk i hn
-  exact ⟨ofWalk hs he hz ht a (by decide) hw,e⟩
+    ∃ pos, Group dt 8 pos := by
+  obtain ⟨_,_,_,hs,he,hz,ht,a,_,hw⟩ := rootWalk i hn
+  exact ofWalk hs he hz ht a (by decide) hw
 
 variable [platform : Board] (i : Input machine dt pa fw) (k : Fin i.config.harts) {img : Image}
 
 theorem rootReader (ok : i.tailOK img = true) (mapped : pa.toNat + dt.size ≤ 2^39)
-    (hn : NoLeadingNop dt) {m : Memory} (pub : Published pa dt m) :
+    {m : Memory} (pub : Published pa dt m) :
     Reader i.config.ram (blob pa dt :: m) pa dt :=
   ⟨Name.record i ok pub, fun st => byteFile i (bounds i ok).2 mapped st m,
-    i.structureBounds.2.2,(rootGroup i hn).2,by omega⟩
+    i.structureBounds.2.2,i.tableBounds.2,by omega⟩
 
 theorem rootFields (ok : i.tailOK img = true) (path : Find.key img = Fdt.ascii "/chosen")
     (mapped : pa.toNat + dt.size ≤ 2^39) (hn : NoLeadingNop dt)
@@ -73,10 +73,10 @@ theorem rootFields (ok : i.tailOK img = true) (path : Find.key img = Fdt.ascii "
       program.run i.config.ram KA.nodeFind (i.tailStart k img f) blocks =
         some (KA.nodeFind + 0x38c, frame t st (blob pa dt :: m)) ∧
       Live t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
-  obtain ⟨pos,g⟩ := (rootGroup i hn).1
+  obtain ⟨pos,g⟩ := rootGroup i hn
   obtain ⟨r,st,m,boot,cur,v,out,pub⟩ := scanRoot i k ok path mapped hn f
   let c : Context := ⟨i.config.ram, blob pa dt, m, (bounds i ok).1, (bounds i ok).2⟩
-  have reader := rootReader i ok mapped hn pub.descriptor
+  have reader := rootReader i ok mapped pub.descriptor
   have size : 12 ≤ (Find.length pa dt).toNat := by rw [Find.length_eq]; exact g.room
   obtain ⟨a,b⟩ := firstTag i (bounds i ok).2 mapped hn (child.noNop g) st m
   have start := readTag c cur v size a b
@@ -100,7 +100,7 @@ theorem firstFields (linked : Linked img) (fits : img.fits i.config = true)
       Live t (rootQuery pa dt) ∧ Slice st 0xe50 pa dt pos ∧ PublishedFrom pa dt m img := by
   have ok := i.tailFits linked.tailLayout fits space
   exact rootFields i k ok linked.key mapped hn child (i.handoffFile k)
-    fun _ pub => shortTexts (rootReader i ok mapped hn pub.descriptor) short
+    fun _ pub => shortTexts (rootReader i ok mapped pub.descriptor) short
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx] [Reset.StubWindow]
 

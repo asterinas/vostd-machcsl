@@ -24,11 +24,14 @@ private def scope (name : Fdt.Name) : List Scope → Scope
   | _ => .device
 
 /-- Keep the memory and CPU bindings visible. RAM, hart IDs, timebase
-and status have separate checks. The two chosen properties are not
-boot arguments or initramfs bounds. -/
-private def candidate (key : Option Fdt.Name) : Scope → Bool
+and status have separate checks. An initrd bound with an unsupported
+width contributes no value. As for every proposed edit, the guarded
+trace still has to prove that it never reads the payload. -/
+private def candidate (key : Option Fdt.Name) (len : Nat) : Scope → Bool
   | .root => key == some (Fdt.ascii "model") || key == some (Fdt.ascii "compatible")
-  | .chosen => key == some (Fdt.ascii "rng-seed") || key == some (Fdt.ascii "stdout-path")
+  | .chosen => key == some (Fdt.ascii "rng-seed") || key == some (Fdt.ascii "stdout-path") ||
+    (len != 4 && len != 8 &&
+      (key == some (Fdt.ascii "linux,initrd-start") || key == some (Fdt.ascii "linux,initrd-end")))
   | .memory | .cpus => false
   | .cpu => key == some (Fdt.ascii "phandle") || key == some (Fdt.ascii "compatible") ||
     key == some (Fdt.ascii "riscv,cboz-block-size") || key == some (Fdt.ascii "riscv,cbom-block-size")
@@ -49,7 +52,7 @@ private def walk (dt : File) (h : Fdt.Header) (pos : Nat) (stack : List Scope)
       let len := Fdt.word dt (pos+4)
       let key := h.strings + Fdt.word dt (pos+8)
       if h.stop < pos+12+len || h.stringsEnd ≤ key then return []
-      let add := len != 0 && candidate (Fdt.cstr dt key (h.stringsEnd-key)) s
+      let add := len != 0 && candidate (Fdt.cstr dt key (h.stringsEnd-key)) len s
       let fields := if add then ⟨pos+12,len⟩::holes else holes
       return walk dt h (Fdt.align4 (pos+12+len)) stack fields fuel
     | 4 => return walk dt h (pos+4) stack holes fuel

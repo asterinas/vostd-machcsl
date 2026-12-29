@@ -70,7 +70,7 @@ theorem enterChild (linked : Linked img) (fits : img.fits i.config = true)
   obtain ⟨pos,blocks,r,s,m,g,a,recArgs,slice,pub⟩ := asciiDescent i k linked fits space mapped hn child keys
   let c : Context := ⟨i.config.ram, blob pa dt, m, (bounds i ok).1, (bounds i ok).2⟩
   obtain ⟨u,st,b,piece,cur⟩ := component (bounds i ok).1 (bounds i ok).2 linked.key pub recArgs slice
-  have reader := rootReader i ok mapped hn pub.descriptor
+  have reader := rootReader i ok mapped pub.descriptor
   obtain ⟨d,post⟩ := header c reader cur piece g.last.1 (child pos g)
   have chain := Program.chain a (Program.chain b d)
   exact ⟨pos,blocks,_,st,m,g,child pos g,chain,post,cur,pub⟩

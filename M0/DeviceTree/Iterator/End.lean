@@ -1,4 +1,4 @@
-import M0.DeviceTree.Iterator.EndFront
+import M0.DeviceTree.Iterator.Skip
 import M0.DeviceTree.Iterator.EndRestore
 
 /-! An active child iterator with a non-child token terminates.
@@ -84,26 +84,27 @@ theorem endResult (layout : Layout sp out cursor) (args : Call r sp out cursor)
     rfl
   constructor <;> simp (disch := omega) only [stopped,read_away,s.ptr,s.len]
 
-/-- Fifteen actual linked blocks. No execution or trace hypothesis is
-required. The frame's memory suffix (including the entire DTB) is unchanged. -/
+/-- The number of linked blocks includes every skipped NOP. The
+entire memory suffix, including the DTB, is preserved. -/
 theorem endRun (c : Context) (reader : Reader c.bank m pa dt)
     (layout : Layout sp out cursor) (args : Call r sp out cursor)
     (slice : Slice st cursor pa dt j) (active : st (cursor+72) = 0)
-    (room : j+4 ≤ Fdt.word dt 36) (stop : Stop dt j) :
-    ∃ t st', program.run c.bank KA.fdtChild (frame r st m) 15 =
-      some (r.get 1,frame t st' m) ∧ EndResult r t st st' sp out cursor pa dt j := by
-  let v := address pa dt j
-  let len := Node.Property.available dt j
-  let u := endRegs r v len (token dt j)
-  let stk := spill r st sp
+    {k : Nat} (skip : Skipped dt j k) (room : k+4 ≤ Fdt.word dt 36) (stop : Stop dt k) :
+    ∃ n t mid st', program.run c.bank KA.fdtChild (frame r st m) n =
+      some (r.get 1,frame t st' m) ∧ Away st mid cursor ∧
+      EndResult r t mid st' sp out cursor pa dt k := by
+  let v := address pa dt k
+  let len := Node.Property.available dt k
+  let u := endRegs r v len (token dt k)
+  obtain ⟨_,mid,start,src,off⟩ := front c reader layout args slice active skip room (.inr stop)
+  let stk := spill r mid sp
   have stack : u.get 2 = addr (sp-64) := by
     have := layout.low
     exact Node.Property.pushed (r := r) (by rw [Nat.sub_add_cancel this]; exact args.stack)
-  have start := front c reader layout args slice active room rfl (Or.inr stop)
   have test := endBranch c r stk m v len stop
   have markFlag := mark c m stk layout (u := u) (by exact args.buf) (by exact args.slice) rfl
-  have finish := pop c m layout stack args.even (endSpills layout r st)
-  exact ⟨_,_,Program.chain start (Program.chain test (Program.chain markFlag finish)),
-    endResult layout args slice v len (token dt j)⟩
+  have finish := pop c m layout stack args.even (endSpills layout r mid)
+  exact ⟨_,_,mid,_,Program.chain start (Program.chain test (Program.chain markFlag finish)),
+    off,endResult layout args src v len (token dt k)⟩
 
 end M0.Runtime.Iterator

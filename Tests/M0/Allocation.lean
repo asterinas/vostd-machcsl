@@ -142,13 +142,16 @@ example : Buffer.dst = Node.Stack.addr 0x3db0 ∧
     Buffer.dst + 80 = Node.Stack.addr 0x3e00 ∧ childPA = KA.highPA (Buffer.dst + 80) :=
   by decide +kernel
 
--- A complete, NUL-terminated "fail" record selects the rejection path.
--- An unterminated or short record cannot be used as the status string.
+-- The declared byte count includes the trailing NULs. A short file or
+-- a non-ASCII byte cannot pass this reader. A nonzero suffix is part of
+-- the text and must not be mistaken for a padded status.
 example : Reloc.failedStatus ⟨5,[0x6c696166]⟩ 0 = true ∧
-    Reloc.string ⟨5,[0x6c696166]⟩ 0 3 = true ∧
+    Reloc.string ⟨5,[0x6c696166]⟩ 0 5 = true ∧
+    Fdt.propertyText ⟨5,[0x6c696166]⟩ 0 5 = Fdt.ascii "fail" ∧
     Reloc.okay ⟨5,[0x6c696166]⟩ 0 = false ∧
-    Reloc.string ⟨4,[0x6c696166]⟩ 0 3 = false ∧
-    Reloc.string ⟨5,[0x016c696166]⟩ 0 3 = false ∧
+    Reloc.string ⟨4,[0x6c696166]⟩ 0 5 = false ∧
+    Reloc.string ⟨5,[0xff6c696166]⟩ 0 5 = false ∧
+    Fdt.propertyText ⟨5,[0x016c696166]⟩ 0 5 ≠ Fdt.ascii "fail" ∧
     Reloc.failedStatus ⟨5,[0x79616b6f]⟩ 0 = false := by decide +kernel
 
 -- CPU 1 is present but failed. Returning to the iterator with the

@@ -23,27 +23,57 @@ def compare (r : RegMap) :=
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
+theorem positiveSignal {x : PAddr} (nz : x ≠ 0) :
+    (if (0#64).ult x then (1 : PAddr) else 0) = 1 := by
+  have nonzero : x.toNat ≠ 0 := fun he => nz (BitVec.eq_of_toNat_eq he)
+  simp [BitVec.ult]
+  exact nonzero
+
+theorem widthSignal {x y : PAddr} {same : Bool} (len : (x == y) = same) :
+    (if (x-y).ult 1 then (1 : PAddr) else 0) = (if same then 1 else 0) := by
+  rw [← len]
+  by_cases eq : x = y
+  · simp [eq]
+  have ne : (x-y).toNat ≠ 0 := by
+    intro bad
+    have same : x-y = 0 := BitVec.eq_of_toNat_eq bad
+    have restored := BitVec.sub_add_cancel x y
+    rw [same] at restored
+    exact eq (by simpa using restored.symm)
+  have neg : (x-y).ult 1 = false := by
+    simp only [BitVec.ult,decide_eq_false_iff_not]
+    change ¬ (x-y).toNat < 1
+    omega
+  rw [beq_eq_false_iff_ne.mpr eq,neg]
+
+def checkedWidth (r : RegMap) (same : Bool) :=
+  let x : PAddr := if same then 1 else 0
+  (((r.set 11 (r.get 11 - 3)).set 12 1).set 11 x).set 11 x
+
+theorem checkWidth (h : Live r i) (nz : r.get 10 ≠ 0)
+    {same : Bool} (len : (r.get 11 == 3) = same) (bank : RamBank) (st : Bytes) (m : Memory) :
+    program.run bank after (frame r st m) 1 =
+      some (if same then okPC else nextPC,frame (checkedWidth r same) st m) ∧
+      Live (checkedWidth r same) i := by
+  refine ⟨?_,h.stack,h.gp,h.count,h.cpu,h.type,h.fromPtr,h.toPtr,h.threshold,h.marker,h.three⟩
+  rw [one Blocks.b189]
+  simp only [sites,Blocks.b189,basic,Option.getD_some]
+  rw [core (after+2) 11 (applyWord (· + ·) (r.get 11) (-3)),applyWord_eq,
+      ← BitVec.sub_eq_add_neg,core (after+6) 12 (if (0#64).ult (r.get 10) then 1 else 0),
+      positiveSignal nz,core (after+10) 11 (if (r.get 11 - 3).ult 1 then 1 else 0),widthSignal len]
+  cases same <;> kernel_rfl
+
 theorem check (h : Live r i) (nz : r.get 10 ≠ 0) (len : r.get 11 = 3)
     (bank : RamBank) (st : Bytes) (m : Memory) :
     program.run bank after (frame r st m) 2 = some (KA.memcmp,frame (compare r) st m) ∧
       Live (compare r) i := by
   have first : program.run bank after (frame r st m) 1 = some (okPC,frame (tested r) st m) := by
-    have e : (if (0#64).ult (r.get 10) then (1 : PAddr) else 0) = 1 := by
-      have pos : 0 < (r.get 10).toNat := by
-        apply Nat.pos_of_ne_zero
-        intro bad
-        apply nz
-        exact BitVec.eq_of_toNat_eq (by simp; omega)
-      simp [BitVec.ult]
-      exact Nat.ne_of_gt pos
-    have s : applyWord (· + ·) (r.get 11) (-3) = 0 := by
-      rw [applyWord_eq,len]
-      decide +kernel
-    rw [one Blocks.b189]
-    simp only [sites,Blocks.b189,basic,Option.getD_some]
-    rw [core (after+2) 11 (applyWord (· + ·) (r.get 11) (-3)),s,
-        core (after+6) 12 (if (0#64).ult (r.get 10) then 1 else 0),e]
-    rfl
+    have head := (checkWidth h nz (beq_iff_eq.mpr len) bank st m).1
+    have eq : checkedWidth r true = tested r := by
+      rw [checkedWidth,len]
+      rfl
+    rw [eq] at head
+    exact head
   have second : program.run bank okPC (frame (tested r) st m) 1 =
       some (KA.memcmp,frame (compare r) st m) := by
     have e : program.run bank okPC (frame (tested (r.set 9 key)) st m) 1 =

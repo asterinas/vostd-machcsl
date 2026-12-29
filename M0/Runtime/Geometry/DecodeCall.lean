@@ -1,7 +1,8 @@
 import M0.Runtime.Geometry.DecodeBytes
+import M0.DeviceTree.CellWidths
 
-/-! The two u64 reads of a 2-cell address and 2-cell size. The third
-call takes the exhausted branch without touching the FDT bytes. -/
+/-! A u64 read can be followed by either a one-cell or a two-cell size.
+The caller checks exhaustion in DecodeStore. -/
 
 variable {allowHigh : Bool}
 
@@ -13,10 +14,34 @@ open private M0.Runtime.Replay.Program.append_sites from M0.Runtime.Transport.Ro
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 32768
 
-inductive Field where | address | size
+open Fdt (Cells)
 
-def Field.len : Field → Addr | .address => 16 | .size => 8
-def Field.link : Field → Addr | .address => entry + 0x120 | .size => entry + 0x144
+inductive Field where
+  | address (remaining : Cells)
+  | size
+
+def Field.rest : Field → Addr
+  | .address w => BitVec.ofNat 64 w.bytes
+  | .size => 0
+
+def Field.total (f : Field) (c : Cells) := BitVec.ofNat 64 c.bytes + f.rest
+
+def Field.len (f : Field) := f.total .two
+def Field.link : Field → Addr | .address _ => entry + 0x120 | .size => entry + 0x144
+
+def Field.link32 : Field → Addr
+  | .address _ => entry + 0xfe
+  | .size => entry + 0x15c
+
+def Field.returnPC (f : Field) : Cells → Addr
+  | .one => f.link32
+  | .two => f.link
+
+def reader : Cells → Addr
+  | .one => KA.fdtU64 - 0x42
+  | .two => KA.fdtU64
+
+
 def cursor := frameSP + 0x30e8
 def pos := phys cursor
 def remPA := pos+8
@@ -24,13 +49,9 @@ def remPA := pos+8
 def lengthSites : List Site := rv_sites% KA.snapshot [KA.fdtU64,KA.fdtU64+0x8]
 def pointerSites : List Site := rv_sites% KA.snapshot [KA.fdtU64+0x8,KA.fdtU64+0xa]
 def commitSites : List Site := rv_sites% KA.snapshot [KA.fdtU64+0xac,KA.fdtU64+0xb4]
-def endSites : List Site := rv_sites% KA.snapshot [KA.fdtU64+0xb4,KA.fdtU64+0xb8]
 
 private theorem flat : program.flatten [KA.fdtU64,pc 8] =
     some (lengthSites ++ (pointerSites ++ (reads ++ (ops ++ commitSites)))) := by kernel_rfl
-
-private theorem empty : program.flatten [KA.fdtU64,pc 0xb4] =
-    some (lengthSites ++ endSites) := by kernel_rfl
 
 def startRegs (r : RegMap) (f : Field) := (r.set 12 f.len).set 11 8
 def pointed (r : RegMap) (f : Field) (ptr : PAddr) := (startRegs r f).set 13 ptr
@@ -42,8 +63,8 @@ structure Cursor (m : Memory) (ptr n : Addr) : Prop where
 
 variable {b : BootConfig} {r q : RegMap} {m : Memory} {ptr n : PAddr}
 
-theorem Cursor.after (h : Cursor m ptr n) :
-    Cursor (Decode.after m (ptr+8) (n-8)) (ptr+8) (n-8) :=
+theorem Cursor.after (h : Cursor m ptr n) (bytes : Addr) :
+    Cursor (Decode.after m (ptr+bytes) (n-bytes)) (ptr+bytes) (n-bytes) :=
   ⟨other (same ⟨_,h.address⟩ _) (by decide +kernel) _,same ((Has.put ⟨_,h.len⟩ _ _ _)) _⟩
 
 theorem effect (m : Memory) (ptr len : PAddr) : Writes m (after m ptr len) pos 16 :=
@@ -60,7 +81,7 @@ private theorem length (p : Plan b allowHigh) (f : Field) (arg : r.get 10 = curs
       (Act.run KA.fdtU64 (pc 2) ⟨r,m⟩ (.load .ld 12 10 8) b.ram).bind
         (fun x => Early.run x.1 x.2 lengthSites.tail b.ram) := by kernel_rfl
   rw [h,ld]
-  cases f <;> rfl
+  rcases f with ⟨(_|_)⟩ | _ <;> rfl
 
 private theorem pointer (p : Plan b allowHigh) (arg : r.get 10 = cursor)
     (addr : Report.Word m pos 8 ptr) :
@@ -98,7 +119,7 @@ private theorem commit (p : Plan b allowHigh) (f : Field) (c : Cursor m ptr f.le
   rw [h',st']
   have ret (t : Memory) :
       Early.run (pc 0xb0) ⟨r.set 1 f.link,t⟩ commitSites.tail.tail b.ram =
-        some (f.link,⟨(r.set 1 f.link).set 10 1,t⟩) := by cases f <;> rfl
+        some (f.link,⟨(r.set 1 f.link).set 10 1,t⟩) := by rcases f with ⟨(_|_)⟩ | _ <;> rfl
   simp only [set_known _ _ _ link] at ret
   exact ret _
 
@@ -129,27 +150,6 @@ theorem run (p : Plan b allowHigh) (f : Field) (arg : r.get 10 = cursor)
     unfold pointed at computeResult
     rw [M0.Runtime.Replay.Program.append_sites,computeResult,Option.bind_some]
     exact endCall
-  exact ⟨rfl,result,regs,c.after,effect _ _ _⟩
-
-theorem exhausted (p : Plan b allowHigh) (arg : r.get 10 = cursor) (link : r.get 1 = Field.address.link)
-    (len : Report.Word m remPA 8 0) :
-    ∃ q, program.run b.ram KA.fdtU64 ⟨r,m⟩ 2 = some (Field.address.link,⟨q,m⟩) ∧
-      q.get 10 = 0 ∧ snapshot q = snapshot r := by
-  have ld := Allocation.load (r := r) (op := .ld) (d := 12) (rs := 10) (k := 8)
-    (npc := pc 2) (pc := KA.fdtU64) (by rw [arg]; kernel_rfl) (by decide +kernel)
-    (p.legal (cursor+8) 8) len (by decide)
-  have h : Early.run KA.fdtU64 ⟨r,m⟩ (lengthSites ++ endSites) b.ram =
-      (Act.run KA.fdtU64 (pc 2) ⟨r,m⟩ (.load .ld 12 10 8) b.ram).bind
-        (fun x => Early.run x.1 x.2 (lengthSites.tail ++ endSites) b.ram) := by kernel_rfl
-  have ret (s : RegMap) :
-      Early.run (pc 2) ⟨(s.set 1 Field.address.link).set 12 0,m⟩
-        (lengthSites.tail ++ endSites) b.ram =
-        some (Field.address.link,⟨(((s.set 1 Field.address.link).set 12 0).set 11 8).set 10 0,m⟩) := by
-    kernel_rfl
-  have last := ret r
-  rw [set_known _ _ _ link] at last
-  refine ⟨((r.set 12 0).set 11 8).set 10 0,Replay.Program.of_sites empty ?_,rfl,rfl⟩
-  rw [h,ld]
-  exact last
+  exact ⟨rfl,result,regs,c.after 8,effect _ _ _⟩
 
 end M0.Runtime.Geometry.Decode

@@ -1,3 +1,4 @@
+import MachCSL.Binary.Bind
 import M0.Boot.Paging.Mapped
 
 /-! Compose an existential function postcondition with a caller that
@@ -11,11 +12,8 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 theorem path.bind {α : Type} {post : α → Prop} {own : α → IProp GF}
     (first : path cpu c a P xs b iprop(∃ t : α, ⌜post t⌝ ∗ own t))
     (cont : ∀ t, post t → path cpu c b (own t) ys d R) :
-    path cpu c a P (xs ++ ys) d R := by
-  refine first.append ?_
-  intro img ok
-  iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨%t,%fact,Ht⟩,HΦ⟩
-  iapply cont t fact img ok
-  iframe Hw Hc Hclk Hp HT Ht HΦ
+    path cpu c a P (xs ++ ys) d R :=
+  Binary.path.bind (phys := phys) (T := T cpu) (post := post) (own := own)
+    (a := a) (b := b) (d := d) (c := c) (P := P) (xs := xs) (ys := ys) (R := R) first cont
 
 end M0.Mapped

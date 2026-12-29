@@ -27,7 +27,8 @@ theorem Child.Cursor.keep {st s : Bytes} {parent pos : Nat}
   exact (safe.word _ _ (by decide) (by decide)).trans cur.outer.len
 
 def countable (img : Image) (dt : File) (s : Child.Step) (ok : Bool) : Bool :=
-  cpuName dt (s.name dt) s.length && cpuKey img &&
+  (cpuName dt (s.name dt) s.length || Classify.check img dt (s.name dt) s.length true) &&
+    cpuKey img &&
     (if ok then acceptsCpu img dt s.props else rejectsCpu img dt s.props)
 
 theorem Files.countChild (f : Files i img m) (p : Allocation.Plan i.config allowHigh)

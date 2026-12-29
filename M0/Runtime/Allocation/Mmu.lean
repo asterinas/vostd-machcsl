@@ -17,20 +17,39 @@ def mmuString (r : RegMap) (st : Bytes) :=
 
 variable {b : BootConfig} {r : RegMap} {st : Bytes} {m : Memory} {a : PAddr} {i : Nat}
 
-theorem foundMmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11) :
-    program.run b.ram mmuRet (frame r st m) 2 = some (KA.nodeString,frame (mmuString r st) st m) ∧
-      Saved b (mmuString r st) st m i ∧ AsStr.Args (mmuString r st) st 0x3cd0 0x3cf0 a 11 := by
+theorem mmuName {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i)
+    (missing : Bool) (test : bcond .BEQ (read st 0x3cf0 8) 0 = missing) :
+    let u := r.set 10 (read st 0x3cf0 8)
+    program.run b.ram mmuRet (frame r st m) 1 =
+      some ((if missing then shortRejectPC+2 else mmuRet+4),frame u st m) := by
   let u := r.set 10 (read st 0x3cf0 8)
-  have head : program.run b.ram mmuRet (frame r st m) 1 = some (mmuRet+4,frame u st m) := by
-    have cond : bcond .BEQ (u.get 10) (u.get 0) = false := beq_eq_false_iff_ne.mpr data.name
-    change program.run (Cpus.context p).bank _ _ _ = _
-    rw [one Blocks.b113]
-    simp only [sites,Blocks.b113,basic,Option.getD_some]
-    rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (mmuRet+2) (read st 0x3cf0 8) h.stack
-      (by decide) (by decide +kernel) rfl]
-    change Early.run _ (frame u st m) _ _ = _
-    rw [Node.branch .BEQ 10 0 0x1fae false (mmuRet+4) cond]
-    rfl
+  change bcond .BEQ (u.get 10) (u.get 0) = missing at test
+  change program.run (Cpus.context p).bank _ _ _ = _
+  rw [one Blocks.b113]
+  simp only [sites,Blocks.b113,basic,Option.getD_some]
+  rw [Ascii.restore (Cpus.context p) 10 0x3cf0 0 (mmuRet+2) (read st 0x3cf0 8) h.stack
+    (by decide) (by decide +kernel) rfl]
+  change Early.run _ (frame u st m) _ _ = _
+  cases missing
+  · rw [Node.branch .BEQ 10 0 0x1fae false (mmuRet+4) test]; rfl
+  rw [Node.branch .BEQ 10 0 0x1fae true (shortRejectPC+2) test]
+  rfl
+
+theorem noMmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i)
+    (missing : read st 0x3cf0 8 = 0) :
+    ∃ t, program.run b.ram mmuRet (frame r st m) 2 = some (Pack.ret,frame t st m) ∧
+      Live t i ∧ t.get 10 = 0 := by
+  have head := mmuName p h true (beq_iff_eq.mpr missing)
+  dsimp only at head
+  rw [missing] at head
+  exact ⟨_,transfer head (popZero p h),liveBack _ _ h.live,rfl⟩
+
+theorem foundMmu {n : Nat} {allowHigh : Bool} (p : Plan b allowHigh)
+    (h : Saved b r st m i) (data : Found st 0x3cf0 a n) :
+    program.run b.ram mmuRet (frame r st m) 2 = some (KA.nodeString,frame (mmuString r st) st m) ∧
+      Saved b (mmuString r st) st m i ∧ AsStr.Args (mmuString r st) st 0x3cd0 0x3cf0 a n := by
+  let u := r.set 10 (read st 0x3cf0 8)
+  have head := mmuName p h false (beq_eq_false_iff_ne.mpr data.name)
   have tail : program.run b.ram (mmuRet+4) (frame u st m) 1 =
       some (KA.nodeString,frame (mmuString r st) st m) := by
     have e : program.run b.ram (mmuRet+4) (frame ((r.set 2 localSP).set 10 (read st 0x3cf0 8)) st m) 1 =
@@ -42,18 +61,17 @@ theorem foundMmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i
       h.live.threshold,h.live.marker,h.live.three⟩,h.data⟩,h.stack,rfl,?_,?_,?_,?_,?_,?_,data.ptr,data.size⟩
   all_goals first | change mmuDone.toNat % 2 = 0; decide +kernel | decide +kernel
 
-theorem mmu {allowHigh : Bool} (p : Plan b allowHigh) (h : Saved b r st m i) (data : Found st 0x3cf0 a 11)
-    (val : AsStr.Value b.ram m a 9) (nz : a ≠ 0)
-    (cmp : ∀ st, Diff b (Cpus.memory st m) a noneKey 6) :
-    ∃ k t st', program.run b.ram mmuRet (frame r st m) k = some (KA.cpuProperty,frame t st' m) ∧
-      Live t i ∧ Query t sp Device.slot device 11 Device.ret ∧ Traversal b (Cpus.memory st' m) ∧
+theorem mmu {n size : Nat} {allowHigh enabled : Bool} (p : Plan b allowHigh) (h : Saved b r st m i)
+    (data : Found st 0x3cf0 a size) (val : AsStr.Value b.ram m a size n)
+    (nz : a ≠ 0) (mode : Mode b m a n enabled) :
+    ∃ k t st', program.run b.ram mmuRet (frame r st m) k = some (Pack.ret,frame t st' m) ∧
+      Live t i ∧ t.get 10 = decision enabled ∧ Traversal b (Cpus.memory st' m) ∧
       (∀ j, 0x3cf0 ≤ j → st' j = st j) := by
   obtain ⟨left,live,args⟩ := foundMmu p h data
   obtain ⟨k,u,st',str,post⟩ := AsStr.run (Cpus.context p) args val
   have held := live.string post
-  obtain ⟨q,right,out⟩ := nextQuery p held (by rw [post.ptr]; exact nz) post.len
-    (by rw [post.ptr]; exact cmp st')
-  exact ⟨_,_,st',transfer left (transfer str right),out.1,out.2,held.data,
+  obtain ⟨_,q,right,out⟩ := Mode.run p held post.ptr nz post.len mode
+  exact ⟨_,q,st',transfer left (transfer str right),out.1,out.2,held.data,
     fun j hj => post.kept j (Or.inr hj)⟩
 
 end Usable

@@ -12,9 +12,14 @@ open Skip (exitPC)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 1600000
 
-def loads (pc : PAddr) : Saves → List Instruction
+/-- Decode checks fix the width of each run of stack loads. This
+covers both C.LDSP (2) and LD (4) without changing their effects. -/
+def loadsAt (width : Nat) (pc : PAddr) : Saves → List Instruction
   | [] => []
-  | c :: cs => ⟨pc,pc+2,.load .ld c.1 2 c.2⟩ :: loads (pc+2) cs
+  | c :: cs => ⟨pc,pc+BitVec.ofNat 64 width,.load .ld c.1 2 c.2⟩ ::
+      loadsAt width (pc+BitVec.ofNat 64 width) cs
+
+abbrev loads := loadsAt 2
 
 def ops : List Instruction :=
   loads exitPC Walk.callee ++
@@ -25,25 +30,35 @@ theorem linked : sites.map Site.instruction = ops := by kernel_rfl
 
 variable {r q : RegMap} {s : State} {m : Memory}
 
+theorem popAt (width : Nat) {pc : PAddr} {tail : List Instruction} {xs : Saves}
+    (valid : ∀ c ∈ xs, c.1 ≠ 0 ∧ c.1 ≠ 2)
+    (saved : ∀ c ∈ xs, PadIntegral.Read imageBank m
+      (q.get 2 + c.2.signExtend 64) 8 (r.get c.1)) :
+    execute imageBank pc ⟨q,m⟩ (loadsAt width pc xs ++ tail) =
+      execute imageBank (pc + BitVec.ofNat 64 (xs.length * width))
+        ⟨restored r q xs,m⟩ tail := by
+  induction xs generalizing pc q with
+  | nil => simp [loadsAt,restored]
+  | cons c xs ih =>
+    obtain ⟨⟨nz,ns⟩,regs⟩ := List.forall_mem_cons.mp valid
+    obtain ⟨h,rest⟩ := List.forall_mem_cons.mp saved
+    rw [loadsAt,List.cons_append,PadIntegral.load (op := .ld) h rfl nz]
+    have keep : (q.set c.1 (r.get c.1)).get 2 = q.get 2 := by
+      simp only [RegMap.get,RegMap.set,ite_eq_right (Ne.symm ns)]
+    have step := ih (pc := pc+BitVec.ofNat 64 width) (q := q.set c.1 (r.get c.1))
+      regs (by rw [keep]; exact rest)
+    refine step.trans ?_
+    rw [List.length_cons,Nat.succ_mul,Nat.add_comm _ width,BitVec.ofNat_add,BitVec.add_assoc]
+    rfl
+
 private theorem pop {pc : PAddr} {tail : List Instruction} {xs : Saves}
     (valid : ∀ c ∈ xs, c.1 ≠ 0 ∧ c.1 ≠ 2)
     (saved : ∀ c ∈ xs, PadIntegral.Read imageBank m
       (q.get 2 + c.2.signExtend 64) 8 (r.get c.1)) :
     execute imageBank pc ⟨q,m⟩ (loads pc xs ++ tail) =
       execute imageBank (pc + BitVec.ofNat 64 (xs.length * 2))
-        ⟨restored r q xs,m⟩ tail := by
-  induction xs generalizing pc q with
-  | nil => simp [loads,restored]
-  | cons c xs ih =>
-    obtain ⟨⟨nz,ns⟩,regs⟩ := List.forall_mem_cons.mp valid
-    obtain ⟨h,rest⟩ := List.forall_mem_cons.mp saved
-    rw [loads,List.cons_append,PadIntegral.load (op := .ld) h rfl nz]
-    have keep : (q.set c.1 (r.get c.1)).get 2 = q.get 2 := by
-      simp only [RegMap.get,RegMap.set,ite_eq_right (Ne.symm ns)]
-    have step := ih (pc := pc+2) (q := q.set c.1 (r.get c.1)) regs (by rw [keep]; exact rest)
-    refine step.trans ?_
-    rw [List.length_cons,Nat.succ_mul,Nat.add_comm _ 2,BitVec.ofNat_add,BitVec.add_assoc]
-    rfl
+        ⟨restored r q xs,m⟩ tail :=
+  popAt 2 valid saved
 
 private theorem executeAll (h : Ready r ⟨q,m⟩) :
     execute imageBank exitPC ⟨q,m⟩ ops =

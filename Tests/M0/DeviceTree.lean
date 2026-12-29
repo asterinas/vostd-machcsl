@@ -24,19 +24,21 @@ private def prop (name : String) (xs : List Nat) :=
 
 private def node (name : String) (xs : List Nat) := word 1 ++ pad (str name) ++ xs ++ word 2
 
-private def cpu (name : String) (id : Nat) (status mmu : String) :=
-  node name (prop "reg" (word id) ++ prop "device_type" (str "cpu") ++
+private def cpu (name : String) (id : Nat) (status mmu : String) (wide : Bool := false) :=
+  let reg := if wide then word (id >>> 32) ++ word id else word id
+  node name (prop "reg" reg ++ prop "device_type" (str "cpu") ++
     prop "status" (str status) ++ prop "mmu-type" (str mmu) ++ node "interrupt-controller" [])
 
 private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
-    (declared : Option Nat := none) (slots : Option Nat := none) : M0.File :=
+    (declared : Option Nat := none) (slots : Option Nat := none) (wide : Bool := false) : M0.File :=
   let ns := keys.flatMap str
   let children := match slots with
-    | some n => (List.range n).flatMap fun id => cpu s!"cpu@{id}" id "okay" "riscv,sv48"
+    | some n => (List.range n).flatMap fun id => cpu s!"cpu@{id}" id "okay" "riscv,sv48" wide
     | none =>
-      cpu "cpu@2" 2 "okay" "riscv,sv48" ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" ++
-      cpu "cpu@4" 4 "okay" "riscv,none" ++ cpu "cpu@f" last "ok" "riscv,sv39"
-  let cpus := node "cpus" (prop "#address-cells" (word 1) ++ prop "#size-cells" (word 0) ++ children)
+      cpu "cpu@2" 2 "okay" "riscv,sv48" wide ++ cpu "cpu@3" 3 "disabled" "riscv,sv48" wide ++
+      cpu "cpu@4" 4 "okay" "riscv,none" wide ++ cpu "cpu@f" last "ok" "riscv,sv39" wide
+  let cpus := node "cpus" (prop "#address-cells" (word (if wide then 2 else 1)) ++
+    prop "#size-cells" (word 0) ++ children)
   let ram := node "memory@80000000" (prop "reg" ([0,0x80000000,bytes >>> 32,bytes].flatMap word))
   let body := node "" (prop "#address-cells" (word 2) ++ prop "#size-cells" (word 2) ++
     word 4 ++ cpus ++ ram) ++ word 9
@@ -47,6 +49,17 @@ private def fixture (last : Nat) (bytes : Nat := 0x4000000) (padding : Nat := 0)
   let bytes := header ++ List.replicate (16 + padding) 0 ++ body ++ ns
   -- This fixture occupies one little-endian File chunk.
   ⟨bytes.length, [bytes.reverse.foldl (fun w b => (w <<< 8) + b) 0]⟩
+
+-- Missing root counts default independently. A short, zero or unsupported
+-- explicit count must never silently select a default.
+private def rootWidths (key : String) (off len : Nat) :=
+  Fdt.widths (MachCSL.Binary.File.pack ⟨#[0,0,0,1, 0,0,0,2, 0,0,0,0, 0,0,0,3]⟩)
+    ⟨[],[(Fdt.ascii key,⟨off,len⟩)]⟩
+
+example : rootWidths "#address-cells" 0 4 = some ⟨.one,.one⟩ ∧
+    rootWidths "#size-cells" 4 4 = some ⟨.two,.two⟩ ∧
+    rootWidths "#address-cells" 0 3 = none ∧ rootWidths "#size-cells" 8 4 = none ∧
+    rootWidths "#address-cells" 12 4 = none := by decide +kernel
 
 private def board : MachineConfig := ⟨16,⟨0x80000000,0x4000000⟩⟩
 private def sample := fixture 15
@@ -81,11 +94,20 @@ private def slot := (Slot.find sample 0).get (by decide +kernel)
 private theorem clearCPU : parserClear (scanMask sample) sample = true := by kernel_rfl
 example (id : BitVec 32) : withId sample 0 id = some (slot.setId id) := slot.withId_eq id
 example (id : BitVec 32) :
-    ((cpuNode (slot.setId id) 0).bind fun n => Fdt.cell (slot.setId id) n "reg") = some id.toNat :=
+    ((cpuNode (slot.setId id) 0).bind (Fdt.regId (slot.setId id))) = some id.toNat :=
   slot.cell id clearCPU
 example (id : BitVec 32) : Fdt.word (slot.setId id) slot.field.off = id.toNat := slot.read id
 example (id : BitVec 32) : Agreement (probeMask sample) sample (slot.setId id) :=
   slot.changed id false
+
+private def wideTree := fixture 15 (wide := true)
+private def wideSlot := (Slot.find wideTree 3).get (by decide +kernel)
+example (id : BitVec 32) :
+    ((cpuNode (wideSlot.setId id) 3).bind (Fdt.regId (wideSlot.setId id))) = some id.toNat :=
+  wideSlot.cell id (by kernel_rfl)
+example : (withId wideTree 3 0xffffffff).bind Runtime.discover =
+    some ⟨⟨0x80000000,0x4000000⟩,[2,0xffffffff]⟩ := by kernel_rfl
+example : (withId (fixture (2^32) (wide := true)) 3 1).isNone := by kernel_rfl
 
 private def lastSlot := (Slot.find sample 3).get (by decide +kernel)
 private def values (a b : BitVec 32) : List (Setting sample) :=
@@ -132,7 +154,7 @@ end Family
 section Census
 open Reloc.Family Reloc.Feature
 
-private def triple := fixture 0 (slots := some 3)
+private def triple := fixture 0 (slots := some 3) (wide := true)
 private def tree := (Fdt.parse triple).get (by decide +kernel)
 
 -- Only the status positions are used by the resource decoder.

@@ -119,32 +119,45 @@ theorem be_lt (dt : File) (off n : Nat) : be dt off n < 256^n := by
     rw [be,Nat.pow_succ]
     omega
 
-private theorem hartId_lt {dt : File} {id : Nat} {node : Node} (ok : hartId dt node = some id) :
-    id < 2^32 := by
+theorem be_cells_lt (dt : File) (off : Nat) (n : Cells) : be dt off n.bytes < 2^64 := by
+  refine Nat.lt_of_lt_of_le (be_lt dt off n.bytes) ?_
+  cases n <;> decide
+
+private theorem hartId_lt {dt : File} {id : Nat} {node : Node} {cells : Option Nat}
+    (valid : regFits dt cells node = true) (ok : hartId dt node = some id) : id < 2^32 := by
   unfold hartId at ok
-  obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp ok
-  have read : cell dt node "reg" = some id := by
-    split at go <;> repeat' first | exact go | obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp go
-  obtain ⟨prop,_,read⟩ := Option.bind_eq_some_iff.mp read
-  obtain ⟨_,_,e⟩ := Option.bind_eq_some_iff.mp read
-  cases e
-  exact be_lt dt prop.off 4
+  obtain ⟨_,usable,go⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨_,named,_⟩ := Option.bind_eq_some_iff.mp usable
+  have cpu : node.named "cpu" = true := by
+    cases eq : node.named "cpu" with
+    | true => rfl
+    | false => rw [eq] at named; cases named
+  have read : regId dt node = some id := by
+    repeat' first | exact go | obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp go
+  obtain ⟨p,field,_⟩ := Option.bind_eq_some_iff.mp read
+  simp only [regFits,cpu,Bool.not_true,Bool.false_or,field,Option.all_some,read,Option.any_some,
+    Bool.and_eq_true,decide_eq_true_eq] at valid
+  exact valid.2
 
 end Fdt
 
-/-- RAM uses two cells per field and each enabled ID uses one. -/
+/-- Both address-cell layouts yield losslessly representable IDs. -/
 theorem discover_limits {dt : File} {r : Resources} (ok : discover dt = some r) :
     r.ram.base < 2^64 ∧ r.ram.size < 2^64 ∧ ∀ id ∈ r.ids, id < 2^32 := by
   obtain ⟨t,_,decoded⟩ := Option.bind_eq_some_iff.mp ok
   unfold Fdt.resources at decoded
-  obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp decoded
-  obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp go
+  obtain ⟨w,_,go⟩ := Option.bind_eq_some_iff.mp decoded
+  obtain ⟨_,layout,go⟩ := Option.bind_eq_some_iff.mp go
   obtain ⟨p,_,go⟩ := Option.bind_eq_some_iff.mp go
   obtain ⟨_,_,go⟩ := Option.bind_eq_some_iff.mp go
   cases go
-  refine ⟨Fdt.be_lt dt p.off 8,Fdt.be_lt dt (p.off+8) 8,?_⟩
+  refine ⟨Fdt.be_cells_lt dt p.off w.address,Fdt.be_cells_lt dt (p.off + w.address.bytes) w.size,?_⟩
   intro id mem
-  obtain ⟨_,_,read⟩ := List.mem_filterMap.mp mem
-  exact Fdt.hartId_lt read
+  obtain ⟨node,hn,read⟩ := List.mem_filterMap.mp mem
+  unfold guard at layout
+  split at layout <;> try contradiction
+  rename_i h
+  simp only [Fdt.cpuCells,Bool.and_eq_true] at h
+  exact Fdt.hartId_lt (List.all_eq_true.mp h.1.2 node hn) read
 
 end M0.Runtime

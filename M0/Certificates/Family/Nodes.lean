@@ -20,9 +20,29 @@ theorem children_count (dt : File) (pos : Nat) (nodes : List Fdt.Node) :
     · simp only [List.map_cons,List.sum_cons,ih]
       cases Fdt.hartId dt node <;> simp [Child.Kind.delta,Nat.add_comm]
     · rename_i no
-      have skip : Fdt.hartId dt node = none := by simp [Fdt.hartId,no,guard]
+      have skip : Fdt.hartId dt node = none := Fdt.hartId_nonCpu dt (Bool.eq_false_iff.mpr no)
       simp only [List.map_cons,List.sum_cons,ih,skip]
       rw [Child.Kind.delta,Nat.zero_add]
+
+/-- Some usable CPU nodes contribute to the ISA intersection but lack
+a countable descriptor. The converse cannot occur. This inequality
+concerns the input filters, independently of the selected scan cache. -/
+theorem count_le_usable (dt : File) (pos : Nat) (nodes : List Fdt.Node) :
+    ((children dt pos nodes).map (fun x => x.kind.delta)).sum ≤
+      (nodes.filter fun n => (Fdt.usableHart dt n).isSome).length := by
+  rw [children_count]
+  induction nodes with
+  | nil => exact Nat.le_refl _
+  | cons n ns ih =>
+    rw [List.filterMap_cons,List.filter_cons]
+    cases read : Fdt.hartId dt n with
+    | none =>
+      cases on : (Fdt.usableHart dt n).isSome
+      · exact ih
+      exact Nat.le_succ_of_le ih
+    | some id =>
+      simp only [Fdt.usable_of_id read,Option.isSome_some,ite_true,List.length_cons]
+      exact Nat.succ_le_succ ih
 
 /-- The generated schedule counts enabled processors exactly once.
 There is no assumption on the number, order or kind of the other nodes. -/

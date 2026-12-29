@@ -13,6 +13,8 @@ set_option maxHeartbeats 3400000
 set_option maxRecDepth 32768
 
 def readPC := KA.cpuProperty+0x58
+def resumePC := KA.cpuProperty+0x5e
+def nopPC := KA.cpuProperty+0x7e
 def checkPC := KA.cpuProperty+0x90
 def callPC := KA.cpuProperty+0x94
 def afterPC := KA.cpuProperty+0xa2
@@ -20,13 +22,21 @@ def afterPC := KA.cpuProperty+0xa2
 def head (r : RegMap) (p : PAddr) :=
   ((r.set 11 p).set 10 (r.get 10 + 4)).set 11 (p + 4)
 
-def bytes (r : RegMap) :=
-  (((r.set 12 0).set 13 0).set 14 3).set 15 0
+def cursorPC (initial : Bool) := if initial then loopPC else resumePC
 
-def tagged (r : RegMap) (p : PAddr) :=
-  let u := bytes (head r p)
-  let s := ((u.set 12 0).set 13 0).set 14 0x03000000
-  ((s.set 12 0).set 13 0x03000000).set 12 0x03000000
+def cursorRegs (u : RegMap) (p : PAddr) (initial : Bool) := if initial then u else head u p
+
+def tagPC (tok : Nat) := if tok = 4 then nopPC else checkPC
+
+def tagValue (tok : Nat) := BitVec.ofNat 64 (tok * 0x1000000)
+
+def bytes (r : RegMap) (tok : Nat) :=
+  (((r.set 12 0).set 13 0).set 14 (BitVec.signExtend 64 (BitVec.ofNat 8 tok))).set 15 0
+
+def tagged (r : RegMap) (p : PAddr) (tok := 3) :=
+  let u := bytes (head r p) tok
+  let s := ((u.set 12 0).set 13 0).set 14 (tagValue tok)
+  ((s.set 12 0).set 13 (tagValue tok)).set 12 (tagValue tok)
 
 variable {r : RegMap} {st : Bytes} {m : Memory} {off out j : Nat} {pa q n ret : PAddr} {dt : File}
 
@@ -52,28 +62,33 @@ private theorem shift (p : PAddr) (k : Nat) (n : Nat) (h : k+n = 4) :
       BitVec.ofNat_add,BitVec.add_sub_cancel]
   exact congrArg (p + ·) eq
 
-theorem tag (c : Runtime.Stack.Context) (layout : Layout off out) (h : Regs r u off)
-    (ptr : read st off 8 = p) (data : Node.Tag c.bank st m p 3) :
-    program.run c.bank readPC (frame u st m) 1 = some (checkPC,frame (tagged u p) st m) := by
+private theorem prelude (c : Runtime.Stack.Context) (layout : Layout off out) (h : Regs r u off)
+    (ptr : read st off 8 = p) (m : Memory) :
+    program.run c.bank readPC (frame u st m) 1 =
+      program.run c.bank resumePC (frame (head u p) st m) 1 := by
   have hi : 0x3d20 ≤ Runtime.Stack.size := by decide +kernel
   have before := layout.before
+  rw [one Blocks.b608,one Blocks.b739]
+  simp only [sites,Blocks.b608,Blocks.b739,basic,Option.getD_some]
+  rw [Ascii.restoreAt c 11 off 0 (readPC+2) p h.sp layout.aligned (by omega) ptr,
+    Runtime.Stack.core (readPC+4) 10 (applyWord (· + ·) (u.get 10) 4),
+    Runtime.Stack.core (readPC+6) 11 (applyWord (· + ·) p 4),applyWord_eq,applyWord_eq]
+  rfl
+
+private theorem tag {tok : Nat} (c : Runtime.Stack.Context) (h : Regs r u off)
+    (data : Node.Tag c.bank st m p tok) (kind : tok = 1 ∨ tok = 2 ∨ tok = 3 ∨ tok = 4) :
+    program.run c.bank resumePC (frame (head u p) st m) 1 =
+      some (tagPC tok,frame (tagged u p tok) st m) := by
   let a := head u p
   let b := a.set 12 0
   let d := b.set 13 0
-  let f := d.set 14 3
+  let f := d.set 14 (BitVec.signExtend 64 (BitVec.ofNat 8 tok))
   have e₁ : effective a 11 0xffd = p+1 := shift p 3 1 rfl
   have e₂ : effective b 11 0xffe = p+2 := shift p 2 2 rfl
   have e₃ : effective d 11 0xfff = p+3 := shift p 1 3 rfl
   have e₀ : effective f 11 0xffc = p+0 := shift p 4 0 rfl
-  have cond : bcond .BNE ((tagged u p).get 12) ((tagged u p).get 22) = true := by
-    change bcond .BNE 0x03000000 (u.get 22) = true
-    rw [h.nop]
-    decide +kernel
-  rw [one Blocks.b608]
-  simp only [sites,Blocks.b608,basic,Option.getD_some]
-  rw [Ascii.restoreAt c 11 off 0 (readPC+2) p h.sp layout.aligned (by omega) ptr,
-    Runtime.Stack.core (readPC+4) 10 (applyWord (· + ·) (u.get 10) 4),
-    Runtime.Stack.core (readPC+6) 11 (applyWord (· + ·) p 4),applyWord_eq,applyWord_eq]
+  rw [one Blocks.b739]
+  simp only [sites,Blocks.b739,basic,Option.getD_some]
   change Early.run _ (frame a st m) _ _ = _
   rw [Runtime.Stack.byteLoad false 12 11 0xffd (readPC+10) data.b1 e₁]
   change Early.run _ (frame b st m) _ _ = _
@@ -82,13 +97,44 @@ theorem tag (c : Runtime.Stack.Context) (layout : Layout off out) (h : Regs r u 
   rw [Runtime.Stack.byteLoad true 14 11 0xfff (readPC+18) data.lo e₃]
   change Early.run _ (frame f st m) _ _ = _
   rw [Runtime.Stack.byteLoad false 15 11 0xffc (readPC+22) data.hi e₀]
-  change Early.run _ (frame (bytes a) st m) _ _ = _
+  change Early.run _ (frame (bytes a tok) st m) _ _ = _
   rw [Runtime.Stack.core (readPC+24) 12 0, Runtime.Stack.core (readPC+26) 13 0,
-    Runtime.Stack.core (readPC+28) 14 0x03000000, Runtime.Stack.core (readPC+30) 12 0,
-    Runtime.Stack.core (readPC+32) 13 0x03000000, Runtime.Stack.core (readPC+34) 12 0x03000000]
-  change Early.run _ (frame (tagged u p) st m) _ _ = _
-  rw [Runtime.Stack.branch .BNE 12 22 0x16 true checkPC cond]
-  rfl
+    Runtime.Stack.core (readPC+28) 14 (tagValue tok) (ok := by
+      intro mem
+      rcases kind with rfl|rfl|rfl|rfl <;> kernel_rfl), Runtime.Stack.core (readPC+30) 12 0,
+    Runtime.Stack.core (readPC+32) 13 (tagValue tok) (ok := by
+      intro mem
+      rcases kind with rfl|rfl|rfl|rfl <;> kernel_rfl), Runtime.Stack.core (readPC+34) 12 (tagValue tok) (ok := by
+      intro mem
+      rcases kind with rfl|rfl|rfl|rfl <;> kernel_rfl)]
+  change Early.run _ (frame (tagged u p tok) st m) _ _ = _
+  by_cases isNop : tok = 4
+  · have cond : bcond .BNE ((tagged u p tok).get 12) ((tagged u p tok).get 22) = false := by
+      change bcond .BNE (tagValue tok) (u.get 22) = false
+      rw [h.nop,isNop]
+      decide +kernel
+    rw [Runtime.Stack.branch .BNE 12 22 0x16 false nopPC cond,tagPC,ite_eq_left isNop]
+    rfl
+  · have cond : bcond .BNE ((tagged u p tok).get 12) ((tagged u p tok).get 22) = true := by
+      change bcond .BNE (tagValue tok) (u.get 22) = true
+      rw [h.nop]
+      rcases kind with rfl|rfl|rfl|rfl <;> first | contradiction | decide +kernel
+    rw [Runtime.Stack.branch .BNE 12 22 0x16 true checkPC cond,tagPC,ite_eq_right isNop]
+    rfl
+
+/-- A skipped NOP branches to the inner byte-load loop and bypasses both entry blocks. -/
+theorem decode {tok : Nat} (c : Runtime.Stack.Context) (layout : Layout off out) (h : Regs r u off)
+    (ptr : read st off 8 = p) (size : 4 ≤ (u.get 10).toNat)
+    (data : Node.Tag c.bank st m p tok) (kind : tok = 1 ∨ tok = 2 ∨ tok = 3 ∨ tok = 4)
+    (initial : Bool) :
+    ∃ k, program.run c.bank (cursorPC initial) (frame (cursorRegs u p initial) st m) k =
+      some (tagPC tok,frame (tagged u p tok) st m) := by
+  have decoded := tag c h data kind
+  cases initial with
+  | false => exact ⟨1,decoded⟩
+  | true =>
+    rw [← prelude c layout h ptr] at decoded
+    exact ⟨_,Program.chain (enough h c.bank st m size) decoded⟩
 
 theorem property (h : Regs r u off) (p : PAddr) (bank : RamBank) (st : Bytes) (m : Memory) :
     program.run bank checkPC (frame (tagged u p) st m) 1 =

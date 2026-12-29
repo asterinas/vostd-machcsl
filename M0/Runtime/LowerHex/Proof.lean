@@ -122,13 +122,13 @@ theorem run (link : Linked l c) (h : Valid l b bank m) (v : Input b r x) (st : B
     simp only [Code.sites,List.mem_append] at hs ⊢
     exact hs.imp_right (fun a => a.imp_left (fun mem => sub mem))
 
-theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+theorem validWith [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg) (within : bank.Within machine.ram)
-    (link : Linked l c) (h : Valid l b bank m) (v : Input b r x) (st : Bytes) :
-    (contract (GF := GF) cpu l b c.sites r x st m).Valid phys (T cpu) cpu cfg := by
+    {K : IProp GF} (access : Mapped.Access cpu cfg K) (link : Linked l c) (h : Valid l b bank m) (v : Input b r x) (st : Bytes) :
+    (contract (GF := GF) cpu l b c.sites r x st m).Valid phys K cpu cfg := by
   obtain ⟨q,ds,xs,out,sub,_,proof⟩ := run link h v st
-  have path := Early.run_pathIn within cpu cfg hc _ _ _ _ _ proof
-  have static := Replay.Program.embed (ys := Early.code c.sites) path
+  have path := Early.run_pathWith within cpu cfg hc access _ _ _ _ _ proof
+  have static := Replay.Program.embedTransition (ys := Early.code c.sites) path
     (fun _ mem => List.map_subset (fun i : Site => (i.pc,i.row)) sub mem)
   unfold Binary.Contract.Valid
   dsimp only [contract]
@@ -139,5 +139,11 @@ theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS
   iframe H
   ipureintro
   exact out
+
+theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) {cfg : MConf} (hc : Config (GF := GF) cfg) (within : bank.Within machine.ram)
+    (link : Linked l c) (h : Valid l b bank m) (v : Input b r x) (st : Bytes) :
+    (contract (GF := GF) cpu l b c.sites r x st m).Valid phys (T cpu) cpu cfg :=
+  validWith cpu hc within (Mapped.Access.boot cpu hc) link h v st
 
 end M0.Runtime.LowerHex
