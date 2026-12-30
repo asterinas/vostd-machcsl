@@ -69,13 +69,13 @@ theorem supervisor (full : Bool) :
 open Kspace.Table
 
 omit [CurCtx] in
-/-- The last vacant 1 GiB slot receives a table with 511 leaves.
-An additional table is needed for the last 511 base pages. -/
+/-- The last 1 GiB slot holds 511 medium leaves and a pointer to
+511 base pages. The last base-page slot remains empty. -/
 theorem belowBoundary :
     let b := (input false).config
-    Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.endPC b = AllocEntry.reprReturn ∧
+    Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.endPC b = Kspace.Table.DirectMap.Loop.finishedPC ∧
     Boot.Linear.tailPage b = .large .second ∧ Boot.Linear.Fill.slots b = 511 ∧
-    Boot.Linear.Fill.endAt b = 2^39 - 2^21 ∧ Boot.Linear.Fill.residue b = 511 * 4096 ∧
+    Boot.Linear.Fill.endAt b = 2^39 - 4096 ∧ Boot.Linear.Fill.childSlots b = 511 ∧
     ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
   refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,by decide +kernel,
     by decide +kernel,by decide +kernel,?_⟩
@@ -92,7 +92,7 @@ theorem linearPrefix :
     (by decide +kernel) (geo false) ⟨active,writable,enough,small⟩
 
 -- The reset stub's signed AUIPC cannot encode the placement at 4 GiB.
--- Exercise all three continuations and both smaller page sizes on the same hart.
+-- Exercise both continuations and both smaller page sizes on the same hart.
 inductive Ending where
   | whole
   | base
@@ -141,9 +141,9 @@ theorem endpoints (e : Ending) :
         mapped = b.limit.toNat
     | .medium => Boot.Linear.count b = 2 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
         (Boot.Linear.tailPage b).level = 2 ∧ slots = 64 ∧ mapped = b.limit.toNat
-    | .mixed => Boot.Linear.count b = 3 ∧ finish = AllocEntry.reprReturn ∧
-        (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ mapped = 3 * 2^30 + 2^21 ∧
-        Boot.Linear.Fill.residue b = 4096 := by
+    | .mixed => Boot.Linear.count b = 3 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
+        (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ mapped = b.limit.toNat ∧
+        Boot.Linear.Fill.childSlots b = 1 := by
   cases e <;> dsimp only <;> decide +kernel
 
 theorem resetPrefix (e : Ending) :

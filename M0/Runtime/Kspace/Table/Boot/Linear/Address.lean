@@ -125,8 +125,9 @@ theorem Advanced.tailAddress (h : Advanced img b s t r a x word) (small : Cursor
   exact found
 
 /-- Follow the non-leaf pointers for this virtual address until the first
-zero entry. Only the final leaf page changes as more slots are filled. -/
-def MissingIn (page : Bytes) (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) : Prop :=
+zero entry. A mixed tail may already point to a partially filled level-zero table. -/
+def MissingIn (page : Bytes) (b : BootConfig) (r : FreeRAM) (a word pa : PAddr)
+    (childSlot : Option Nat := none) (childPage : Bytes := fun _ => 0) : Prop :=
   let va := direct pa
   let vpn := PagingMode.sv48.vpnOf va
   let parent := entryAt (finalTable b r a word) va 2
@@ -134,7 +135,11 @@ def MissingIn (page : Bytes) (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) 
     TailPointer (entryAt (result b r a).page va 3) (a+4096) ∧
     if b.limit.toNat % 2^30 ≠ 0 ∧ (vpnIdx vpn 2).toNat = count b then
       TailPointer parent (newPage b r a) ∧
-      if 2^21 ≤ b.limit.toNat % 2^30 then entryAt page va 1 = 0
+      if 2^21 ≤ b.limit.toNat % 2^30 then
+        if childSlot = some (vpnIdx vpn 1).toNat then
+          TailPointer (entryAt page va 1) (nestedPage b r a) ∧
+          entryAt childPage va 0 = 0
+        else entryAt page va 1 = 0
       else if (vpnIdx vpn 1).toNat = 0 then
         TailPointer (entryAt (nestedTable b r a) va 1) (nestedPage b r a) ∧
         entryAt page va 0 = 0
@@ -191,7 +196,7 @@ theorem Advanced.missingThrough (h : Advanced img b s t r a x word) (small : Cur
   · rename_i medium
     rw [tailPage,ite_eq_left medium] at lo
     change count b * 2^30 + i * 2^21 ≤ pa.toNat at lo
-    rw [entryAt,Fill.slot,ite_eq_right (by omega)]
+    rw [ite_eq_right (by simp),entryAt,Fill.slot,ite_eq_right (by omega)]
   rename_i short
   split
   · rename_i zero

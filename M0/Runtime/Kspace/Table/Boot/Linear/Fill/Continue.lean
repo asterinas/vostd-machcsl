@@ -1,7 +1,7 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Pages
 
-/-! Link the first-leaf proof to the same-level loop, preserving the
-aligned descriptor-cursor path and the mixed-tail allocator result. -/
+/-! Link the first-leaf proof to both tail levels. Aligned ends
+continue to the next cursor call after releasing the guard. -/
 namespace M0.Runtime.Kspace.Table.Boot.Linear.Fill
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Iris Iris.BI Iris.ProofMode

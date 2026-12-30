@@ -5,7 +5,7 @@ import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Continue
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
 /-! Continue the kernel-space checkpoint through the whole-GiB prefix
-and the smaller leaves of the active table. The ELF supplies all instructions.
+and every smaller leaf up to the limit. The ELF supplies all instructions.
 The launch checkpoint already owns all the required instruction windows. -/
 namespace M0.FileChecks
 open MachCSL M0.Early M0.Mapped M0.Runtime M0.Artifact M0.Runtime.Allocation
@@ -45,7 +45,7 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 /-- Transfer the first installed leaf to the induction invariant and execute
 all remaining full 1 GiB requests. An aligned end reaches the next cursor call.
-A partial tail fills the active level and prepares a child if 4 KiB pages remain. -/
+A partial tail fills one or two additional levels before cursor destruction. -/
 theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
@@ -86,6 +86,9 @@ run_cmd do
       ``Boot.Linear.Fill.visit,``Boot.Linear.Fill.back,``Boot.Linear.Fill.take,``Boot.Linear.Fill.lower,
       ``Boot.Linear.Fill.Final.complete,``Boot.Linear.Fill.Final.mixed,``Boot.Linear.Fill.Final.aligned,
       ``Boot.Linear.Fill.Final.mapped,``Boot.Linear.Fill.Final.missing,``Boot.Linear.Fill.Final.account,
+      ``Boot.Linear.Fill.publish,``Boot.Linear.Fill.Published.fields,``Boot.Linear.Fill.descend,
+      ``Boot.Linear.Fill.childRun,``Boot.Linear.Fill.childReturn,``Boot.Linear.Fill.childAll,
+      ``Boot.Linear.Fill.childLoop,``Boot.Linear.Fill.childPageSlot,``Boot.Linear.Fill.views,
       ``Boot.Linear.SecondTrace.fields,``Boot.Linear.Fill.claim,``Boot.Linear.Fill.Taken.prepare,
       ``Boot.Linear.Continued.cursor,``Boot.Linear.TailState.insert,
       ``DirectMap.Enter.validFor,``Boot.Linear.toNext,``Boot.Linear.ReadyNext.fields,``DirectMap.Next.valid,``DirectMap.Empty.valid,
@@ -103,7 +106,7 @@ run_cmd do
       ``Boot.Linear.Reached.gp,``Boot.Linear.Reached.localPages,``Boot.Linear.toHit,
       ``Boot.Linear.AtReturn.pick,``Boot.Linear.toClaim,``Boot.Linear.Encoded.input,
       ``Boot.Linear.extendedSlot,``Boot.Linear.toStore,``Boot.Linear.Stored.linked,
-      ``Boot.Linear.attach,``Boot.Linear.attachSize,``Boot.Linear.Fill.views,``Boot.Linear.Attached.fields,``Boot.Linear.Attached.inventory,
+      ``Boot.Linear.attach,``Boot.Linear.attachSize,``Boot.Linear.Attached.fields,``Boot.Linear.Attached.inventory,
       ``Boot.Linear.Encoded.back,``AllocEntry.Install.validAt,``Boot.attachSites,
       ``Boot.Linear.toReturn,``DirectMap.Release.valid,``DirectMap.Release.Enter.valid,
       ``DirectMap.Release.Scan.valid,``DirectMap.Release.Finish.valid,

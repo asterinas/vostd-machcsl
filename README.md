@@ -12,13 +12,12 @@ initialization. A separate test firmware proof covers machine-mode startup.
 On the ordinary path the proof populates the buddy allocator and constructs
 the permanent Sv48 root. It accounts for the root, 256 child tables and
 seven remaining cached pages. On the vacant path the
-[direct-map proof](Verification/M0/DirectMap.lean) installs all complete
-1 GiB leaves. At an aligned end it releases the guard and reaches the
-descriptor cursor call. A shorter tail uses up to 511 leaves of the
-same size. If both 2 MiB and 4 KiB leaves are needed, the proof installs
-all the 2 MiB leaves, clears the last page table and encodes its pointer.
-Writing that pointer into the parent remains open.
-The proof decodes the new Sv48 tables for every byte mapped so far.
+[direct-map proof](Verification/M0/DirectMap.lean) installs all leaves up
+to the physical limit, using 1 GiB, 2 MiB and 4 KiB pages as needed.
+It decodes the new Sv48 tables for every byte in this range and finds
+an empty entry for each higher address in the same root slot.
+At a 1 GiB boundary the proof releases the guard and reaches the
+descriptor cursor call. Other ends reach the cursor destructor.
 If the physical end is at least 512 GiB and construction succeeds, the
 attempted 512 GiB mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

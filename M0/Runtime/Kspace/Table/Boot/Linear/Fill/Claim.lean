@@ -53,11 +53,8 @@ def others (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) : 
     iprop(block (a+4096) 4096 (extended b r a word) ∗ otherPages b real r a)
   else iprop(block (newPage b r a) 4096 (nestedTable b r a) ∗ nestedRest b real r a word)
 
-def cleared (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) : IProp GF :=
-  iprop(block (nestedPage b r a) 4096 (fun _ => 0) ∗ nestedRest b real r a word)
-
-def restPages (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) : IProp GF :=
-  if residue b = 0 then others b real r a word else cleared b real r a word
+def withChild (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) (page : Bytes) : IProp GF :=
+  iprop(block (nestedPage b r a) 4096 page ∗ nestedRest b real r a word)
 
 variable [BootWindow] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
     (image : imageBank.Within machine.ram) (p : Plan b) (cov : Descriptor.covered b)
@@ -69,7 +66,7 @@ theorem claim (h : Taken img b s v r a word) (more : residue b ≠ 0) :
       iprop(v.own cpu ∗ block (tailFrame b r a) 4096 (table b word (slots b)) ∗ others b real r a word)
       encodeRows AllocEntry.reprReturn
       iprop(∃ t : State, ⌜Prepared img b s t r a word⌝ ∗ t.own cpu ∗
-        block (tailFrame b r a) 4096 (table b word (slots b)) ∗ cleared b real r a word) := by
+        block (tailFrame b r a) 4096 (table b word (slots b)) ∗ withChild b real r a word (fun _ => 0)) := by
   obtain ⟨_,_,_,hit⟩ := h.trace
   obtain ⟨_,_,_,fresh,_,served⟩ := hit.pick
   let g := fun j => real.byte ((nestedPage b r a).toNat + j)
@@ -85,7 +82,7 @@ theorem claim (h : Taken img b s v r a word) (more : residue b ≠ 0) :
     iframe Hchild Hleaf Hp Hr Hpool Hu
   have path := callbackEncode (rsw := rsw) cpu hc image p cov ram served.input fresh.2.1 g split
   apply path.consequence .rfl
-  unfold cleared
+  unfold withChild
   iintro ⟨%t,%packed,Ht,Hchild,Hleaf,Hrest⟩
   iexists t
   iframe Ht Hleaf Hchild Hrest

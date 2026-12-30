@@ -31,7 +31,14 @@ elab "diagnostic_trace%" : term =>
   proposeCuts (scanMask tree) (Reloc.Args.data image tree) (Reloc.Args.start tree)
     Diagnostic.sibling
 
-def parts : List (Nat × Cut) := diagnostic_trace%
+private def proposed : List (Nat × Cut) := diagnostic_trace%
+
+elab "sibling_parts%" : term => do
+  let some xs := Rejected.splitLast (Reloc.Args.data image tree) (Reloc.Args.start tree) proposed 6
+    | throwError "expected a boundary at the return from the first CPU child"
+  return toExpr xs
+
+def parts : List (Nat × Cut) := sibling_parts%
 
 theorem route : Rejected.Prefix .unexpectedChild image tree parts := by
   unfold Rejected.Prefix

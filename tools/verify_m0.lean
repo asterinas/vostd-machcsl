@@ -79,14 +79,14 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
-        let remaining := Kspace.Table.Boot.Linear.Fill.residue b
+        let base := Kspace.Table.Boot.Linear.Fill.childSlots b
         let slots := Kspace.Table.Boot.Linear.Fill.slots b
         let size := if rest >= 2^21 then "2 MiB" else "4 KiB"
-        let tail := if rest == 0 then "" else s!" and {slots} × {size}"
+        let tail := if rest == 0 then "" else s!" and {slots} × {size}" ++
+          (if base == 0 then "" else s!" and {base} × 4 KiB")
         let checkpoint := if rest == 0 then "at Cursor::new for the descriptor range after guard release"
-          else if remaining == 0 then "before cursor destruction"
-          else "after clearing the nested table and encoding its pointer, before installation"
-        s!"{checkpoint}. The direct map covers {leaves} × 1 GiB{tail}, with {remaining} bytes left to map"
+          else "before cursor destruction"
+        s!"{checkpoint}. The direct map covers {leaves} × 1 GiB{tail} through the physical limit"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

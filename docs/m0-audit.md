@@ -15,7 +15,7 @@ Run these checks with the matching ELF and QEMU DTBs.
 ```sh
 lake build +Tests.M0.Geometry +Tests.M0.Descriptors +Verification.M0.Regression.DescriptorLimits
 lake build +Verification.M0.Regression.Hardware +Verification.M0.Regression.DirectMap
-lake build +Verification.M0.Regression.RejectedSibling +Verification.M0.Regression.RelocatedResult
+lake build +Verification.M0.Regression.SkipTail +Verification.M0.Regression.FindTail +Verification.M0.Regression.RelocatedResult
 ```
 
 ## Descriptor mapping exhausts the early allocator
@@ -151,10 +151,14 @@ The [paired regression](../Verification/M0/Regression/DirectMap.lean)
 changes the length of the advertised bank by one page. Both inputs
 complete all 33 batches of permanent page-table construction.
 
-| Advertised physical range | Capacity | First mapping attempt | Checked endpoint |
+| Advertised physical range | Capacity | First mapping attempt | First branch destination |
 | --- | ---: | --- | --- |
 | `[0x80000000, 2^39 - 4096)` | 510 GiB less 4 KiB | 1 GiB, child slot 0 vacant | `replace_cur_entry` at `0xffffffff802576fa` |
 | `[0x80000000, 2^39)` | 510 GiB | 512 GiB, root slot 256 valid | `panic_fmt` at `0xffffffff80277256` |
+
+On the first row, the [direct-map proof](../Verification/M0/Regression/DirectMap.lean)
+continues to the cursor destructor. It installs 511 leaves at each of
+the 1 GiB, 2 MiB and 4 KiB levels and leaves the last 4 KiB slot empty.
 
 [Kernel space](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/mm/kspace/mod.rs#L245-L261)
 maps from physical address zero up to the exclusive physical end.
@@ -179,26 +183,102 @@ Check whether the intended platform range permits this
 configuration and whether the mapper should limit leaf size below
 the shared root level.
 
-## Padding between CPU siblings
+## FDT padding and library behavior
 
-**Parser diagnostic.** The [two-hart fixture](../Verification/M0/Regression/RejectedSibling.lean)
+Both failures below originate in the traversal code of
+[`fdt` 0.1.5](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/Cargo.lock#L813-L818).
+[DTSpec §5.4.1](https://devicetree-specification.readthedocs.io/en/stable/flattened-format.html#lexical-structure)
+requires parsers to ignore `FDT_NOP`. A subsequent child may start
+immediately after the padding. Both readers finish their child loop
+when they see the NOP, skip padding and then expect the parent to end.
+Neither resumes iteration when the next token starts another child.
+
+We also ran the crate alone on x86-64 Linux with the build's Rust nightly
+and the archive checksum from the lockfile. All four buffers passed
+`Fdt::new`. Each lookup below started independently on the same buffer.
+
+| DTB bytes | `find_node("/chosen")` | `chosen().bootargs().unwrap_or("")` |
+| --- | --- | --- |
+| Original `virt-2-64.dtb` (4,806) | Found | Returned |
+| `RejectedSiblingChecks.tree` (4,810) | Assertion in `skip_current_node` | Same assertion |
+| `RelocatedSuffix.long` (1,352) | `None` | Failed in `Fdt::chosen` |
+| `RelocatedLaunch.tree` (1,352) | Found | Returned |
+
+The host comparison isolates the dependency. The Lean traces below
+check the actual RISC-V paths. These are compatibility failures.
+Neither test establishes memory corruption or validates all DTB bindings.
+
+<details>
+<summary>Reproduce the library comparison</summary>
+
+Build the fixtures in [the M0 checks](m0.md#multi-hart-and-ram-checks).
+Run the following as a Lean file in the project with `lake lean`.
+
+```lean
+import Verification.M0.Regression.RejectedSibling
+import Verification.M0.Regression.RejectedRootNop
+import Verification.M0.Regression.RelocatedLaunch
+open M0 M0.Regression
+#eval IO.FS.writeBinFile ".lake/m0/sibling.dtb" (rawBytes RejectedSiblingChecks.tree)
+#eval IO.FS.writeBinFile ".lake/m0/root.dtb" (rawBytes RelocatedSuffix.long)
+#eval IO.FS.writeBinFile ".lake/m0/control.dtb" (rawBytes RelocatedLaunch.tree)
+```
+
+In a host Rust program using `fdt = "=0.1.5"` and unwinding panics,
+pass each of the four paths as a separate argument. An `Err` from
+`catch_unwind` records the panic. The default hook prints its location.
+
+```rust
+fn main() {
+    for path in std::env::args().skip(1) {
+        let bytes = std::fs::read(&path).unwrap();
+        let tree = fdt::Fdt::new(&bytes).unwrap();
+        let lookup = std::panic::catch_unwind(|| tree.find_node("/chosen").is_some());
+        let args = std::panic::catch_unwind(|| tree.chosen().bootargs().unwrap_or(""));
+        println!("{path} {lookup:?} {args:?}");
+    }
+}
+```
+
+</details>
+
+### Padding between CPU siblings
+
+**Library assertion.** The [two-hart fixture](../Verification/M0/Regression/RejectedSibling.lean)
 inserts one `FDT_NOP` just before the second CPU. The resource decoder
 still finds both IDs. From the common parser entry the linked code runs
-3,663 blocks to `skip_node + 0x26a` (`0xffffffff80273b58`). After the
-padding it sees `FDT_BEGIN_NODE` (1) where it expects `FDT_END_NODE` (2).
+3,663 blocks to `skip_current_node + 0x26a` (`0xffffffff80273b58`).
+When searching for `/chosen`, [the library skips the nonmatching CPU subtree](https://github.com/repnop/fdt/blob/0c2fb5b9ce1001e524c8241d3f26f80d76086598/src/node.rs#L356-L363).
+After the NOP at file offset `0x400`, [the assertion](https://github.com/repnop/fdt/blob/0c2fb5b9ce1001e524c8241d3f26f80d76086598/src/node.rs#L466-L472)
+receives `FDT_BEGIN_NODE` (1) for `cpu@1` where it expects `FDT_END_NODE` (2).
+OSTD has yet to receive a lookup result.
 The proof establishes this branch and rules out a successful `BootFile`
 for the current block table. It stops before the diagnostic handler.
-Other padding positions can take different branches. This case provides
-no evidence of a memory-safety violation.
 
-## Padding before a root device
+The [child-return proof](../Verification/M0/Regression/SkipTail.lean)
+reuses the first 3,657 blocks and derives the last six from the DTB.
+The same rule admits any positive number of NOPs. A local control
+with two NOPs before an end token reaches register restoration in eight
+blocks from the supplied frame.
 
-**Parser diagnostic.** Two extended DTBs have identical lengths, string
+### Padding before a root device
+
+**Library lookup failure and caller behavior.** Two extended DTBs have identical lengths, string
 offsets, RAM and hart IDs. Both grow the original structure by 180 bytes.
 The [first tree](../Verification/M0/Regression/RelocatedSuffix.lean)
 places a four-byte `FDT_NOP` between `/cpus` and `/soc`. The
 [control](../Verification/M0/Regression/RelocatedLaunch.lean) moves
 that word after the last root child, before the root end token.
+
+In the first tree, [`find_node`](https://github.com/repnop/fdt/blob/0c2fb5b9ce1001e524c8241d3f26f80d76086598/src/node.rs#L380-L392)
+stops at offset `0x400`, skips the NOP and consumes the start of
+`/soc`. It returns `None` before reaching `/chosen` at `0x4b4`.
+[`Fdt::chosen`](https://github.com/repnop/fdt/blob/0c2fb5b9ce1001e524c8241d3f26f80d76086598/src/lib.rs#L221-L224)
+calls `expect` inside the crate. The [OSTD command-line fallback](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/arch/riscv/boot/mod.rs#L33-L35)
+applies only to the `bootargs` property, after that call succeeds.
+The [separate initramfs lookup](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/arch/riscv/boot/mod.rs#L131-L135)
+uses the library's optional result directly. Here OSTD itself calls
+`unwrap` on the missing node.
 
 The [failed queries](../Verification/M0/Regression/RejectedRootNop.lean)
 start independently. From the common argument reader, the first tree
@@ -208,11 +288,18 @@ The first trace rules out `BootFile` for that tree under the current
 block table. Seven further instructions call `core::option::expect_failed`
 with the 19 bytes `/chosen is required` from the ELF. The separate
 initrd trace takes four more instructions to `core::option::unwrap_failed`.
-The normal boot path does not proceed from the first failure to the
-second query. Neither proof executes the handler body.
+[Boot order](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/arch/riscv/boot/mod.rs#L165-L171)
+puts the command-line query first, so a single boot never encounters
+both failures. Neither proof executes the handler body.
+
+The [root lookup proof](../Verification/M0/Regression/FindTail.lean)
+reuses 2,342 blocks to the next-child test. Nine blocks later the
+result slot is zero, while `a0` still holds the remaining length of
+196 bytes. Two more blocks return zero in `a0` to the caller.
 
 The [comparison](../Verification/M0/Regression/RelocatedResult.lean)
 checks that the planner makes the same proposals for both trees for all
 hart and reservation choices. Only the control passes the boot queries.
-Determine which padding placements the OSTD reader should accept before
-classifying this behavior. The traces establish no memory-safety violation.
+Review both child loops in the dependency and retest these pairs after
+any update. Separately decide whether OSTD requires a `/chosen` node
+when firmware genuinely omits it. In both fixtures the node is present.

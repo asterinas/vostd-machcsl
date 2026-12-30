@@ -63,11 +63,12 @@ private theorem owns : i.Provides k image (handoff GF) program := by
   exact Sbi.reserveService (GF := GF) (real := i.initial image program) (vec := vec) (by decide) (by decide) (by decide +kernel) installed
 
 omit [CurCtx] in
-/-- The shifted DRAM base leaves an extra MiB after the 64 full 2 MiB leaves. -/
+/-- The shifted DRAM base needs 256 base pages after the 64 full 2 MiB leaves. -/
 private theorem endpoint :
     Kspace.Table.Boot.Linear.Fill.slots i.config = 64 ∧
-    Kspace.Table.Boot.Linear.Fill.residue i.config = 2^20 ∧
-    Kspace.Table.Boot.Linear.Fill.endPC i.config = Kspace.Table.AllocEntry.reprReturn := by
+    Kspace.Table.Boot.Linear.Fill.childSlots i.config = 256 ∧
+    Kspace.Table.Boot.Linear.Fill.endAt i.config = i.config.limit.toNat ∧
+    Kspace.Table.Boot.Linear.Fill.endPC i.config = Kspace.Table.DirectMap.Loop.finishedPC := by
   decide +kernel
 
 /-- Consume the actual service and handoff at the strongest ordinary endpoint. -/
@@ -79,7 +80,7 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          Kspace.Table.AllocEntry.reprReturn ((directPoint i k n).state f real
+          Kspace.Table.DirectMap.Loop.finishedPC ((directPoint i k n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel
@@ -90,7 +91,7 @@ theorem supervisor :
   intro σ
   dsimp only
   intro memory
-  rw [← endpoint.2.2]
+  rw [← endpoint.2.2.2]
   exact finish (handoff GF) program σ owns memory
 
 run_cmd do

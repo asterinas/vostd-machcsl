@@ -1,7 +1,7 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Result
 
 /-! During iteration only the leaf table is mutable. Frame out all
-other pages. The new mixed-tail frame is cleared but still unlinked. -/
+other pages. Expose both written tables for a mixed tail. -/
 namespace M0.Runtime.Kspace.Table.Boot.Linear.Fill
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Iris Iris.BI Iris.ProofMode
@@ -17,7 +17,7 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 def owned (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) : IProp GF :=
   if b.limit.toNat % 2^30 = 0 then pages b real r a word
-  else iprop(block (tailFrame b r a) 4096 (table b word (slots b)) ∗ restPages b real r a word)
+  else iprop(block (tailFrame b r a) 4096 (activeTable b r a word) ∗ restPages b real r a word)
 
 theorem separate (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr) :
     tailPages (GF := GF) b real r a word ⊢
@@ -35,7 +35,10 @@ theorem separate (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAd
 def lowerTables
     (b : BootConfig) (r : FreeRAM) (a word : PAddr) : IProp GF :=
   if b.limit.toNat % 2^30 = 0 then iprop(emp)
-  else if 2^21 ≤ b.limit.toNat % 2^30 then block (newPage b r a) 4096 (table b word (slots b))
+  else if 2^21 ≤ b.limit.toNat % 2^30 then
+    if residue b = 0 then block (newPage b r a) 4096 (table b word (slots b))
+    else iprop(block (newPage b r a) 4096 (linkedTable b r a word) ∗
+      block (nestedPage b r a) 4096 (childPages b word (childSlots b)))
   else iprop(block (newPage b r a) 4096 (nestedTable b r a) ∗
     block (nestedPage b r a) 4096 (table b word (slots b)))
 
@@ -57,13 +60,13 @@ theorem views
     · iempintro
     iintro Hr Hp _
     iframe Hr Hp Hrest
-  simp only [ite_eq_right zero,tailFrame,restPages]
+  simp only [ite_eq_right zero,tailFrame,restPages,activeTable]
   by_cases done : residue b = 0
   case neg =>
-    simp only [ite_eq_right done,ite_eq_left (medium done),cleared,nestedRest]
+    simp only [ite_eq_right done,ite_eq_left (medium done),withChild,nestedRest]
     iintro ⟨Hc,Hnew,Hp,Hr,Hrest⟩
-    iframe Hr Hp Hc
-    iintro Hr Hp Hc
+    iframe Hr Hp Hc Hnew
+    iintro Hr Hp ⟨Hc,Hnew⟩
     iframe Hr Hp Hc Hnew Hrest
   simp only [ite_eq_left done,others]
   split

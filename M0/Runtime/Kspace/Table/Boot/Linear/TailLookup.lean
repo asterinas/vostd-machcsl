@@ -26,25 +26,27 @@ structure TailPointer (pte child : PAddr) : Prop where
 branch to the 4 KiB table. In the latter case level zero selects the
 leaf at the same offset within that table. -/
 def TailWalk (page : Bytes) (b : BootConfig) (r : FreeRAM) (a word pa : PAddr)
-    (middle bottom : Nat) : Prop :=
+    (middle bottom : Nat) (level : Nat := tailLevel b) (branch : Bytes := nestedTable b r a) : Prop :=
   let va := direct pa
   let vpn := PagingMode.sv48.vpnOf va
-  let level := tailLevel b
   let pte := entryAt page va level
   PagingMode.sv48.canonical va ∧ vpnIdx vpn 3 = 256 ∧
     TailPointer (entryAt (result b r a).page va 3) (a+4096) ∧
     (vpnIdx vpn 2).toNat = count b ∧
     TailPointer (entryAt (extended b r a word) va 2) (newPage b r a) ∧
     (vpnIdx vpn 1).toNat = middle ∧
-    (level = 0 → TailPointer (entryAt (nestedTable b r a) va 1) (nestedPage b r a) ∧
+    (level = 0 → TailPointer (entryAt branch va 1) (nestedPage b r a) ∧
       (vpnIdx vpn 0).toNat = bottom) ∧
     pageAligned level (PPN_of_PTE pte) ∧
     paOf (pagePpn level (PPN_of_PTE pte) vpn) va = pa ∧
     pte &&& 1023 = if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27
 
-def TailResolvesAt (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) (i : Nat) : Prop :=
+def TailResolvesIn (page : Bytes) (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) (i : Nat) : Prop :=
   ∃ k < i, (pa.toNat - count b * 2^30) / (tailPage b).width = k ∧
-    TailWalk (Fill.table b word i) b r a word pa (if tailLevel b = 0 then 0 else k) k
+    TailWalk page b r a word pa (if tailLevel b = 0 then 0 else k) k
+
+abbrev TailResolvesAt (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) (i : Nat) : Prop :=
+  TailResolvesIn (Fill.table b word i) b r a word pa i
 
 abbrev TailResolves (b : BootConfig) (r : FreeRAM) (a word pa : PAddr) : Prop :=
   TailWalk (tailTable b word) b r a word pa 0 0
@@ -55,7 +57,7 @@ theorem TailResolvesAt.first (h : TailResolvesAt b r a word pa 1) :
   rw [show k = 0 by omega,ite_self,(Fill.first b).2.2 word] at out
   exact out
 
-private theorem tag {pte child : PAddr} (eq : pte = Encode.encoded child 0)
+theorem TailPointer.ofEncoded {pte child : PAddr} (eq : pte = Encode.encoded child 0)
     (dec : (pte <<< 2) &&& Borrow.Setup.ppnMask = child) : TailPointer pte child := by
   have low (k : PAddr) (mask : Encode.addressMask &&& k = 0#64) : Encode.pageBits child &&& k = 0#64 := by
     rw [Encode.pageBits,BitVec.and_assoc,mask,BitVec.and_zero]
@@ -132,7 +134,7 @@ theorem tailLookupAt {i : Nat} (small : Cursor.wide b.limit = false)
     exact ⟨root.valid,root.nonleaf,root.decoded⟩
   · rw [entryAt,parent]
     obtain ⟨_,_,_,_,link,_⟩ := child.fields
-    exact tag (by rw [extendedSlot,ite_eq_left rfl]; rfl) link
+    exact TailPointer.ofEncoded (by rw [extendedSlot,ite_eq_left rfl]; rfl) link
   · intro zero
     have short : ¬ 2^21 ≤ b.limit.toNat % 2^30 := by
       intro enough
@@ -142,7 +144,7 @@ theorem tailLookupAt {i : Nat} (small : Cursor.wide b.limit = false)
     obtain ⟨_,_,_,_,_,_,link,_⟩ := out.fields
     rw [entryAt,first,ite_eq_left zero]
     rw [zero] at idx
-    exact ⟨tag (by rw [nestedTable,AllocEntry.Install.updated,← PTE.Write.updated,
+    exact ⟨TailPointer.ofEncoded (by rw [nestedTable,AllocEntry.Install.updated,← PTE.Write.updated,
       PTE.Write.selected,ite_eq_left rfl]; rfl) link,idx⟩
   rw [entryAt,idx,Fill.slot,ite_eq_left hk,ppn,decoded]
   exact ⟨align,addr,flags⟩

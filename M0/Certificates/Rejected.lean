@@ -34,6 +34,16 @@ theorem checked.cons (head : segment d exit c.pc c.model n = some t)
     (tail : checked d exit post t pieces) : checked d exit post c ((n,t)::pieces) :=
   ⟨head,tail⟩
 
+/-- Expose the instruction boundary before a terminal branch. This is
+only a proposal. Both resulting chunks still go through `checked`. -/
+def splitLast (d : Data) (start : Cut) (xs : List (Nat × Cut)) (suffix : Nat) :
+    Option (List (Nat × Cut)) := do
+  let (len,last) :: earlier := xs.reverse | none
+  guard (0 < suffix ∧ suffix < len)
+  let before := (earlier.head?.map Prod.snd).getD start
+  let middle ← Cut.advance d before (len-suffix)
+  return earlier.reverse ++ [(len-suffix,middle),(suffix,last)]
+
 private def CanReach (d : Data) (exit pc : PAddr) (s : Model) : Prop :=
   ∃ k q, run program d pc s k = some (exit,q)
 
@@ -61,6 +71,22 @@ private theorem segment_result (h : segment d exit pc s n = some t) :
     | succ k =>
       rw [run,exec,Option.bind_some] at runTo
       exact ⟨k,q,runTo⟩
+
+/-- Reuse any initial segment of a negative certificate as the input
+to a structural execution proof. -/
+theorem checked.take (h : checked d exit post c pieces) (i : Nat) (hi : i < pieces.length) :
+    Cut.advance d c ((pieces.take (i+1)).map Prod.fst).sum = some pieces[i].2 := by
+  induction pieces generalizing i c with
+  | nil => cases hi
+  | cons v xs ih =>
+    obtain ⟨k,u⟩ := v
+    obtain ⟨first,rest⟩ := h
+    have head : Cut.advance d c k = some u := (segment_result first).1
+    cases i with
+    | zero => simpa using head
+    | succ i =>
+      have tail := ih rest i (by simpa using hi)
+      simpa using Cut.combine head tail
 
 theorem checked.result (h : checked d exit post c pieces)
     (halt : ∀ t, post t → t.pc ≠ exit ∧ program.lookup t.pc = none) :

@@ -1,7 +1,7 @@
 import Verification.M0.FirstLeaf
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
-store, then the same-level tail and preparation of any nested child.
+store, then the 2 MiB and 4 KiB stores required to reach the limit.
 Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
@@ -26,9 +26,8 @@ section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
 /-- Every complete 1 GiB leaf has been written. Aligned ends have released
-the guard and reached the next cursor call. Smaller leaves fill the
-active table up to the limit or the last whole 2 MiB. Mixed tails have
-cleared the frame for the remaining 4 KiB mappings and encoded its PTE. -/
+the guard and reached the next cursor call. Every smaller tail has
+installed its last leaf and reached the cursor destructor. -/
 def directPoint (n : Nat) : Checkpoint GF where
   pc := Boot.Linear.Fill.endPC i.config
   state f real rest :=

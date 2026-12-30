@@ -28,7 +28,14 @@ local instance : Stack.Window := .whole
 elab "root_nop_arguments%" : term =>
   proposeCuts (scanMask long) (Reloc.Args.data image long) (Reloc.Args.start long) argsStop
 
-def parts : List (Nat × Cut) := root_nop_arguments%
+private def proposed : List (Nat × Cut) := root_nop_arguments%
+
+elab "root_parts%" : term => do
+  let some xs := Rejected.splitLast (Reloc.Args.data image long) (Reloc.Args.start long) proposed 11
+    | throwError "expected a root child test before the final return"
+  return toExpr xs
+
+def parts : List (Nat × Cut) := root_parts%
 
 theorem route : Rejected.checked (Reloc.Args.data image long) M0.Args.returnPC
     (missing argsStop) (Reloc.Args.start long) parts := by
