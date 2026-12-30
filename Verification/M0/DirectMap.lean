@@ -25,17 +25,16 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-/-- Every complete 1 GiB leaf has been written. Aligned ends have released
-the guard and reached the next cursor call. Every smaller tail has
-installed its last leaf and reached the cursor destructor. -/
+/-- All leaves through the physical limit have been installed. The guard
+has been released and the descriptor cursor has read its child from root slot 448. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.Linear.Fill.endPC i.config
+  pc := Boot.Linear.Fill.selectionPC i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
     iprop(∃ out t pool tree x word u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.Linear.Fill.Final image b t u pool a x word⌝ ∗
+      Boot.Linear.Fill.Selected image b t u pool a x word⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
       Boot.Linear.Fill.owned b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)

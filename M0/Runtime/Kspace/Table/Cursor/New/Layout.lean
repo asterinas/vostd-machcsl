@@ -16,14 +16,14 @@ variable {s t u : State} {root limit : PAddr} {d : Nat} {m n : Memory}
 
 def positions : Saves := [(13,56),(12,48),(10,8),(12,40),(15,24),(14,16),(11,32)]
 
-def head (d : Nat) : Stores :=
-  [(sp d + 56,Cursor.location),(sp d + 48,Stack.addr d + 327)]
+def head (d : Nat) (loc : PAddr) : Stores :=
+  [(sp d + 56,loc),(sp d + 48,Stack.addr d + 327)]
 
-def tail (d : Nat) (limit : PAddr) : Stores :=
+def tail (d : Nat) (hi : PAddr) : Stores :=
   [(sp d + 8,Stack.addr d + 208),(sp d + 40,indexMask),
-    (sp d + 24,descriptorBias),(sp d + 16,direct limit),(sp d + 32,Pool.Finish.Drop.bias)]
+    (sp d + 24,descriptorBias),(sp d + 16,hi),(sp d + 32,Pool.Finish.Drop.bias)]
 
-def scratch (d : Nat) (limit : PAddr) := head d ++ tail d limit
+def scratch (d : Nat) (source hi : PAddr) := head d source ++ tail d hi
 
 structure Layout (d : Nat) : Prop where
   room : Cursor.Room d
@@ -66,25 +66,25 @@ theorem top : (Callee.Frame.first sizeBytes (sp d)).toNat + 104 =
   have := layout.depth
   omega
 
-theorem cells (limit : PAddr) (space : Walk.StackSpace m) : CanStore m (scratch d limit) :=
+theorem cells (limit : PAddr) (space : Walk.StackSpace m) : CanStore m (scratch d Cursor.location (direct limit)) :=
   StackStores.ready _ space layout.localArea.ready
 
 theorem locals (limit : PAddr) (space : Walk.StackSpace m) :
-    Locals (install m (scratch d limit)) limit d := by
+    Locals (install m (scratch d Cursor.location (direct limit))) limit d := by
   have slots := layout.cells limit space
-  have sep : ((scratch d limit).map Prod.fst).Pairwise Borrow.disjoint := layout.localArea.apart
+  have sep : ((scratch d Cursor.location (direct limit)).map Prod.fst).Pairwise Borrow.disjoint := layout.localArea.apart
   exact ⟨StackStores.read slots sep 2 _ _,StackStores.read slots sep 5 _ _,
     StackStores.read slots sep 4 _ _,StackStores.read slots sep 6 _ _,
     StackStores.read slots sep 3 _ _,StackStores.read slots sep 1 _ _,
     StackStores.read slots sep 0 _ _⟩
 
-theorem footprint (limit : PAddr) (m : Memory) :
-    Writes m (install m (scratch d limit)) (physical (sp d + 8)) 56 :=
+theorem footprint (source hi : PAddr) (m : Memory) :
+    Writes m (install m (scratch d source hi)) (physical (sp d + 8)) 56 :=
   StackStores.footprint _ _ _ _ layout.localArea.bounds
 
-theorem preserve (limit : PAddr) {r : RegMap} (old : Callee.Frame.Saved sizeBytes (sp d) r m) :
-    Callee.Frame.Saved sizeBytes (sp d) r (install m (scratch d limit)) := by
-  have write := layout.footprint limit m
+theorem preserve (source hi : PAddr) {r : RegMap} (old : Callee.Frame.Saved sizeBytes (sp d) r m) :
+    Callee.Frame.Saved sizeBytes (sp d) r (install m (scratch d source hi)) := by
+  have write := layout.footprint source hi m
   have start : (physical (sp d + 8)).toNat = initStackPA.toNat + (d-240+8) :=
     layout.localArea.start
   have stop := layout.top
@@ -95,15 +95,15 @@ theorem preserve (limit : PAddr) {r : RegMap} (old : Callee.Frame.Saved sizeByte
     (List.mem_map_of_mem hit))
   exact ⟨ok.1,write.keep ok.2 (.inl (Nat.le_trans (by omega) bound.1))⟩
 
-theorem edits (s : State) (limit : PAddr) : Writes s.mem
-    (install (Callee.Frame.pushed sizeBytes (sp d) s).mem (scratch d limit)) (fromPA d) 240 := by
+theorem edits (s : State) (source hi : PAddr) : Writes s.mem
+    (install (Callee.Frame.pushed sizeBytes (sp d) s).mem (scratch d source hi)) (fromPA d) 240 := by
   have start : (physical (sp d + 8)).toNat = initStackPA.toNat + (d-240+8) :=
     layout.localArea.start
   have stop := layout.top
   have := layout.depth
   have := layout.base
   exact ((Callee.Frame.footprint s layout.frame).widen (by omega) (by omega)).trans
-    ((layout.footprint limit _).widen (by omega) (by omega))
+    ((layout.footprint source hi _).widen (by omega) (by omega))
 
 end Layout
 

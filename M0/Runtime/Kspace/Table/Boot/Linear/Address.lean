@@ -19,7 +19,7 @@ variable {img : Image} {r : FreeRAM} {x : BitVec 32}
 
 theorem Reached.root (h : Reached img b s t r a x word) (small : Cursor.wide b.limit = false) :
     Cursor.Find.Lookup b.ram a (a+4096) (result b r a).page := by
-  obtain ⟨_,⟨⟨_,firstCall⟩,_⟩,_⟩ := h.trace
+  obtain ⟨_,firstCall⟩ := h.first
   obtain ⟨_,_,_,map,_⟩ := firstCall.install small
   obtain ⟨_,⟨_,_,⟨_,_,⟨_,done,_⟩,_,_,_⟩,_⟩,_⟩ := map
   exact done.lookup

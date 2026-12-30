@@ -443,6 +443,8 @@ private def tableDownSpans : List Window :=
    window "initKernelTable" 159 162, window "cursorDrop" 0 39]
 private def tableUnlockSpans : List Window :=
   [window "unlockCursor" 0 56, window "unlockCursor" 63 73, window "unlockCursor" 84 100]
+private def tableRecursiveSpans : List Window :=
+  [window "unlockCursor" 57 62, window "unlockCursor" 74 83]
 private def tableResumeSpans : List Window :=
   [window "cursorMap" 131 138, window "cursorMap" 173 180, window "cursorMap" 97 100,
    window "initKernelTable" 162 214]
@@ -655,6 +657,8 @@ def main (args : List String) : IO Unit := do
   outputFile args "M0/Code/TableDownImage.lean" downImage
   let unlockImage ← generate img tables bindings [] tableUnlockSpans "" "tableUnlockSnapshot"
   outputFile args "M0/Code/TableUnlockImage.lean" unlockImage
+  let recursiveImage ← generate img tables bindings [] tableRecursiveSpans "" "tableRecursiveSnapshot"
+  outputFile args "M0/Code/TableRecursiveImage.lean" recursiveImage
   let resumeImage ← generate img tables bindings [] tableResumeSpans "" "tableResumeSnapshot"
   outputFile args "M0/Code/TableResumeImage.lean" resumeImage
   let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
@@ -689,5 +693,5 @@ def main (args : List String) : IO Unit := do
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
     tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length +
-    tableResumeSpans.length
+    tableRecursiveSpans.length + tableResumeSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

@@ -53,7 +53,7 @@ theorem Scanned.held (h : Scanned img b v r a x) (p : Plan b) (cov : Descriptor.
 
 theorem Prepared.held (h : Prepared img b v r a x) (p : Plan b) (cov : Descriptor.covered b) :
     Cursor.Lock.Held b v.mem (scanTable a b.limit) b.limit := by
-  obtain ⟨_,_,scan,finished⟩ := h
+  obtain ⟨_,_,scan,finished,_⟩ := h
   exact (scan.held p cov).finish p ⟨cursorRoom,by decide +kernel⟩ finished
 
 theorem AtMap.held (h : AtMap img b v r a x) (p : Plan b) (cov : Descriptor.covered b) :

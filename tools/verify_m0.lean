@@ -75,7 +75,7 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.Linear.Fill.endPC b else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.Linear.Fill.selectionPC b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
@@ -84,9 +84,9 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
         let size := if rest >= 2^21 then "2 MiB" else "4 KiB"
         let tail := if rest == 0 then "" else s!" and {slots} × {size}" ++
           (if base == 0 then "" else s!" and {base} × 4 KiB")
-        let checkpoint := if rest == 0 then "at Cursor::new for the descriptor range after guard release"
-          else "before cursor destruction"
-        s!"{checkpoint}. The direct map covers {leaves} × 1 GiB{tail} through the physical limit"
+        let checkpoint := if Kspace.Table.Boot.Linear.Fill.stopAtChild b then
+          "at the descriptor child lock" else "at the next descriptor lookup"
+        s!"{checkpoint} after reading root slot 448. The direct map covers {leaves} × 1 GiB{tail} through the physical limit"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

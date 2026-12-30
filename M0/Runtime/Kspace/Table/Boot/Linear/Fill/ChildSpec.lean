@@ -38,7 +38,7 @@ theorem ChildCursor.update (h : ChildCursor b m child pa)
     ⟨h.fields.current.1,copy h.fields.current.2 (by decide +kernel)⟩⟩
 
 theorem ChildCursor.keep (h : ChildCursor b m child pa) (copy : ∀ {q sz val}, Word m q sz val →
-    initStackPA.toNat + (cursorDepth + 48) ≤ q.toNat →
+    initStackPA.toNat + cursorDepth ≤ q.toNat →
     q.toNat + sz ≤ initStackPA.toNat + (cursorDepth + 48 + 106) → Word n q sz val) :
     ChildCursor b n child pa :=
   h.update ⟨h.fields.start.1,copy h.fields.start.2 (by decide +kernel) (by decide +kernel)⟩
@@ -87,28 +87,51 @@ theorem childDescriptor (p : Plan b)
   exact ⟨frame,pre.region,isa.stack after (by decide +kernel),
     keepLevel out p frame pre.vacant.request.level,by rw [BitVec.ofNat_add]; exact count⟩
 
-structure ChildReady (b : BootConfig) (t : State) (child word : PAddr) (i : Nat) : Prop where
+/-- Between two base-page requests only the position changes inside
+the cursor. Among descriptor bytes, only the active count changes. -/
+structure ChildKeeps (b : BootConfig) (child : PAddr) (origin m : Memory) : Prop where
+  cursor : TailGuards.Preserved origin m
+  headers : ∀ {q k val}, Word origin q k val →
+    initStackPA.toNat + initStackSize ≤ q.toNat →
+    apart (Slot.pa b child 0) 2 q k → Word m q k val
+
+variable {origin : Memory}
+
+theorem ChildKeeps.refl (b : BootConfig) (child : PAddr) (origin : Memory) :
+    ChildKeeps b child origin origin := ⟨fun old _ => old,fun old _ _ => old⟩
+
+theorem ChildKeeps.stack (h : ChildKeeps b child origin m) (edit : Writes m n q k)
+    (low : q.toNat+k ≤ initStackPA.toNat + initStackSize)
+    (keep : TailGuards.Preserved m n) : ChildKeeps b child origin n :=
+  ⟨fun old ok => keep (h.cursor old ok) ok,
+   fun old hi sep => edit.keep (h.headers old hi sep) (.inl (Nat.le_trans low hi))⟩
+
+structure ChildReady (b : BootConfig) (t : State) (child word : PAddr) (i : Nat)
+    (origin : Memory) : Prop where
   cursor : ChildCursor b t.mem child (childPos b i)
   descriptor : ChildDescriptor b t.mem child word i
   gp : t.regs.get 3 = KA.cpuLocal
+  frame : IteratorFrame t
+  keeps : ChildKeeps b child origin t.mem
   test : ∃ z, Loop.Post z t cursorDepth (childPos b i) (childLeft b i)
 
 theorem ChildReady.again (p : Plan b) (cursor : ChildCursor b z.mem child (childPos b i))
     (state : ChildDescriptor b z.mem child word i) (gp : z.regs.get 3 = KA.cpuLocal)
+    (frame : IteratorFrame z) (keeps : ChildKeeps b child origin z.mem)
     (out : Loop.Post z t cursorDepth (childPos b i) (childLeft b i)) :
-    ChildReady b t child word i := by
-  refine ⟨?_,?_,(Loop.post_gp out).trans gp,z,out⟩
-  · unfold Loop.Post at out
-    split at out
-    · rw [out]; exact cursor
-    obtain ⟨_,_,mem,_,sent⟩ := out
-    rw [← mem] at cursor
-    exact cursor.keep fun old _ hi => sent.writes.keep old (.inr (Nat.le_trans hi (by decide +kernel)))
+    ChildReady b t child word i origin := by
+  have after := frame.afterTest out
+  have restored := (Loop.post_gp out).trans gp
+  have test := out
   unfold Loop.Post at out
   split at out
-  · rw [out]; exact state
+  · subst t
+    exact ⟨cursor,state,restored,after,keeps,z,test⟩
   obtain ⟨_,_,mem,_,sent⟩ := out
-  rw [← mem] at state
-  exact state.keep p sent.writes (by decide +kernel)
+  rw [← mem] at state cursor keeps
+  exact ⟨cursor.keep (fun old _ hi => sent.writes.keep old (.inr (Nat.le_trans hi (by decide +kernel)))),
+    state.keep p sent.writes (by decide +kernel),restored,after,
+    keeps.stack sent.writes (by decide +kernel)
+      (fun old ok => sent.writes.keep old (.inr (Nat.le_trans ok.2.1 (by decide +kernel)))),z,test⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

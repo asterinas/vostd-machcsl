@@ -12,10 +12,9 @@ it releases the boot page table borrow, initializes both allocation
 pools and constructs the permanent root and its 256 child tables.
 
 1. Continue the [direct-map proof](../Verification/M0/DirectMap.lean)
-   at the cursor destructor for smaller pages. Release nested guards
-   and check tables containing both leaves and pointers.
-   For 1 GiB aligned ends, connect the saved length to the
-   descriptor bounds at `Cursor::new`. Track the [occupied root slot](m0-audit.md) separately
+   after the descriptor cursor reads root slot 448. For arrays smaller
+   than 1 GiB, follow the next index comparison. Acquire the selected
+   guards and map the allocated descriptor pages. Track the [occupied root slot](m0-audit.md) separately
    on the 512 GiB path. Extend later allocator refills through pool
    transfers while preserving the partial results for smaller banks.
 2. Extend the logging and descriptor proofs to AP allocations across

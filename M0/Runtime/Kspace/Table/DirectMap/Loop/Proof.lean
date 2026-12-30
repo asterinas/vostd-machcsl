@@ -39,7 +39,18 @@ theorem Range.base (h : Range limit pa n) (more : n ≠ 0) :
 
 theorem Sent.gp (h : Sent s t d pa n) : t.regs.get 3 = s.regs.get 3 := by
   obtain ⟨_,_,_,gp,out⟩ := h
-  exact (out.keeps 3 (by decide)).trans gp
+  exact (out.keeps 3 (by decide)).trans gp.1
+
+theorem Sent.saved (h : Sent s t d pa n) : savedBounds t = savedBounds s := by
+  obtain ⟨_,_,_,⟨_,bounds⟩,out⟩ := h
+  exact (Prod.ext (out.keeps 9 (by decide)) (out.keeps 18 (by decide))).trans bounds
+
+theorem post_saved (h : Post s t d pa n) : savedBounds t = savedBounds s := by
+  unfold Post at h
+  split at h
+  · rw [h]
+    rfl
+  exact Sent.saved h
 
 theorem post_gp (h : Post s t d pa n) : t.regs.get 3 = s.regs.get 3 := by
   unfold Post at h

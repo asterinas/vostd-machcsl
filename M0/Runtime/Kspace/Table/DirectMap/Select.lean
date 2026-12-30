@@ -40,7 +40,7 @@ include hc image access
 theorem select (h : Begin s d limit) (room : Cursor.Room d) (range : Cursor.Range limit) :
     ∃ t, Binary.path phys K cpu cfg choosePC (s.own cpu) selectRows
       advancePC (t.own cpu) ∧ Invoke.Ready t d limit (first limit) ∧
-      t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3 := by
+      t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3 ∧ savedBounds t = savedBounds s := by
   have start : Choose.Ready s d 0 (direct 0) limit :=
     ⟨room,h.space,h.stack,h.address,h.size,h.target,h.stride,h.flags,h.kind,h.present⟩
   obtain ⟨t,path,out,eq⟩ := Choose.run cpu hc image access start (by decide +kernel)

@@ -19,7 +19,7 @@ theorem Reached.pending (h : Reached img b s u r a x word)
     (small : Cursor.wide b.limit = false) :
     ∃ child xs, (result b r a).cache.pending = child :: xs ∧ xs.length = 6 ∧
       Cached.Fresh b a (result b r a).cache.pool child := by
-  obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := h.trace
+  obtain ⟨_,first⟩ := h.first
   obtain ⟨seen,_⟩ := first.install small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
   have sum := (Replenish.Cycle.totals (i := 263) (by decide) (linked a)

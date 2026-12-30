@@ -3,7 +3,7 @@ import M0.Runtime.Kspace.Table.Cursor.Bounds
 import M0.Runtime.Kspace.Table.Enter.Lookup
 
 /-! The cursor's decision is determined by the mapping endpoints and
-the first kernel pointer. The returned table is still owned by the
+the selected kernel pointer. The returned table is still owned by the
 caller on both paths. -/
 namespace M0.Runtime.Kspace.Table.Cursor.Find
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator Iris
@@ -21,11 +21,11 @@ structure Ready (s : State) (root limit : PAddr) : Prop where
   table : s.regs.get 9 = root
   empty : s.regs.get 10 = 0
 
-structure Lookup (bank : RamBank) (root first : PAddr) (f : Bytes) : Prop where
+structure Lookup (bank : RamBank) (root first : PAddr) (f : Bytes) (i : Nat := 256) : Prop where
   mapped : Memset.Region bank root 4096
-  valid : Enter.selected f 256 &&& 1 = 1
-  nonleaf : Enter.selected f 256 &&& 14 = 0
-  decoded : ((Enter.selected f 256) <<< 2) &&& Setup.ppnMask = first
+  valid : Enter.selected f i &&& 1 = 1
+  nonleaf : Enter.selected f i &&& 14 = 0
+  decoded : ((Enter.selected f i) <<< 2) &&& Setup.ppnMask = first
 
 structure Post (s t : State) (root limit first : PAddr) : Prop where
   table : t.regs.get 9 = chosen root limit first

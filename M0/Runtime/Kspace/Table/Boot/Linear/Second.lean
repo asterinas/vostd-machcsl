@@ -40,7 +40,7 @@ theorem Reached.secondFresh (entry : Reached img b s u r a x word)
   cases ys with
   | nil => contradiction
   | cons child xs =>
-    obtain ⟨_,⟨⟨_,mapped⟩,_⟩,_⟩ := entry.trace
+    obtain ⟨_,mapped⟩ := entry.first
     obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := (mapped.install small).1.edits small
     have usable : Cached.Usable b a (result b r a).cache := closed.usable
     have sep := usable.disjoint

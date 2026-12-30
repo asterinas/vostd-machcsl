@@ -48,7 +48,7 @@ theorem update (value : Read imageBank n (base + 80) 8 (direct nextPA))
     ⟨h.fields.current.1,copy h.fields.current.2 (by decide +kernel)⟩⟩
 
 theorem keep (copy : ∀ {q sz val}, Word m q sz val →
-    initStackPA.toNat + (cursorDepth + 48) ≤ q.toNat →
+    initStackPA.toNat + cursorDepth ≤ q.toNat →
     q.toNat + sz ≤ initStackPA.toNat + (cursorDepth + 48 + 106) → Word n q sz val) :
     TailCursor b n r a pa :=
   h.update ⟨h.fields.start.1,copy h.fields.start.2 (by decide +kernel) (by decide +kernel)⟩
@@ -87,6 +87,7 @@ private theorem Resumed.guards (out : Resumed img b s u t r a word) (p : Plan b)
     TailGuards b t.mem r a ∧ Memset.Region b.ram (tailFrame b r a) 4096 := by
   obtain ⟨_,_,h,post,branch⟩ := out.trace
   have obj := (h.cursor p entry small).1.object
+  have root := h.keep p entry small entry.live.rootSlot (by decide +kernel) (by decide +kernel)
   unfold tailFrame
   split
   next enough =>
@@ -96,7 +97,7 @@ private theorem Resumed.guards (out : Resumed img b s u t r a word) (p : Plan b)
     obtain ⟨_,_,_,_,_,_,served⟩ := ret.pick
     refine ⟨SlotCall.guards visit p served.input.frame write ?_,args.region⟩
     rw [args.mem]
-    exact TailGuards.medium obj small post enough
+    exact TailGuards.medium obj small post enough root
   next short =>
     rw [ite_eq_right short] at branch
     obtain ⟨_,_,_,_,deep,attached,after,visit,write⟩ := branch.trace
@@ -105,7 +106,7 @@ private theorem Resumed.guards (out : Resumed img b s u t r a word) (p : Plan b)
     obtain ⟨_,_,_,_,_,served⟩ := second.pick
     refine ⟨SlotCall.guards visit p served.input.frame write ?_,args.region⟩
     rw [args.mem]
-    exact TailGuards.nested obj small post deep attached step short
+    exact TailGuards.nested obj small post deep attached step short root
 
 theorem Moved.cursor (out : Moved img b s u z r a x word) (p : Plan b)
     (entry : Reached img b s u r a x word) (small : Cursor.wide b.limit = false)

@@ -26,7 +26,7 @@ theorem Scanned.gp (h : Scanned img b s r a x) : s.regs.get 3 = KA.cpuLocal := b
   exact restored.gp.trans dir.gp
 
 theorem Prepared.gp (h : Prepared img b s r a x) : s.regs.get 3 = KA.cpuLocal := by
-  obtain ⟨_,_,scan,done⟩ := h
+  obtain ⟨_,_,scan,done,_⟩ := h
   exact done.gp.trans scan.gp
 
 theorem AtMap.gp (h : AtMap img b s r a x) : s.regs.get 3 = KA.cpuLocal := by

@@ -16,7 +16,13 @@ variable {img : Image} {b : BootConfig} {s t u v : State} {r : FreeRAM}
 
 def copyPC := Cursor.Copy.exitPC
 def Prepared (img : Image) (b : BootConfig) (v : State) (r : FreeRAM) (a : PAddr) (x : BitVec 32) :=
-  ∃ u q, Scanned img b u r a x ∧ Cursor.Approach.Finished u q v (scanTable a b.limit) b.limit cursorDepth
+  ∃ u q, Scanned img b u r a x ∧ Cursor.Approach.Finished u q v (scanTable a b.limit) b.limit cursorDepth ∧
+    SegmentRegs b v.regs
+
+theorem Completed.segment (h : Completed img b s r a x) : SegmentRegs b s.regs := by
+  obtain ⟨_,⟨_,seg⟩,_,closed,_⟩ := h
+  obtain ⟨_,left⟩ := closed.trace
+  exact ⟨(left.restored 9 (by decide)).trans seg.1,(left.restored 18 (by decide)).trans seg.2⟩
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -30,13 +36,13 @@ theorem toCopy (h : Scanned img b u r a x) :
       iprop(∃ v : State, ⌜Prepared img b v r a x⌝ ∗ v.own cpu ∗ remaining b real r a) := by
   have before := h
   obtain ⟨t,_,⟨_,done,locked⟩,_,restored,_⟩ := h
-  obtain ⟨v,path,q,out⟩ := Cursor.Approach.finish cpu hc image (Tree.access cpu hc b rsw)
+  obtain ⟨v,path,q,out,lo,hi⟩ := Cursor.Approach.finish cpu hc image (Tree.access cpu hc b rsw)
     p (done.approach p cov) locked restored
   apply (path.frame _).consequence .rfl
   iintro H
   iexists v
   iframe H
   ipureintro
-  exact ⟨u,q,before,out⟩
+  exact ⟨u,q,before,out,lo.trans done.segment.1,hi.trans done.segment.2⟩
 
 end M0.Runtime.Kspace.Table.Boot

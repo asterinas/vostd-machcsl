@@ -39,10 +39,11 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 theorem close (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (h : Ready img b t r a word (slots b)) :
+    (small : Cursor.wide b.limit = false) (h : Ready img b t r a word (slots b))
+    {bounds : PAddr × PAddr} (saved : savedBounds t = bounds) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (stop b)
       iprop(t.own cpu ∗ block (tailFrame b r a) 4096 (table b word (slots b)) ∗ others b real r a word) continuedRows Loop.finishedPC
-      iprop(∃ z : State, ⌜Exit img b z r a word⌝ ∗
+      iprop(∃ z : State, ⌜Exit img b z r a word ∧ savedBounds z = bounds⌝ ∗
         z.own cpu ∗ block (tailFrame b r a) 4096 (activeTable b r a word) ∗ restPages b real r a word) := by
   have endEq := noMore (Cursor.Range.ofPlan p cov)
   by_cases done : residue b = 0
@@ -55,7 +56,7 @@ theorem close (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x w
     iexists t
     iframe H
     ipureintro
-    exact ⟨t,h,by rw [ite_eq_left done]⟩
+    exact ⟨⟨t,h,by rw [ite_eq_left done]⟩,saved⟩
   obtain ⟨z,path,taken⟩ := take (rsw := rsw) cpu hc image p cov ram elf entry small h
     (mt endEq.mp done)
   rw [restPages,ite_eq_right done]
@@ -84,14 +85,14 @@ theorem close (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x w
   iexists q
   iframe H
   ipureintro
-  exact ⟨t,h,by rw [ite_eq_right done]; exact written⟩
+  exact ⟨⟨t,h,by rw [ite_eq_right done]; exact written⟩,written.saved.trans saved⟩
 
 theorem fill (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x word)
     (small : Cursor.wide b.limit = false) (rest : b.limit.toNat % 2^30 ≠ 0)
     (out : Continued img b s u t r a x word) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (Loop.targetPC (tailLeft b))
       iprop(t.own cpu ∗ block (tailFrame b r a) 4096 (tailTable b word) ∗ others b real r a word) continuedRows Loop.finishedPC
-      iprop(∃ z : State, ⌜Exit img b z r a word⌝ ∗
+      iprop(∃ z : State, ⌜Exit img b z r a word ∧ savedBounds z = savedBounds t⌝ ∗
         z.own cpu ∗ block (tailFrame b r a) 4096 (activeTable b r a word) ∗ restPages b real r a word) := by
   have path := run (rsw := rsw) cpu hc image p cov ram small (start entry p small out)
     (positive out.range.bounds rest)
@@ -99,7 +100,7 @@ theorem fill (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x wo
   have loop : Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (Loop.targetPC (tailLeft b))
       iprop(t.own cpu ∗ block (tailFrame b r a) 4096 (tailTable b word) ∗ others b real r a word)
       continuedRows (stop b)
-      iprop(∃ z : State, ⌜Ready img b z r a word (slots b)⌝ ∗ z.own cpu ∗
+      iprop(∃ z : State, ⌜Ready img b z r a word (slots b) ∧ savedBounds z = savedBounds t⌝ ∗ z.own cpu ∗
         block (tailFrame b r a) 4096 (table b word (slots b)) ∗ others b real r a word) := by
     apply (path.frame (others b real r a word)).consequence
     · iintro ⟨Ht,Hc,Ho⟩
@@ -112,7 +113,7 @@ theorem fill (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x wo
   have full := loop.bind
     (own := fun z : State => iprop(z.own cpu ∗ block (tailFrame b r a) 4096
       (table b word (slots b)) ∗ others b real r a word))
-    (fun z h => close cpu hc image p cov ram elf entry small h)
+    (fun z h => close cpu hc image p cov ram elf entry small h.1 h.2)
   exact Replay.Program.embedTransition full fun _ hit => (List.mem_append.mp hit).elim id id
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

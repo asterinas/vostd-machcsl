@@ -38,10 +38,17 @@ structure TailParents (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
   parentHeld : Cursor.Lock.Held b m (a+4096) b.limit
   parentCount : Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 (count b + 1))
 
+/-- The short 4 KiB path descends immediately. The middle descriptor
+still identifies a level-two table when DFS release revisits it. -/
+structure TailMiddle (b : BootConfig) (m : Memory) (a : PAddr) (n : BitVec 16 := 1) : Prop
+    extends TailHeader b m a n where
+  level : Word m (Slot.pa b a 0 + 3) 1 2
+  region : Memset.Region b.ram a 4096
+
 structure TailState (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
     (a word : PAddr) (n : BitVec 16 := 1) : Prop extends TailHeader b m (tailFrame b r a) n where
   parents : TailParents b m a
-  middle : ¬ 2^21 ≤ b.limit.toNat % 2^30 → TailHeader b m (newPage b r a)
+  middle : ¬ 2^21 ≤ b.limit.toNat % 2^30 → TailMiddle b m (newPage b r a)
   stock : Stock img b m (tailPending b r a) (tailBalance b r a) word
   remaining : (tailPending b r a).length = if 2^21 ≤ b.limit.toNat % 2^30 then 6 else 5
   debit : (tailBalance b r a).toNat + (if 2^21 ≤ b.limit.toNat % 2^30 then 4096 else 8192) =
@@ -57,22 +64,28 @@ variable {n : BitVec 16}
 theorem TailState.first (h : TailState img b m r a word) : TailHeader b m (newPage b r a) := by
   by_cases yes : 2^21 ≤ b.limit.toNat % 2^30
   · simpa only [tailFrame,ite_eq_left yes] using h.toTailHeader
-  exact h.middle yes
+  exact (h.middle yes).toTailHeader
 
 theorem TailState.isa (h : TailState img b m r a word n) : PTE.Encode.ISA m word :=
   h.stock.isa
 
-private def Retains (b : BootConfig) (m m' : Memory) (a : PAddr) :=
+def Retains (b : BootConfig) (m m' : Memory) (a : PAddr) :=
   ∀ {loc width value}, Word m loc width value → (Slot.pa b a 0).toNat ≤ loc.toNat →
     loc.toNat + width ≤ (Slot.pa b a 0).toNat + 8 → Word m' loc width value
 
-private theorem TailHeader.transfer (h : TailHeader b m a n) (p : Plan b)
+theorem TailHeader.transfer (h : TailHeader b m a n) (p : Plan b)
     (keep : Retains b m m' a) : TailHeader b m' a n := by
   obtain ⟨y,free,lock⟩ := h.locked
   have pos := Table.Claim.flagPos p h.frame
   exact ⟨h.frame,keep h.count (Nat.le_refl _) (by omega),y,free,keep lock (by omega) (by omega)⟩
 
-private theorem TailParents.transfer (h : TailParents b m a) (p : Plan b)
+theorem TailMiddle.transfer (h : TailMiddle b m a n) (p : Plan b)
+    (keep : Retains b m m' a) : TailMiddle b m' a n := by
+  have pos : (Slot.pa b a 0 + 3).toNat = (Slot.pa b a 0).toNat + 3 :=
+    Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
+  exact ⟨h.toTailHeader.transfer p keep,keep h.level (by omega) (by omega),h.region⟩
+
+theorem TailParents.transfer (h : TailParents b m a) (p : Plan b)
     (keep : ∀ {addr}, Slot.Frame b addr → (addr = a ∨ addr = a+4096) → Retains b m m' addr) :
     TailParents b m' a := by
   have upper : Retains b m m' a := keep h.root (.inl rfl)
@@ -172,7 +185,7 @@ private theorem Increment.parents (edit : Increment b m m' child n) (p : Plan b)
 child's count. No other descriptor of the active path was changed. -/
 private theorem Reattached.parents (h : Reattached img b w j r a word)
     (p : Plan b) (root : newPage b r a ≠ a) :
-    TailParents b j.mem a ∧ TailHeader b j.mem (newPage b r a) ∧
+    TailParents b j.mem a ∧ TailMiddle b j.mem (newPage b r a) ∧
     nestedPage b r a ≠ a ∧ nestedPage b r a ≠ a+4096 ∧ nestedPage b r a ≠ newPage b r a := by
   obtain ⟨_,y,_,hit,packed,store,_,back⟩ := h.trace
   obtain ⟨_,eq,_,fresh,diff,served⟩ := hit.pick
@@ -187,8 +200,9 @@ private theorem Reattached.parents (h : Reattached img b w j r a word)
     (served.preserved p frame cacheRoom.lower).trans
       (packed.preservedFromRequest p frame served.input.frame neq callRoom (by decide +kernel))
   obtain ⟨_,copy,inc⟩ := store.writes
-  rw [back.mem]
-  refine ⟨before.upper.transfer p ?_,⟨before.child.frame,store.count,?_⟩,
+  have lvl := h.midLevel
+  rw [back.mem] at lvl ⊢
+  refine ⟨before.upper.transfer p ?_,⟨⟨before.child.frame,store.count,?_⟩,lvl,h.midRegion⟩,
     fresh.1,second,diff⟩
   · intro addr frame eq
     have own : nestedPage b r a ≠ addr := by
@@ -236,7 +250,7 @@ theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Des
     have held := edit.active p before.child.locked
     have away := freshFromRefs before.pages before.child.refs
     refine ⟨by rw [tailFrame,ite_eq_left enough]; exact held,
-      edit.parents p before.upper attached.notRoot before.distinct,fun _ => held,?_,?_,?_,?_,?_,?_,?_,?_⟩
+      edit.parents p before.upper attached.notRoot before.distinct,fun no => (no enough).elim,?_,?_,?_,?_,?_,?_,?_,?_⟩
     · simp only [tailPending,tailBalance,ite_eq_left enough]
       exact edit.stock p ⟨before.pages,before.constants,before.isa⟩ away
     · simpa only [tailPending,ite_eq_left enough,List.length_reverse] using before.remaining

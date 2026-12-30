@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.Geometry
+import M0.Runtime.Kspace.Table.Boot.Linear.RootSlot
 import M0.Runtime.Kspace.Table.Boot.Install.Link
 import M0.Runtime.Kspace.Table.Boot.Install.Positioned
 import M0.Runtime.Kspace.Table.Boot.Install.Finish
@@ -17,6 +18,10 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
 variable {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+
+theorem boundsRestored (kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, t.regs.get k = s.regs.get k) :
+    savedBounds t = savedBounds s :=
+  Prod.ext (kept 9 (by decide +kernel)) (kept 18 (by decide +kernel))
 
 def table (word : PAddr) : Nat → Bytes
   | 0 => fun _ => 0
@@ -38,6 +43,7 @@ theorem slot (word : PAddr) (i j : Nat) :
 preservation of both the read-only image and any disjoint cached pages. -/
 structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop where
   root : Slot.Frame b a
+  rootSlot : RootSlot m a
   region : Memset.Region b.ram (a+4096) 4096
   cursor : Cursor.New.Return.Positioned m (a+4096) b.limit cursorDepth
     (Stack.addr cursorDepth + 48) (direct (offset i))
@@ -74,7 +80,7 @@ def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurC
   exitPC := terminal b
   code := rows
   pre := iprop(s.own cpu ∗ block (a+4096) 4096 (table word i))
-  post := iprop% ∃ t : State, ⌜Done origin b t a word gp⌝ ∗
+  post := iprop% ∃ t : State, ⌜Done origin b t a word gp ∧ savedBounds t = savedBounds s⌝ ∗
     t.own cpu ∗ block (a+4096) 4096 (table word (count b))
 
 end M0.Runtime.Kspace.Table.Boot.Linear

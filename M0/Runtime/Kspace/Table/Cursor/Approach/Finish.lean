@@ -34,7 +34,8 @@ include hc image access p
 theorem finish (h : Ready b.ram s a limit child x d f)
     (locked : Locked b s t a limit child x d) (out : Dfs.Restored t u (d-240)) :
     ∃ v, Binary.path phys K cpu cfg Lock.returnPC (u.own cpu) finishRows Copy.exitPC (v.own cpu) ∧
-      ∃ q, Finished u q v (Find.chosen a limit child) limit d := by
+      ∃ q, Finished u q v (Find.chosen a limit child) limit d ∧
+        v.regs.get 9 = s.regs.get 9 ∧ v.regs.get 18 = s.regs.get 18 := by
   obtain ⟨w,_,⟨z,_,start,frame,walk⟩,cell,lock⟩ := locked
   have ready := Lock.fromCaller p h.toReady start frame walk cell h.depth
   have saved : Callee.Frame.Saved New.sizeBytes (New.sp d) z.regs w.mem := by
@@ -47,11 +48,13 @@ theorem finish (h : Ready b.ram s a limit child x d f)
   rw [link] at ret
   obtain ⟨v,call,entered⟩ := Copy.run cpu hc image access
     (Copy.fromCaller h.room start.stack packed returned)
-  exact ⟨v,(pack.append ret).append call,q,
+  exact ⟨v,(pack.append ret).append call,q,⟨
     (entered.keeps 19 (by decide)).trans ((returned.regs 19 (by decide)).trans start.savedLimit),
     (entered.keeps 21 (by decide)).trans ((returned.regs 21 (by decide)).trans start.savedEnd),
     returned.object packed,⟨_,_,_,Copy.fromCaller h.room start.stack packed returned,entered⟩,
     ⟨_,packed.writes,returned.writes⟩,
-    (entered.keeps 3 (by decide)).trans (returned.gp.trans (packed.keeps 3 (by decide)))⟩
+    (entered.keeps 3 (by decide)).trans (returned.gp.trans (packed.keeps 3 (by decide)))⟩,
+    (entered.keeps 9 (by decide)).trans ((returned.regs 9 (by decide)).trans (start.keeps 9 (by decide))),
+    (entered.keeps 18 (by decide)).trans ((returned.regs 18 (by decide)).trans (start.keeps 18 (by decide)))⟩
 
 end M0.Runtime.Kspace.Table.Cursor.Approach

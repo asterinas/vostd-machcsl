@@ -68,7 +68,8 @@ private theorem endpoint :
     Kspace.Table.Boot.Linear.Fill.slots i.config = 64 ∧
     Kspace.Table.Boot.Linear.Fill.childSlots i.config = 256 ∧
     Kspace.Table.Boot.Linear.Fill.endAt i.config = i.config.limit.toNat ∧
-    Kspace.Table.Boot.Linear.Fill.endPC i.config = Kspace.Table.DirectMap.Loop.finishedPC := by
+    Kspace.Table.Boot.Linear.Fill.descriptorEnd i.config = 0xffffe00002204000 ∧
+    Kspace.Table.Boot.Linear.Fill.selectionPC i.config = Kspace.Table.Cursor.Find.nextPC false := by
   decide +kernel
 
 /-- Consume the actual service and handoff at the strongest ordinary endpoint. -/
@@ -80,7 +81,7 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          Kspace.Table.DirectMap.Loop.finishedPC ((directPoint i k n).state f real
+          (Kspace.Table.Cursor.Find.nextPC false) ((directPoint i k n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel
@@ -91,7 +92,7 @@ theorem supervisor :
   intro σ
   dsimp only
   intro memory
-  rw [← endpoint.2.2.2]
+  rw [← endpoint.2.2.2.2]
   exact finish (handoff GF) program σ owns memory
 
 run_cmd do

@@ -20,16 +20,32 @@ structure Live (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
   state : TailState img b m r a word (BitVec.ofNat 16 i)
   cursor : TailCursor b m r a (pos b i)
 
+structure IteratorFrame (s : State) : Prop where
+  stack : s.regs.get 2 = Stack.addr cursorDepth
+  space : Walk.StackSpace s.mem
+
+theorem IteratorFrame.afterTest {pa n : PAddr} (pre : IteratorFrame z)
+    (post : Loop.Post z t cursorDepth pa n) : IteratorFrame t := by
+  unfold Loop.Post at post
+  split at post
+  · rw [post]; exact ⟨pre.stack,pre.space⟩
+  obtain ⟨_,_,_,_,sent⟩ := post
+  exact ⟨sent.stack,sent.space⟩
+
 structure Ready (img : Image) (b : BootConfig) (t : State) (r : FreeRAM)
     (a word : PAddr) (i : Nat) : Prop extends Live img b t.mem r a word i where
   gp : t.regs.get 3 = KA.cpuLocal
+  frame : IteratorFrame t
   test : ∃ z, Loop.Post z t cursorDepth (pos b i) (left b i)
 
 theorem start (entry : Reached img b s u r a x word) (p : Plan b)
     (small : Cursor.wide b.limit = false) (out : Continued img b s u t r a x word) :
     Ready img b t r a word 1 := by
-  obtain ⟨z,_,test⟩ := out.trace
-  refine ⟨⟨out.state,?_⟩,out.gp,z,?_⟩
+  obtain ⟨z,move,test⟩ := out.trace
+  obtain ⟨_,_,_,back,moved⟩ := move.trace
+  obtain ⟨_,one,two⟩ := moved.edits
+  have frame : IteratorFrame z := ⟨moved.stack,fun ok => two.has (one.has (back.space ok))⟩
+  refine ⟨⟨out.state,?_⟩,out.gp,frame.afterTest test,z,?_⟩
   · rw [(first b).1]
     exact out.cursor p entry small
   rw [(first b).1,(first b).2.1]
@@ -55,13 +71,14 @@ theorem Ready.enter {l : Page} (h : Ready img b t r a word i) (base : Cursor.Ran
 
 theorem Live.below {m m' : Memory} {q : PAddr} (h : Live img b m r a word i)
     (p : Plan b) (edit : Writes m m' q k)
-    (low : q.toNat+k ≤ initStackPA.toNat + (cursorDepth+48)) : Live img b m' r a word i :=
+    (low : q.toNat+k ≤ initStackPA.toNat + cursorDepth) : Live img b m' r a word i :=
   ⟨h.state.keep p edit (Nat.le_trans low (by decide +kernel)),
     h.cursor.keep fun old lo _ => edit.keep old (.inl (Nat.le_trans low lo))⟩
 
 theorem Live.again (h : Live img b z.mem r a word i) (p : Plan b) (gp : z.regs.get 3 = KA.cpuLocal)
+    (frame : IteratorFrame z)
     (out : Loop.Post z t cursorDepth (pos b i) (left b i)) : Ready img b t r a word i := by
-  refine ⟨?_,(Loop.post_gp out).trans gp,z,out⟩
+  refine ⟨?_,(Loop.post_gp out).trans gp,frame.afterTest out,z,out⟩
   unfold Loop.Post at out
   split at out
   · rw [out]; exact h
@@ -80,7 +97,7 @@ def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurC
   exitPC := stop b
   code := continuedRows
   pre := iprop(s.own cpu ∗ block (tailFrame b r a) 4096 (table b word i))
-  post := iprop% ∃ z : State, ⌜Ready img b z r a word (slots b)⌝ ∗
+  post := iprop% ∃ z : State, ⌜Ready img b z r a word (slots b) ∧ savedBounds z = savedBounds s⌝ ∗
     z.own cpu ∗ block (tailFrame b r a) 4096 (table b word (slots b))
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

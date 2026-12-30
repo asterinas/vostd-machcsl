@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.Boot.Segment
 import M0.Runtime.Kspace.Table.Boot.Foreground
 import M0.Runtime.Kspace.Table.Boot.Reserve
 import M0.Runtime.Kspace.Table.Cached.Link
@@ -23,7 +24,7 @@ instance (a : PAddr) : Decidable (Writable a) := by unfold Writable; infer_insta
 def linked (a : PAddr) := Loop.fill (fun _ => 0) 256 (Cached.pending a)
 
 structure Called (img : Image) (b : BootConfig) (s t : State) (a : PAddr) (x : BitVec 32) : Prop where
-  trace : ∃ u v regs, Opened b s u a Next.tableSP x ∧ Root img b u a Next.tableSP x ∧
+  trace : ∃ u v regs, SegmentRegs b regs ∧ Opened b s u a Next.tableSP x ∧ Root img b u a Next.tableSP x ∧
     Loop.Iteration b (callerRegs regs) v a depth 263 x 4 7 ∧
     Reserve b v.mem a (Refill.view b) ∧ Pages b v.mem [] (Refill.inputs b).total ∧ ReadOnly img v.mem ∧
     Loop.Requested b v t a depth 263 (linked a) 4
@@ -64,7 +65,7 @@ include hc image p cov ram
 
 theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit : Refill.granted b)
     (fund : Captured.Supply b (Mapping.remaining b) r)
-    (src : Refill.Source img b z) (prior : Refill.Complete img b z s)
+    (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (segment : CapturedSegment b s)
     (h : Client b s (Refill.block b) Next.tableSP x) (ro : ReadOnly img s.mem)
     (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
     (region : Memset.Region b.ram (Refill.block b) 4096) (ok : Writable (Refill.block b))
@@ -126,7 +127,7 @@ theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit 
     last.2.2.1.requested p requested
   rw [List.append_nil] at archiveAt
   obtain ⟨mask,kept⟩ := last.1.cell
-  refine ⟨⟨u,w,regs,out,init,iteration,last.2.1,?_,last.1.ro,requested⟩,archiveAt,
+  refine ⟨⟨u,w,regs,segment regs saved,out,init,iteration,last.2.1,?_,last.1.ro,requested⟩,archiveAt,
     mask,requested.isa kept⟩
   have pages := last.1.pages
   simp only [Cached.finish,List.reverse_nil,Cached.length,

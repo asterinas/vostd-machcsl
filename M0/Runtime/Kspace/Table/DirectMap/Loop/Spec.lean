@@ -37,7 +37,8 @@ structure Ready (s : State) (d : Nat) (pa n : PAddr) : Prop where
 
 def Sent (s t : State) (d : Nat) (pa n : PAddr) :=
   ∃ u, Invoke.Next.Ready u d pa (direct pa) n (selected pa n) ∧ u.mem = s.mem ∧
-    u.regs.get 3 = s.regs.get 3 ∧ Invoke.Next.Post u t d pa (direct pa) n (selected pa n)
+    (u.regs.get 3 = s.regs.get 3 ∧ savedBounds u = savedBounds s) ∧
+      Invoke.Next.Post u t d pa (direct pa) n (selected pa n)
 
 def Post (s t : State) (d : Nat) (pa n : PAddr) :=
   if n = 0 then t = s.set 10 pa else Sent s t d pa n

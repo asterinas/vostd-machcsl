@@ -32,7 +32,7 @@ variable {child : PAddr} {xs : List PAddr}
 theorem Reached.distinct (h : Reached img b s u r a x word)
     (small : Cursor.wide b.limit = false)
     (eq : (result b r a).cache.pending = child :: xs) : child ≠ a+4096 ∧ child ∉ xs.reverse := by
-  obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := h.trace
+  obtain ⟨_,first⟩ := h.first
   obtain ⟨_,⟨_,_,_,closed,installed,page⟩,_⟩ := (first.install small).1.edits small
   have hit := List.mem_reverse.mp (page.member 0)
   rw [neighbour installed page] at hit

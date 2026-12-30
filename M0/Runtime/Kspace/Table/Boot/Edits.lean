@@ -47,7 +47,7 @@ theorem Scanned.edits (h : Scanned img b v r a x) (narrow : Cursor.wide b.limit 
 
 theorem Inspected.spills (h : Inspected img b v r a x) :
     ∃ t, Scanned img b t r a x ∧ StackEdit t.mem v.mem := by
-  obtain ⟨_,⟨_,⟨t,_,scan,finished⟩,atMap⟩,_,_,enter,test,call⟩ := h
+  obtain ⟨_,⟨_,⟨t,_,scan,finished,_⟩,atMap⟩,_,_,enter,test,call⟩ := h
   obtain ⟨_,pack,output⟩ := finished.edits
   obtain ⟨_,_,_,_,stage⟩ := finished.prepared
   obtain ⟨_,copy,_,_,_,_,init,request⟩ := atMap.moved

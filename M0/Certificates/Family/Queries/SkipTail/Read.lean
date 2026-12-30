@@ -18,7 +18,7 @@ def BytesAt (mask : Mask) (d : Data) (cs : Cells) (p tag : PAddr) :=
   Nop.byte mask d cs .lb (p+3) (.lit tag) ∧
   Nop.byte mask d cs .lbu (p+0) (.lit 0)
 
-theorem bytes {t : Nat} (src : Source d dt) (cs : Cells) (word : Word dt mask j t) (token : t = 1 ∨ t = 2 ∨ t = 4) :
+theorem bytesFor {t : Nat} (src : Source d dt) (cs : Cells) (word : Word dt mask j t) (token : t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4) :
     BytesAt mask d cs (addr j) (addr t) := by
   have low : t < 128 := by omega
   have inside := word.inside
@@ -34,11 +34,15 @@ theorem bytes {t : Nat} (src : Source d dt) (cs : Cells) (word : Word dt mask j 
   simp only [Fdt.word,Fdt.be,Nat.add_zero] at value
   have tagNat : (BitVec.ofNat 8 t).toNat = t := by rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
   have signed : ByteScan.Decode.signed.word (BitVec.ofNat 8 t) = addr t := by
-    rcases token with rfl|rfl|rfl <;> rfl
+    rcases token with rfl|rfl|rfl|rfl <;> rfl
   have last := forByte .signed (BitVec.ofNat 8 t) 3 (by decide) (by omega)
   rw [signed] at last
   exact ⟨forByte .unsigned 0 1 (by decide) (by change _ = 0; omega),
     forByte .unsigned 0 2 (by decide) (by change _ = 0; omega),last,
     forByte .unsigned 0 0 (by decide) (by change dt.byte j = 0; omega)⟩
+
+theorem bytes {t : Nat} (src : Source d dt) (cs : Cells) (word : Word dt mask j t) (token : t = 1 ∨ t = 2 ∨ t = 4) :
+    BytesAt mask d cs (addr j) (addr t) :=
+  bytesFor src cs word (by omega)
 
 end M0.Runtime.Reloc.Family.Queries.SkipTail

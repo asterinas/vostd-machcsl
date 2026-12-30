@@ -43,32 +43,64 @@ private theorem load (r : Regs) (atCursor : r.get 8 = .lit cur)
   rw [exec,Option.bind_some]
   rfl
 
-private theorem branch {s : Model} (h : s.regs.get 13 = .lit Nop.mark)
+def sibling := rv_pc% KA.skipNode [123]
+
+private theorem branch {s : Model} {tag : Nat} (isTag : tag = 1 ∨ tag = 2 ∨ tag = 4)
+    (h : s.regs.get 13 = .lit (addr tag <<< 24))
     (b : s.regs.get 18 = .lit 0x01000000) :
     Family.sites mask d (rv_pc% KA.skipNode [140]) s
-      (rv_sites% KA.snapshot [rv_pc% KA.skipNode [140],check]) = some (check,s) := by
+      (rv_sites% KA.snapshot [rv_pc% KA.skipNode [140],check]) =
+        some (if tag = 1 then sibling else check,s) := by
   rw [Family.sites,ite_eq_left ⟨by kernel_rfl,by kernel_rfl⟩]
   change (act d (rv_pc% KA.skipNode [140]) check s
     (.core (.simple (.branch .BEQ 13 18 8144)))).bind _ = _
   simp only [act,Regs.core,Regs.simple,h,b]
-  rfl
+  rcases isTag with rfl|rfl|rfl <;> rfl
 
-theorem inspect (src : Source d dt) (h : Returned d s sp cur j len) (nop : Word dt mask j 4) :
-    ∃ t, Family.step mask d afterChild s = some (check,t) ∧
-      Input t sp cur j len ∧ t.cells = s.cells := by
-  obtain ⟨one,two,three,zero⟩ := bytes src s.cells nop (by decide)
+/-- The same four loads and comparison dispatch the next child, an
+immediate end, or the padding loop after a child's return. -/
+theorem inspectTag {tag : Nat} (src : Source d dt) (h : Returned d s sp cur j len)
+    (word : Word dt mask j tag) (isTag : tag = 1 ∨ tag = 2 ∨ tag = 4) :
+    ∃ t, Family.step mask d afterChild s = some (if tag = 1 then sibling else check,t) ∧
+      t.regs.get 2 = .lit sp ∧ t.regs.get 8 = .lit cur ∧ t.regs.get 9 = s.regs.get 9 ∧
+      t.regs.get 10 = .lit (addr len) ∧ t.regs.get 11 = .ptr (addr j) ∧
+      t.regs.get 13 = .lit (addr tag <<< 24) ∧ t.regs.get 18 = .lit 0x01000000 ∧
+      t.regs.get 19 = s.regs.get 19 ∧ t.cells = s.cells := by
+  obtain ⟨one,two,three,zero⟩ := bytes src s.cells word isTag
   cases s with
   | mk r cs =>
     rw [load r h.cursor h.ptr]
     unfold rest
     rw [M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 12 1 (.lit 0) one,
       M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 13 2 (.lit 0) two,
-      M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lb 14 3 (.lit (addr 4)) three,
+      M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lb 14 3 (.lit (addr tag)) three,
       M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 15 0 (.lit 0) zero,
-      M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 14 0x04000000,
-      M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x04000000,M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x04000000]
-    refine ⟨_,branch ?_ ?_,⟨h.stack,h.cursor,h.left,rfl,rfl⟩,rfl⟩
-    · rfl
-    · exact h.child
+      M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,
+      M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0]
+    rcases isTag with rfl|rfl|rfl
+    · rw [M0.Runtime.Reloc.Family.Queries.SkipTail.update 14 0x01000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x01000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x01000000]
+      exact ⟨_,branch (tag := 1) (by decide) (by rfl) (by exact h.child),
+        h.stack,h.cursor,rfl,h.left,rfl,rfl,h.child,rfl,rfl⟩
+    · rw [M0.Runtime.Reloc.Family.Queries.SkipTail.update 14 0x02000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x02000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x02000000]
+      exact ⟨_,branch (tag := 2) (by decide) (by rfl) (by exact h.child),
+        h.stack,h.cursor,rfl,h.left,rfl,rfl,h.child,rfl,rfl⟩
+    · rw [M0.Runtime.Reloc.Family.Queries.SkipTail.update 14 0x04000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 0,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x04000000,
+        M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x04000000]
+      exact ⟨_,branch (tag := 4) (by decide) (by rfl) (by exact h.child),
+        h.stack,h.cursor,rfl,h.left,rfl,rfl,h.child,rfl,rfl⟩
+
+theorem inspect (src : Source d dt) (h : Returned d s sp cur j len) (nop : Word dt mask j 4) :
+    ∃ t, Family.step mask d afterChild s = some (check,t) ∧
+      Input t sp cur j len ∧ t.cells = s.cells := by
+  obtain ⟨u,step,stack,cursor,_,left,ptr,tag,_,_,cells⟩ := inspectTag src h nop (by decide)
+  exact ⟨u,step,⟨stack,cursor,left,ptr,tag⟩,cells⟩
 
 end M0.Runtime.Reloc.Family.Queries.SkipTail

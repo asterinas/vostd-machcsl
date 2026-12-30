@@ -81,7 +81,7 @@ theorem Encoded.inventory (h : Encoded img b s u z r a word)
   have away : newPage b r a ∉ (result b r a).cache.pending.tail.reverse := by
     rw [tail]; exact unique
   have parentAway : a+4096 ∉ (result b r a).cache.pending.tail.reverse := by
-    obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := reached.trace
+    obtain ⟨_,first⟩ := reached.first
     have absent := ((first.install small).1.localPages p cov small).1
     rw [eq,List.mem_reverse] at absent
     rw [tail,List.mem_reverse]

@@ -20,9 +20,9 @@ namespace TailGuards
 
 abbrev base := Stack.addr cursorDepth + 48
 
-/-- The cursor minus the VA field changed by move_forward. -/
+/-- The caller's root slot and cursor, excluding the VA field changed by move_forward. -/
 abbrev OutsideVA (q : PAddr) (k : Nat) :=
-  initStackPA.toNat + (cursorDepth + 48) ≤ q.toNat ∧
+  initStackPA.toNat + cursorDepth ≤ q.toNat ∧
   q.toNat + k ≤ initStackPA.toNat + (cursorDepth + 48 + 106) ∧
   apart (physical (base + 80)) 8 q k
 
@@ -61,6 +61,7 @@ open TailGuards
 
 structure TailGuards (b : BootConfig) (m : Memory) (r : FreeRAM) (a : PAddr) : Prop where
   small : Cursor.wide b.limit = false
+  rootSlot : RootSlot m a
   source : ∃ old, Cursor.New.Return.Object old (a+4096) b.limit cursorDepth base
       (direct (offset (count b))) ∧
     ∀ {va k val}, Read imageBank old va k val → Original b (physical va) k → Read imageBank m va k val
@@ -71,16 +72,18 @@ namespace TailGuards
 
 theorem keep (h : TailGuards b m r a) (copy : Preserved m n) : TailGuards b n r a := by
   obtain ⟨old,obj,read⟩ := h.source
-  exact ⟨h.small,⟨old,obj,fun prior whereAt => ⟨prior.1,copy (read prior whereAt).2 whereAt.1⟩⟩,
+  exact ⟨h.small,copy h.rootSlot (by decide +kernel),
+    ⟨old,obj,fun prior whereAt => ⟨prior.1,copy (read prior whereAt).2 whereAt.1⟩⟩,
     h.second.keep copy,fun short => (h.lower short).keep copy⟩
 
 theorem medium (obj : Cursor.New.Return.Object t.mem (a+4096) b.limit cursorDepth base
       (direct (offset (count b))))
     (small : Cursor.wide b.limit = false)
     (post : Resume.Post t z base (Slot.va (newPage b r a) 0) .third)
-    (enough : 2^21 ≤ b.limit.toNat % 2^30) : TailGuards b z.mem r a := by
+    (enough : 2^21 ≤ b.limit.toNat % 2^30) (root : RootSlot t.mem a) : TailGuards b z.mem r a := by
   obtain ⟨_,level,guard⟩ := post.writes
-  exact ⟨small,⟨t.mem,obj,fun prev ok => ⟨prev.1,guard.keep (level.keep prev.2 ok.2.1) ok.2.2.1⟩⟩,
+  exact ⟨small,(root.after level).after guard,
+    ⟨t.mem,obj,fun prev ok => ⟨prev.1,guard.keep (level.keep prev.2 ok.2.1) ok.2.2.1⟩⟩,
     ⟨post.active,post.ptr⟩,fun no => False.elim (no enough)⟩
 
 theorem nested (obj : Cursor.New.Return.Object t.mem (a+4096) b.limit cursorDepth base
@@ -89,13 +92,16 @@ theorem nested (obj : Cursor.New.Return.Object t.mem (a+4096) b.limit cursorDept
     (post : Resume.Post t z base (Slot.va (newPage b r a) 0) .third)
     (deep : Deeper b z w (newPage b r a)) (attached : Reattached img b w j r a word)
     (step : Resume.Post j v base (Slot.va (nestedPage b r a) 0) .second)
-    (short : ¬ 2^21 ≤ b.limit.toNat % 2^30) : TailGuards b v.mem r a := by
+    (short : ¬ 2^21 ≤ b.limit.toNat % 2^30) (root : RootSlot t.mem a) : TailGuards b v.mem r a := by
   obtain ⟨_,level,guard⟩ := post.writes
   obtain ⟨_,level',guard'⟩ := step.writes
-  refine ⟨small,⟨t.mem,obj,?_⟩,?_,fun _ => ⟨step.active,step.ptr⟩⟩
+  have inFrame : Read imageBank z.mem (Stack.addr cursorDepth) 8 (Slot.va a 0) :=
+    ⟨cursorRoom.base.1.1,(root.after level).after guard⟩
+  have saved : RootSlot j.mem a := (attached.read deep inFrame).2
+  refine ⟨small,(saved.after level').after guard',⟨t.mem,obj,?_⟩,?_,fun _ => ⟨step.active,step.ptr⟩⟩
   · intro q k val old ok
     have low := Nat.le_trans (by decide +kernel : (physical entrySP).toNat + 24 ≤
-      initStackPA.toNat + (cursorDepth+48)) ok.1.1
+      initStackPA.toNat + cursorDepth) ok.1.1
     have high := Nat.le_trans ok.1.2.1 (by decide +kernel :
       initStackPA.toNat + (cursorDepth+48+106) ≤ initStackPA.toNat + initStackSize)
     have saved := attached.read deep ⟨old.1,guard.keep (level.keep old.2 ok.2.1) ok.2.2.1⟩ low high

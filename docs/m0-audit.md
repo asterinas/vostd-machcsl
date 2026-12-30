@@ -157,8 +157,9 @@ complete all 33 batches of permanent page-table construction.
 | `[0x80000000, 2^39)` | 510 GiB | 512 GiB, root slot 256 valid | `panic_fmt` at `0xffffffff80277256` |
 
 On the first row, the [direct-map proof](../Verification/M0/Regression/DirectMap.lean)
-continues to the cursor destructor. It installs 511 leaves at each of
-the 1 GiB, 2 MiB and 4 KiB levels and leaves the last 4 KiB slot empty.
+installs 511 leaves at each of the 1 GiB, 2 MiB and 4 KiB levels and leaves
+the last 4 KiB slot empty. It then releases the guards, reads root slot
+448 for the descriptors and reaches the level-three child lock entry.
 
 [Kernel space](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/mm/kspace/mod.rs#L245-L261)
 maps from physical address zero up to the exclusive physical end.

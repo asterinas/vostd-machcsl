@@ -51,25 +51,30 @@ theorem below : (physical (sp d)).toNat + 112 ≤ initStackPA.toNat + initStackS
 
 end Room
 
-theorem pushRun (h : Ready b s a d r) :
+theorem pushAt (room : Room d) (stack : s.regs.get 2 = Stack.addr d) (space : Walk.StackSpace s.mem) :
     Early.run entryPC s prologue imageBank = some (savePC,pushed s d) := by
   have adjust : s.regs.get 2 + (-bytes).signExtend 64 = sp d := by
-    rw [h.stack,show (-bytes).signExtend 64 = -BitVec.ofNat 64 112 by decide +kernel]
-    exact Stack.minus h.room.lower
-  exact Callee.Frame.run (by kernel_rfl) adjust h.space h.room.layout
+    rw [stack,show (-bytes).signExtend 64 = -BitVec.ofNat 64 112 by decide +kernel]
+    exact Stack.minus room.lower
+  exact Callee.Frame.run (by kernel_rfl) adjust space room.layout
 
 theorem beforeRun (h : Ready b s a d r) :
     Early.run entryPC s before imageBank = some (levelPC,loaded s d a r) := by
-  refine Early.run_chain (pushRun h) ?_
+  refine Early.run_chain (pushAt h.room h.stack h.space) ?_
   apply Instruction.link (ops := rv_ops% save) (by kernel_rfl)
   erw [PadIntegral.move r.low (by exact h.low),PadIntegral.move (Slot.va a 0) (by exact h.node)]
   rfl
 
-theorem levelAfter (h : Ready b s a d r) (p : Plan b) :
-    Word (pushed s d).mem (Slot.pa b a 0 + 3) 1 r.depth.level := by
+theorem levelPush {l : BitVec 8} (room : Room d) (frame : Slot.Frame b a)
+    (level : Word s.mem (Slot.pa b a 0 + 3) 1 l) (p : Plan b) :
+    Word (pushed s d).mem (Slot.pa b a 0 + 3) 1 l := by
   have addr : (Slot.pa b a 0 + 3).toNat = (Slot.pa b a 0).toNat + 3 :=
-    Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
-  have after := Nat.le_trans Cursor.Dfs.Root.stackBelow (h.frame.afterDataAt p 0 (by decide))
-  exact (h.room.pushEdit s).keep h.level (.inl (Nat.le_trans h.room.below (by omega)))
+    Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
+  have after := Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide))
+  exact (room.pushEdit s).keep level (.inl (Nat.le_trans room.below (by omega)))
+
+theorem levelAfter (h : Ready b s a d r) (p : Plan b) :
+    Word (pushed s d).mem (Slot.pa b a 0 + 3) 1 r.depth.level :=
+  levelPush h.room h.frame h.level p
 
 end M0.Runtime.Kspace.Table.DirectMap.Release.Enter

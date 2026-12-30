@@ -17,7 +17,7 @@ variable {b : BootConfig} {s t u : State} {a word : PAddr}
 theorem Reached.constants (h : Reached img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
     ReadOnly img s.mem := by
-  obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := h.trace
+  obtain ⟨_,first⟩ := h.first
   obtain ⟨seen,_⟩ := first.install small
   obtain ⟨start,⟨_,_,_,closed,_⟩,edits⟩ := seen.edits small
   have stable : PreservesData start.mem s.mem := edits.data p (seen.firstFrame p cov small)

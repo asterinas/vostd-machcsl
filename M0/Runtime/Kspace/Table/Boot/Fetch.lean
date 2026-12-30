@@ -1,7 +1,7 @@
 import M0.Runtime.Kspace.Table.Boot.Link
 import M0.Runtime.Kspace.Table.Boot.MappingCode
 import M0.Runtime.Kspace.Table.Boot.Windows
-import M0.Runtime.Kspace.Table.Boot.Linear.Follow
+import M0.Runtime.Kspace.Table.Boot.Linear.Fill.ChildLookup
 import M0.Runtime.Kspace.Refill.Windows
 import M0.Runtime.Format.MappingCode
 
@@ -76,9 +76,23 @@ theorem attachSites : Linear.attachRows ⊆ Console.program.rows := by
   intro i hi
   simp only [rows,afterClaim,reloadRows,seriesRows,List.mem_append,hi,true_or,or_true]
 
-theorem allSites : Linear.allRows ⊆ Console.program.rows := by
+theorem allSites : Linear.Fill.selectionRows ⊆ Console.program.rows := by
   intro x hx
-  rcases List.mem_append.mp hx with tail | cleanup
+  rcases List.mem_append.mp hx with reached | child
+  case inr =>
+    apply windows
+    simp only [rows,afterClaim,reloadRows,followRows,directRows,Cursor.Approach.lockRows,
+      Cursor.Approach.rows,List.mem_append,child,true_or,or_true]
+  rcases List.mem_append.mp reached with fill | lookup
+  case inr =>
+    apply windows
+    simp only [rows,afterClaim,reloadRows,followRows,directRows,Cursor.Approach.lockRows,
+      Cursor.Approach.rows,List.mem_append,lookup,true_or,or_true]
+  rcases List.mem_append.mp fill with earlier | recursive
+  case inr =>
+    exact boundarySites (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_append_right _ recursive)))
+  rcases List.mem_append.mp earlier with tail | cleanup
   case inr =>
     apply boundarySites
     simp only [Linear.nextRows,Linear.emptyRows,Linear.releaseRows,boundaryRows,exitRows,
@@ -115,7 +129,7 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem fetch (img : Image) :
     M0.Mapped.windows img Console.program.rows ⊢@{IProp GF}
-      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img Linear.allRows := by
+      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img Linear.Fill.selectionRows := by
   iintro #Hw
   isplit
   · iapply Replay.Program.subsetWindows img (fun _ h => firstSites h) $$ Hw

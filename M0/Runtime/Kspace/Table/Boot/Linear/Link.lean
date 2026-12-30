@@ -29,7 +29,7 @@ omit ram small in
 theorem last (h : Ready origin b s a word (count b) gp) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word (count b))) rows (terminal b)
-      iprop(∃ t : State, ⌜Done origin b t a word gp⌝ ∗
+      iprop(∃ t : State, ⌜Done origin b t a word gp ∧ savedBounds t = savedBounds s⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (count b))) := by
   obtain ⟨t,path,out⟩ := DirectMap.Loop.run cpu hc image (Tree.access cpu hc b rsw)
     h.loop (range (Cursor.Range.ofPlan p cov) (Nat.le_refl _))
@@ -46,25 +46,27 @@ theorem last (h : Ready origin b s a word (count b) gp) :
   iexists t
   iframe H
   ipureintro
-  exact ⟨live,s,h,out⟩
+  exact ⟨⟨live,s,h,out⟩,Loop.post_saved out⟩
 
 theorem run (h : Ready origin b s a word i gp) (hi : i ≤ count b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word i)) rows (terminal b)
-      iprop(∃ t : State, ⌜Done origin b t a word gp⌝ ∗
+      iprop(∃ t : State, ⌜Done origin b t a word gp ∧ savedBounds t = savedBounds s⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (count b))) := by
+  generalize saved : savedBounds s = bounds
   generalize hk : count b - i = k
   induction k generalizing i s with
   | zero =>
     have eq : i = count b := by omega
     subst i
+    rw [← saved]
     exact last cpu hc image p cov h
   | succ k ih =>
     have less : i < count b := by omega
     have first := step (rsw := rsw) cpu hc image p cov ram small h less
     have path := first.bind
       (own := fun t : State => iprop(t.own cpu ∗ block (a+4096) 4096 (table word (i+1))))
-      (fun t ready => ih ready less (by omega))
+      (fun t ready => ih ready.1 less (ready.2.trans saved) (by omega))
     exact Replay.Program.embedTransition path fun _ hit => (List.mem_append.mp hit).elim id id
 
 theorem valid (h : Ready origin b s a word i gp) (hi : i ≤ count b) :

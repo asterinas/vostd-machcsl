@@ -37,7 +37,7 @@ theorem finish (h : Ready img b s r a word i) (hi : i < slots b)
       (BitVec.ofNat 16 i)) :
     ∃ z : State, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg PTE.Write.exitPC
       (t.own cpu) (moveRows ++ DirectMap.Loop.rows) (pc b (i+1)) (z.own cpu) ∧
-      Ready img b z r a word (i+1) := by
+      Ready img b z r a word (i+1) ∧ savedBounds z = savedBounds s := by
   have base := Cursor.Range.ofPlan p cov
   have access := Tree.access cpu hc b rsw
   obtain ⟨ne,sel⟩ := more base hi
@@ -56,13 +56,14 @@ theorem finish (h : Ready img b s r a word i) (hi : i < slots b)
   have test := loopAfterPage kept space stack ready sent
   rw [←succ,←leftSucc] at test
   obtain ⟨z,path,post⟩ := DirectMap.Loop.run cpu hc image access test (range base hi)
-  exact ⟨z,exit.append path,state.again p (gp.trans call.gp) post⟩
+  exact ⟨z,exit.append path,state.again p (gp.trans call.gp) ⟨stack,space⟩ post,
+    (Loop.post_saved post).trans (boundsRestored kept)⟩
 
 include ram
 theorem step (small : Cursor.wide b.limit = false) (h : Ready img b s r a word i) (hi : i < slots b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (pc b i)
       iprop(s.own cpu ∗ block (tailFrame b r a) 4096 (table b word i)) continuedRows (pc b (i+1))
-      iprop(∃ z : State, ⌜Ready img b z r a word (i+1)⌝ ∗
+      iprop(∃ z : State, ⌜Ready img b z r a word (i+1) ∧ savedBounds z = savedBounds s⌝ ∗
         z.own cpu ∗ block (tailFrame b r a) 4096 (table b word (i+1))) := by
   obtain ⟨w,y,path,call⟩ := visit (rsw := rsw) cpu hc image p cov ram h hi
   have store := Install.Insert.run (rsw := rsw) cpu hc image p cov ram (call.insert small hi) (table b word i)

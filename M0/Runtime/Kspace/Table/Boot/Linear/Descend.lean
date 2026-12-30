@@ -44,20 +44,21 @@ theorem Done.descend (h : Done origin b s a word gp) (base : Cursor.Range b.limi
 
 theorem Live.belowCursor {m n : Memory} {q : PAddr} {k : Nat}
     (h : Live origin b m a word i) (p : Plan b) (edit : Writes m n q k)
-    (low : q.toNat + k ≤ initStackPA.toNat + (cursorDepth+48)) :
+    (low : q.toNat + k ≤ initStackPA.toNat + cursorDepth) :
     Live origin b n a word i := by
   have stack : q.toNat + k ≤ initStackPA.toNat + initStackSize :=
     Nat.le_trans low (by decide +kernel)
   have after {r} (frame : Slot.Frame b r) :=
     Nat.le_trans stack (Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide)))
-  refine ⟨h.root,h.region,?_,h.held.keep p edit stack,
+  refine ⟨h.root,h.rootSlot.after edit (.inl (Nat.le_trans low (by decide +kernel))),
+    h.region,?_,h.held.keep p edit stack,
     edit.keep h.parent (.inl (after h.root)),edit.keep h.child (.inl (after h.held.frame)),
     h.isa.stack edit (Nat.le_trans low (by decide +kernel)),
     (fun away pages => (h.pages away pages).stack p edit (Nat.le_trans stack (by decide +kernel))),
     fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel))⟩
   apply h.cursor.keep cursorRoom
   intro addr sz x old lo _
-  exact edit.keep old (.inl (Nat.le_trans low lo))
+  exact edit.keep old (.inl (Nat.le_trans low (by omega)))
 
 theorem Done.descended (h : Done origin b s a word gp) (p : Plan b)
     (post : DirectMap.Enter.PostAt s t (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b)) :

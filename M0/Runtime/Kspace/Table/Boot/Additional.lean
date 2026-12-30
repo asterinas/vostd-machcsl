@@ -7,7 +7,7 @@ import M0.Runtime.Kspace.Table.DirectMap.PTE.Return.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Vacant.Code
 import M0.Runtime.Kspace.Table.DirectMap.Tail.Code
 import M0.Runtime.Kspace.Table.DirectMap.Drop.Code
-import M0.Runtime.Kspace.Table.DirectMap.Release.Code
+import M0.Runtime.Kspace.Table.DirectMap.Release.Branch.Code
 import M0.Runtime.Kspace.Table.DirectMap.Resume.Code
 import M0.Runtime.Kspace.Table.DirectMap.Next.Code
 
@@ -25,9 +25,9 @@ def additional := extraRows ++ Early.code DirectMap.Loop.test
 def exitRows := DirectMap.Resume.rows ++ (DirectMap.Empty.rows ++ DirectMap.Next.rows) ++
   Early.code DirectMap.Forward.probe
 def boundaryRows := (DirectMap.Down.rows ++ DirectMap.Vacancy.rows) ++
-  (DirectMap.Drop.rows ++ DirectMap.Release.rows) ++ exitRows
+  (DirectMap.Drop.rows ++ DirectMap.Release.rows ++ DirectMap.Release.Branch.extra) ++ exitRows
 
-theorem boundarySize : boundaryRows.length = 241 ∧ (boundaryRows.map Prod.fst).Nodup := by
+theorem boundarySize : boundaryRows.length = 257 ∧ (boundaryRows.map Prod.fst).Nodup := by
   decide +kernel
 
 end M0.Runtime.Kspace.Table.Boot

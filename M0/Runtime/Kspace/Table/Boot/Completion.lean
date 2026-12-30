@@ -30,7 +30,7 @@ def nextPC (b : BootConfig) :=
 
 def Completed (img : Image) (b : BootConfig) (t : State) (r : FreeRAM) (a : PAddr) (x : BitVec 32) :=
   let out := result b r a
-  ∃ regs, Leave.exitPC regs = resumedPC ∧ regs.get 2 = Next.sp ∧
+  ∃ regs, (Leave.exitPC regs = resumedPC ∧ SegmentRegs b regs) ∧ regs.get 2 = Next.sp ∧
     Cached.Closed img b regs t a x 4 256 out.cache out.view out.history ∧
     Replenish.Cycle.Installed b a 263 (linked a) (inventory b r a) out ∧
     Replenish.Cycle.RootPage b a r out
@@ -70,7 +70,7 @@ theorem advance (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (h
       iprop(∃ t : State, ⌜Progress img b v t r (Refill.block b) x⌝ ∗
         t.own cpu ∗ remaining b real r (Refill.block b)) := by
   unfold nextPC Progress remaining
-  obtain ⟨regs,ex,back,sp⟩ := staged p cov ordinary hit fund src prior done
+  obtain ⟨regs,ex,back,sp,seg⟩ := staged p cov ordinary hit fund src prior done
   have cb : Replenish.Cycle.Step (GF := GF) img b cpu cfg rsw real issueRows :=
     Replenish.Cycle.issue (rsw := rsw) cpu hc image p cov ram elf.drop real
   have budget := Replenish.Cycle.initial (k := rounds 263) src ordinary (by decide)
@@ -89,7 +89,7 @@ theorem advance (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (h
     iexists t
     iframe Ht Hroot Hrest
     ipureintro
-    exact ⟨regs,back,sp,out.1,out.2,out.2.boot (by decide) p fund cov
+    exact ⟨regs,⟨back,seg⟩,sp,out.1,out.2,out.2.boot (by decide) p fund cov
       (prior.choose_spec.1.receipt p src) hit ok⟩
   simp only [ite_eq_right yes]
   obtain ⟨short,prefixOK,gap⟩ := Replenish.Cycle.firstGap (b := b) (d := depth)

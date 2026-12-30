@@ -29,8 +29,13 @@ theorem nonleaf (page : RootPage b root r out) (j : Fin 256) :
   rw [← show (15 : PAddr) &&& 14 = 14 from rfl,← BitVec.and_assoc,flags]
   rfl
 
+theorem Lookup.atSlot (page : RootPage b root r out) (mapped : Memset.Region bank root 4096)
+    (j : Fin 256) : Lookup bank root (page.child j) out.page (256+j.val) :=
+  ⟨mapped,(page.valid (by omega : 256+j.val < 512)).mpr (by omega),
+    Find.nonleaf page j,page.decode j⟩
+
 theorem Lookup.ofPage (page : RootPage b root r out) (mapped : Memset.Region bank root 4096) :
-    Lookup bank root (page.child 0) out.page :=
-  ⟨mapped,(page.valid (by decide : 256 < 512)).mpr (by decide),Find.nonleaf page 0,page.decode 0⟩
+    Lookup bank root (page.child 0) out.page 256 :=
+  Lookup.atSlot page mapped 0
 
 end M0.Runtime.Kspace.Table.Cursor.Find

@@ -26,13 +26,18 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc bank access
 
+theorem runAt {source rank lo hi : PAddr} (h : Request s root d source rank lo hi) :
+    ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC (t.own cpu) ∧
+      LookupState s t root d source rank lo hi :=
+  ⟨_,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (execute h),lookup h⟩
+
 theorem run (h : Ready s root limit d) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC (t.own cpu) ∧
       Post s t root limit d :=
-  ⟨_,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (execute h),post h⟩
+  ⟨_,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (execute h.request),post h⟩
 
 theorem valid (h : Ready s root limit d) :
     (contract (GF := GF) cpu s root limit d).Valid phys K cpu cfg :=
-  Route.valid cpu hc bank access ⟨_,.exactRun (execute h),post h⟩
+  Route.valid cpu hc bank access ⟨_,.exactRun (execute h.request),post h⟩
 
 end M0.Runtime.Kspace.Table.Cursor.New

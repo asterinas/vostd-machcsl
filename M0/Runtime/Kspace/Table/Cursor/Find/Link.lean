@@ -29,6 +29,24 @@ theorem stay (h : Ready s root limit) (big : wide limit = true) :
   simp only [rows,sites,code,List.map_append,List.mem_append] at hit ⊢
   grind only
 
+/-- Read and decode the one root slot shared by both endpoints.
+The next level test either finishes the lookup or descends again. -/
+theorem shared {i : Nat} {stop : Bool} (ram : bank.Within machine.ram)
+    (h : Shared s root i stop) (lookup : Lookup bank root first f i) :
+    Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block root 4096 f)
+      rows (nextPC stop) iprop((found s root first i f).own cpu ∗ block root 4096 f) := by
+  have top := testAt h.top h.down
+  rw [ite_eq_right (by decide : false ≠ true)] at top
+  have pre := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
+    (Early.run_chain top (locateRun h))
+  have read := Enter.lendPath cpu hc access ram (readRun h lookup)
+  have after := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
+    (Early.run_chain (checkRun h lookup) (childRun h lookup))
+  refine Replay.Program.embedTransition (((pre.frame _).append read).append (after.frame _)) ?_
+  intro z hit
+  simp only [rows,sites,descend,code,List.map_append,List.mem_append] at hit ⊢
+  grind only
+
 theorem run (ram : bank.Within machine.ram) (h : Ready s root limit)
     (lookup : Lookup bank root first f) :
     ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block root 4096 f)
@@ -36,18 +54,10 @@ theorem run (ram : bank.Within machine.ram) (h : Ready s root limit)
   cases split : wide limit with
   | true => exact ⟨_,(stay cpu hc image access h split).frame _,stays h split first⟩
   | false =>
-    have top := testRun h
-    rw [split,ite_eq_right (by decide : false ≠ true)] at top
-    have pre := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
-      (Early.run_chain top (locateRun h split))
-    have read := Enter.lendPath cpu hc access ram (readRun h lookup)
-    have tail := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
-      (Early.run_chain (checkRun h lookup) (childRun h lookup split))
-    refine ⟨_,Replay.Program.embedTransition (((pre.frame _).append read).append
-      (tail.frame _)) ?_,descends s root first f split⟩
-    intro z hit
-    simp only [rows,sites,descend,code,List.map_append,List.mem_append] at hit ⊢
-    grind only
+    have path := shared cpu hc image access ram (h.shared split) lookup
+    simp only [nextPC,ite_true] at path
+    exact ⟨found s root first 256 f,path,
+      by rw [chosen,split]; rfl,kept s root first 256 f,rfl⟩
 
 theorem valid (ram : bank.Within machine.ram) (h : Ready s root limit)
     (lookup : Lookup bank root first f) :

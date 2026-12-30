@@ -16,8 +16,9 @@ seven remaining cached pages. On the vacant path the
 to the physical limit, using 1 GiB, 2 MiB and 4 KiB pages as needed.
 It decodes the new Sv48 tables for every byte in this range and finds
 an empty entry for each higher address in the same root slot.
-At a 1 GiB boundary the proof releases the guard and reaches the
-descriptor cursor call. Other ends reach the cursor destructor.
+For all three leaf sizes the proof releases the guards and reads root
+slot 448 for the descriptor array. The array size determines whether
+the cursor stops at the child lock or continues to a lower level.
 If the physical end is at least 512 GiB and construction succeeds, the
 attempted 512 GiB mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

@@ -14,27 +14,28 @@ open DirectMap
 variable {b : BootConfig} {s t u v : State} {a word : PAddr}
     {img : Image} {r : FreeRAM} {x : BitVec 32} {real : BootImage}
 
-theorem releaseBounds (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false)
-    (zero : b.limit.toNat % 2^30 = 0) :
-    (Cursor.Dfs.slice b.limit).first = 0 ∧ (Cursor.Dfs.slice b.limit).stop = count b := by
+theorem releaseBounds (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false) :
+    (Cursor.Dfs.slice b.limit).first = 0 ∧ (Cursor.Dfs.slice b.limit).stop =
+      count b + if b.limit.toNat % 2^30 = 0 then 0 else 1 := by
   refine ⟨by rw [Cursor.Dfs.sliceFirst,small]; rfl,?_⟩
   rw [Cursor.Dfs.Start.Slice.stop,Cursor.Dfs.Start.Slice.full,Cursor.Dfs.Start.Slice.extra,
     Cursor.Dfs.offset base,small]
   simp only [Cursor.Dfs.slice,small,Bool.false_eq_true,ite_false,Nat.zero_add]
-  change count b + (if b.limit.toNat % 2^30 = 0 then 0 else 1) = count b
-  rw [ite_eq_left zero,Nat.add_zero]
+  rfl
 
-theorem leaves (word : PAddr) (small : Cursor.wide b.limit = false) :
-    Release.Scan.Leaves (table word (count b)) (count b) := by
-  intro j hi
-  have bits := (leaf word small hi).2
-  have mask (x : PAddr) (ok : 1023 &&& x = x) :
-      (Table.Enter.selected (table word (count b)) j &&& x) =
+theorem flagsLeaf {pte : PAddr} (word : PAddr)
+    (bits : pte &&& 1023 = if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27) :
+    Release.Scan.Leaf pte := by
+  have mask (x : PAddr) (ok : 1023 &&& x = x) : (pte &&& x) =
       ((if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27 : PAddr) &&& x) := by
     rw [←bits,BitVec.and_assoc,ok]
   unfold Release.Scan.Leaf
   rw [mask 1 (by decide),mask 14 (by decide)]
   split <;> decide
+
+theorem leaves (word : PAddr) (small : Cursor.wide b.limit = false) :
+    Release.Scan.Leaves (table word (count b)) (count b) :=
+  fun _ hi => flagsLeaf word (leaf word small hi).2
 
 theorem Dropped.ready (h : Dropped b s a word) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (zero : b.limit.toNat % 2^30 = 0) :
@@ -43,7 +44,7 @@ theorem Dropped.ready (h : Dropped b s a word) (base : Cursor.Range b.limit)
   · obtain ⟨_,_,locked⟩ := h.held.locked
     exact Segment.narrow ⟨_,locked⟩ (by decide)
   intro i _ hi
-  rw [(releaseBounds base small zero).2] at hi
+  rw [(releaseBounds base small).2,ite_eq_left zero,Nat.add_zero] at hi
   exact leaves word small i hi
 
 structure Released (b : BootConfig) (t : State) (a word : PAddr) : Prop where

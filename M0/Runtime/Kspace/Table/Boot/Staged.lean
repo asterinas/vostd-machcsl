@@ -33,15 +33,15 @@ theorem staged (p : Plan b) (cov : Descriptor.covered b)
     (done : Called img b s t (Refill.block b) x) :
     ∃ regs, Cached.Exhausted img b regs t (Refill.block b) depth 263 x 4 7
       (linked (Refill.block b)) (inventory b r (Refill.block b)) (Refill.view b)
-      (Refill.History.first b) ∧ Leave.exitPC regs = resumedPC ∧ regs.get 2 = Next.sp := by
+      (Refill.History.first b) ∧ Leave.exitPC regs = resumedPC ∧ regs.get 2 = Next.sp ∧ SegmentRegs b regs := by
   obtain ⟨_,_,post⟩ := prior
   rw [Refill.Outcome,ite_eq_right ordinary] at post
   obtain ⟨_,_,returned,_,_⟩ := post
-  obtain ⟨_,v,regs,_,_,iter,reserve,pages,ro,req⟩ := done.trace
+  obtain ⟨_,v,regs,seg,_,_,iter,reserve,pages,ro,req⟩ := done.trace
   have invCount : (inventory b r (Refill.block b)).count = (Refill.inputs b).total := by
     change Cached.charge (Refill.freeAfter b) (Cached.pending (Refill.block b)).length = _
     rw [Cached.length,balance returned.receipt hit src]
-  refine ⟨callerRegs regs,⟨⟨v,iter,reserve,by rw [invCount]; exact pages,ro,req⟩,?_,?_,?_,?_,done.cell⟩,?_,rfl⟩
+  refine ⟨callerRegs regs,⟨⟨v,iter,reserve,by rw [invCount]; exact pages,ro,req⟩,?_,?_,?_,?_,done.cell⟩,?_,rfl,seg⟩
   · have clear := (Loop.cleared 256).afterFill (Cached.pending (Refill.block b))
     rw [Cached.length] at clear
     exact clear

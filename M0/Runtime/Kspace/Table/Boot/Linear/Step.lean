@@ -24,7 +24,7 @@ include hc image p cov ram small
 theorem step (h : Ready origin b s a word i gp) (hi : i < count b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word i)) rows DirectMap.returnPC
-      iprop(∃ t : State, ⌜Ready origin b t a word (i+1) gp⌝ ∗
+      iprop(∃ t : State, ⌜Ready origin b t a word (i+1) gp ∧ savedBounds t = savedBounds s⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (i+1))) := by
   have access := Tree.access cpu hc b rsw
   have base := Cursor.Range.ofPlan p cov
@@ -67,6 +67,7 @@ theorem step (h : Ready origin b s a word i gp) (hi : i < count b) :
   iexists z
   iframe H
   ipureintro
+  refine ⟨?_,(boundsRestored (fin.fields ra).2.2.2.1).trans sent.saved⟩
   apply live.next p base small hi sent enter same post fin
   rw [fin.gp post,branch.gp,test.keeps 3 (by decide),enter.keeps 3 (by decide),sent.gp,h.gp]
 

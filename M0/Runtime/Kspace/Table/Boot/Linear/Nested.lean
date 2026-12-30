@@ -49,23 +49,29 @@ theorem Second.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc G
     (deep : Deeper b z w (newPage b r a))
     (packed : Packed b v y (nestedPage b r a) callDepth 2) :
     owns (GF := GF) y.mem ⊢ ⌜AllocEntry.Install.InputAt b y (newPage b r a) entrySP
-      secondRef 0 (nestedPointer b r a) 0⌝ := by
+      secondRef 0 (nestedPointer b r a) 0 ∧
+      Report.Word y.mem (Slot.pa b (newPage b r a) 0 + 3) 1 2⌝ := by
   obtain ⟨_,_,_,_,diff,out⟩ := h.pick
   have parent := h.before.child
   have keep := callbackKeep p out packed parent.frame diff
   have data := keep.keep parent.data (.inr (.inl ⟨Nat.le_refl _,by omega⟩))
+  have byte := Segment.subword (GF := GF) (i := 3) data
+    (Slot.fieldNat (i := 3) (parent.frame.paAligned p 0 (by decide)) (by decide)) (by decide)
   obtain ⟨_,_,_,_,_,_,_,idx⟩ := deep.fields
   iintro Hm
   ihave %count := Table.Lock.half (GF := GF) data $$ Hm
+  ihave %level := byte $$ Hm
   ipureintro
-  exact callbackInput out packed keep parent.frame deep.region count (deep.descriptor post.ptr)
-    idx deep.space (by decide) (by decide +kernel) (by decide +kernel)
+  exact ⟨callbackInput out packed keep parent.frame deep.region count (deep.descriptor post.ptr)
+    idx deep.space (by decide) (by decide +kernel) (by decide +kernel),level⟩
 
 structure Reattached (img : Image) (b : BootConfig) (w j : State) (r : FreeRAM)
     (a word : PAddr) : Prop where
   trace : ∃ v y q, Second img b w v r a word ∧ Packed b v y (nestedPage b r a) callDepth 2 ∧
     AllocEntry.Install.PostAt b y q (newPage b r a) entrySP secondRef (nestedPointer b r a) 0 ∧
     CallbackReturn w q (nestedPage b r a) ∧ Back q j (nestedPage b r a)
+  midLevel : Report.Word j.mem (Slot.pa b (newPage b r a) 0 + 3) 1 2
+  midRegion : Memset.Region b.ram (newPage b r a) 4096
 
 theorem Reattached.fields (h : Reattached img b w y r a word) :
     y.regs.get 10 = 1 ∧ y.regs.get 11 = Slot.va (nestedPage b r a) 0 ∧

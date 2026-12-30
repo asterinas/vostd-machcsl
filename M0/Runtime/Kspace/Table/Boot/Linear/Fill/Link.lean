@@ -24,8 +24,9 @@ theorem run (small : Cursor.wide b.limit = false) (h : Ready img b s r a word i)
     (hi : i ≤ slots b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (pc b i)
       iprop(s.own cpu ∗ block (tailFrame b r a) 4096 (table b word i)) continuedRows (stop b)
-      iprop(∃ z : State, ⌜Ready img b z r a word (slots b)⌝ ∗
+      iprop(∃ z : State, ⌜Ready img b z r a word (slots b) ∧ savedBounds z = savedBounds s⌝ ∗
         z.own cpu ∗ block (tailFrame b r a) 4096 (table b word (slots b))) := by
+  generalize saved : savedBounds s = bounds
   generalize eq : slots b - i = n
   induction n generalizing i s with
   | zero =>
@@ -39,13 +40,13 @@ theorem run (small : Cursor.wide b.limit = false) (h : Ready img b s r a word i)
     iexists s
     iframe H
     ipureintro
-    exact h
+    exact ⟨h,saved⟩
   | succ n ih =>
     have less : i < slots b := by omega
     have one := step (rsw := rsw) cpu hc image p cov ram small h less
     have path := one.bind
       (own := fun z : State => iprop(z.own cpu ∗ block (tailFrame b r a) 4096 (table b word (i+1))))
-      (fun z ready => ih ready less (by omega))
+      (fun z ready => ih ready.1 less (ready.2.trans saved) (by omega))
     exact Replay.Program.embedTransition path fun _ hit => (List.mem_append.mp hit).elim id id
 
 theorem valid (small : Cursor.wide b.limit = false) (h : Ready img b s r a word i)

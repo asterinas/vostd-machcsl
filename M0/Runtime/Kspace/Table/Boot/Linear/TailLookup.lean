@@ -1,3 +1,4 @@
+import M0.Runtime.Metadata.Borrow.Encode.Pointer
 import M0.Runtime.Kspace.Table.Boot.Linear.Lookup
 import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Geometry
 
@@ -59,12 +60,8 @@ theorem TailResolvesAt.first (h : TailResolvesAt b r a word pa 1) :
 
 theorem TailPointer.ofEncoded {pte child : PAddr} (eq : pte = Encode.encoded child 0)
     (dec : (pte <<< 2) &&& Borrow.Setup.ppnMask = child) : TailPointer pte child := by
-  have low (k : PAddr) (mask : Encode.addressMask &&& k = 0#64) : Encode.pageBits child &&& k = 0#64 := by
-    rw [Encode.pageBits,BitVec.and_assoc,mask,BitVec.and_zero]
-  refine ⟨?_,?_,dec⟩ <;>
-    rw [eq,Encode.encoded,show Encode.flagBits 0 = 0#64 by decide +kernel,BitVec.zero_or,
-      BitVec.add_eq_or_of_and_eq_zero _ _ (low 1 (by decide +kernel)),
-      BitVec.and_or_distrib_right,low _ (by decide +kernel),BitVec.zero_or] <;> rfl
+  have flags := Encode.pointerFlags eq
+  exact ⟨flags.1,flags.2,dec⟩
 
 private theorem shape (b : BootConfig) :
     (tailLevel b = 1 ∧ (tailPage b).width = 2^21) ∨

@@ -42,7 +42,7 @@ theorem toMap (h : Prepared img b s r a x) :
       iprop(s.own cpu ∗ remaining b real r a) DirectMap.allRows DirectMap.exitPC
       iprop(∃ t : State, ⌜AtMap img b t r a x⌝ ∗ t.own cpu ∗ remaining b real r a) := by
   have before := h
-  obtain ⟨_,_,_,finished⟩ := h
+  obtain ⟨_,_,_,finished,_⟩ := h
   have path := DirectMap.run cpu hc image (Tree.access cpu hc b rsw) p ram
     (Cursor.Range.ofPlan p cov) finished
   apply (path.frame _).consequence .rfl

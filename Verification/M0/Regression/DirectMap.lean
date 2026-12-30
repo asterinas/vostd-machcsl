@@ -73,11 +73,13 @@ omit [CurCtx] in
 511 base pages. The last base-page slot remains empty. -/
 theorem belowBoundary :
     let b := (input false).config
-    Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.endPC b = Kspace.Table.DirectMap.Loop.finishedPC ∧
+    Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.descriptorLevel b = 3 ∧
+    Boot.Linear.Fill.descriptorEnd b = 0xffffe00200000000 ∧
+    Boot.Linear.Fill.selectionPC b = Cursor.Find.exitPC ∧
     Boot.Linear.tailPage b = .large .second ∧ Boot.Linear.Fill.slots b = 511 ∧
     Boot.Linear.Fill.endAt b = 2^39 - 4096 ∧ Boot.Linear.Fill.childSlots b = 511 ∧
     ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
-  refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,by decide +kernel,
+  refine ⟨by decide +kernel,by decide +kernel,by decide +kernel,by decide +kernel,by kernel_rfl,by decide +kernel,
     by decide +kernel,by decide +kernel,?_⟩
   intro word
   exact Boot.Linear.unused word (by decide +kernel)
@@ -92,7 +94,7 @@ theorem linearPrefix :
     (by decide +kernel) (geo false) ⟨active,writable,enough,small⟩
 
 -- The reset stub's signed AUIPC cannot encode the placement at 4 GiB.
--- Exercise both continuations and both smaller page sizes on the same hart.
+-- Exercise all leaf sizes and the rounding of the descriptor interval.
 inductive Ending where
   | whole
   | base
@@ -131,18 +133,20 @@ private def start (e : Ending) :
 omit [CurCtx] in
 theorem endpoints (e : Ending) :
     let b := (start e).input.config
-    let finish := Boot.Linear.Fill.endPC b
+    let bytes := Metadata.Descriptor.amount b
     let slots := Boot.Linear.Fill.slots b
     let mapped := Boot.Linear.Fill.endAt b
+    Boot.Linear.Fill.descriptorLevel b = 2 ∧ mapped = b.limit.toNat ∧
+    Boot.Linear.Fill.selectionPC b = Cursor.Find.nextPC false ∧
     match e with
-    | .whole => Boot.Linear.count b = 3 ∧ finish = KA.cursorNew ∧ slots = 0 ∧ mapped = b.limit.toNat
-    | .base | .manyBase => Boot.Linear.count b = 3 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
+    | .whole => Boot.Linear.count b = 3 ∧ slots = 0 ∧ bytes = 16 * 2^20
+    | .base | .manyBase => Boot.Linear.count b = 3 ∧
         (Boot.Linear.tailPage b).level = 1 ∧ slots = (if e matches .base then 1 else 511) ∧
-        mapped = b.limit.toNat
-    | .medium => Boot.Linear.count b = 2 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
-        (Boot.Linear.tailPage b).level = 2 ∧ slots = 64 ∧ mapped = b.limit.toNat
-    | .mixed => Boot.Linear.count b = 3 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
-        (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ mapped = b.limit.toNat ∧
+        bytes = 16 * 2^20 + (if e matches .base then 4096 else 8 * 4096)
+    | .medium => Boot.Linear.count b = 2 ∧
+        (Boot.Linear.tailPage b).level = 2 ∧ slots = 64 ∧ bytes = 2^21
+    | .mixed => Boot.Linear.count b = 3 ∧
+        (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ bytes = 16 * 2^20 + 9 * 4096 ∧
         Boot.Linear.Fill.childSlots b = 1 := by
   cases e <;> dsimp only <;> decide +kernel
 

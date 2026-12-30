@@ -55,9 +55,9 @@ theorem Second.finish (h : Second img b w v r a word)
   intro code ok
   unfold Binary.resumeAt State.own
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨⟨Hr,Hm⟩,Hparent⟩,HΦ⟩
-  ihave %input := h.input (GF := GF) p post deep packed $$ Hm
+  ihave %pre := h.input (GF := GF) p post deep packed $$ Hm
   obtain ⟨q,store,out⟩ := AllocEntry.Install.runAt (rsw := rsw) cpu hc image p cov ram
-    input (fun _ => 0)
+    pre.1 (fun _ => 0)
   have done := callbackReturn p sp deep.space served packed h.before.child.frame diff out
   obtain ⟨j,leave,back⟩ := Back.run cpu hc image (Tree.access cpu hc b rsw)
     done.ready ra deep.gp done.tag done.value
@@ -71,7 +71,16 @@ theorem Second.finish (h : Second img b w v r a word)
   unfold nestedTable
   iframe Hr Hm Hparent
   ipureintro
-  exact ⟨v,y,q,h,packed,out,done,back⟩
+  refine ⟨⟨v,y,q,h,packed,out,done,back⟩,?_,deep.region⟩
+  obtain ⟨_,copy,inc⟩ := out.writes
+  have frame := h.before.child.frame
+  have pos : (Slot.pa b (newPage b r a) 0 + 3).toNat =
+      (Slot.pa b (newPage b r a) 0).toNat + 3 :=
+    Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
+  have low := frame.afterDataAt p 0 (by decide)
+  rw [back.mem]
+  exact inc.keep (copy.keep pre.2 (.inl (Nat.le_trans (by decide +kernel)
+    (Nat.le_trans low (by omega))))) (.inl (by omega))
 
 theorem reattach
     (post : Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va (newPage b r a) 0) .third)

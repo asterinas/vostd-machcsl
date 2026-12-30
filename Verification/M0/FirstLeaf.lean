@@ -1,7 +1,6 @@
 import Verification.M0.Output
 import Verification.M0.Replace
 import M0.Runtime.Kspace.Table.Boot.Fetch
-import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Continue
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
 /-! Continue the kernel-space checkpoint through the whole-GiB prefix
@@ -56,8 +55,8 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.Fill.endPC b)
-        iprop(∃ u : State, ⌜Boot.Linear.Fill.Final image b t u r a x word⌝ ∗
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.Fill.selectionPC b)
+        iprop(∃ u : State, ⌜Boot.Linear.Fill.Selected image b t u r a x word⌝ ∗
           u.own cpu ∗ Boot.Linear.Fill.owned b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
@@ -70,7 +69,7 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hrest⟩
   have token : Tree.token (GF := GF) cpu b Pointer.bothDone.atLevel =
         Input.metadataToken b cpu := (ite_eq_left yes.1).symm
-  have nextStep := Boot.Linear.Fill.advance (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
+  have nextStep := Boot.Linear.Fill.toChild (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
     Runtime.Format.Console.imageWithin p yes.1.1 ram kspaceImage.table mapped narrow isa image
     (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.allSites h))
   rw [token] at nextStep
@@ -82,6 +81,13 @@ run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
       ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
+      ``Boot.Linear.Fill.toChild,``Boot.Linear.Fill.Selected.fields,``Boot.Linear.Fill.Selected.mapping,
+      ``Boot.Linear.Fill.descriptorIndices,``Cursor.Find.shared,``Cursor.Find.Lookup.atSlot,
+      ``Boot.Linear.Fill.toLookup,``Boot.Linear.Fill.AtLookup.fields,``Boot.Linear.Fill.AtLookup.mapping,
+      ``Boot.Linear.Fill.Complete.request,``Boot.Linear.Fill.Complete.next,``Boot.Linear.Fill.descriptorRange,
+      ``Boot.captureSegment,``Cursor.New.runAt,``Boot.Linear.Fill.toDescriptors,``Boot.Linear.Fill.Complete.account,``Boot.Linear.Fill.finishCursor,
+      ``Boot.Linear.Fill.dropTail,``Boot.Linear.Fill.releaseTail,``Boot.Linear.Fill.resume,
+      ``DirectMap.Release.Branch.valid,``DirectMap.Release.Branch.Base.run,``DirectMap.Release.Branch.descend,
       ``Boot.Linear.Fill.advance,``Boot.Linear.Fill.valid,``Boot.Linear.Fill.step,
       ``Boot.Linear.Fill.visit,``Boot.Linear.Fill.back,``Boot.Linear.Fill.take,``Boot.Linear.Fill.lower,
       ``Boot.Linear.Fill.Final.complete,``Boot.Linear.Fill.Final.mixed,``Boot.Linear.Fill.Final.aligned,

@@ -23,7 +23,7 @@ structure Final (img : Image) (b : BootConfig) (s z : State) (r : FreeRAM)
     (a : PAddr) (x : BitVec 32) (word : PAddr) : Prop where
   bounds : Cursor.Range b.limit
   trace : ∃ t, Advanced img b s t r a x word ∧
-    if b.limit.toNat % 2^30 = 0 then z = t else Exit img b z r a word
+    if b.limit.toNat % 2^30 = 0 then z = t else Exit img b z r a word ∧ savedBounds z = savedBounds t
 
 theorem Final.aligned (h : Final img b s z r a x word) (zero : b.limit.toNat % 2^30 = 0) :
     endPC b = KA.cursorNew ∧ ∃ u, Reached img b s u r a x word ∧ ReadyNext b u z a word := by
@@ -36,7 +36,7 @@ theorem Final.complete (h : Final img b s z r a x word) (rest : b.limit.toNat % 
     endPC b = Loop.finishedPC ∧ z.regs.get 10 = b.limit ∧ Exit img b z r a word := by
   obtain ⟨_,_,out⟩ := h.trace
   rw [ite_eq_right rest] at out
-  exact ⟨ite_eq_right rest,out.limit h.bounds,out⟩
+  exact ⟨ite_eq_right rest,out.1.limit h.bounds,out.1⟩
 
 theorem Final.mixed (h : Final img b s z r a x word) (more : residue b ≠ 0) :
     ∃ t, Ready img b t r a word (slots b) ∧ ChildComplete img b t z r a word := by

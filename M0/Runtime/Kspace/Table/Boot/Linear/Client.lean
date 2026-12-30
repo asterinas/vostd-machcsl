@@ -25,8 +25,9 @@ theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
   obtain ⟨_,region,_⟩ := seen.vacant p cov small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
   obtain ⟨held,parent,child,_⟩ := h.fields p cov small
+  have slot := fin.rootSlot post p held.frame (seen.rootSlot p small held.frame)
   refine ⟨(fin.gp post).trans seen.gp,
-    ⟨closed.frame,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
+    ⟨closed.frame,slot,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
       fun away pages => fin.localPages post p (seen.firstFrame p cov small) away pages,?_⟩,
     h.loopReady small⟩
   intro elf ro q k hit
@@ -37,7 +38,8 @@ theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
 
 def Linear.Result (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAddr)
     (x : BitVec 32) (word : PAddr) :=
-  (∃ u, FirstMapping img b s u r a x word) ∧ Linear.Done s.mem b t a word KA.cpuLocal
+  (∃ u, FirstMapping img b s u r a x word ∧ DirectMap.savedBounds t = DirectMap.savedBounds u) ∧
+    Linear.Done s.mem b t a word KA.cpuLocal
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -68,6 +70,6 @@ theorem Linear.complete (h : FirstMapping img b s u r a x word)
   iexists t
   iframe Ht Hchild Hpage Hrest
   ipureintro
-  exact ⟨⟨u,h⟩,done⟩
+  exact ⟨⟨u,h,done.2⟩,done.1⟩
 
 end M0.Runtime.Kspace.Table.Boot

@@ -14,7 +14,7 @@ set_option maxHeartbeats 2800000
 variable {b : BootConfig} {s t z w v y : State} {a word : PAddr}
     {img : Image} {r : FreeRAM}
 
-variable {child : PAddr} {i : Nat}
+variable {child : PAddr} {i : Nat} {origin : Memory}
 
 def childPages (b : BootConfig) (word : PAddr) : Nat → Bytes
   | 0 => fun _ => 0
@@ -42,7 +42,7 @@ theorem childFits (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = f
   unfold count at low
   exact ⟨by omega,(childRange base hi).aligned⟩
 
-theorem ChildReady.issued (h : ChildReady b s child word i) (base : Cursor.Range b.limit)
+theorem ChildReady.issued (h : ChildReady b s child word i origin) (base : Cursor.Range b.limit)
     (hi : i < childSlots b) :
     ∃ u, Invoke.Next.Ready u cursorDepth (childPos b i) (direct (childPos b i)) (childLeft b i) .base ∧
       Invoke.Next.Post u s cursorDepth (childPos b i) (direct (childPos b i)) (childLeft b i) .base := by
@@ -59,12 +59,12 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem visitChild (h : ChildReady b s child word i) (more : residue b ≠ 0)
+theorem visitChild (h : ChildReady b s child word i origin) (more : residue b ≠ 0)
     (hi : i < childSlots b) :
     ∃ y v, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg
       (Loop.targetPC (childLeft b i)) iprop(s.own cpu ∗ block child 4096 (childPages b word i))
       callRows KA.pteReplace iprop(v.own cpu ∗ block child 4096 (childPages b word i)) ∧
-      ChildCall b s y v child word i := by
+      ChildCall b s y v child word i origin := by
   have base := Cursor.Range.ofPlan p cov
   have access := Tree.access cpu hc b rsw
   have le := Nat.le_of_lt hi
@@ -75,6 +75,8 @@ theorem visitChild (h : ChildReady b s child word i) (more : residue b ≠ 0)
   obtain ⟨z,beginPath,out⟩ := DirectMap.Enter.runFor cpu hc image access entry
   rw [DirectMap.Enter.targetFor_same] at beginPath
   have desc := h.descriptor.keep p out.writes (by decide +kernel)
+  have kept := h.keeps.stack out.writes (by decide +kernel)
+    (fun old ok => out.writes.keep old (.inl (Nat.le_trans (by decide +kernel) ok.1)))
   have cursor : ChildCursor b z.mem child (childPos b i) :=
     h.cursor.keep fun old lo _ => out.writes.keep old (.inl (Nat.le_trans (by decide +kernel) lo))
   have ready : Check.ReadyFor z .base cursorDepth := ⟨out.cursor,out.tag,out.factor,out.bias⟩
@@ -88,7 +90,7 @@ theorem visitChild (h : ChildReady b s child word i) (more : residue b ≠ 0)
   have space : Walk.StackSpace z.mem := out.space
   have saved := out.saved
   have req := out.request
-  rw [← same] at cursor desc space saved req
+  rw [← same] at cursor desc space saved req kept
   have input := replaceInput branch cursor.active cursor.fields.level space desc.frame
   obtain ⟨v,path,seen⟩ := Replace.atLevel cpu hc image access ram
     input desc.region (childPages b word i) idx size
@@ -100,12 +102,13 @@ theorem visitChild (h : ChildReady b s child word i) (more : residue b ≠ 0)
   have pre := vacantInput branch input seen (requestKeep req edit (by decide +kernel))
     after.frame after.level after.count
   exact ⟨y,v,((beginPath.frame _).append read).append path,⟨u,request,sent⟩,cursor,saved,gp,
-    ⟨w,branch⟩,seen,pre,after.isa,(childFits base cursor.small le).guard,after.region,size⟩
+    ⟨w,branch⟩,seen,⟨pre,after.isa,(childFits base cursor.small le).guard,after.region,size⟩,kept⟩
 
-theorem childStep (h : ChildReady b s child word i) (more : residue b ≠ 0) (hi : i < childSlots b) :
+theorem childStep (h : ChildReady b s child word i origin) (more : residue b ≠ 0) (hi : i < childSlots b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (Loop.targetPC (childLeft b i))
       iprop(s.own cpu ∗ block child 4096 (childPages b word i)) continuedRows
-      (Loop.targetPC (childLeft b (i+1))) iprop(∃ z : State, ⌜ChildReady b z child word (i+1)⌝ ∗
+      (Loop.targetPC (childLeft b (i+1))) iprop(∃ z : State,
+        ⌜ChildReady b z child word (i+1) origin ∧ savedBounds z = savedBounds s⌝ ∗
         z.own cpu ∗ block child 4096 (childPages b word (i+1))) := by
   obtain ⟨y,v,path,call⟩ := visitChild (rsw := rsw) cpu hc image p cov ram h more hi
   have store := Install.Insert.run (rsw := rsw) cpu hc image p cov ram call.pre (childPages b word i)

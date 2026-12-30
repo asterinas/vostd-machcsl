@@ -28,14 +28,15 @@ def written (cs : Cells) (sp cur p n v : PAddr) : Cells :=
   (Cell.mk (offset (sp+8)) 4 (.lit v)).put (saved cs cur p n)
 
 private theorem commitRun (kind : Next) (r : Regs) (frm : Frame d sp cur)
-    (stack : r.get 2 = .lit sp) (cursor : r.get 8 = .lit cur) :
-    ∃ t, Family.sites mask d commit ⟨decoded (Nop.cursor r cs p n).regs
+    (stack : r.get 2 = .lit sp) (cursor : r.get 8 = .lit cur)
+    (left : r.get 10 = .lit n) (ptrIn : r.get 11 = .ptr p) :
+    ∃ t, Family.sites mask d commit ⟨decoded r
           (addr kind.tag) kind.raw,cs⟩ commitCode =
         some (kind.pc,Model.mk t (written cs sp cur (p+4) (n+(-4)) (addr kind.tag))) ∧
       t.get 2 = .lit sp ∧ t.get 8 = .lit cur ∧
       t.get 10 = .lit (n+(-4)) ∧ t.get 11 = .ptr (p+4) ∧
       t.get 12 = .lit (addr kind.tag) ∧ t.get 13 = .lit 0x02000000 ∧ t.get 14 = .lit kind.raw := by
-  let q := decoded (Nop.cursor r cs p n).regs (addr kind.tag) kind.raw
+  let q := decoded r (addr kind.tag) kind.raw
   let t := ((q.set 10 (.lit (n+(-4)))).set 11 (.ptr (p+4))).set 13 (.lit 0x02000000)
   have base : t.get 2 = .lit sp := stack
   have ptr : t.get 8 = .lit cur := cursor
@@ -44,8 +45,14 @@ private theorem commitRun (kind : Next) (r : Regs) (frm : Frame d sp cur)
   have reg12 : t.get 12 = .lit (addr kind.tag) := rfl
   refine ⟨t,?_,base,ptr,reg10,reg11,reg12,rfl,rfl⟩
   unfold commitCode
-  rw [M0.Runtime.Reloc.Family.Queries.Nop.addStep 10 0xffc (.lit (n+(-4))),
-    M0.Runtime.Reloc.Family.Queries.Nop.addStep 11 4 (.ptr (p+4))]
+  have dec : (q.get 10).add (.lit (-4)) = some (.lit (n+(-4))) := by
+    change (r.get 10).add _ = _
+    rw [left]; rfl
+  have inc : ((q.set 10 (.lit (n+(-4)))).get 11).add (.lit 4) = some (.ptr (p+4)) := by
+    change (r.get 11).add _ = _
+    rw [ptrIn]; rfl
+  rw [M0.Runtime.Reloc.Family.Queries.Nop.addStep 10 0xffc (.lit (n+(-4))) dec,
+    M0.Runtime.Reloc.Family.Queries.Nop.addStep 11 4 (.ptr (p+4)) inc]
   let finishCode := rv_sites% KA.snapshot [rv_pc% KA.skipNode [185],restore]
   change Family.sites mask d (rv_pc% KA.skipNode [185]) ⟨t,cs⟩ finishCode = _
   unfold finishCode
@@ -69,14 +76,15 @@ private theorem update {i : Site} {tail : List Site} {pc : PAddr} {r : Regs}
       Family.sites mask d (i.row.npc i.pc) ⟨r.set rd (.lit v),cs⟩ tail := by
   rw [Family.sites,ite_eq_left ⟨hp,free⟩,go,Option.bind_some]
 
-theorem finish (kind : Next) (r : Regs) (frm : Frame d sp cur)
+theorem finishAt (kind : Next) (r : Regs) (frm : Frame d sp cur)
     (stack : r.get 2 = .lit sp) (cursor : r.get 8 = .lit cur)
+    (left : r.get 10 = .lit (addr len)) (ptr : r.get 11 = .ptr (addr j))
     (room : 4 ≤ len) (h : BytesAt mask d cs (addr j) (addr kind.tag)) :
-    ∃ t, Family.step mask d close (Nop.cursor r cs (addr j) (addr len)) = some (kind.pc,t) ∧
+    ∃ t, Family.step mask d close ⟨r,cs⟩ = some (kind.pc,t) ∧
       Result t sp cur j (len-4) kind ∧
       t.cells = written cs sp cur (addr (j+4)) (addr (len-4)) (addr kind.tag) := by
   obtain ⟨out,run,a,b,c,e,f,g,y⟩ := commitRun (mask := mask) (cs := cs)
-    (p := addr j) (n := addr len) kind r frm stack cursor
+    (p := addr j) (n := addr len) kind r frm stack cursor left ptr
   have adv : addr (j+4) = addr j + 4 := by rw [addr,BitVec.ofNat_add]; rfl
   have dec : addr (len-4) = addr len + (-4) := by
     have eq := congrArg addr (Nat.sub_add_cancel room)
@@ -86,12 +94,15 @@ theorem finish (kind : Next) (r : Regs) (frm : Frame d sp cur)
   refine ⟨⟨out,written cs sp cur (addr j+4) (addr len+(-4)) (addr kind.tag)⟩,?_,
     ⟨a,b,by rw [dec]; exact c,by rw [adv]; exact e,f,g,y⟩,by rw [dec,adv]⟩
   rw [close_eq]
-  change Family.sites mask d close ⟨(Nop.cursor r cs (addr j) (addr len)).regs,cs⟩ closeCode = _
   unfold closeCode
-  rw [M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 12 2 (.lit 0) h.2.1,
-    M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lb 13 3 (.lit (addr kind.tag)) h.2.2.1,
-    M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 14 1 (.lit 0) h.1,
-    M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 15 0 (.lit 0) h.2.2.2]
+  let a := r.set 12 (.lit 0)
+  let b := a.set 13 (.lit (addr kind.tag))
+  let c := b.set 14 (.lit 0)
+  rw [M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 12 2 (.lit 0) h.2.1 ptr,
+    M0.Runtime.Reloc.Family.Queries.Nop.byteStep (r := a) .lb 13 3 (.lit (addr kind.tag)) h.2.2.1 ptr,
+    M0.Runtime.Reloc.Family.Queries.Nop.byteStep (r := b) .lbu 14 1 (.lit 0) h.1 ptr,
+    M0.Runtime.Reloc.Family.Queries.Nop.byteStep (r := c) .lbu 15 0 (.lit 0) h.2.2.2 ptr]
+  unfold c b a
   cases kind
   · rw [update 16 0,update 17 0x01000000,update 16 0x01000000,update 17 65536,
       update 14 0,update 17 65280,update 14 0,update 15 0,update 13 1,
@@ -103,5 +114,13 @@ theorem finish (kind : Next) (r : Regs) (frm : Frame d sp cur)
       update 14 0x02000000,update 12 0,update 16 0,update 12 2,update 16 0,
       update 12 2,update 12 2]
     exact run
+
+theorem finish (kind : Next) (r : Regs) (frm : Frame d sp cur)
+    (stack : r.get 2 = .lit sp) (cursor : r.get 8 = .lit cur)
+    (room : 4 ≤ len) (h : BytesAt mask d cs (addr j) (addr kind.tag)) :
+    ∃ t, Family.step mask d close (Nop.cursor r cs (addr j) (addr len)) = some (kind.pc,t) ∧
+      Result t sp cur j (len-4) kind ∧
+      t.cells = written cs sp cur (addr (j+4)) (addr (len-4)) (addr kind.tag) :=
+  finishAt kind (Nop.cursor r cs (addr j) (addr len)).regs frm stack cursor rfl rfl room h
 
 end M0.Runtime.Reloc.Family.Queries.SkipTail

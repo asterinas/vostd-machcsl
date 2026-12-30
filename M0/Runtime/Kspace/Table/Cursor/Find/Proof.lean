@@ -6,16 +6,18 @@ that page unchanged. -/
 namespace M0.Runtime.Kspace.Table.Cursor.Find
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 320000
+set_option maxRecDepth 32768
+set_option maxHeartbeats 1800000
 
 variable {s : State} {bank : RamBank} {root limit first : PAddr} {f : Bytes}
 
 open PadIntegral (branch literal)
 open Pool.Transfer.Caller (andi)
 
-def loaded (s : State) (root limit : PAddr) (f : Bytes) :=
-  (((located s root limit).set 12 (Enter.selected f 256)).set 13 1).set 27 3
+variable {i : Nat} {stop : Bool}
+
+def loaded (s : State) (root : PAddr) (i : Nat) (f : Bytes) :=
+  (((located s root i).set 12 (Enter.selected f i)).set 13 1).set 27 3
 
 private theorem acquire {r : RegMap} {m : Memory} {pc npc : PAddr} {ops : List Instruction} :
     Instruction.execute bank pc ⟨r,m⟩ (⟨pc,npc,.core (.fence 0 2 3 0 0)⟩::ops) =
@@ -23,18 +25,18 @@ private theorem acquire {r : RegMap} {m : Memory} {pc npc : PAddr} {ops : List I
   rw [Instruction.execute,ite_eq_left rfl]
   rfl
 
-theorem readRun (h : Ready s root limit) (l : Lookup bank root first f) :
-    Early.run loadPC (Memset.lend (located s root limit) root 4096 f) read bank =
-      some (branchPC,Memset.lend (loaded s root limit f) root 4096 f) := by
+theorem readRun (h : Shared s root i stop) (l : Lookup bank root first f i) :
+    Early.run loadPC (Memset.lend (located s root i) root 4096 f) read bank =
+      some (branchPC,Memset.lend (loaded s root i f) root 4096 f) := by
   apply Instruction.link (ops := rv_ops% read) (by kernel_rfl)
   unfold Memset.lend
-  erw [Segment.deref (Enter.loaded l.mapped (by decide : 256 < 512) s.mem f),
+  erw [Segment.deref (Enter.loaded l.mapped h.bound s.mem f),
     andi 1 (by exact l.valid),Steps.addi 3 (by change s.regs.get 20 + (-1) = _; rw [h.top]; rfl),
     acquire,branch (dest := branchPC) true (by decide +kernel) rfl (by kernel_rfl)]
   rfl
 
-def checked (s : State) (root limit : PAddr) (f : Bytes) :=
-  ((loaded s root limit f).set 13 1).set 11 0
+def checked (s : State) (root : PAddr) (i : Nat) (f : Bytes) :=
+  ((loaded s root i f).set 13 1).set 11 0
 
 private theorem checkAt {u : State} (top : u.regs.get 11 = 4)
     (nonleaf : u.regs.get 12 &&& 14 = 0) (empty : u.regs.get 10 = 0) :
@@ -48,36 +50,36 @@ private theorem checkAt {u : State} (top : u.regs.get 11 = 4)
       (by change bcond .BEQ (u.regs.get 10) 0 = _; rw [empty]; rfl) (by kernel_rfl)]
   rfl
 
-theorem checkRun (h : Ready s root limit) (l : Lookup bank root first f) :
-    Early.run branchPC (loaded s root limit f) check imageBank =
-      some (childPC,checked s root limit f) :=
-  checkAt (u := loaded s root limit f) rfl l.nonleaf h.empty
+theorem checkRun (h : Shared s root i stop) (l : Lookup bank root first f i) :
+    Early.run branchPC (loaded s root i f) check imageBank =
+      some (childPC,checked s root i f) :=
+  checkAt (u := loaded s root i f) rfl l.nonleaf h.empty
 
-def found (s : State) (root limit first : PAddr) (f : Bytes) :=
-  let q := (checked s root limit f).set 12 (Enter.selected f 256 <<< 2)
+def nextPC (stop : Bool) := if stop then exitPC else rv_pc% KA.cursorNew [154]
+
+def found (s : State) (root first : PAddr) (i : Nat) (f : Bytes) :=
+  let q := (checked s root i f).set 12 (Enter.selected f i <<< 2)
   (q.set 10 3).set 9 first
 
 private theorem childAt {u : State} {v : PAddr} (pte : u.regs.get 12 = v)
     (tag : u.regs.get 27 = 3) (decoded : (v <<< 2) &&& u.regs.get 23 = first)
-    (order : u.regs.get 21 = 3) :
+    (lock : bcond .BGEU (u.regs.get 21) 3 = stop) :
     Early.run childPC u child imageBank =
-      some (exitPC,((u.set 12 (v <<< 2)).set 10 3).set 9 first) := by
+      some (nextPC stop,((u.set 12 (v <<< 2)).set 10 3).set 9 first) := by
   apply Instruction.link (ops := rv_ops% child) (by kernel_rfl)
   erw [Segment.shl (v <<< 2) (by change u.regs.get 12 <<< 2 = _; rw [pte]),
     andi 3 (by change u.regs.get 27 &&& 255 = _; rw [tag]; rfl),
     Segment.mask first (by exact decoded),
-    branch (dest := exitPC) true (by decide +kernel)
-      (by change bcond .BGEU (u.regs.get 21) 3 = _; rw [order]; rfl)
-      (by kernel_rfl)]
+    branch (dest := exitPC) stop (by decide +kernel) (by exact lock) (by kernel_rfl)]
   rfl
 
-theorem childRun (h : Ready s root limit) (l : Lookup bank root first f) (small : wide limit = false) :
-    Early.run childPC (checked s root limit f) child imageBank =
-      some (exitPC,found s root limit first f) := by
-  have mask : (Enter.selected f 256 <<< 2) &&& s.regs.get 23 = first := by
+theorem childRun (h : Shared s root i stop) (l : Lookup bank root first f i) :
+    Early.run childPC (checked s root i f) child imageBank =
+      some (nextPC stop,found s root first i f) := by
+  have mask : (Enter.selected f i <<< 2) &&& s.regs.get 23 = first := by
     rw [h.mask,l.decoded]
-  exact childAt (u := checked s root limit f) (v := Enter.selected f 256) rfl rfl mask
-    (by change s.regs.get 21 = _; rw [h.order,level,small]; rfl)
+  exact childAt (u := checked s root i f) (v := Enter.selected f i) rfl rfl mask
+    h.lock
 
 theorem stays (h : Ready s root limit) (big : wide limit = true) (first : PAddr) :
     Post s (stayed s) root limit first := by
@@ -87,13 +89,12 @@ theorem stays (h : Ready s root limit) (big : wide limit = true) (first : PAddr)
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
   simp only [stayed,State.set,RegMap.get,RegMap.set,ite_eq_right hk.2.1,ite_eq_right hk.2.2.1]
 
-theorem descends (s : State) (root first : PAddr) (f : Bytes) (small : wide limit = false) :
-    Post s (found s root limit first f) root limit first := by
-  refine ⟨by rw [chosen,small]; rfl,?_,rfl⟩
-  intro k hk
+theorem kept (s : State) (root first : PAddr) (i : Nat) (f : Bytes)
+    (k : BitVec 5) (hk : k ∉ [9,10,11,12,13,18,27]) :
+    (found s root first i f).regs.get k = s.regs.get k := by
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
-  obtain ⟨a,b,c,d,e,g,i⟩ := hk
+  obtain ⟨a,b,c,d,e,g,j⟩ := hk
   simp only [found,checked,loaded,located,State.set,RegMap.get,RegMap.set,ite_eq_right a,
-    ite_eq_right b,ite_eq_right c,ite_eq_right d,ite_eq_right e,ite_eq_right g,ite_eq_right i]
+    ite_eq_right b,ite_eq_right c,ite_eq_right d,ite_eq_right e,ite_eq_right g,ite_eq_right j]
 
 end M0.Runtime.Kspace.Table.Cursor.Find

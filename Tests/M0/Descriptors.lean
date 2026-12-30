@@ -109,10 +109,9 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
     Input.kspacePC outside = loopPC := by decide +kernel
 
--- Count distinct sites after sharing the encoder and allocator. The
--- two continuations share the return path. Resuming the mapper adds 20
--- sites, the nested index check 11 and aligned cursor cleanup and setup 41.
-example : Format.Console.kspaceCode.length = 2227 ∧
+-- Boot.boundarySize checks the continuation sites, including recursive
+-- guard release. Check the remaining sites and uniqueness across both sets.
+example : Format.Console.kspaceCode.length = 1986 + Kspace.Table.Boot.boundaryRows.length ∧
     (Format.Console.kspaceCode.map Prod.fst).Nodup := by
   exact ⟨by decide +kernel,(Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 

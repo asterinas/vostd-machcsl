@@ -35,7 +35,7 @@ theorem Reattached.nested (attached : Reattached img b w j r a word)
     rw [List.mem_reverse]
     exact fun mem => away (List.mem_cons_of_mem _ mem)
   have childAway : nestedPage b r a ∉ xs.reverse := by
-    obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := entry.trace
+    obtain ⟨_,first⟩ := entry.first
     obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := (first.install small).1.edits small
     have usable : Cached.Usable b a (result b r a).cache := closed.usable
     have sep := usable.disjoint
