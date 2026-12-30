@@ -52,9 +52,9 @@ theorem full (elf : Next.ImageOK img) (cb : Step (GF := GF) img b cpu cfg rsw re
     (own := fun t => iprop((t.own cpu ∗ block root 4096 (Loop.insert f i (selected y))) ∗
       Cached.assets real (Cached.received inv.pool (selected y) inv.count inv.used))) start ?_
   intro v issued
-  obtain ⟨u,m,iter,back,reserve,pages,ro,effect,batch,archive⟩ := issued
+  obtain ⟨u,m,iter,back,reserve,pages,ro,effect,batch,archive,cell⟩ := issued
   have path := Cached.resume (rsw := rsw) cpu hc image p cov ram elf (by omega)
-    iter back reserve pages ro effect batch inner small more ex.clear real inv.used archive
+    iter back reserve pages ro effect batch inner small more ex.clear real inv.used archive cell
   apply path.consequence .rfl
   unfold drained
   iintro ⟨%t,%done,H⟩

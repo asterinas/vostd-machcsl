@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Vacant.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Setup.Spec
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Count.Spec
 
@@ -12,8 +13,6 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 2200000
 
 variable {s t u : State} {b : BootConfig} {d : Nat} {a limit old : PAddr} {n : BitVec 16}
-
-def rows := Setup.rows ++ Count.rows
 
 theorem size : rows.length = 43 ∧ (rows.map Prod.fst).Nodup := by decide +kernel
 

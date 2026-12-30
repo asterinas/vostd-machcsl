@@ -59,7 +59,9 @@ structure Closed (img : Image) (b : BootConfig) (regs : RegMap) (t : State)
 theorem Ready.preempt (h : Ready img b inv m) (p : Plan b) (w : Writes m m' preemptPA 4) :
     Ready img b inv m' :=
   ⟨h.pages.lower p w (by decide +kernel) (by decide +kernel),
-    fun {_ _} ok => Boot.constantsAfter h.ro w (by decide +kernel) ok⟩
+    (fun {_ _} ok => Boot.constantsAfter h.ro w (by decide +kernel) ok),
+    h.cell.imp fun _ cell =>
+      ⟨w.keep cell.armed (by decide +kernel),w.keep cell.mask (by decide +kernel)⟩⟩
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

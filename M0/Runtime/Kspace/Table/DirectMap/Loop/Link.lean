@@ -1,0 +1,47 @@
+import M0.Runtime.Kspace.Table.DirectMap.Loop.Proof
+
+/-! Compose the post-call register move and test, the largest-page
+selector and the next argument stores, or stop before cursor destruction. -/
+namespace M0.Runtime.Kspace.Table.DirectMap.Loop
+open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
+open Iris
+open Cursor.Dfs.Start (Depth)
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 3000000
+open Iris.BI Iris.ProofMode
+variable {s t u : State} {d : Nat} {pa n limit : PAddr}
+
+variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+    [CurCtx] {cfg : MConf} {K : IProp GF} (cpu : CPU) (hc : Config (GF := GF) cfg)
+    (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
+include hc image access
+
+theorem run (h : Ready s d pa n) (range : Range limit pa n) :
+    ∃ t, Binary.path phys K cpu cfg returnPC (s.own cpu) rows (targetPC n) (t.own cpu) ∧
+      Post s t d pa n := by
+  have edge := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (back h)
+  unfold Post targetPC
+  by_cases eq : n = 0
+  · rw [ite_eq_left eq] at edge
+    simp only [ite_eq_left eq]
+    exact ⟨_,Replay.Program.embedTransition edge (List.subset_append_left ..),rfl⟩
+  rw [ite_eq_right eq] at edge
+  simp only [ite_eq_right eq]
+  obtain ⟨u,selected,ready,same⟩ := Choose.run cpu hc image access h.choose range.ne (range.base eq)
+  obtain ⟨t,call,out⟩ := Invoke.Next.run cpu hc image access ready
+  exact ⟨t,edge.append (selected.append call),u,ready,same,out⟩
+
+theorem valid (h : Ready s d pa n) (range : Range limit pa n) :
+    (contract (GF := GF) cpu s d pa n).Valid phys K cpu cfg := by
+  obtain ⟨t,path,out⟩ := run cpu hc image access h range
+  unfold Binary.Contract.Valid
+  dsimp only [contract]
+  apply path.consequence .rfl
+  iintro H
+  iexists t
+  iframe H
+  ipureintro
+  exact out
+
+end M0.Runtime.Kspace.Table.DirectMap.Loop

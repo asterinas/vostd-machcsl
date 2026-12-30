@@ -1,11 +1,14 @@
 import M0.Runtime.Kspace.Table.Replenish.Admissible
 import M0.Runtime.Kspace.Table.Cached.Resume
 import M0.Runtime.Kspace.Table.Cached.Final
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Encode.ISA
 
 /-! One invocation of the allocator by the root-table loop. The input is
 an empty cache, an existing prefix of the parent and the current RAM.
 The output already contains the new pointer and cleared child. The
-child unlock and the subsequent cache hits belong to the loop. -/
+child unlock and the subsequent cache hits belong to the loop. Keep
+the ISA cells at the allocator return alongside the write footprint
+of the child installation. Both the final and full batch use them. -/
 namespace M0.Runtime.Kspace.Table.Replenish.Cycle
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator Iris
 open Pool.Transfer.Pools (View)
@@ -23,7 +26,8 @@ def Issued (img : Image) (b : BootConfig) (regs : RegMap) (t : State) (root : PA
     Pages b m (Cache.Hit.batch (selected y) 7) (inv.count-4096) ∧ ReadOnly img m ∧
     AllocEntry.Success.Effect b root (selected y) d m t.mem ∧
     Cached.Refilled b root inv.pool (selected y) inv.count (after y) ∧
-    Cached.Archive b root (after y) inv.used (selected y :: Cached.pending (selected y)) m
+    Cached.Archive b root (after y) inv.used (selected y :: Cached.pending (selected y)) m ∧
+    ∃ word, DirectMap.PTE.Encode.ISA m word
 
 def Step [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (img : Image) (b : BootConfig) (cpu : CPU) (cfg : MConf) (rsw : Nat → BitVec 2)

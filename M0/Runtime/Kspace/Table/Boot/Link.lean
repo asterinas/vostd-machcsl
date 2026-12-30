@@ -73,8 +73,9 @@ theorem complete (yes : active b) (elf : Kspace.ImageOK img)
   obtain ⟨supply,ro,x,ready⟩ := client p yes.1 yes.2.1 yes.2.2 history prev
   have page := Clear.selected (k := 3) p supply cov (by decide) yes.2.2
   have src := Refill.source p yes.1 history
+  obtain ⟨mask,_,isa⟩ := allocatorISA p yes.1 history
   apply (run (rsw := rsw) (real := real) cpu hc image p cov ram elf yes.2.1 yes.2.2
-    src prev rfl ready ro supply page).consequence .rfl
+    src prev rfl ready ro ⟨mask,refillISA prev yes.2.1 isa⟩ supply page).consequence .rfl
   iintro ⟨%z,%result,Hz⟩
   iexists z
   iframe Hz

@@ -30,6 +30,7 @@ theorem reload (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hi
     (fund : Captured.Supply b (Mapping.remaining b) r)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s)
     (h : Client b s (Refill.block b) Next.tableSP x) (ro : ReadOnly img s.mem)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
     (region : Memset.Region b.ram (Refill.block b) 4096) (ok : Writable (Refill.block b))
     (out : Opened b s u (Refill.block b) Next.tableSP x) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Enter.loopPC
@@ -38,7 +39,7 @@ theorem reload (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hi
       iprop(∃ t : State, ⌜Reloaded img b s t r (Refill.block b) x⌝ ∗ t.own cpu ∗
         remaining b real r (Refill.block b)) := by
   have first := series (rsw := rsw) (real := real) cpu hc image p cov ram elf.table ordinary hit
-    fund src prior h ro region ok out
+    fund src prior h ro cell region ok out
   apply first.bind (own := fun v : State => iprop(v.own cpu ∗ used real r (Refill.block b)))
   intro v done
   have last := advance (rsw := rsw) (real := real) cpu hc image p cov ram elf ordinary hit

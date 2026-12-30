@@ -1,10 +1,11 @@
+import M0.Runtime.Kspace.Table.DirectMap.Page
 import M0.Runtime.Kspace.Table.DirectMap.Spec
 import M0.Runtime.FrameAllocator.Buddy.Shift
 import M0.Runtime.Kspace.Pool.Transfer.Caller.Large
 import M0.Runtime.Metadata.Steps
 
 /-! The instruction sequence computes a page size from a level.
-Use the same stride calculation as the recursive cursor traversal. -/
+This also handles the 4 KiB leaf when every larger candidate fails. -/
 namespace M0.Runtime.Kspace.Table.DirectMap
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Report (Word)
@@ -17,14 +18,14 @@ open Cursor.Dfs.Start (Depth)
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {v w x y limit : PAddr} {l : Depth}
+variable {s t u : State} {d : Nat} {v w x y limit : PAddr} {l : Page}
 open PadIntegral (core branch literal)
 
-def testing (s : State) (l : Depth) :=
+def testing (s : State) (l : Page) :=
   let t := ((s.set 12 (l.tag <<< 3)).set 12 l.factor).set 12 l.arg
   t.set 14 l.count
 
-def compareInput (s : State) (l : Depth) := (testing s l).set 12 l.word
+def compareInput (s : State) (l : Page) := (testing s l).set 12 l.word
 
 def flag (short : Bool) : PAddr := if short then 1 else 0
 
@@ -47,7 +48,7 @@ theorem compareRun {short : Bool} (size : s.regs.get 19 = limit)
     (lt : limit.ult l.word = short) :
     Early.run comparePC s compareSize imageBank = some (probeExit short,compared s short) := by
   have live : (if (s.regs.get 14).ult 52 then 1 else 0 : PAddr) = 1 := by
-    rw [count]; cases l <;> decide +kernel
+    rw [count,l.allowed]; rfl
   have bit : (if (s.regs.get 19).ult (s.regs.get 12) then 1 else 0 : PAddr) = flag short := by
     rw [size,word,lt]; rfl
   have dest : bcond .BNE (flag short) 0 = short := by cases short <;> decide +kernel

@@ -43,6 +43,7 @@ include hc image p cov ram
 theorem proceed (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit : Refill.granted b)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (eq : a = Refill.block b)
     (h : Client b s a Next.tableSP x) (ro : ReadOnly img s.mem)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
     (claim : Claim.Post b s u a (Next.tableSP+8)) (args : Clear.Prepared b.ram u a Next.tableSP)
     (fund : Captured.Supply b (Mapping.remaining b) r) (valid : Writable a)
     (free : available r.free a 4096) :
@@ -66,7 +67,7 @@ theorem proceed (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (h
     (by rw [stack]; exact room.frame) space gp counter done word zero
   subst a
   have last := reload (rsw := rsw) (real := real) cpu hc image p cov ram elf ordinary hit fund
-    src prior h ro args.region valid (u := w) ⟨u,v,claim,done,held⟩
+    src prior h ro cell args.region valid (u := w) ⟨u,v,claim,done,held⟩
   have run := (first.frame _).append last code ok
   unfold Guard.entry Binary.resumeAt State.own at run
   iapply run
@@ -75,6 +76,7 @@ theorem proceed (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (h
 theorem run (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit : Refill.granted b)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (eq : a = Refill.block b)
     (h : Client b s a Next.tableSP x) (ro : ReadOnly img s.mem)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
     (supply : Captured.Supply b (Mapping.remaining b) r)
     (candidate : Clear.Candidate b (Mapping.remaining b) a) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Claim.entry
@@ -87,7 +89,7 @@ theorem run (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit :
   unfold exitPC Result resources
   by_cases ok : Writable a
   · simp only [ite_eq_left ok]
-    exact proceed cpu hc image p cov ram elf ordinary hit src prior eq h ro claim
+    exact proceed cpu hc image p cov ram elf ordinary hit src prior eq h ro cell claim
       (candidate.prepare args ok.2) supply ok
       (candidate.owned p supply ok.1)
   simp only [ite_eq_right ok]

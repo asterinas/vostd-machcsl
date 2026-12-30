@@ -22,7 +22,7 @@ def pushed (s : State) (d : Nat) : State :=
   let r := s.regs.set 2 (sp d)
   ⟨r,install s.mem (assignments r slots)⟩
 
-variable (h : Ready s a d limit)
+variable {pa : PAddr} (h : Ready s a d limit pa)
 include h
 
 theorem Ready.area : Slots.Area (d-160) 64 96 slots := by
@@ -41,7 +41,7 @@ theorem Ready.origin : Slots.valid (sp d) ∧
   exact ⟨ok,by rw [sp,offset]; omega⟩
 
 theorem Ready.requestAfter (edits : Writes s.mem m (physical (sp d)) 160) :
-    Request m d limit := by
+    Request m d limit pa := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : Read imageBank s.mem (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :
@@ -54,7 +54,7 @@ theorem Ready.requestAfter (edits : Writes s.mem m (physical (sp d)) 160) :
     keep 212 h.request.kind,keep 216 h.request.address⟩
 
 theorem Ready.objectAfter (edits : Writes s.mem m (physical (sp d)) 160) :
-    Cursor.New.Return.Object m a limit d (Stack.addr d + 48) := by
+    Cursor.New.Return.Object m a limit d (Stack.addr d + 48) (direct pa) := by
   apply objectKeep h.room h.object edits
   have pos : (physical (Stack.addr d + 48)).toNat = initStackPA.toNat + (d+48) :=
     (h.room.slot 48).2

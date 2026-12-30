@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.Boot.Additional
 import M0.Runtime.Kspace.Table.Boot.Occupy
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Item.Link
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Item.Client
@@ -16,8 +17,6 @@ set_option maxHeartbeats 2800000
 
 variable {img : Image} {b : BootConfig} {s t u : State} {r : FreeRAM}
     {a : PAddr} {x : BitVec 32} {real : BootImage}
-
-def leafRows := DirectMap.Replace.rows ++ (Vacant.rows ++ Item.rows)
 
 theorem leafSize : leafRows.length = 112 ∧ (leafRows.map Prod.fst).Nodup := by decide +kernel
 

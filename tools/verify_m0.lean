@@ -74,8 +74,11 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let b := p.resources.config tree s.pa p.fw
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
-    let pc := Input.kspacePC b
-    let stop := if n < total then "before the first inaccessible store" else boundaryText b pc
+    let advanced := decide (FileChecks.DirectReady b)
+    let pc := if advanced then Kspace.Table.DirectMap.Enter.exitPC else Input.kspacePC b
+    let stop := if advanced then
+        "before the second PTE lookup after installing the first 1 GiB direct mapping and checking the next request"
+      else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
       s!"and stops {stop} (PC {hex pc.toNat})."

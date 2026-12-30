@@ -16,12 +16,12 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit : PAddr} {l : Depth} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {m n : Memory}
 
 open PadIntegral (move literal core branch)
 
-def opened (s : State) (d : Nat) (limit : PAddr) : State :=
-  let t := ((s.set 8 (Stack.addr d + 48)).set 10 (direct 0)).set 12 (direct limit)
+def opened (s : State) (d : Nat) (limit pa : PAddr) : State :=
+  let t := ((s.set 8 (Stack.addr d + 48)).set 10 (direct pa)).set 12 (direct limit)
   (t.set 9 (Stack.addr d + 208)).set 11 1
 
 def checked (s : State) (l : Depth) : State :=
@@ -40,16 +40,16 @@ theorem firstByte (limit : PAddr) :
   rw [firstTag,Cursor.Lock.byteLevel,Cursor.level]
   split <;> rfl
 
-theorem boundsRun (range : Cursor.Range limit)
-    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48))
-    (request : Request s.mem d limit)
+theorem boundsRun (forward : (direct pa).ult (direct limit) = true)
+    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
+    (request : Request s.mem d limit pa)
     (cursor : s.regs.get 10 = Stack.addr d + 48)
     (arg : s.regs.get 11 = Stack.addr d + 208) :
-    Early.run rangePC s bounds imageBank = some (levelPC,opened s d limit) := by
+    Early.run rangePC s bounds imageBank = some (levelPC,opened s d limit pa) := by
   have start : s.regs.get 10 + 80 = Stack.addr d + 48 + 80 := by rw [cursor]
   have ptr : s.regs.get 11 + 0#64 = Stack.addr d + 208 := by rw [arg,BitVec.add_zero]
-  have ok : bcond .BGEU (direct 0) (direct limit) = false := by
-    simp only [bcond,range.forward,Bool.not_true]
+  have ok : bcond .BGEU (direct pa) (direct limit) = false := by
+    simp only [bcond,forward,Bool.not_true]
   apply Instruction.link (ops := rv_ops% bounds) (by kernel_rfl)
   erw [move (Stack.addr d + 48) (by exact cursor),
     PadIntegral.load (op := .ld) obj.start (by exact start),
@@ -60,8 +60,8 @@ theorem boundsRun (range : Cursor.Range limit)
     branch (dest := levelPC) true (by decide +kernel) (by kernel_rfl) (by kernel_rfl)]
   rfl
 
-theorem levelRun (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48))
-    (request : Request s.mem d limit)
+theorem levelRun (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
+    (request : Request s.mem d limit pa)
     (cursor : s.regs.get 8 = Stack.addr d + 48)
     (arg : s.regs.get 9 = Stack.addr d + 208) :
     Early.run levelPC s level imageBank = some (factorPC,checked s (first limit)) := by

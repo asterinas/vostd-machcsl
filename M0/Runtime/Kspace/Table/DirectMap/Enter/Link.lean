@@ -1,6 +1,6 @@
 import M0.Runtime.Kspace.Table.DirectMap.Enter.Proof
 
-/-! Link the first mapping call to the guarded PTE lookup. No entry
+/-! Link a same-level mapping call to the guarded PTE lookup. No entry
 is read or changed before this boundary. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Enter
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
@@ -13,7 +13,7 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit : PAddr} {l : Depth} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {m n : Memory}
 
 open Iris.BI Iris.ProofMode
 
@@ -22,17 +22,17 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc bank access
 
-theorem run (h : Ready s a d limit) :
+theorem run (h : Ready s a d limit pa) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC (t.own cpu) ∧
-      Post s t a d limit := by
+      Post s t a d limit pa := by
   have beginPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (enterRun h)
-  have dyn := Buddy.shiftAt cpu hc access shiftPC 11 13 11 shift (s := staged s d limit)
+  have dyn := Buddy.shiftAt cpu hc access shiftPC 11 13 11 shift (s := staged s d limit pa)
     (v := (first limit).word) (by exact (first limit).stride)
   have finishPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (finishRun h)
   exact ⟨_,(beginPath.append dyn).append finishPath,post h⟩
 
-theorem valid (h : Ready s a d limit) :
-    (contract (GF := GF) cpu s a d limit).Valid phys K cpu cfg := by
+theorem valid (h : Ready s a d limit pa) :
+    (contract (GF := GF) cpu s a d limit pa).Valid phys K cpu cfg := by
   obtain ⟨t,path,out⟩ := run cpu hc bank access h
   unfold Binary.Contract.Valid
   dsimp only [contract]

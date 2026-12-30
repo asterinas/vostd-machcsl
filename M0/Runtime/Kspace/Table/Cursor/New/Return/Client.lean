@@ -27,14 +27,15 @@ theorem fromPack (p : Plan b) (ready : Cursor.Lock.Ready b s a limit x d)
     pack.locals,pack.space,caller,pack.saved ready.layout
       (Pack.savedAfterDfs p ready lock restored saved)⟩
 
-structure Object (m : Memory) (a limit : PAddr) (d : Nat) (base : PAddr := output d) : Prop where
+structure Object (m : Memory) (a limit : PAddr) (d : Nat) (base : PAddr := output d)
+    (va : PAddr := direct 0) : Prop where
   tag : ∀ i < 4, Read imageBank m (base + BitVec.ofNat 64 (16 * i)) 8 (Pack.active limit i)
   payload : ∀ i < 4, ∃ x, Read imageBank m (base + BitVec.ofNat 64 (16 * i + 8)) 8 x
   guard : Read imageBank m
     (base + BitVec.ofNat 64 (16 * Pack.selected limit + 8)) 8 (Slot.va a 0)
   token : Read imageBank m (base + 64) 8 (Stack.addr d + 327)
   location : Read imageBank m (base + 72) 8 Cursor.location
-  start : Read imageBank m (base + 80) 8 (direct 0)
+  start : Read imageBank m (base + 80) 8 va
   position : Read imageBank m (base + 88) 8 (direct 0)
   stop : Read imageBank m (base + 96) 8 (direct limit)
   level : Read imageBank m (base + 104) 1 (Cursor.Lock.byteLevel limit)

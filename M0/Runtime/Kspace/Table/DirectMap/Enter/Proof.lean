@@ -14,43 +14,47 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit : PAddr} {l : Depth} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {m n : Memory}
 
-def staged (s : State) (d : Nat) (limit : PAddr) : State :=
-  scaled (checked (opened (pushed s d) d limit) (first limit)) (first limit)
+def staged (s : State) (d : Nat) (limit pa : PAddr) : State :=
+  scaled (checked (opened (pushed s d) d limit pa) (first limit)) (first limit)
 
-def shifted (s : State) (d : Nat) (limit : PAddr) :=
-  (staged s d limit).set 11 (first limit).word
+def shifted (s : State) (d : Nat) (limit pa : PAddr) :=
+  (staged s d limit pa).set 11 (first limit).word
 
-def finalState (s : State) (d : Nat) (limit : PAddr) :=
-  result (masked (shifted s d limit) (first limit)) d limit
+def finalState (s : State) (d : Nat) (limit pa : PAddr) :=
+  result (masked (shifted s d limit pa) (first limit)) d limit pa
 
-theorem enterRun (h : Ready s a d limit) :
-    Early.run entry s prefixSites imageBank = some (shiftPC,staged s d limit) := by
+theorem enterRun (h : Ready s a d limit pa) :
+    Early.run entry s prefixSites imageBank = some (shiftPC,staged s d limit pa) := by
   have obj := h.objectAfter h.pushFrameEdits
   have request := h.requestAfter h.pushFrameEdits
-  have bounds := boundsRun (s := pushed s d) h.range obj request h.cursor h.arg
-  have level := levelRun (s := opened (pushed s d) d limit) obj request rfl rfl
-  have scale := factorRun (s := checked (opened (pushed s d) d limit) (first limit))
+  have bounds := boundsRun (s := pushed s d) h.forward obj request h.cursor h.arg
+  have level := levelRun (s := opened (pushed s d) d limit pa) obj request rfl rfl
+  have scale := factorRun (s := checked (opened (pushed s d) d limit pa) (first limit))
     (l := first limit) rfl
   exact Early.run_chain (pushRun h) (Early.run_chain (Early.run_chain bounds level) scale)
 
-theorem finishRun (h : Ready s a d limit) :
-    Early.run maskPC (shifted s d limit) suffixSites imageBank =
-      some (exitPC,finalState s d limit) := by
+theorem finishRun (h : Ready s a d limit pa) :
+    Early.run maskPC (shifted s d limit pa) suffixSites imageBank =
+      some (exitPC,finalState s d limit pa) := by
   have obj := h.objectAfter h.pushFrameEdits
   have space : Walk.StackSpace (pushed s d).mem := fun ok => h.pushEdits.has (h.space ok)
-  have pick := maskRun (s := shifted s d limit) (l := first limit) rfl rfl
-  have finish := checkRun (s := masked (shifted s d limit) (first limit))
-    h.origin.1 space rfl obj rfl h.room h.range h.origin.2 rfl rfl rfl rfl rfl
+  have aligned : ((first limit).word + (-1)) &&& direct pa = 0 := by
+    have eq := (Page.large (first limit)).low (direct pa)
+    rw [(Page.fits_iff.mp h.fit).2.2] at eq
+    exact BitVec.eq_of_toNat_eq eq
+  have pick := maskRun (s := shifted s d limit pa) (l := first limit) rfl rfl aligned
+  have finish := checkRun (s := masked (shifted s d limit pa) (first limit))
+    h.origin.1 space rfl obj rfl h.room h.fit.1 h.origin.2 rfl rfl rfl rfl rfl
   exact Early.run_chain pick finish
 
-theorem post (h : Ready s a d limit) : Post s (finalState s d limit) a d limit := by
+theorem post (h : Ready s a d limit pa) : Post s (finalState s d limit pa) a d limit pa := by
   have last := Writes.store (pushed s d).mem (physical (sp d)) 8 0
-  have edits : Writes s.mem (finalState s d limit).mem (physical (sp d)) 160 :=
+  have edits : Writes s.mem (finalState s d limit pa).mem (physical (sp d)) 160 :=
     h.pushFrameEdits.trans (last.widen (by omega) (by omega))
   have slot := h.origin.1
-  have zero : Read imageBank (finalState s d limit).mem (sp d) 8 0 :=
+  have zero : Read imageBank (finalState s d limit pa).mem (sp d) 8 0 :=
     ⟨slot.1,same (h.pushEdits.has (h.space slot.2)) 0⟩
   refine ⟨rfl,firstTag limit,rfl,rfl,rfl,rfl,rfl,rfl,?_,h.objectAfter edits,
     h.requestAfter edits,h.saved last,zero,fun ok => edits.has (h.space ok),

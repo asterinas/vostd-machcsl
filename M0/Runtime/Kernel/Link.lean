@@ -94,12 +94,13 @@ def resetEntry (a : Reset.Args) (img : Image) (pt : Checkpoint GF) (post : RegFi
     record pa dt 0 = Rust.linearVA pa ∧ (record pa dt 1).toNat = dt.size ∧
     (BitVec.extractLsb' 0 32 (bootHid cpu)).toNat = i.resources.ids.get k ∧ pa.toNat + dt.size ≤ 2^39
 
-theorem resetBoundary (a : Reset.Args) (args : i.Stub k a) (code : FindCode img)
-    (fits : img.fits i.config = true) (run : i.boundary k img (i.execution k img GF)) :
-    i.boundary (GF := GF) k img (i.resetEntry k a img) := by
+/-- Attach the checked reset stub to any firmware-independent checkpoint. -/
+theorem resetOfFlow (a : Reset.Args) (args : i.Stub k a) (code : FindCode img)
+    (fits : img.fits i.config = true) {pt : Checkpoint GF} {post : RegFile → MConf}
+    {resume : KernelResume GF} (step : i.Flow k img pt post resume) :
+    i.resetEntry k a img pt post resume := by
   obtain ⟨eq,entry⟩ := i.resetStubCorrect (GF := GF) k a args img code fits
-  refine boundary.map i k run ?_
-  intro pt post resume step firmware g
+  intro firmware g
   obtain ⟨shape,before,rest⟩ := entry firmware g
   refine ⟨shape,?_,rest⟩
   have cont := step (i.stubFirmware k GF) (a.overlay firmware)
@@ -112,6 +113,11 @@ theorem resetBoundary (a : Reset.Args) (args : i.Stub k a) (code : FindCode img)
   iapply before
   iframe Hm Hr HT
   iapply cont $$ HΦ
+
+theorem resetBoundary (a : Reset.Args) (args : i.Stub k a) (code : FindCode img)
+    (fits : img.fits i.config = true) (run : i.boundary k img (i.execution k img GF)) :
+    i.boundary (GF := GF) k img (i.resetEntry k a img) :=
+  boundary.map i k run fun _ _ _ => i.resetOfFlow k a args code fits
 
 abbrev descriptorSupervisor (img : Image) (n : Nat) :=
   i.referenceEntry k img (i.descriptorPoint (GF := GF) k img n) logConfig

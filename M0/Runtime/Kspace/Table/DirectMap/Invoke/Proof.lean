@@ -1,93 +1,36 @@
-import M0.Runtime.Kspace.Table.DirectMap.Invoke.Record
-import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
-import M0.Runtime.Metadata.Borrow.Segment.Steps
-import M0.Runtime.Metadata.Steps
+import M0.Runtime.Kspace.Table.DirectMap.Invoke.Spec
+import M0.Runtime.Kspace.Table.DirectMap.Invoke.Next.Link
 
-/-! Consume the first aligned mapping size, serialize the argument
-and call the cursor map routine without modifying the cursor itself. -/
+/-! Specialize the loop call at the first physical page. The range
+proof establishes that neither increment wraps and the page fits. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Invoke
-open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
-open Report (Word)
-open Pool.Transfer
-open PadIntegral (Read)
+open MachCSL M0.Early Allocation
 open Cursor.Dfs.Start (Depth)
-open Iris
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
-variable {s t u : State} {d : Nat} {limit : PAddr} {l : Depth} {m n : Memory}
+variable {s t : State} {d : Nat} {limit : PAddr} {l : Depth}
 
-def advanced (s : State) (limit : PAddr) (l : Depth) :=
-  ((s.set 20 (direct 0 + l.word)).set 25 l.word).set 19 (limit-l.word)
+theorem Ready.next (h : Ready s d limit l) :
+    Next.Ready s d 0 (direct 0) limit (.large l) :=
+  ⟨h.room,h.space,h.stack,h.address,h.level,h.width,h.size,h.target,
+    h.flags,h.kind,h.present,h.stride⟩
 
-def placed (s : State) (d : Nat) (limit : PAddr) (l : Depth) : State :=
-  ⟨(advanced s limit l).regs,record s.mem d l⟩
-
-def result (s : State) (d : Nat) (limit : PAddr) (l : Depth) :=
-  let t := ((placed s d limit l).set 10 (Stack.addr d + 48)).set 11 (Stack.addr d + 208)
-  (t.set 1 (PcRel.upper callPC KA.cursorMap)).set 1 returnPC
-
-theorem advanceRun (h : Ready s d limit l) :
-    Early.run advancePC s advance imageBank = some (putPC,advanced s limit l) := by
-  have target : s.regs.get 20 + s.regs.get 12 = direct 0 + l.word := by rw [h.target,h.width]
-  have step : s.regs.get 12 + s.regs.get 10 = l.word := by
-    rw [h.width,h.address]; exact BitVec.add_zero _
-  have rest : s.regs.get 19 - s.regs.get 12 = limit - l.word := by rw [h.size,h.width]
-  apply Instruction.link (ops := rv_ops% advance) (by kernel_rfl)
-  erw [Segment.add (direct 0 + l.word) (by exact target),Segment.add l.word (by exact step),
-    Steps.sub (limit - l.word) (by exact rest)]
-  rfl
-
-theorem putRun (h : Ready s d limit l) :
-    Early.run putPC (advanced s limit l) putArgs imageBank =
-      some (passPC,placed s d limit l) := by
-  have a := full h.room h.space
-  have b := single h.room h.space 208
-  have c := single h.room h.space 209
-  have f := double h.room h.space
-  have g := single h.room h.space 212
-  have wa := Writes.store s.mem (atPA d 216) 8 0
-  have wb := Writes.store (address s.mem d) (atPA d 208) 1 1
-  have wc := Writes.store (present s.mem d) (atPA d 209) 1 l.level
-  have wf := Writes.store (tagged s.mem d l) (atPA d 210) 2 0x304
-  have one : Store.sb.value (s.regs.get 24) = 1 := by rw [h.present]; rfl
-  have tag : Store.sb.value (s.regs.get 11) = l.level := by rw [h.level]; cases l <;> rfl
-  have attr : Store.sh.value (s.regs.get 22) = 0x304 := by rw [h.flags]; rfl
-  have kind : Store.sb.value (s.regs.get 23) = 2 := by rw [h.kind]; rfl
-  apply Instruction.link (ops := rv_ops% putArgs) (by kernel_rfl)
-  erw [Segment.store (op := .sd) (va := Stack.addr d + 216) a.ok a.space 0
-      (by exact congrArg (· + 216) h.stack) (by exact h.address),
-    Segment.store (op := .sb) (va := Stack.addr d + 208) b.ok (wa.has b.space) 1
-      (by exact congrArg (· + 208) h.stack) (by exact one),
-    Segment.store (op := .sb) (va := Stack.addr d + 209) c.ok (wb.has (wa.has c.space)) l.level
-      (by exact congrArg (· + 209) h.stack) (by exact tag),
-    Segment.store (op := .sh) (va := Stack.addr d + 210) f.ok (wc.has (wb.has (wa.has f.space))) 0x304
-      (by exact congrArg (· + 210) h.stack) (by exact attr),
-    Segment.store (op := .sb) (va := Stack.addr d + 212) g.ok (wf.has (wc.has (wb.has (wa.has g.space)))) 2
-      (by exact congrArg (· + 212) h.stack) (by exact kind)]
-  rfl
-
-theorem passRun (h : Ready s d limit l) :
-    Early.run passPC (placed s d limit l) pass imageBank = some (exitPC,result s d limit l) := by
-  apply Instruction.link (ops := rv_ops% pass) (by kernel_rfl)
-  erw [Steps.addi (Stack.addr d + 48) (by exact congrArg (· + 48) h.stack),
-    Steps.addi (Stack.addr d + 208) (by exact congrArg (· + 208) h.stack),
-    PadIntegral.core 1 (PcRel.upper callPC KA.cursorMap)]
-  kernel_rfl
-
-theorem execute (h : Ready s d limit l) :
-    Early.run advancePC s invoke imageBank = some (exitPC,result s d limit l) :=
-  Early.run_chain (Early.run_chain (advanceRun h) (putRun h)) (passRun h)
-
-theorem post (h : Ready s d limit l) : Post s (result s d limit l) d limit l := by
-  have out := fields h.room h.space l
-  refine ⟨h.stack,rfl,rfl,h.width,rfl,rfl,rfl,rfl,?_,out.present,out.level,out.flags,out.kind,
-    out.address,fun ok => out.writes.has (h.space ok),out.edits,out.writes⟩
-  intro k other
-  simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at other
-  obtain ⟨a,b,c,e,f,g⟩ := other
-  simp only [result,placed,advanced,State.set,RegMap.get,RegMap.set,ite_eq_right a,ite_eq_right b,
-    ite_eq_right c,ite_eq_right e,ite_eq_right f,ite_eq_right g]
+theorem Post.exactSize (out : Post s t d limit l) (h : Ready s d limit l) :
+    (t.regs.get 19).toNat + l.width = limit.toNat ∧
+    (t.regs.get 20).toNat = (direct 0).toNat + l.width ∧
+    (t.regs.get 25).toNat = l.width := by
+  have inside : l.width ≤ limit.toNat := by rw [h.chosen]; exact fits h.range
+  have high := h.range.high
+  have low : (0 : PAddr).toNat + l.width < 2^64 := by
+    change 0 + l.width < 2^64
+    omega
+  have top : (direct 0).toNat + l.width < 2^64 := by
+    rw [show (direct 0).toNat = 0xffff800000000000 from rfl]; omega
+  obtain ⟨a,b,c⟩ := Next.Post.exactSize out inside low top
+  change (t.regs.get 25).toNat = 0 + l.width at c
+  rw [Nat.zero_add] at c
+  exact ⟨a,b,c⟩
 
 end M0.Runtime.Kspace.Table.DirectMap.Invoke

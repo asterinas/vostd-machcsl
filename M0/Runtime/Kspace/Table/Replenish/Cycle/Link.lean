@@ -80,9 +80,9 @@ theorem certified (elf : Next.ImageOK img) (cb : Step (GF := GF) img b cpu cfg r
       (own := fun t => iprop((t.own cpu ∗ block root 4096 (Loop.insert f i (selected y))) ∗
         Cached.assets real (Cached.received inv.pool (selected y) inv.count inv.used))) start ?_
     intro v issued
-    obtain ⟨u,m,iter,back,reserve,pages,ro,effect,batch,archive⟩ := issued
+    obtain ⟨u,m,iter,back,reserve,pages,ro,effect,batch,archive,cell⟩ := issued
     have path := Cached.complete (rsw := rsw) cpu hc image p cov ram elf (by omega)
-      iter back reserve pages ro effect batch inner small hi stop ex.clear real inv.used archive
+      iter back reserve pages ro effect batch inner small hi stop ex.clear real inv.used archive cell
     rw [output_last hi stop]
     refine Replay.Program.embedTransition (xs := Cached.finalRows) ?_
       (fun _ hit => List.mem_append_right _ (List.mem_append_right _ hit))

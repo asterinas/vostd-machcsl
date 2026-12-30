@@ -1,4 +1,4 @@
-import M0.Runtime.Kspace.Table.DirectMap.PTE.Write
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Return.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Setup.Frame
 import M0.Runtime.Metadata.Callee.Epilogue
 
@@ -19,11 +19,6 @@ variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr
 
 variable {w x : State} {r : RegMap} {word : PAddr} {i : Nat}
 open Setup (sp parent slots)
-
-def entry := Write.exitPC
-def past := rv_pc% KA.pteReplace [206]
-def sites := rv_sites% KA.tableInstallSnapshot [entry,past]
-def rows := code sites
 
 theorem size : rows.length = 5 ∧ (rows.map Prod.fst).Nodup := by decide +kernel
 

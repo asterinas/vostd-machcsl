@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Cached.Spec
+import M0.Runtime.Kspace.Table.Loop.ISA
 import M0.Runtime.Kspace.Table.AllocEntry.Success.Effect
 
 /-! Transport the initialized cache and read-only constants through
@@ -18,15 +19,18 @@ variable {inv : Inventory}
 theorem Ready.stack (h : Ready img b inv m) (p : Plan b)
     {q : PAddr} {k} (w : Writes m n q k) (low : q.toNat + k ≤ initRoPA.toNat) :
     Ready img b inv n :=
-  ⟨h.pages.stack p w low,fun {_ _} ok => Boot.constantsAfter h.ro w (.inl low) ok⟩
+  ⟨h.pages.stack p w low,(fun {_ _} ok => Boot.constantsAfter h.ro w (.inl low) ok),
+    h.cell.imp fun _ cell => cell.stack w low⟩
 
 theorem Ready.descriptor (h : Ready img b inv m) (p : Plan b)
     (frame : Slot.Frame b a) (away : a ∉ inv.pending)
     {q : PAddr} {k} (w : Writes m n q k) (lo : (Slot.pa b a 0).toNat ≤ q.toNat)
     (hi : q.toNat + k ≤ (Slot.pa b a 0).toNat + 64) : Ready img b inv n := by
   have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo
-  refine ⟨h.pages.descriptor p frame ?_ w lo hi,fun {_ _} ok =>
-    Boot.constantsAfter h.ro w (.inr (Nat.le_trans (by decide +kernel) high)) ok⟩
+  refine ⟨h.pages.descriptor p frame ?_ w lo hi,(fun {_ _} ok =>
+    Boot.constantsAfter h.ro w (.inr (Nat.le_trans (by decide +kernel) high)) ok),
+    h.cell.imp fun _ cell => ⟨w.keep cell.armed (.inr (Nat.le_trans (by decide +kernel) high)),
+      w.keep cell.mask (.inr (Nat.le_trans (by decide +kernel) high))⟩⟩
   simpa only [List.mem_reverse] using away
 
 theorem Acquired.release (h : Acquired img b inv a m) (p : Plan b)

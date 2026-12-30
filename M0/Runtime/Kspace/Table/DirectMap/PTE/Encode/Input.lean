@@ -1,5 +1,5 @@
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Item.Spec
-import M0.Runtime.Metadata.Borrow.Captured.Extensions
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Encode.ISA
 import M0.Runtime.Metadata.Borrow.Leaf.Spec
 import M0.Runtime.Metadata.Borrow.PageEntry.Link
 
@@ -17,14 +17,6 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
 variable {s t u : State} {d : Nat} {limit word : PAddr} {m : Memory}
-
-structure ISA (m : Memory) (word : PAddr) : Prop where
-  armed : Word m (KA.highPA KA.isaExtensions + 16) 4 2
-  mask : Word m (KA.highPA KA.isaExtensions + 8) 8 word
-
-theorem ISA.ofExtensions (h : Captured.Extensions m) : ∃ word, ISA m word := by
-  obtain ⟨x,w⟩ := h.mask
-  exact ⟨x,h.ready,w⟩
 
 structure Spill (s : State) (d : Nat) : Prop where
   low : legal (Borrow.Encode.localSP s.regs) 8 imageBank = true

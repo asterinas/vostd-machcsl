@@ -1,6 +1,8 @@
 import M0.Runtime.Kspace.Table.Boot.Foreground
 import M0.Runtime.Kspace.Table.Boot.Reserve
 import M0.Runtime.Kspace.Table.Cached.Link
+import M0.Runtime.Kspace.Table.Boot.OriginISA
+import M0.Runtime.Kspace.Table.Loop.ISA
 
 /-! The first successful block becomes one root and seven child tables.
 Only the specialization of the loop fixes its start slot and stack frame. -/
@@ -26,6 +28,7 @@ structure Called (img : Image) (b : BootConfig) (s t : State) (a : PAddr) (x : B
     Reserve b v.mem a (Refill.view b) ∧ Pages b v.mem [] (Refill.inputs b).total ∧ ReadOnly img v.mem ∧
     Loop.Requested b v t a depth 263 (linked a) 4
   archive : Cached.Archive b a (Refill.view b) (Cached.pending a).reverse [] t.mem
+  cell : ∃ mask, DirectMap.PTE.Encode.ISA t.mem mask
 
 theorem balance (receipt : Refill.Receipt b u) (hit : Refill.granted b) (src : Refill.Source img b z) :
     Cached.charge (Refill.freeAfter b) 7 = (Refill.inputs b).total := by
@@ -63,6 +66,7 @@ theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit 
     (fund : Captured.Supply b (Mapping.remaining b) r)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s)
     (h : Client b s (Refill.block b) Next.tableSP x) (ro : ReadOnly img s.mem)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
     (region : Memset.Region b.ram (Refill.block b) 4096) (ok : Writable (Refill.block b))
     (out : Opened b s u (Refill.block b) Next.tableSP x) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Enter.loopPC
@@ -87,7 +91,8 @@ theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit 
   let provider := Cached.supply (GF := GF) (Refill.view b) img b a real
   let inv := Cached.initial r a (Refill.freeAfter b)
   have supply : Cached.Ready img b inv u.mem := by
-    refine ⟨?_,init.ro⟩
+    obtain ⟨mask,cell⟩ := cell
+    refine ⟨?_,init.ro,mask,out.isa p h cell⟩
     simpa only [inv,Cached.initial,Cached.pending,List.reverse_reverse] using ready
   have calls : Loop.Calls provider cpu cfg b rsw a depth 4 :=
     Cached.calls cpu hc image p cov ram elf room (by decide +kernel)
@@ -120,7 +125,9 @@ theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit 
   have archiveAt : Cached.Archive b a (Refill.view b) ((Cached.pending a).reverse ++ []) [] t.mem :=
     last.2.2.1.requested p requested
   rw [List.append_nil] at archiveAt
-  refine ⟨⟨u,w,regs,out,init,iteration,last.2.1,?_,last.1.ro,requested⟩,archiveAt⟩
+  obtain ⟨mask,kept⟩ := last.1.cell
+  refine ⟨⟨u,w,regs,out,init,iteration,last.2.1,?_,last.1.ro,requested⟩,archiveAt,
+    mask,requested.isa kept⟩
   have pages := last.1.pages
   simp only [Cached.finish,List.reverse_nil,Cached.length,
     balance returned.receipt hit src] at pages

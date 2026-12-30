@@ -28,7 +28,6 @@ theorem leafWord (word : PAddr) (i : Nat) :
   unfold leafValue PageEntry.value PageEntry.bits
   split <;> first | rfl | split <;> rfl
 
-def storeRows := Address.rows ++ Write.rows
 def installRows := (leafRows ++ PageEntry.rows) ++ storeRows
 
 def Written (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAddr)

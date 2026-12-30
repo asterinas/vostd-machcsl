@@ -1,5 +1,5 @@
 import M0.Runtime.Kspace.Table.Replenish.Cycle
-import M0.Runtime.Kspace.Table.Replenish.Collect
+import M0.Runtime.Kspace.Table.Replenish.ISA
 
 /-! A refill supplies the same successful allocation contract as a
 cache hit. Reuse the existing install theorem to claim and clear the
@@ -56,7 +56,8 @@ theorem issue (elf : Pool.Finish.ImageOK img)
     iframe Ht Hrest
     ipureintro
     exact ⟨v,w.mem,start,result.1,receipt.reserve,receipt.pages,receipt.ro,result.2,receipt.batch,
-      ex.archive.refill p receipt.preserved.toShape receipt.outside receipt.away receipt.removed⟩
+      ex.archive.refill p receipt.preserved.toShape receipt.outside receipt.away receipt.removed,
+      ex.cell.imp fun _ cell => out.isa cell⟩
   unfold keep
   iintro ⟨⟨Hs,Hroot⟩,Hrest⟩
   iframe Hs Hroot Hrest

@@ -1,6 +1,7 @@
 import M0.Runtime.Kspace.Table.Replenish.Cycle.Full
 import M0.Runtime.Kspace.Table.Replenish.Cycle.Prefix
 import M0.Runtime.Kspace.Table.Replenish.Boundary
+import M0.Runtime.Kspace.Table.Replenish.ISA
 
 /-! Execute every verified batch before stopping at the first
 uncovered request. The saved loop state identifies the exact slot,
@@ -30,6 +31,19 @@ def Interrupted (img : Image) (b : BootConfig) (regs : RegMap) (t : State) (root
   out.view = skip y k ∧ ¬ Eligible b d out.view ∧
   ∃ u, Cached.Exhausted img b regs u root d (i + 8*k) x l (n + BitVec.ofNat 16 (8*k))
       out.page out.cache out.view out.history ∧ Boundary img b u t root d out.cache.count out.view
+
+/-- The allocator response keeps the extension cells even when a batch
+is interrupted. The failure call changes registers only. -/
+theorem Interrupted.isa {t : State} {out : Output}
+    (h : Interrupted img b regs t root d i x l n f inv y k out) :
+    ∃ word, DirectMap.PTE.Encode.ISA t.mem word := by
+  obtain ⟨_,_,_,_,ex,_,response,last⟩ := h
+  have cell := ex.cell.imp fun _ prior => response.isa prior
+  split at last
+  · rw [last.mem]
+    exact cell
+  rw [last]
+  exact cell
 
 private theorem moreInterrupted {t : State} {out : Output}
     (batch : Cached.Refilled b root inv.pool (selected y) inv.count (after y))

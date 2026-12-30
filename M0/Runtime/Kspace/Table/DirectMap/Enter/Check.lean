@@ -17,19 +17,20 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit : PAddr} {l : Depth} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {m n : Memory}
 
 open PadIntegral (move literal core branch)
 
 def masked (s : State) (l : Depth) := (s.set 13 (l.word + (-1))).set 13 0
 
-def result (s : State) (d : Nat) (limit : PAddr) : State :=
-  let t := (s.set 12 limit).set 11 (first limit).tag
+def result (s : State) (d : Nat) (limit pa : PAddr) : State :=
+  let t := (s.set 12 (limit - pa)).set 11 (first limit).tag
   ⟨(t.regs.set 22 15).set 22 Clear.delta,put (physical (sp d)) 8 0 s.mem⟩
 
-theorem maskRun (size : s.regs.get 11 = l.word) (start : s.regs.get 10 = direct 0) :
+theorem maskRun (size : s.regs.get 11 = l.word) (start : s.regs.get 10 = direct pa)
+    (aligned : (l.word + (-1)) &&& direct pa = 0) :
     Early.run maskPC s mask imageBank = some (checkPC,masked s l) := by
-  have ok : (l.word + (-1)) &&& s.regs.get 10 = 0 := by rw [start]; cases l <;> decide +kernel
+  have ok : (l.word + (-1)) &&& s.regs.get 10 = 0 := by rw [start]; exact aligned
   apply Instruction.link (ops := rv_ops% mask) (by kernel_rfl)
   erw [Steps.addi (l.word + (-1)) (by exact congrArg (· + (-1)) size),
     Segment.mask 0 (by exact ok)]
@@ -37,22 +38,22 @@ theorem maskRun (size : s.regs.get 11 = l.word) (start : s.regs.get 10 = direct 
 
 theorem checkRun (ok : Slots.valid (sp d)) (space : Walk.StackSpace s.mem)
     (stack : s.regs.get 2 = sp d)
-    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48))
+    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
     (cursor : s.regs.get 8 = Stack.addr d + 48)
-    (room : Cursor.Room d) (range : Cursor.Range limit)
+    (room : Cursor.Room d) (fits : (limit - pa).ult (first limit).word = false)
     (below : (physical (sp d)).toNat + 160 = initStackPA.toNat + d)
     (size : s.regs.get 11 = (first limit).word)
-    (start : s.regs.get 10 = direct 0) (stop : s.regs.get 12 = direct limit)
+    (start : s.regs.get 10 = direct pa) (stop : s.regs.get 12 = direct limit)
     (rem : s.regs.get 13 = 0) (tag : s.regs.get 21 = (first limit).tag) :
-    Early.run checkPC s check imageBank = some (exitPC,result s d limit) := by
+    Early.run checkPC s check imageBank = some (exitPC,result s d limit pa) := by
   have addr : s.regs.get 2 + 0#64 = sp d := by rw [stack,BitVec.add_zero]
   have aligned : bcond .BNE (s.regs.get 13) 0 = false := by rw [rem]; rfl
-  have length : s.regs.get 12 - s.regs.get 10 = limit := by
+  have length : s.regs.get 12 - s.regs.get 10 = limit - pa := by
     rw [start,stop]
-    change (0xffff800000000000 : PAddr) + limit - 0xffff800000000000 = limit
-    rw [BitVec.add_comm,BitVec.add_sub_cancel]
-  have long : bcond .BLTU limit (s.regs.get 11) = false := by
-    rw [size]; exact firstFits range
+    change (0xffff800000000000 : PAddr) + limit - (0xffff800000000000 + pa) = limit - pa
+    rw [← BitVec.sub_sub,BitVec.add_comm _ limit,BitVec.add_sub_cancel]
+  have long : bcond .BLTU (limit - pa) (s.regs.get 11) = false := by
+    rw [size]; exact fits
   have eq : bcond .BNE (s.regs.get 21) (Load.lbu.extend (Cursor.Lock.byteLevel limit)) = false := by
     rw [tag,firstByte]
     simp [bcond]
@@ -63,7 +64,7 @@ theorem checkRun (ok : Slots.valid (sp d)) (space : Walk.StackSpace s.mem)
   apply Instruction.link (ops := rv_ops% check) (by kernel_rfl)
   erw [Segment.store (op := .sd) ok.1 (space ok.2) 0 (by exact addr) (by exact rem),
     branch (dest := unalignedPC) false (by decide +kernel) (by exact aligned) (by kernel_rfl),
-    Steps.sub limit (by exact length),
+    Steps.sub (limit - pa) (by exact length),
     branch (dest := shortPC) false (by decide +kernel) (by exact long) (by kernel_rfl),
     PadIntegral.load (op := .lbu) updated.level (by exact congrArg (· + 104) cursor),
     literal 15,Segment.shl Clear.delta,

@@ -1,8 +1,8 @@
 import Verification.M0.Format.Info
-import M0.Runtime.Kspace.Table.Boot.FirstMapping
+import M0.Runtime.Kspace.Table.Boot.Fetch
 
-/-! Check the replacement call separately so the large console and
-allocator proofs can be reused during development of the callee. -/
+/-! The startup program already checks all the reserved sites. Project
+the replacement and loop instructions from that single ELF check. -/
 namespace M0.Artifact
 open MachCSL M0.Runtime M0.Mapped Kspace.Table
 
@@ -16,14 +16,10 @@ theorem replace_size :
     let code := Boot.mappingRows
     code.length = 246 ∧ (code.map Prod.fst).Nodup := by decide +kernel
 
-theorem replace_instructions : codeOK image Boot.mappingRows = true := by decide +kernel
+theorem replace_instructions [Board] [BootWindow] : codeOK image Boot.mappingRows = true :=
+  Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.firstSites h)
 
-private theorem replace_layout : image.codeLayout Boot.mappingRows = true := by decide +kernel
-private theorem replace_covered : (pcs Boot.mappingRows).all (fun a =>
-    decide (kernelWindow.contains a 4)) = true := by decide +kernel
-
-theorem replaceCode [Board] [BootWindow] : ExtraCode image Boot.mappingRows :=
-  ⟨replace_instructions, moveCode replace_layout replace_covered,
-    by decide +kernel, by decide +kernel, replace_covered⟩
+theorem loop_instructions [Board] [BootWindow] : codeOK image DirectMap.Loop.rows = true :=
+  Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.loopSites h)
 
 end M0.Artifact

@@ -42,7 +42,8 @@ theorem complete (elf : Next.ImageOK img) (low : 48 ≤ d)
     (effect : AllocEntry.Success.Effect b root a d m v.mem)
     (batch : Refilled b root r a old y) (inner : l ≠ 1)
     (small : n.toNat ≤ i) (hi : i < 512) (last : 512 ≤ i+8) (clear : Loop.Cleared f i)
-    (real : BootImage) (used : List PAddr) (archive : Archive b root y used (a :: pending a) m) :
+    (real : BootImage) (used : List PAddr) (archive : Archive b root y used (a :: pending a) m)
+    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Advance.entry
       iprop((v.own cpu ∗ block root 4096 (Loop.insert f i a)) ∗ assets real (received r a old used))
       finalRows (Leave.exitPC regs)
@@ -55,7 +56,7 @@ theorem complete (elf : Next.ImageOK img) (low : 48 ≤ d)
   have calls : Loop.Calls w cpu cfg b rsw root d l :=
     Cached.calls cpu hc image p cov ram elf iter.room low history
   have reply : Loop.Filled w b u root a d n inv v :=
-    ⟨back,batch.acquired p iter.room low iter.slot reserve pages ro effect archive⟩
+    ⟨back,batch.acquired p iter.room low iter.slot reserve pages ro effect archive cell⟩
   obtain ⟨s,first,ready⟩ := Loop.afterReturn hc image p cov ram calls iter hi reply
     (Loop.insert f i a)
   have seq := takePrefix (batch.sequence (GF := GF) img real history used) (511 - i)

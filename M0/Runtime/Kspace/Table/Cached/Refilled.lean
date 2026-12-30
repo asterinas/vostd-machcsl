@@ -84,11 +84,12 @@ theorem acquired (p : Plan b) (room : AllocEntry.Room d) (low : 48 ≤ d)
     (parent : Slot.Frame b root) (reserve : Reserve b m root y history)
     (pages : Pages b m (Cache.Hit.batch a 7) (old-4096)) (ro : ReadOnly img m)
     (effect : AllocEntry.Success.Effect b root a d m n)
-    (archive : Archive b root y used (a :: pending a) m) :
+    (archive : Archive b root y used (a :: pending a) m)
+    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word) :
     (supply (GF := GF) y img b root real history).acquired (received r a old used) a n := by
   have direct := h.away a List.mem_cons_self
   have live : Ready img b (received r a old used) m := by
-    refine ⟨?_,ro⟩
+    refine ⟨?_,ro,cell⟩
     simpa only [received,pending,List.reverse_reverse] using pages
   have first : a ∉ pending a := fun mem => Pages.headFree h.frame (List.mem_reverse.mp mem)
   refine ⟨Cached.acquired live p room low parent h.frame.frame first ?_ effect,

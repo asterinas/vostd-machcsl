@@ -11,10 +11,9 @@ that a standalone `.rlib` may leave to the downstream build.
 it releases the boot page table borrow, initializes both allocation
 pools and constructs the permanent root and its 256 child tables.
 
-1. Carry instruction windows and ISA cells through both launch paths
-   to the [first leaf insertion](../Verification/M0/FirstLeaf.lean).
-   Extend it to successive mappings and guard release. Review the
-   [occupied root slot](m0-audit.md)
+1. Continue the [second direct-map request](../Verification/M0/DirectMap.lean)
+   through insertion into a nonzero slot. Prove successive mappings and
+   guard release. Track the [occupied root slot](m0-audit.md) separately
    on the 512 GiB path. Extend later allocator refills through pool
    transfers while preserving the partial results for smaller banks.
 2. Extend the logging and descriptor proofs to AP allocations across

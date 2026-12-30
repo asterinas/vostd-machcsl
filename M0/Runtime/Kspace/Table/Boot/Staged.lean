@@ -41,7 +41,7 @@ theorem staged (p : Plan b) (cov : Descriptor.covered b)
   have invCount : (inventory b r (Refill.block b)).count = (Refill.inputs b).total := by
     change Cached.charge (Refill.freeAfter b) (Cached.pending (Refill.block b)).length = _
     rw [Cached.length,balance returned.receipt hit src]
-  refine ⟨callerRegs regs,⟨⟨v,iter,reserve,by rw [invCount]; exact pages,ro,req⟩,?_,?_,?_,?_⟩,?_,rfl⟩
+  refine ⟨callerRegs regs,⟨⟨v,iter,reserve,by rw [invCount]; exact pages,ro,req⟩,?_,?_,?_,?_,done.cell⟩,?_,rfl⟩
   · have clear := (Loop.cleared 256).afterFill (Cached.pending (Refill.block b))
     rw [Cached.length] at clear
     exact clear

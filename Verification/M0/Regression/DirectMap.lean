@@ -66,9 +66,43 @@ theorem supervisor (full : Bool) :
   exact KernelSafety.atPC (hardwareKernelSafety (GF := GF) (hw full)) (sel full)
     (by cases full <;> decide +kernel) (geo full) (exit full)
 
+/-- The last page below the occupied-root boundary reaches the second request. -/
+theorem second :
+    let i := input false
+    let k := cpu false
+    ∃ n, i.kernelTo k image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) := by
+  obtain ⟨active,writable,enough⟩ := covered false
+  have small : (input false).config.limit.toNat < 2^39 := by rw [limits.1]; decide
+  exact LogSafety.directKernel (hardwareLog (GF := GF) (hw false)) (sel false)
+    (by decide +kernel) (geo false) ⟨active,writable,enough,small⟩
+
+-- The reset stub's signed AUIPC cannot encode the placement at 4 GiB.
+-- Use a smaller bank and the same hart to exercise the reset route.
+private def stub := regression_stub 13 0x7e00
+private def small : Family.Hardware := { hw false with ram := ⟨0x80000000,128 * 2^20⟩ }
+private def start : Selection machine (hardwareFile small) stub.blob 0x200000 stub.hid.toNat where
+  input := {
+    resources := ⟨⟨0x80000000,128 * 2^20⟩,[13]⟩
+    decoded := by rw [hardware_resources small (by decide +kernel)]; kernel_rfl
+    placement := by decide +kernel
+    distinct := by decide
+    present := by simp; decide
+    supported := by decide +kernel }
+  index := ⟨0,by decide +kernel⟩
+  selected := by kernel_rfl
+
+theorem resetSecond :
+    let i := start.input
+    let k := start.index
+    ∃ n, i.resetEntry k stub image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) :=
+  LogSafety.directReset (hardwareLog (GF := GF) small) (a := stub) start
+    (by constructor <;> decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel)
+
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``supervisor).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Direct-map boundary added dependencies {extra}"
+  for name in [``supervisor,``second,``resetSecond] do
+    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
+    unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 
 end M0.Regression.DirectMap

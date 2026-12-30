@@ -71,13 +71,13 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          KA.replaceEntry ((i.descriptorPoint k image n).state f real
+          Kspace.Table.DirectMap.Enter.exitPC ((directPoint i k n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel
-  have exit : Input.kspacePC i.config = KA.replaceEntry := by decide +kernel
-  obtain ⟨n,finish⟩ := KernelSafety.atPC (hardwareKernelSafety (GF := GF) hw) sel
-    (by decide +kernel) geo exit
+  have ready : DirectReady i.config := by constructor <;> decide +kernel
+  obtain ⟨n,finish⟩ := LogSafety.directKernel (hardwareLog (GF := GF) hw) sel
+    (by decide +kernel) geo ready
   refine ⟨n,?_⟩
   intro σ
   dsimp only

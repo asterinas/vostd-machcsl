@@ -19,6 +19,7 @@ import M0.Runtime.Kspace.Pool.Choose.Spec
 import M0.Runtime.Kspace.Pool.Reserve
 import M0.Runtime.Kspace.Cache.Hit.Code
 import M0.Runtime.Kspace.Table.Dispatch.Spec
+import M0.Runtime.Kspace.Table.Boot.Additional
 import M0.Runtime.Kspace.Table.Claim.Code
 import M0.Runtime.Kspace.Table.Guard.Code
 import M0.Runtime.Kspace.Table.Lock.Code
@@ -82,7 +83,7 @@ def tableCode := Kspace.Table.Dispatch.rows ++ (Kspace.Table.Claim.rows ++
   Kspace.Table.Cursor.Copy.rows ++ Kspace.Table.DirectMap.rows ++
   Kspace.Table.DirectMap.Enter.rows ++ Kspace.Table.DirectMap.Check.rows ++
   Kspace.Table.DirectMap.Branch.rows)
-def kspaceCode := Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++
+def kspaceCode := Kspace.Table.Boot.additional ++ Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++
   Kspace.Cache.Enter.rows ++ Kspace.Pool.rows ++ refillCode ++ Kspace.Cache.Hit.extra ++
   tableCode ++ Kspace.Pool.Select.extra ++ Kspace.Pool.Detach.Hart.rows ++
   Kspace.Pool.LocalTake.extra ++ Kspace.Pool.Balance.Unlocked.extra ++

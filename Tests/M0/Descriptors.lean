@@ -2,7 +2,7 @@ import M0.Memory.FrameMeta
 import M0.Runtime.Early.EarlyCoverage
 import M0.Runtime.Format.Coverage
 import M0.Runtime.Format.Kspace
-import M0.Runtime.Kspace.Table.Boot.MappingCode
+import M0.Runtime.Kspace.Table.Boot.Fetch
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
 
@@ -111,8 +111,8 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
 
 -- Count the continuation separately from the launch code. The two sets
 -- are disjoint after sharing the existing 59-site descriptor encoder.
-example : Format.Console.kspaceCode.length = 1797 ∧
-    ((Format.Console.kspaceCode ++ Kspace.Table.Boot.extraRows).map Prod.fst).Nodup := by
+example : Format.Console.kspaceCode.length = 1986 ∧
+    (Format.Console.kspaceCode.map Prod.fst).Nodup := by
   exact ⟨by decide +kernel,(Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace LocalSearch
@@ -199,6 +199,16 @@ example :
     Lock.subtreeBase high = 0xffff000000000000 := by
   dsimp only
   decide +kernel
+
+-- Each address can independently limit the leaf size, even when
+-- the remaining length could cover a larger leaf.
+open Kspace.Table.DirectMap in
+example :
+    (largest (2^39) (2^39) (2^39)).width = 2^39 ∧
+    (largest (2^30) (2^39) (2^39)).width = 2^30 ∧
+    (largest (2^30) (2^21) (2^30)).width = 2^21 ∧
+    (largest (2^30) (2^30) 4096).width = 4096 ∧
+    Loop.targetPC 0 = Loop.finishedPC := by decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

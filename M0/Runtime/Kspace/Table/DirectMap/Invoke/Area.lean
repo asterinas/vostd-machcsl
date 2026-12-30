@@ -1,4 +1,4 @@
-import M0.Runtime.Kspace.Table.DirectMap.Invoke.Spec
+import M0.Runtime.Kspace.Table.DirectMap.Invoke.Next.Spec
 import M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 import M0.Runtime.Metadata.Borrow.Segment.Subword
 

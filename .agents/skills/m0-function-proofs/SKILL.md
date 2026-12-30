@@ -50,6 +50,8 @@ Before treating a generalization as complete, find every older specialized proof
 | Local pool miss | `M0/Runtime/Kspace/Pool/{Spec,Proof,Link}.lean`, `Pool/Miss/{Frame,Search,Return}` | From `KA.poolAlloc` to `Pool.exitPC`. The 32 KiB refill uses order 3. Search orders 3 through 17, restore the callee's registers and branch on the empty result. Use `Pool.Post` for the live registers, spill slots, borrow flags and local counters. |
 | Initial free lists | `M0/Runtime/FrameAllocator/Drain/{Spec,Prepare,Proof,Trace,Link,Result}.lean` | `Drain.valid` traverses all scheduled jobs. `Drain.Result` proves descriptor roles, unique coverage, the two byte totals, lock release and the register return. Keep the initial cleared pool distinct from later unlocked pools. |
 | `PteTrait::from_repr` pointer branch | `M0/Runtime/Metadata/Borrow/{Update,Encode}`, `Traversal.beforeStore` | `Update` prepares the parent stack. `Encode.valid` covers tag 1 and the emitted address check from `0xffffffff80260cf0` through the return to `0xffffffff802563b0`. Other tags and the address assertion handler remain open. |
+| Direct-map selector and request | `M0/Runtime/Kspace/Table/DirectMap/{Choose,Invoke/Next,Loop}` | `Loop.valid` starts at `DirectMap.returnPC`. It reaches `Loop.finishedPC` on exhaustion and `KA.cursorMap` otherwise. Preserve the identity between physical offset, virtual address and remaining bytes. `Enter.valid` checks same-level requests at nonzero offsets. |
+| Direct-map leaf insertion | `M0/Runtime/Kspace/Table/Boot/{FirstMapping,Second,SecondEnter}`, `Verification/M0/DirectMap.lean` | `LogSafety.directKernel` and `directReset` reach `DirectMap.Enter.exitPC` on the second request. Recover the ISA state from construction, and reuse the reserved instruction windows. Preserve the occupied-root exit at `KA.mapPanic`. |
 | `memcpy` | `M0/Memory/Copy/{Spec,Proof,Link}.lean`, `memcpy_at` | Aligned whole-doubleword copies. |
 
 ## Function migration queue
@@ -58,7 +60,8 @@ Work from the first reachable call or uncovered branch. Move a row to the existi
 
 | Function or loop | Existing source or starting point | Scope to verify |
 | --- | --- | --- |
-| `pools::alloc` global fallback and the cache refill | `M0/Runtime/Kspace/Pool/{Spec,Proof,Link}.lean` | Continue at `Pool.exitPC` (`rv_pc% KA.poolAlloc [145]`, before the sstatus read). Both CPU-local borrows are held. Preserve the translation token, account for global allocation failure and prove release of the borrows on return to the constructor. |
+| `CursorMut::map` at a nonzero offset | `M0/Runtime/Kspace/Table/DirectMap/{Check,Replace,PTE}` | Start at `DirectMap.Enter.exitPC` (`rv_pc% KA.cursorMap [46]`). Generalize the child index, old leaf page and count. Check the second slot and retain the first mapping through replacement. Continue through level changes and guard release. |
+| Later cache refills | `M0/Runtime/Kspace/Table/Replenish/Cycle`, `M0/Runtime/Kspace/Pool/Transfer` | Resume at the transfer selected by `Replenish.boundary`. Reuse completed batches, preserve the partial root and account for global allocation failure. |
 | `Formatter::pad_integral`, `LowerHex::fmt` | `M0/Runtime/PadIntegral`, `M0/Runtime/Format/Range.lean` | Extend signs, width and prefixes when another reachable caller needs them. |
 | `Formatter::pad`, `core::fmt::write` | `M0/Runtime/Format/{Pad,Fields,Inner}.lean` | Abstract the writer callback, slice and saved registers. Reuse at nested calls. |
 | Frame metadata error handling | `M0/Memory/FrameMeta/Extrema/{Seed,Count}.lean` | Continue from the error entries if a caller can reach them. A branch to an error entry establishes no property about the handler body. |

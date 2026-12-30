@@ -94,7 +94,8 @@ theorem invoke {history : Refill.History} (elf : Next.ImageOK img) (room : Alloc
     have preserved := (archive.stack p call.writes room.below).served p served low
     have back := served.resume p ready call iter.count iter.region fresh.2.1 fresh.1 low
     have after : Ready img b ⟨r.takeRange a 4096,xs,a::used,old-4096⟩ v.mem :=
-      ⟨served.rest,fun {_ _} hit => served.ro low (call.ro room live.ro) hit⟩
+      ⟨served.rest,(fun {_ _} hit => served.ro low (call.ro room live.ro) hit),
+        live.cell.imp fun _ cell => served.isa low (cell.stack call.writes room.below)⟩
     have last := install (rsw := rsw) cpu hc image p cov ram back args.ra fresh f used real
     let keep := iprop(block root 4096 f ∗ real.pool r.free ∗ children (GF := GF) used)
     have path := (first.frame keep).append ((second.frame keep).append last)

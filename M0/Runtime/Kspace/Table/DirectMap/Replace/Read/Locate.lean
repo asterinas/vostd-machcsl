@@ -38,7 +38,7 @@ theorem locateRun (h : Ready s a limit d base) :
     Steps.addi (Cursor.level limit + (-1)),literal 3,
     branch (dest := rv_pc% KA.replaceEntry [102]) false (by decide +kernel) (by exact good)
       (by kernel_rfl),
-    move (s.regs.get 10),Segment.shl (Check.offset limit) (by exact scale),
+    PadIntegral.move (s.regs.get 10),Segment.shl (Check.offset limit) (by exact scale),
     Segment.add (base + Check.offset limit) (by exact add)]
   rfl
 

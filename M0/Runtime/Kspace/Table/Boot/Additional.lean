@@ -1,0 +1,22 @@
+import M0.Runtime.Kspace.Table.DirectMap.Forward.Code
+import M0.Runtime.Kspace.Table.DirectMap.Loop.Code
+import M0.Runtime.Kspace.Table.DirectMap.Replace.Return.Code
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Address.Code
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Item.Code
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Return.Code
+import M0.Runtime.Kspace.Table.DirectMap.PTE.Vacant.Code
+import M0.Runtime.Kspace.Table.DirectMap.Tail.Code
+
+/-! Reserve only the sites that are new to the startup program.
+The descriptor mapper supplies the encoder, and the first direct-map
+request already includes the shared selector and argument stores. -/
+namespace M0.Runtime.Kspace.Table.Boot
+open DirectMap.PTE
+
+def leafRows := DirectMap.Replace.rows ++ (Vacant.rows ++ Item.rows)
+def storeRows := Address.rows ++ Write.rows
+def extraRows := leafRows ++ storeRows ++ DirectMap.PTE.Return.rows ++
+  DirectMap.Replace.Return.rows ++ DirectMap.Tail.rows ++ DirectMap.Forward.rows
+def additional := extraRows ++ Early.code DirectMap.Loop.test
+
+end M0.Runtime.Kspace.Table.Boot

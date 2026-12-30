@@ -6,7 +6,7 @@ import M0.Certificates.Family.Queries.Property.Sweep
 import M0.Certificates.Family.Mixed.Rebase
 import M0.Certificates.Family.Observed
 import M0.Certificates.Family.Reuse
-import M0.Certificates.Family.Traversal
+import M0.Certificates.Family.Traversal.Reuse
 import M0.Certificates.Rejected
 import M0.DeviceTree.CPU.Processor
 import M0.DeviceTree.Node.ChildUtf8
@@ -17,7 +17,8 @@ import M0.Runtime.Geometry.Search.Overflow
 import M0.Runtime.Kernel.Link
 import M0.Runtime.Kspace.Result
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
-import M0.Runtime.Kspace.Table.Boot.MappingCode
+import M0.Runtime.Kspace.Table.Boot.Fetch
+import M0.Runtime.Kspace.Table.Boot.SecondEnter
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range
 import M0.Runtime.Geometry.PoolBoot

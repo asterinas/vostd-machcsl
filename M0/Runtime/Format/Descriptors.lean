@@ -15,14 +15,19 @@ variable [platform : Board] [BootWindow] {dt : File} {pa : PAddr} {fw : Nat}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
     {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
-  pc := kspacePC i.config
-  state f real rest := iprop%
-    ∃ r xs m w u ys q out t pool tree, ⌜Origin img i.config (i.tailStart k img f) n r xs m ∧
+/-- The earlier log and descriptor history is unchanged by later page-table calls. -/
+def descriptorHistory (img : Image) (n : Nat) (f : RegFile) (real : BootImage) (out : State) : Prop :=
+  ∃ r xs m w u ys q, Origin img i.config (i.tailStart k img f) n r xs m ∧
       Console.RangeResult i.config r (Console.childBytes r w xs) u ys ∧
       Console.Unlock.Post i.config ys m q (release m) ∧
       Metadata.Descriptor.Resume i.config (frame q ys (release m)) ∧
-      descriptorPost i.config real (frame q ys (release m)) out ∧ kspacePost img i.config out t pool tree⌝ ∗
+      descriptorPost i.config real (frame q ys (release m)) out
+
+def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
+  pc := kspacePC i.config
+  state f real rest := iprop%
+    ∃ out t pool tree, ⌜i.descriptorHistory k img n f real out ∧
+      kspacePost img i.config out t pool tree⌝ ∗
       t.own (i.hart k) ∗ i.kspacePool real pool tree ∗
       windows img Console.program.rows ∗ i.tailFrame k img f rest
 
@@ -101,10 +106,11 @@ theorem toDescriptors (s : i.Firmware k GF)
   iframe Hw Hc Hclk Hp HT Hz Hscan Htrap HF
   iintro Hc Hclk Hp HT ⟨%t,%reached,Ht,Hscan,Htrap,HF⟩
   iapply HΦ $$ Hc Hclk Hp HT
-  iexists r, xs, m, w, u, ys, Console.Unlock.regs (Console.finalRegs r w xs u v) ys, out, t, pool, tree
+  iexists out, t, pool, tree
   isplit
   · ipureintro
-    exact ⟨initial,range,released,ready.resume,done,reached⟩
+    exact ⟨⟨r,xs,m,w,u,ys,Console.Unlock.regs (Console.finalRegs r w xs u v) ys,
+      initial,range,released,ready.resume,done⟩,reached⟩
   iframe Ht Hscan Hw Hbase Hchosen Hfind Hcells Hroot Htrap HF Hextra
 
 end M0.Runtime.Input
