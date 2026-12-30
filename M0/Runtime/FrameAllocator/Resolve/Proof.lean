@@ -57,6 +57,17 @@ theorem checkUpper (h : Ready b s dst a ra) :
 def hitMemory (dst a : PAddr) (m : Memory) :=
   put (physical dst) 1 0 (put (physical (dst+8)) 8 (Unused.cursor a) m)
 
+/-- Both get_slot and get_from_unused return the same tagged pointer.
+Writes to the descriptor between lookup and return may change the memory. -/
+theorem Output.result {m n : Memory} (out : Output dst m) (shape : Shape m n) (a : PAddr) :
+    Writes n (hitMemory dst a n) (physical dst) 16 ∧ Found (hitMemory dst a n) dst a := by
+  have off := out.last
+  have tag := (shape.has out.byte).put (physical (dst+8)) 8 (Unused.cursor a)
+  refine ⟨?_,⟨out.tag,same tag 0⟩,out.value,other
+    (same (shape.has out.ptr) (Unused.cursor a)) (by unfold apart; omega) _⟩
+  exact ((Writes.store n (physical (dst+8)) 8 (Unused.cursor a)).widen (by omega)
+    (by omega)).trans ((Writes.store _ (physical dst) 1 0).widen (Nat.le_refl _) (by omega))
+
 def found (b : BootConfig) (s : State) (dst a : PAddr) : State :=
   let r := (((s.regs.set 12 b.limit).set 13 (-1)).set 11 (a >>> 6)).set 13 Setup.metaBase
   ⟨r.set 11 (Unused.cursor a),hitMemory dst a s.mem⟩
@@ -77,15 +88,12 @@ theorem onHit (h : Ready b s dst a ra) (f : Slot.Frame b a) :
       Segment.store (op := .sb) h.out.tag ready 0 (by exact (BitVec.add_zero _).trans h.dest),
       jump (dest := ra) (by exact ret)]
     rfl
-  have off := h.out.last
-  refine ⟨?_,?_,.inl ⟨f,⟨h.out.tag,same ready 0⟩,h.out.value,other
-    (same h.out.ptr (Unused.cursor a)) (by unfold apart; omega) _⟩⟩
-  · intro i hi
-    simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hi
-    simp only [found,RegMap.set,RegMap.get,ite_eq_right hi.1,ite_eq_right hi.2.1,
-      ite_eq_right hi.2.2]
-  exact ((Writes.store s.mem (physical (dst+8)) 8 (Unused.cursor a)).widen (by omega)
-    (by omega)).trans ((Writes.store _ (physical dst) 1 0).widen (Nat.le_refl _) (by omega))
+  obtain ⟨writes,ptr⟩ := h.out.result (.refl _) a
+  refine ⟨?_,writes,.inl ⟨f,ptr⟩⟩
+  intro i hi
+  simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hi
+  simp only [found,RegMap.set,RegMap.get,ite_eq_right hi.1,ite_eq_right hi.2.1,
+    ite_eq_right hi.2.2]
 
 def missed (s : State) (dst bound : PAddr) : State :=
   ⟨((s.regs.set 12 bound).set 11 4).set 12 1,

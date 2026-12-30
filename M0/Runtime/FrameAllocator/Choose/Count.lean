@@ -1,25 +1,18 @@
 import M0.Code.Advance
+import M0.Runtime.PadIntegral.Bitwise
 import M0.Runtime.FrameAllocator.Choose.Lookup
 
 /-! Check the shift/OR cascade and the parallel byte count against the
 decoded operations. The arithmetic interpretation is in Buddy.Order. -/
 namespace M0.Runtime.FrameAllocator.Choose
 open MachCSL LeanRV64D M0.Early M0.Mapped M0.Bare Allocation Metadata Metadata.Borrow
-open PadIntegral (core)
-open M0.Early.Instruction (execute)
+open PadIntegral (combine)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1800000
 
 variable {s : State} {lo bytes x : PAddr} {first : Bool}
 
-private theorem merge {pc npc : PAddr} {m : Memory} {r : RegMap} {xs : List Instruction}
-    {bank : RamBank} (v : PAddr) (eq : r.get 12 ||| r.get 13 = v := by rfl) :
-    execute bank pc ⟨r,m⟩ (⟨pc,npc,.core (.or 12 12 13)⟩::xs) =
-      execute bank npc ⟨r.set 12 v,m⟩ xs := by
-  apply core
-  simp only [Action.compute,checkedWrite,applyWord_eq,eq]
-  rfl
 
 def stage (bytes : PAddr) (i : Nat) := Buddy.spread (bytes >>> 12) i
 
@@ -54,12 +47,12 @@ theorem spreadRun (reg : s.regs.get 8 = bytes) :
      ⟨(rv_next% spreadPC [11]),(rv_next% spreadPC [12]),.core (.simple (.srli 13 12 32))⟩,
      ⟨(rv_next% spreadPC [12]),countPC,.core (.or 12 12 13)⟩]) (by kernel_rfl)
   erw [Segment.shr (stage bytes 0) (by exact a),
-    Segment.shr (stage bytes 0 >>> (2^0 : Nat)) (by exact b),merge (stage bytes 1),
-    Segment.shr (stage bytes 1 >>> 2),merge (stage bytes 2),
-    Segment.shr (stage bytes 2 >>> 4),merge (stage bytes 3),
-    Segment.shr (stage bytes 3 >>> 8),merge (stage bytes 4),
-    Segment.shr (stage bytes 4 >>> 16),merge (stage bytes 5),
-    Segment.shr (stage bytes 5 >>> 32),merge (stage bytes 6)]
+    Segment.shr (stage bytes 0 >>> (2^0 : Nat)) (by exact b),combine (stage bytes 1),
+    Segment.shr (stage bytes 1 >>> 2),combine (stage bytes 2),
+    Segment.shr (stage bytes 2 >>> 4),combine (stage bytes 3),
+    Segment.shr (stage bytes 3 >>> 8),combine (stage bytes 4),
+    Segment.shr (stage bytes 4 >>> 16),combine (stage bytes 5),
+    Segment.shr (stage bytes 5 >>> 32),combine (stage bytes 6)]
   rfl
 
 def countState (s : State) (n : PAddr) :=

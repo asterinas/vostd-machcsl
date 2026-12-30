@@ -16,6 +16,8 @@ import M0.Runtime.Allocation.Ignored
 import M0.Runtime.Geometry.Search.Overflow
 import M0.Runtime.Kernel.Link
 import M0.Runtime.Kspace.Result
+import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
+import M0.Runtime.Kspace.Table.Boot.MappingCode
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range
 import M0.Runtime.Geometry.PoolBoot

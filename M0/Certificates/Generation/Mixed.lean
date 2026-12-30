@@ -80,12 +80,12 @@ private def finish (img : Image) (src : File) (before : Pieces) (slot : Option S
   unless Pattern.ISA.same after
       (Intersection.arrival resume (cpu.meet .initial) (tail.pc == Intersection.counterOnly)) do
     throw s!"unrecognized extension stores at {pos}"
-  let (back,right) ← traceTo (framed img src) (scanMask src) resume stop false true
+  let (back,right) ← traceTo (Queries.Segments.names src (framed img src)) resume stop false true
   return ⟨book,before,slot,tail,cpu,resume,back,right⟩
 
 private def cached (img : Image) (src dt : File) (h : Mask) (c : Cut) (pos : Nat)
     (book pool : Array Scan) : Except String ProbeResult := do
-  let (before,entry) ← traceTo (framed img dt) h c Isa.entry false
+  let (before,entry) ← traceTo (Queries.Segments.names dt (framed img dt) (mask := h)) c Isa.entry false
     (alternative := fun pc => pc == Scan.listEntry || pc == Intersection.counterOnly)
   if entry.pc == Intersection.counterOnly then return ← finish img src before none entry pos book
   let (book,ref) ← lookupScan img dt h entry book pool
@@ -96,7 +96,7 @@ branch checker can still verify the full scan instruction by instruction. -/
 private def inspect (img : Image) (src dt : File) (h : Mask) (c : Cut) (pos : Nat)
     (book pool : Array Scan) : Except String ProbeResult := do
   if let .ok path := cached img src dt h c pos book pool then return path
-  let (before,tail) ← traceTo (framed img dt) h c Isa.exitPC false
+  let (before,tail) ← traceTo (Queries.Segments.names dt (framed img dt) (mask := h)) c Isa.exitPC false
     (alternative := fun pc => pc == Scan.listExit || pc == Intersection.counterOnly)
   finish img src before none tail pos book
 
@@ -110,14 +110,15 @@ private def editable (img : Image) (src : File) (c : Cut) (pos : Nat)
     (width : StatusWidth) (last : Bool)
     (book pool : Array Scan) : Except String (Array Scan × Choice) := do
   let mask := branchMask src pos width
-  let (skip,left) ← traceTo (framed img (paint src pos false width)) mask c stop false true
+  let off := paint src pos false width
+  let (skip,left) ← traceTo (Queries.Segments.names off (framed img off) (mask := mask)) c stop false true
   let r ← inspect img src (paint src pos true width) mask c pos book pool
   let out ← joinRound left r.right pos last
   return (r.book,⟨⟨pos,skip,r.before,r.resume,r.back,out⟩,r.scan,r.cpu,width⟩)
 
 def propose (img : Image) (src : File) (pool : Array Scan := #[]) : Except String Script := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
-  let (before,first) ← traceTo (data img src) (scanMask src) start stop false true
+  let (before,first) ← traceTo (Queries.Segments.names src (data img src)) start stop false true
   let entry := strip first
   unless covers first (invariant entry false) do throw "ISA seed masks missing"
   let mut c := entry
@@ -144,7 +145,8 @@ def propose (img : Image) (src : File) (pool : Array Scan := #[]) : Except Strin
       xs := xs.push (.intersect r.resume r.cpu) |>.push (.span r.back r.right)
       c := r.right
     else
-      let (skip,left) ← traceTo (framed img src) (probeMask src) c stop false true
+      let (skip,left) ← traceTo (Queries.Segments.names src (framed img src) (mask := probeMask src))
+        c stop false true
       xs := xs.push (.span skip left)
       c := left
   unless decide (Returned c) do throw s!"incomplete ISA return at {c.pc}"

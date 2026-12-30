@@ -21,7 +21,8 @@ def allocatorPost (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (tr
     ∃ u v w z a, Used b q u r ∧ Begin.Post b (Mapping.remaining b) u v ∧
       Submit.Post b (Mapping.remaining b) img v w ∧ FirstLog.Post b (Mapping.remaining b) img v z ∧
       Account.Post img w z a b.base KA.linked.physBase ∧
-      Drain.Complete b img (Mapping.remaining b) u.regs a t ∧ Drain.Returned img t ∧ Kspace.Cache.Seed img t.mem
+      Drain.Complete b img (Mapping.remaining b) u.regs a t ∧ Drain.Returned img t ∧
+        Kspace.Cache.Live img b t.mem (Kspace.Cache.credited img b (Mapping.remaining b))
   else t = q
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -36,7 +37,7 @@ theorem metadataSession (b : BootConfig) (session : Console.Log.Session cpu cfg 
 theorem toAllocator (session : Console.Log.Session cpu cfg K vec F img)
     (code : FrameAllocator.Account.ImageOK img) (p : Allocation.Plan b)
     (ram : b.ram.Within machine.ram) (prev : metadataPost img b s t r tree)
-    (cache : mappedAll b → Kspace.Cache.Seed img t.mem) :
+    (cache : mappedAll b → Kspace.Cache.Live img b t.mem) :
     windows img Console.program.rows ∗ sConf cpu (DFrac.own 1) cfg ∗ clockCells cpu ∗
       pcIs cpu (metadataPC b) ∗ metadataToken b cpu ∗ t.own cpu ∗ Sbi.trap cpu vec ∗ F ∗
       Binary.resumeAt (metadataToken b cpu) cpu cfg (allocatorPC b)
@@ -83,7 +84,7 @@ theorem toAllocator (session : Console.Log.Session cpu cfg K vec F img)
     refine ⟨q,prior,?_⟩
     rw [ite_eq_left all]
     exact ⟨u,v,w,t,z,used,beginStep,iter,call,charged,complete,complete.kspace p used.supply ready suffix,
-      ((cache all).account charged).drain complete⟩
+      (cache all).publish p used.supply charged complete⟩
   rw [ite_eq_right all] at reached
   simp only [allocatorPC,metadataPC,ite_eq_right all]
   unfold Binary.resumeAt

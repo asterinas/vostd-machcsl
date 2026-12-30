@@ -14,7 +14,7 @@ set_option maxHeartbeats 128000000
 /-- Export an existing selected or traced certificate without running the
 interpreter again. A checked traversal with both ISA branches works too. -/
 macro "verify_observed_source " src:ident " using " cert:term " as " profile:ident : command =>
-  `(theorem $profile : Observed.Profile image $src :=
+  `(def $profile : Observed.Profile image $src :=
     Observed.Profile.of_certificate (c := $cert)
       ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl,by decide +kernel,by kernel_rfl⟩)
 
@@ -33,9 +33,25 @@ elab "verify_observed_source " src:ident " as " file:ident ", " profile:ident : 
 
 private theorem noLayouts : VerifiedLayouts image [] := by simp [VerifiedLayouts]
 
-/-- Try several observed sources in order. A miss falls through to the
-ordinary layout cache and then to verification of the new file. Both the
-winning byte comparison and the launch proposal are checked by the kernel. -/
+/-- Reuse the search and CPU iterator under the broader scan mask. Only
+the ISA path is checked again. Keep the ordinary representative and
+rejection rules for a target without any active CPUs. -/
+private def reprobe (target base : Ident) (profile : Term) (file : Ident) (tree : File) :
+    CommandElabM Unit := do
+  if FromFile.harts tree == 0 then
+    return ← freshInput target file
+  logInfo m!"{target.getId.eraseMacroScopes} reuses the traversal of {base.getId.eraseMacroScopes} and checks the selected ISA path"
+  let plan := mkIdent (file.getId.appendAfter "ISA")
+  let valid := mkIdent (file.getId.appendAfter "Valid")
+  elabCommand (← `(check_selected_loop $target as $plan, $valid))
+  elabCommand (← `(theorem $file : BootFile $target :=
+    Observed.Profile.reprobe (src := $base) (dt := $target) $profile
+      (by as_aux_lemma => kernel_rfl) (by as_aux_lemma => kernel_rfl)
+      (Feature.Mixed.Selected.evidence $valid (Agreement.refl _ _))))
+
+/-- Prefer a complete observed hit or an all-selections profile. A change
+to CPU status can reuse the traversal even when neither profile covers
+the target ISA path. A structural change uses the ordinary dispatcher. -/
 syntax "verify_input " ident " using_observed " "[" (ident " => " ident),* "]"
     (" otherwise " "[" ident,* "]" ident)? " as " ident : command
 
@@ -43,6 +59,7 @@ elab_rules : command
   | `(verify_input $target:ident using_observed [$[$sources:ident => $profiles:ident],*]
       $[otherwise [$refs:ident,*] $layouts:ident]? as $name:ident) => do
     let tree ← liftTermElabM (embedded target)
+    let mut partialHit : Option (Ident × Term) := none
     for src in sources, proof in profiles do
       let src : Ident := src
       let base ← liftTermElabM (embedded src)
@@ -50,10 +67,15 @@ elab_rules : command
         logInfo m!"{target.getId.eraseMacroScopes} reuses the observed CPU path of {src.getId.eraseMacroScopes}"
         emitCachedInput target name (← `(Observed.Profile.certifies (src := $src) $proof (by kernel_rfl)))
         return
+      if partialHit.isNone && Observed.sameLayout base tree then
+        partialHit := some (src,proof)
+    let fallback := match partialHit with
+      | some (src,proof) => fun file => reprobe target src proof file tree
+      | none => freshInput target
     match refs, layouts with
     | some inputs, some verified =>
-      elabCommand (← `(verify_input $target using [$inputs,*] $verified as $name))
+      verifyInput target inputs.getElems verified name fallback
     | _, _ =>
-      elabCommand (← `(verify_input $target using [] noLayouts as $name))
+      verifyInput target #[] (mkCIdent ``noLayouts) name fallback
 
 end M0.FileChecks

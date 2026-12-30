@@ -338,6 +338,119 @@ private def poolSpans : List Window :=
 private def poolMissSpans : List Window :=
   [window "localAllocChunk" 0 15, window "localAllocChunk" 141 175, window "poolAlloc" 129 130]
 
+private def poolGlobalNames : List (String × Selector) :=
+  [("globalAllocChunk", .rust ["20osdk_frame_allocator3set", "8BuddySetKj20_E11alloc_chunk"])]
+
+private def poolGlobalSpans : List Window :=
+  [window "poolAlloc" 145 147, window "poolAlloc" 150 154, window "poolAlloc" 159 165,
+   window "globalAllocChunk" 0 15, window "globalAllocChunk" 141 178]
+
+private def poolRemoveSpans : List Window :=
+  [window "globalAllocChunk" 21 52]
+
+private def poolLocalTakeSpans : List Window := [window "localAllocChunk" 21 140]
+
+private def poolLocalSuccessSpans : List Window := [window "poolAlloc" 131 136, window "poolAlloc" 144 144]
+
+private def poolSelectSpans : List Window := [window "localAllocChunk" 176 178]
+
+private def poolZeroSpans : List Window := [window "globalAllocChunk" 16 20]
+
+private def poolHitSpans : List Window := [window "frameAlloc" 74 81]
+
+private def poolCacheSpans : List Window :=
+  [window "frameAlloc" 127 138, window "frameAlloc" 155 161, window "frameAlloc" 164 170,
+   window "frameAlloc" 176 200, window "frameAlloc" 219 223]
+
+private def poolReturnNames : List (String × Selector) :=
+  [("poolBalance", .rust ["20osdk_frame_allocator5pools9balancing7balance"])]
+
+private def poolReturnSpans : List Window :=
+  [window "globalAllocChunk" 139 140, window "poolAlloc" 137 143,
+   window "poolAlloc" 166 172, window "poolAlloc" 197 203, window "poolAlloc" 206 220]
+
+private def poolBalanceNames : List (String × Selector) :=
+  [("balanceToLocal", .rust ["20osdk_frame_allocator5pools9balancing10balance_toKj20_Kj12_"]),
+   ("balanceToGlobal", .rust ["20osdk_frame_allocator5pools9balancing10balance_toKj12_Kj20_"])]
+
+private def poolBalanceSpans : List Window :=
+  [window "poolBalance" 0 2, window "poolBalance" 6 68, window "poolBalance" 92 143,
+   window "poolBalance" 165 187]
+
+private def poolBalanceLocalSpans : List Window :=
+  [window "poolBalance" 3 5, window "poolBalance" 69 91, window "poolBalance" 144 164]
+
+private def poolSplitSpans : List Window := [window "globalAllocChunk" 53 125]
+
+private def poolTransferNames : List (String × Selector) :=
+  [("localInsertChunk", .rust ["20osdk_frame_allocator3set","8BuddySetKj12_E12insert_chunk"])]
+
+private def poolTransferSpans : List Window := [window "balanceToLocal" 0 80]
+
+private def tableNames : List (String × Selector) :=
+  [("tableClaim", .rust ["8MetaSlot15get_from_unused","17PageTablePageMeta","14KernelPtConfig"]),
+   ("allocFailure", .rust ["4core6result13unwrap_failed","4ostd5error5Error"])]
+
+private def tableSpans : List Window :=
+  [window "newKernelTable" 18 36, window "newKernelTable" 100 107,
+   window "tableClaim" 0 1, window "tableClaim" 7 29, window "tableClaim" 46 51]
+
+private def tableGuardNames : List (String × Selector) :=
+  [("rootLock", .rust ["8FrameRef","17PageTablePageMeta","12UserPtConfig","4lock"])]
+
+private def tableGuardSpans : List Window := [window "newKernelTable" 37 53]
+
+private def tableLockSpans : List Window := [window "rootLock" 0 17, window "rootLock" 30 30]
+
+private def tableLoopNames : List (String × Selector) :=
+  [("tableAllocEntry", .rust ["4node5entry","14KernelPtConfig","13alloc_if_none"])]
+
+private def tableLoopSpans : List Window := [window "newKernelTable" 54 99]
+
+private def tableCursorNames : List (String × Selector) :=
+  [("cursorNew", .rust ["10page_table6cursor","6Cursor","14KernelPtConfigE3new"]),
+   ("cursorDfs", .rust ["10page_table6cursor7locking16dfs_acquire_lock","14KernelPtConfig"])]
+
+private def tableCursorSpans : List Window :=
+  [window "initKernelTable" 44 76, window "cursorNew" 0 294]
+
+private def tableDfsSpans : List Window := [window "cursorDfs" 0 126]
+private def tableCopySpans : List Window := [window "initKernelTable" 77 90]
+private def tableMapNames : List (String × Selector) :=
+  [("cursorMap", .rust ["10page_table6cursor","9CursorMut","14KernelPtConfigE3map"])]
+private def tableMapSpans : List Window := [window "initKernelTable" 91 143]
+private def tableEntryNames : List (String × Selector) :=
+  [("replaceEntry", .rust ["10page_table6cursor","9CursorMut","14KernelPtConfigE17replace_cur_entry"]),
+   ("mapPanic", .rust ["4core9panicking9panic_fmt"])]
+private def tableEntrySpans : List Window :=
+  [window "cursorMap" 0 70, window "cursorMap" 320 326]
+private def tableReplaceNames : List (String × Selector) :=
+  [("pteReplace", .rust ["10page_table4node5entry","5Entry","14KernelPtConfigE7replace"])]
+private def tableReplaceSpans : List Window := [window "replaceEntry" 0 39]
+private def tableReplacedSpans : List Window :=
+  [window "replaceEntry" 40 47, window "replaceEntry" 81 90]
+private def tableMapTailNames : List (String × Selector) :=
+  [("moveForward", .rust ["10page_table6cursor","6Cursor","12UserPtConfigE12move_forward"])]
+private def tableAdvanceSpans : List Window :=
+  [window "moveForward" 0 16, window "moveForward" 39 42]
+private def tableMapTailSpans : List Window :=
+  [window "cursorMap" 71 73, window "cursorMap" 205 220]
+private def tableInstallSpans : List Window := [window "pteReplace" 0 213]
+
+private def tableAllocEntrySpans : List Window := [window "tableAllocEntry" 0 100]
+private def tableAllocFailureSpans : List Window := [window "tableAllocEntry" 101 108]
+
+private def poolLocalSpans : List Window :=
+  [padded "localInsertChunk" 0 70, window "localInsertChunk" 103 160,
+   window "localInsertChunk" 234 239]
+
+private def poolFinishNames : List (String × Selector) :=
+  [("dropLast", .rust ["4ostd2mm5frame4meta","8MetaSlot18drop_last_in_place"]),
+   ("onDrop", .rust ["20osdk_frame_allocator5chunk12FreeHeadMeta","12AnyFrameMeta7on_drop"])]
+
+private def poolFinishSpans : List Window :=
+  [window "globalAllocChunk" 126 138, window "dropLast" 0 32, window "onDrop" 0 0]
+
 private def blockNames : List (String × Selector) :=
   [("cpuLocalStorages", .rust ["4ostd3cpu5local18CPU_LOCAL_STORAGES"]),
    ("fdtU32", .rust ["7FdtData3u32"])]
@@ -467,7 +580,10 @@ def main (args : List String) : IO Unit := do
   let input := File.pack (← IO.FS.readBinFile ".lake/m0/m0.elf")
   let some img := M0.File.load input | throw (IO.userError "invalid M0 ELF")
   let some syms := img.file.symbols? | throw (IO.userError "invalid or missing .symtab")
-  let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames
+  let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames ++ poolGlobalNames ++
+    poolReturnNames ++ poolBalanceNames ++ poolFinishNames ++ poolTransferNames ++ tableNames ++
+    tableGuardNames ++ tableLoopNames ++ tableCursorNames ++ tableMapNames ++ tableEntryNames ++
+    tableReplaceNames ++ tableMapTailNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -485,12 +601,74 @@ def main (args : List String) : IO Unit := do
   outputFile args "M0/Code/FormatImage.lean" formatImage
   let pool ← generate img tables bindings poolNames poolSpans "poolBindings" "poolSnapshot"
   outputFile args "M0/Code/PoolImage.lean" pool
+  let global ← generate img tables bindings poolGlobalNames poolGlobalSpans
+    "poolGlobalBindings" "poolGlobalSnapshot"
+  outputFile args "M0/Code/PoolGlobalImage.lean" global
+  let ret ← generate img tables bindings poolReturnNames poolReturnSpans
+    "poolReturnBindings" "poolReturnSnapshot"
+  outputFile args "M0/Code/PoolReturnImage.lean" ret
+  let balance ← generate img tables bindings poolBalanceNames poolBalanceSpans
+    "poolBalanceBindings" "poolBalanceSnapshot"
+  outputFile args "M0/Code/PoolBalanceImage.lean" balance
+  let finish ← generate img tables bindings poolFinishNames poolFinishSpans
+    "poolFinishBindings" "poolFinishSnapshot"
+  outputFile args "M0/Code/PoolFinishImage.lean" finish
+  let transfer ← generate img tables bindings poolTransferNames poolTransferSpans
+    "poolTransferBindings" "poolTransferSnapshot"
+  outputFile args "M0/Code/PoolTransferImage.lean" transfer
+  let table ← generate img tables bindings tableNames tableSpans "tableBindings" "tableSnapshot"
+  outputFile args "M0/Code/TableImage.lean" table
+  let guardImage ← generate img tables bindings tableGuardNames tableGuardSpans
+    "tableGuardBindings" "tableGuardSnapshot"
+  outputFile args "M0/Code/TableGuardImage.lean" guardImage
+  let loopImage ← generate img tables bindings tableLoopNames tableLoopSpans
+    "tableLoopBindings" "tableLoopSnapshot"
+  outputFile args "M0/Code/TableLoopImage.lean" loopImage
+  let cursorImage ← generate img tables bindings tableCursorNames tableCursorSpans
+    "tableCursorBindings" "tableCursorSnapshot"
+  outputFile args "M0/Code/TableCursorImage.lean" cursorImage
+  let mapImage ← generate img tables bindings tableMapNames tableMapSpans
+    "tableMapBindings" "tableMapSnapshot"
+  outputFile args "M0/Code/TableMapImage.lean" mapImage
+  let entryImage ← generate img tables bindings tableEntryNames tableEntrySpans
+    "tableEntryBindings" "tableEntrySnapshot"
+  outputFile args "M0/Code/TableEntryImage.lean" entryImage
+  let replaceImage ← generate img tables bindings tableReplaceNames tableReplaceSpans
+    "tableReplaceBindings" "tableReplaceSnapshot"
+  outputFile args "M0/Code/TableReplaceImage.lean" replaceImage
+  let tailImage ← generate img tables bindings tableMapTailNames tableMapTailSpans
+    "tableMapTailBindings" "tableMapTailSnapshot"
+  outputFile args "M0/Code/TableMapTailImage.lean" tailImage
   let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
   outputFile args "M0/Code/Blocks/Bindings.lean" blocks
   for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans),
-      ("allocator", "Allocator", allocatorSpans), ("poolMiss", "PoolMiss", poolMissSpans)] do
+      ("allocator", "Allocator", allocatorSpans), ("poolMiss", "PoolMiss", poolMissSpans),
+      ("poolRemove", "PoolRemove", poolRemoveSpans), ("poolSplit", "PoolSplit", poolSplitSpans),
+      ("poolLocal", "PoolLocal", poolLocalSpans), ("poolZero", "PoolZero", poolZeroSpans),
+      ("poolCache", "PoolCache", poolCacheSpans), ("poolHit", "PoolHit", poolHitSpans),
+      ("poolLocalTake", "PoolLocalTake", poolLocalTakeSpans),
+      ("poolLocalSuccess", "PoolLocalSuccess", poolLocalSuccessSpans),
+      ("poolBalanceLocal", "PoolBalanceLocal", poolBalanceLocalSpans),
+      ("poolSelect", "PoolSelect", poolSelectSpans),
+      ("tableLock", "TableLock", tableLockSpans),
+      ("tableDfs", "TableDfs", tableDfsSpans),
+      ("tableCopy", "TableCopy", tableCopySpans),
+      ("tableInstall", "TableInstall", tableInstallSpans),
+      ("tableReplaced", "TableReplaced", tableReplacedSpans),
+      ("tableAdvance", "TableAdvance", tableAdvanceSpans),
+      ("tableAllocFailure", "TableAllocFailure", tableAllocFailureSpans),
+      ("tableAllocEntry", "TableAllocEntry", tableAllocEntrySpans)] do
     let snap ← generate img tables bindings [] ranges "" (name ++ "Snapshot")
     outputFile args ("M0/Code/" ++ file ++ "Image.lean") snap
   let count := spans.length + initSpans.length + metadataSpans.length + allocatorSpans.length +
-    spillSpans.length + formatSpans.length + poolSpans.length + poolMissSpans.length
+    spillSpans.length + formatSpans.length + poolSpans.length + poolMissSpans.length +
+    poolGlobalSpans.length + poolRemoveSpans.length + poolReturnSpans.length +
+    poolBalanceSpans.length + poolBalanceLocalSpans.length + poolSplitSpans.length +
+    poolFinishSpans.length + poolTransferSpans.length +
+    poolLocalSuccessSpans.length + poolLocalTakeSpans.length + poolSelectSpans.length + poolLocalSpans.length + poolZeroSpans.length + poolCacheSpans.length + poolHitSpans.length +
+    tableSpans.length + tableGuardSpans.length + tableLockSpans.length + tableLoopSpans.length +
+    tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
+    tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
+    tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
+    tableAdvanceSpans.length + tableMapTailSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

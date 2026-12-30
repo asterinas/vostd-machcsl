@@ -18,8 +18,8 @@ private def ops : List Instruction :=
   ⟨entry,storePC,.core (.simple (.addi 2 2 frameShift))⟩ ::
     (storeOps storePC slots ++ locateOps)
 
-def result (r : RegMap) :=
-  let q := (((r.set 2 Pool.stack).set 8 (r.get 11)).set 21 (r.get 3))
+def result (r : RegMap) (base : PAddr := Pool.stack) :=
+  let q := (((r.set 2 base).set 8 (r.get 11)).set 21 (r.get 3))
   let q := (q.set 11 (PcRel.upper (rv_pc% KA.poolAlloc [11]) KA.cpuLocal)).set 12
     (PcRel.upper (rv_pc% KA.poolAlloc [12]) KA.localPool)
   let q := ((q.set 11 KA.cpuLocal).set 12 KA.localPool).set 12 (KA.localPool - KA.cpuLocal)
@@ -27,13 +27,13 @@ def result (r : RegMap) :=
 
 variable {s : State}
 
-theorem execute (sp : s.regs.get 2 = Next.allocSP) (cells : CanStore s.mem (spills s.regs)) :
+theorem executeAt {base : PAddr} (sp : s.regs.get 2 + frameShift = base)
+    (cells : CanStore s.mem (assignments (s.regs.set 2 base) slots)) :
     Early.run entry s sites imageBank =
-      some (exitPC,⟨result s.regs,install s.mem (spills s.regs)⟩) := by
+      some (exitPC,⟨result s.regs base,install s.mem (assignments (s.regs.set 2 base) slots)⟩) := by
   apply Instruction.link (ops := ops) (by kernel_rfl)
   unfold ops
-  unfold spills at cells
-  erw [adjust Pool.stack (congrArg (· + frameShift) sp),push cells]
+  erw [adjust base sp,push cells]
   rw [show storePC + BitVec.ofNat 64 (slots.length * 2) = locatePC by kernel_rfl]
   unfold locateOps
   erw [move (s.regs.get 11),move (s.regs.get 3),
@@ -42,6 +42,11 @@ theorem execute (sp : s.regs.get 2 = Next.allocSP) (cells : CanStore s.mem (spil
     core 11 KA.cpuLocal,core 12 KA.localPool,Steps.sub (KA.localPool - KA.cpuLocal),
     Segment.add (CpuLocal.address (s.regs.get 3) KA.cpuLocal KA.localPool)]
   kernel_rfl
+
+theorem execute (sp : s.regs.get 2 = Next.allocSP) (cells : CanStore s.mem (spills s.regs)) :
+    Early.run entry s sites imageBank =
+      some (exitPC,⟨result s.regs,install s.mem (spills s.regs)⟩) :=
+  executeAt (congrArg (· + frameShift) sp) cells
 
 theorem run (h : Ready s) :
     ∃ t, Early.run entry s sites imageBank = some (exitPC,t) ∧ Post s t := by

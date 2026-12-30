@@ -1,6 +1,7 @@
 import M0.Runtime.Geometry.DecodeWord
 import M0.Runtime.Metadata.Steps
 import M0.Code.Project
+import M0.Runtime.PadIntegral.Bitwise
 
 /-! Execute the FDT iterator's one-cell routine for either field.
 The two cursor words are the only writes, and each increment is four. -/
@@ -25,13 +26,7 @@ private theorem flat : program.flatten [base,(rv_pc% Blocks.fdtU32 [3])] = some 
 
 variable {b : BootConfig} {r : RegMap} {m : Memory} {ptr : PAddr} {x : Four}
 
-private theorem combine {pc npc : PAddr} {d rs rt : Reg} {bank : RamBank}
-    {xs : List Instruction} (v : PAddr) (eq : r.get rs ||| r.get rt = v := by rfl)
-    (nz : d ≠ 0 := by decide) :
-    Instruction.execute bank pc ⟨r,m⟩ (⟨pc,npc,.core (.or d rs rt)⟩::xs) =
-      Instruction.execute bank npc ⟨r.set d v,m⟩ xs := by
-  apply PadIntegral.core
-  simp only [Action.compute,checkedWrite,ite_eq_left nz,applyWord_eq,eq]
+open PadIntegral (combine)
 
 def result (r : RegMap) (f : Field) (ptr : PAddr) (x : Four) : RegMap :=
   let v := (((r.set 11 (f.total .one)).set 12 4).set 12 ptr).set 13 (u x.c)

@@ -65,7 +65,7 @@ theorem path_cost (x : Names) (s : Search) (a : x.cpus ≠ []) (b : x.cores ≠ 
 
 variable [w : Stack.Window]
 
-private theorem run_split (h : Mask) (d : Data) (pc : PAddr) (s : Model) (m n : Nat) :
+theorem run_split (h : Mask) (d : Data) (pc : PAddr) (s : Model) (m n : Nat) :
     Family.run h d pc s (m+n) =
       (Family.run h d pc s m).bind (fun q => Family.run h d q.1 q.2 n) := by
   induction m generalizing pc s with

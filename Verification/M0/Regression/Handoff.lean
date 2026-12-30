@@ -71,22 +71,18 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          M0.Runtime.Kspace.Pool.exitPC ((i.descriptorPoint k image n).state f real
+          KA.replaceEntry ((i.descriptorPoint k image n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel
-  have result : i.boundary k image (i.supervisorEntry k image GF) :=
-    hardwareKernelSafety (GF := GF) hw [] sel (by decide +kernel) (.inl geo)
-  rw [Input.boundary,ite_eq_left (geo.room i.supported.valid)] at result
-  obtain ⟨ap,_,_,finish⟩ := result
-  refine ⟨ap + Metadata.suffixBlocks i.config,?_⟩
+  have exit : Input.kspacePC i.config = KA.replaceEntry := by decide +kernel
+  obtain ⟨n,finish⟩ := KernelSafety.atPC (hardwareKernelSafety (GF := GF) hw) sel
+    (by decide +kernel) geo exit
+  refine ⟨n,?_⟩
   intro σ
   dsimp only
   intro memory
-  have path := finish (handoff GF) program σ owns memory
-  have exit : Input.kspacePC i.config = M0.Runtime.Kspace.Pool.exitPC := by decide +kernel
-  rw [← exit]
-  exact path
+  exact finish (handoff GF) program σ owns memory
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub

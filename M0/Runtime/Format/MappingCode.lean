@@ -9,7 +9,7 @@ open MachCSL M0.Early M0.Mapped Metadata.Borrow Blocks
 set_option maxHeartbeats 2600000
 set_option maxRecDepth 65536
 
-private theorem fillRows : Allocation.Memset.rows ⊆ toWriter.rows := by
+theorem fillRows : Allocation.Memset.rows ⊆ toWriter.rows := by
   have part (p : Replay.Piece) (found : toWriter.lookup p.pc = some p) :
       p.rows ⊆ toWriter.rows := fun _ h => (Replay.Program.selected found).2 _ h
   unfold Allocation.Memset.rows

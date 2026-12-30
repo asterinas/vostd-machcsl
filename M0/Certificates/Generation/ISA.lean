@@ -17,7 +17,7 @@ open Family
 deriving instance Lean.ToExpr for Round
 deriving instance Lean.ToExpr for Plan
 
-def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
+def traceTo {d : Data} {h : Mask} (rule : Queries.Segments.Rule h d) (c : Cut) (endPC : PAddr)
     (mayStop : Bool) (nextCpu := false) (alternative : PAddr → Bool := fun _ => false) :
     Except String (Pieces × Cut) := do
   let mut pc := c.pc
@@ -29,16 +29,18 @@ def traceTo (d : Data) (guard : Mask) (c : Cut) (endPC : PAddr)
       let t := Cut.freeze pc s
       if n > 0 then pieces := pieces.push (n,t)
       return (pieces.toList,t)
-    let some (dest,nextState) := Family.step guard d pc s | do
+    let some (blocks,dest,nextState) := proposedStep rule pc s | do
       if !mayStop then throw s!"cannot advance ISA branch at {pc}"
       let t := Cut.freeze pc s
       if n > 0 then pieces := pieces.push (n,t)
       return (pieces.toList,t)
     pc := dest
     s := nextState
-    n := n + 1
-    if n == 1200 then
-      pieces := pieces.push (n,Cut.freeze pc s)
+    n := n + blocks
+    if n ≥ 1200 then
+      let cut := Cut.freeze pc s
+      pieces := pieces.push (n,cut)
+      s := cut.model
       n := 0
   throw s!"ISA branch search exhausted after {proposalBudget d.size} iterations"
 
@@ -48,7 +50,7 @@ private def branch (a : Pattern.ISA.Arm) (img : Image) (dt : File) (guard : Mask
     (c : Cut) (endPC : PAddr) (mayStop : Bool) : Except String (Pieces × Cut) :=
   match Pattern.ISA.tryArm a img dt guard c with
   | some (n,t) => .ok ([(n,t)],t)
-  | none => traceTo (framed img dt) guard c endPC mayStop
+  | none => traceTo (Queries.Segments.names dt (framed img dt) (mask := guard)) c endPC mayStop
 
 def strip (c : Cut) : Cut :=
   { c with cells := c.cells.filter (fun x => x.pos + x.width ≤ 0x3cd8 || 0x3d00 ≤ x.pos) }
@@ -93,7 +95,7 @@ def proposePlan (img : Image) (src : File) : Except String Plan := do
   let guard := scanMask src
   let (before,first) ← match Pattern.ISA.Lead.applyAt img src guard start with
     | some t => pure ([(Pattern.ISA.Lead.count (Pattern.ISA.Lead.form src),t)],t)
-    | none => traceTo (data img src) guard start stop true
+    | none => traceTo (Queries.Segments.names src (data img src) (mask := guard)) start stop true
   let entry := strip first
   unless covers first (invariant entry false) do throw "ISA seed masks missing"
   let mut c := entry
@@ -155,6 +157,7 @@ def proposeEvidence (img : Image) (dt : File) : Lean.Elab.Term.TermElabM Lean.Ex
       Lean.logInfo m!"proposed ISA loop over {p.rounds.length} CPU slots"
       return Lean.toExpr (Evidence.shared p)
   let raw ← proposeCuts (Family.probeMask dt) (data img dt) start stop
+    (Queries.Segments.names dt (data img dt) (mask := probeMask dt))
   return Lean.mkApp (Lean.mkConst ``Evidence.trace) raw
 
 end M0.Runtime.Reloc.Feature

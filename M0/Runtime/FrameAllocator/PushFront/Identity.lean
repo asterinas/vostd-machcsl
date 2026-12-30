@@ -1,4 +1,5 @@
 import M0.Runtime.FrameAllocator.PushFront.Check
+import M0.Runtime.FrameAllocator.Insertion.Publish
 import M0.Runtime.FrameAllocator.ListId.Link
 
 /-! After either ID path the list and the descriptor writer agree
@@ -36,11 +37,8 @@ theorem assignRun (h : Ready b r s lo k false id total)
       some (tagPC false,assignedState t k id) := by
   have slot := inc.writes.has (show Has s.mem (field k 24) 8 from ⟨_,h.vacant.id⟩)
   have va : t.regs.get 10 = Buddy.buddyVA k := inc.keeps 10
-  apply Instruction.link (ops :=
-    [⟨ListId.exitPC .insert,tagPC false,.store .sd 10 12 24⟩]) (by kernel_rfl)
-  erw [Segment.store (op := .sd) (Buddy.legalVA h.small 24) slot id
-    (by exact congrArg (· + 24) va) (by exact inc.old)]
-  rfl
+  exact Insertion.Publish.assign (s := t) (p := tagPC true) (base := Buddy.set) (k := k)
+    (xs := install) (by kernel_rfl) (Buddy.legalVA h.small 24) slot va inc.old
 
 theorem assignPost (l : Layout b lo k) (h : Ready b r s lo k false id total)
     (inc : ListId.Post (checked s k 0) t id) :

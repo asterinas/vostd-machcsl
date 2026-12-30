@@ -6,11 +6,12 @@ the strongest checked result and the remaining question together when
 adding a case. Run `lake build Tests.M0.Geometry Tests.M0.Descriptors`
 to check the sizing examples without building a new kernel.
 
-The executable used here was built from Asterinas
+The earlier cases used an executable built from Asterinas
 [`2a18de486f6d`](https://github.com/asterinas/asterinas/tree/2a18de486f6d30b05f9d6a6cd2d284f21d7ebc17/ostd)
 with OSDK 0.19.0. Its SHA-256 is
 `fd80a3f350dc09805f8e41567dd7e3fa94eb36657b4ea729190acebcd6d2570a`.
-The [migration report](m0-migration-6764cd887.md) identifies the later ELF.
+The [migration report](m0-migration-6764cd887.md) identifies the later ELF
+used for cases 6 through 8.
 The rounded image end remains unchanged. On that build the two PCs in
 cases 3 and 4 are `KA.skipNode + 0x26a` (`0xffffffff80273b58`) and
 `KA.initramfs + 0xca` (`0xffffffff80263816`), respectively.
@@ -117,3 +118,105 @@ pages stay reserved after handoff. Check which pages the reset stub
 can relinquish and how a platform with resident firmware communicates
 its reservations before applying the result there. Registering a block
 in the free lists alone does not show that its payload was overwritten.
+
+**First allocation from the prefix.** The
+[`fromPrefix` regression](../Verification/M0/Regression/Hardware.lean)
+uses three enabled harts and 170 advertised pages starting at
+`0x801f8000`. The eight-page firmware prefix ends exactly at the ELF
+load address. The first 32 KiB cache refill selects that entire prefix
+at order 3. The constructor passes its first page to
+`MetaSlot::get_from_unused`. The descriptor and the payload are in
+different memory regions. A proof of descriptor ownership alone cannot
+justify zeroing the payload. The firmware layout and the absence of a
+separate reservation in this DTB matter to this example.
+
+## 6. Balancing requests less than one page
+
+**OSDK frame allocator, linked revision 6764cd887.** The
+[hardware regression](../Verification/M0/Regression/Hardware.lean)
+uses the four-slot QEMU template, enables hart IDs 15, 13 and 9, and
+enters on hart 9. The board provides 8 GiB. The DTB advertises only
+161 pages in `[0x801ff000, 0x802a0000)`. Its 5,734 bytes start at
+`0x8029d000`. The firmware prefix is one page. The file is decoded
+and the supervisor theorem applies to this placement. Run
+`lake build +Verification.M0.Regression.Hardware` with the QEMU fixtures.
+
+The first request for eight pages fails. Five free pages remain.
+[The balancing policy](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/osdk/deps/frame-allocator/src/pools/balancing.rs)
+divides 20,480 bytes by three enabled CPUs, then by two, and asks to
+transfer 3,413 bytes. In
+[`lesser_order_of`](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/osdk/deps/frame-allocator/src/chunk.rs#L26-L32)
+integer division by 4,096 yields zero pages. Subtracting one from
+the resulting zero bit length gives `0xffffffff` in this ELF.
+[The order theorem](../M0/Runtime/Kspace/Pool/Balance/Amount.lean)
+also covers the interval from 16 through 8,191 bytes per CPU when the
+local pool is empty. An independent [512-CPU sizing example](../Tests/M0/Descriptors.lean)
+shows that the same branch can follow a successful eight-page debit.
+That example uses a length fixture only.
+
+The global search rejects orders above 31. The first recursive call
+reduces the order by one and moves the stack pointer down 64 bytes.
+[The linked prefix](../M0/Runtime/Kspace/Refill/Depth.lean) follows
+239 such calls, or 14,340 dynamic instructions. At the next entry
+192 bytes remain above the lower edge of the stack span in this proof.
+This edge is inside the bootstrap stack. The proof does not establish
+a physical stack overflow, a trap or memory corruption.
+
+**To resolve.** Check minimum supported memory and whether balancing
+should skip transfers smaller than one page. Extend the stack proof
+before drawing conclusions about writes beyond its current span.
+
+## 7. Contiguous allocation at the first permanent page table
+
+**Resource boundary.** In the same [four-slot regression](../Verification/M0/Regression/Hardware.lean),
+the `adjacent` theorem compares 171 and 172 advertised pages with the
+same one-page firmware prefix. The DTB stays three pages below the
+end of RAM. With 171 pages the lists hold 15 free pages, but no block
+of order 3 or above. The one-page request triggers an eight-page cache
+refill. The allocator returns failure after balancing and the caller
+reaches the linked `Result::unwrap_failed` entry. With one more page
+the lists hold 16 free pages and the first order-3 search succeeds.
+The root and seven children consume the first batch. At slot 263 the
+local search misses again and the global pool cannot supply another
+order-3 block. Both executions reach the same Rust failure handler,
+at different requests. The proof stops at the call into Rust's panic
+machinery. The minimum memory required by OSTD and the intended
+fallback policy for a small or fragmented bank need separate review.
+
+## 8. Occupied root entry on the first 512 GiB mapping
+
+**Panic call in the linked program.** On the same 16-hart board with
+512 GiB of RAM, select hart 13 as the only enabled CPU. Reserve a 2 MiB
+firmware prefix and place the DTB at physical address `0x100000000`.
+The [paired regression](../Verification/M0/Regression/DirectMap.lean)
+changes the length of the advertised bank by one page. Both inputs
+complete all 33 batches of permanent page-table construction.
+
+| Advertised physical range | Capacity | First mapping attempt | Checked endpoint |
+| --- | ---: | --- | --- |
+| `[0x80000000, 2^39 - 4096)` | 510 GiB less 4 KiB | 1 GiB, child slot 0 vacant | `replace_cur_entry` at `0xffffffff802576fa` |
+| `[0x80000000, 2^39)` | 510 GiB | 512 GiB, root slot 256 valid | `panic_fmt` at `0xffffffff80277256` |
+
+[Kernel space](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/mm/kspace/mod.rs#L245-L261)
+maps from physical address zero up to the exclusive physical end.
+Consequently a bank starting at 2 GiB can trigger a 512 GiB request
+with just 510 GiB of advertised capacity. The [RISC-V configuration](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/arch/riscv/mm/mod.rs#L29-L36)
+allows level four. The [shared kernel root](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/mm/page_table/mod.rs#L343-L357)
+already has child tables in slots 256 through 511. The first level-four
+request therefore encounters a valid nonleaf entry where
+[`CursorMut::map`](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd/src/mm/page_table/cursor/mod.rs#L475-L479)
+requires an absent entry.
+
+[`firstMap` and `mapDiagnostic`](../Verification/M0/Output.lean)
+connect the load at `0xffffffff802578d6` and the test at
+`0xffffffff802578da` to the call arguments and the ELF string
+`mapping over an already mapped page`. The supervisor proof stops at
+the callee entry. It does not establish termination, the effects of
+the panic handler or memory corruption. This collision concerns the
+page size selected for the permanent map, independently of the
+descriptor placement bound in case 2.
+
+Run `lake build +Verification.M0.Regression.DirectMap` with the M0
+artifacts. Check whether the intended platform range permits this
+configuration and whether the mapper should limit leaf size below
+the shared root level.

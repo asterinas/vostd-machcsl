@@ -29,8 +29,9 @@ theorem front (access : Mapped.Access cpu cfg K)
   let t := checked s k id (Unused.cursor prev)
   have read := checkAt (assigned := true) cpu hc bank access (dyn 2 (by decide))
     h.small h.set h.cursor h.owned.order h.list.id h.list.head h.nonzero
-  have tag := Fill.store cpu hc access (s := t) (dyn 7 (by decide)) (tagPC true)
-    (tagRow true) 9 12 56 id (by exact congrArg (· + 56) h.cursor) rfl ⟨_,h.owned.tag⟩
+  have tag := Insertion.tagAt cpu hc access (u := t) (p := tagPC true) (tag := tagRow true)
+    (tailPC := goPC true) (dyn 7 (by decide)) h.cursor rfl ⟨_,h.owned.tag⟩ rfl
+    (by decide +kernel) rfl
   have cond : bcond .BNE (Unused.cursor prev) 0 = true := by
     have ne : Unused.cursor prev ≠ 0#64 := nz
     simp [bcond,ne]

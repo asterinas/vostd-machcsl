@@ -1,5 +1,5 @@
 import M0.Runtime.Format.Progress
-import M0.Runtime.Metadata.Borrow.Captured.Storage
+import M0.Runtime.Metadata.Borrow.Captured.SpareBoot
 import M0.Runtime.Metadata.Borrow.Traversal.Spec
 
 /-! Recover the empty entries traversed in the three bootstrap tables.
@@ -81,6 +81,12 @@ theorem scanCursors {img : Image} (geo : Geometry.Suitable i.config)
     (Pools.Cursors.afterMetadata i.config).Valid i.scanRAM machine.ram :=
   (i.afterValidFor geo code).keepAbove (i.remainingAbove geo)
     (fun addr lo prior => retainAbove addr lo i.descriptorPool prior gaps (List.Subset.refl _))
+
+theorem scanSpare {img : Image} (geo : Geometry.Suitable i.config)
+    (code : ProgramCode img Format.Console.program) :
+    Borrow.Captured.Spare i.config (Pools.Cursors.afterMetadata i.config) i.scanRAM :=
+  (i.descriptorSpare geo code).keep fun p lo free =>
+    retainAbove p (Nat.le_trans (i.remainingAbove geo) lo) i.descriptorPool free gaps (List.Subset.refl _)
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

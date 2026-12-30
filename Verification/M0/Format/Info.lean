@@ -1,5 +1,6 @@
 import Verification.M0.Request
 import M0.Runtime.Format.Info
+import M0.Code.TableCursorImage
 
 /-! The console ECALL, loop branches, return and remaining bytes of the
 level string are checked against the original, loaded ELF. -/
@@ -10,6 +11,17 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 6400000
 
 theorem pool_symbols : image.checkSymbols KA.poolBindings = true := by decide +kernel
+theorem pool_global_symbols : image.checkSymbols KA.poolGlobalBindings = true := by decide +kernel
+theorem pool_return_symbols : image.checkSymbols KA.poolReturnBindings = true := by decide +kernel
+theorem pool_balance_symbols : image.checkSymbols KA.poolBalanceBindings = true := by decide +kernel
+theorem pool_finish_symbols : image.checkSymbols KA.poolFinishBindings = true := by decide +kernel
+theorem pool_transfer_symbols : image.checkSymbols KA.poolTransferBindings = true := by decide +kernel
+theorem table_symbols : image.checkSymbols KA.tableBindings = true := by decide +kernel
+theorem table_guard_symbols : image.checkSymbols KA.tableGuardBindings = true := by decide +kernel
+theorem table_loop_symbols : image.checkSymbols KA.tableLoopBindings = true := by decide +kernel
+theorem table_cursor_symbols : image.checkSymbols KA.tableCursorBindings = true := by decide +kernel
+theorem table_map_symbols : image.checkSymbols KA.tableMapBindings = true := by decide +kernel
+theorem table_entry_symbols : image.checkSymbols KA.tableEntryBindings = true := by decide +kernel
 
 theorem service_instructions : codeOK image Console.reservedCode = true := by decide +kernel
 theorem writer_instructions (xs : List (BitVec 8)) :
@@ -65,7 +77,10 @@ private theorem allocator_fresh : Input.fresh Console.allocatorCode = true := by
 
 private theorem insertion_fresh : Input.fresh Console.insertionCode = true := by decide +kernel
 
-private theorem kspace_fresh : Input.fresh Console.kspaceCode = true := by decide +kernel
+private theorem kspace_fresh : Input.fresh Console.kspaceCode = true := by
+  simp only [Console.kspaceCode,fresh_append]
+  repeat' apply And.intro
+  all_goals decide +kernel
 
 theorem service_fresh : Input.fresh Console.reservedCode = true := by
   simp only [Console.reservedCode,fresh_append,borrow_fresh,inventory_fresh,allocator_fresh,

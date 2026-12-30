@@ -1,7 +1,7 @@
 import M0.Layout.FdtKeys
 import M0.Certificates.LinkedKeys
 import M0.Certificates.Family.Queries.Framed
-import M0.Certificates.Family.Queries.Property.Name
+import M0.Certificates.Family.Queries.Segments.Link
 
 /-! Validate the call to core::str::from_utf8 on property names at any address. The executed instructions depend on alignment.
 The probes are relative to the preceding aligned address. Stack slots
@@ -104,9 +104,7 @@ def plan (sp : Nat) (img : Image) (dt : File) (pos : Nat) :
   else Plan.fail
 
 /-- Short links run directly from the preceding result. -/
-def direct (img : Image) (dt : File) (n : Nat) : Plan dt (Discover.data img dt) n where
-  apply c := Family.advance (scanMask dt) (Discover.data img dt) c n
-  sound h := h
+abbrev direct (img : Image) (dt : File) := Segments.direct dt (Discover.data img dt)
 
 /-- A complete visit from the property header to the caller, including
 the UTF-8 check and the two blocks consuming its result. -/

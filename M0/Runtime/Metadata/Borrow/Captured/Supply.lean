@@ -1,4 +1,4 @@
-import M0.Runtime.Metadata.Borrow.Captured.Storage
+import M0.Runtime.Metadata.Borrow.Captured.Spare
 
 /-! A one-page allocation for a missing table uses the same low-first
 cursors as the earlier descriptor request. RAM membership and ownership
@@ -14,6 +14,7 @@ structure Supply (b : BootConfig) (s : Cursors) (r : FreeRAM) : Prop where
   above : (table b).toNat ≤ s.low.tail.toNat
   low : s.low.limit = (Arena.ofBoot b).lowLimit
   high : s.high.limit = (Arena.ofBoot b).highLimit
+  spare : Spare b s r
 
 variable {b : BootConfig} {s : Cursors} {r : FreeRAM} {bank : RamBank} {a : PAddr}
 
@@ -26,7 +27,8 @@ private theorem limits (b : BootConfig) :
 /-- Restrict the board-level free pool to RAM advertised to this kernel. -/
 theorem Supply.afterMetadata (p : Plan b)
     (v : (Cursors.afterMetadata b).Valid r bank)
-    (start : Input.Tail.apPA.toNat ≤ (Cursors.afterMetadata b).low.tail.toNat) :
+    (start : Input.Tail.apPA.toNat ≤ (Cursors.afterMetadata b).low.tail.toNat)
+    (spare : Spare b (Cursors.afterMetadata b) r) :
     Supply b (Cursors.afterMetadata b) r := by
   obtain ⟨lo,hi⟩ := limits b
   rw [← p.table_eq] at start
@@ -36,7 +38,7 @@ theorem Supply.afterMetadata (p : Plan b)
     change (lowEnd (layoutFor b)).toNat ≤ b.ram.limit
     rw [lowEnd_eq]
     exact Nat.le_trans (Nat.min_le_left ..) (Nat.le_of_lt p.top.1)
-  refine ⟨⟨{ v.low with lower := lower,upper := upper },?_⟩,start,lo,hi⟩
+  refine ⟨⟨{ v.low with lower := lower,upper := upper },?_⟩,start,lo,hi,spare⟩
   rcases v.high with empty | ⟨sep,active⟩
   · exact .inl empty
   have cap : (remainingHigh b).limit.toNat ≤ b.ram.limit := by
@@ -64,7 +66,7 @@ theorem Supply.next (h : Supply b s r) (hit : (s.step 4096).1 = some a) :
   obtain ⟨_,nextValid,progress⟩ := h.valid.step pageSize
   rw [hit] at nextValid
   exact ⟨nextValid,Nat.le_trans h.above progress.low,progress.lowEnd.trans h.low,
-    progress.highEnd.trans h.high⟩
+    progress.highEnd.trans h.high,h.spare.step hit⟩
 
 theorem Supply.page (h : Supply b s r) (hit : (s.step 4096).1 = some a)
     (mapped : a.toNat + 4096 ≤ linearLimit) : Page b a := by

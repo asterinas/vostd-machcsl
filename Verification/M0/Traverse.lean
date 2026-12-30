@@ -30,9 +30,7 @@ elab "trace_boot " src:ident " as " result:ident : command => do
   let b := decl "Tables"
   let c := decl "Initrd"
   let d := decl "Extensions"
-  elabCommand (← `(check_run $src, arguments as $a))
-  elabCommand (← `(check_run $src, reservations as $b))
-  elabCommand (← `(check_run $src, initramfs as $c))
+  checkSearches src a b c
   elabCommand (← `(check_run $src, extensions as $d))
   elabCommand (← `(join_runs $src using $a, $b, $c, $d as $result))
 

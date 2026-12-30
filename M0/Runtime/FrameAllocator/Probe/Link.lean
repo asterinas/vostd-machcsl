@@ -1,4 +1,5 @@
 import M0.Runtime.FrameAllocator.Probe.Hit
+import M0.Runtime.FrameAllocator.Insertion.Install
 import M0.Runtime.FrameAllocator.ListId.Link
 
 namespace M0.Runtime.FrameAllocator.Probe
@@ -20,10 +21,8 @@ theorem Post.keep {issued : Bool} {a n x} (post : Post s t k id issued)
   obtain ⟨_,_,one,two,three⟩ := post.trace
   exact three.keep (two.keep (one.keep old scratch) counter) list
 
-private def storeOps := rv_ops% store
-
 def issued (u : State) (k : Nat) (id : PAddr) : State :=
-  ⟨u.regs,put (field k) 8 id u.mem⟩
+  Insertion.Inspect.installed u Buddy.set k id
 
 theorem available {reached : Bool} (h : Ready b s lo k id) (out : Checked s t k id 0 reached) :
     Word t.mem (field k) 8 0 :=
@@ -32,27 +31,15 @@ theorem available {reached : Bool} (h : Ready b s lo k id) (out : Checked s t k 
 theorem storeRun (h : Ready b s lo k id) (out : Checked s t k id 0 true)
     (inc : ListId.Post t u id) :
     Early.run storePC u store imageBank = some (exitPC,issued u k id) := by
-  have cell : Has u.mem (field k) 8 := inc.writes.has ⟨_,available h out⟩
-  have list : u.regs.get 8 = Buddy.buddyVA k := (inc.keeps 8).trans (out.compared rfl).1
-  have skip : bcond .BNE (u.regs.get 11) (u.regs.get 12) = true := by
-    rw [inc.keeps 11,inc.old]
-    exact bne_iff_ne.mpr (out.compared rfl).2.1
-  apply Instruction.link (ops := storeOps) (by kernel_rfl)
-  unfold storeOps
-  erw [Segment.store (op := .sd) (Buddy.legalVA h.small 24) cell id
-      (congrArg (·+24) list) inc.old,
-    PadIntegral.branch (dest := exitPC) true (by decide +kernel) (by exact skip) (by kernel_rfl)]
-  rfl
+  exact Insertion.Inspect.storeRun (p := Insert.entry) (base := Buddy.set) (k := k)
+    (xs := store) (by kernel_rfl) (by decide +kernel) (Buddy.legalVA h.small 24)
+    ⟨_,available h out⟩ (out.compared rfl).1 (out.compared rfl).2.1 inc
 
 theorem postHit (h : Ready b s lo k id) (out : Checked s t k id 0 true)
     (inc : ListId.Post t u id) : Post s (issued u k id) k id true := by
-  have cell : Has u.mem (field k) 8 := inc.writes.has ⟨_,available h out⟩
-  refine ⟨?_,same cell id,other inc.count (.inr (fieldAfter h.small)) id,
-    t.mem,u.mem,out.writes,inc.writes,Writes.store _ _ _ _⟩
-  intro i hi
-  have old := out.keeps i hi
-  simp only [List.mem_cons,List.not_mem_nil,or_false] at hi
-  rcases hi with rfl|rfl|rfl|rfl|rfl <;> exact (inc.keeps _ (by decide)).trans old
+  obtain ⟨keep,tag,count⟩ := Insertion.Inspect.post (base := Buddy.set) (k := k)
+    ⟨_,available h out⟩ (.inr (fieldAfter h.small)) out.keeps inc
+  exact ⟨keep,tag,count,_,_,out.writes,inc.writes,Writes.store _ _ _ _⟩
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2}

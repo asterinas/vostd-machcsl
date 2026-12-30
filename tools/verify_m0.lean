@@ -1,5 +1,6 @@
 import Verification.M0.ObservedSource
 import Verification.M0
+import Verification.M0.Automatic
 
 /-! Run `lake lean tools/verify_m0.lean` from the repository root.
 Lake builds the imported proofs. Set M0_OBSERVED_DTB to cache the selected
@@ -46,6 +47,26 @@ private def checkInput (path : System.FilePath) (embedded : M0.File) : Elab.Comm
 
 private def hex (n : Nat) : String := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
+private def allocationStop (pc : PAddr) : String :=
+  if pc == KA.allocFailure then "at Result::unwrap_failed after an unsuccessful cache refill"
+  else if pc == KA.balanceToLocal then "at the global-to-local pool transfer"
+  else if pc == KA.balanceToGlobal then "at the local-to-global pool transfer"
+  else if pc == Kspace.Table.AllocEntry.allocReturn then "at the return from the cache refill"
+  else if pc == KA.memset then "at memset before the first write to a protected or unmapped page"
+  else "at the allocator boundary"
+
+private def boundaryText (b : BootConfig) (pc : PAddr) : String :=
+  if pc == Runtime.Metadata.Borrow.Commit.panicPC then
+    "at unwrap_failed after exhausting the early pools"
+  else if pc == KA.mapPanic then
+    "at panic_fmt because root slot 256 already points to a child when mapping a 512 GiB page"
+  else if pc == KA.replaceEntry then
+    "at replace_cur_entry with a vacant PTE for the first 1 GiB direct mapping"
+  else if Kspace.Table.Boot.active b ∧ Kspace.Table.Boot.Writable (Kspace.Refill.block b) then
+    let slot := Kspace.Table.Boot.stopSlot b
+    s!"{allocationStop pc} while requesting root slot {slot} ({slot - 256} children installed)"
+  else allocationStop pc
+
 private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     Option Runtime.DtbPlacement.Handoff → String
   | none => s!"{mode} has no solution for this hart request and reservation."
@@ -53,15 +74,11 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let b := p.resources.config tree s.pa p.fw
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
-    let stop := if n < total then "before the first inaccessible store"
-      else if Input.kspacePC b == Kspace.Pool.exitPC then
-        "at the global fallback in pools::alloc after a local miss on the 32 KiB refill"
-      else if Input.kspacePC b == Runtime.Metadata.Borrow.Commit.panicPC then
-        "at unwrap_failed after exhausting the early pools"
-      else "at memset before clearing an unmapped table page"
+    let pc := Input.kspacePC b
+    let stop := if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
-      s!"and stops {stop} (PC {hex (Input.kspacePC b).toNat})."
+      s!"and stops {stop} (PC {hex pc.toNat})."
 
 private def report (path : System.FilePath) (tree : M0.File) (plan : Option FileChecks.Proposal) :
     Elab.Command.CommandElabM Unit := do
@@ -122,10 +139,7 @@ elab "check_m0_target" : command => do
     unless (← getEnv).contains proof.getId do
       throwError "Missing observed proof for {input}. Run lake lean tools/verify_m0.lean"
     checkInput input (← Elab.Command.liftTermElabM (embedded src))
-    Elab.Command.elabCommand (← `(verify_input $tree using_observed [$src => $proof]
-      otherwise [FileChecks.dt] FileChecks.layouts as $result))
-  else
-    Elab.Command.elabCommand (← `(verify_input $tree using [FileChecks.dt] FileChecks.layouts as $result))
+  Elab.Command.elabCommand (← `(verify_input $tree as $result))
   Elab.Command.elabCommand (← `(theorem $selected [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
       FileChecks.Result (GF := GF) $tree hart reserved (replan $tree $plan hart reserved) :=

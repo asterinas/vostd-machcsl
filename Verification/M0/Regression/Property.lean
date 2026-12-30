@@ -1,5 +1,6 @@
 import Verification.M0.Search
 import Verification.M0.Fixtures
+import M0.Certificates.Family.Queries.Segments.Link
 
 /-! Exercise the header and NUL scan at the first property of the RTC.
 Point its name offset at different strings. These edits are local to
@@ -40,6 +41,26 @@ example : result nominal "interrupts-extended" 19 = true := by kernel_rfl
 example : result suffix "nterrupts-extended" 18 = true := by kernel_rfl
 example : (readName suffix "interrupts-extended").isSome = false := by kernel_rfl
 example : (readName pastEnd "interrupts-extended").isSome = false := by kernel_rfl
+
+-- Infer the name and execution length from the live cursor. An
+-- intermediate cut cannot use a segment ending beyond its budget.
+private def inferred (dt : File) (budget : Nat) (mask := Family.scanMask dt) :=
+  let rule := Segments.names dt (Discover.data image dt) (mask := mask)
+  match rule.fit start.pc start.model budget with
+  | .within n _ => some n
+  | _ => none
+
+example : (inferred nominal 46) = some 46 := by kernel_rfl
+example : (inferred suffix 46) = some 44 := by kernel_rfl
+example : (inferred nominal 45).isSome = false := by kernel_rfl
+example : (inferred pastEnd 46).isSome = false := by kernel_rfl
+
+-- Guard the header and terminating byte independently of the ordinary
+-- traversal mask. The first byte after NUL is never consumed.
+example : inferred nominal 46 (Family.probeMask nominal) = some 46 := by kernel_rfl
+example : inferred nominal 46 ⟨⟨1607,1⟩,[]⟩ = none := by kernel_rfl
+example : inferred nominal 46 ⟨⟨4194,1⟩,[]⟩ = none := by kernel_rfl
+example : inferred nominal 46 ⟨⟨4195,1⟩,[]⟩ = some 46 := by kernel_rfl
 
 -- Duplicate the name at each possible byte alignment. These copies
 -- overwrite other strings and are used only at this call boundary.

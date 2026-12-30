@@ -9,9 +9,12 @@ concurrent machine model and the rules for proving properties of its code.
 [`checkedKernelSafety`](Verification/M0.lean) follows one boot hart through
 Sv48 setup, device tree parsing, early allocation and frame metadata
 initialization. A separate test firmware proof covers machine-mode startup.
-When the descriptors and their page tables fit, the proof follows the boot page
-table walk, populates the buddy allocator and follows the first page-table
-cache refill through a local allocation miss to the global fallback.
+On the ordinary path the proof populates the buddy allocator and constructs
+the permanent Sv48 root. It accounts for the root, 256 child tables and
+seven remaining cached pages. The first direct-map attempt reaches
+`replace_cur_entry` for a vacant 1 GiB slot. If the physical end is
+at least 512 GiB and construction succeeds, the attempted 512 GiB
+mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)
 include partial descriptor coverage and AP allocation across 4 GiB.
 Whole-kernel safety remains a [longer-term goal](docs/ostd-roadmap.md).

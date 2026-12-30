@@ -1,3 +1,4 @@
+import M0.Runtime.Allocation.Narrow
 import M0.Runtime.Allocation.Source
 import M0.Runtime.Init.Logger.Command.Proof
 
@@ -15,27 +16,7 @@ variable {b : BootConfig} {m : Memory} {r : RegMap} {allowHigh : Bool}
 theorem byte {a : PAddr} {x : BitVec 32} (sep : View.separated m) (h : Word m a 4 x) :
     Word m a 1 (nthByte (n := 4) x 0) := by
   have whole := wholeWord sep (show Has m a 4 from ⟨_,h⟩)
-  clear sep
-  induction m with
-  | nil => contradiction
-  | cons s rest ih =>
-    by_cases hit : s.covers a 1 = true
-    · have word := (head_word (whole s List.mem_cons_self hit)).mp h
-      apply (head_word hit).mpr
-      apply read_word
-      intro j hj
-      have hv := nth_read s.bytes (s.offset a) 4 j (by omega)
-      change nthByte (s.read a 4) j = _ at hv
-      rw [word] at hv
-      rw [← hv,show j = 0 by omega]
-      simp [nthByte]
-    have skip : s.covers a 4 ≠ true := by
-      intro full
-      apply hit
-      simp only [Span.covers, Bool.and_eq_true, decide_eq_true_eq] at full ⊢
-      omega
-    exact (cons_word hit).mpr (ih ((cons_word skip).mp h)
-      (fun s hs => whole _ (List.mem_cons_of_mem _ hs)))
+  exact whole.low h (k := 1) (by decide) (by decide)
 
 def saveRa (m : Memory) := put (stackPA + 24) 8 slowRet m
 def saveS0 (r : RegMap) (m : Memory) := put (stackPA + 16) 8 (r.get 8) (saveRa m)

@@ -10,6 +10,30 @@ import M0.Runtime.Metadata.Inventory.Code
 import M0.Runtime.Metadata.Mark.Loop.Code
 import M0.Runtime.Kspace.Cache.Enter.Code
 import M0.Runtime.Kspace.Pool.Windows
+import M0.Runtime.Kspace.Pool.Select.Code
+import M0.Runtime.Kspace.Pool.Detach.Hart
+import M0.Runtime.Kspace.Pool.LocalTake.Code
+import M0.Runtime.Kspace.Pool.Balance.Reacquire.Code
+import M0.Runtime.Kspace.Pool.Fallback.Spec
+import M0.Runtime.Kspace.Pool.Choose.Spec
+import M0.Runtime.Kspace.Pool.Reserve
+import M0.Runtime.Kspace.Cache.Hit.Code
+import M0.Runtime.Kspace.Table.Dispatch.Spec
+import M0.Runtime.Kspace.Table.Claim.Code
+import M0.Runtime.Kspace.Table.Guard.Code
+import M0.Runtime.Kspace.Table.Lock.Code
+import M0.Runtime.Kspace.Table.AllocEntry.Code
+import M0.Runtime.Kspace.Table.AllocEntry.Failure.Spec
+import M0.Runtime.Kspace.Table.Leave.Code
+import M0.Runtime.Kspace.Table.Cursor.New.Code
+import M0.Runtime.Kspace.Table.Cursor.Find.Code
+import M0.Runtime.Kspace.Table.Cursor.Lock.Code
+import M0.Runtime.Kspace.Table.Cursor.Dfs.Root.Code
+import M0.Runtime.Kspace.Table.Cursor.New.Pack.Code
+import M0.Runtime.Kspace.Table.Cursor.New.Return.Code
+import M0.Runtime.Kspace.Table.DirectMap.Code
+import M0.Runtime.Kspace.Table.DirectMap.Enter.Code
+import M0.Runtime.Kspace.Table.DirectMap.Branch.Code
 import M0.Runtime.Format.Inline.Code
 import M0.Runtime.FrameAllocator.Begin.Code
 import M0.Runtime.FrameAllocator.FirstLog.Code
@@ -46,8 +70,23 @@ def allocatorCode := (accountCode ++ Early.code (FrameAllocator.Split.sites ++ F
   (FrameAllocator.Lock.rows ++ FrameAllocator.Chunk.rows)
 def insertionCode := (FrameAllocator.PushChunk.More.rows ++ Early.code FrameAllocator.Chunk.resume) ++
   FrameAllocator.ReturnAdd.rows ++ FrameAllocator.Advance.extraRows
+def refillCode := Kspace.Pool.Fallback.rows ++ Kspace.Pool.Choose.rows
+def tableCode := Kspace.Table.Dispatch.rows ++ (Kspace.Table.Claim.rows ++
+  Kspace.Table.Clear.extra ++ Kspace.Table.Guard.extra ++ Kspace.Table.Lock.rows ++
+  Kspace.Table.Enter.rows ++ Kspace.Table.AllocEntry.rows ++ Kspace.Table.Advance.allRows ++
+  Kspace.Table.Leave.extra ++ Kspace.Table.AllocEntry.Failure.extra ++
+  Kspace.Table.Cursor.extra ++ Kspace.Table.Cursor.New.rows ++ Kspace.Table.Cursor.Find.rows ++
+  Kspace.Table.Cursor.Lock.extra ++ Kspace.Table.Cursor.Dfs.Root.recursive ++
+  Kspace.Table.Cursor.Dfs.Decode.rows ++ Kspace.Table.Cursor.Dfs.Descend.extra ++
+  Kspace.Table.Cursor.New.Pack.rows ++ Kspace.Table.Cursor.New.Return.rows ++
+  Kspace.Table.Cursor.Copy.rows ++ Kspace.Table.DirectMap.rows ++
+  Kspace.Table.DirectMap.Enter.rows ++ Kspace.Table.DirectMap.Check.rows ++
+  Kspace.Table.DirectMap.Branch.rows)
 def kspaceCode := Kspace.Record.rows ++ Inline.rows ++ Kspace.Next.rows ++
-  Kspace.Cache.Enter.rows ++ Kspace.Pool.rows
+  Kspace.Cache.Enter.rows ++ Kspace.Pool.rows ++ refillCode ++ Kspace.Cache.Hit.extra ++
+  tableCode ++ Kspace.Pool.Select.extra ++ Kspace.Pool.Detach.Hart.rows ++
+  Kspace.Pool.LocalTake.extra ++ Kspace.Pool.Balance.Unlocked.extra ++
+  Kspace.Pool.Balance.Reacquire.extra ++ Kspace.Pool.reserve
 def reservedCode := writerCode ++ (Early.code literalSites ++ (Early.code nextSites ++
   (Early.code innerPath ++ (Early.code rangePath ++
     (Early.code hexCode.sites ++ (Early.code integralPath ++ (Early.code finalPath ++ (Early.code Unlock.sites ++ (borrowCode ++ (Metadata.Borrow.Mapping.extra ++ (Metadata.Borrow.Leave.rows ++ (inventoryCode ++ (allocatorCode ++ (insertionCode ++ kspaceCode))))))))))))))

@@ -1,6 +1,5 @@
 import M0.Certificates.Family.Mixed.Proof
-import M0.Certificates.Family.Coverage
-import M0.Certificates.Family.Nodes
+import M0.Certificates.Family.Reprobe
 
 /-! Transport the parser and ISA execution to a new board of the same
 layout. Recompute the inexpensive property checks and the hart count
@@ -22,11 +21,10 @@ def Profile (img : Image) (src : File) (q : Child.Schedule) (p : Script) : Prop 
 theorem profile {img : Image} {src : File} {n : Nat} {p : Script}
     {ms : Feature.Masks} (c : Certificate img src n ms) (valid : p.valid img src) :
     Profile img src c.route.children p := by
-  intro dt ok r read _
+  intro dt ok
   simp only [accepts,Bool.and_eq_true,beq_iff_eq] at ok
   obtain ⟨⟨⟨⟨scan,fixed⟩,field⟩,allowed⟩,cpu⟩ := ok
-  rw [← FromFile.harts_eq read]
   have a := Agreement.check scan
-  exact ⟨c.reconfigure a field cpu (Script.verify valid a (Agreement.check fixed) allowed)⟩
+  exact c.certifyWith a field cpu (Script.verify valid a (Agreement.check fixed) allowed)
 
 end M0.Runtime.Reloc.Family.Mixed

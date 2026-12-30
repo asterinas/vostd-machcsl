@@ -1,9 +1,11 @@
+import M0.Certificates.Family.Queries.Segments.Link
 import M0.Certificates.Checks.ISA.Apply
 import M0.Certificates.Checks.ISA.Lead
 
 /-! Check the unframed start separately from the per-CPU loop. -/
 namespace M0.Runtime.Reloc.Pattern.ISA
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
+open Family.Queries
 
 set_option maxHeartbeats 8000000
 set_option maxRecDepth 65536
@@ -59,21 +61,22 @@ theorem applyAt_ok {img : Image} {dt : File} {h : Family.Mask} {c t : Cut}
   exact correct obs
 
 def advance (h : Family.Mask) (img : Image) (dt : File) (c : Cut) (n : Nat) :=
+  let fallback := Segments.advance (Segments.names dt (Feature.data img dt) rfl rfl h) c
   if n = count (form dt) then
     match applyAt img dt h c with
     | some t => some t
-    | none => Family.advance h (Feature.data img dt) c n
-  else Family.advance h (Feature.data img dt) c n
+    | none => fallback n
+  else fallback n
 
 theorem advance_eq (h : Family.Mask) (img : Image) (dt : File) (c : Cut) (n : Nat) :
     advance h img dt c n = Family.advance h (Feature.data img dt) c n := by
-  unfold advance
+  dsimp only [advance]
   split
   · subst n
     split
     · exact (applyAt_ok (by assumption)).symm
-    rfl
-  rfl
+    exact Segments.advance_eq _ _ _
+  exact Segments.advance_eq _ _ _
 
 theorem push {h : Family.Mask} {img : Image} {dt : File} {post : Cut → Prop}
     {c q : Cut} {n : Nat} {xs : List (Nat × Cut)}

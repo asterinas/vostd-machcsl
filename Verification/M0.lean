@@ -1,6 +1,6 @@
 import Verification.M0.Artifact
 import Verification.M0.Statuses
-import Verification.M0.Output
+import Verification.M0.FirstLeaf
 
 /-! The M0 artifact checks and both launch contracts for all valid
 selections of enabled harts, including the parameterized memory bounds.

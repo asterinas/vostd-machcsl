@@ -12,15 +12,16 @@ set_option maxHeartbeats 6000000
 open Pattern.Sweep
 
 /-- A partial calculation of a boundary state with a proof for every
-accepted input. The proof is erased when evaluating the checks. -/
-structure Plan [Stack.Window] (dt : File) (d : Data) (n : Nat) where
+accepted input. Traversal and ISA plans can share the same search
+when each checks its own mask. The proof is erased during evaluation. -/
+structure Plan [Stack.Window] (dt : File) (d : Data) (n : Nat) (mask : Mask := scanMask dt) where
   apply : Cut → Option Cut
-  sound : ∀ {c t}, apply c = some t → Family.advance (scanMask dt) d c n = some t
+  sound : ∀ {c t}, apply c = some t → Family.advance mask d c n = some t
 
 namespace Plan
 variable [w : Stack.Window] {dt : File} {d : Data} {m n : Nat}
 
-def seq (a : Plan dt d m) (b : Plan dt d n) : Plan dt d (m+n) where
+def seq {mask : Mask} (a : Plan dt d m mask) (b : Plan dt d n mask) : Plan dt d (m+n) mask where
   apply c := (a.apply c).bind b.apply
   sound := by
     intro c t h
@@ -28,11 +29,11 @@ def seq (a : Plan dt d m) (b : Plan dt d n) : Plan dt d (m+n) where
     rw [advance_split,a.sound h₁,Option.bind_some]
     exact b.sound h₂
 
-def length (a : Plan dt d m) (e : m = n) : Plan dt d n where
+def length {mask : Mask} (a : Plan dt d m mask) (e : m = n) : Plan dt d n mask where
   apply := a.apply
   sound h := e ▸ a.sound h
 
-def fail : Plan dt d n where
+def fail {mask : Mask} : Plan dt d n mask where
   apply _ := none
   sound := by intros; contradiction
 

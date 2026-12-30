@@ -1,9 +1,11 @@
+import M0.Certificates.Family.Queries.Segments.Link
 import M0.Certificates.Checks.ISA.Tail
 
 /-! Select a regular loop arm or the final traversal. Even the
 instruction count supplied by the search is checked. -/
 namespace M0.Runtime.Reloc.Pattern.ISA
 open MachCSL LeanRV64D M0.Bare M0.Early M0.Mapped M0.Rust.PostFdt
+open Family.Queries
 
 set_option maxHeartbeats 8000000
 set_option maxRecDepth 65536
@@ -31,20 +33,21 @@ def armFor (c : Cut) (n : Nat) : Option Arm :=
   else none
 
 def advance (h : Family.Mask) (img : Image) (dt : File) (c : Cut) (n : Nat) : Option Cut :=
+  let fallback := Segments.advance (Segments.names dt (Feature.framed img dt) rfl rfl h) c
   match (armFor c n).bind (fun a => tryArm a img dt h c) with
-  | some (m,t) => if n = m then some t else Family.advance h (Feature.framed img dt) c n
-  | none => Family.advance h (Feature.framed img dt) c n
+  | some (m,t) => if n = m then some t else fallback n
+  | none => fallback n
 
 theorem advance_eq (h : Family.Mask) (img : Image) (dt : File) (c : Cut) (n : Nat) :
     advance h img dt c n = Family.advance h (Feature.framed img dt) c n := by
-  unfold advance
+  dsimp only [advance]
   split
   · rename_i m t hit
     obtain ⟨a,_,ok⟩ := Option.bind_eq_some_iff.mp hit
     split
     · subst n; exact (tryArm_ok ok).symm
-    rfl
-  rfl
+    exact Segments.advance_eq _ _ _
+  exact Segments.advance_eq _ _ _
 
 theorem push {h : Family.Mask} {img : Image} {dt : File} {post : Cut → Prop}
     {c q : Cut} {n : Nat} {xs : List (Nat × Cut)}

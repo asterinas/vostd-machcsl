@@ -61,21 +61,10 @@ def certifyTraversal (src file root : Ident) (isa : Term) : CommandElabM Unit :=
   let b := decl "Reservations"
   let d := decl "Initrd"
   let c := decl "Certificate"
-  let tree ← liftTermElabM (embedded src)
   elabCommand (← `(check_traversal $src as $t))
-  if argsFit tree && reserveFit tree && initrdFit tree then
-    elabCommand (← `(theorem $a : argsFit $src = true := by check_arguments $src))
-    elabCommand (← `(theorem $b : reserveFit $src = true := by check_reservations $src))
-    elabCommand (← `(theorem $d : initrdFit $src = true := by check_initrd $src))
-    elabCommand (← `(def $c := Traversal.certificate $t (Queries.args_ok (arguments_ok $a))
-      (Queries.tables_ok (by decide +kernel) (reservations_ok $b) (initramfs_ok $d))
-      (by kernel_rfl) $isa))
-  else
-    elabCommand (← `(check_run $src, arguments as $a))
-    elabCommand (← `(check_run $src, reservations as $b))
-    elabCommand (← `(check_run $src, initramfs as $d))
-    elabCommand (← `(def $c := Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
-      (by kernel_rfl) $isa))
+  checkSearches src a b d
+  elabCommand (← `(def $c := Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
+    (by kernel_rfl) $isa))
   elabCommand (← `(theorem $file : BootFile $src := BootFile.of_searches $c))
 
 private def selected (src : Ident) : Term.TermElabM Feature.Mixed.Selected := do

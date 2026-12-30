@@ -1,0 +1,64 @@
+import M0.Runtime.Kspace.Table.DirectMap.Object
+
+/-! Transferring the mapping arguments back to the old scratch
+slot does not disturb the cursor at its new stack address. -/
+namespace M0.Runtime.Kspace.Table
+open MachCSL M0.Early Allocation Metadata Metadata.Borrow
+open Report (Word)
+open PadIntegral (Read)
+open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
+
+set_option maxRecDepth 32768
+set_option maxHeartbeats 1500000
+
+variable {a limit base q : PAddr} {d n : Nat} {m t : Memory}
+
+theorem Cursor.New.Return.Object.keep (h : Object m a limit d base)
+    (preserve : ∀ (i : Nat) {sz : Nat} {x : BitVec (8*sz)}, i+sz ≤ 106 →
+      Word m (physical (base + BitVec.ofNat 64 i)) sz x →
+      Word t (physical (base + BitVec.ofNat 64 i)) sz x) :
+    Object t a limit d base := by
+  have get (i : Nat) {sz : Nat} {x : BitVec (8*sz)}
+      (word : Read imageBank m (base + BitVec.ofNat 64 i) sz x) (bound : i+sz ≤ 106 := by decide) :
+      Read imageBank t (base + BitVec.ofNat 64 i) sz x := ⟨word.1,preserve i bound word.2⟩
+  have selected : Cursor.New.Pack.selected limit < 4 := by
+    unfold Cursor.New.Pack.selected; split <;> decide
+  refine ⟨fun i hi => get _ (h.tag i hi) (by omega),?_,get _ h.guard (by omega),get 64 h.token,
+    get 72 h.location,get 80 h.start,get 88 h.position,get 96 h.stop,get 104 h.level,
+    get 105 h.current⟩
+  intro i hi
+  obtain ⟨x,word⟩ := h.payload i hi
+  exact ⟨x,get _ word (by omega)⟩
+
+namespace DirectMap
+
+theorem objectKeep (room : Cursor.Room d)
+    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48))
+    (writes : Writes m t q n) (outside : apart q n (physical (Stack.addr d + 48)) 106) :
+    Cursor.New.Return.Object t a limit d (Stack.addr d + 48) := by
+  apply obj.keep
+  intro i sz x bound word
+  apply writes.keep word
+  have start : (physical (Stack.addr d + 48)).toNat = initStackPA.toNat + (d+48) :=
+    (room.slot 48).2
+  have off : (physical (Stack.addr d + 48 + BitVec.ofNat 64 i)).toNat =
+      initStackPA.toNat + (d+48 + i) := by
+    rw [show Stack.addr d + 48 = Stack.addr (d+48) from Stack.plus d 48,Stack.plus]
+    have := room.upper
+    exact (byte _ (by omega)).2.2
+  unfold apart at *
+  omega
+
+theorem objectAfter (room : Cursor.Room d)
+    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48))
+    (writes : Writes m t (physical (Stack.addr d + 208)) 16) :
+    Cursor.New.Return.Object t a limit d (Stack.addr d + 48) := by
+  apply objectKeep room obj writes
+  have start : (physical (Stack.addr d + 48)).toNat = initStackPA.toNat + (d+48) :=
+    (room.slot 48).2
+  have at208 : (physical (Stack.addr d + 208)).toNat = initStackPA.toNat + (d+208) :=
+    (room.slot 208).2
+  exact .inr (by omega)
+
+end DirectMap
+end M0.Runtime.Kspace.Table

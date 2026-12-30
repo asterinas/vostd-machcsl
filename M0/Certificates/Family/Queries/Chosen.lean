@@ -1,4 +1,4 @@
-import M0.Certificates.Family.Queries.Property.Name
+import M0.Certificates.Family.Queries.Segments.Link
 
 /-! The property iterator in /chosen calls the same linked header
 reader as the reservation lookup. Parameterize the live slices that
@@ -9,26 +9,22 @@ open MachCSL Pattern
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-def direct [Stack.Window] (dt : File) (d : Data) (n : Nat) : Plan dt d n where
-  apply c := Family.advance (scanMask dt) d c n
-  sound h := h
-
 /-- The call sites use different stacks and have different continuations.
 In both, a successful tag check leads to the shared name scan. The
 UTF-8 check and caller's comparison run on the actual name and registers. -/
 def lookup [Stack.Window] (dt : File) (d : Data) (first : Bool)
     (text : d.text = Dtb.byte dt) (size : d.size = dt.size) :
     (xs : List Key) → Plan dt d (lookupBlocks first xs)
-  | [] => direct dt d 0
+  | [] => Segments.direct dt d 0
   | k::ks =>
     let parse := Property.Name.throughNul dt d k.bytes text size
     let rest := asciiBlocks k.bytes.length (k.pos%8) + 13 + k.compareExtra first
-    (((direct dt d 1).seq parse).seq (direct dt d rest)).seq (lookup dt d first text size ks)
+    (((Segments.direct dt d 1).seq parse).seq (Segments.direct dt d rest)).seq (lookup dt d first text size ks)
 
 /-- The first lookup takes one extra block to re-enter the search. -/
 def firstLookup [Stack.Window] (dt : File) (d : Data)
     (text : d.text = Dtb.byte dt) (size : d.size = dt.size) (xs : List Key) :=
-  (lookup dt d true text size xs).seq (direct dt d 1)
+  (lookup dt d true text size xs).seq (Segments.direct dt d 1)
 
 /-- A successful plan checks these proposals at every call boundary.
 The saved value and key refer to the last property, irrespective of its

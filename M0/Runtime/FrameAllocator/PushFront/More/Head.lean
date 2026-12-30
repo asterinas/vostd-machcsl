@@ -48,25 +48,13 @@ theorem headRun (h : Ready b r s lo k prev id len total tail)
       some (editPC,newHead b lo k prev id s) := by
   have slot : Has (withTag b lo id s.mem) (field k 0) 8 :=
     (show Has s.mem (field k 0) 8 from ⟨_,h.list.head⟩).put _ _ _
-  have branch : bcond .BEQ (Unused.cursor prev) 0 = false := by
-    have ne : Unused.cursor prev ≠ 0#64 := nz
-    simp [bcond,ne]
-  apply Instruction.link (ops :=
-    [⟨(rv_next% priorPC [1]),(rv_next% priorPC [2]),.core (.simple (.add 13 0 10))⟩,
-     ⟨(rv_next% priorPC [2]),(rv_next% priorPC [3]),.core (.simple (.branch .BEQ 12 0 0x1fd6))⟩,
-     ⟨headPC,(rv_next% headPC [1]),.store .sd 13 9 0⟩,
-     ⟨(rv_next% headPC [1]),editPC,.core (.simple (.branch .BEQ 11 0 0x2e))⟩]) (by kernel_rfl)
-  erw [PadIntegral.move (Buddy.buddyVA k),
-    PadIntegral.branch (dest := headPC) true (by decide +kernel) (by rfl) (by kernel_rfl),
-    Segment.store (op := .sd) (Buddy.legalVA h.small 0) slot (Unused.cursor lo)
-      rfl (by exact h.cursor),
-    PadIntegral.branch (dest := tailPC) false (by decide +kernel) (by exact branch) (by kernel_rfl)]
-  rfl
+  exact Insertion.Publish.more (s := oldHead b lo k prev id s) (p := tagPC true)
+    (base := Buddy.set) (k := k) (xs := move ++ replace) (by kernel_rfl)
+    (by decide +kernel) (by decide +kernel) rfl h.cursor nz (Buddy.legalVA h.small 0) slot
 
 theorem jumpRun (s : State) : Early.run (rv_next% editPC [1]) s joinRows imageBank = some (linksPC,s) := by
-  apply Instruction.link (ops := [⟨(rv_next% editPC [1]),(rv_next% editPC [2]),.jump 0 44⟩]) (by kernel_rfl)
-  erw [Steps.jump linksPC]
-  rfl
+  exact Insertion.Publish.jump (p := tagPC true) (xs := joinRows)
+    (by kernel_rfl) (by decide +kernel) s
 
 theorem updated (b : BootConfig) (lo : PAddr) (k : Nat) (prev id : PAddr) (s : State) :
     Shape s.mem (update b lo k prev id s).mem :=

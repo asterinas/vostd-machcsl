@@ -170,10 +170,11 @@ end Header
 variable [w : Stack.Window]
 
 def plan (dt : File) (d : Data) (text : d.text = Dtb.byte dt := by rfl)
-    (size : d.size = dt.size := by rfl) : Plan dt d 3 where
+    (size : d.size = dt.size := by rfl)
+    (mask : Mask := scanMask dt) : Plan dt d 3 mask where
   apply c :=
     let z := header dt c.model
-    if ISA.same c (Cut.freeze Header.pc (z.seed c.model)) && decide (z.Fits dt (scanMask dt) d)
+    if ISA.same c (Cut.freeze Header.pc (z.seed c.model)) && decide (z.Fits dt mask d)
     then some (Cut.freeze Header.resume (z.finish c.model))
     else none
   sound := by
@@ -183,7 +184,7 @@ def plan (dt : File) (d : Data) (text : d.text = Dtb.byte dt := by rfl)
     rename_i good
     obtain ⟨start,fits⟩ := Bool.and_eq_true_iff.mp good
     cases ok
-    exact (congrArg (fun u => Family.advance (scanMask dt) d u 3) (ISA.same_eq start)).trans
+    exact (congrArg (fun u => Family.advance mask d u 3) (ISA.same_eq start)).trans
       (Header.run c.model (of_decide_eq_true fits) text size rfl rfl)
 
 /-- A successful parser walk supplies Item via Node.Property.ofWalk.

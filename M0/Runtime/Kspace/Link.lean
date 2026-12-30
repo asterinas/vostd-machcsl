@@ -31,8 +31,8 @@ theorem closingRows : Early.code Console.Unlock.sites ++
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     {cpu : CPU} {cfg : MConf} {vec : PAddr} {F K : IProp GF} {img : Image} {s : State}
 
-theorem valid (session : Console.Log.Session cpu cfg K vec F img)
-    (code : ImageOK img) (h : Drain.Returned img s) (seed : Cache.Seed img s.mem) :
+theorem valid {counter : PAddr} (session : Console.Log.Session cpu cfg K vec F img)
+    (code : ImageOK img) (h : Drain.Returned img s) (seed : Cache.Seed img s.mem counter) :
     windows img Console.program.rows ∗ sConf cpu (DFrac.own 1) cfg ∗ clockCells cpu ∗
       pcIs cpu Take.returnPC ∗ K ∗ s.own cpu ∗ Sbi.trap cpu vec ∗ F ∗
       Binary.resumeAt K cpu cfg Pool.exitPC

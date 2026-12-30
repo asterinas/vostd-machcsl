@@ -63,22 +63,22 @@ variable (text : d.text = Dtb.byte dt) (size : d.size = dt.size)
 /-- All root searches invoke the same property header and name code.
 The caller checks the result of the UTF-8 test before the next token. -/
 def fields : (xs : List Key) → Plan dt d (prefixBlocks xs)
-  | [] => Chosen.direct dt d 0
+  | [] => Segments.direct dt d 0
   | k::ks =>
     let one := (Property.Name.throughNul dt d k.bytes text size).seq
-      (Chosen.direct dt d (asciiBlocks k.bytes.length (k.pos%8) + 9))
+      (Segments.direct dt d (asciiBlocks k.bytes.length (k.pos%8) + 9))
     (one.seq (fields ks)).length (by
       simp only [prefixBlocks,List.map_cons,List.sum_cons,Key.blocks]
       omega)
 
 def device (pass : RootPass) (v : Visit) : Plan dt d (v.blocks pass) :=
-  let enter := Chosen.direct dt d (v.enter pass)
+  let enter := Segments.direct dt d (v.enter pass)
   let props := fields dt d text size (v.node.fields.map PropertyInfo.key)
-  (enter.seq props).seq (Chosen.direct dt d v.leave)
+  (enter.seq props).seq (Segments.direct dt d v.leave)
 
 def walk (pass : RootPass) :
     (xs : List Visit) → Plan dt d ((xs.map (·.blocks pass)).sum)
-  | [] => Chosen.direct dt d 0
+  | [] => Segments.direct dt d 0
   | s::xs => (device dt d text size pass s).seq (walk pass xs)
 
 /-- Eighteen blocks close the CPU list. At the final root comparison
@@ -86,8 +86,8 @@ each caller uses its own path into the first property of /chosen. -/
 def toChosen (pass : RootPass) (x : Names) (tail : Nat)
     (a : Checked w d.writable m) (p : Params) :
     Plan dt d (18 + x.rootBlocks pass + tail) :=
-  Plan.cached a p (((Chosen.direct dt d 18).seq (walk dt d text size pass x.devices)).seq
-    (Chosen.direct dt d tail))
+  Plan.cached a p (((Segments.direct dt d 18).seq (walk dt d text size pass x.devices)).seq
+    (Segments.direct dt d tail))
 
 end Root
 end M0.Runtime.Reloc.Family.Queries

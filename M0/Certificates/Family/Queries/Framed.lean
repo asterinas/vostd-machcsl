@@ -22,6 +22,10 @@ private theorem record_fixed (dt : File) (σ : Regs) (a : PAddr) (op : Load) (x 
     · cases h; rfl
     cases h
 
+theorem raw_independent (dt : File) (ro : Bytes) (write : Nat → Bool) :
+    Independent (raw dt ro write) :=
+  fun σ a op x h => record_fixed dt σ a op x h
+
 theorem discover_independent (img : Image) (dt : File) : Independent (Discover.data img dt) := by
   intro σ a op x h
   change Enter.extra dt a op = some x at h

@@ -62,10 +62,6 @@ theorem series_ok {fuel : Nat} (ok : series pick dt h d fuel c = some (n,t)) :
 constrain the node count, as another segment can follow. -/
 def batchSize : Nat := 8
 
-def propose (pick : Cut → SiteProof w) (dt : File) (h : Family.Mask) (d : Data)
-    (pc : PAddr) (s : Model) : Option (Nat × Cut) :=
-  if pc == startPC then series pick dt h d batchSize (Cut.freeze pc s) else none
-
 def advance (pick : Cut → SiteProof w) (dt : File) (h : Family.Mask) (d : Data)
     (c : Cut) (n : Nat) : Option Cut :=
   if c.pc == startPC && 81 ≤ n then
@@ -84,11 +80,5 @@ theorem advance_eq (pick : Cut → SiteProof w) (dt : File) (h : Family.Mask) (d
   · subst n
     exact (series_ok hit).symm
   rfl
-
-theorem push {post : Cut → Prop} {xs : List (Nat × Cut)}
-    (eq : advance pick dt h d c n = some t) (tail : Family.checked h d post t xs) :
-    Family.checked h d post c ((n,t)::xs) := by
-  rw [advance_eq] at eq
-  exact Family.push eq tail
 
 end M0.Runtime.Reloc.Pattern.Sweep

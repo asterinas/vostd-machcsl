@@ -2,6 +2,7 @@ import M0.Certificates.Generation.ISA
 import M0.Certificates.Family.Choices.Launch
 import Verification.M0.Image
 import Verification.M0.DeviceTree
+import Verification.M0.Observed
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
 The guards exclude RAM, hart IDs and the timebase. The ISA loop
@@ -16,53 +17,12 @@ set_option maxHeartbeats 24000000
 open M0.Artifact (image code)
 def dt : File := required_tree%
 
-def input := Reloc.Args.data image dt
-def start := Reloc.Args.start dt
+check_run dt, arguments as certificate
+check_run dt, reservations as reserve
+check_run dt, initramfs as initrd
 
-section
-local instance : Stack.Window := .whole
-
-elab "args_trace%" : term =>
-  proposeCuts (Family.scanMask dt) input start M0.Args.returnPC
-    (Pattern.Sweep.propose Pattern.Sweep.argumentSites dt (Family.scanMask dt) input)
-
-def parts : List (Nat × Cut) := args_trace%
-
-theorem certificate : Family.checked (Family.scanMask dt) input Reloc.Args.Final start parts := by
-  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.argumentSites) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-def blocks := (parts.map Prod.fst).sum
-end
-
-section
-local instance : Runtime.Stack.Window := Runtime.Stack.Window.deep
-
-elab "reserve_trace%" : term =>
-  proposeCuts (Family.scanMask dt) (Discover.data image dt) (Reserve.start dt) Runtime.Geometry.CollectStart.pc
-    (Pattern.Sweep.propose Pattern.Sweep.deep dt (Family.scanMask dt) (Discover.data image dt))
-
-elab "initrd_trace%" : term =>
-  proposeCuts (Family.scanMask dt) (Reserve.initData image dt) Reserve.initStart Runtime.Geometry.CollectEnd.pc
-    (Pattern.Sweep.propose Pattern.Sweep.deep dt (Family.scanMask dt) (Reserve.initData image dt))
-
-def first : List (Nat × Cut) := reserve_trace%
-def second : List (Nat × Cut) := initrd_trace%
-
-theorem reserve : Family.checked (Family.scanMask dt) (Discover.data image dt) (fun c => Reserve.empty c = true)
-    (Reserve.start dt) first := by
-  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.deep) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-theorem initrd : Family.checked (Family.scanMask dt) (Reserve.initData image dt) (fun c => Reserve.noInitrd c = true)
-    Reserve.initStart second := by
-  repeat' refine Pattern.Sweep.push (pick := Pattern.Sweep.deep) (dt := dt) (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by decide +kernel⟩
-
-def lookupBlocks := (first.map Prod.fst).sum
-def initrdBlocks := (second.map Prod.fst).sum
-
-end
+abbrev blocks := certificateBlocks
+abbrev lookupBlocks := reserveBlocks
 
 elab "feature_offsets%" : term => return toExpr (Feature.Canonical.offsets dt)
 
@@ -119,8 +79,7 @@ def total := Runtime.Input.regionBlocks dt blocks Pattern.Discovery.count lookup
 
 def family : Family.Certificate image dt harts :=
   ⟨blocks,Pattern.Discovery.count,lookupBlocks,initrdBlocks,featureBlocks,route,
-    ⟨parts,rfl,certificate⟩,memorySearch,
-    ⟨by decide +kernel,⟨first,rfl,reserve⟩,⟨second,rfl,initrd⟩⟩,
+    certificate,memorySearch,⟨by decide +kernel,reserve,initrd⟩,
     globals,Feature.Evidence.sound features,cpuSearch,children,cpuFile⟩
 
 /-- A checked loop supports the same selection API as the file-driven

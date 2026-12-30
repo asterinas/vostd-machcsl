@@ -13,7 +13,7 @@ set_option maxHeartbeats 1300000
 variable {b : BootConfig} {r : RegMap} {s t : State} {lo : PAddr} {k : Nat} {id total : PAddr}
 
 def links (b : BootConfig) (lo : PAddr) (m : Memory) (target : PAddr := 0) :=
-  put (Slot.pa b lo 1) 8 0 (put (Slot.pa b lo 0) 8 target m)
+  Insertion.links b lo m target
 
 def linked (b : BootConfig) (lo : PAddr) (k : Nat) (id : PAddr) (t : State) : State :=
   let u := published b lo k id t
@@ -46,12 +46,8 @@ theorem linkAt {u : State} {target : PAddr} [Board] [BootWindow] {hlc : HasLC} {
     (z : Has u.mem (Slot.pa b lo 1) 8) :
     Binary.path phys K cpu cfg linksPC (u.own cpu) linkRows countPC
       ((⟨u.regs,links b lo u.mem target⟩ : State).own cpu) := by
-  let v : State := ⟨u.regs,put (Slot.pa b lo 0) 8 target u.mem⟩
-  have first := Fill.store cpu hc access (s := u) (dyn 0 (by decide)) linksPC nextRow 9 11 0 target
-    (by rw [cursor]; rfl) head a
-  have second := Fill.store cpu hc access (s := v) (dyn 1 (by decide)) (rv_next% linksPC [1]) prevRow 9 12 8 0
-    (by exact congrArg (· + 8) cursor) prev (z.put _ _ _)
-  exact first.append second
+  exact Insertion.linkAt (p := linksPC) (first := nextRow) (second := prevRow)
+    cpu hc access dyn cursor head prev a z rfl rfl (by decide +kernel) (by decide +kernel) rfl rfl
 
 theorem linkPath [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}

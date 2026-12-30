@@ -2,7 +2,7 @@ import M0.Runtime.Kspace.Pool.Miss.Frame.Code
 import M0.Runtime.Metadata.Callee.Frame
 import M0.Runtime.Metadata.Borrow.Segment.Contract
 
-/-! The local BuddySet saves ra and all twelve callee-saved registers.
+/-! Both BuddySet implementations save ra and all twelve callee-saved registers.
 Any nonzero order takes the search branch. Only the thirteen spill
 words can change, so the rest of the new frame remains available. -/
 namespace M0.Runtime.Kspace.Pool.Miss.Frame
@@ -17,15 +17,16 @@ structure Ready (s : State) : Prop where
   order : s.regs.get 11 ≠ 0
   framed : Framed s.mem
 
-structure Post (s t : State) : Prop where
-  sp : t.regs.get 2 = Miss.stack
+structure Post (s t : State) (base : PAddr := Miss.stack)
+    (size : BitVec 12 := frameSize) : Prop where
+  sp : t.regs.get 2 = base
   order : t.regs.get 9 = s.regs.get 11
   keeps : ∀ k : BitVec 5, k ∉ [2,9] → t.regs.get k = s.regs.get k
-  saved : Callee.Frame.Saved frameSize Miss.stack s.regs t.mem
-  writes : Writes s.mem t.mem (Callee.Frame.first frameSize Miss.stack) 104
+  saved : Callee.Frame.Saved size base s.regs t.mem
+  writes : Writes s.mem t.mem (Callee.Frame.first size base) 104
 
 namespace Post
-variable {s t : State} (h : Post s t)
+variable {s t : State} {base : PAddr} {size : BitVec 12} (h : Post s t base size)
 include h
 
 theorem ra : t.regs.get 1 = s.regs.get 1 := h.keeps _ (by decide)

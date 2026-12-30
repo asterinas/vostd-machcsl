@@ -1,6 +1,4 @@
-import M0.Runtime.Metadata.Claim.Dynamic
-import M0.Runtime.AtomicAccess
-import M0.Runtime.Allocation.Memory
+import M0.Runtime.Metadata.Fill.StoreAt
 
 /-! A supervisor SD through a dynamic translation. Opening the target
 from the existing memory view and restoring the modified bytes reuses
@@ -21,13 +19,8 @@ theorem store [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     (decoded : row.op.ast = .STORE (off,.Regidx rt,.Regidx rs,8) := by rfl)
     (range : CodeRange pc 4 := by decide +kernel) :
     Binary.path phys K cpu cfg pc (s.own cpu) [(pc,row)] (row.npc pc)
-      ((State.mk s.regs (put pa 8 value s.mem)).own cpu) := by
-  obtain ⟨old,word⟩ := slot
-  have op := execSpecF_sdMapped cpu cfg false KA.rootPPN hc.hok K access.token
-    pc (row.npc pc) off rs rt s.regs pa old (by rw [addr]; exact dyn.aligned)
-    dyn.ram dyn.physical (by rw [addr]; exact dyn.store)
-  rw [val,← decoded] at op
-  apply Atomic.Update.liftWord (s := s) (r := s.regs) (write_ok word value)
-  exact access.step (i := row) hc op (Binary.done cpu _ _ _) (range.start (by decide))
+      ((State.mk s.regs (put pa 8 value s.mem)).own cpu) :=
+  storeAt cpu hc access .sd (va := va) ⟨dyn.aligned,dyn.ram,dyn.physical,dyn.store⟩
+    pc row rs rt off value addr val slot decoded range
 
 end M0.Runtime.Metadata.Fill

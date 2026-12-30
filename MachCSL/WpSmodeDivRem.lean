@@ -15,7 +15,7 @@ import MachCSL.WpSmodeCycle
 
 namespace MachCSL
 
-variable [platform : Board] [LowRam]
+variable [platform : Board]
 
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Std
 open Sail
@@ -143,6 +143,8 @@ theorem execSpecF_divu (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 
   iapply HΦ $$ HmConf HPC HnextPC HF
 
 /-! ## The kernel-context rules -/
+
+variable [LowRam]
 
 /-- `remu rd, rs1, rs2`: the unsigned remainder, at a nonzero divisor. -/
 theorem wp_s_remu [CurCtx] [KernelGeom] [KernelImage GF] (cpu : CPU) (k : KCtx)

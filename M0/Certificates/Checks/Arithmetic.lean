@@ -100,6 +100,38 @@ theorem minus_ok (h : minus x y = some z) : x.eval p - y.eval p = z.eval p := by
     simp [eval,e.1,p.zero]
   contradiction
 
+/-- A NOP before the selected subtree makes node_find compare the
+minimum record size with the remaining structure length using blt. -/
+private def signedLt (x y : Word) : Option Bool :=
+  if x.top < 2^63 ∧ y.top < 2^63 then
+    if y = val 0 then some false else (cmp x y).map (· == .lt)
+  else none
+
+private theorem nonnegative (h : x.top < 2^63) :
+    (x.eval p).toInt = ((x.eval p).toNat : Int) := by
+  have le : (x.eval p).toNat < 2^63 := by
+    rw [nat p _ (decide_eq_true (by omega))]
+    have := p.bound x.axis
+    unfold top at h
+    omega
+  rw [BitVec.toInt_eq_toNat_cond]
+  split <;> omega
+
+private theorem signedLt_ok {b : Bool} (h : signedLt x y = some b) :
+    (x.eval p).slt (y.eval p) = b := by
+  unfold signedLt at h
+  split at h <;> try contradiction
+  rename_i bound
+  apply Bool.eq_iff_iff.mpr
+  rw [BitVec.slt_iff_toInt_lt,nonnegative p bound.1,nonnegative p bound.2]
+  split at h
+  · rename_i e
+    cases h
+    simp [e]
+  obtain ⟨o,ok,rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [← cmp_ok p _ _ ok]
+  simp only [Int.ofNat_lt,beq_iff_eq,Nat.compare_eq_lt]
+
 def predicate (op : bop) (x y : Word) : Option Bool :=
   if x.axis = .fixed ∧ y.axis = .fixed then some (bcond op x.low y.low)
   else match op with
@@ -107,8 +139,8 @@ def predicate (op : bop) (x y : Word) : Option Bool :=
   | .BNE => (cmp x y).map (· != .eq)
   | .BLTU => if coversEnd x y then some false else (cmp x y).map (· == .lt)
   | .BGEU => if coversEnd x y then some true else (cmp x y).map (· != .lt)
-  | .BLT => if y = val 0 ∧ x.top < 2^63 then some false else none
-  | .BGE => if y = val 0 ∧ x.top < 2^63 then some true else none
+  | .BLT => signedLt x y
+  | .BGE => (signedLt x y).map Bool.not
 
 theorem pred_ok {op : bop} {b : Bool} (h : predicate op x y = some b) :
     bcond op (x.eval p) (y.eval p) = b := by
@@ -126,23 +158,10 @@ theorem pred_ok {op : bop} {b : Bool} (h : predicate op x y = some b) :
       simp [bcond]
       exact Bool.eq_false_iff.mpr (fun lt => Nat.not_lt.mpr le (BitVec.ult_iff_toNat_lt.mp lt))
     rw [Option.map_eq_some_iff] at h
-  case BLT | BGE =>
-    split at h <;> try contradiction
-    rename_i a
-    cases h
-    have bound := a.2
-    have le : (x.eval p).toNat < 2^63 := by
-      rw [nat p _ (decide_eq_true (by omega))]
-      have := p.bound x.axis
-      unfold top at bound
-      omega
-    have nonneg : (x.eval p).slt 0 = false := by
-      apply Bool.eq_false_iff.mpr
-      rw [ne_eq,BitVec.slt_iff_toInt_lt,BitVec.toInt_eq_toNat_cond,show (0 : PAddr).toInt = 0 by rfl]
-      intro contra
-      split at contra <;> omega
-    rw [a.1,const_eval,bcond,nonneg]
-    all_goals rfl
+  case BLT => exact signedLt_ok p h
+  case BGE =>
+    obtain ⟨_,ok,rfl⟩ := h
+    rw [bcond,signedLt_ok p ok]
   all_goals
     obtain ⟨o,ok,rfl⟩ := h
     rw [← cmp_ok p _ _ ok]

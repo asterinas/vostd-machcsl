@@ -21,10 +21,9 @@ include hc bank access
 theorem path (q : Phase) (word : Word s.mem counter 8 id) (safe : id.toNat < 2^63-1) :
     ∃ t, Binary.path phys K cpu cfg (entry q) (s.own cpu) (rows q) (exitPC q) (t.own cpu) ∧
       Post s t id := by
-  have start := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (setupRun q s)
-  have step := increment cpu hc access q (s := prepared q s) rfl rfl word
-  have checked := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (checkRun q s safe)
-  exact ⟨_,(start.append step).append checked,postOf q word⟩
+  cases q
+  · exact Insertion.Issue.path cpu hc bank access (linked .probe) word safe
+  exact Insertion.Issue.path cpu hc bank access (linked .insert) word safe
 
 theorem valid (q : Phase) (word : Word s.mem counter 8 id) (safe : id.toNat < 2^63-1) :
     (contract cpu q s id).Valid phys K cpu cfg := by

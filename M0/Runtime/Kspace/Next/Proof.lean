@@ -1,8 +1,6 @@
 import M0.Code.Advance
 import M0.Layout.PcRel
-import M0.Runtime.Kspace.Next.Spec
-import M0.Runtime.Metadata.Steps
-import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
+import M0.Runtime.Kspace.Next.Request
 
 /-! Push the page-table and allocator frames, dispatch through the
 frame allocator object and select the CPU-local cache for a page-sized
@@ -20,19 +18,11 @@ def atCsr (img : Image) (s : State) : State :=
   ⟨(allocRegs (dataPtr img) (tablePtr img) s.regs).set 8 4096,install s.mem (spills s.regs)⟩
 
 def result (img : Image) (r : RegMap) :=
-  let q := (((allocRegs (dataPtr img) (tablePtr img) r).set 8 4096).set 9 0).set 10 4096
-  let q := ((q.set 18 (r.get 3)).set 10 (PcRel.upper (rv_next% locatePC [1]) KA.cpuLocal)).set 12 (PcRel.upper (rv_next% locatePC [2]) cacheSlot)
-  let q := ((q.set 10 KA.cpuLocal).set 12 cacheSlot).set 12 (cacheSlot-KA.cpuLocal)
-  q.set 18 (cache r)
+  Request.result (called (dataPtr img) (tablePtr img) r)
 
 def tableOps : List Instruction :=
   ⟨newTable,(rv_next% newTable [1]),.core (.simple (.addi 2 2 0xf90))⟩ :: storeOps (rv_next% newTable [1]) tableSave
 def callOps : List Instruction := rv_ops% dispatch
-def allocOps : List Instruction :=
-  ⟨allocator,(rv_next% allocator [1]),.core (.simple (.addi 2 2 0xfd0))⟩ ::
-    (storeOps (rv_next% allocator [1]) allocSave ++ [⟨(rv_next% allocator [6]),csrPC,.core (.simple (.add 8 0 12))⟩])
-def afterOps : List Instruction := rv_ops% after
-
 variable {s : State} {img : Image}
 
 private theorem saveTable (h : Ready s img) :
@@ -74,29 +64,23 @@ theorem firstRun (h : Ready s img) : Early.run entry s before imageBank = some (
   have ok := (CanStore.split (us := assignments (tableRegs s.regs) tableSave)
     (vs := assignments (allocRegs (dataPtr img) (tablePtr img) s.regs) allocSave) stores).2
   apply run_chain (run_chain (saveTable h) (dispatchRun h))
-  apply Instruction.link (ops := allocOps) (by kernel_rfl)
-  unfold allocOps
-  erw [adjust allocSP (by kernel_rfl),push ok]
   rw [atCsr,spills_eq (dataPtr img) (tablePtr img),install_append]
-  kernel_rfl
+  exact Request.firstRun (s := ⟨called (dataPtr img) (tablePtr img) s.regs,tableMem s⟩) rfl ok
 
 theorem afterRun (img : Image) (s : State) :
     Early.run testPC ((atCsr img s).set 9 0) after imageBank =
       some (exitPC,⟨result img s.regs,install s.mem (spills s.regs)⟩) := by
-  apply Instruction.link (ops := afterOps) (by kernel_rfl)
-  unfold afterOps
-  erw [core 10 4096,branch (dest := locatePC) true (by decide +kernel) (by kernel_rfl)
-      (by kernel_rfl),move (s.regs.get 3),core 10 (PcRel.upper (rv_next% locatePC [1]) KA.cpuLocal),
-    core 12 (PcRel.upper (rv_next% locatePC [2]) cacheSlot),core 10 KA.cpuLocal,core 12 cacheSlot,
-    Steps.sub (cacheSlot-KA.cpuLocal),Segment.add (cache s.regs)]
-  kernel_rfl
+  rw [atCsr,spills_eq (dataPtr img) (tablePtr img),install_append]
+  exact Request.afterRun (s := ⟨called (dataPtr img) (tablePtr img) s.regs,tableMem s⟩) (by
+    change (4096 : PAddr) ≤ 4096
+    decide)
 
 theorem post (h : Ready s img) : Post s ⟨result img s.regs,install s.mem (spills s.regs)⟩ := by
   refine ⟨rfl,rfl,rfl,rfl,rfl,?_,?_,StackStores.footprint _ _ _ _⟩
   · intro k hk
     simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
     obtain ⟨a,b,c,d,e,f,g,i,j⟩ := hk
-    simp only [result,allocRegs,called,tableRegs,RegMap.get,RegMap.set,ite_eq_right a,
+    simp only [result,Request.result,Request.save,called,tableRegs,RegMap.get,RegMap.set,ite_eq_right a,
       ite_eq_right b,ite_eq_right c,ite_eq_right d,ite_eq_right e,ite_eq_right f,
       ite_eq_right g,ite_eq_right i,ite_eq_right j]
   · apply saved (StackStores.ready (spills s.regs) h.space)

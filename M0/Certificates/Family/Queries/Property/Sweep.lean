@@ -65,7 +65,7 @@ private theorem chain_eq :
     cases c with
     | none => rfl
     | some t =>
-      simp only [chain,siblings,direct,Option.bind_some]
+      simp only [chain,siblings,direct,Segments.direct,Option.bind_some,Segments.advance_eq]
       exact advance_split _ _ t 0 18
   | cons s ss ih =>
     rw [chain,ih]

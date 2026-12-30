@@ -31,12 +31,13 @@ theorem accountImage : FrameAllocator.Account.ImageOK image := by
 /-- Check the page-table log, the indirect allocation target, the cache
 and both the local pool borrow flag and list sizes against the ELF. -/
 theorem kspaceImage : Kspace.ImageOK image := by
-  refine ⟨accountImage,?_,Kspace.Next.ImageOK.ofFeed accountImage.method ?_ ?_,?_⟩
+  refine ⟨accountImage,?_,Kspace.Next.ImageOK.ofFeed accountImage.method ?_ ?_,?_,?_⟩
   · unfold Console.Inline.Text
     kernel_rfl
   · unfold Literal
     constructor <;> kernel_rfl
   · kernel_rfl
   · kernel_rfl
+  · constructor <;> unfold Literal <;> constructor <;> kernel_rfl
 
 end M0.Artifact

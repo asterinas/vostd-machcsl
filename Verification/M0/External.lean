@@ -50,12 +50,10 @@ private def emitResult (src name file plan eq : Ident) : CommandElabM Unit := do
     rw [← $eq]
     exact BootFile.result $file))
 
-/-- Both the template list and its proof may live in another module.
-The fast path only reads target bytes at the checked source positions
-and compares the immutable bytes, without parsing the target tree. -/
-elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
-    " as " name:ident : command => do
-  let inputs := refs.getElems
+/-- A fallback constructs the file proof only on a miss. In particular a
+cached all-selections proof takes precedence over a fresh ISA execution. -/
+def verifyInput (src : Ident) (inputs : Array Ident) (layouts name : Ident)
+    (fallback : Ident → CommandElabM Unit) : CommandElabM Unit := do
   let hit ← liftTermElabM do selectLayout inputs (← embedded src)
   let decl := fun (suffix : String) => mkIdent (name.getId.appendAfter suffix)
   let file := decl "File"
@@ -81,10 +79,20 @@ elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
       elabCommand (← `(theorem $file : BootFile $src :=
         BootFile.reuse (templates := [$[$inputs],*]) $layouts (by unfold Runtime.SupportedDTB; kernel_rfl)))
     else
-      logInfo m!"Checking the parser for a new DTB layout at {src.getId.eraseMacroScopes}"
-      deriveFile src file
+      fallback file
     emitPlan src plan eq
   emitResult src name file plan eq
+
+def freshInput (src file : Ident) : CommandElabM Unit := do
+  logInfo m!"Checking the parser for a new DTB layout at {src.getId.eraseMacroScopes}"
+  deriveFile src file
+
+/-- Both the template list and its proof may live in another module.
+The fast path only reads target bytes at the checked source positions
+and compares the immutable bytes, without parsing the target tree. -/
+elab "verify_input " src:ident " using " "[" refs:ident,* "] " layouts:ident
+    " as " name:ident : command =>
+  verifyInput src refs.getElems layouts name (freshInput src)
 
 /-- A cache that supplies a file proof can share the ordinary launch planner.
 Always compute the placement from the target, even on a cache hit. -/

@@ -83,7 +83,7 @@ theorem path (h : Ready s lo bytes) :
     change Word t.mem _ _ _
     rw [id.mem]
     exact (Callee.footprint s layout).keep word (by decide +kernel)
-  have update := count cpu hc access (s := selected t lo) (bytes := bytes) rfl
+  have update := countAt cpu hc access amoPC amoRow 10 8 (s := selected t lo) (bytes := bytes) rfl
     (id.keeps 8 (by decide)) loaded
   exact ⟨_,(first.append helper).append (routeRun.append update),post h id word⟩
 

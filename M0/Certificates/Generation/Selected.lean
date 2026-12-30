@@ -17,20 +17,20 @@ deriving instance Lean.ToExpr for Selected
 def Selected.propose (img : Image) (src : File) (pool : Array Scan := #[]) : Except String Selected := do
   let some tree := Fdt.parse src | throw "invalid CPU tree"
   let h := probeMask src
-  let d := data img src
+  let rule := Queries.Segments.names src (data img src) (mask := h)
   let mut book := #[]
   let mut c := Feature.start
   let mut visits := #[]
   for node in tree.children do
     if (Fdt.usableHart src node).isNone then continue
-    let .ok (before,entry) := traceTo d h c Isa.entry false
+    let .ok (before,entry) := traceTo rule c Isa.entry false
       (alternative := fun pc => pc == Scan.listEntry || pc == Feature.stop) | break
     if entry.pc == Feature.stop then break
     let .ok (nextBook,ref) := lookupScan img src h entry book pool | break
     visits := visits.push (Visit.mk before ref)
     book := nextBook
     c := ref.out
-  let (tail,last) ← traceTo d h c Feature.stop false
+  let (tail,last) ← traceTo rule c Feature.stop false
   let some (.lit low) := Reloc.lookup 0x3cf0 8 last.cells | throw "missing low extension word"
   let some (.lit high) := Reloc.lookup 0x3cf8 8 last.cells | throw "missing high extension word"
   let masks := Masks.mk low high

@@ -11,31 +11,40 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 1600000
 
 theorem layout : Callee.Frame.Layout frameSize Miss.stack := by constructor <;> decide +kernel
-theorem decoded : prologue.map Site.instruction = Callee.Frame.pushOps frameSize entry := by kernel_rfl
-
-def result (s : State) := (Callee.Frame.pushed frameSize Miss.stack s).set 9 (s.regs.get 11)
 
 variable {s : State}
 
-theorem execute (h : Ready s) :
-    Early.run entry s sites imageBank = some (exitPC,result s) := by
-  have push : Early.run entry s prologue imageBank =
-      some (copyPC,Callee.Frame.pushed frameSize Miss.stack s) :=
-    Callee.Frame.run decoded (congrArg (· + Miss.frameShift) h.sp) h.framed.space layout
-  have test : bcond .BNE (s.regs.get 11) 0 = true := bne_iff_ne.mpr h.order
-  apply Early.run_chain push
-  apply Instruction.link (ops := rv_ops% check) (by kernel_rfl)
-  erw [PadIntegral.move (s.regs.get 11),
-    PadIntegral.branch (dest := exitPC) true (by decide +kernel) test (by kernel_rfl)]
-  rfl
+def checkOps (pc : PAddr) (off : BitVec 13) : List Instruction :=
+  [⟨pc+28,pc+30,.core (.simple (.add 9 0 11))⟩,
+   ⟨pc+30,pc+34,.core (.simple (.branch .BNE 11 0 off))⟩]
 
-theorem run (h : Ready s) :
-    ∃ t, Early.run entry s sites imageBank = some (exitPC,t) ∧ Post s t := by
-  refine ⟨_,execute h,rfl,rfl,?_,Callee.Frame.saved h.framed.space layout,
-    Callee.Frame.footprint s layout⟩
+/-- The branch is checked relative to the actual call target. The caller
+supplies the frame layout independently of the list capacity. -/
+theorem runAt {pc dest base : PAddr} {size : BitVec 12} {push test : List Site}
+    (off : BitVec 13) (decoded : push.map Site.instruction = Callee.Frame.pushOps size pc)
+    (branch : test.map Site.instruction = checkOps pc off)
+    (even : dest.toNat % 2 = 0) (target : pc+30+off.signExtend 64 = dest)
+    (sp : s.regs.get 2 + (-size).signExtend 64 = base)
+    (frame : Callee.Frame.Layout size base) (space : Metadata.Borrow.Walk.StackSpace s.mem)
+    (nz : s.regs.get 11 ≠ 0) :
+    ∃ t, Early.run pc s (push ++ test) imageBank = some (dest,t) ∧ Post s t base size := by
+  refine ⟨(Callee.Frame.pushed size base s).set 9 (s.regs.get 11),?_,rfl,rfl,?_,
+    Callee.Frame.saved space frame,Callee.Frame.footprint s frame⟩
+  · apply Early.run_chain (Callee.Frame.run decoded sp space frame)
+    apply Instruction.link branch
+    unfold checkOps
+    have taken : bcond .BNE (s.regs.get 11) 0 = true := bne_iff_ne.mpr nz
+    erw [PadIntegral.move (s.regs.get 11),PadIntegral.branch true even taken target]
+    rfl
   intro k hk
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
-  simp only [result,State.set,Callee.Frame.pushed,RegMap.get,RegMap.set,
+  simp only [State.set,Callee.Frame.pushed,RegMap.get,RegMap.set,
     ite_eq_right hk.1,ite_eq_right hk.2]
+
+theorem run (h : Ready s) :
+    ∃ t, Early.run entry s sites imageBank = some (exitPC,t) ∧ Post s t :=
+  runAt (push := prologue) (test := check) 0x16a (by kernel_rfl) (by kernel_rfl)
+    (by decide +kernel) (by kernel_rfl) (congrArg (· + Miss.frameShift) h.sp)
+    layout h.framed.space h.order
 
 end M0.Runtime.Kspace.Pool.Miss.Frame

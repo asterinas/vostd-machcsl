@@ -1,6 +1,8 @@
 import M0.Memory.FrameMeta
+import M0.Runtime.Early.EarlyCoverage
 import M0.Runtime.Format.Coverage
 import M0.Runtime.Format.Kspace
+import M0.Runtime.Kspace.Table.Boot.MappingCode
 import M0.Runtime.Metadata.Cells
 import M0.Runtime.Geometry.PoolBoot
 
@@ -107,10 +109,11 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
     Input.kspacePC outside = loopPC := by decide +kernel
 
--- The prologue, static formatter, indirect call and cache miss share
--- existing logger code. Count each new instruction address only once.
-example : Format.Console.kspaceCode.length = 259 ∧
-    (Format.Console.kspaceCode.map Prod.fst).Nodup := by decide +kernel
+-- Count the continuation separately from the launch code. The two sets
+-- are disjoint after sharing the existing 59-site descriptor encoder.
+example : Format.Console.kspaceCode.length = 1797 ∧
+    ((Format.Console.kspaceCode ++ Kspace.Table.Boot.extraRows).map Prod.fst).Nodup := by
+  exact ⟨by decide +kernel,(Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 
 namespace LocalSearch
 open Kspace.Pool.Miss
@@ -132,11 +135,70 @@ example : schedule.length = 96 ∧ follows 18 = some Search.exitPC ∧
 
 end LocalSearch
 
-example : Input.kspacePC bootConfig = Kspace.Pool.exitPC ∧
-    Input.kspacePC big = Kspace.Pool.exitPC ∧
-    Input.kspacePC giant = Kspace.Pool.exitPC ∧
+example : Kspace.Refill.selected bootConfig = 3 ∧ Kspace.Refill.levels bootConfig = 0 ∧
+    Kspace.Table.Replenish.order (Kspace.Refill.view bootConfig) = 13 ∧
+    Input.kspacePC bootConfig = KA.replaceEntry ∧
+    Input.kspacePC big = KA.replaceEntry ∧
+    Input.kspacePC giant = KA.mapPanic ∧
     Metadata.Borrow.Mapping.Enough bootConfig ∧
     Metadata.Borrow.Mapping.demand bootConfig = 3 := by decide +kernel
+
+-- A one-page firmware reservation shifts the first available frame.
+-- With exactly eight free pages the request can still fail. The other
+-- two layouts split once and twice respectively. After thirteen more
+-- batches, slot 367 requires a transfer from the global pool.
+private def bank (pages : Nat) : BootConfig :=
+  ⟨⟨0x801ff000,4096 * (pages + 1)⟩,1,4096,3 * 4096,bootConfig.dtbBytes⟩
+
+example : (bank 160).Valid ∧ Geometry.Suitable (bank 160) ∧ Input.mappedAll (bank 160) ∧
+    FrameAllocator.Drain.availableBytes (bank 160) (Metadata.Borrow.Mapping.remaining (bank 160)) = 32768 ∧
+    Kspace.Refill.selected (bank 160) = 32 ∧
+    Input.kspacePC (bank 160) = KA.allocFailure :=
+  ⟨by constructor <;> decide +kernel,by decide +kernel⟩
+
+example : (bank 659).Valid ∧ (bank 643).Valid ∧
+    Geometry.Suitable (bank 659) ∧ Geometry.Suitable (bank 643) ∧
+    Kspace.Refill.selected (bank 659) = 4 ∧ Kspace.Refill.selected (bank 643) = 5 ∧
+    Kspace.Table.Boot.batches (bank 659) = 13 ∧ Kspace.Table.Boot.batches (bank 643) = 13 ∧
+    Input.kspacePC (bank 659) = KA.balanceToLocal ∧
+    Input.kspacePC (bank 643) = KA.balanceToLocal :=
+  ⟨by constructor <;> decide +kernel,by constructor <;> decide +kernel,by decide +kernel⟩
+
+-- With the same 512 CPUs, a different amount of RAM changes the
+-- first local transfer from a normal order to the wrapped u32 order.
+private def dense (pages : Nat) : BootConfig :=
+  ⟨⟨0x80000000,pages*4096⟩,512,0x200000,512*4096,48*4096⟩
+
+set_option maxHeartbeats 16000000 in
+example : Geometry.Suitable (dense 1728) ∧ Input.mappedAll (dense 1728) ∧
+    Kspace.Refill.selected (dense 1728) = 4 ∧
+    (Kspace.Refill.inputs (dense 1728)).total.toNat = 986*4096 ∧
+    Kspace.Refill.recursive (dense 1728) ∧ Kspace.Refill.order (dense 1728) = 0xffffffff ∧
+    Kspace.Refill.levels (dense 1728) = 239 ∧
+    Input.kspacePC (dense 1728) = KA.balanceToLocal ∧
+    Kspace.Table.Replenish.order (Kspace.Refill.view (dense 2048)) = 18 ∧
+    Input.kspacePC (dense 2048) = KA.replaceEntry ∧
+    Kspace.Refill.order (dense 2048) = 0 ∧ Kspace.Refill.levels (dense 2048) = 0 := by
+  decide +kernel
+
+-- The code compares the physical upper bound, including the base.
+-- The final page below 512 GiB and the exact boundary take different
+-- paths despite the identical root layout.
+open Kspace.Table.Cursor in
+example :
+    let low : PAddr := 2^39 - 4096
+    let high : PAddr := 2^39
+    level low = 3 ∧ level high = 4 ∧
+    Kspace.Table.DirectMap.Branch.target low = KA.replaceEntry ∧
+    Kspace.Table.DirectMap.Branch.target high = KA.mapPanic ∧
+    (Kspace.Table.DirectMap.first low).width = 2^30 ∧
+    (Kspace.Table.DirectMap.first high).width = 2^39 ∧
+    Find.chosen 0x90000000 low 0x90001000 = 0x90001000 ∧
+    Find.chosen 0x90000000 high 0x90001000 = 0x90000000 ∧
+    Lock.subtreeBase low = Allocation.direct 0 ∧
+    Lock.subtreeBase high = 0xffff000000000000 := by
+  dsimp only
+  decide +kernel
 
 -- An AP table can spill before the last low page is consumed.
 private def splitPools : Pools.Cursors := ⟨⟨0xfffff000,0x100000000⟩,⟨0x100000000,0x100202000⟩⟩

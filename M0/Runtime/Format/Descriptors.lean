@@ -23,7 +23,7 @@ def descriptorPoint (img : Image) (n : Nat) : Checkpoint GF where
       Console.Unlock.Post i.config ys m q (release m) ∧
       Metadata.Descriptor.Resume i.config (frame q ys (release m)) ∧
       descriptorPost i.config real (frame q ys (release m)) out ∧ kspacePost img i.config out t pool tree⌝ ∗
-      t.own (i.hart k) ∗ i.metadataPool real pool tree ∗
+      t.own (i.hart k) ∗ i.kspacePool real pool tree ∗
       windows img Console.program.rows ∗ i.tailFrame k img f rest
 
 variable {img : Image} {n : Nat}
@@ -69,7 +69,7 @@ theorem toDescriptors (s : i.Firmware k GF)
   iintro Hc Hclk Hp HT ⟨Hout,Hremaining⟩
   icases i.rootEntries (GF := GF) geo code.linked.toParser fits loaded clear $$ Hremaining with Hscan
   have supply := Metadata.Borrow.Captured.Supply.afterMetadata (i.plan geo)
-    (i.scanCursors geo code.programCode) (i.remainingAbove geo)
+    (i.scanCursors geo code.programCode) (i.remainingAbove geo) (i.scanSpare geo code.programCode)
   have ok := code.throughOK
   rw [codeOK_append,Bool.and_eq_true] at ok
   have start := i.enterBorrow cpu cfg geo ready done supply img ok.1
@@ -88,17 +88,18 @@ theorem toDescriptors (s : i.Firmware k GF)
   iapply use
   iframe Huse Hc Hclk Hp HT Hq Hscan
   iintro Hc Hclk Hp HT ⟨%z,%submitted,Hz,Hscan⟩
-  have cache (all : mappedAll i.config) : Kspace.Cache.Seed img z.mem := by
+  have cache (all : mappedAll i.config) : Kspace.Cache.Live img i.config z.mem := by
     have run := done
     unfold descriptorPost at run
     rw [(i.descriptorAll geo).mpr all.1] at run
-    exact (initial.cache.release released).metadata (i.plan geo) all ready.gp run submitted
-  have account := toKspace (i.logSession k s code) alloc (i.plan geo) i.supported.bank submitted cache
+    have live := Kspace.Cache.Live.release initial.cache initial.post.report.published.2.1 released
+    exact live.metadata (i.plan geo) all ready.gp run submitted
+  have account := i.toKspace (i.logSession k s code) alloc (i.plan geo) submitted real cache
   unfold Binary.resumeAt at account
   icases Hrest with ⟨HF,Hextra⟩
   iapply account
-  iframe Hw Hc Hclk Hp HT Hz Htrap HF
-  iintro Hc Hclk Hp HT ⟨%t,%reached,Ht,Htrap,HF⟩
+  iframe Hw Hc Hclk Hp HT Hz Hscan Htrap HF
+  iintro Hc Hclk Hp HT ⟨%t,%reached,Ht,Hscan,Htrap,HF⟩
   iapply HΦ $$ Hc Hclk Hp HT
   iexists r, xs, m, w, u, ys, Console.Unlock.regs (Console.finalRegs r w xs u v) ys, out, t, pool, tree
   isplit

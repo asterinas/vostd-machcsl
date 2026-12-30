@@ -7,16 +7,16 @@ that a standalone `.rlib` may leave to the downstream build.
 
 ## From M0 to M1
 
-[M0](m0.md#proof-boundaries) follows one boot hart. With the ordinary AP
-layout and enough mapped pages, it releases the boot page table borrow
-and follows the first page-table allocation request through the local
-pool search. The current endpoint is the global fallback in `pools::alloc`
-at `0xffffffff8025388c`.
+[M0](m0.md#proof-boundaries) follows one boot hart. On the ordinary path
+it releases the boot page table borrow, initializes both allocation
+pools and constructs the permanent root and its 256 child tables.
 
-1. Prove the global 32 KiB allocation, including failure. Release the
-   local borrows and refill the single-page cache on success. Return
-   the requested page to `new_kernel_page_table` and follow construction
-   of the permanent kernel page table.
+1. Carry instruction windows and ISA cells through both launch paths
+   to the [first leaf insertion](../Verification/M0/FirstLeaf.lean).
+   Extend it to successive mappings and guard release. Review the
+   [occupied root slot](m0-audit.md)
+   on the 512 GiB path. Extend later allocator refills through pool
+   transfers while preserving the partial results for smaller banks.
 2. Extend the logging and descriptor proofs to AP allocations across
    4 GiB. Account for descriptor stores beyond the bootstrap mapping.
 3. Transfer ownership from the [temporary mappings](../MachCSL/WpBootPage.lean)
