@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.Boot.Link
 import M0.Runtime.Kspace.Table.Boot.MappingCode
 import M0.Runtime.Kspace.Table.Boot.Windows
 import M0.Runtime.Kspace.Table.Boot.Linear.Follow
@@ -64,15 +65,27 @@ theorem boundarySites : boundaryRows ⊆ Console.program.rows := by
   intro i hi
   simp only [Console.reservedCode,Console.kspaceCode,List.mem_append,hi,or_true,true_or]
 
+theorem attachSites : Linear.attachRows ⊆ Console.program.rows := by
+  have subset : Linear.attachRows ⊆ Cached.code := by
+    intro i hi
+    simp only [Linear.attachRows,Linear.storeRows,Linear.claimRows,Cached.code,Cache.Request.rows,
+      AllocEntry.Success.rows,AllocEntry.Success.suffixRows,List.mem_append] at hi ⊢
+    grind only
+  apply List.Subset.trans subset
+  apply List.Subset.trans _ windows
+  intro i hi
+  simp only [rows,afterClaim,reloadRows,seriesRows,List.mem_append,hi,true_or,or_true]
+
 theorem allSites : Linear.allRows ⊆ Console.program.rows := by
   intro x hx
   rcases List.mem_append.mp hx with loop | after
   · exact linearSites loop
-  simp only [Linear.followRows,Linear.cacheRows,Linear.allocateRows,Linear.requestRows,List.mem_append] at after
+  simp only [Linear.followRows,Linear.cacheRows,Linear.allocateRows,Linear.requestRows,
+    Linear.releaseRows,List.mem_append] at after
   have site (member : x ∈ AllocEntry.rows) : x ∈ Console.program.rows := by
     apply Refill.tableRows
     simp only [Console.tableCode,List.mem_append,member,true_or,or_true]
-  rcases after with ((((down | entry) | alloc) | dispatch) | cache) | drop
+  rcases after with (((((down | entry) | alloc) | dispatch) | cache) | attached) | drop
   · exact boundarySites (List.mem_append_left _ (List.mem_append_left _ down))
   · exact boundarySites (List.mem_append_left _ (List.mem_append_right _ entry))
   · have used : x ∈ AllocEntry.rows := by
@@ -85,7 +98,8 @@ theorem allSites : Linear.allRows ⊆ Console.program.rows := by
       List.mem_append] at dispatch ⊢
     grind only
   · exact requestWindows (List.mem_append_left _ cache)
-  exact boundarySites (List.mem_append_right _ drop)
+  · exact attachSites attached
+  exact boundarySites (List.mem_append_right _ (List.mem_append.mpr drop))
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 

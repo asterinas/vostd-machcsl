@@ -57,7 +57,7 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
       (t.own cpu ∗ Boot.remaining b real r a) ∗
       Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.nextPC b)
         iprop(∃ u : State, ⌜Boot.Linear.Advanced image b t u r a x word⌝ ∗
-          u.own cpu ∗ Boot.Linear.pages b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
+          u.own cpu ∗ Boot.Linear.finalPages b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
   refine ⟨x,word,isa,?_⟩
@@ -82,11 +82,18 @@ run_cmd do
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
       ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
       ``Boot.Linear.toCache,``Boot.Linear.AtCache.fields,
+      ``Boot.Linear.Reached.gp,``Boot.Linear.Reached.localPages,``Boot.Linear.toHit,
+      ``Boot.Linear.AtReturn.pick,``Boot.Linear.toClaim,``Boot.Linear.Encoded.input,
+      ``Boot.Linear.extendedSlot,``Boot.Linear.toStore,``Boot.Linear.Stored.linked,
+      ``Boot.Linear.attach,``Boot.Linear.attachSize,``Boot.Linear.finalViews,``Boot.Linear.Attached.fields,``Boot.Linear.Attached.inventory,
+      ``Boot.Linear.Encoded.back,``AllocEntry.Install.validAt,``Boot.attachSites,
+      ``Boot.Linear.toReturn,``DirectMap.Release.valid,``DirectMap.Release.Enter.valid,
+      ``DirectMap.Release.Scan.valid,``DirectMap.Release.Finish.valid,
       ``Boot.Linear.allocate,``Boot.Linear.Allocating.args,``Boot.Linear.Reached.constants,
       ``Boot.Linear.Advanced.aligned,``Boot.Linear.Advanced.partialPage,``Boot.Linear.Requested.fields,
       ``DirectMap.Down.valid,``DirectMap.Drop.valid,``DirectMap.Vacancy.valid,``AllocEntry.decision,
       ``Boot.Linear.valid,``Boot.Linear.complete,``Boot.Linear.step,``Boot.Linear.leaf,``Boot.Linear.unused,
-      ``Boot.Linear.Reached.address,``Boot.Linear.reach,``Boot.Linear.Reached.smaller,``Boot.Linear.Reached.finished,
+      ``Boot.Linear.Advanced.address,``Boot.Linear.Reached.address,``Boot.Linear.reach,``Boot.Linear.Reached.smaller,``Boot.Linear.Reached.finished,
       ``Boot.Linear.Done.tail,``Boot.FirstMapping.linear,``Boot.Linear.atLeastTwo,
       ``Boot.Inspected.isa,``Boot.allocatorISA,``Boot.fetch,
       ``Boot.FirstMapping.cursor,``Cursor.New.Return.Positioned.afterInvoke,

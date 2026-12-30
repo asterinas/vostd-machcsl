@@ -12,7 +12,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3000000
 
-variable {origin : Memory} {b : BootConfig} {s t : State} {a word : PAddr} {i : Nat} {l : Page}
+variable {origin : Memory} {gp : PAddr} {b : BootConfig} {s t : State} {a word : PAddr} {i : Nat} {l : Page}
 
 theorem tailTarget (b : BootConfig) :
     DirectMap.Enter.target b.limit (tailPage b) = DirectMap.Enter.anotherPC := by
@@ -37,7 +37,7 @@ theorem TailRequest.enter (h : TailRequest b s l) (base : Cursor.Range b.limit)
     | large d => cases d <;> decide +kernel
   omega
 
-theorem Done.descend (h : Done origin b s a word) (base : Cursor.Range b.limit)
+theorem Done.descend (h : Done origin b s a word gp) (base : Cursor.Range b.limit)
     (nonzero : b.limit.toNat % 2^30 ≠ 0) :
     DirectMap.Enter.ReadyAt s (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b) :=
   (h.tailRequest base nonzero).2.enter base h.live
@@ -53,12 +53,13 @@ theorem Live.belowCursor {m n : Memory} {q : PAddr} {k : Nat}
   refine ⟨h.root,h.region,?_,h.held.keep p edit stack,
     edit.keep h.parent (.inl (after h.root)),edit.keep h.child (.inl (after h.held.frame)),
     h.isa.stack edit (Nat.le_trans low (by decide +kernel)),
+    (fun away pages => (h.pages away pages).stack p edit (Nat.le_trans stack (by decide +kernel))),
     fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel))⟩
   apply h.cursor.keep cursorRoom
   intro addr sz x old lo _
   exact edit.keep old (.inl (Nat.le_trans low lo))
 
-theorem Done.descended (h : Done origin b s a word) (p : Plan b)
+theorem Done.descended (h : Done origin b s a word gp) (p : Plan b)
     (post : DirectMap.Enter.PostAt s t (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b)) :
     Live origin b t.mem a word (count b) :=
   h.live.belowCursor p post.writes (by decide +kernel)

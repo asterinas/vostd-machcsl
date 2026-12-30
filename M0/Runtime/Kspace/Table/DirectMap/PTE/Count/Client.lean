@@ -48,17 +48,20 @@ theorem Post.space (h : Post b s t a dst n) (old : Walk.StackSpace s.mem) :
   obtain ⟨_,ret,node⟩ := h.edits
   exact fun ok => node.has (ret.has (old ok))
 
+theorem keepLock {m' : Memory} (p : Plan b) (preserved : Cursor.Lock.Held b m a limit)
+    (node : Writes m m' (Slot.pa b a 0) 2) : Cursor.Lock.Held b m' a limit := by
+  obtain ⟨z,clear,lock⟩ := preserved.locked
+  have offset (i : Nat) (hi : i < 8) :=
+    Slot.fieldNat (i := i) (preserved.frame.paAligned p 0 (by decide)) hi
+  exact ⟨preserved.frame,node.keep preserved.alive (.inl (Nat.le_of_eq (offset 2 (by decide)).symm)),
+    node.keep preserved.level (.inl (Nat.le_trans (Nat.add_le_add_left (by decide : 2 ≤ 3) _)
+      (Nat.le_of_eq (offset 3 (by decide)).symm))),
+    z,clear,node.keep lock (.inl (by rw [Cursor.Lock.fieldAt p preserved.frame]; omega))⟩
+
 theorem Post.held (h : Post b s t a dst n) (p : Plan b) (old : Cursor.Lock.Held b s.mem a limit)
     (low : (physical dst).toNat + 1 ≤ initStackPA.toNat + initStackSize) :
     Cursor.Lock.Held b t.mem a limit := by
   obtain ⟨_,ret,node⟩ := h.edits
-  have preserved := old.keep p ret low
-  obtain ⟨z,clear,lock⟩ := preserved.locked
-  have offset (i : Nat) (hi : i < 8) :=
-    Slot.fieldNat (i := i) (old.frame.paAligned p 0 (by decide)) hi
-  exact ⟨old.frame,node.keep preserved.alive (.inl (Nat.le_of_eq (offset 2 (by decide)).symm)),
-    node.keep preserved.level (.inl (Nat.le_trans (Nat.add_le_add_left (by decide : 2 ≤ 3) _)
-      (Nat.le_of_eq (offset 3 (by decide)).symm))),
-    z,clear,node.keep lock (.inl (by rw [Cursor.Lock.fieldAt p old.frame]; omega))⟩
+  exact keepLock p (old.keep p ret low) node
 
 end M0.Runtime.Kspace.Table.DirectMap.PTE.Count

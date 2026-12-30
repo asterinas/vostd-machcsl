@@ -26,6 +26,19 @@ structure Reached (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a 
     if b.limit.toNat % 2^30 = 0 then t = u
     else DirectMap.Enter.PostAt u t (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b)
 
+theorem Reached.gp (h : Reached img b s t r a x word) : t.regs.get 3 = KA.cpuLocal := by
+  obtain ⟨_,⟨_,done⟩,post⟩ := h.trace
+  split at post
+  · rw [post,done.gp]
+  exact (post.keeps 3 (by decide)).trans done.gp
+
+theorem Reached.localPages (h : Reached img b s t r a x word) (p : Plan b)
+    (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
+    Pages b t.mem (result b r a).cache.pending.reverse (result b r a).cache.count := by
+  obtain ⟨_,⟨⟨_,first⟩,_⟩,_⟩ := h.trace
+  obtain ⟨away,pages⟩ := (first.install small).1.localPages p cov small
+  exact h.live.pages away pages
+
 theorem Reached.finished (h : Reached img b s t r a x word)
     (zero : b.limit.toNat % 2^30 = 0) :
     boundary b = DirectMap.Loop.finishedPC ∧ Loop.Ready t cursorDepth b.limit 0 ∧

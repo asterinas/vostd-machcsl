@@ -1,7 +1,7 @@
 import Verification.M0.FirstLeaf
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
-store, then to the release call or the first CPU-local cache load.
+store, then through the guard release or the next child installation.
 Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
@@ -25,8 +25,8 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-/-- Every complete 1 GiB leaf has been written. The cursor has transferred
-its guard to the release routine or entered the child-table allocator. -/
+/-- Every complete 1 GiB leaf has been written. Aligned ends have released
+the guard. Partial tails now own an additional linked, empty child. -/
 def directPoint (n : Nat) : Checkpoint GF where
   pc := Boot.Linear.nextPC i.config
   state f real rest :=
@@ -36,7 +36,7 @@ def directPoint (n : Nat) : Checkpoint GF where
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
       Boot.Linear.Advanced image b t u pool a x word⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.Linear.pages b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
+      Boot.Linear.finalPages b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
 abbrev directResume : Input.KernelResume GF :=

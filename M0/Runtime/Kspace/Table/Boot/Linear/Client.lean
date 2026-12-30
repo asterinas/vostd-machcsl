@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.Boot.GP
 import M0.Runtime.Kspace.Table.Boot.Linear.Link
 import M0.Runtime.Kspace.Table.Boot.Linear.Leaf
 import M0.Runtime.Kspace.Table.Boot.Linear.Tail
@@ -19,12 +20,14 @@ variable {img : Image} {b : BootConfig} {s t u : State} {r : FreeRAM}
 theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
     (isa : DirectMap.PTE.Encode.ISA s.mem word) :
-    Linear.Ready s.mem b t a word 1 := by
-  obtain ⟨seen,_⟩ := h.install small
+    Linear.Ready s.mem b t a word 1 KA.cpuLocal := by
+  obtain ⟨seen,_,_,_,post,fin⟩ := h.install small
   obtain ⟨_,region,_⟩ := seen.vacant p cov small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
   obtain ⟨held,parent,child,_⟩ := h.fields p cov small
-  refine ⟨⟨closed.frame,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,?_⟩,
+  refine ⟨(fin.gp post).trans seen.gp,
+    ⟨closed.frame,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
+      fun away pages => fin.localPages post p (seen.firstFrame p cov small) away pages,?_⟩,
     h.loopReady small⟩
   intro elf ro q k hit
   obtain ⟨lo,hi⟩ : initRoPA.toNat ≤ q.toNat ∧ q.toNat+k ≤ initRoPA.toNat + initRoSize :=
@@ -34,7 +37,7 @@ theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
 
 def Linear.Result (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAddr)
     (x : BitVec 32) (word : PAddr) :=
-  (∃ u, FirstMapping img b s u r a x word) ∧ Linear.Done s.mem b t a word
+  (∃ u, FirstMapping img b s u r a x word) ∧ Linear.Done s.mem b t a word KA.cpuLocal
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)

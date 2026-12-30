@@ -110,8 +110,8 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     Input.kspacePC outside = loopPC := by decide +kernel
 
 -- Count distinct sites after sharing the encoder and allocator. The
--- level change and cursor destructor add 42 sites each.
-example : Format.Console.kspaceCode.length = 2070 ∧
+-- level change and cursor destructor add 42 sites each, DFS release adds 85.
+example : Format.Console.kspaceCode.length = 2155 ∧
     (Format.Console.kspaceCode.map Prod.fst).Nodup := by
   exact ⟨by decide +kernel,(Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 

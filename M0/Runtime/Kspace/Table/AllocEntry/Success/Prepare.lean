@@ -22,11 +22,14 @@ structure Fresh (b : BootConfig) (t v : State) (a : PAddr) (d : Nat) (l : BitVec
 structure Packed (b : BootConfig) (t w : State) (a : PAddr) (d : Nat) (l : BitVec 8) : Prop where
   trace : ∃ v, Fresh b t v a d l ∧ EncodeChild.Post v w a d
 
-theorem arguments [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (p : Plan b) (h : Input b s t root a d i l n) (fresh : Fresh b t v a d l) :
+/-- Encoding needs the claimed child and its stack room, independently
+of how the caller represents the parent and its entry index. -/
+theorem argumentsFromRequest [Board] {hlc : HasLC} {GF : BundledGFunctors}
+    [MachGS hlc GF] [CurCtx] (p : Plan b) (request : Claimed.Input b t a d l)
+    (mapped : a.toNat + 4096 ≤ linearLimit) (lower : 16 ≤ d) (fresh : Fresh b t v a d l) :
     owns (GF := GF) v.mem ⊢ ⌜EncodeChild.Input b v a d (l-1)⌝ := by
   obtain ⟨u,x,claimed,lock,_⟩ := fresh.trace
-  have frame := h.request.frame
+  have frame := request.frame
   have pos := Table.Claim.flagPos p frame
   have data := lock.writes.keep claimed.data (.inr (Nat.le_of_eq pos.symm))
   have level := Segment.subword (GF := GF) (i := 3) data
@@ -36,24 +39,33 @@ theorem arguments [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] 
   ihave %word := level $$ Hm
   ipureintro
   exact ⟨(lock.keeps 2 (by decide)).trans claimed.clear.stack,lock.one,lock.result,lock.slot,
-    lock.address,word,frame,Encode.Fits.mapped h.childRegion.mapped frame.aligned,
-    fun hit => lock.writes.has (claimed.shape.has (h.request.space hit)),h.request.room,h.lower⟩
+    lock.address,word,frame,Encode.Fits.mapped mapped frame.aligned,
+    fun hit => lock.writes.has (claimed.shape.has (request.space hit)),request.room,lower⟩
 
-theorem Packed.preserved (out : Packed b t w a d l) (p : Plan b)
-    (h : Input b s t root a d i l n) : Preserved b root d t.mem w.mem := by
+theorem arguments [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (p : Plan b) (h : Input b s t root a d i l n) (fresh : Fresh b t v a d l) :
+    owns (GF := GF) v.mem ⊢ ⌜EncodeChild.Input b v a d (l-1)⌝ :=
+  argumentsFromRequest p h.request h.childRegion.mapped h.lower fresh
+
+theorem Packed.preservedFromRequest (out : Packed b t w a d l) (p : Plan b)
+    (parent : Slot.Frame b root) (frame : Slot.Frame b a) (distinct : a ≠ root)
+    (room : Room d) (lower : 16 ≤ d) : Preserved b root d t.mem w.mem := by
   obtain ⟨v,fresh,enc⟩ := out.trace
   obtain ⟨u,x,claim,held,_⟩ := fresh.trace
   obtain ⟨_,child,temp⟩ := claim.writes
   obtain ⟨_,args,save⟩ := enc.writes
-  have r := h.request.room
-  have pos := Table.Claim.flagPos p h.request.frame
-  have c := Preserved.child (d := d) p h.parent h.request.frame h.distinct child
+  have pos := Table.Claim.flagPos p frame
+  have c := Preserved.child (d := d) p parent frame distinct child
     (Nat.le_refl _) (Nat.le_refl _)
-  have a := c.trans (Preserved.stack p h.parent r temp (scratch r))
-  have locked := a.trans (Preserved.child p h.parent h.request.frame h.distinct held.writes
+  have staged := c.trans (Preserved.stack p parent room temp (scratch room))
+  have locked := staged.trans (Preserved.child p parent frame distinct held.writes
     (by omega) (by omega))
-  have scalar := locked.trans (Preserved.stack p h.parent r args (scratch r))
-  exact scalar.trans (Preserved.stack p h.parent r save (encoder r h.lower))
+  have scalar := locked.trans (Preserved.stack p parent room args (scratch room))
+  exact scalar.trans (Preserved.stack p parent room save (encoder room lower))
+
+theorem Packed.preserved (out : Packed b t w a d l) (p : Plan b)
+    (h : Input b s t root a d i l n) : Preserved b root d t.mem w.mem :=
+  out.preservedFromRequest p h.parent h.request.frame h.distinct h.request.room h.lower
 
 theorem Packed.keeps (out : Packed b t w a d l) (k : BitVec 5)
     (hit : k ∈ [2,3,8,20,24,25,26,27]) : w.regs.get k = t.regs.get k := by

@@ -24,6 +24,7 @@ structure Finished (u q v : State) (a limit : PAddr) (d : Nat) : Prop where
   prepared : ∃ w x y, Copy.Ready q d 0 w x y ∧ Copy.Post q v d 0 w x y
   edits : ∃ m, Writes u.mem m (physical (New.sp d + 64)) 64 ∧
     Writes m q.mem (physical (New.Return.output d)) 106
+  gp : v.regs.get 3 = u.regs.get 3
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {K : IProp GF} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -50,6 +51,7 @@ theorem finish (h : Ready b.ram s a limit child x d f)
     (entered.keeps 19 (by decide)).trans ((returned.regs 19 (by decide)).trans start.savedLimit),
     (entered.keeps 21 (by decide)).trans ((returned.regs 21 (by decide)).trans start.savedEnd),
     returned.object packed,⟨_,_,_,Copy.fromCaller h.room start.stack packed returned,entered⟩,
-    _,packed.writes,returned.writes⟩
+    ⟨_,packed.writes,returned.writes⟩,
+    (entered.keeps 3 (by decide)).trans (returned.gp.trans (packed.keeps 3 (by decide)))⟩
 
 end M0.Runtime.Kspace.Table.Cursor.Approach

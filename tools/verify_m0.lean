@@ -79,10 +79,10 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
-        let location := if rest == 0 then "at the call to dfs_release_lock"
-          else if rest >= 2^21 then "before the allocator's first cache load for a 2 MiB request"
-          else "before the allocator's first cache load for a 4 KiB request"
-        s!"{location} after installing {leaves} full 1 GiB mappings ({rest} bytes left)"
+        let checkpoint := if rest == 0 then "on return from dfs_release_lock with the guard unlocked"
+          else if rest >= 2^21 then "with a zeroed child table linked for a 2 MiB request"
+          else "with a zeroed child table linked for a 4 KiB request"
+        s!"{checkpoint}. The direct map has {leaves} full 1 GiB leaves and {rest} bytes left to map"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

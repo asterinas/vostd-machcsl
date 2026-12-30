@@ -101,7 +101,7 @@ def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurC
   code := selectRows
   pre := s.own cpu
   post := iprop% ∃ t : State, ⌜Invoke.Next.Ready t d pa va n (largest pa va n) ∧
-    t.mem = s.mem⌝ ∗ t.own cpu
+    t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3⌝ ∗ t.own cpu
 
 end Choose
 end M0.Runtime.Kspace.Table.DirectMap

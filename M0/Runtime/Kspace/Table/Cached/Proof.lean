@@ -21,6 +21,16 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
     (image : imageBank.Within machine.ram) (p : Plan b) (cov : Descriptor.covered b)
     (ram : b.ram.Within machine.ram)
+omit [BootWindow] in
+include ram in
+theorem Fresh.take (fresh : Fresh b root r a) (real : BootImage) :
+    real.pool r.free ⊢@{IProp GF} block a 4096 (fun j => real.byte (a.toNat + j)) ∗
+      real.pool (r.takeRange a 4096).free := by
+  have mem := ram.contains fresh.2.1.inside
+  refine real.pool_bytes curCtx _ _ _ mem ?_ fresh.2.2 (fun _ hp => hp)
+  intro j hj
+  rw [(BootImage.ram_offset mem j hj).2]
+
 include hc image p cov ram
 
 variable {y : Pool.Transfer.Pools.View}
@@ -39,12 +49,7 @@ theorem install {n : BitVec 16} (back : AllocEntry.Success.Input b s v root a d 
         (t.own cpu ∗ block root 4096 (Loop.insert f i a)) ∗
           real.pool (r.takeRange a 4096).free ∗ children (a :: used)) := by
   let g := fun j => real.byte (a.toNat + j)
-  have mem := ram.contains fresh.2.1.inside
-  have take : real.pool r.free ⊢@{IProp GF}
-      block a 4096 g ∗ real.pool (r.takeRange a 4096).free := by
-    refine real.pool_bytes curCtx _ _ _ mem ?_ fresh.2.2 (fun _ hp => hp)
-    intro j hj
-    rw [(BootImage.ram_offset mem j hj).2]
+  have take := fresh.take (GF := GF) ram real
   have last := AllocEntry.Success.valid (rsw := rsw) cpu hc image p cov ram back f g
   unfold Binary.Contract.Valid at last
   dsimp only [AllocEntry.Success.contract] at last

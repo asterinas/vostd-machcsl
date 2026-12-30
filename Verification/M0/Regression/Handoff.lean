@@ -71,7 +71,7 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         Binary.resumeAt (Input.metadataToken i.config cpu) cpu (Input.logConfig f)
-          Kspace.Next.exitPC ((directPoint i k n).state f real
+          Kspace.Table.DirectMap.Vacancy.resumePC ((directPoint i k n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel

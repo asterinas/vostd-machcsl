@@ -23,10 +23,10 @@ theorem runAt (present : Bool) (h : Ready s sp cursor item) :
   cases present
   · have path := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (replaceRun h)
     exact ⟨_,Replay.Program.embedTransition path (List.subset_append_left ..),
-      rfl,h.stack,h.table,rfl,rfl,rfl,rfl⟩
+      rfl,h.stack,h.table,rfl,rfl,rfl,rfl,rfl⟩
   have path := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (reportRun s)
   exact ⟨_,Replay.Program.embedTransition path (List.subset_append_right ..),
-    rfl,h.stack,h.table,rfl,rfl,rfl,rfl⟩
+    rfl,h.stack,h.table,rfl,rfl,rfl,rfl,rfl⟩
 
 theorem run (limit : PAddr) (h : Ready s sp cursor item) :
     ∃ t, Binary.path phys K cpu cfg (Check.exitPC limit) (s.own cpu) rows (target limit) (t.own cpu) ∧

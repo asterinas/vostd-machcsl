@@ -1,8 +1,8 @@
-import Verification.M0.Archive
+import Verification.M0.GuardedQueries
 
 /-! Check one target without naming a template, a proof or a list of
-permitted layouts. Existing explicit commands remain available when
-a particular source or a strict traversal check is required. -/
+permitted layouts. Guarded ancillary queries can be reused independently
+when the complete file and traversal caches miss. -/
 namespace M0.FileChecks
 open Lean Elab Command MachCSL M0.Runtime M0.Runtime.Reloc Family
 open M0.Artifact (image)

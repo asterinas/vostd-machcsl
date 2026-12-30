@@ -18,14 +18,21 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc bank access
 
+/-- Continue an allocation whose prologue has already executed. -/
+theorem resume (h : Ready s d (xs ++ [a]) old) (entered : Next.Request.Post s u) :
+    ∃ t, Binary.path phys K cpu cfg Next.exitPC (u.own cpu) Hit.rows (jumpPc (s.regs.get 1))
+      (t.own cpu) ∧ Post s t d xs a old := by
+  have data := h.stock.keep (spills h entered) (Separate.below h.room.below)
+  obtain ⟨t,path,result,rest⟩ := Hit.takeLast cpu hc bank access (caller h entered data) data.contents
+  exact ⟨t,path,post h entered result rest⟩
+
 theorem run (h : Ready s d (xs ++ [a]) old) :
     ∃ t, Binary.path phys K cpu cfg Next.allocator (s.own cpu) rows (jumpPc (s.regs.get 1))
       (t.own cpu) ∧ Post s t d xs a old := by
   obtain ⟨u,first,entered⟩ := Next.Request.run cpu hc bank access h.align h.size
     (h.room.writable h.stack h.space)
-  have data := h.stock.keep (spills h entered) (Separate.below h.room.below)
-  obtain ⟨t,last,result,rest⟩ := Hit.takeLast cpu hc bank access (caller h entered data) data.contents
-  exact ⟨t,first.append last,post h entered result rest⟩
+  obtain ⟨t,last,out⟩ := resume cpu hc bank access h entered
+  exact ⟨t,first.append last,out⟩
 
 theorem valid (h : Ready s d (xs ++ [a]) old) :
     (contract (GF := GF) cpu s d xs a old).Valid phys K cpu cfg := by

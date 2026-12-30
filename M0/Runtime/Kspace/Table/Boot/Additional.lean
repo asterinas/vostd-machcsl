@@ -7,6 +7,7 @@ import M0.Runtime.Kspace.Table.DirectMap.PTE.Return.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Vacant.Code
 import M0.Runtime.Kspace.Table.DirectMap.Tail.Code
 import M0.Runtime.Kspace.Table.DirectMap.Drop.Code
+import M0.Runtime.Kspace.Table.DirectMap.Release.Code
 import M0.Runtime.Kspace.Table.DirectMap.Vacancy.Code
 
 /-! Reserve only the sites that are new to the startup program.
@@ -20,9 +21,10 @@ def storeRows := Address.rows ++ Write.rows
 def extraRows := leafRows ++ storeRows ++ DirectMap.PTE.Return.rows ++
   DirectMap.Replace.Return.rows ++ DirectMap.Tail.rows ++ DirectMap.Forward.rows
 def additional := extraRows ++ Early.code DirectMap.Loop.test
-def boundaryRows := (DirectMap.Down.rows ++ DirectMap.Vacancy.rows) ++ DirectMap.Drop.rows
+def boundaryRows := (DirectMap.Down.rows ++ DirectMap.Vacancy.rows) ++
+  (DirectMap.Drop.rows ++ DirectMap.Release.rows)
 
-theorem boundarySize : boundaryRows.length = 84 ∧ (boundaryRows.map Prod.fst).Nodup := by
+theorem boundarySize : boundaryRows.length = 169 ∧ (boundaryRows.map Prod.fst).Nodup := by
   decide +kernel
 
 end M0.Runtime.Kspace.Table.Boot

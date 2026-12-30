@@ -73,7 +73,7 @@ omit [CurCtx] in
 tail fits a 2 MiB leaf, and the root conflict one page later remains visible. -/
 theorem belowBoundary :
     let b := (input false).config
-    Boot.Linear.count b = 511 ∧ Boot.Linear.nextPC b = Kspace.Next.exitPC ∧
+    Boot.Linear.count b = 511 ∧ Boot.Linear.nextPC b = Kspace.Table.DirectMap.Vacancy.resumePC ∧
     Boot.Linear.tailPage b = .large .second ∧
     ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
   refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,?_⟩
@@ -126,10 +126,10 @@ omit [CurCtx] in
 theorem endpoints (e : Ending) :
     let b := (start e).input.config
     match e with
-    | .whole => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = KA.unlockCursor
-    | .base => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = Kspace.Next.exitPC ∧
+    | .whole => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = Kspace.Table.DirectMap.Drop.returnPC
+    | .base => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = Kspace.Table.DirectMap.Vacancy.resumePC ∧
         (Boot.Linear.tailPage b).level = 1
-    | .medium => Boot.Linear.count b = 2 ∧ Boot.Linear.nextPC b = Kspace.Next.exitPC ∧
+    | .medium => Boot.Linear.count b = 2 ∧ Boot.Linear.nextPC b = Kspace.Table.DirectMap.Vacancy.resumePC ∧
         (Boot.Linear.tailPage b).level = 2 := by
   cases e <;> dsimp only <;> decide +kernel
 

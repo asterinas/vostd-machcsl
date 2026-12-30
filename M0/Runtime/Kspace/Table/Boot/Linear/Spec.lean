@@ -35,7 +35,7 @@ theorem slot (word : PAddr) (i j : Nat) :
     simp only [ite_eq_right eq,show j < i+1 ↔ j < i by omega]
 
 /-- The initial memory can be the current one. The implication records
-preservation of any read-only image without requiring one to run the loop. -/
+preservation of both the read-only image and any disjoint cached pages. -/
 structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop where
   root : Slot.Frame b a
   region : Memset.Region b.ram (a+4096) 4096
@@ -45,29 +45,36 @@ structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) 
   parent : Report.Word m (Slot.pa b a 0) 2 256
   child : Report.Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 i)
   isa : PTE.Encode.ISA m word
+  pages : ∀ {xs old}, (a+4096) ∉ xs → Pages b origin xs old → Pages b m xs old
   constants : ∀ {img : Image}, ReadOnly img origin → ReadOnly img m
 
-structure Ready (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Prop where
+structure Ready (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) (gp : PAddr) : Prop where
+  gp : s.regs.get 3 = gp
   live : Live origin b s.mem a word i
   loop : Loop.Ready s cursorDepth (offset i) (left b i)
 
 def terminal (b : BootConfig) := Loop.targetPC (left b (count b))
 
-structure Done (origin : Memory) (b : BootConfig) (t : State) (a word : PAddr) : Prop where
+structure Done (origin : Memory) (b : BootConfig) (t : State) (a word gp : PAddr) : Prop where
   live : Live origin b t.mem a word (count b)
-  trace : ∃ s, Ready origin b s a word (count b) ∧ Loop.Post s t cursorDepth
+  trace : ∃ s, Ready origin b s a word (count b) gp ∧ Loop.Post s t cursorDepth
     (offset (count b)) (left b (count b))
+
+theorem Done.gp {origin : Memory} {gp : PAddr} (h : Done origin b t a word gp) :
+    t.regs.get 3 = gp := by
+  obtain ⟨_,ready,post⟩ := h.trace
+  exact (Loop.post_gp post).trans ready.gp
 
 def inspectRows := ((DirectMap.Loop.rows ++ DirectMap.Enter.rows) ++ Check.rows) ++ Branch.rows
 def rows := inspectRows ++ (Install.rows ++ Install.finishRows)
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Binary.Contract GF where
+    (cpu : CPU) (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) (gp : PAddr) : Binary.Contract GF where
   entry := DirectMap.returnPC
   exitPC := terminal b
   code := rows
   pre := iprop(s.own cpu ∗ block (a+4096) 4096 (table word i))
-  post := iprop% ∃ t : State, ⌜Done origin b t a word⌝ ∗
+  post := iprop% ∃ t : State, ⌜Done origin b t a word gp⌝ ∗
     t.own cpu ∗ block (a+4096) 4096 (table word (count b))
 
 end M0.Runtime.Kspace.Table.Boot.Linear

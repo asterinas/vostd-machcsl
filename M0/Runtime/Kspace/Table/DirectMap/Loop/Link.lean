@@ -28,9 +28,9 @@ theorem run (h : Ready s d pa n) (range : Range limit pa n) :
     exact ⟨_,Replay.Program.embedTransition edge (List.subset_append_left ..),rfl⟩
   rw [ite_eq_right eq] at edge
   simp only [ite_eq_right eq]
-  obtain ⟨u,selected,ready,same⟩ := Choose.run cpu hc image access h.choose range.ne (range.base eq)
+  obtain ⟨u,selected,ready,same,gp⟩ := Choose.run cpu hc image access h.choose range.ne (range.base eq)
   obtain ⟨t,call,out⟩ := Invoke.Next.run cpu hc image access ready
-  exact ⟨t,edge.append (selected.append call),u,ready,same,out⟩
+  exact ⟨t,edge.append (selected.append call),u,ready,same,gp,out⟩
 
 theorem valid (h : Ready s d pa n) (range : Range limit pa n) :
     (contract (GF := GF) cpu s d pa n).Valid phys K cpu cfg := by

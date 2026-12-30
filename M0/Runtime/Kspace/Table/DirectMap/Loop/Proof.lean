@@ -37,13 +37,24 @@ theorem Range.base (h : Range limit pa n) (more : n ≠ 0) :
   change 4096 ≤ n.toNat ∧ _ ∧ (0xffff800000000000 + pa.toNat) % 4096 = 0
   exact ⟨by omega,start,by omega⟩
 
+theorem Sent.gp (h : Sent s t d pa n) : t.regs.get 3 = s.regs.get 3 := by
+  obtain ⟨_,_,_,gp,out⟩ := h
+  exact (out.keeps 3 (by decide)).trans gp
+
+theorem post_gp (h : Post s t d pa n) : t.regs.get 3 = s.regs.get 3 := by
+  unfold Post at h
+  split at h
+  · rw [h]
+    rfl
+  exact Sent.gp h
+
 theorem Sent.progress (h : Sent s t d pa n) (range : Range limit pa n) (more : n ≠ 0) :
     Range limit (t.regs.get 25) (t.regs.get 19) ∧
     t.regs.get 20 = direct (t.regs.get 25) ∧
     (t.regs.get 19).toNat < n.toNat ∧
     (t.regs.get 25).toNat = pa.toNat + (selected pa n).width ∧
     (t.regs.get 19).toNat + (selected pa n).width = n.toNat := by
-  obtain ⟨_,_,_,sent⟩ := h
+  obtain ⟨_,_,_,_,sent⟩ := h
   have fits := (Page.fits_iff.mp (largest_fits (range.base more))).1
   obtain ⟨target,account,smaller,offset,left⟩ := sent.linear range.bounds range.account fits
   have align := sent.aligned range.bounds range.account fits range.aligned

@@ -1,8 +1,10 @@
 import M0.Runtime.Kspace.Table.Enter.Code
+import M0.Code.TableDownImage
+import M0.Code.TableUnlockImage
 import M0.Runtime.Metadata.Borrow.Slot.Field
 import M0.Runtime.Metadata.Borrow.Segment.Subword
 
-/-! Both guards release a byte lock through a dynamically mapped
+/-! Constructor and DFS guards release a byte lock through a dynamically mapped
 descriptor. Each release uses its own fence, base register and store. -/
 namespace M0.Runtime.Kspace.Table.Unlock
 open MachCSL M0.Early Allocation Metadata Metadata.Borrow Iris
@@ -10,22 +12,28 @@ open MachCSL M0.Early Allocation Metadata Metadata.Borrow Iris
 inductive Kind where
   | child
   | root
+  | cursor
 
 def entry : Kind → PAddr
   | .child => rv_pc% KA.newKernelTable [75]
   | .root => rv_pc% KA.newKernelTable [80]
+  | .cursor => rv_pc% KA.unlockCursor [84]
 def exitPC : Kind → PAddr
   | .child => rv_pc% KA.newKernelTable [77]
   | .root => rv_pc% KA.newKernelTable [82]
+  | .cursor => rv_pc% KA.unlockCursor [86]
 def reg : Kind → BitVec 5
   | .child => 11
   | .root => 10
+  | .cursor => 8
 def fence : Kind → List Site
   | .child => rv_sites% KA.tableLoopSnapshot [entry .child,rv_pc% KA.newKernelTable [76]]
   | .root => rv_sites% KA.tableLoopSnapshot [entry .root,rv_pc% KA.newKernelTable [81]]
+  | .cursor => rv_sites% KA.tableUnlockSnapshot [entry .cursor,rv_pc% KA.unlockCursor [85]]
 def store : Kind → Binary.Row
   | .child => rv_row% KA.tableLoopSnapshot [rv_pc% KA.newKernelTable [76]]
   | .root => rv_row% KA.tableLoopSnapshot [rv_pc% KA.newKernelTable [81]]
+  | .cursor => rv_row% KA.tableUnlockSnapshot [rv_pc% KA.unlockCursor [85]]
 def rows (k : Kind) := code (fence k) ++ [(entry k + 4,store k)]
 
 def flag (b : BootConfig) (a : PAddr) := Slot.pa b a 0 + 4

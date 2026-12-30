@@ -1,5 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.Spec
-import M0.Runtime.Kspace.Table.Boot.Install.Preserve
+import M0.Runtime.Kspace.Table.Boot.Install.Pages
 import M0.Runtime.Kspace.Table.Boot.Install.Iterator
 import M0.Runtime.Kspace.Table.Boot.CursorStep
 
@@ -20,10 +20,11 @@ variable {src pre z : State}
 
 theorem Live.sent (h : Live origin b s.mem a word i) (p : Plan b)
     (sent : Loop.Sent s src cursorDepth (offset i) (left b i)) : Live origin b src.mem a word i := by
-  obtain ⟨_,_,same,out⟩ := sent
+  obtain ⟨_,_,same,_,out⟩ := sent
   rw [←same] at h
   obtain ⟨held,parent,child⟩ := out.metadata cursorRoom p h.root h.held h.parent h.child
   exact ⟨h.root,h.region,h.cursor.afterInvoke cursorRoom out,held,parent,child,out.isa cursorRoom h.isa,
+    (fun away pages => (h.pages away pages).stack p out.writes (by decide +kernel)),
     fun ro => Next.keepReadOnly out.writes (h.constants ro)⟩
 
 theorem Live.enter (h : Live origin b src.mem a word i) (base : Cursor.Range b.limit)
@@ -34,7 +35,7 @@ theorem Live.enter (h : Live origin b src.mem a word i) (base : Cursor.Range b.l
   have level : Loop.selected (offset i) (left b i) = .large (DirectMap.first b.limit) := by
     rw [same,DirectMap.first,small]
     rfl
-  obtain ⟨_,_,_,out⟩ := sent
+  obtain ⟨_,_,_,_,out⟩ := sent
   rw [level] at out
   exact DirectMap.Enter.fromRequest cursorRoom (range base (Nat.le_of_lt hi))
     (by decide +kernel) (more hi) level out h.cursor.object
@@ -62,7 +63,8 @@ theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Curs
     (same : v.mem = u.mem)
     (post : Install.Post b v t (a+4096) (offset i) word i (BitVec.ofNat 16 i))
     (fin : Install.Finished b src v t z (a+4096) (offset i) i) :
-    Ready origin b z a word (i+1) := by
+    ∀ {gp}, z.regs.get 3 = gp → Ready origin b z a word (i+1) gp := by
+  intro gp preserved
   have diff : a ≠ a+4096 := by
     intro eq
     exact (by decide : (4096 : PAddr) ≠ 0) (BitVec.add_right_eq_self.mp eq.symm)
@@ -70,7 +72,7 @@ theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Curs
     fin.retainedFromEntry post p enter same h.held h.root diff h.parent h.isa h.cursor
   have align := aligned base (Nat.le_of_lt hi)
   rw [Install.advanceAligned (l := .third) align] at cursor
-  obtain ⟨_,ready,_,out⟩ := sent
+  obtain ⟨_,ready,_,_,out⟩ := sent
   obtain ⟨_,stack,_,kept,space⟩ := fin.fields out.ra
   rw [selected base small hi] at ready out
   have preserve {img : Image} (ro : ReadOnly img origin) : ReadOnly img z.mem := by
@@ -82,11 +84,15 @@ theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Curs
       View.inside_iff.mpr hit
     exact fin.keep post p h.held.frame (before hit) (Nat.le_trans (by decide +kernel) lo)
       (Nat.le_trans hi (by decide +kernel))
-  refine ⟨⟨h.root,h.region,?_,held,parent,?_,isa,preserve⟩,?_⟩
+  refine ⟨preserved,⟨h.root,h.region,?_,held,parent,?_,isa,?_,preserve⟩,?_⟩
   · rw [offset_succ]
     exact cursor
   · rw [BitVec.ofNat_add]
     exact child
+  · intro xs old away pages
+    apply fin.localPages post p h.held.frame away
+    rw [same]
+    exact (h.pages away pages).stack p enter.writes (by decide +kernel)
   rw [offset_succ,left_succ]
   exact loopAfter kept space stack ready out
 end M0.Runtime.Kspace.Table.Boot.Linear

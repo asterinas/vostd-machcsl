@@ -1,6 +1,6 @@
 import M0.Runtime.Kspace.Table.Unlock.Proof
 
-/-! Both copies of the release sequence share the fence and dynamic
+/-! All three copies of the release sequence share the fence and dynamic
 store rule. The selected descriptor supplies the actual translation. -/
 namespace M0.Runtime.Kspace.Table.Unlock
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow

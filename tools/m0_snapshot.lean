@@ -441,6 +441,8 @@ private def tableDownNames : List (String × Selector) :=
 private def tableDownSpans : List Window :=
   [window "cursorMap" 86 95, window "cursorMap" 101 131, window "cursorMap" 192 195,
    window "initKernelTable" 159 162, window "cursorDrop" 0 39]
+private def tableUnlockSpans : List Window :=
+  [window "unlockCursor" 0 56, window "unlockCursor" 63 73, window "unlockCursor" 84 100]
 private def tableInstallSpans : List Window := [window "pteReplace" 0 213]
 
 private def tableAllocEntrySpans : List Window := [window "tableAllocEntry" 0 100]
@@ -648,6 +650,8 @@ def main (args : List String) : IO Unit := do
   let downImage ← generate img tables bindings tableDownNames tableDownSpans
     "tableDownBindings" "tableDownSnapshot"
   outputFile args "M0/Code/TableDownImage.lean" downImage
+  let unlockImage ← generate img tables bindings [] tableUnlockSpans "" "tableUnlockSnapshot"
+  outputFile args "M0/Code/TableUnlockImage.lean" unlockImage
   let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
   outputFile args "M0/Code/Blocks/Bindings.lean" blocks
   for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans),
@@ -679,5 +683,5 @@ def main (args : List String) : IO Unit := do
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
-    tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length
+    tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

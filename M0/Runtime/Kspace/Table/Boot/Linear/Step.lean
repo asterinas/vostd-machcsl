@@ -1,3 +1,4 @@
+import M0.Runtime.Kspace.Table.Boot.Install.GP
 import M0.Runtime.Kspace.Table.Boot.Linear.Proof
 
 /-! Execute one complete nonzero-offset, same-level insertion. The
@@ -11,7 +12,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-variable {origin : Memory} {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+variable {origin : Memory} {gp : PAddr} {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -20,10 +21,10 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (small : Cursor.wide b.limit = false)
 include hc image p cov ram small
 
-theorem step (h : Ready origin b s a word i) (hi : i < count b) :
+theorem step (h : Ready origin b s a word i gp) (hi : i < count b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word i)) rows DirectMap.returnPC
-      iprop(∃ t : State, ⌜Ready origin b t a word (i+1)⌝ ∗
+      iprop(∃ t : State, ⌜Ready origin b t a word (i+1) gp⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (i+1))) := by
   have access := Tree.access cpu hc b rsw
   have base := Cursor.Range.ofPlan p cov
@@ -56,7 +57,7 @@ theorem step (h : Ready origin b s a word i) (hi : i < count b) :
       (Install.page (table word i) i (offset i) word)))
   intro t post
   have ra : src.regs.get 1 = DirectMap.returnPC := by
-    obtain ⟨_,_,_,out⟩ := sent
+    obtain ⟨_,_,_,_,out⟩ := sent
     exact out.ra
   obtain ⟨z,back,fin⟩ := Install.finish cpu hc image access p live.held.frame post enter same
     input.stack ra small branch
@@ -66,6 +67,7 @@ theorem step (h : Ready origin b s a word i) (hi : i < count b) :
   iexists z
   iframe H
   ipureintro
-  exact live.next p base small hi sent enter same post fin
+  apply live.next p base small hi sent enter same post fin
+  rw [fin.gp post,branch.gp,test.keeps 3 (by decide),enter.keeps 3 (by decide),sent.gp,h.gp]
 
 end M0.Runtime.Kspace.Table.Boot.Linear

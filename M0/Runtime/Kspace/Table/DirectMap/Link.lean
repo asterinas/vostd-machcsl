@@ -30,6 +30,7 @@ structure Post (s t : State) (a limit : PAddr) (d : Nat) : Prop where
   trace : ∃ u, Invoke.Ready u d limit (first limit) ∧ Invoke.Post u t d limit (first limit)
   moved : ∃ m, WordCopy.Post s m (Stack.addr d + 80) (Stack.addr d + 240) 10 ∧
     ∃ w x y u, Initialized m u d 0 w x y ∧ Writes u.mem t.mem (physical (Stack.addr d + 208)) 16
+  gp : t.regs.get 3 = s.regs.get 3
 
 theorem Post.sizes (h : Post s t a limit d) :
     (t.regs.get 19).toNat + (first limit).width = limit.toNat ∧
@@ -65,7 +66,7 @@ theorem run (range : Cursor.Range limit) (h : Cursor.Approach.Finished r q s a l
   have ready := fromCopy range args.room h.limitReg h.endReg stage copied
   have beginPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (prepareRun ready)
   obtain ⟨live,init⟩ := prepared ready
-  obtain ⟨u,probe,canMap,same⟩ := select cpu hc image access live args.room range
+  obtain ⟨u,probe,canMap,same,gp⟩ := select cpu hc image access live args.room range
   obtain ⟨t,call,out⟩ := Invoke.run cpu hc image access canMap
   have obj := init.object (GF := GF) h.object args stage copied
   rw [← same] at obj
@@ -83,7 +84,8 @@ theorem run (range : Cursor.Range limit) (h : Cursor.Approach.Finished r q s a l
   iframe Ht
   ipureintro
   exact ⟨objectAfter args.room cursor out.writes,⟨u,canMap,out⟩,
-    m,copied,w,x,y,_,init,by rw [← same]; exact out.writes⟩
+    ⟨m,copied,w,x,y,_,init,by rw [← same]; exact out.writes⟩,
+    (out.keeps 3 (by decide)).trans (gp.trans (copied.keeps 3 (by decide)))⟩
 
 theorem valid (range : Cursor.Range limit) (h : Cursor.Approach.Finished r q s a limit d) :
     (contract (GF := GF) cpu s a limit d).Valid phys K cpu cfg :=

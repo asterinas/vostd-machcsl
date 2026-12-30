@@ -29,6 +29,7 @@ structure PostAt (s t : State) (present : Bool) (sp cursor item : PAddr) : Prop 
   first : t.regs.get 10 = if present then diagnostic else sp + 24
   second : t.regs.get 11 = if present then 0x47 else cursor
   third : t.regs.get 12 = if present then location else item
+  gp : t.regs.get 3 = s.regs.get 3
 
 abbrev Post (s t : State) (limit sp cursor item : PAddr) :=
   PostAt s t (Cursor.wide limit) sp cursor item

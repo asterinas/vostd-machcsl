@@ -20,12 +20,15 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 
 include hc image p cov ram
 
-theorem prepare (h : Input b s t root a d i l n) (g : Bytes) :
+/-- Claim, clear and lock the supplied page before using the parent's
+entry representation. The input contents may be arbitrary. -/
+theorem startFromRequest (request : Claimed.Input b t a d l)
+    (childRegion : Memset.Region b.ram a 4096) (g : Bytes) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg allocReturn
       iprop(t.own cpu ∗ block a 4096 g) prefixRows lockReturn
       (iprop% ∃ v : State, ⌜Fresh b t v a d l⌝ ∗ v.own cpu ∗ block a 4096 (fun _ => 0)) := by
-  obtain ⟨u,claim,post⟩ := Claimed.run (rsw := rsw) cpu hc image p cov ram h.request
-  have init := Zero.fromClaim (rsw := rsw) cpu hc image p cov ram h.request.frame h.childRegion post g
+  obtain ⟨u,claim,post⟩ := Claimed.run (rsw := rsw) cpu hc image p cov ram request
+  have init := Zero.fromClaim (rsw := rsw) cpu hc image p cov ram request.frame childRegion post g
   apply ((claim.frame (block a 4096 g)).append init).consequence .rfl
   iintro ⟨%v,%held,Hv,Ha⟩
   obtain ⟨x,lock,free⟩ := held
@@ -34,14 +37,21 @@ theorem prepare (h : Input b s t root a d i l n) (g : Bytes) :
   ipureintro
   exact ⟨u,x,post,lock,free⟩
 
-theorem pointer (h : Input b s t root a d i l n) (fresh : Fresh b t v a d l) :
+theorem prepare (h : Input b s t root a d i l n) (g : Bytes) :
+    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg allocReturn
+      iprop(t.own cpu ∗ block a 4096 g) prefixRows lockReturn
+      (iprop% ∃ v : State, ⌜Fresh b t v a d l⌝ ∗ v.own cpu ∗ block a 4096 (fun _ => 0)) :=
+  startFromRequest cpu hc image p cov ram h.request h.childRegion g
+
+theorem pointerFromRequest (request : Claimed.Input b t a d l)
+    (mapped : a.toNat + 4096 ≤ linearLimit) (lower : 16 ≤ d) (fresh : Fresh b t v a d l) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg lockReturn
       (v.own cpu) EncodeChild.rows reprReturn
       iprop(∃ w : State, ⌜Packed b t w a d l⌝ ∗ w.own cpu) := by
   intro code ok
   unfold Binary.resumeAt State.own
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨Hr,Hm⟩,HΦ⟩
-  ihave %args := arguments (hlc := hlc) (GF := GF) p h fresh $$ Hm
+  ihave %args := argumentsFromRequest (hlc := hlc) (GF := GF) p request mapped lower fresh $$ Hm
   have path := EncodeChild.valid (rsw := rsw) cpu hc image p cov ram args code ok
   dsimp only [EncodeChild.contract,Binary.resumeAt,State.own] at path
   iapply path
@@ -52,6 +62,12 @@ theorem pointer (h : Input b s t root a d i l n) (fresh : Fresh b t v a d l) :
   iframe Hw
   ipureintro
   exact ⟨v,fresh,done⟩
+
+theorem pointer (h : Input b s t root a d i l n) (fresh : Fresh b t v a d l) :
+    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg lockReturn
+      (v.own cpu) EncodeChild.rows reprReturn
+      iprop(∃ w : State, ⌜Packed b t w a d l⌝ ∗ w.own cpu) :=
+  pointerFromRequest cpu hc image p cov ram h.request h.childRegion.mapped h.lower fresh
 
 theorem finish (h : Input b s t root a d i l n) (packed : Packed b t w a d l) (f : Bytes) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg reprReturn
