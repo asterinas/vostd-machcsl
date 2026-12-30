@@ -12,8 +12,9 @@ initialization. A separate test firmware proof covers machine-mode startup.
 On the ordinary path the proof populates the buddy allocator and constructs
 the permanent Sv48 root. It accounts for the root, 256 child tables and
 seven remaining cached pages. On the vacant path the
-[direct-map proof](Verification/M0/DirectMap.lean) installs the first
-1 GiB leaf and checks the second request up to the PTE lookup. If the physical end is
+[direct-map proof](Verification/M0/DirectMap.lean) installs all complete
+1 GiB leaves. It reaches cursor destruction for an aligned end or checks
+the first smaller request up to the level change. If the physical end is
 at least 512 GiB and construction succeeds, the attempted 512 GiB
 mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

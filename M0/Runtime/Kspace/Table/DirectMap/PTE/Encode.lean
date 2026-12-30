@@ -13,12 +13,12 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
-variable {s t u : State} {d : Nat} {limit word : PAddr} {m : Memory}
+variable {s t u : State} {d : Nat} {limit word pa : PAddr} {m : Memory}
 
 open Iris.BI Iris.ProofMode
 
 theorem preserves (room : Cursor.Room d) (lower : 320 ≤ d)
-    (post : Item.Post u s d limit) (done : PageEntry.Post s t 0 (Leaf.byte word))
+    (post : Item.Post u s d limit pa) (done : PageEntry.Post s t pa (Leaf.byte word))
     {q : PAddr} {n : Nat} {x : BitVec (8*n)} (w : Word s.mem q n x)
     (above : initStackPA.toNat + Setup.depth d ≤ q.toNat) : Word t.mem q n x := by
   have frame := spill room lower post
@@ -26,9 +26,14 @@ theorem preserves (room : Cursor.Room d) (lower : 320 ≤ d)
   have adjacent := frame.adjacent
   exact done.writes.keep w (.inl (by omega))
 
+theorem encodedAt (post : PageEntry.Post s t pa (Leaf.byte word)) :
+    t.regs.get 10 = Borrow.Encode.pageBits pa |||
+      (if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27) :=
+  post.out
+
 theorem encoded (post : PageEntry.Post s t 0 (Leaf.byte word)) :
     t.regs.get 10 = if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27 := by
-  rw [post.out,PageEntry.value,PageEntry.bits]
+  rw [encodedAt post]
   split <;> rfl
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
@@ -36,10 +41,10 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d limit)
-    (isa : ISA s.mem word) :
+theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d limit pa)
+    (isa : ISA s.mem word) (check : Borrow.Encode.guardMask &&& pa = 0 := by decide +kernel) :
     Binary.path phys K cpu cfg Item.exitPC (s.own cpu) PageEntry.rows Item.returnPC
-      iprop(∃ t : State, ⌜PageEntry.Post s t 0 (Leaf.byte word)⌝ ∗ t.own cpu) := by
+      iprop(∃ t : State, ⌜PageEntry.Post s t pa (Leaf.byte word)⌝ ∗ t.own cpu) := by
   have ret : jumpPc (s.regs.get 1) = Item.returnPC := by rw [post.ra]; decide +kernel
   intro code valid
   unfold Binary.resumeAt State.own
@@ -48,7 +53,7 @@ theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l
     isa.armed (by decide +kernel) (by decide) $$ Hm
   ihave %mask := Segment.subword (p := physical (KA.isaExtensions+11)) (i := 3)
     isa.mask (by decide +kernel) (by decide) $$ Hm
-  have h := input (word := word) room lower post armed mask
+  have h := input (word := word) room lower post armed mask check
   have call := PageEntry.valid cpu hc image access h
   unfold Binary.Contract.Valid at call
   dsimp only [PageEntry.contract] at call

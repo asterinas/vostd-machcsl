@@ -241,7 +241,7 @@ theorem firstMap {img : Image} {b : BootConfig} {s final : Early.State} {r tree}
   refine ⟨retained,observed.object,observed.request,?_⟩
   obtain ⟨_,_,_,_,last⟩ := observed
   rw [pc,Boot.boundaryPC,DirectMap.Branch.target,last.first,last.second,last.third]
-  simp only [Cursor.wide,decide_eq_true_eq]
+  simp only [DirectMap.Branch.targetAt,Cursor.wide,decide_eq_true_eq]
   split <;> exact ⟨rfl,rfl,rfl,rfl⟩
 
 open Kspace.Table Metadata.Borrow in

@@ -1,11 +1,10 @@
 import M0.Runtime.Kspace.Table.Boot.MappingCode
-import M0.Runtime.Kspace.Table.DirectMap.Loop.Spec
+import M0.Runtime.Kspace.Table.Boot.Linear.Spec
 import M0.Runtime.Kspace.Refill.Windows
 import M0.Runtime.Format.MappingCode
 
-/-! Reuse the window set of the startup proof on the loop back
-edge. The only additional sites after the first return are the
-move from s9 and the zero-length branch. -/
+/-! Reuse the same instruction windows on every trip through the
+linear mapping loop, including the final size test. -/
 namespace M0.Runtime.Kspace.Table.Boot
 open MachCSL M0.Mapped Metadata.Borrow Format
 open Iris Iris.BI Iris.ProofMode
@@ -45,19 +44,28 @@ theorem loopSites : DirectMap.Loop.rows ⊆ Console.program.rows := by
   · exact additionalSites (List.mem_append_right _ test)
   exact repeatedSites old
 
-theorem enterSites : DirectMap.Enter.rows ⊆ Console.program.rows := by
+theorem linearSites : Linear.rows ⊆ Console.program.rows := by
   intro x hx
-  apply Refill.tableRows
-  simp only [Console.tableCode,List.mem_append,hx,or_true,true_or]
+  rcases List.mem_append.mp hx with check | install
+  · simp only [Linear.inspectRows,List.mem_append] at check
+    rcases check with ((h | h) | h) | h
+    · exact loopSites h
+    all_goals
+      apply Refill.tableRows
+      simp only [Console.tableCode,List.mem_append,h,or_true,true_or]
+  apply firstSites
+  simp only [mappingRows,forwardRows,replacedRows,publishRows,installRows,
+    Install.rows,Install.finishRows,Install.returnRows,List.mem_append] at install ⊢
+  grind only
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem fetch (img : Image) :
     M0.Mapped.windows img Console.program.rows ⊢@{IProp GF}
-      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img DirectMap.Loop.rows := by
+      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img Linear.rows := by
   iintro #Hw
   isplit
   · iapply Replay.Program.subsetWindows img (fun _ h => firstSites h) $$ Hw
-  iapply Replay.Program.subsetWindows img (fun _ h => loopSites h) $$ Hw
+  iapply Replay.Program.subsetWindows img (fun _ h => linearSites h) $$ Hw
 
 end M0.Runtime.Kspace.Table.Boot

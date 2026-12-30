@@ -1,4 +1,5 @@
 import Verification.M0.Library
+import Verification.M0.GuardedTraversal
 import Verification.M0.TraversalProfile
 import Verification.M0.BoundedRuns
 import Verification.M0.ObservedCache
@@ -12,7 +13,7 @@ open Lean Elab Command MachCSL M0.Runtime M0.Runtime.Reloc Family
 open M0.Artifact (image)
 
 inductive Kind where
-  | exactFile | observed | uniform | mixed | ready | layout | certificate | traversal
+  | exactFile | observed | uniform | mixed | ready | layout | certificate | traversal | fields
   deriving BEq, Ord
 
 structure Source where
@@ -34,6 +35,7 @@ private def source? (k : Name) (c : ConstantInfo) : Option Source := do
     else if t.isAppOfArity ``LayoutFits 1 then some (.layout,0)
     else if t.isAppOfArity ``Family.Certificate 4 then some (.certificate,1)
     else if t.isAppOfArity ``Traversal 3 then some (.traversal,1)
+    else if t.isAppOfArity ``Traversal.Fields.Cache 3 then some (.fields,1)
     else none
   guard (!k.isInternal && !isPrivateName k && c.levelParams.isEmpty && !c.isUnsafe)
   let args := t.getAppArgs
@@ -88,16 +90,15 @@ private def applicable (c : Source) (dt : File) (target : Name) :
   if src.size != dt.size then return none
   match c.kind with
   | .exactFile => return if src.chunks == dt.chunks then some true else none
-  | .traversal =>
-    if !Observed.sameLayout src dt || Feature.Canonical.accepts image dt (Feature.Canonical.offsets dt) then
-      return none
-    unless (scanMask dt).ram = (scanMask src).ram ∧
-        (scanMask dt).fields = (scanMask src).fields ∧
-        bankSignature dt = bankSignature src do return none
-    let q ← liftTermElabM do
-      let r ← Meta.mkAppM ``Traversal.route #[mkConst c.proof]
-      Meta.mkAppM ``Child.Route.children #[r]
-    return if ← cpuMatches target q then some false else none
+  | .traversal | .fields =>
+    if Feature.Canonical.accepts image dt (Feature.Canonical.offsets dt) then return none
+    -- Only the checked source can specify which additional fields its
+    -- machine code avoided. Test the very proposal used by using_traversal.
+    let derive := if c.kind == .traversal then ``Traversal.derive else ``Traversal.Fields.Cache.derive
+    let file := mkConst target
+    let proposal ← liftTermElabM (Meta.mkAppM derive
+      #[mkConst ``image,file,mkApp (mkConst ``FromFile.harts) file,mkConst c.proof])
+    return if ← reduces proposal ``Option.some then some false else none
   | .uniform => return if Raw.compatible src dt then some true else none
   | .ready | .layout =>
     if !Raw.compatible src dt then return none
@@ -137,6 +138,8 @@ def find (src : Ident) (dt : File) : CommandElabM (Option Source) := do
   let allowed ← collectAxioms ``Runtime.fromCertifiedStub
   let mut changed := none
   for c in sources (← getEnv) do
+    -- These two candidates cannot improve an earlier partial match.
+    if changed.isSome && (c.kind == .traversal || c.kind == .fields) then continue
     let some full ← applicable c dt target | continue
     unless ← permitted allowed c.proof do continue
     if full then return some c
@@ -165,7 +168,7 @@ def emit (c : Source) (src name : Ident) : CommandElabM Unit := do
     elabCommand (← `(private theorem $u : Uniform image $base :=
       ((uniform? $ready).get (by kernel_rfl)).down))
     emitUniform base u src name
-  | .traversal =>
+  | .traversal | .fields =>
     elabCommand (← `(open scoped M0.FileChecks.BoundedISA M0.FileChecks.BoundedSearch in
       verify_input $src using_traversal $proof as $name))
   | .mixed =>

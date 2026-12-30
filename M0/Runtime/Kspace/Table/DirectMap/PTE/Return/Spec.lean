@@ -32,7 +32,8 @@ structure Post (s t : State) (r : RegMap) : Prop where
   mem : t.mem = s.mem
   regs : ∀ k : BitVec 5, t.regs.get k = if k ∈ [1,2,8,9] then r.get k else s.regs.get k
 
-theorem link (prior : Replace.Post s u a d limit old) : jumpPc (u.regs.get 1) = Replace.returnPC := by
+theorem link {va : PAddr} (prior : Replace.Post s u a d limit old va i) :
+    jumpPc (u.regs.get 1) = Replace.returnPC := by
   rw [prior.ra]
   decide +kernel
 

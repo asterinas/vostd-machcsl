@@ -4,8 +4,9 @@ import M0.Runtime.Kspace.Table.DirectMap.Loop.Proof
 import M0.Runtime.Kspace.Table.DirectMap.Preserve
 import M0.Runtime.Kspace.Table.Clear.Spec
 
-/-! A same-level request at a physical offset within the cursor range. The stack
-depth, physical limit and guarded page are independent parameters. -/
+/-! Mapping starts at an offset within the cursor range. The level encoded
+in the request must fit under the active guard. A smaller page branches to
+the descent path before inspecting an entry at the current level. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Enter
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Report (Word)
@@ -25,14 +26,16 @@ def slots : Saves := (Callee.Frame.slots 160).take 12
 def Saved (d : Nat) (r : RegMap) (m : Memory) : Prop :=
   ∀ c ∈ slots, Read imageBank m (sp d + c.2.signExtend 64) 8 (r.get c.1)
 
-structure Request (m : Memory) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : Prop where
+structure Request (m : Memory) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
+    (page : Page := .large (first limit)) : Prop where
   present : Read imageBank m (Stack.addr d + 208) 1 1
-  level : Read imageBank m (Stack.addr d + 209) 1 (first limit).level
+  level : Read imageBank m (Stack.addr d + 209) 1 page.level
   flags : Read imageBank m (Stack.addr d + 210) 2 0x304
   kind : Read imageBank m (Stack.addr d + 212) 1 2
   address : Read imageBank m (Stack.addr d + 216) 8 pa
 
-structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : Prop where
+structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
+    (page : Page := .large (first limit)) : Prop where
   room : Cursor.Room d
   range : Cursor.Range limit
   depth : 160 ≤ d
@@ -40,19 +43,46 @@ structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr :=
   stack : s.regs.get 2 = Stack.addr d
   cursor : s.regs.get 10 = Stack.addr d + 48
   arg : s.regs.get 11 = Stack.addr d + 208
-  request : Request s.mem d limit pa
+  request : Request s.mem d limit pa page
   object : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa)
   forward : (direct pa).ult (direct limit) = true
-  fit : (Page.large (first limit)).Fits pa (direct pa) (limit - pa)
+  fit : page.Fits pa (direct pa) (limit - pa)
+  bound : page.tag ≤ (first limit).tag
 
-theorem fromRequest {pa n : PAddr} (room : Cursor.Room d) (range : Loop.Range limit pa n)
+abbrev ReadyAt (s : State) (a : PAddr) (d : Nat) (limit pa : PAddr) (page : Page) :=
+  Ready s a d limit pa page
+
+theorem levelBound {pa n : PAddr} {page : Page} (range : Loop.Range limit pa n)
+    (fit : page.Fits pa (direct pa) n) : page.tag ≤ (first limit).tag := by
+  have len := (Page.fits_iff.mp fit).1
+  have total := range.account
+  unfold first
+  split
+  · cases page with
+    | base => decide +kernel
+    | large l => cases l <;> decide +kernel
+  rename_i narrow
+  simp only [Cursor.wide,decide_eq_true_eq] at narrow
+  cases page with
+  | base => decide +kernel
+  | large l =>
+    cases l with
+    | second | third => decide +kernel
+    | fourth =>
+      change 2^39 ≤ n.toNat at len
+      omega
+
+theorem fromRequestAt {pa n : PAddr} {page : Page} (room : Cursor.Room d) (range : Loop.Range limit pa n)
     (depth : 160 ≤ d) (more : n ≠ 0)
-    (same : Loop.selected pa n = .large (first limit))
-    (post : Invoke.Next.Post u s d pa (direct pa) n (.large (first limit)))
+    (same : Loop.selected pa n = page)
+    (post : Invoke.Next.Post u s d pa (direct pa) n page)
     (object : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa)) :
-    Ready s a d limit pa := by
+    ReadyAt s a d limit pa page := by
+  have fit : page.Fits pa (direct pa) n := by
+    rw [← same]
+    exact largest_fits (range.base more)
   refine ⟨room,range.bounds,depth,post.space,post.stack,post.cursor,post.arg,
-    ⟨post.present,post.level,post.flags,post.kind,post.address⟩,object,?_,?_⟩
+    ⟨post.present,post.level,post.flags,post.kind,post.address⟩,object,?_,?_,levelBound range fit⟩
   · rw [BitVec.ult_iff_toNat_lt,range.address,range.bounds.endAt]
     have pos : n.toNat ≠ 0 := fun eq => more (BitVec.eq_of_toNat_eq eq)
     have := range.account
@@ -62,8 +92,16 @@ theorem fromRequest {pa n : PAddr} (room : Cursor.Room d) (range : Loop.Range li
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_sub_of_le (BitVec.le_def.mpr (by omega))]
     omega
-  rw [rest,← same]
-  exact largest_fits (range.base more)
+  rw [rest]
+  exact fit
+
+theorem fromRequest {pa n : PAddr} (room : Cursor.Room d) (range : Loop.Range limit pa n)
+    (depth : 160 ≤ d) (more : n ≠ 0)
+    (same : Loop.selected pa n = .large (first limit))
+    (post : Invoke.Next.Post u s d pa (direct pa) n (.large (first limit)))
+    (object : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa)) :
+    Ready s a d limit pa :=
+  fromRequestAt room range depth more same post object
 
 theorem fromInvoke (room : Cursor.Room d) (range : Cursor.Range limit) (depth : 160 ≤ d)
     (post : Invoke.Post u s d limit (first limit))
@@ -73,10 +111,11 @@ theorem fromInvoke (room : Cursor.Room d) (range : Cursor.Range limit) (depth : 
     (by intro h; have := range.low; rw [h] at this; contradiction)
     (initialPage range) post object
 
-structure Post (s t : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : Prop where
+structure PostAt (s t : State) (a : PAddr) (d : Nat) (limit pa : PAddr) (page : Page) : Prop where
   cursor : t.regs.get 8 = Stack.addr d + 48
-  level : t.regs.get 21 = Cursor.level limit
-  factor : t.regs.get 20 = (first limit).factor
+  tag : t.regs.get 21 = page.tag
+  current : t.regs.get 11 = Cursor.level limit
+  factor : t.regs.get 20 = page.factor
   bias : t.regs.get 22 = Clear.delta
   stack : t.regs.get 2 = sp d
   arg : t.regs.get 9 = Stack.addr d + 208
@@ -85,19 +124,48 @@ structure Post (s t : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr :
   keeps : ∀ k : BitVec 5, k ∉ [2,8,9,10,11,12,13,14,20,21,22] →
     t.regs.get k = s.regs.get k
   object : Cursor.New.Return.Object t.mem a limit d (Stack.addr d + 48) (direct pa)
-  request : Request t.mem d limit pa
+  request : Request t.mem d limit pa page
   saved : Saved d s.regs t.mem
   aligned : Read imageBank t.mem (sp d) 8 0
   space : Walk.StackSpace t.mem
   edits : ∃ m, Writes s.mem m (physical (sp d + 64)) 96 ∧ Writes m t.mem (physical (sp d)) 8
   writes : Writes s.mem t.mem (physical (sp d)) 160
 
-def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : Binary.Contract GF where
+abbrev Post (s t : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0) :=
+  PostAt s t a d limit pa (.large (first limit))
+
+theorem firstTag (limit : PAddr) : (first limit).tag = Cursor.level limit := by
+  unfold first Cursor.level
+  split <;> rfl
+
+theorem PostAt.level {pa : PAddr} (h : Post s t a d limit pa) :
+    t.regs.get 21 = Cursor.level limit :=
+  h.tag.trans (firstTag limit)
+
+def target (limit : PAddr) (page : Page) :=
+  if page.tag = (first limit).tag then exitPC else anotherPC
+
+theorem target_same (limit : PAddr) : target limit (.large (first limit)) = exitPC :=
+  ite_eq_left rfl
+
+theorem target_base (limit : PAddr) : target limit .base = anotherPC := by
+  unfold target first
+  by_cases h : Cursor.wide limit = true <;> simp only [h,↓reduceIte] <;> decide +kernel
+
+theorem target_second (limit : PAddr) : target limit (.large .second) = anotherPC := by
+  unfold target first
+  by_cases h : Cursor.wide limit = true <;> simp only [h,↓reduceIte] <;> decide +kernel
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (a : PAddr) (d : Nat) (limit pa : PAddr) (page : Page) : Binary.Contract GF where
   entry := entry
-  exitPC := exitPC
+  exitPC := target limit page
   code := rows
   pre := s.own cpu
-  post := iprop% ∃ t : State, ⌜Post s t a d limit pa⌝ ∗ t.own cpu
+  post := iprop% ∃ t : State, ⌜PostAt s t a d limit pa page⌝ ∗ t.own cpu
+
+def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : Binary.Contract GF :=
+  { contractAt cpu s a d limit pa (.large (first limit)) with exitPC := exitPC }
 
 end M0.Runtime.Kspace.Table.DirectMap.Enter

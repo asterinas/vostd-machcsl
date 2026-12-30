@@ -17,40 +17,40 @@ variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr
 
 open Setup (sp localPA)
 
-def paged (m : Memory) (d : Nat) := put (localPA d 16) 8 0 m
-def tagged (m : Memory) (d : Nat) := put (localPA d 8) 1 2 (paged m d)
-def flagged (m : Memory) (d : Nat) := put (localPA d 9) 1 4 (tagged m d)
-def both (m : Memory) (d : Nat) := put (localPA d 10) 1 3 (flagged m d)
-def packed (m : Memory) (d : Nat) := put (localPA d 11) 1 2 (both m d)
+def paged (m : Memory) (d : Nat) (pa : PAddr := 0) := put (localPA d 16) 8 pa m
+def tagged (m : Memory) (d : Nat) (pa : PAddr := 0) := put (localPA d 8) 1 2 (paged m d pa)
+def flagged (m : Memory) (d : Nat) (pa : PAddr := 0) := put (localPA d 9) 1 4 (tagged m d pa)
+def both (m : Memory) (d : Nat) (pa : PAddr := 0) := put (localPA d 10) 1 3 (flagged m d pa)
+def packed (m : Memory) (d : Nat) (pa : PAddr := 0) := put (localPA d 11) 1 2 (both m d pa)
 
-theorem fields (layout : Setup.Layout d) (space : Walk.StackSpace m) :
-    Fields (packed m d) d ∧ Writes m (packed m d) (localPA d 8) 16 := by
+theorem fields (layout : Setup.Layout d) (space : Walk.StackSpace m) (pa : PAddr := 0) :
+    Fields (packed m d pa) d pa ∧ Writes m (packed m d pa) (localPA d 8) 16 := by
   have p := layout.byteOffset 16
   have a := layout.byteOffset 8
   have b := layout.byteOffset 9
   have c := layout.byteOffset 10
   have e := layout.byteOffset 11
-  have w := Writes.store m (localPA d 16) 8 0
-  have r := Writes.store (paged m d) (localPA d 8) 1 2
-  have s := Writes.store (tagged m d) (localPA d 9) 1 4
-  have t := Writes.store (flagged m d) (localPA d 10) 1 3
-  have u := Writes.store (both m d) (localPA d 11) 1 2
+  have w := Writes.store m (localPA d 16) 8 pa
+  have r := Writes.store (paged m d pa) (localPA d 8) 1 2
+  have s := Writes.store (tagged m d pa) (localPA d 9) 1 4
+  have t := Writes.store (flagged m d pa) (localPA d 10) 1 3
+  have u := Writes.store (both m d pa) (localPA d 11) 1 2
   have slot := layout.localRoom.slot 16
   have first := Invoke.single layout.localRoom space 8
   have second := Invoke.single layout.localRoom space 9
   have third := Invoke.single layout.localRoom space 10
   have last := Invoke.single layout.localRoom space 11
-  have high : Writes (flagged m d) (packed m d) (localPA d 10) 2 :=
+  have high : Writes (flagged m d pa) (packed m d pa) (localPA d 10) 2 :=
     (t.widen (by omega) (by omega)).trans (u.widen (by omega) (by omega))
-  have flags : Writes (tagged m d) (packed m d) (localPA d 9) 3 :=
+  have flags : Writes (tagged m d pa) (packed m d pa) (localPA d 9) 3 :=
     (s.widen (by omega) (by omega)).trans (high.widen (by omega) (by omega))
-  have all : Writes (paged m d) (packed m d) (localPA d 8) 4 :=
+  have all : Writes (paged m d pa) (packed m d pa) (localPA d 8) 4 :=
     (r.widen (by omega) (by omega)).trans (flags.widen (by omega) (by omega))
-  have wp : Word (paged m d) (localPA d 16) 8 0 := same (space slot.1.2) _
-  have wr : Word (tagged m d) (localPA d 8) 1 2 := same (w.has first.space) _
-  have ws : Word (flagged m d) (localPA d 9) 1 4 := same (r.has (w.has second.space)) _
-  have wt : Word (both m d) (localPA d 10) 1 3 := same (s.has (r.has (w.has third.space))) _
-  have wu : Word (packed m d) (localPA d 11) 1 2 := same (t.has (s.has (r.has (w.has last.space)))) _
+  have wp : Word (paged m d pa) (localPA d 16) 8 pa := same (space slot.1.2) _
+  have wr : Word (tagged m d pa) (localPA d 8) 1 2 := same (w.has first.space) _
+  have ws : Word (flagged m d pa) (localPA d 9) 1 4 := same (r.has (w.has second.space)) _
+  have wt : Word (both m d pa) (localPA d 10) 1 3 := same (s.has (r.has (w.has third.space))) _
+  have wu : Word (packed m d pa) (localPA d 11) 1 2 := same (t.has (s.has (r.has (w.has last.space)))) _
   have tag := flags.keep wr (.inr (by omega))
   have lo := high.keep ws (.inr (by omega))
   have hi := u.keep wt (.inr (by omega))

@@ -66,8 +66,21 @@ theorem supervisor (full : Bool) :
   exact KernelSafety.atPC (hardwareKernelSafety (GF := GF) (hw full)) (sel full)
     (by cases full <;> decide +kernel) (geo full) (exit full)
 
-/-- The last page below the occupied-root boundary reaches the second request. -/
-theorem second :
+open Kspace.Table
+
+omit [CurCtx] in
+/-- The slot next to the 511 mapped leaves stays unused. The requested
+tail fits a 2 MiB leaf, and the root conflict one page later remains visible. -/
+theorem belowBoundary :
+    let b := (input false).config
+    Boot.Linear.count b = 511 ∧ Boot.Linear.boundary b = Kspace.Table.DirectMap.Enter.anotherPC ∧
+    Boot.Linear.tailPage b = .large .second ∧
+    ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
+  refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,?_⟩
+  intro word
+  exact Boot.Linear.unused word (by decide +kernel)
+
+theorem linearPrefix :
     let i := input false
     let k := cpu false
     ∃ n, i.kernelTo k image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) := by
@@ -77,31 +90,60 @@ theorem second :
     (by decide +kernel) (geo false) ⟨active,writable,enough,small⟩
 
 -- The reset stub's signed AUIPC cannot encode the placement at 4 GiB.
--- Use a smaller bank and the same hart to exercise the reset route.
-private def stub := regression_stub 13 0x7e00
-private def small : Family.Hardware := { hw false with ram := ⟨0x80000000,128 * 2^20⟩ }
-private def start : Selection machine (hardwareFile small) stub.blob 0x200000 stub.hid.toNat where
-  input := {
-    resources := ⟨⟨0x80000000,128 * 2^20⟩,[13]⟩
-    decoded := by rw [hardware_resources small (by decide +kernel)]; kernel_rfl
-    placement := by decide +kernel
-    distinct := by decide
-    present := by simp; decide
-    supported := by decide +kernel }
-  index := ⟨0,by decide +kernel⟩
-  selected := by kernel_rfl
+-- Exercise both continuations and both smaller page sizes on the same hart.
+inductive Ending where
+  | whole
+  | base
+  | medium
 
-theorem resetSecond :
-    let i := start.input
-    let k := start.index
-    ∃ n, i.resetEntry k stub image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) :=
-  LogSafety.directReset (hardwareLog (GF := GF) small) (a := stub) start
-    (by constructor <;> decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by constructor <;> decide +kernel)
+-- Place the DTB near the top of each bank so the low allocator has
+-- room for the descriptor array of the entire advertised bank.
+private def stub : Ending → Reset.Args
+  | .medium => regression_stub 13 0x7e00
+  | _ => regression_stub 13 0x3fe00
+
+private def visible : Ending → RamBank
+  | .whole => ⟨0x80000000,2^30⟩
+  | .base => ⟨0x80000000,2^30 + 4096⟩
+  | .medium => ⟨0x80000000,128 * 2^20⟩
+
+private def small (e : Ending) : Family.Hardware := { hw false with ram := visible e }
+private def start (e : Ending) :
+    Selection machine (hardwareFile (small e)) (stub e).blob 0x200000 (stub e).hid.toNat where
+  input := {
+    resources := ⟨visible e,[13]⟩
+    decoded := by
+      rw [hardware_resources (small e) (by cases e <;> decide +kernel)]
+      kernel_rfl
+    placement := by cases e <;> decide +kernel
+    distinct := by change [13].Nodup; decide
+    present := by simp; decide
+    supported := by cases e <;> decide +kernel }
+  index := ⟨0,by change 0 < 1; decide⟩
+  selected := by cases e <;> kernel_rfl
+
+omit [CurCtx] in
+theorem endpoints (e : Ending) :
+    let b := (start e).input.config
+    match e with
+    | .whole => Boot.Linear.count b = 3 ∧ Boot.Linear.boundary b = Kspace.Table.DirectMap.Loop.finishedPC
+    | .base => Boot.Linear.count b = 3 ∧ Boot.Linear.boundary b = Kspace.Table.DirectMap.Enter.anotherPC ∧
+        (Boot.Linear.tailPage b).level = 1
+    | .medium => Boot.Linear.count b = 2 ∧ Boot.Linear.boundary b = Kspace.Table.DirectMap.Enter.anotherPC ∧
+        (Boot.Linear.tailPage b).level = 2 := by
+  cases e <;> dsimp only <;> decide +kernel
+
+theorem resetPrefix (e : Ending) :
+    let i := (start e).input
+    let k := (start e).index
+    ∃ n, i.resetEntry k (stub e) image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) :=
+  LogSafety.directReset (hardwareLog (GF := GF) (small e)) (a := stub e) (start e)
+    (by cases e <;> constructor <;> decide +kernel) (by cases e <;> decide +kernel)
+    (by cases e <;> decide +kernel) (by cases e <;> constructor <;> decide +kernel)
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``supervisor,``second,``resetSecond] do
+  for name in [``supervisor,``belowBoundary,``linearPrefix,``endpoints,``resetPrefix] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

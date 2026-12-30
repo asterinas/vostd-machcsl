@@ -11,7 +11,7 @@ open Iris Iris.BI Iris.ProofMode
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2400000
 
-variable {s t u : State} {b : BootConfig} {d : Nat} {a limit old : PAddr} {n : BitVec 16}
+variable {s t u : State} {b : BootConfig} {d i : Nat} {a limit old pa va : PAddr} {n : BitVec 16}
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -19,15 +19,15 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem run (h : Ready b s a d limit old n) :
+theorem run (h : Ready b s a d limit old n pa i va) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Setup.entry
-      (s.own cpu) rows Count.exitPC (t.own cpu) ∧ Post b s t a d limit old n := by
+      (s.own cpu) rows Count.exitPC (t.own cpu) ∧ Post b s t a d limit old n i := by
   obtain ⟨u,start,out⟩ := Setup.run (rsw := rsw) cpu hc image p cov ram h.request
   obtain ⟨t,path,done⟩ := Count.run (rsw := rsw) cpu hc image p cov ram (h.count p out)
   exact ⟨t,start.append path,u,out,done⟩
 
-theorem valid (h : Ready b s a d limit old n) :
-    (contract (GF := GF) cpu b s a d limit old n).Valid phys (Tree.token cpu b rsw) cpu cfg := by
+theorem valid (h : Ready b s a d limit old n pa i va) :
+    (contract (GF := GF) cpu b s a d limit old n i).Valid phys (Tree.token cpu b rsw) cpu cfg := by
   obtain ⟨t,path,done⟩ := run (rsw := rsw) cpu hc image p cov ram h
   unfold Binary.Contract.Valid
   dsimp only [contract]

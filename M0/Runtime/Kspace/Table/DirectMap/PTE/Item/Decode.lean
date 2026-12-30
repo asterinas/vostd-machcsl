@@ -15,7 +15,7 @@ set_option maxHeartbeats 1800000
 open PadIntegral (Read)
 open Cursor.Dfs.Start (Depth)
 
-variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr}
+variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old pa : PAddr}
     {d k : Nat} {n : BitVec 16}
 
 open PadIntegral (literal branch)
@@ -23,13 +23,13 @@ open Setup (sp localPA)
 
 def tested (s : State) := s.set 10 1
 
-def fetched (s : State) (limit : PAddr) :=
+def fetched (s : State) (limit : PAddr) (pa : PAddr := 0) :=
   let t := ((s.set 13 4).set 14 (first limit).tag).set 15 3
-  let t := (t.set 10 0).set 13 (4 <<< 8)
+  let t := (t.set 10 pa).set 13 (4 <<< 8)
   (t.set 13 (joined limit)).set 11 1
 
-def decoded (s : State) (d : Nat) (limit : PAddr) : State :=
-  ⟨(fetched (tested s) limit).regs,scratch s.mem d limit⟩
+def decoded (s : State) (d : Nat) (limit : PAddr) (pa : PAddr := 0) : State :=
+  ⟨(fetched (tested s) limit pa).regs,scratch s.mem d limit⟩
 
 theorem testRun (tag : s.regs.get 13 = 1) (kind : s.regs.get 14 = 1) :
     Early.run entry s test imageBank = some (readPC,tested s) := by
@@ -41,8 +41,8 @@ theorem testRun (tag : s.regs.get 13 = 1) (kind : s.regs.get 14 = 1) :
   rfl
 
 theorem fetchRun (base : s.regs.get 12 = Stack.addr d + 208) (present : s.regs.get 11 = 1)
-    (request : Enter.Request s.mem d limit) (bytes : Setup.Flags s.mem d) :
-    Early.run readPC s fetch imageBank = some (savePC,fetched s limit) := by
+    (request : Enter.Request s.mem d limit pa) (bytes : Setup.Flags s.mem d) :
+    Early.run readPC s fetch imageBank = some (savePC,fetched s limit pa) := by
   have off (i : Nat) :
       s.regs.get 12 + BitVec.ofNat 64 i = Stack.addr d + BitVec.ofNat 64 (208 + i) := by
     rw [base,BitVec.add_assoc,BitVec.ofNat_add]; rfl
@@ -72,10 +72,10 @@ theorem saveRun (layout : Setup.Layout d) (space : Walk.StackSpace s.mem)
       (by exact congrArg (· + 10) stack) (by exact z)]
   rfl
 
-theorem decodeRun (h : Ready s d limit) (bytes : Setup.Flags s.mem d) :
-    Early.run entry s decode imageBank = some (stagePC,decoded s d limit) := by
+theorem decodeRun (h : Ready s d limit pa) (bytes : Setup.Flags s.mem d) :
+    Early.run entry s decode imageBank = some (stagePC,decoded s d limit pa) := by
   have read := fetchRun (s := tested s) (d := d) (limit := limit) h.item h.present h.request bytes
-  have put := saveRun (s := fetched (tested s) limit) (limit := limit) h.layout h.space
+  have put := saveRun (s := fetched (tested s) limit pa) (limit := limit) h.layout h.space
     h.stack rfl rfl
   exact Early.run_chain (Early.run_chain (testRun h.tag h.kind) read) put
 

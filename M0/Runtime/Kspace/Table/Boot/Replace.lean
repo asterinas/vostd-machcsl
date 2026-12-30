@@ -58,29 +58,4 @@ theorem Replacing.headers (h : Replacing img b t r a x) (p : Plan b)
   exact ⟨post.keep cursorRoom (prior.rootCount p cov small) (above closed.frame),
     post.keep cursorRoom (prior.header p cov small) (above (prior.firstFrame p cov small))⟩
 
-variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
-    [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
-    (image : imageBank.Within machine.ram) (p : Plan b)
-    (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
-include hc image p cov ram
-
-theorem replace (h : Inspected img b s r a x) (yes : enough b = true)
-    (small : Cursor.wide b.limit = false) :
-    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (boundaryPC b)
-      iprop(s.own cpu ∗ remaining b real r a) Replace.rows KA.pteReplace
-      iprop(∃ t : State, ⌜Replace.Post s t (a+4096) cursorDepth b.limit 0⌝ ∗
-        t.own cpu ∗ remaining b real r a) := by
-  obtain ⟨ready,region,hit⟩ := h.vacant p cov small
-  obtain ⟨t,path,post⟩ := Replace.cached cpu hc image (Tree.access cpu hc b rsw) ram
-    ready region hit real
-  rw [remaining,ite_eq_left yes,boundaryPC,DirectMap.Branch.target,small]
-  apply (path.frame (block a 4096 (result b r a).page)).consequence
-  · iintro ⟨Hs,Hpage,Hcache⟩
-    iframe Hs Hpage Hcache
-  iintro ⟨⟨Ht,Hcache⟩,Hpage⟩
-  iexists t
-  iframe Ht Hpage Hcache
-  ipureintro
-  exact post
-
 end M0.Runtime.Kspace.Table.Boot

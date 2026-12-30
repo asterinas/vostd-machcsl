@@ -22,12 +22,12 @@ variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr
 variable {w x : State} {r : RegMap} {word : PAddr} {i : Nat}
 open Setup (sp parent slots)
 
-variable {z : State}
+variable {z : State} {pa va : PAddr} {j : Nat}
 
 theorem copyAt (room : Cursor.Room d)
-    (setup : Setup.Post u z a d limit old)
+    (setup : Setup.Post u z a d limit old j)
     (count : Count.Post b z v a (parent d + 8) n)
-    (item : Item.Post v w d limit) (done : PageEntry.Post w x 0 (Leaf.byte word)) :
+    (item : Item.Post v w d limit pa) (done : PageEntry.Post w x pa (Leaf.byte word)) :
     (physical (x.regs.get 8 + 8)).toNat = initStackPA.toNat + (Replace.depth d + 32) := by
   rw [done.keep 8 (by decide),item.keeps 8 (by decide),count.keeps 8 (by decide),
     setup.entryPtr,BitVec.add_assoc]
@@ -35,9 +35,9 @@ theorem copyAt (room : Cursor.Room d)
 
 theorem afterCount {q : PAddr} {k : Nat} {y : BitVec (8*k)}
     (room : Cursor.Room d) (lower : 320 ≤ d)
-    (setup : Setup.Post u z a d limit old)
+    (setup : Setup.Post u z a d limit old j)
     (count : Count.Post b z v a (parent d + 8) n)
-    (item : Item.Post v w d limit) (done : PageEntry.Post w x 0 (Leaf.byte word))
+    (item : Item.Post v w d limit pa) (done : PageEntry.Post w x pa (Leaf.byte word))
     (address : Address.Post x t a i) (stored : Word v.mem q k y)
     (lo : initStackPA.toNat + (Setup.depth d + 24) ≤ q.toNat)
     (hi : q.toNat + k ≤ initStackPA.toNat + (Replace.depth d + 32)) :
@@ -51,8 +51,8 @@ theorem afterCount {q : PAddr} {k : Nat} {y : BitVec (8*k)}
   exact address.writes.keep kept (.inr (by omega))
 
 theorem retained (room : Cursor.Room d) (lower : 320 ≤ d)
-    (vacant : Vacant.Post b u v a d limit old n)
-    (item : Item.Post v w d limit) (done : PageEntry.Post w x 0 (Leaf.byte word))
+    (vacant : Vacant.Post b u v a d limit old n j)
+    (item : Item.Post v w d limit pa) (done : PageEntry.Post w x pa (Leaf.byte word))
     (address : Address.Post x t a i) : Word t.mem (physical (parent d + 8)) 1 4 := by
   obtain ⟨_,setup,count⟩ := vacant
   have loc := Count.resultAt room setup.lower
@@ -62,9 +62,9 @@ theorem retained (room : Cursor.Room d) (lower : 320 ≤ d)
   omega
 
 theorem fromAddress (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
-    (frame : Slot.Frame b a) (prior : Replace.Post s u a d limit old)
-    (vacant : Vacant.Post b u v a d limit old n)
-    (item : Item.Post v w d limit) (done : PageEntry.Post w x 0 (Leaf.byte word))
+    (frame : Slot.Frame b a) (prior : Replace.Post s u a d limit old va j)
+    (vacant : Vacant.Post b u v a d limit old n j)
+    (item : Item.Post v w d limit pa) (done : PageEntry.Post w x pa (Leaf.byte word))
     (address : Address.Post x t a i) : Ready t u.regs d := by
   obtain ⟨_,setup,count⟩ := vacant
   have layout : Setup.Layout d := ⟨room,setup.lower⟩

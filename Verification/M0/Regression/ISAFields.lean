@@ -1,13 +1,12 @@
-import M0.Certificates.Family.Traversal.Fields.Spec
+import Verification.M0.GuardedTraversal
 import Verification.M0.Regression.Reordered
 
-/-! Keep the same shape but change an ISA byte in every CPU record.
-The guarded execution checks the source once without inspecting any
-byte of any ISA payload, even for noncanonical reordered siblings. -/
+/-! Change an ISA byte in every CPU record and remove /chosen by
+replacing its tokens with FDT_NOP. Register a traversal that reads
+neither the ISA payloads nor the structure suffix. -/
 namespace M0.ISAFields
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family M0.Regression
-open M0.Artifact (image)
-open M0.Reordered (tree route)
+open M0.Reordered (tree)
 open Traversal.Fields
 
 set_option maxRecDepth 65536
@@ -16,17 +15,20 @@ set_option maxHeartbeats 128000000
 def changeISA (dt : File) : File :=
   (isa dt).foldl (fun f h => Edit.put f (h.start + 8) 120) dt
 
-elab "changed_isa_tree%" : term => return fileExpr (changeISA tree)
+elab "changed_isa_tree%" : term => do
+  let dt := changeISA tree
+  let some tail := afterBindings dt | throwError "Missing the structure suffix"
+  let i := tail.start
+  unless Fdt.word dt i == 1 && Fdt.cstr dt (i + 4) tail.size == some (Fdt.ascii "chosen") do
+    throwError "Expected /chosen after the resource nodes"
+  let some stop := Queries.skip dt (i + tail.size) i 0 (tail.size / 4)
+    | throwError "Missing end of /chosen"
+  return fileExpr ((List.range ((stop - i) / 4)).foldl
+    (fun f j => Edit.write f (i + 4*j) 4 4) dt)
 
 def source : File := changed_isa_tree%
 def slots := isa source
 
-private theorem memoryOK :
-    memory image source slots M0.Reordered.traversal.memoryBlocks = true := by kernel_rfl
-private theorem enterOK : processors image source slots route = true := by kernel_rfl
-private theorem childrenOK : children image source slots route.children.items true = true := by kernel_rfl
-
-def cache : Traversal.Fields.Cache image source slots :=
-  ⟨_,route,memoryOK,enterOK,childrenOK⟩
+check_guarded_traversal source as cache
 
 end M0.ISAFields

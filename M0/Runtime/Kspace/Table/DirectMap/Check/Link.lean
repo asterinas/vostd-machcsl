@@ -25,18 +25,29 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image access ram
 
+theorem pageRunAt {va : PAddr} {i : Nat} {present : Bool} (h : Ready s limit d)
+    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) va)
+    (frame : Slot.Frame b a) (region : Memset.Region b.ram a 4096)
+    (f : Bytes) (index : shiftedAt limit va &&& 511 = Enter.ord i) (hi : i < 512)
+    (flag : Enter.selected f i &&& 1 = if present then 1 else 0) :
+    ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f)
+      rows (if present then presentPC else vacantPC) iprop(t.own cpu ∗ block a 4096 f) ∧
+      PostAt s t limit i present := by
+  have setupPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (setupRun h obj)
+  have trace := inspectRunAt (i := i) (present := present) (located s a limit d va)
+    f region rfl index h.bias frame.aligned hi flag
+  have path := Enter.lendPath cpu hc access ram trace
+  rw [rows,sites,code,List.map_append]
+  exact ⟨_,(setupPath.frame _).append path,postAt s a limit va _ d i present⟩
+
 theorem pageRun (h : Ready s limit d)
     (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48))
     (frame : Slot.Frame b a) (region : Memset.Region b.ram a 4096)
     (f : Bytes) (flag : Enter.selected f (idx limit) &&& 1 = flagValue limit) :
     ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f)
-      rows (exitPC limit) iprop(t.own cpu ∗ block a 4096 f) ∧ Post s t limit := by
-  have setupPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (setupRun h obj)
-  have trace := inspectRun (limit := limit) (located s a limit d) f region rfl rfl
-    h.bias frame.aligned flag
-  have path := Enter.lendPath cpu hc access ram trace
-  rw [rows,sites,code,List.map_append]
-  exact ⟨_,(setupPath.frame _).append path,post _ _ _ _ _⟩
+      rows (exitPC limit) iprop(t.own cpu ∗ block a 4096 f) ∧ Post s t limit :=
+  pageRunAt (present := wide limit) cpu hc image access ram h obj frame region f
+    (masked limit) (idx_lt limit) flag
 
 theorem run (h : Ready s limit d)
     (obj : Cursor.New.Return.Object s.mem (Cursor.Find.chosen root limit child)

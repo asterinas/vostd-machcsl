@@ -12,28 +12,37 @@ set_option maxHeartbeats 1700000
 
 variable {s t : State} {limit sp cursor item : PAddr}
 
-def target (limit : PAddr) := if Cursor.wide limit then KA.mapPanic else KA.replaceEntry
+def targetAt (present : Bool) := if present then KA.mapPanic else KA.replaceEntry
+
+abbrev target (limit : PAddr) := targetAt (Cursor.wide limit)
 
 structure Ready (s : State) (sp cursor item : PAddr) : Prop where
   stack : s.regs.get 2 = sp
   table : s.regs.get 8 = cursor
   value : s.regs.get 9 = item
 
-structure Post (s t : State) (limit sp cursor item : PAddr) : Prop where
+structure PostAt (s t : State) (present : Bool) (sp cursor item : PAddr) : Prop where
   mem : t.mem = s.mem
   stack : t.regs.get 2 = sp
   savedCursor : t.regs.get 8 = cursor
-  ra : t.regs.get 1 = if Cursor.wide limit then panicReturn else replaceReturn
-  first : t.regs.get 10 = if Cursor.wide limit then diagnostic else sp + 24
-  second : t.regs.get 11 = if Cursor.wide limit then 0x47 else cursor
-  third : t.regs.get 12 = if Cursor.wide limit then location else item
+  ra : t.regs.get 1 = if present then panicReturn else replaceReturn
+  first : t.regs.get 10 = if present then diagnostic else sp + 24
+  second : t.regs.get 11 = if present then 0x47 else cursor
+  third : t.regs.get 12 = if present then location else item
 
-def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (s : State) (limit sp cursor item : PAddr) : Binary.Contract GF where
-  entry := Check.exitPC limit
-  exitPC := target limit
+abbrev Post (s t : State) (limit sp cursor item : PAddr) :=
+  PostAt s t (Cursor.wide limit) sp cursor item
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (present : Bool) (sp cursor item : PAddr) : Binary.Contract GF where
+  entry := if present then Check.presentPC else Check.vacantPC
+  exitPC := targetAt present
   code := rows
   pre := s.own cpu
-  post := iprop% ∃ t : State, ⌜Post s t limit sp cursor item⌝ ∗ t.own cpu
+  post := iprop% ∃ t : State, ⌜PostAt s t present sp cursor item⌝ ∗ t.own cpu
+
+abbrev contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (limit sp cursor item : PAddr) : Binary.Contract GF :=
+  contractAt cpu s (Cursor.wide limit) sp cursor item
 
 end M0.Runtime.Kspace.Table.DirectMap.Branch

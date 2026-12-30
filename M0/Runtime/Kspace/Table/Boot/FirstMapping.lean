@@ -1,5 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.ToForward
-import M0.Runtime.Kspace.Table.DirectMap.Forward
+import M0.Runtime.Kspace.Table.Boot.Install.Preserve
 
 /-! The vacant mapping returns to the first direct-map loop iteration.
 The position increases by one GiB while the physical PTE, descriptor
@@ -23,20 +23,21 @@ def FirstMapping (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a :
   ∃ v, AtForward img b s v r a x word ∧
     Forward.Post v t (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth) (direct 0) .third
 
+theorem FirstMapping.install (h : FirstMapping img b s t r a x word)
+    (small : Cursor.wide b.limit = false) :
+    Inspected img b s r a x ∧ ∃ z y, AtMap img b z r a x ∧
+      Install.Post b s y (a+4096) 0 word 0 0 ∧ Install.Finished b z s y t (a+4096) 0 0 := by
+  obtain ⟨v,⟨j,z,⟨w,published,out⟩,mapped,tail⟩,moved⟩ := h
+  obtain ⟨u,y,prior,post,back⟩ := published.install small
+  obtain ⟨_,_,_,⟨_,⟨_,⟨seen,_⟩,_⟩,_⟩,_⟩ := published
+  exact ⟨seen,z,y,mapped,post,j,v,⟨u,w,prior,back,back.mem,out⟩,tail,moved⟩
+
 theorem AtForward.ready (h : AtForward img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
     Forward.Ready t (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth) (direct 0) .third ∧
     jumpPc (t.regs.get 1) = DirectMap.returnPC := by
   obtain ⟨_,_,_,obj,space,sp,ra,base⟩ := h.fields p cov small
-  have lvl : Cursor.Lock.byteLevel b.limit = Cursor.Dfs.Start.Depth.third.level := by
-    rw [Cursor.Lock.byteLevel,Cursor.level,small]
-    rfl
-  refine ⟨⟨sp,base,by decide +kernel,space (by decide +kernel),?_,?_,obj.start,
-    by decide +kernel,by decide +kernel,by decide +kernel⟩,?_⟩
-  · rw [←lvl]; exact obj.level
-  · rw [←lvl]; exact obj.current
-  rw [ra]
-  decide +kernel
+  exact Install.forwardReady obj space sp ra base small
 
 theorem FirstMapping.fields (h : FirstMapping img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
@@ -45,26 +46,19 @@ theorem FirstMapping.fields (h : FirstMapping img b s t r a x word) (p : Plan b)
     Report.Word t.mem (Slot.pa b (a+4096) 0) 2 1 ∧
     PadIntegral.Read imageBank t.mem (Stack.addr cursorDepth + 48 + 80) 8 (direct (2^30)) ∧
     t.regs.get 2 = Stack.addr cursorDepth ∧ t.regs.get 1 = DirectMap.returnPC := by
-  obtain ⟨_,prior,post⟩ := h
-  obtain ⟨held,parent,child,_,_,_,ra,_⟩ := prior.fields p cov small
-  obtain ⟨_,one,two⟩ := post.edits
-  have before : (physical (Stack.addr cursorDepth + (-8))).toNat + 8 ≤
-      initStackPA.toNat + initStackSize := by decide +kernel
-  have after : (physical (Stack.addr cursorDepth + 48 + 80)).toNat + 8 ≤
-      initStackPA.toNat + initStackSize := by decide +kernel
-  have bound := Cursor.Dfs.Root.stackBelow
-  obtain ⟨_,_,⟨_,done,_⟩,_⟩ := prior
-  obtain ⟨_,_,_,⟨_,⟨_,⟨seen,_⟩,_⟩,_⟩,_⟩ := done
+  obtain ⟨seen,_,_,⟨_,_,mapped⟩,post,fin⟩ := h.install small
+  obtain ⟨_,_,sent⟩ := mapped.trace
+  obtain ⟨value,stack,ra,_⟩ := fin.fields sent.ra
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
-  have lo := Nat.le_trans bound (closed.frame.afterDataAt p 0 (by decide))
-  have hi := Nat.le_trans bound (held.frame.afterDataAt p 0 (by decide))
-  refine ⟨(held.keep p one before).keep p two after,
-    two.keep (one.keep parent (.inl (Nat.le_trans before lo))) (.inl (Nat.le_trans after lo)),
-    two.keep (one.keep child (.inl (Nat.le_trans before hi))) (.inl (Nat.le_trans after hi)),
-    ?_,post.stack,post.ra.trans ra⟩
-  have value := post.value
+  have diff : a ≠ a+4096 := fun eq =>
+    (by decide : (4096 : PAddr) ≠ 0) (BitVec.add_right_eq_self.mp eq.symm)
+  obtain ⟨held,parent,child⟩ := post.headers p (seen.childLock p cov small) closed.frame diff
+    (seen.rootCount p cov small)
+  have lo := Nat.le_trans Cursor.Dfs.Root.stackBelow (closed.frame.afterDataAt p 0 (by decide))
+  have hi := Nat.le_trans Cursor.Dfs.Root.stackBelow (held.frame.afterDataAt p 0 (by decide))
   rw [Forward.directStart] at value
-  exact value
+  exact ⟨held.keep p fin.stackWrites (Nat.le_refl _),fin.stackWrites.keep parent (.inl lo),
+    fin.stackWrites.keep child (.inl hi),value,stack,ra⟩
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)

@@ -13,7 +13,7 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {d n i : Nat} {a limit pte va : PAddr} {m : Memory}
 
 theorem layout (room : Cursor.Room d) (lower : 256 ≤ d) : Room (depth d) := by
   have := room.upper
@@ -21,23 +21,23 @@ theorem layout (room : Cursor.Room d) (lower : 256 ≤ d) : Room (depth d) := by
   unfold depth
   constructor <;> omega
 
-theorem Ready.opening (h : Ready s a d limit) : Prologue.Ready s (depth d) := by
+theorem Ready.opening (h : Ready s a d limit va) : Prologue.Ready s (depth d) := by
   refine ⟨layout h.room h.lower,h.space,?_⟩
   rw [h.stack,Enter.sp,show depth d + 96 = d - 160 by
     have := h.lower
     unfold depth
     omega]
 
-theorem Ready.objectAfter (h : Ready s a d limit) {q : PAddr} {k : Nat}
+theorem Ready.objectAfter (h : Ready s a d limit va) {q : PAddr} {k : Nat}
     (edits : Writes s.mem m q k) (below : q.toNat + k ≤ initStackPA.toNat + d) :
-    Cursor.New.Return.Object m a limit d (Stack.addr d + 48) := by
+    Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va := by
   have cursor : (physical (Stack.addr d + 48)).toNat =
       initStackPA.toNat + (d+48) := (h.room.slot 48).2
   exact objectKeep h.room h.object edits
     (.inl (Nat.le_trans below (Nat.le_trans (by omega) (Nat.le_of_eq cursor.symm))))
 
-theorem Ready.read (h : Ready s a d limit) (post : Prologue.Post s u (depth d)) :
-    Read.Ready u a limit d := by
+theorem Ready.read (h : Ready s a d limit va) (post : Prologue.Post s u (depth d)) :
+    Read.Ready u a limit d (Stack.addr d + 48) va := by
   refine ⟨post.cursor.trans h.cursor,(post.keeps 11 (by decide)).trans h.cursor,
     h.objectAfter post.writes ?_,h.aligned⟩
   have first : (Prologue.base (depth d)).toNat =
@@ -48,9 +48,9 @@ theorem Ready.read (h : Ready s a d limit) (post : Prologue.Post s u (depth d)) 
     omega
   exact Nat.le_trans (Nat.le_of_eq (congrArg (· + 48) first)) hi
 
-theorem Ready.pass (h : Ready s a d limit) (saved : Prologue.Post s u (depth d))
-    (read : Read.Post u v limit d pte) :
-    Pass.Ready v (depth d) (Check.guardVA limit d) pte (Table.Enter.ord (Check.idx limit)) :=
+theorem Ready.pass (h : Ready s a d limit va) (saved : Prologue.Post s u (depth d))
+    (read : Read.Post u v limit d pte (Stack.addr d + 48) va i) :
+    Pass.Ready v (depth d) (Check.guardVA limit d) pte (Table.Enter.ord i) :=
   ⟨h.opening.room,read.mem.symm ▸ saved.space,(read.keeps 2 (by decide)).trans saved.stack,
     read.guard,read.pte,read.slot⟩
 
@@ -60,10 +60,10 @@ theorem frameWrites (room : Room n) (first : Writes s.mem m (Prologue.base n) 48
   have base : (Pass.base n).toNat = initStackPA.toNat + (n+24) := (Pass.area room).start
   exact (first.widen (by omega) (by omega)).trans (last.widen (by omega) (by omega))
 
-theorem post (h : Ready s a d limit) (saved : Prologue.Post s u (depth d))
-    (read : Read.Post u v limit d pte)
-    (call : Pass.Post v t (depth d) (Check.guardVA limit d) pte (Table.Enter.ord (Check.idx limit))) :
-    Post s t a d limit pte := by
+theorem post (h : Ready s a d limit va) (saved : Prologue.Post s u (depth d))
+    (read : Read.Post u v limit d pte (Stack.addr d + 48) va i)
+    (call : Pass.Post v t (depth d) (Check.guardVA limit d) pte (Table.Enter.ord i)) :
+    Post s t a d limit pte va i := by
   have room := h.opening.room
   have last : Writes u.mem t.mem (Pass.base (depth d)) 24 := by
     rw [← read.mem]
@@ -76,7 +76,7 @@ theorem post (h : Ready s a d limit) (saved : Prologue.Post s u (depth d))
     rw [call.keeps,read.keeps,saved.keeps] <;>
       simp only [List.mem_cons,List.not_mem_nil,or_false,k₁,k₂,k₈,k₉,
         k₁₀,k₁₁,k₁₃,k₁₄,k₁₅,k₁₈,k₁₉,not_false_eq_true]
-  have obj : Cursor.New.Return.Object t.mem a limit d (Stack.addr d + 48) := by
+  have obj : Cursor.New.Return.Object t.mem a limit d (Stack.addr d + 48) va := by
     apply h.objectAfter all
     have pa : (Pass.base (depth d)).toNat =
         initStackPA.toNat + (depth d + 24) := (Pass.area room).start

@@ -3,8 +3,8 @@ import M0.Runtime.Kspace.Pool.Transfer.Caller.Large
 import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 import M0.Runtime.Metadata.Steps
 
-/-! The request is present. Its level agrees with the current cursor,
-so neither the out-of-range branch nor the oversized shift is taken. -/
+/-! The request is present and no larger than the active cursor.
+Keep the requested level in x21 and the current level in x11. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Enter
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Report (Word)
@@ -16,7 +16,7 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {page : Page} {m n : Memory}
 
 open PadIntegral (move literal core branch)
 
@@ -24,16 +24,15 @@ def opened (s : State) (d : Nat) (limit pa : PAddr) : State :=
   let t := ((s.set 8 (Stack.addr d + 48)).set 10 (direct pa)).set 12 (direct limit)
   (t.set 9 (Stack.addr d + 208)).set 11 1
 
-def checked (s : State) (l : Depth) : State :=
-  (((s.set 11 l.tag).set 21 l.tag).set 11 4).set 11 l.tag
+def checkedAt (s : State) (page : Page) (l : Depth) : State :=
+  (((s.set 11 page.tag).set 21 page.tag).set 11 4).set 11 l.tag
 
-def scaled (s : State) (l : Depth) : State :=
-  let t := ((s.set 20 (l.tag <<< 3)).set 20 l.factor).set 11 l.arg
-  ((t.set 13 l.count).set 14 51).set 13 4096
+def scaledAt (s : State) (page : Page) : State :=
+  let t := ((s.set 20 (page.tag <<< 3)).set 20 page.factor).set 11 page.arg
+  ((t.set 13 page.count).set 14 51).set 13 4096
 
-theorem firstTag (limit : PAddr) : (first limit).tag = Cursor.level limit := by
-  unfold first Cursor.level
-  split <;> rfl
+abbrev checked (s : State) (l : Depth) := checkedAt s (.large l) l
+abbrev scaled (s : State) (l : Depth) := scaledAt s (.large l)
 
 theorem firstByte (limit : PAddr) :
     Load.lbu.extend (Cursor.Lock.byteLevel limit) = (first limit).tag := by
@@ -42,7 +41,7 @@ theorem firstByte (limit : PAddr) :
 
 theorem boundsRun (forward : (direct pa).ult (direct limit) = true)
     (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
-    (request : Request s.mem d limit pa)
+    (request : Request s.mem d limit pa page)
     (cursor : s.regs.get 10 = Stack.addr d + 48)
     (arg : s.regs.get 11 = Stack.addr d + 208) :
     Early.run rangePC s bounds imageBank = some (levelPC,opened s d limit pa) := by
@@ -60,43 +59,58 @@ theorem boundsRun (forward : (direct pa).ult (direct limit) = true)
     branch (dest := levelPC) true (by decide +kernel) (by kernel_rfl) (by kernel_rfl)]
   rfl
 
-theorem levelRun (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
-    (request : Request s.mem d limit pa)
+theorem levelRunAt (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
+    (request : Request s.mem d limit pa page) (ordered : page.tag ≤ (first limit).tag)
     (cursor : s.regs.get 8 = Stack.addr d + 48)
     (arg : s.regs.get 9 = Stack.addr d + 208) :
-    Early.run levelPC s level imageBank = some (factorPC,checked s (first limit)) := by
-  let l := first limit
+    Early.run levelPC s level imageBank = some (factorPC,checkedAt s page (first limit)) := by
   have addr : s.regs.get 9 + 1 = Stack.addr d + 209 := by rw [arg,BitVec.add_assoc]; rfl
-  have mask : Load.lbu.extend l.level &&& 255 = l.tag := by
-    generalize l = k
-    cases k <;> decide +kernel
-  have bound : bcond .BLTU 4 l.tag = false := by
-    generalize l = k
-    cases k <;> decide +kernel
-  have same : bcond .BLTU (Load.lbu.extend (Cursor.Lock.byteLevel limit)) l.tag = false := by
+  have mask : Load.lbu.extend page.level &&& 255 = page.tag := by
+    cases page with
+    | base => decide +kernel
+    | large k => cases k <;> decide +kernel
+  have bound : bcond .BLTU 4 page.tag = false := by
+    cases page with
+    | base => decide +kernel
+    | large k => cases k <;> decide +kernel
+  have same : bcond .BLTU (Load.lbu.extend (Cursor.Lock.byteLevel limit)) page.tag = false := by
     rw [firstByte]
-    change bcond .BLTU l.tag l.tag = false
-    generalize l = k
-    cases k <;> decide +kernel
+    change (first limit).tag.ult page.tag = false
+    exact Bool.eq_false_iff.mpr fun bad =>
+      Nat.not_lt_of_le (BitVec.le_def.mp ordered) (BitVec.ult_iff_toNat_lt.mp bad)
   apply Instruction.link (ops := rv_ops% level) (by kernel_rfl)
   erw [PadIntegral.load (op := .lbu) request.level (by exact addr),
-    Caller.andi l.tag (by exact mask),literal 4,
+    Caller.andi page.tag (by exact mask),literal 4,
     branch (dest := invalidPC) false (by decide +kernel) (by exact bound) (by kernel_rfl),
     PadIntegral.load (op := .lbu) obj.current (by exact congrArg (· + 105) cursor),
     branch (dest := invalidPC) false (by decide +kernel) (by exact same) (by kernel_rfl)]
   rw [firstByte]
   rfl
 
-theorem factorRun (tag : s.regs.get 21 = l.tag) :
-    Early.run factorPC s factor imageBank = some (shiftPC,scaled s l) := by
-  have mul : s.regs.get 21 <<< 3 = l.tag <<< 3 := by rw [tag]
-  have sum : (l.tag <<< 3) + s.regs.get 21 = l.factor := by rw [tag]; rfl
-  have ok : bcond .BLTU 51 l.count = false := by cases l <;> decide +kernel
+theorem levelRun (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
+    (request : Request s.mem d limit pa)
+    (cursor : s.regs.get 8 = Stack.addr d + 48)
+    (arg : s.regs.get 9 = Stack.addr d + 208) :
+    Early.run levelPC s level imageBank = some (factorPC,checked s (first limit)) :=
+  levelRunAt obj request (BitVec.le_refl _) cursor arg
+
+theorem factorRunAt (tag : s.regs.get 21 = page.tag) :
+    Early.run factorPC s factor imageBank = some (shiftPC,scaledAt s page) := by
+  have mul : s.regs.get 21 <<< 3 = page.tag <<< 3 := by rw [tag]
+  have sum : (page.tag <<< 3) + s.regs.get 21 = page.factor := by rw [tag]; rfl
+  have ok : bcond .BLTU 51 page.count = false := by
+    cases page with
+    | base => decide +kernel
+    | large k => cases k <;> decide +kernel
   apply Instruction.link (ops := rv_ops% factor) (by kernel_rfl)
-  erw [Segment.shl (l.tag <<< 3) (by exact mul),Segment.add l.factor (by exact sum),
-    Steps.addi l.arg,Caller.andi l.count (by rfl),literal 51,
+  erw [Segment.shl (page.tag <<< 3) (by exact mul),Segment.add page.factor (by exact sum),
+    Steps.addi page.arg,Caller.andi page.count (by rfl),literal 51,
     branch (dest := largePC) false (by decide +kernel) (by exact ok) (by kernel_rfl),
     core 13 4096]
   rfl
+
+theorem factorRun (tag : s.regs.get 21 = l.tag) :
+    Early.run factorPC s factor imageBank = some (shiftPC,scaled s l) :=
+  factorRunAt (page := .large l) tag
 
 end M0.Runtime.Kspace.Table.DirectMap.Enter

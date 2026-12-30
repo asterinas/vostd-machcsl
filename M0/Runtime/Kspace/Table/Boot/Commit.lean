@@ -34,6 +34,14 @@ def Written (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAdd
     (x : BitVec 32) (word : PAddr) :=
   ∃ u, Encoded img b s u r a x word ∧ Address.Post u t (a+4096) 0
 
+theorem Written.ofInstall (h : Inspected img b s r a x)
+    (small : Cursor.wide b.limit = false) (post : Install.Post b s t (a+4096) 0 word 0 0) :
+    Written img b s t r a x word := by
+  obtain ⟨u,⟨v,prep,done⟩,addr⟩ := post
+  have rest : Install.Prepared b s v (a+4096) 0 (DirectMap.Check.idx b.limit) 0 := by
+    simpa only [DirectMap.Check.idx,small,Bool.false_eq_true,↓reduceIte] using prep
+  exact ⟨u,⟨v,⟨h,rest⟩,done⟩,addr⟩
+
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
     (image : imageBank.Within machine.ram) (p : Plan b)
@@ -45,42 +53,32 @@ def mappedPage (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAddr
 
 include hc image p cov ram
 
-theorem storeLeaf (h : Encoded img b s u r a x word) (yes : enough b = true)
-    (small : Cursor.wide b.limit = false) :
-    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Item.returnPC
-      iprop(u.own cpu ∗ remaining b real r a) storeRows Write.exitPC
-      iprop(∃ t : State, ⌜Written img b s t r a x word⌝ ∗ t.own cpu ∗ mappedPage b real r a word) := by
-  have access := Tree.access cpu hc b rsw
-  obtain ⟨t,path,out⟩ := Address.run cpu hc image access (h.destination p cov small)
-  have before := h
-  obtain ⟨_,⟨seen,_⟩,encoded⟩ := h
-  obtain ⟨_,region,hit⟩ := seen.vacant p cov small
-  have value : t.regs.get 10 = leafValue word := out.value.trans encoded.out
-  have store := Write.run cpu hc access ram region (i := 0) (by decide)
-    out.address value (fun _ => 0)
-  have call := (path.frame _).append store
-  have view := Cursor.Pages.expose (GF := GF) real hit
-  rw [remaining,ite_eq_left yes]
-  unfold mappedPage leafPage
-  apply (call.frame iprop(block a 4096 (result b r a).page ∗
-    Cursor.Pages.other real (result b r a).cache (a+4096))).consequence
-  · iintro ⟨Hu,Hpage,Hpool⟩
-    icases view.1 $$ Hpool with ⟨Hchild,Hrest⟩
-    iframe Hu Hchild Hpage Hrest
-  iintro ⟨⟨Ht,Hchild⟩,Hpage,Hrest⟩
-  iexists t
-  iframe Ht Hchild Hpage Hrest
-  ipureintro
-  exact ⟨u,before,out⟩
-
 theorem installLeaf (h : Inspected img b s r a x) (yes : enough b = true)
     (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (boundaryPC b)
       iprop(s.own cpu ∗ remaining b real r a) installRows Write.exitPC
       iprop(∃ t : State, ⌜Written img b s t r a x word⌝ ∗ t.own cpu ∗ mappedPage b real r a word) := by
-  apply (encodeLeaf (rsw := rsw) cpu hc image p cov ram h yes small isa).bind
-    (own := fun u : State => iprop(u.own cpu ∗ remaining b real r a))
-  intro u enc
-  exact storeLeaf (rsw := rsw) cpu hc image p cov ram enc yes small
+  obtain ⟨_,_,hit⟩ := h.vacant p cov small
+  have view := Cursor.Pages.expose (GF := GF) real hit
+  rw [remaining,ite_eq_left yes,boundaryPC,DirectMap.Branch.target,small]
+  change Binary.path _ _ _ _ KA.replaceEntry _ _ _ _
+  unfold mappedPage installRows
+  intro img' ok
+  unfold Binary.resumeAt State.own
+  iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨⟨Hr,Hm⟩,Hpage,Hpool⟩,HΦ⟩
+  ihave %count := h.count (GF := GF) p cov small $$ Hm
+  icases view.1 $$ Hpool with ⟨Hchild,Hrest⟩
+  have call := Install.run (rsw := rsw) cpu hc image p cov ram
+    (h.install p cov small isa count) img' ok
+  unfold Binary.resumeAt State.own Install.page Install.rows at call
+  iapply call
+  iframe Hw Hc Hclk Hp HT Hr Hm Hchild
+  iintro Hc Hclk Hp HT ⟨%t,%post,Ht,Hchild⟩
+  iapply HΦ $$ Hc Hclk Hp HT
+  iexists t
+  unfold leafPage leafValue
+  iframe Ht Hchild Hpage Hrest
+  ipureintro
+  exact Written.ofInstall h small post
 
 end M0.Runtime.Kspace.Table.Boot

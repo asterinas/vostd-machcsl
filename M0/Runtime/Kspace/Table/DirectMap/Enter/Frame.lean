@@ -22,7 +22,7 @@ def pushed (s : State) (d : Nat) : State :=
   let r := s.regs.set 2 (sp d)
   ⟨r,install s.mem (assignments r slots)⟩
 
-variable {pa : PAddr} (h : Ready s a d limit pa)
+variable {pa : PAddr} {page : Page} (h : Ready s a d limit pa page)
 include h
 
 theorem Ready.area : Slots.Area (d-160) 64 96 slots := by
@@ -41,7 +41,7 @@ theorem Ready.origin : Slots.valid (sp d) ∧
   exact ⟨ok,by rw [sp,offset]; omega⟩
 
 theorem Ready.requestAfter (edits : Writes s.mem m (physical (sp d)) 160) :
-    Request m d limit pa := by
+    Request m d limit pa page := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : Read imageBank s.mem (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :

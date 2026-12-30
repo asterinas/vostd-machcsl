@@ -24,6 +24,23 @@ def isa (dt : File) : List Hole :=
           (node.get key).map fun p => ⟨p.off,p.len⟩
       else []
 
+/-- Propose the rest of the structure block after both the memory and
+CPU subtrees. A source checked with this guard can tolerate changed
+tokens and subtrees here, including insertion or removal of /chosen.
+The target header must still agree and its own queries must succeed. -/
+def afterBindings (dt : File) : Option Hole := do
+  let h ← Fdt.header dt
+  let t ← Fdt.parse dt
+  -- The parser records each node's properties in reverse file order.
+  let (_,cpu) ← t.cpus.props.head?
+  let (_,ram) ← t.memory.props.head?
+  let pos := Fdt.align4 (max (cpu.off + cpu.len) (ram.off + ram.len))
+  let start ← Queries.skip dt h.stop pos 1 ((h.stop - pos) / 4)
+  guard (start < h.stop)
+  return ⟨start,h.stop - start⟩
+
+def suggested (dt : File) := isa dt ++ (afterBindings dt).toList
+
 def mask (src : File) (fields : List Hole) : Mask :=
   {scanMask src with fields := fields ++ (scanMask src).fields}
 

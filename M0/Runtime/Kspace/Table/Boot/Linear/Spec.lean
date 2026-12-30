@@ -1,0 +1,70 @@
+import M0.Runtime.Kspace.Table.Boot.Linear.Geometry
+import M0.Runtime.Kspace.Table.Boot.Install.Link
+import M0.Runtime.Kspace.Table.Boot.Install.Positioned
+import M0.Runtime.Kspace.Table.Boot.Install.Finish
+import M0.Runtime.Kspace.Table.DirectMap.Check.Link
+import M0.Runtime.Kspace.Table.DirectMap.Loop.Link
+
+/-! One child page for the first 512 GiB of the linear map. The
+iterator and the descriptor agree on the number of completed slots.
+Table bytes are owned separately from the metadata in State.mem. -/
+namespace M0.Runtime.Kspace.Table.Boot.Linear
+open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
+open Iris Iris.BI Iris.ProofMode
+open DirectMap
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 3600000
+
+variable {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+
+def table (word : PAddr) : Nat → Bytes
+  | 0 => fun _ => 0
+  | k+1 => Install.page (table word k) k (offset k) word
+
+theorem slot (word : PAddr) (i j : Nat) :
+    Table.Enter.selected (table word i) j =
+      if j < i then PageEntry.value (offset j) (Leaf.byte word) else 0 := by
+  induction i with
+  | zero => exact Table.Enter.selectedZero _
+  | succ i ih =>
+    rw [table,Install.page,PTE.Write.selected,ih]
+    by_cases eq : j = i
+    · subst j
+      rw [ite_eq_left rfl,ite_eq_left (Nat.lt_succ_self i)]
+    simp only [ite_eq_right eq,show j < i+1 ↔ j < i by omega]
+
+structure Live (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop where
+  root : Slot.Frame b a
+  region : Memset.Region b.ram (a+4096) 4096
+  cursor : Cursor.New.Return.Positioned m (a+4096) b.limit cursorDepth
+    (Stack.addr cursorDepth + 48) (direct (offset i))
+  held : Cursor.Lock.Held b m (a+4096) b.limit
+  parent : Report.Word m (Slot.pa b a 0) 2 256
+  child : Report.Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 i)
+  isa : PTE.Encode.ISA m word
+
+structure Ready (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Prop where
+  live : Live b s.mem a word i
+  loop : Loop.Ready s cursorDepth (offset i) (left b i)
+
+def terminal (b : BootConfig) := Loop.targetPC (left b (count b))
+
+structure Done (b : BootConfig) (t : State) (a word : PAddr) : Prop where
+  live : Live b t.mem a word (count b)
+  trace : ∃ s, Ready b s a word (count b) ∧ Loop.Post s t cursorDepth
+    (offset (count b)) (left b (count b))
+
+def inspectRows := ((DirectMap.Loop.rows ++ DirectMap.Enter.rows) ++ Check.rows) ++ Branch.rows
+def rows := inspectRows ++ (Install.rows ++ Install.finishRows)
+
+def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Binary.Contract GF where
+  entry := DirectMap.returnPC
+  exitPC := terminal b
+  code := rows
+  pre := iprop(s.own cpu ∗ block (a+4096) 4096 (table word i))
+  post := iprop% ∃ t : State, ⌜Done b t a word⌝ ∗
+    t.own cpu ∗ block (a+4096) 4096 (table word (count b))
+
+end M0.Runtime.Kspace.Table.Boot.Linear

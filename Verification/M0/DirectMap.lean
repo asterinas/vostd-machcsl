@@ -1,8 +1,7 @@
 import Verification.M0.FirstLeaf
-import M0.Runtime.Kspace.Table.Boot.SecondEnter
 
-/-! Extend the ordinary startup route through the first direct-map store
-and the checks on the next request. Both launch modes use the same live execution.
+/-! Extend the ordinary startup route through every full 1 GiB direct-map
+store and the final size check. Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
 open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime M0.Artifact
@@ -25,18 +24,18 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-/-- The first leaf and the cursor are live. The second request has passed
-the entry checks, before looking up the next PTE. -/
+/-- Every complete 1 GiB leaf has been written. The cursor is either
+at the destructor setup or the branch that changes the mapping level. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := DirectMap.Enter.exitPC
+  pc := Boot.Linear.boundary i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
     iprop(∃ out t pool tree x word u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.SecondCheck image b t u pool a x word⌝ ∗
+      Boot.Linear.Reached image b t u pool a x word⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.mappedPage b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
+      Boot.Linear.pages b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
 abbrev directResume : Input.KernelResume GF :=
@@ -57,7 +56,7 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   iapply before
   iintro Hc Hclk Hp HT ⟨%out,%t,%pool,%tree,%facts,Ht,Hpool,#Hw,Htail⟩
   obtain ⟨history,post⟩ := facts
-  obtain ⟨x,word,isa,call⟩ := secondRequest (real := i.initial image firmware) (i.hart k) cfg
+  obtain ⟨x,word,isa,call⟩ := linearMap (real := i.initial image firmware) (i.hart k) cfg
     (i.plan geo) i.supported.bank ready.active ready.writable ready.enough post ready.small
   unfold Binary.resumeAt at call
   have poolEq := show i.kspacePool (GF := GF) (i.initial image firmware) pool tree =
@@ -68,18 +67,6 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   icases Hpool with ⟨Hslot,Hrest⟩
   iapply call
   iframe Hw Hc Hclk Hp HT Ht Hrest
-  iintro Hc Hclk Hp HT ⟨%v,%sent,Hv,Hpages⟩
-  have narrow : Cursor.wide i.config.limit = false := by
-    simp [Cursor.wide,Nat.not_le.mpr ready.small]
-  have enter := Boot.secondCheck (real := i.initial image firmware) (i.hart k) cfg
-    Runtime.Format.Console.imageWithin (Input.metadataAccess i.config (i.hart k) cfg)
-    sent (i.plan geo) ready.active.1.1 narrow isa image
-    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.enterSites h))
-  icases Replay.Program.subsetWindows image (xs := DirectMap.Enter.rows)
-    (ys := Runtime.Format.Console.program.rows) (fun _ h => Boot.enterSites h) $$ Hw with Henter
-  unfold Binary.resumeAt at enter
-  iapply enter
-  iframe Henter Hc Hclk Hp HT Hv Hpages
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hu,Hpages⟩
   iapply HΦ $$ Hc Hclk Hp HT
   iexists out,t,pool,tree,x,word,u
@@ -121,8 +108,9 @@ theorem LogSafety.directReset [Reset.StubWindow] (log : LogSafety (GF := GF) dt)
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``LogSafety.directKernel,``LogSafety.directReset,``LogSafety.directFlow,
-      ``continueDirect,``Input.resetOfFlow,``Boot.secondCheck,``Boot.SecondCheck.fields,
-      ``DirectMap.Enter.valid,``DirectMap.Enter.fromRequest] do
+      ``continueDirect,``Input.resetOfFlow,``DirectMap.Check.pageRunAt,``DirectMap.Branch.validAt,
+      ``DirectMap.Replace.validAt,``Boot.Install.finish,``Boot.Install.Finished.retainedFromEntry,
+      ``DirectMap.Enter.runAt,``DirectMap.Enter.valid,``DirectMap.Enter.fromRequest] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

@@ -14,11 +14,11 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {d n i : Nat} {a limit pte va : PAddr} {m : Memory}
 
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
-variable (out : Post s t a d limit pte)
+variable (out : Post s t a d limit pte va i)
 include out
 
 theorem Post.upper (room : Cursor.Room d) :
@@ -44,8 +44,8 @@ theorem Post.held {b : BootConfig} (p : Plan b) (room : Cursor.Room d)
   have := room.upper
   omega
 
-theorem Post.request (room : Cursor.Room d) (h : Enter.Request s.mem d limit) :
-    Enter.Request t.mem d limit := by
+theorem Post.request {pa : PAddr} (room : Cursor.Room d) (h : Enter.Request s.mem d limit pa) :
+    Enter.Request t.mem d limit pa := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : PadIntegral.Read imageBank s.mem (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :

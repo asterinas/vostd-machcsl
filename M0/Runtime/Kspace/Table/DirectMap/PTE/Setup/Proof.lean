@@ -15,13 +15,13 @@ set_option maxHeartbeats 1950000
 
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
-variable {old : PAddr}
+variable {old pa va : PAddr} {i : Nat}
 
-theorem post (h : Ready b s a d limit old) :
-    Post s (finalState s a limit d) a d limit old := by
+theorem post (h : Ready b s a d limit old pa i va) :
+    Post s (finalState s a limit d pa) a d limit old i := by
   have r := h.layout
-  have edit := r.scratchWrites (pushed s d).mem limit
-  have all : Writes s.mem (finalState s a limit d).mem (physical (sp d)) 48 :=
+  have edit := r.scratchWrites (pushed s d).mem limit pa
+  have all : Writes s.mem (finalState s a limit d pa).mem (physical (sp d)) 48 :=
     (r.pushEdit s).trans (r.inside edit)
   have saved : Saved d s.regs (pushed s d).mem :=
     StackStores.spill s.regs (sp d) slots h.space r.saves.ready r.saves.apart (by decide +kernel)

@@ -3,9 +3,9 @@ import M0.Runtime.Kspace.Table.DirectMap.Spec
 import M0.Runtime.Kspace.Table.Cursor.Dfs.Root.Spec
 import M0.Runtime.Kspace.Table.Cursor.New.Return.Client
 
-/-! The guard selected by the cursor level names a live page. The
-fourth level reads slot 256 in the root. At the third level, the
-same code visits slot zero in a newly cleared child. -/
+/-! The cursor level selects a guard. The current virtual address then
+selects a slot in the guarded page, whose valid bit determines the branch.
+The first request specializes this to root slot 256 or child slot zero. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Check
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator Iris
 open Report (Word)
@@ -22,6 +22,8 @@ variable {s t u : State} {b : BootConfig} {a root child limit : PAddr}
 def idx (limit : PAddr) : Nat := if wide limit then 256 else 0
 def exitPC (limit : PAddr) := if wide limit then presentPC else vacantPC
 def amount (limit : PAddr) := (first limit).factor + 3
+def shiftedAt (limit va : PAddr) := va >>> Sail.BitVec.extractLsb (amount limit) 5 0
+abbrev shifted (limit : PAddr) := shiftedAt limit (direct 0)
 
 def Lookup (b : BootConfig) (a child : PAddr) (out : Output) (limit : PAddr) : Prop :=
   if wide limit then Memset.Region b.ram a 4096 ∧ Enter.selected out.page 256 &&& 1 = 1
@@ -33,13 +35,15 @@ structure Ready (s : State) (limit : PAddr) (d : Nat) : Prop where
   factor : s.regs.get 20 = (first limit).factor
   bias : s.regs.get 22 = Clear.delta
 
-structure Post (s t : State) (limit : PAddr) : Prop where
-  tag : t.regs.get 10 = if wide limit then 1 else 0
-  offset : t.regs.get 11 = Enter.offset (idx limit)
+structure PostAt (s t : State) (limit : PAddr) (i : Nat) (present : Bool) : Prop where
+  tag : t.regs.get 10 = if present then 1 else 0
+  offset : t.regs.get 11 = Enter.offset i
   shift : t.regs.get 20 = amount limit
   order : t.regs.get 21 = Cursor.level limit + (-1)
   keeps : ∀ k : BitVec 5, k ∉ [10,11,20,21] → t.regs.get k = s.regs.get k
   mem : t.mem = s.mem
+
+abbrev Post (s t : State) (limit : PAddr) := PostAt s t limit (idx limit) (wide limit)
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (s : State) (real : BootImage) (a limit : PAddr) (out : Output) : Binary.Contract GF where

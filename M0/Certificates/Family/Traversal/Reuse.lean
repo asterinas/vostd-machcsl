@@ -34,6 +34,11 @@ def asCache (t : Traversal img src n) : Cache img src [] where
     exact t.cpus
   walk := by rw [walk_eq]; exact t.children
 
+/-- Use the same checked proposal as a cache with no extra fields. -/
+def derive (img : Image) (dt : File) (m : Nat) (t : Traversal img src n) :
+    Option (Traversal img dt m) :=
+  t.asCache.derive img dt m
+
 /-- The target may have a different number of selected harts. Read
 each CPU's status and properties again for the new metadata proof. -/
 def retarget (t : Traversal img src n)

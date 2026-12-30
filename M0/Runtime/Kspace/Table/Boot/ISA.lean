@@ -43,20 +43,8 @@ theorem FirstMapping.keep (h : FirstMapping img b s t r a x w) (p : Plan b)
     {q : PAddr} {k : Nat} {val : BitVec (8*k)} (prev : Word s.mem q k val)
     (lo : initStackPA.toNat + initStackSize ≤ q.toNat)
     (hi : q.toNat + k ≤ Input.Tail.apPA.toNat) : Word t.mem q k val := by
-  obtain ⟨_,⟨_,_,⟨_,published,out⟩,_,tail⟩,moved⟩ := h
-  obtain ⟨_,one,two⟩ := moved.edits
-  obtain ⟨_,_,_,⟨_,⟨_,encoder,done⟩,address⟩,back,_⟩ := published
-  have kept := encoder.keep p cov small prev lo hi
-  obtain ⟨_,_,_,_,⟨_,setup,count⟩,item⟩ := encoder
-  have encoded := DirectMap.PTE.Encode.preserves cursorRoom (by decide +kernel) item done kept
-    (Nat.le_trans (by decide +kernel) lo)
-  have copied := DirectMap.PTE.Return.copyAt cursorRoom setup count item done
-  apply two.keep _ (.inl (Nat.le_trans (by decide +kernel) lo))
-  apply one.keep _ (.inl (Nat.le_trans (by decide +kernel) lo))
-  rw [tail.mem]
-  apply out.writes.keep _ (.inl (Nat.le_trans (by decide +kernel) lo))
-  rw [back.mem]
-  exact address.writes.keep encoded (.inl (Nat.le_trans (by rw [copied]; decide +kernel) lo))
+  obtain ⟨seen,_,_,_,installed,finished⟩ := h.install small
+  exact finished.keep installed p (seen.firstFrame p cov small) prev lo hi
 
 theorem FirstMapping.isa (h : FirstMapping img b s t r a x w) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)

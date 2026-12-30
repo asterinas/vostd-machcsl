@@ -18,7 +18,7 @@ import M0.Runtime.Kernel.Link
 import M0.Runtime.Kspace.Result
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 import M0.Runtime.Kspace.Table.Boot.Fetch
-import M0.Runtime.Kspace.Table.Boot.SecondEnter
+import M0.Runtime.Kspace.Table.Boot.Linear.Address
 import M0.Runtime.Format.Boundary
 import M0.Runtime.Format.Range
 import M0.Runtime.Geometry.PoolBoot

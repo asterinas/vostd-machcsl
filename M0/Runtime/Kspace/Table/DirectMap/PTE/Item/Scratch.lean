@@ -14,7 +14,7 @@ set_option maxHeartbeats 600000
 open PadIntegral (Read)
 open Cursor.Dfs.Start (Depth)
 
-variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr}
+variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old pa : PAddr}
     {d k : Nat} {n : BitVec 16}
 
 open Setup (sp localPA)
@@ -47,7 +47,7 @@ structure BytesReady (m : Memory) (d : Nat) (limit : PAddr) : Prop where
   kind : Read imageBank m (Stack.addr d + 212) 1 2
 
 theorem stored (layout : Setup.Layout d) (space : Walk.StackSpace m)
-    (request : Enter.Request m d limit) :
+    (request : Enter.Request m d limit pa) :
     Word (scratch m d limit) (localPA d 8) 2 (half limit) ∧
     Word (scratch m d limit) (localPA d 10) 1 3 ∧
     Word (scratch m d limit) (physical (Stack.addr d + 212)) 1 2 := by
@@ -67,7 +67,7 @@ theorem stored (layout : Setup.Layout d) (space : Walk.StackSpace m)
 open Iris.BI Iris.ProofMode
 
 theorem readable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (layout : Setup.Layout d) (space : Walk.StackSpace m) (request : Enter.Request m d limit) :
+    (layout : Setup.Layout d) (space : Walk.StackSpace m) (request : Enter.Request m d limit pa) :
     owns (GF := GF) (scratch m d limit) ⊢ ⌜BytesReady (scratch m d limit) d limit⌝ := by
   obtain ⟨word,flag,kind⟩ := stored layout space request
   have after : (localPA d 9).toNat = (localPA d 8).toNat + 1 := by

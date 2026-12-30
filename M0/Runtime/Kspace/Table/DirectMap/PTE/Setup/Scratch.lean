@@ -16,14 +16,14 @@ set_option maxHeartbeats 1950000
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
 def localPA (d i : Nat) := physical (sp d + BitVec.ofNat 64 i)
-def page (m : Memory) (d : Nat) := put (localPA d 8) 8 0 m
-def levelByte (m : Memory) (d : Nat) (limit : PAddr) :=
-  put (localPA d 16) 1 (first limit).level (page m d)
-def low (m : Memory) (d : Nat) (limit : PAddr) := put (localPA d 17) 1 4 (levelByte m d limit)
-def highByte (m : Memory) (d : Nat) (limit : PAddr) := put (localPA d 18) 1 3 (low m d limit)
-def scratch (m : Memory) (d : Nat) (limit : PAddr) := put (localPA d 19) 1 2 (highByte m d limit)
-def localBytes (m : Memory) (d : Nat) (limit : PAddr) :=
-  put (localPA d 7) 1 (Cursor.Lock.byteLevel limit) (scratch m d limit)
+def page (m : Memory) (d : Nat) (pa : PAddr) := put (localPA d 8) 8 pa m
+def levelByte (m : Memory) (d : Nat) (limit pa : PAddr) :=
+  put (localPA d 16) 1 (first limit).level (page m d pa)
+def low (m : Memory) (d : Nat) (limit pa : PAddr) := put (localPA d 17) 1 4 (levelByte m d limit pa)
+def highByte (m : Memory) (d : Nat) (limit pa : PAddr) := put (localPA d 18) 1 3 (low m d limit pa)
+def scratch (m : Memory) (d : Nat) (limit pa : PAddr) := put (localPA d 19) 1 2 (highByte m d limit pa)
+def localBytes (m : Memory) (d : Nat) (limit pa : PAddr) :=
+  put (localPA d 7) 1 (Cursor.Lock.byteLevel limit) (scratch m d limit pa)
 
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
@@ -38,26 +38,26 @@ theorem byteOffset (i : Nat) (small : i ≤ 19 := by decide) :
   rw [← Stack.plus] at base
   exact base.trans (by rw [r.base,Nat.add_assoc])
 
-theorem init (m : Memory) (limit : PAddr) :
-    Writes m (scratch m d limit) (localPA d 7) 13 := by
+theorem init (m : Memory) (limit pa : PAddr) :
+    Writes m (scratch m d limit pa) (localPA d 7) 13 := by
   have head := r.byteOffset 7
   have pageAt := r.byteOffset 8
   have sizeAt := r.byteOffset 16
   have lowAt := r.byteOffset 17
   have highAt := r.byteOffset 18
   have kindAt := r.byteOffset 19
-  have w := Writes.store m (localPA d 8) 8 0
-  have tag := Writes.store (page m d) (localPA d 16) 1 (first limit).level
-  have a := Writes.store (levelByte m d limit) (localPA d 17) 1 4
-  have b := Writes.store (low m d limit) (localPA d 18) 1 3
-  have c := Writes.store (highByte m d limit) (localPA d 19) 1 2
+  have w := Writes.store m (localPA d 8) 8 pa
+  have tag := Writes.store (page m d pa) (localPA d 16) 1 (first limit).level
+  have a := Writes.store (levelByte m d limit pa) (localPA d 17) 1 4
+  have b := Writes.store (low m d limit pa) (localPA d 18) 1 3
+  have c := Writes.store (highByte m d limit pa) (localPA d 19) 1 2
   exact ((((w.widen (by omega) (by omega)).trans (tag.widen (by omega) (by omega))).trans
     (a.widen (by omega) (by omega))).trans (b.widen (by omega) (by omega))).trans
     (c.widen (by omega) (by omega))
 
-theorem scratchWrites (m : Memory) (limit : PAddr) :
-    Writes m (localBytes m d limit) (localPA d 7) 13 :=
-  (r.init m limit).trans ((Writes.store (scratch m d limit) (localPA d 7) 1
+theorem scratchWrites (m : Memory) (limit pa : PAddr) :
+    Writes m (localBytes m d limit pa) (localPA d 7) 13 :=
+  (r.init m limit pa).trans ((Writes.store (scratch m d limit pa) (localPA d 7) 1
     (Cursor.Lock.byteLevel limit)).widen (by omega) (by omega))
 
 theorem inside {m' : Memory} (edit : Writes m m' (localPA d 7) 13) :

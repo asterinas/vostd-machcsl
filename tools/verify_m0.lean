@@ -75,9 +75,13 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.DirectMap.Enter.exitPC else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.Linear.boundary b else Input.kspacePC b
     let stop := if advanced then
-        "before the second PTE lookup after installing the first 1 GiB direct mapping and checking the next request"
+        let leaves := Kspace.Table.Boot.Linear.count b
+        let rest := b.limit.toNat % 2^30
+        let location := if rest == 0 then "at cursor destructor setup"
+          else if rest >= 2^21 then "at the level change for a 2 MiB request" else "at the level change for a 4 KiB request"
+        s!"{location} after installing {leaves} full 1 GiB mappings ({rest} bytes left)"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

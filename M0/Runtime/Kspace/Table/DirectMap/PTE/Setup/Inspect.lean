@@ -15,35 +15,35 @@ set_option maxHeartbeats 1950000
 
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
-variable {old : PAddr}
+variable {old pa va : PAddr} {i : Nat}
 
-def fetched (s : State) (d : Nat) (limit : PAddr) :=
-  obtained (current s d limit) d limit
+def fetched (s : State) (d : Nat) (limit pa : PAddr) :=
+  obtained (current s d limit pa) d limit
 
-def staged (s : State) (d : Nat) (limit : PAddr) :=
-  written (fetched s d limit) d limit
+def staged (s : State) (d : Nat) (limit pa : PAddr) :=
+  written (fetched s d limit pa) d limit pa
 
 def located (s : State) (a : PAddr) := s.set 15 (Slot.va a 0)
 
-def inspected (s : State) (a limit : PAddr) (d : Nat) :=
-  (located (staged s d limit) a).set 17 ((Cursor.Lock.byteLevel limit).setWidth 64)
+def inspected (s : State) (a limit : PAddr) (d : Nat) (pa : PAddr) :=
+  (located (staged s d limit pa) a).set 17 ((Cursor.Lock.byteLevel limit).setWidth 64)
 
-def finalState (s : State) (a limit : PAddr) (d : Nat) : State :=
-  ⟨(inspected s a limit d).regs,localBytes (pushed s d).mem d limit⟩
+def finalState (s : State) (a limit : PAddr) (d : Nat) (pa : PAddr) : State :=
+  ⟨(inspected s a limit d pa).regs,localBytes (pushed s d).mem d limit pa⟩
 
-theorem stagedEdits (h : Ready b s a d limit old) :
-    Writes s.mem (staged s d limit).mem (physical (sp d)) 48 :=
-  (h.layout.pushEdit s).trans (h.layout.inside (h.layout.init (pushed s d).mem limit))
+theorem stagedEdits (h : Ready b s a d limit old pa i va) :
+    Writes s.mem (staged s d limit pa).mem (physical (sp d)) 48 :=
+  (h.layout.pushEdit s).trans (h.layout.inside (h.layout.init (pushed s d).mem limit pa))
 
-theorem guardRun (h : Ready b s a d limit old) :
-    Early.run guardPC (staged s d limit) Setup.guard imageBank =
-      some (levelPC,located (staged s d limit) a) := by
+theorem guardRun (h : Ready b s a d limit old pa i va) :
+    Early.run guardPC (staged s d limit pa) Setup.guard imageBank =
+      some (levelPC,located (staged s d limit pa) a) := by
   have obj := h.layout.object h.object (stagedEdits h)
   have eq : Check.guardVA limit d + 8 =
       Stack.addr d + 48 + BitVec.ofNat 64 (16 * Cursor.New.Pack.selected limit + 8) := by
     rw [Check.guardVA,BitVec.add_assoc,Check.offset,BitVec.ofNat_add]
     rfl
-  have ptr : (staged s d limit).regs.get 9 + 0#64 =
+  have ptr : (staged s d limit pa).regs.get 9 + 0#64 =
       Stack.addr d + 48 + BitVec.ofNat 64 (16 * Cursor.New.Pack.selected limit + 8) := by
     rw [BitVec.add_zero,← eq]
     rfl
@@ -51,17 +51,17 @@ theorem guardRun (h : Ready b s a d limit old) :
   erw [PadIntegral.load (op := .ld) obj.guard (by exact ptr)]
   rfl
 
-theorem prepareRun (h : Ready b s a d limit old) (bytes : Flags (current s d limit).mem d) :
-    Early.run entry s prepare imageBank = some (levelPC,located (staged s d limit) a) := by
-  have space : Walk.StackSpace (fetched s d limit).mem :=
+theorem prepareRun (h : Ready b s a d limit old pa i va) (bytes : Flags (current s d limit pa).mem d) :
+    Early.run entry s prepare imageBank = some (levelPC,located (staged s d limit pa) a) := by
+  have space : Walk.StackSpace (fetched s d limit pa).mem :=
     fun ok => (h.layout.pushEdit s).has (h.space ok)
-  have put := saveItemRun (s := fetched s d limit) (limit := limit) h.layout space rfl rfl rfl
-  have fields := saveFlagsRun (s := fetched s d limit) h.layout space rfl rfl rfl rfl limit
+  have put := saveItemRun (s := fetched s d limit pa) (limit := limit) (pa := pa) h.layout space rfl rfl rfl
+  have fields := saveFlagsRun (s := fetched s d limit pa) h.layout space rfl rfl rfl rfl limit pa
   exact Early.run_chain (Early.run_chain (prefixRun h) (flagsRun h bytes))
     (Early.run_chain (Early.run_chain put fields) (guardRun h))
 
-theorem descriptorLevel (h : Ready b s a d limit old) (p : Plan b) :
-    Word (located (staged s d limit) a).mem (Slot.pa b a 0 + 3) 1
+theorem descriptorLevel (h : Ready b s a d limit old pa i va) (p : Plan b) :
+    Word (located (staged s d limit pa) a).mem (Slot.pa b a 0 + 3) 1
       (Cursor.Lock.byteLevel limit) := by
   have goes := h.frame.afterDataAt p 0 (by decide)
   have above : (Slot.pa b a 0 + 3).toNat = (Slot.pa b a 0).toNat + 3 :=
@@ -70,10 +70,10 @@ theorem descriptorLevel (h : Ready b s a d limit old) (p : Plan b) :
   have stack : initStackPA.toNat + initStackSize ≤ Input.Tail.apPA.toNat := by decide +kernel
   exact (stagedEdits h).keep h.level (.inl (by omega))
 
-theorem confirmRun (h : Ready b s a d limit old) :
-    Early.run confirmPC (inspected s a limit d) confirm imageBank =
-      some (exitPC,finalState s a limit d) := by
-  have space : Walk.StackSpace (inspected s a limit d).mem :=
+theorem confirmRun (h : Ready b s a d limit old pa i va) :
+    Early.run confirmPC (inspected s a limit d pa) confirm imageBank =
+      some (exitPC,finalState s a limit d pa) := by
+  have space : Walk.StackSpace (inspected s a limit d pa).mem :=
     fun ok => (stagedEdits h).has (h.space ok)
   have field := Invoke.single h.layout.localRoom space 7
   have value : Store.sb.value ((Cursor.Lock.byteLevel limit).setWidth 64) =

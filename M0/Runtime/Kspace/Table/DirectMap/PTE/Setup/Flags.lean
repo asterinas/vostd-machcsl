@@ -15,7 +15,7 @@ set_option maxHeartbeats 1950000
 
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
-variable {old : PAddr}
+variable {old pa va : PAddr} {i : Nat}
 
 structure Flags (m : Memory) (d : Nat) : Prop where
   low : Read imageBank m (Stack.addr d + 210) 1 4
@@ -27,7 +27,7 @@ def obtained (s : State) (d : Nat) (limit : PAddr) :=
 open Iris.BI Iris.ProofMode
 
 theorem parts [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (room : Cursor.Room d) (space : Walk.StackSpace m) (request : Enter.Request m d limit) :
+    (room : Cursor.Room d) (space : Walk.StackSpace m) (request : Enter.Request m d limit pa) :
     owns (GF := GF) m ⊢ ⌜Flags m d⌝ := by
   have first := Invoke.single room space 210
   have last := Invoke.single room space 211
@@ -45,10 +45,10 @@ theorem parts [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [Cur
   ipureintro
   exact ⟨⟨first.ok,low⟩,⟨last.ok,high⟩⟩
 
-theorem flagsRun (h : Ready b s a d limit old)
-    (bytes : Flags (current s d limit).mem d) :
-    Early.run flagsPC (current s d limit) flags imageBank =
-      some (saveItemPC,obtained (current s d limit) d limit) := by
+theorem flagsRun (h : Ready b s a d limit old pa i va)
+    (bytes : Flags (current s d limit pa).mem d) :
+    Early.run flagsPC (current s d limit pa) flags imageBank =
+      some (saveItemPC,obtained (current s d limit pa) d limit) := by
   have record := h.layout.record h.record (h.layout.pushEdit s)
   have addr : Stack.addr d + 210 + 1 = Stack.addr d + 211 := by rw [BitVec.add_assoc]; rfl
   apply Instruction.link (ops := rv_ops% flags) (by kernel_rfl)

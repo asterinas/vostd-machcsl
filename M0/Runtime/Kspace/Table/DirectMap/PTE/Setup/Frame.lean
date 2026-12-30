@@ -14,14 +14,14 @@ set_option maxHeartbeats 1950000
 
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
-variable {old : PAddr} {q : PAddr} {k : Nat}
+variable {old pa va : PAddr} {i : Nat} {q : PAddr} {k : Nat}
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
 structure Layout (d : Nat) : Prop where
   room : Cursor.Room d
   lower : 304 ≤ d
 
-theorem Ready.layout (h : Ready b s a d limit old) : Layout d := ⟨h.room,h.lower⟩
+theorem Ready.layout (h : Ready b s a d limit old pa i va) : Layout d := ⟨h.room,h.lower⟩
 
 namespace Layout
 variable (r : Layout d)
@@ -82,16 +82,16 @@ theorem record {m' : Memory} (h : Replace.Pass.Record m (Replace.depth d) guard 
   exact ⟨keep 24 h.guard,keep 32 h.pte,keep 40 h.slot⟩
 
 theorem object {m' : Memory}
-    (h : Cursor.New.Return.Object m a limit d (Stack.addr d + 48))
+    (h : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va)
     (edit : Writes m m' (physical (sp d)) 48) :
-    Cursor.New.Return.Object m' a limit d (Stack.addr d + 48) := by
+    Cursor.New.Return.Object m' a limit d (Stack.addr d + 48) va := by
   have pos : (physical (Stack.addr d + 48)).toNat =
       initStackPA.toNat + (d+48) := (r.room.slot 48).2
   exact objectKeep r.room h edit
     (.inl (Nat.le_trans r.before (Nat.le_trans (by omega) (Nat.le_of_eq pos.symm))))
 
-theorem request {m' : Memory} (h : Enter.Request m d limit)
-    (edit : Writes m m' (physical (sp d)) 48) : Enter.Request m' d limit := by
+theorem request {m' : Memory} (h : Enter.Request m d limit pa)
+    (edit : Writes m m' (physical (sp d)) 48) : Enter.Request m' d limit pa := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : Read imageBank m (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :
@@ -105,7 +105,7 @@ theorem request {m' : Memory} (h : Enter.Request m d limit)
 end Layout
 
 namespace Post
-variable (out : Post s t a d limit old)
+variable (out : Post s t a d limit old i)
 include out
 
 theorem above {x : BitVec (8*n)} (room : Cursor.Room d) (word : Word s.mem q n x)
@@ -121,8 +121,8 @@ theorem held (p : Plan b) (room : Cursor.Room d) (h : Cursor.Lock.Held b s.mem a
     Cursor.Lock.Held b t.mem a limit :=
   h.keep p out.writes (Layout.high ⟨room,out.lower⟩)
 
-theorem request (room : Cursor.Room d) (h : Enter.Request s.mem d limit) :
-    Enter.Request t.mem d limit :=
+theorem request (room : Cursor.Room d) (h : Enter.Request s.mem d limit pa) :
+    Enter.Request t.mem d limit pa :=
   Layout.request ⟨room,out.lower⟩ h out.writes
 
 end Post

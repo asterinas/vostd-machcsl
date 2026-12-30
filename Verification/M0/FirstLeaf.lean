@@ -1,10 +1,10 @@
 import Verification.M0.Output
 import Verification.M0.Replace
 import M0.Runtime.Kspace.Table.Boot.Fetch
-import M0.Runtime.Kspace.Table.Boot.Second
+import M0.Runtime.Kspace.Table.Boot.Linear.Address
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
-/-! The first insertion and the next mapping request as a continuation of the kernel-space
+/-! The first insertion and all complete 1 GiB mappings as a continuation of the kernel-space
 checkpoint. This file discharges code identity against the loaded ELF.
 The launch checkpoint already owns all the required instruction windows. -/
 namespace M0.FileChecks
@@ -43,9 +43,9 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
   exact Boot.mapFirst (rsw := Pointer.bothDone.atLevel) cpu hc Runtime.Format.Console.imageWithin
     p yes.1.1 ram seen enough narrow isa image replace_instructions
 
-/-- Frame the first mapped page and re-enter CursorMut::map with a nonzero
-physical address. The second leaf has not been written yet. -/
-theorem secondRequest (cpu : CPU) (hc : Config (GF := GF) cfg)
+/-- Transfer the first installed leaf to the induction invariant and execute
+the remaining complete 1 GiB requests and the entry checks for any smaller tail request. -/
+theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
     (post : Input.kspacePost image b s t r tree) (small : b.limit.toNat < 2^39) :
@@ -55,9 +55,9 @@ theorem secondRequest (cpu : CPU) (hc : Config (GF := GF) cfg)
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg KA.cursorMap
-        iprop(∃ u : State, ⌜Boot.SecondRequest image b t u r a x word⌝ ∗
-          u.own cpu ∗ Boot.mappedPage b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.boundary b)
+        iprop(∃ u : State, ⌜Boot.Linear.Reached image b t u r a x word⌝ ∗
+          u.own cpu ∗ Boot.Linear.pages b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
   refine ⟨x,word,isa,?_⟩
@@ -67,17 +67,23 @@ theorem secondRequest (cpu : CPU) (hc : Config (GF := GF) cfg)
   iapply first
   iframe Hfirst Hc Hclk Hp HT Hown
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hrest⟩
-  have nextStep := Boot.secondRequest (real := real) cpu hc Runtime.Format.Console.imageWithin
-    (Input.metadataAccess b cpu hc) mapped p yes.1.1 narrow image loop_instructions
+  have token : Tree.token (GF := GF) cpu b Pointer.bothDone.atLevel =
+        Input.metadataToken b cpu := (ite_eq_left yes.1).symm
+  have nextStep := Boot.Linear.reach (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
+    Runtime.Format.Console.imageWithin p yes.1.1 ram mapped narrow isa image
+    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.linearSites h))
+  rw [token] at nextStep
   unfold Binary.resumeAt at nextStep
   iapply nextStep
   iframe Hloop Hc Hclk Hp HT Hrest HΦ
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``firstLeaf,``secondRequest,``loop_instructions,``Boot.additionalSize,
-      ``Boot.secondRequest,``Boot.SecondRequest.progress,``Boot.SecondRequest.arguments,
-      ``Boot.SecondRequest.retained,``Boot.Inspected.isa,``Boot.allocatorISA,``Boot.fetch,
+  for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
+      ``Boot.Linear.valid,``Boot.Linear.complete,``Boot.Linear.step,``Boot.Linear.leaf,``Boot.Linear.unused,
+      ``Boot.Linear.Reached.address,``Boot.Linear.reach,``Boot.Linear.Reached.smaller,``Boot.Linear.Reached.finished,
+      ``Boot.Linear.Done.tail,``Boot.FirstMapping.linear,``Boot.Linear.atLeastTwo,
+      ``Boot.Inspected.isa,``Boot.allocatorISA,``Boot.fetch,
       ``Boot.FirstMapping.cursor,``Cursor.New.Return.Positioned.afterInvoke,
       ``DirectMap.Invoke.Next.Post.metadata,``DirectMap.Invoke.Next.Post.isa,
       ``DirectMap.Invoke.Next.valid,``DirectMap.Invoke.Next.Post.linear,``DirectMap.Invoke.Next.Post.aligned,
@@ -85,7 +91,7 @@ run_cmd do
       ``DirectMap.Loop.valid,``DirectMap.Loop.Sent.progress,``Boot.mapFirst,``Boot.FirstMapping.fields,``Boot.AtForward.fields,
       ``Boot.toForward,``DirectMap.Tail.valid,``DirectMap.Forward.valid,``Boot.replaced,
       ``Boot.mappingSites,``Boot.splitSize,``Boot.publish,``Boot.Published.fields,``Boot.leafWord,
-      ``Boot.prepareLeaf,``Boot.AtEncoder.fields,``Boot.encodeLeaf,``DirectMap.Replace.valid,
+      ``Boot.Install.valid,``Boot.AtEncoder.fields,``Boot.installLeaf,``DirectMap.Replace.valid,
       ``DirectMap.PTE.Vacant.valid,``DirectMap.PTE.Setup.valid,``DirectMap.PTE.Count.valid,
       ``DirectMap.PTE.Item.valid,``DirectMap.PTE.Address.valid,``DirectMap.PTE.Write.valid,
       ``DirectMap.PTE.Return.valid,``DirectMap.Replace.Return.valid,``Kspace.Pool.Transfer.Empty.valid,

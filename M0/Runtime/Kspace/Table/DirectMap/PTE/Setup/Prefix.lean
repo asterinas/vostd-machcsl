@@ -17,7 +17,7 @@ set_option maxHeartbeats 1950000
 
 variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
 
-variable {old : PAddr}
+variable {old pa va : PAddr} {i : Nat}
 open PadIntegral (move literal branch)
 
 def pushed (s : State) (d : Nat) : State :=
@@ -29,14 +29,14 @@ def loaded (s : State) (d : Nat) : State :=
 
 def tested (s : State) : State := ((s.set 14 1).set 15 1).set 15 1
 
-def unpacked (s : State) (d : Nat) (limit : PAddr) : State :=
-  let t := ((s.set 15 2).set 16 (first limit).tag).set 17 0
+def unpacked (s : State) (d : Nat) (limit pa : PAddr) : State :=
+  let t := ((s.set 15 2).set 16 (first limit).tag).set 17 pa
   (t.set 5 (Stack.addr d + 210)).set 15 2
 
-def current (s : State) (d : Nat) (limit : PAddr) :=
-  unpacked (tested (loaded (pushed s d) d)) d limit
+def current (s : State) (d : Nat) (limit pa : PAddr) :=
+  unpacked (tested (loaded (pushed s d) d)) d limit pa
 
-theorem pushRun (h : Ready b s a d limit old) :
+theorem pushRun (h : Ready b s a d limit old pa i va) :
     Early.run entry s push imageBank = some (loadPC,pushed s d) := by
   have adj : s.regs.get 2 + (-48) = sp d := by rw [h.stack,h.layout.ptr]
   have cells := StackStores.ready (assignments (s.regs.set 2 (sp d)) slots)
@@ -55,7 +55,7 @@ theorem Layout.pushEdit (r : Layout d) (s : State) :
   exact edit.widen (by omega) (by omega)
 
 theorem loadRun (call : s.regs.get 11 = parent d + 24)
-    (item : s.regs.get 12 = Stack.addr d + 208) (request : Enter.Request s.mem d limit) :
+    (item : s.regs.get 12 = Stack.addr d + 208) (request : Enter.Request s.mem d limit pa) :
     Early.run loadPC s load imageBank = some (tagPC,loaded s d) := by
   have ptr : s.regs.get 12 + 0#64 = Stack.addr d + 208 := by rw [item,BitVec.add_zero]
   apply Instruction.link (ops := rv_ops% load) (by kernel_rfl)
@@ -78,8 +78,8 @@ theorem tagRun (tagged : s.regs.get 11 = 1) (one : s.regs.get 13 = 1) :
   rfl
 
 theorem itemRun (base : s.regs.get 12 = Stack.addr d + 208)
-    (request : Enter.Request s.mem d limit) :
-    Early.run itemPC s item imageBank = some (flagsPC,unpacked s d limit) := by
+    (request : Enter.Request s.mem d limit pa) :
+    Early.run itemPC s item imageBank = some (flagsPC,unpacked s d limit pa) := by
   have off (i : Nat) :
       s.regs.get 12 + BitVec.ofNat 64 i = Stack.addr d + BitVec.ofNat 64 (208 + i) := by
     rw [base,BitVec.add_assoc,BitVec.ofNat_add]; rfl
@@ -91,8 +91,8 @@ theorem itemRun (base : s.regs.get 12 = Stack.addr d + 208)
     Caller.andi 2 (by kernel_rfl),Steps.jump flagsPC]
   rfl
 
-theorem prefixRun (h : Ready b s a d limit old) :
-    Early.run entry s (push ++ unpack) imageBank = some (flagsPC,current s d limit) := by
+theorem prefixRun (h : Ready b s a d limit old pa i va) :
+    Early.run entry s (push ++ unpack) imageBank = some (flagsPC,current s d limit pa) := by
   have request := h.layout.request h.request (h.layout.pushEdit s)
   have first := loadRun (s := pushed s d) h.entryPtr h.item request
   have test := tagRun (s := loaded (pushed s d) d) rfl rfl

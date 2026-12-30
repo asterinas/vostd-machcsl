@@ -39,37 +39,4 @@ theorem Counted.fields (h : Counted img b t r a x) (p : Plan b)
     by simpa only [DirectMap.Check.idx,small,Bool.false_eq_true,↓reduceIte] using
       post.record p cursorRoom lock.frame⟩
 
-variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
-    [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
-    (image : imageBank.Within machine.ram) (p : Plan b)
-    (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
-include hc image p cov ram
-
-theorem occupy (h : Replacing img b s r a x) (small : Cursor.wide b.limit = false) :
-    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg KA.pteReplace
-      iprop(s.own cpu ∗ remaining b real r a) Vacant.rows Count.exitPC
-      iprop(∃ t : State, ⌜Vacant.Post b s t (a+4096) cursorDepth b.limit 0 0⌝ ∗
-        t.own cpu ∗ remaining b real r a) := by
-  obtain ⟨guard,request,_⟩ := h.arguments p cov small
-  have header := (h.headers p cov small).2
-  have ready : Setup.Ready b s (a+4096) cursorDepth b.limit := by
-    obtain ⟨_,_,prev⟩ := h
-    exact Setup.fromReplace cursorRoom (by decide +kernel) prev request guard
-  intro code ok
-  unfold Binary.resumeAt State.own
-  iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨⟨Hr,Hm⟩,Hpage⟩,HΦ⟩
-  ihave %init := Lock.half (GF := GF) header $$ Hm
-  have arg : Vacant.Ready b s (a+4096) cursorDepth b.limit 0 0 := ⟨ready,rfl,init⟩
-  obtain ⟨t,path,done⟩ := Vacant.run (rsw := rsw) cpu hc image p cov ram arg
-  have run := path code ok
-  unfold Binary.resumeAt State.own Setup.entry at run
-  iapply run
-  iframe Hw Hc Hclk Hp HT Hr Hm
-  iintro Hc Hclk Hp HT Ht
-  iapply HΦ $$ Hc Hclk Hp HT
-  iexists t
-  iframe Ht Hpage
-  ipureintro
-  exact done
-
 end M0.Runtime.Kspace.Table.Boot
