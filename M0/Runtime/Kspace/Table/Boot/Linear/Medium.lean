@@ -27,15 +27,17 @@ theorem mediumIncluded : mediumRows ⊆ rows := by
   simp only [inspectRows,List.mem_append]
   exact hi.elim (fun h => .inl (.inr h)) .inr
 
+abbrev SlotBranch (pre w : State) :=
+  Branch.PostAt pre w false (DirectMap.Enter.sp cursorDepth) (Stack.addr cursorDepth + 48)
+    (Stack.addr cursorDepth + 208)
+
 structure CheckedSlot (b : BootConfig) (z w : State) (child : PAddr) (l : Page) : Prop where
   regs : ResumeRegs b z
   gp : w.regs.get 3 = KA.cpuLocal
   space : Walk.StackSpace w.mem
   region : Memset.Region b.ram child 4096
   guard : Check.Guard w.mem child cursorDepth l (direct (offset (count b)))
-  trace : ∃ v, Check.Checked z v l 0 false ∧
-    Branch.PostAt v w false (DirectMap.Enter.sp cursorDepth) (Stack.addr cursorDepth + 48)
-      (Stack.addr cursorDepth + 208)
+  trace : ∃ v, Check.Checked z v l 0 false ∧ SlotBranch v w
 
 abbrev Medium (b : BootConfig) (z w : State) (child : PAddr) :=
   CheckedSlot b z w child (.large .second)
@@ -56,6 +58,27 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image access p cov ram
 
 omit p cov in
+theorem inspectVacant {child va : PAddr} {l : Page} {i : Nat}
+    (ready : Check.ReadyFor z l cursorDepth)
+    (sp : z.regs.get 2 = DirectMap.Enter.sp cursorDepth)
+    (arg : z.regs.get 9 = Stack.addr cursorDepth + 208)
+    (guard : Check.Guard z.mem child cursorDepth l va)
+    (frame : Slot.Frame b child) (region : Memset.Region b.ram child 4096)
+    (index : Check.shiftedLevel l va &&& 511 = Table.Enter.ord i) (hi : i < 512)
+    (f : Bytes) (empty : Table.Enter.selected f i = 0) :
+    ∃ w, Binary.path phys K cpu cfg Check.entry iprop(z.own cpu ∗ block child 4096 f)
+      mediumRows KA.replaceEntry iprop(w.own cpu ∗ block child 4096 f) ∧
+      ∃ v, Check.Checked z v l i false ∧ SlotBranch v w := by
+  obtain ⟨v,read,check⟩ := Check.atLevel (present := false) cpu hc image access ram ready
+    guard frame region f index hi (by rw [empty]; rfl)
+  have args : Branch.Ready v (DirectMap.Enter.sp cursorDepth)
+      (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth + 208) :=
+    ⟨(check.keeps 2 (by decide)).trans sp,(check.keeps 8 (by decide)).trans ready.cursor,
+      (check.keeps 9 (by decide)).trans arg⟩
+  obtain ⟨w,path,call⟩ := Branch.runAt cpu hc image access false args
+  exact ⟨w,read.append (path.frame _),v,check,call⟩
+
+omit p cov in
 /-- Inspect slot zero of a freshly cleared table, preserving its bytes
 while setting up the replacement call for the chosen leaf level. -/
 theorem mediumAt {child : PAddr} {l : Page} (regs : ResumeRegs b z)
@@ -69,15 +92,10 @@ theorem mediumAt {child : PAddr} {l : Page} (regs : ResumeRegs b z)
       iprop(w.own cpu ∗ block child 4096 (fun _ => 0)) ∧ CheckedSlot b z w child l := by
   have ready : Check.ReadyFor z l cursorDepth :=
     ⟨regs.cursor,by rw [regs.tag,page],by rw [regs.factor,page],regs.bias⟩
-  obtain ⟨v,read,check⟩ := Check.atLevel (present := false) cpu hc image access ram ready
-    guard frame region (fun _ => 0) index (by decide) (by rw [Table.Enter.selectedZero]; rfl)
-  have args : Branch.Ready v (DirectMap.Enter.sp cursorDepth)
-      (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth + 208) :=
-    ⟨(check.keeps 2 (by decide)).trans sp,(check.keeps 8 (by decide)).trans regs.cursor,
-      (check.keeps 9 (by decide)).trans regs.arg⟩
-  obtain ⟨w,path,call⟩ := Branch.runAt cpu hc image access false args
+  obtain ⟨w,path,v,check,call⟩ := inspectVacant cpu hc image access ram ready sp regs.arg
+    guard frame region index (by decide) (fun _ => 0) (Table.Enter.selectedZero _)
   have same := call.mem.trans check.mem
-  exact ⟨w,read.append (path.frame _),regs,call.gp.trans ((check.keeps 3 (by decide)).trans gp),
+  exact ⟨w,path,regs,call.gp.trans ((check.keeps 3 (by decide)).trans gp),
     by rw [same]; exact space,region,by rw [same]; exact guard,v,check,call⟩
 
 theorem medium (h : Attached img b s u t r a word) (entry : Reached img b s u r a x word)

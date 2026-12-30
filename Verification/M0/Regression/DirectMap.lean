@@ -69,14 +69,16 @@ theorem supervisor (full : Bool) :
 open Kspace.Table
 
 omit [CurCtx] in
-/-- Slot 511 starts empty. The first 2 MiB tail leaf extends the prefix
-through the new child. One more input page would trigger the root conflict. -/
+/-- The last vacant 1 GiB slot receives a table with 511 leaves.
+An additional table is needed for the last 511 base pages. -/
 theorem belowBoundary :
     let b := (input false).config
-    Boot.Linear.count b = 511 ∧ Boot.Linear.nextPC b = KA.cursorMap ∧
-    Boot.Linear.tailPage b = .large .second ∧ Boot.Linear.mappedEnd b = 511 * 2^30 + 2^21 ∧
+    Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.endPC b = AllocEntry.reprReturn ∧
+    Boot.Linear.tailPage b = .large .second ∧ Boot.Linear.Fill.slots b = 511 ∧
+    Boot.Linear.Fill.endAt b = 2^39 - 2^21 ∧ Boot.Linear.Fill.residue b = 511 * 4096 ∧
     ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
-  refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,by decide +kernel,?_⟩
+  refine ⟨by decide +kernel,by decide +kernel,by kernel_rfl,by decide +kernel,
+    by decide +kernel,by decide +kernel,?_⟩
   intro word
   exact Boot.Linear.unused word (by decide +kernel)
 
@@ -90,10 +92,11 @@ theorem linearPrefix :
     (by decide +kernel) (geo false) ⟨active,writable,enough,small⟩
 
 -- The reset stub's signed AUIPC cannot encode the placement at 4 GiB.
--- Exercise both continuations and both smaller page sizes on the same hart.
+-- Exercise all three continuations and both smaller page sizes on the same hart.
 inductive Ending where
   | whole
   | base
+  | manyBase
   | medium
   | mixed
 
@@ -106,6 +109,7 @@ private def stub : Ending → Reset.Args
 private def visible : Ending → RamBank
   | .whole => ⟨0x80000000,2^30⟩
   | .base => ⟨0x80000000,2^30 + 4096⟩
+  | .manyBase => ⟨0x80000000,2^30 + 511 * 4096⟩
   | .medium => ⟨0x80000000,128 * 2^20⟩
   | .mixed => ⟨0x80000000,2^30 + 2^21 + 4096⟩
 
@@ -127,17 +131,19 @@ private def start (e : Ending) :
 omit [CurCtx] in
 theorem endpoints (e : Ending) :
     let b := (start e).input.config
+    let finish := Boot.Linear.Fill.endPC b
+    let slots := Boot.Linear.Fill.slots b
+    let mapped := Boot.Linear.Fill.endAt b
     match e with
-    | .whole => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = KA.cursorNew ∧
-        Boot.Linear.mappedEnd b = b.limit.toNat
-    | .base => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = Kspace.Table.DirectMap.Loop.finishedPC ∧
-        (Boot.Linear.tailPage b).level = 1 ∧ Boot.Linear.mappedEnd b = b.limit.toNat
-    | .medium => Boot.Linear.count b = 2 ∧ Boot.Linear.nextPC b = KA.cursorMap ∧
-        (Boot.Linear.tailPage b).level = 2 ∧ Boot.Linear.mappedEnd b = 2 * 2^30 + 2^21 ∧
-        (Boot.Linear.tailLeft b).toNat = 126 * 2^20 ∧ (Boot.Linear.nextSize b).level = 2
-    | .mixed => Boot.Linear.count b = 3 ∧ Boot.Linear.nextPC b = KA.cursorMap ∧
-        (Boot.Linear.tailPage b).level = 2 ∧ Boot.Linear.mappedEnd b = 3 * 2^30 + 2^21 ∧
-        (Boot.Linear.tailLeft b).toNat = 4096 ∧ (Boot.Linear.nextSize b).level = 1 := by
+    | .whole => Boot.Linear.count b = 3 ∧ finish = KA.cursorNew ∧ slots = 0 ∧ mapped = b.limit.toNat
+    | .base | .manyBase => Boot.Linear.count b = 3 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
+        (Boot.Linear.tailPage b).level = 1 ∧ slots = (if e matches .base then 1 else 511) ∧
+        mapped = b.limit.toNat
+    | .medium => Boot.Linear.count b = 2 ∧ finish = Kspace.Table.DirectMap.Loop.finishedPC ∧
+        (Boot.Linear.tailPage b).level = 2 ∧ slots = 64 ∧ mapped = b.limit.toNat
+    | .mixed => Boot.Linear.count b = 3 ∧ finish = AllocEntry.reprReturn ∧
+        (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ mapped = 3 * 2^30 + 2^21 ∧
+        Boot.Linear.Fill.residue b = 4096 := by
   cases e <;> dsimp only <;> decide +kernel
 
 theorem resetPrefix (e : Ending) :

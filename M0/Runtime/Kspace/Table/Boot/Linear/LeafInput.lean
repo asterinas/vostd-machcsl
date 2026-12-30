@@ -73,6 +73,27 @@ private theorem carried (visit : SlotCall b w y l) (p : Plan b)
   rw [← read.mem] at saved
   exact keep saved pass.writes (by decide +kernel)
 
+theorem vacantInput {v : State} {pa : PAddr} {i : Nat}
+    (call : SlotBranch v w)
+    (input : Replace.Input w child callDepth l (Stack.addr cursorDepth + 48) (direct pa))
+    (visit : SlotVisit w y l pa i)
+    (item : DirectMap.Enter.RequestFor y.mem cursorDepth l pa) (frame : Slot.Frame b child)
+    (level : Report.Word y.mem (Slot.pa b child 0 + 3) 1 l.level)
+    (num : Report.Word y.mem (Slot.pa b child 0) 2 n) :
+    PTE.Vacant.Ready b y child cursorDepth l 0 n pa i (direct pa) := by
+  obtain ⟨_,_,save,read,pass⟩ := visit.trace
+  have desc := (input.read save).guard.descriptor
+  rw [← read.mem] at desc
+  have sep : apart (Replace.Pass.base callDepth) 24 (physical (Check.guardAt l cursorDepth + 8)) 8 := by
+    cases l with
+    | base => decide +kernel
+    | large d => cases d <;> decide +kernel
+  exact ⟨⟨cursorRoom,by decide +kernel,
+    (pass.keeps 2 (by decide)).trans ((read.keeps 2 (by decide)).trans save.stack),
+    pass.result,pass.entryPtr,(pass.keeps 12 (by decide)).trans ((read.keeps 12 (by decide)).trans
+      ((save.keeps 12 (by decide)).trans call.third)),pass.space,pass.record,
+    ⟨desc.1,pass.writes.keep desc.2 sep⟩,item,frame,level⟩,by decide,num⟩
+
 theorem SlotCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (visit : SlotCall b w y l) (p : Plan b)
     (post : DirectMap.Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) step)
@@ -87,24 +108,13 @@ theorem SlotCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc
   have byte := Segment.subword (GF := GF) (i := 3) packed
     (Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)) (by decide)
   obtain ⟨_,_,call⟩ := args.trace
-  obtain ⟨_,_,save,read,pass⟩ := visit.trace
-  have desc := ((args.input post matching frame).read save).guard.descriptor
-  rw [← read.mem] at desc
-  have sep : apart (Replace.Pass.base callDepth) 24 (physical (Check.guardAt l cursorDepth + 8)) 8 := by
-    cases l with
-    | base => decide +kernel
-    | large d => cases d <;> decide +kernel
   iintro Hm
   ihave %level := byte $$ Hm
   ihave %zero := Table.Lock.half (GF := GF) packed $$ Hm
   ipureintro
   rw [(headerFields l).1] at zero
   rw [(headerFields l).2] at level
-  exact ⟨⟨⟨cursorRoom,by decide +kernel,
-    (pass.keeps 2 (by decide)).trans ((read.keeps 2 (by decide)).trans save.stack),
-    pass.result,pass.entryPtr,(pass.keeps 12 (by decide)).trans ((read.keeps 12 (by decide)).trans
-      ((save.keeps 12 (by decide)).trans call.third)),pass.space,pass.record,
-    ⟨desc.1,pass.writes.keep desc.2 sep⟩,item,frame,level⟩,by decide,zero⟩,isa⟩
+  exact ⟨vacantInput call (args.input post matching frame) visit item frame level zero,isa⟩
 
 theorem LeafCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (visit : LeafCall b w y) (p : Plan b) (cov : Descriptor.covered b)

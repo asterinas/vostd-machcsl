@@ -42,6 +42,12 @@ theorem Moved.continued (out : Moved img b s u z r a x word) (p : Plan b) (cov :
   rw [← mem] at pos
   exact ⟨pos.1,sent.writes.keep pos.2 (by decide +kernel)⟩
 
+theorem Continued.gp (out : Continued img b s u t r a x word) :
+    t.regs.get 3 = KA.cpuLocal := by
+  obtain ⟨_,move,post⟩ := out.trace
+  obtain ⟨_,_,_,back,moved⟩ := move.trace
+  exact (Loop.post_gp post).trans ((moved.keeps 3 (by decide)).trans back.gp)
+
 theorem Continued.next (out : Continued img b s u t r a x word)
     (more : tailLeft b ≠ 0) :
     Loop.targetPC (tailLeft b) = KA.cursorMap ∧
@@ -57,7 +63,7 @@ theorem Continued.next (out : Continued img b s u t r a x word)
   obtain ⟨v,ready,_,_,sent⟩ := after
   exact ⟨ite_eq_right more,⟨v,ready,sent⟩,progress.2.2.1,progress.2.2.2.2⟩
 
-private theorem finishedFields {limit off n : PAddr}
+theorem finishedFields {limit off n : PAddr}
     (after : Loop.Post z t cursorDepth off n) (bound : Loop.Range limit off n)
     (empty : n = 0) : Loop.targetPC n = Loop.finishedPC ∧ t.regs.get 10 = limit := by
   subst n

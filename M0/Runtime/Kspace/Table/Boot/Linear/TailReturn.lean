@@ -15,6 +15,8 @@ set_option maxHeartbeats 1800000
 
 variable {b : BootConfig} {w y t j z : State} {child word : PAddr} {l : Page} {r : RegMap}
 
+variable {pre : State} {pa : PAddr} {i : Nat} {n : BitVec 16}
+
 structure TailReturned (w y t j : State) : Prop where
   trace : Install.Insert.Returned w y t j
 
@@ -52,14 +54,13 @@ theorem regs (k : BitVec 5) :
   · rw [ite_eq_left test,ite_eq_left test]
   rw [ite_eq_right (mt (sub k) test)]
 
-theorem cursor (args : CheckedSlot b z w child l) :
+theorem cursorAt (call : SlotBranch pre w) :
     j.regs.get 8 = Stack.addr cursorDepth + 48 := by
-  obtain ⟨_,_,call⟩ := args.trace
   rw [h.regs,ite_eq_left (by decide : (8 : BitVec 5) ∈ Replace.Return.restored)]
   exact call.savedCursor
 
-theorem above (p : Plan b) (frame : Slot.Frame b child) (visit : SlotCall b w y l)
-    (write : TailWrite b y t child word l) {q : PAddr} {k : Nat} {x : BitVec (8*k)}
+theorem aboveAt (p : Plan b) (frame : Slot.Frame b child) (visit : SlotVisit w y l pa i)
+    (write : Install.Insert.Post b y t child l pa word i n) {q : PAddr} {k : Nat} {x : BitVec (8*k)}
     (old : Report.Word w.mem q k x)
     (lo : initStackPA.toNat + (cursorDepth-160+32) ≤ q.toNat)
     (hi : q.toNat + k ≤ initStackPA.toNat + initStackSize) : Report.Word j.mem q k x := by
@@ -67,14 +68,46 @@ theorem above (p : Plan b) (frame : Slot.Frame b child) (visit : SlotCall b w y 
   exact write.aboveAfterReturn p frame
     (PTE.Return.visitWrites cursorRoom (by decide +kernel) visit) same out old lo hi
 
-theorem saved (p : Plan b) (frame : Slot.Frame b child) (visit : SlotCall b w y l)
-    (write : TailWrite b y t child word l) (before : DirectMap.Enter.Saved cursorDepth r w.mem) :
+theorem savedAt (p : Plan b) (frame : Slot.Frame b child) (visit : SlotVisit w y l pa i)
+    (write : Install.Insert.Post b y t child l pa word i n) (before : DirectMap.Enter.Saved cursorDepth r w.mem) :
     DirectMap.Enter.Saved cursorDepth r j.mem := by
   obtain ⟨_,_,same,out⟩ := h.trace
   exact write.savedAfterReturn p frame
     (PTE.Return.visitWrites cursorRoom (by decide +kernel) visit) same out before
 
+theorem cursor (args : CheckedSlot b z w child l) :
+    j.regs.get 8 = Stack.addr cursorDepth + 48 := by
+  obtain ⟨_,_,call⟩ := args.trace
+  exact h.cursorAt call
+
+theorem above (p : Plan b) (frame : Slot.Frame b child) (visit : SlotCall b w y l)
+    (write : TailWrite b y t child word l) {q : PAddr} {k : Nat} {x : BitVec (8*k)}
+    (old : Report.Word w.mem q k x)
+    (lo : initStackPA.toNat + (cursorDepth-160+32) ≤ q.toNat)
+    (hi : q.toNat + k ≤ initStackPA.toNat + initStackSize) : Report.Word j.mem q k x := by
+  exact h.aboveAt p frame visit write.post old lo hi
+
+theorem saved (p : Plan b) (frame : Slot.Frame b child) (visit : SlotCall b w y l)
+    (write : TailWrite b y t child word l) (before : DirectMap.Enter.Saved cursorDepth r w.mem) :
+    DirectMap.Enter.Saved cursorDepth r j.mem := by
+  exact h.savedAt p frame visit write.post before
+
 end TailReturned
+
+theorem tailReturnAt [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+    [CurCtx] {cfg : MConf} {K : IProp GF}
+    (cpu : CPU) (hc : Config (GF := GF) cfg) (image : imageBank.Within machine.ram)
+    (access : Mapped.Access cpu cfg K) (p : Plan b) (frame : Slot.Frame b child)
+    (call : SlotBranch pre w) (visit : SlotVisit w y l pa i)
+    (write : Install.Insert.Post b y t child l pa word i n) :
+    ∃ j, Binary.path phys K cpu cfg PTE.Write.exitPC (t.own cpu) Install.returnRows
+      DirectMap.Branch.replaceReturn (j.own cpu) ∧ TailReturned w y t j := by
+  have caller := PTE.Return.Caller.ofVisit cursorRoom (by decide +kernel) visit call.first
+  have link : jumpPc (w.regs.get 1) = DirectMap.Branch.replaceReturn := by
+    rw [call.ra]
+    decide +kernel
+  obtain ⟨j,path,out⟩ := Install.Insert.returns cpu hc image access p frame caller write call.stack link
+  exact ⟨j,path,⟨out⟩⟩
 
 theorem tailReturn [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {K : IProp GF}
@@ -85,11 +118,6 @@ theorem tailReturn [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [M
     ∃ j, Binary.path phys K cpu cfg PTE.Write.exitPC (t.own cpu) Install.returnRows
       DirectMap.Branch.replaceReturn (j.own cpu) ∧ TailReturned w y t j := by
   obtain ⟨_,_,call⟩ := args.trace
-  have caller := PTE.Return.Caller.ofVisit cursorRoom (by decide +kernel) visit call.first
-  have link : jumpPc (w.regs.get 1) = DirectMap.Branch.replaceReturn := by
-    rw [call.ra]
-    decide +kernel
-  obtain ⟨j,path,out⟩ := Install.Insert.returns cpu hc image access p frame caller write call.stack link
-  exact ⟨j,path,⟨out⟩⟩
+  exact tailReturnAt cpu hc image access p frame call visit write.post
 
 end M0.Runtime.Kspace.Table.Boot.Linear

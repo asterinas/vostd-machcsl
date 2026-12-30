@@ -66,6 +66,28 @@ theorem Moved.state (out : Moved img b s u z r a x word) (p : Plan b) (cov : Des
   exact ((stock.keep p back.writes (by decide +kernel)).keep p spill (by decide +kernel)).keep p
     update (by decide +kernel)
 
+variable {j src : State} {pa : PAddr} {l : Page}
+
+/-- move_forward restores the iterator registers saved by map. The
+link register is returned explicitly by the inner epilogue. -/
+theorem insideFields (tail : DirectMap.Tail.Post j v src.regs)
+    (moved : Forward.Inside.Post v z (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
+      (direct pa) l) (before : Walk.StackSpace v.mem) :
+    (∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k) ∧
+    Walk.StackSpace z.mem := by
+  have kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k := by
+    intro k hit
+    by_cases one : k = 1
+    · subst k
+      exact moved.ra.trans tail.ra
+    have safe : ∀ i ∈ DirectMap.Enter.slots.map Prod.fst, i ≠ 1 →
+        i ∉ [1,2,5,11,12,13,14,15,16,17] := by decide +kernel
+    exact (moved.keeps k (safe k hit one)).trans (tail.restored k hit)
+  have space : Walk.StackSpace z.mem := by
+    obtain ⟨_,save,update⟩ := moved.edits
+    exact fun ok => update.has (save.has (before ok))
+  exact ⟨kept,space⟩
+
 theorem Moved.fields (out : Moved img b s u z r a x word) (base : Cursor.Range b.limit)
     (rest : b.limit.toNat % 2^30 ≠ 0) :
     PadIntegral.Read imageBank z.mem (Stack.addr cursorDepth + 48 + 80) 8 (direct (tailEnd b)) ∧
@@ -78,17 +100,7 @@ theorem Moved.fields (out : Moved img b s u z r a x word) (base : Cursor.Range b
   have value := moved.value
   rw [tailAdvance base] at value
   refine ⟨value,?_,range⟩
-  have kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k := by
-    intro k hit
-    by_cases one : k = 1
-    · subst k
-      exact moved.ra.trans tail.ra
-    have safe : ∀ i ∈ DirectMap.Enter.slots.map Prod.fst, i ≠ 1 →
-        i ∉ [1,2,5,11,12,13,14,15,16,17] := by decide +kernel
-    exact (moved.keeps k (safe k hit one)).trans (tail.restored k hit)
-  have space : Walk.StackSpace z.mem := by
-    obtain ⟨_,save,update⟩ := moved.edits
-    exact fun ok => update.has (save.has (back.space ok))
+  obtain ⟨kept,space⟩ := insideFields (src := src) tail moved back.space
   obtain ⟨_,_,post⟩ := done.trace
   rw [Loop.Post,ite_eq_right (mt (left_eq_zero_iff b).mp rest)] at post
   obtain ⟨_,ready,_,_,sent⟩ := post
@@ -96,6 +108,24 @@ theorem Moved.fields (out : Moved img b s u z r a x word) (base : Cursor.Range b
   exact loopAfterPage kept space moved.stack ready sent
 
 def moveRows := exitRows ++ Forward.insideRows
+
+theorem moveInside [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+    [CurCtx] {cfg : MConf} {K : IProp GF}
+    (cpu : CPU) (hc : Config (GF := GF) cfg) (image : imageBank.Within machine.ram)
+    (access : Mapped.Access cpu cfg K) (link : v.regs.get 1 = DirectMap.returnPC)
+    (ready : Forward.ReadyAt v (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
+      (direct pa) (tailPage b) .third)
+    (inside : Forward.Inside.index (tailPage b) (direct pa) ≠ 0) :
+    ∃ z, Binary.path phys K cpu cfg KA.moveForward (v.own cpu)
+      Forward.insideRows DirectMap.returnPC (z.own cpu) ∧
+        Forward.Inside.Post v z (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
+          (direct pa) (tailPage b) := by
+  have lower : bcond .BGEU (tailPage b).tag Cursor.Dfs.Start.Depth.third.tag = false := by
+    unfold tailPage
+    split <;> decide +kernel
+  obtain ⟨z,path,out⟩ := Forward.Inside.run cpu hc image access ⟨ready,lower,inside⟩
+  rw [link,show jumpPc DirectMap.returnPC = DirectMap.returnPC by decide +kernel] at path
+  exact ⟨z,path,out⟩
 
 theorem moveTail [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {K : IProp GF}
@@ -106,16 +136,9 @@ theorem moveTail [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [Mac
     ∃ z, Binary.path phys K cpu cfg PTE.Write.exitPC (t.own cpu) moveRows DirectMap.returnPC
       (z.own cpu) ∧ Moved img b s u z r a x word := by
   obtain ⟨v,path,back⟩ := exitTail cpu hc image access p cov entry small rest resumed
-  have ready : Forward.Inside.Ready v (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
-      (direct (offset (count b))) (tailPage b) .third := by
-    refine ⟨back.ready,?_,?_⟩
-    · unfold tailPage
-      split <;> decide +kernel
-    rw [tailIndex (Cursor.Range.ofPlan p cov)]
-    decide +kernel
-  obtain ⟨z,last,moved⟩ := Forward.Inside.run cpu hc image access ready
   obtain ⟨_,_,req,_,tail,_⟩ := back.trace
-  rw [tail.ra,req.ra,show jumpPc DirectMap.returnPC = DirectMap.returnPC by decide +kernel] at last
+  obtain ⟨z,last,moved⟩ := moveInside (b := b) cpu hc image access (tail.ra.trans req.ra)
+    back.ready (by rw [tailIndex (Cursor.Range.ofPlan p cov)]; decide +kernel)
   exact ⟨z,path.append last,t,v,resumed,back,moved⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear

@@ -1,7 +1,7 @@
 import Verification.M0.FirstLeaf
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
-store, then to the descriptor cursor call or the loop test after the first smaller leaf.
+store, then the same-level tail and preparation of any nested child.
 Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
@@ -26,19 +26,19 @@ section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
 /-- Every complete 1 GiB leaf has been written. Aligned ends have released
-the guard and reached the next cursor call. Partial tails own the new
-child tables and the first smaller leaf, and have reached the next
-mapping call or the start of cursor destruction. -/
+the guard and reached the next cursor call. Smaller leaves fill the
+active table up to the limit or the last whole 2 MiB. Mixed tails have
+cleared the frame for the remaining 4 KiB mappings and encoded its PTE. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.Linear.nextPC i.config
+  pc := Boot.Linear.Fill.endPC i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
     iprop(∃ out t pool tree x word u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.Linear.Advanced image b t u pool a x word⌝ ∗
+      Boot.Linear.Fill.Final image b t u pool a x word⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.Linear.finalPages b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
+      Boot.Linear.Fill.owned b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
 abbrev directResume : Input.KernelResume GF :=

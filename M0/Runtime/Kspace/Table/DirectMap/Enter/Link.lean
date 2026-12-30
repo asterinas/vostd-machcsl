@@ -13,7 +13,7 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {page : Page} {m n : Memory}
+variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {page live : Page} {guard : Depth} {m n : Memory}
 
 open Iris.BI Iris.ProofMode
 
@@ -22,14 +22,32 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc bank access
 
+theorem runFor (h : ReadyFor s d limit pa page live guard) :
+    ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (targetFor live page) (t.own cpu) ∧
+      PostFor s t d limit pa page live guard := by
+  have beginPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (enterRunFor h)
+  have dyn := Buddy.shiftAt cpu hc access shiftPC 11 13 11 shift (s := stagedFor s d limit pa page guard)
+    (v := page.word) (by exact page.stride)
+  have finishPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (finishRunFor h)
+  exact ⟨_,(beginPath.append dyn).append finishPath,postFor h⟩
+
+theorem validFor (h : ReadyFor s d limit pa page live guard) :
+    (contractFor (GF := GF) cpu s d limit pa page live guard).Valid phys K cpu cfg := by
+  obtain ⟨t,path,out⟩ := runFor cpu hc bank access h
+  unfold Binary.Contract.Valid
+  dsimp only [contractFor]
+  apply path.consequence .rfl
+  iintro H
+  iexists t
+  iframe H
+  ipureintro
+  exact out
+
 theorem runAt (h : ReadyAt s a d limit pa page) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (target limit page) (t.own cpu) ∧
       PostAt s t a d limit pa page := by
-  have beginPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (enterRunAt h)
-  have dyn := Buddy.shiftAt cpu hc access shiftPC 11 13 11 shift (s := staged s d limit pa page)
-    (v := page.word) (by exact page.stride)
-  have finishPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (finishRunAt h)
-  exact ⟨_,(beginPath.append dyn).append finishPath,postAt h⟩
+  obtain ⟨t,path,out⟩ := runFor cpu hc bank access h.toReadyFor
+  exact ⟨t,path,out.initial h⟩
 
 theorem validAt (h : ReadyAt s a d limit pa page) :
     (contractAt (GF := GF) cpu s a d limit pa page).Valid phys K cpu cfg := by

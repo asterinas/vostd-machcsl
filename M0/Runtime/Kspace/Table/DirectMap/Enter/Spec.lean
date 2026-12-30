@@ -36,6 +36,41 @@ structure RequestFor (m : Memory) (d : Nat) (page : Page) (pa : PAddr) : Prop wh
 abbrev Request (m : Memory) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
     (page : Page := .large (first limit)) := RequestFor m d page pa
 
+/-- Mapping observes only the cursor endpoints and two bytes. The live
+level may have changed since the lock was acquired. The original guard
+still bounds the requested page size. -/
+structure Fields (m : Memory) (d : Nat) (limit pa : PAddr) (live : Page) (guard : Depth) : Prop where
+  start : Read imageBank m (Stack.addr d + 48 + 80) 8 (direct pa)
+  stop : Read imageBank m (Stack.addr d + 48 + 96) 8 (direct limit)
+  level : Read imageBank m (Stack.addr d + 48 + 104) 1 live.level
+  current : Read imageBank m (Stack.addr d + 48 + 105) 1 guard.level
+
+variable {pa : PAddr} {page live : Page} {guard : Depth}
+
+theorem firstLevel (limit : PAddr) : (first limit).level = Cursor.Lock.byteLevel limit := by
+  unfold first Cursor.Lock.byteLevel Cursor.level
+  split <;> rfl
+
+theorem Fields.ofObject
+    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) (direct pa)) :
+    Fields m d limit pa (.large (first limit)) (first limit) :=
+  ⟨obj.start,obj.stop,by rw [Page.level,firstLevel]; exact obj.level,
+    by rw [firstLevel]; exact obj.current⟩
+
+structure ReadyFor (s : State) (d : Nat) (limit pa : PAddr) (page live : Page) (guard : Depth) :
+    Prop where
+  room : Cursor.Room d
+  depth : 160 ≤ d
+  space : Walk.StackSpace s.mem
+  stack : s.regs.get 2 = Stack.addr d
+  cursor : s.regs.get 10 = Stack.addr d + 48
+  arg : s.regs.get 11 = Stack.addr d + 208
+  request : RequestFor s.mem d page pa
+  fields : Fields s.mem d limit pa live guard
+  forward : (direct pa).ult (direct limit) = true
+  fit : page.Fits pa (direct pa) (limit - pa)
+  bound : page.tag ≤ guard.tag
+
 structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
     (page : Page := .large (first limit)) : Prop where
   room : Cursor.Room d
@@ -53,6 +88,11 @@ structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr :=
 
 abbrev ReadyAt (s : State) (a : PAddr) (d : Nat) (limit pa : PAddr) (page : Page) :=
   Ready s a d limit pa page
+
+theorem Ready.toReadyFor (h : Ready s a d limit pa page) :
+    ReadyFor s d limit pa page (.large (first limit)) (first limit) :=
+  ⟨h.room,h.depth,h.space,h.stack,h.cursor,h.arg,h.request,.ofObject h.object,
+    h.forward,h.fit,h.bound⟩
 
 theorem levelBound {pa n : PAddr} {page : Page} (range : Loop.Range limit pa n)
     (fit : page.Fits pa (direct pa) n) : page.tag ≤ (first limit).tag := by
@@ -74,17 +114,17 @@ theorem levelBound {pa n : PAddr} {page : Page} (range : Loop.Range limit pa n)
       change 2^39 ≤ n.toNat at len
       omega
 
-theorem fromRequestAt {pa n : PAddr} {page : Page} (room : Cursor.Room d) (range : Loop.Range limit pa n)
+theorem fromRequestFor {pa n : PAddr} {page : Page} (room : Cursor.Room d) (range : Loop.Range limit pa n)
     (depth : 160 ≤ d) (more : n ≠ 0)
     (same : Loop.selected pa n = page)
     (post : Invoke.Next.Post u s d pa (direct pa) n page)
-    (object : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa)) :
-    ReadyAt s a d limit pa page := by
+    (fields : Fields s.mem d limit pa live guard) (bound : page.tag ≤ guard.tag) :
+    ReadyFor s d limit pa page live guard := by
   have fit : page.Fits pa (direct pa) n := by
     rw [← same]
     exact largest_fits (range.base more)
-  refine ⟨room,range.bounds,depth,post.space,post.stack,post.cursor,post.arg,
-    ⟨post.present,post.level,post.flags,post.kind,post.address⟩,object,?_,?_,levelBound range fit⟩
+  refine ⟨room,depth,post.space,post.stack,post.cursor,post.arg,
+    ⟨post.present,post.level,post.flags,post.kind,post.address⟩,fields,?_,?_,bound⟩
   · rw [BitVec.ult_iff_toNat_lt,range.address,range.bounds.endAt]
     have pos : n.toNat ≠ 0 := fun eq => more (BitVec.eq_of_toNat_eq eq)
     have := range.account
@@ -96,6 +136,19 @@ theorem fromRequestAt {pa n : PAddr} {page : Page} (room : Cursor.Room d) (range
     omega
   rw [rest]
   exact fit
+
+theorem fromRequestAt {pa n : PAddr} {page : Page} (room : Cursor.Room d) (range : Loop.Range limit pa n)
+    (depth : 160 ≤ d) (more : n ≠ 0)
+    (same : Loop.selected pa n = page)
+    (post : Invoke.Next.Post u s d pa (direct pa) n page)
+    (object : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa)) :
+    ReadyAt s a d limit pa page := by
+  have fit : page.Fits pa (direct pa) n := by
+    rw [← same]
+    exact largest_fits (range.base more)
+  have h := fromRequestFor room range depth more same post (.ofObject object) (levelBound range fit)
+  exact ⟨h.room,range.bounds,h.depth,h.space,h.stack,h.cursor,h.arg,h.request,object,
+    h.forward,h.fit,h.bound⟩
 
 theorem fromRequest {pa n : PAddr} (room : Cursor.Room d) (range : Loop.Range limit pa n)
     (depth : 160 ≤ d) (more : n ≠ 0)
@@ -112,6 +165,27 @@ theorem fromInvoke (room : Cursor.Room d) (range : Cursor.Range limit) (depth : 
   fromRequest (pa := 0) (n := limit) room ⟨range,by simp,by decide⟩ depth
     (by intro h; have := range.low; rw [h] at this; contradiction)
     (initialPage range) post object
+
+structure PostFor (s t : State) (d : Nat) (limit pa : PAddr) (page live : Page) (guard : Depth) :
+    Prop where
+  cursor : t.regs.get 8 = Stack.addr d + 48
+  tag : t.regs.get 21 = page.tag
+  current : t.regs.get 11 = live.tag
+  factor : t.regs.get 20 = page.factor
+  bias : t.regs.get 22 = Clear.delta
+  stack : t.regs.get 2 = sp d
+  arg : t.regs.get 9 = Stack.addr d + 208
+  start : t.regs.get 10 = direct pa
+  size : t.regs.get 12 = limit - pa
+  keeps : ∀ k : BitVec 5, k ∉ [2,8,9,10,11,12,13,14,20,21,22] →
+    t.regs.get k = s.regs.get k
+  fields : Fields t.mem d limit pa live guard
+  request : Request t.mem d limit pa page
+  saved : Saved d s.regs t.mem
+  aligned : Read imageBank t.mem (sp d) 8 0
+  space : Walk.StackSpace t.mem
+  edits : ∃ m, Writes s.mem m (physical (sp d + 64)) 96 ∧ Writes m t.mem (physical (sp d)) 8
+  writes : Writes s.mem t.mem (physical (sp d)) 160
 
 structure PostAt (s t : State) (a : PAddr) (d : Nat) (limit pa : PAddr) (page : Page) : Prop where
   cursor : t.regs.get 8 = Stack.addr d + 48
@@ -143,6 +217,19 @@ theorem firstTag (limit : PAddr) : (first limit).tag = Cursor.level limit := by
 theorem PostAt.level {pa : PAddr} (h : Post s t a d limit pa) :
     t.regs.get 21 = Cursor.level limit :=
   h.tag.trans (firstTag limit)
+
+def targetFor (live page : Page) := if page.tag = live.tag then exitPC else anotherPC
+
+theorem targetFor_same (page : Page) : targetFor page page = exitPC := ite_eq_left rfl
+
+def contractFor [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (d : Nat) (limit pa : PAddr) (page live : Page) (guard : Depth) :
+    Binary.Contract GF where
+  entry := entry
+  exitPC := targetFor live page
+  code := rows
+  pre := s.own cpu
+  post := iprop% ∃ t : State, ⌜PostFor s t d limit pa page live guard⌝ ∗ t.own cpu
 
 def target (limit : PAddr) (page : Page) :=
   if page.tag = (first limit).tag then exitPC else anotherPC

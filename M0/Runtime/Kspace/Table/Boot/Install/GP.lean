@@ -11,10 +11,15 @@ set_option maxHeartbeats 1800000
 variable {b : BootConfig} {src s t z : State} {a pa word : PAddr}
     {i : Nat} {n : BitVec 16}
 
-theorem Post.gp (post : Post b s t a pa word i n) : t.regs.get 3 = s.regs.get 3 := by
-  obtain ⟨_,⟨_,⟨_,_,read,⟨_,setup,count⟩,item⟩,entry⟩,address⟩ := post
+theorem Insert.Post.gp {l : DirectMap.Page} (post : Insert.Post b s t a l pa word i n) :
+    t.regs.get 3 = s.regs.get 3 := by
+  obtain ⟨_,⟨_,⟨_,⟨_,setup,count⟩,item⟩,entry⟩,address⟩ := post
   rw [address.keeps 3 (by decide),entry.keep 3 (by decide),item.keeps 3 (by decide),
-    count.keeps 3 (by decide),setup.keeps 3 (by decide),read.keeps 3 (by decide)]
+    count.keeps 3 (by decide),setup.keeps 3 (by decide)]
+
+theorem Post.gp (post : Post b s t a pa word i n) : t.regs.get 3 = s.regs.get 3 := by
+  obtain ⟨_,prior,insert⟩ := post.splitCall
+  exact insert.gp.trans (prior.keeps 3 (by decide))
 
 theorem Finished.gp (fin : Finished b src s t z a pa i) (post : Post b s t a pa word i n) :
     z.regs.get 3 = s.regs.get 3 := by

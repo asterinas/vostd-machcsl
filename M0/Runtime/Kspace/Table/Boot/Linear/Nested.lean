@@ -23,18 +23,25 @@ def nestedPointer (b : BootConfig) (r : FreeRAM) (a : PAddr) := Encode.encoded (
 def nestedTable (b : BootConfig) (r : FreeRAM) (a : PAddr) :=
   AllocEntry.Install.updated (fun _ => 0) 0 (nestedPointer b r a)
 
-theorem Second.pick (h : Second img b w v r a word) :
+theorem SecondTrace.pick (h : SecondTrace img b w v r a) :
     ∃ xs, (result b r a).cache.pending.tail = nestedPage b r a :: xs ∧ xs.length = 5 ∧
       Cached.Fresh b a (secondPool b r a) (nestedPage b r a) ∧ nestedPage b r a ≠ newPage b r a ∧
       Served b (dispatched img w (newPage b r a) secondRef 2) v callDepth xs.reverse
         (nestedPage b r a) (afterFirst b r a) 2 := by
-  obtain ⟨child,xs,eq,len,fresh,apart,out⟩ := h.trace
+  obtain ⟨child,xs,eq,len,fresh,apart,out⟩ := h
   rw [show nestedPage b r a = child by rw [nestedPage,eq]; rfl]
   refine ⟨xs,eq,len,fresh,?_,out⟩
   intro same
   rw [same] at apart
   unfold M0.apart at apart
   omega
+
+theorem Second.pick (h : Second img b w v r a word) :
+    ∃ xs, (result b r a).cache.pending.tail = nestedPage b r a :: xs ∧ xs.length = 5 ∧
+      Cached.Fresh b a (secondPool b r a) (nestedPage b r a) ∧ nestedPage b r a ≠ newPage b r a ∧
+      Served b (dispatched img w (newPage b r a) secondRef 2) v callDepth xs.reverse
+        (nestedPage b r a) (afterFirst b r a) 2 :=
+  h.trace.pick
 
 theorem Second.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (h : Second img b w v r a word) (p : Plan b)

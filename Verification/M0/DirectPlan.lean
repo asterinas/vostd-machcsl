@@ -68,7 +68,7 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
     (reset : Bool) (picked : (if reset then p.reset else p.supervisor) = some s)
     (ready : DirectReady (p.resources.config tree s.pa p.fw)) :
     acceptsId wanted s.hid ∧
-      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.nextPC (p.resources.config tree s.pa p.fw)) := by
+      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.Fill.endPC (p.resources.config tree s.pa p.fw)) := by
   obtain ⟨r,read,rfl⟩ := Option.map_eq_some_iff.mp plan
   let fw := reserve.getD (Geometry.imageStart - r.ram.base)
   have chosen : choose r.required image tree r fw wanted reset = some s := by
@@ -78,8 +78,8 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
   have boundary {pa : PAddr} {hid : Nat} (t : Selection machine tree pa fw hid)
       (n : Nat) (same : pa = s.pa) :
       (directPoint (GF := GF) t.input t.index n).pc =
-        Boot.Linear.nextPC (r.config tree s.pa fw) := by
-    change Boot.Linear.nextPC (t.input.resources.config tree pa fw) = _
+        Boot.Linear.Fill.endPC (r.config tree s.pa fw) := by
+    change Boot.Linear.Fill.endPC (t.input.resources.config tree pa fw) = _
     rw [Option.some.inj (t.input.decoded.symm.trans read),same]
   refine ⟨id,?_⟩
   cases reset with
@@ -100,7 +100,7 @@ structure CheckedPlan [Reset.StubWindow] (tree : File) (wanted reserve : Option 
   direct : ∀ {p : Proposal}, plan = some p → p.resources.Covered machine →
     ∀ (reset : Bool) {s : Handoff}, (if reset then p.reset else p.supervisor) = some s →
       DirectReady (p.resources.config tree s.pa p.fw) →
-      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.nextPC (p.resources.config tree s.pa p.fw))
+      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.Fill.endPC (p.resources.config tree s.pa p.fw))
 
 theorem BootFile.report [Reset.StubWindow] {tree : File} {initial : Option Proposal}
     (file : BootFile tree) (checked : propose tree = initial) (wanted reserve : Option Nat) :

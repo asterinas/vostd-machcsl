@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.TailReturn
+import M0.Runtime.Kspace.Table.Boot.Install.GP
 import M0.Runtime.Kspace.Table.Boot.Linear.Partial
 import M0.Runtime.Kspace.Table.DirectMap.Tail
 import M0.Runtime.Kspace.Table.DirectMap.Forward.Spec
@@ -30,6 +31,7 @@ structure AtMove (img : Image) (b : BootConfig) (s t v : State) (r : FreeRAM)
   ready : DirectMap.Forward.ReadyAt v (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
     (direct (offset (count b))) (tailPage b) .third
   space : Walk.StackSpace v.mem
+  gp : v.regs.get 3 = KA.cpuLocal
 
 theorem AtMove.writes (h : AtMove img b s t v r a x word) :
     Writes t.mem v.mem (physical (DirectMap.Enter.sp cursorDepth + 24)) 8 := by
@@ -110,6 +112,49 @@ private theorem Resumed.inputs (resumed : Resumed img b s u t r a word)
     · rw [args.mem]; exact (hold.nested deep attached).resume step
     rw [args.mem]; exact step.level
 
+variable {pre : State} {pa : PAddr} {i : Nat} {n : BitVec 16} {l : Page}
+
+theorem TailReturned.gp {caller : RegMap} (done : TailReturned w y t j) (visit : SlotVisit w y l pa i)
+    (write : Install.Insert.Post b y t child l pa word i n)
+    (tail : DirectMap.Tail.Post j v caller) : v.regs.get 3 = w.regs.get 3 := by
+  obtain ⟨_,_,save,read,pass⟩ := visit.trace
+  have back : j.regs.get 3 = t.regs.get 3 := done.regs 3
+  rw [tail.keeps 3 (by decide) (by decide),back,write.gp,pass.keeps 3 (by decide),
+    read.keeps 3 (by decide),save.keeps 3 (by decide)]
+
+theorem exitAt [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
+    [CurCtx] {cfg : MConf} {K : IProp GF}
+    (cpu : CPU) (hc : Config (GF := GF) cfg) (image : imageBank.Within machine.ram)
+    (access : Mapped.Access cpu cfg K) (p : Plan b) (frame : Slot.Frame b child)
+    (saved : DirectMap.Enter.Saved cursorDepth src.regs w.mem)
+    (stack : src.regs.get 2 = Stack.addr cursorDepth)
+    (level : Read imageBank w.mem (Stack.addr cursorDepth + 48 + 104) 1 l.level)
+    (current : Read imageBank w.mem (Stack.addr cursorDepth + 48 + 105) 1 Depth.third.level)
+    (position : Read imageBank w.mem (Stack.addr cursorDepth + 48 + 80) 8 (direct pa))
+    (call : SlotBranch pre w) (visit : SlotVisit w y l pa i)
+    (write : Install.Insert.Post b y t child l pa word i n) :
+    ∃ v, Binary.path phys K cpu cfg PTE.Write.exitPC (t.own cpu) exitRows KA.moveForward
+      (v.own cpu) ∧ ∃ j, TailReturned w y t j ∧ DirectMap.Tail.Post j v src.regs ∧
+        Forward.ReadyAt v (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
+          (direct pa) l .third ∧ Walk.StackSpace v.mem := by
+  obtain ⟨j,back,done⟩ := tailReturnAt cpu hc image access p frame call visit write
+  have kept := done.savedAt p frame visit write saved
+  have ready : DirectMap.Tail.Ready j src.regs cursorDepth :=
+    ⟨by decide +kernel,done.stack,stack,kept,done.result⟩
+  obtain ⟨v,go,tail⟩ := DirectMap.Tail.run cpu hc image access ready
+  have keep {q : PAddr} {k : Nat} {val : BitVec (8*k)}
+      (old : Read imageBank w.mem q k val)
+      (lo : initStackPA.toNat + (cursorDepth-160+32) ≤ (physical q).toNat := by decide +kernel)
+      (hi : (physical q).toNat + k ≤ initStackPA.toNat + initStackSize := by decide +kernel) :
+      Read imageBank v.mem q k val := by
+    rw [tail.mem]
+    exact ⟨old.1,done.aboveAt p frame visit write old.2 lo hi⟩
+  have space : Walk.StackSpace v.mem := by rw [tail.mem]; exact done.space
+  exact ⟨v,back.append go,j,done,tail,
+    ⟨tail.stack.trans stack,tail.cursor.trans (done.cursorAt call),by decide +kernel,
+      space (by decide +kernel),keep level,keep current,keep position,
+      by decide +kernel,by decide +kernel,by decide +kernel⟩,space⟩
+
 theorem exitTail [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {K : IProp GF}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (image : imageBank.Within machine.ram)
@@ -120,22 +165,10 @@ theorem exitTail [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [Mac
       (v.own cpu) ∧ AtMove img b s t v r a x word := by
   obtain ⟨src,result,req,z,w,y,child,frame,hold,level,args,visit,write⟩ :=
     resumed.inputs p cov entry small rest
-  obtain ⟨j,back,done⟩ := tailReturn cpu hc image access p frame args visit write
-  have saved := done.saved p frame visit write hold.saved
-  have ready : DirectMap.Tail.Ready j src.regs cursorDepth :=
-    ⟨by decide +kernel,done.stack,req.stack,saved,done.result⟩
-  obtain ⟨v,go,tail⟩ := DirectMap.Tail.run cpu hc image access ready
-  have keep {q : PAddr} {k : Nat} {val : BitVec (8*k)}
-      (old : Read imageBank w.mem q k val)
-      (lo : initStackPA.toNat + (cursorDepth-160+32) ≤ (physical q).toNat := by decide +kernel)
-      (hi : (physical q).toNat + k ≤ initStackPA.toNat + initStackSize := by decide +kernel) :
-      Read imageBank v.mem q k val := by
-    rw [tail.mem]
-    exact ⟨old.1,done.above p frame visit write old.2 lo hi⟩
-  have space : Walk.StackSpace v.mem := by rw [tail.mem]; exact done.space
-  exact ⟨v,back.append go,⟨src,result,req,j,tail,done.writes⟩,
-    ⟨tail.stack.trans req.stack,tail.cursor.trans (done.cursor args),by decide +kernel,
-     space (by decide +kernel),keep level,keep hold.current,keep args.guard.start,
-     by decide +kernel,by decide +kernel,by decide +kernel⟩,space⟩
+  obtain ⟨_,_,call⟩ := args.trace
+  obtain ⟨v,path,j,back,tail,ready,space⟩ := exitAt (src := src) cpu hc image access p frame
+    hold.saved req.stack level hold.current args.guard.start call visit write.post
+  exact ⟨v,path,⟨src,result,req,j,tail,back.writes⟩,ready,space,
+    (back.gp visit write.post tail).trans args.gp⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear

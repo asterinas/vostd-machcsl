@@ -14,12 +14,13 @@ the permanent Sv48 root. It accounts for the root, 256 child tables and
 seven remaining cached pages. On the vacant path the
 [direct-map proof](Verification/M0/DirectMap.lean) installs all complete
 1 GiB leaves. At an aligned end it releases the guard and reaches the
-descriptor cursor call. For a partial tail it installs the first 2 MiB
-or 4 KiB leaf, advances the cursor and tests the remaining length.
+descriptor cursor call. A shorter tail uses up to 511 leaves of the
+same size. If both 2 MiB and 4 KiB leaves are needed, the proof installs
+all the 2 MiB leaves, clears the last page table and encodes its pointer.
+Writing that pointer into the parent remains open.
 The proof decodes the new Sv48 tables for every byte mapped so far.
-If the physical end is
-at least 512 GiB and construction succeeds, the attempted 512 GiB
-mapping encounters an existing child and reaches `panic_fmt`.
+If the physical end is at least 512 GiB and construction succeeds, the
+attempted 512 GiB mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)
 include partial descriptor coverage and AP allocation across 4 GiB.
 Whole-kernel safety remains a [longer-term goal](docs/ostd-roadmap.md).

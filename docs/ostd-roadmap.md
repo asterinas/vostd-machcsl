@@ -12,9 +12,9 @@ it releases the boot page table borrow, initializes both allocation
 pools and constructs the permanent root and its 256 child tables.
 
 1. Continue the [direct-map proof](../Verification/M0/DirectMap.lean)
-   at the next `CursorMut::map` call after the first smaller leaf.
-   Iterate over the remaining 2 MiB and 4 KiB pages and release the
-   nested guards. For aligned ends, connect the saved length to the
+   at the return from encoding a child pointer for a mixed tail. Install
+   the pointer, map the remaining 4 KiB pages and release the nested
+   guards. For aligned ends, connect the saved length to the
    descriptor bounds at `Cursor::new`. Track the [occupied root slot](m0-audit.md) separately
    on the 512 GiB path. Extend later allocator refills through pool
    transfers while preserving the partial results for smaller banks.

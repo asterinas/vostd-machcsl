@@ -75,17 +75,18 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.Linear.nextPC b else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.Linear.Fill.endPC b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
-        let remaining := b.limit.toNat - Kspace.Table.Boot.Linear.mappedEnd b
-        let first := if rest >= 2^21 then "2 MiB" else "4 KiB"
-        let following := if (Kspace.Table.Boot.Linear.nextSize b).width == 4096 then "4 KiB" else "2 MiB"
+        let remaining := Kspace.Table.Boot.Linear.Fill.residue b
+        let slots := Kspace.Table.Boot.Linear.Fill.slots b
+        let size := if rest >= 2^21 then "2 MiB" else "4 KiB"
+        let tail := if rest == 0 then "" else s!" and {slots} × {size}"
         let checkpoint := if rest == 0 then "at Cursor::new for the descriptor range after guard release"
-          else if remaining == 0 then s!"before cursor destruction after the first {first} leaf"
-          else s!"at CursorMut::map for a {following} request after the first {first} leaf"
-        s!"{checkpoint}. The direct map has {leaves} full 1 GiB leaves and {remaining} bytes left to map"
+          else if remaining == 0 then "before cursor destruction"
+          else "after clearing the nested table and encoding its pointer, before installation"
+        s!"{checkpoint}. The direct map covers {leaves} × 1 GiB{tail}, with {remaining} bytes left to map"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

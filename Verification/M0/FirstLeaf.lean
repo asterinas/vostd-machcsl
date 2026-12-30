@@ -1,11 +1,11 @@
 import Verification.M0.Output
 import Verification.M0.Replace
 import M0.Runtime.Kspace.Table.Boot.Fetch
-import M0.Runtime.Kspace.Table.Boot.Linear.Address
+import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Continue
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
 /-! Continue the kernel-space checkpoint through the whole-GiB prefix
-and the next loop test or the descriptor cursor call. This file discharges code identity against the loaded ELF.
+and the smaller leaves of the active table. The ELF supplies all instructions.
 The launch checkpoint already owns all the required instruction windows. -/
 namespace M0.FileChecks
 open MachCSL M0.Early M0.Mapped M0.Runtime M0.Artifact M0.Runtime.Allocation
@@ -45,7 +45,7 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 /-- Transfer the first installed leaf to the induction invariant and execute
 all remaining full 1 GiB requests. An aligned end reaches the next cursor call.
-A partial tail installs the first smaller leaf and tests the remaining length. -/
+A partial tail fills the active level and prepares a child if 4 KiB pages remain. -/
 theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
@@ -56,9 +56,9 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.nextPC b)
-        iprop(∃ u : State, ⌜Boot.Linear.Advanced image b t u r a x word⌝ ∗
-          u.own cpu ∗ Boot.Linear.finalPages b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.Fill.endPC b)
+        iprop(∃ u : State, ⌜Boot.Linear.Fill.Final image b t u r a x word⌝ ∗
+          u.own cpu ∗ Boot.Linear.Fill.owned b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
   refine ⟨x,word,isa,?_⟩
@@ -70,7 +70,7 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hrest⟩
   have token : Tree.token (GF := GF) cpu b Pointer.bothDone.atLevel =
         Input.metadataToken b cpu := (ite_eq_left yes.1).symm
-  have nextStep := Boot.Linear.advance (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
+  have nextStep := Boot.Linear.Fill.advance (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
     Runtime.Format.Console.imageWithin p yes.1.1 ram kspaceImage.table mapped narrow isa image
     (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.allSites h))
   rw [token] at nextStep
@@ -82,7 +82,13 @@ run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
       ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
-      ``Boot.Linear.toNext,``Boot.Linear.ReadyNext.fields,``DirectMap.Next.valid,``DirectMap.Empty.valid,
+      ``Boot.Linear.Fill.advance,``Boot.Linear.Fill.valid,``Boot.Linear.Fill.step,
+      ``Boot.Linear.Fill.visit,``Boot.Linear.Fill.back,``Boot.Linear.Fill.take,``Boot.Linear.Fill.lower,
+      ``Boot.Linear.Fill.Final.complete,``Boot.Linear.Fill.Final.mixed,``Boot.Linear.Fill.Final.aligned,
+      ``Boot.Linear.Fill.Final.mapped,``Boot.Linear.Fill.Final.missing,``Boot.Linear.Fill.Final.account,
+      ``Boot.Linear.SecondTrace.fields,``Boot.Linear.Fill.claim,``Boot.Linear.Fill.Taken.prepare,
+      ``Boot.Linear.Continued.cursor,``Boot.Linear.TailState.insert,
+      ``DirectMap.Enter.validFor,``Boot.Linear.toNext,``Boot.Linear.ReadyNext.fields,``DirectMap.Next.valid,``DirectMap.Empty.valid,
       ``DirectMap.Resume.valid,``DirectMap.Check.atLevel,``DirectMap.Down.validAt,``DirectMap.Replace.validLevel,
       ``Boot.Install.Insert.valid,``Boot.Linear.writeMedium,``Boot.Linear.writeBase,``Boot.Linear.writeTail,
       ``Boot.Linear.toPartial,``Boot.Linear.second,``Boot.Linear.reattach,``Boot.Linear.afterSecond,
@@ -97,7 +103,7 @@ run_cmd do
       ``Boot.Linear.Reached.gp,``Boot.Linear.Reached.localPages,``Boot.Linear.toHit,
       ``Boot.Linear.AtReturn.pick,``Boot.Linear.toClaim,``Boot.Linear.Encoded.input,
       ``Boot.Linear.extendedSlot,``Boot.Linear.toStore,``Boot.Linear.Stored.linked,
-      ``Boot.Linear.attach,``Boot.Linear.attachSize,``Boot.Linear.finalViews,``Boot.Linear.Attached.fields,``Boot.Linear.Attached.inventory,
+      ``Boot.Linear.attach,``Boot.Linear.attachSize,``Boot.Linear.Fill.views,``Boot.Linear.Attached.fields,``Boot.Linear.Attached.inventory,
       ``Boot.Linear.Encoded.back,``AllocEntry.Install.validAt,``Boot.attachSites,
       ``Boot.Linear.toReturn,``DirectMap.Release.valid,``DirectMap.Release.Enter.valid,
       ``DirectMap.Release.Scan.valid,``DirectMap.Release.Finish.valid,

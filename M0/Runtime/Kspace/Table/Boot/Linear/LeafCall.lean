@@ -15,23 +15,25 @@ set_option maxHeartbeats 3200000
 variable {b : BootConfig} {s t u v z w : State} {a word child : PAddr}
     {img : Image} {r : FreeRAM} {x : BitVec 32} {real : BootImage}
 
+abbrev SlotVisit (w y : State) (l : Page) (pa : PAddr) (i : Nat) :=
+  Replace.Visit w y callDepth l (Stack.addr cursorDepth + 48) (direct pa) 0 i
+
 abbrev SlotCall (b : BootConfig) (w v : State) (l : Page) :=
-  Replace.Visit w v callDepth l (Stack.addr cursorDepth + 48) (direct (offset (count b))) 0 0
+  SlotVisit w v l (offset (count b)) 0
 
 abbrev LeafCall (b : BootConfig) (w v : State) := SlotCall b w v (.large .second)
 
 variable {l : Page} {step : DirectMap.Resume.Step}
 
-theorem CheckedSlot.input (h : CheckedSlot b z w child l)
-    (post : DirectMap.Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) step)
-    (matching : step.next.truncate 8 = l.level) (frame : Slot.Frame b child) :
-    Replace.Input w child callDepth l (Stack.addr cursorDepth + 48)
-      (direct (offset (count b))) := by
-  obtain ⟨_,_,call⟩ := h.trace
-  refine ⟨⟨by constructor <;> decide +kernel,h.space,call.stack⟩,?_⟩
+/-- Both the first slot after a descent and later slots on the same
+page use this replacement call. -/
+theorem replaceInput {va : PAddr} (call : SlotBranch v w)
+    (guard : Check.Guard w.mem child cursorDepth l va)
+    (level : PadIntegral.Read imageBank w.mem (Stack.addr cursorDepth + 48 + 104) 1 l.level)
+    (space : Walk.StackSpace w.mem) (frame : Slot.Frame b child) :
+    Replace.Input w child callDepth l (Stack.addr cursorDepth + 48) va := by
+  refine ⟨⟨by constructor <;> decide +kernel,space,call.stack⟩,?_⟩
   intro src save
-  have level := post.level
-  rw [← h.mem,matching] at level
   have separated : apart (Replace.Prologue.base callDepth) 48
       (physical (Check.guardAt l cursorDepth)) 8 ∧
       apart (Replace.Prologue.base callDepth) 48 (physical (Check.guardAt l cursorDepth + 8)) 8 := by
@@ -40,9 +42,19 @@ theorem CheckedSlot.input (h : CheckedSlot b z w child l)
     | large d => cases d <;> decide +kernel
   refine ⟨save.cursor.trans call.second,(save.keeps 11 (by decide)).trans call.second,
     ⟨level.1,save.writes.keep level.2 (by decide +kernel)⟩,?_,frame.aligned⟩
-  exact ⟨⟨h.guard.active.1,save.writes.keep h.guard.active.2 separated.1⟩,
-    ⟨h.guard.descriptor.1,save.writes.keep h.guard.descriptor.2 separated.2⟩,
-    ⟨h.guard.start.1,save.writes.keep h.guard.start.2 (by decide +kernel)⟩⟩
+  exact ⟨⟨guard.active.1,save.writes.keep guard.active.2 separated.1⟩,
+    ⟨guard.descriptor.1,save.writes.keep guard.descriptor.2 separated.2⟩,
+    ⟨guard.start.1,save.writes.keep guard.start.2 (by decide +kernel)⟩⟩
+
+theorem CheckedSlot.input (h : CheckedSlot b z w child l)
+    (post : DirectMap.Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) step)
+    (matching : step.next.truncate 8 = l.level) (frame : Slot.Frame b child) :
+    Replace.Input w child callDepth l (Stack.addr cursorDepth + 48)
+      (direct (offset (count b))) := by
+  obtain ⟨_,_,call⟩ := h.trace
+  have level := post.level
+  rw [← h.mem,matching] at level
+  exact replaceInput call h.guard level h.space frame
 
 theorem Medium.input (h : Medium b z w child)
     (post : DirectMap.Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) .third)

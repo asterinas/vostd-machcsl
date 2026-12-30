@@ -27,9 +27,9 @@ def tailPending (b : BootConfig) (r : FreeRAM) (a : PAddr) :=
 def tailBalance (b : BootConfig) (r : FreeRAM) (a : PAddr) :=
   if 2^21 ≤ b.limit.toNat % 2^30 then afterFirst b r a else afterSecondCount b r a
 
-structure TailHeader (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
+structure TailHeader (b : BootConfig) (m : Memory) (a : PAddr) (n : BitVec 16 := 1) : Prop where
   frame : Slot.Frame b a
-  count : Word m (Slot.pa b a 0) 2 1
+  count : Word m (Slot.pa b a 0) 2 n
   locked : ∃ y : BitVec 32, y &&& 255 = 0 ∧ Word m (Table.Claim.flag b a) 4 (y ^^^ 1)
 
 structure TailParents (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
@@ -39,23 +39,35 @@ structure TailParents (b : BootConfig) (m : Memory) (a : PAddr) : Prop where
   parentCount : Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 (count b + 1))
 
 structure TailState (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
-    (a word : PAddr) : Prop extends TailHeader b m (tailFrame b r a) where
+    (a word : PAddr) (n : BitVec 16 := 1) : Prop extends TailHeader b m (tailFrame b r a) n where
   parents : TailParents b m a
-  first : TailHeader b m (newPage b r a)
+  middle : ¬ 2^21 ≤ b.limit.toNat % 2^30 → TailHeader b m (newPage b r a)
   stock : Stock img b m (tailPending b r a) (tailBalance b r a) word
   remaining : (tailPending b r a).length = if 2^21 ≤ b.limit.toNat % 2^30 then 6 else 5
   debit : (tailBalance b r a).toNat + (if 2^21 ≤ b.limit.toNat % 2^30 then 4096 else 8192) =
     (result b r a).cache.count.toNat
+  level : Word m (Slot.pa b (tailFrame b r a) 0 + 3) 1 (tailPage b).level
+  rootAway : tailFrame b r a ≠ a
+  parentAway : tailFrame b r a ≠ a+4096
+  middleAway : ¬ 2^21 ≤ b.limit.toNat % 2^30 → tailFrame b r a ≠ newPage b r a
+  away : tailFrame b r a ∉ tailPending b r a
 
-theorem TailState.isa (h : TailState img b m r a word) : PTE.Encode.ISA m word :=
+variable {n : BitVec 16}
+
+theorem TailState.first (h : TailState img b m r a word) : TailHeader b m (newPage b r a) := by
+  by_cases yes : 2^21 ≤ b.limit.toNat % 2^30
+  · simpa only [tailFrame,ite_eq_left yes] using h.toTailHeader
+  exact h.middle yes
+
+theorem TailState.isa (h : TailState img b m r a word n) : PTE.Encode.ISA m word :=
   h.stock.isa
 
 private def Retains (b : BootConfig) (m m' : Memory) (a : PAddr) :=
   ∀ {loc width value}, Word m loc width value → (Slot.pa b a 0).toNat ≤ loc.toNat →
     loc.toNat + width ≤ (Slot.pa b a 0).toNat + 8 → Word m' loc width value
 
-private theorem TailHeader.transfer (h : TailHeader b m a) (p : Plan b)
-    (keep : Retains b m m' a) : TailHeader b m' a := by
+private theorem TailHeader.transfer (h : TailHeader b m a n) (p : Plan b)
+    (keep : Retains b m m' a) : TailHeader b m' a n := by
   obtain ⟨y,free,lock⟩ := h.locked
   have pos := Table.Claim.flagPos p h.frame
   exact ⟨h.frame,keep h.count (Nat.le_refl _) (by omega),y,free,keep lock (by omega) (by omega)⟩
@@ -68,30 +80,33 @@ private theorem TailParents.transfer (h : TailParents b m a) (p : Plan b)
   exact ⟨h.root,upper h.rootCount (Nat.le_refl _) (by omega),h.parentHeld.transfer p lower,
     lower h.parentCount (Nat.le_refl _) (by omega)⟩
 
-theorem TailState.keep (h : TailState img b m r a word) (p : Plan b) (edit : Writes m m' q k)
-    (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) : TailState img b m' r a word := by
+theorem TailState.keep (h : TailState img b m r a word n) (p : Plan b) (edit : Writes m m' q k)
+    (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) : TailState img b m' r a word n := by
   have keep {addr} (frame : Slot.Frame b addr) : Retains b m m' addr := by
     intro loc width value old lo _
     exact edit.keep old (.inl (Nat.le_trans low (Nat.le_trans Cursor.Dfs.Root.stackBelow
       (Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo))))
+  have pos : (Slot.pa b (tailFrame b r a) 0 + 3).toNat = (Slot.pa b (tailFrame b r a) 0).toNat + 3 :=
+    Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
   exact ⟨h.toTailHeader.transfer p (keep h.frame),h.parents.transfer p (fun frame _ => keep frame),
-    h.first.transfer p (keep h.first.frame),h.stock.stack p edit
-      (Nat.le_trans low AllocEntry.Success.between.1),h.remaining,h.debit⟩
+    (fun short => (h.middle short).transfer p (keep (h.middle short).frame)),h.stock.stack p edit
+      (Nat.le_trans low AllocEntry.Success.between.1),h.remaining,h.debit,
+    keep h.frame h.level (by omega) (by omega),h.rootAway,h.parentAway,h.middleAway,h.away⟩
 
 /-- Single non-stack edit from the cursor update through the PTE
 store. The PTE bytes themselves are in the separate page resource. -/
-private structure Increment (b : BootConfig) (m m' : Memory) (child : PAddr) : Prop where
+private structure Increment (b : BootConfig) (m m' : Memory) (child : PAddr) (n : BitVec 16 := 1) : Prop where
   frame : Slot.Frame b child
   edits : ∃ before after, Writes m before initStackPA initStackSize ∧
     Writes before after (Slot.pa b child 0) 2 ∧ Writes after m' initStackPA initStackSize
-  count : Word m' (Slot.pa b child 0) 2 1
+  count : Word m' (Slot.pa b child 0) 2 n
 
 private theorem SlotCall.increment {l : Page} {step : Resume.Step} (call : SlotCall b w y l)
     (p : Plan b) (frame : Slot.Frame b child)
     (post : Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) step)
     (args : CheckedSlot b z w child l) (write : TailWrite b y v child word l) :
     Increment b t.mem v.mem child := by
-  obtain ⟨_,_,before,inc,after,count⟩ := Install.Insert.Post.edits write p frame
+  obtain ⟨_,_,before,inc,after,count⟩ := Install.Insert.Post.edits write.post p frame
   obtain ⟨_,level,guard⟩ := post.writes
   have cursor : Writes t.mem z.mem initStackPA initStackSize :=
     (level.widen (by decide +kernel) (by decide +kernel)).trans
@@ -102,7 +117,7 @@ private theorem SlotCall.increment {l : Page} {step : Resume.Step} (call : SlotC
       (by decide +kernel) (by decide +kernel)
   exact ⟨frame,⟨_,_,(cursor.trans locals).trans before,inc,after⟩,count⟩
 
-private theorem Increment.retain (edit : Increment b m m' child) (p : Plan b)
+private theorem Increment.retain (edit : Increment b m m' child n) (p : Plan b)
     (frame : Slot.Frame b a) (diff : child ≠ a) : Retains b m m' a := by
   obtain ⟨_,_,before,inc,after⟩ := edit.edits
   have gap := AllocEntry.Success.slotsApart p frame edit.frame diff
@@ -112,9 +127,9 @@ private theorem Increment.retain (edit : Increment b m m' child) (p : Plan b)
   exact after.keep (inc.keep (before.keep old (.inl high)) (by unfold apart at gap ⊢; omega))
     (.inl high)
 
-private theorem Increment.active (edit : Increment b m m' child) (p : Plan b)
+private theorem Increment.active (edit : Increment b m m' child n) (p : Plan b)
     (locked : ∃ y : BitVec 32, y &&& 255 = 0 ∧ Word m (Table.Claim.flag b child) 4 (y ^^^ 1)) :
-    TailHeader b m' child := by
+    TailHeader b m' child n := by
   obtain ⟨_,_,before,inc,after⟩ := edit.edits
   have pos := Table.Claim.flagPos p edit.frame
   have low := Nat.le_trans Cursor.Dfs.Root.stackBelow (edit.frame.afterDataAt p 0 (by decide))
@@ -122,18 +137,20 @@ private theorem Increment.active (edit : Increment b m m' child) (p : Plan b)
   exact ⟨edit.frame,edit.count,y,free,after.keep
     (inc.keep (before.keep old (.inl (by omega))) (.inl (by omega))) (.inl (by omega))⟩
 
-private theorem Increment.stock {xs balance} (edit : Increment b m m' child) (p : Plan b)
-    (stock : Stock img b m xs balance word) (refs : Word m (Slot.pa b child 5) 8 1) :
+private theorem Increment.stock {xs balance} (edit : Increment b m m' child n) (p : Plan b)
+    (stock : Stock img b m xs balance word) (away : child ∉ xs) :
     Stock img b m' xs balance word := by
-  have away : child ∉ xs := by
-    intro hit
-    have bad : (1 : PAddr) = -1 :=
-      congrArg Prod.fst (Option.some.inj (refs.symm.trans (stock.pages.cells child hit).2.unused))
-    contradiction
   obtain ⟨_,_,before,inc,after⟩ := edit.edits
   have prior := stock.stack p before AllocEntry.Success.between.1
   have nextStock := prior.descriptor p edit.frame away inc (Nat.le_refl _) (by omega)
   exact nextStock.stack p after AllocEntry.Success.between.1
+
+private theorem freshFromRefs {xs balance} (pages : Pages b m xs balance)
+    (refs : Word m (Slot.pa b child 5) 8 1) : child ∉ xs := by
+  intro hit
+  have bad : (1 : PAddr) = -1 :=
+    congrArg Prod.fst (Option.some.inj (refs.symm.trans (pages.cells child hit).2.unused))
+  contradiction
 
 private theorem Inventory.upper (h : Inventory img b m r a word (BitVec.ofNat 16 (count b + 1))) :
     TailParents b m a :=
@@ -144,7 +161,7 @@ private theorem Attached.notRoot (h : Attached img b s u t r a word) : newPage b
   obtain ⟨_,_,_,_,_,fresh,_⟩ := ret.pick
   exact fresh.1
 
-private theorem Increment.parents (edit : Increment b m m' child) (p : Plan b)
+private theorem Increment.parents (edit : Increment b m m' child n) (p : Plan b)
     (h : TailParents b m a) (root : child ≠ a) (parent : child ≠ a+4096) :
     TailParents b m' a := by
   apply h.transfer p
@@ -196,6 +213,17 @@ private theorem Reattached.parents (h : Reattached img b w j r a word)
   exact ⟨val,free,inc.keep (copy.keep prior (.inl (Nat.le_trans (by decide +kernel)
     (Nat.le_trans high (by omega))))) (.inl (by omega))⟩
 
+theorem TailState.insert {pa : PAddr} {i : Nat} (h : TailState img b s.mem r a word n)
+    (p : Plan b) (out : Install.Insert.Post b s t (tailFrame b r a) (tailPage b) pa word i n) :
+    TailState img b t.mem r a word (n+1) := by
+  obtain ⟨_,_,before,node,after,num⟩ := out.edits p h.frame
+  have edit : Increment b s.mem t.mem (tailFrame b r a) (n+1) :=
+    ⟨h.frame,⟨_,_,before,node,after⟩,num⟩
+  exact ⟨edit.active p h.locked,edit.parents p h.parents h.rootAway h.parentAway,
+    fun short => (h.middle short).transfer p (edit.retain p (h.middle short).frame (h.middleAway short)),
+    edit.stock p h.stock h.away,h.remaining,h.debit,keepLevel out p h.frame h.level,
+    h.rootAway,h.parentAway,h.middleAway,h.away⟩
+
 theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Descriptor.covered b)
     (entry : Reached img b s u r a x word) (small : Cursor.wide b.limit = false) :
     TailState img b w.mem r a word := by
@@ -206,23 +234,37 @@ theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Des
     have before := attached.inventory p cov entry small
     have edit := SlotCall.increment call p before.child.frame post args write
     have held := edit.active p before.child.locked
+    have away := freshFromRefs before.pages before.child.refs
     refine ⟨by rw [tailFrame,ite_eq_left enough]; exact held,
-      edit.parents p before.upper attached.notRoot before.distinct,held,?_,?_,?_⟩
+      edit.parents p before.upper attached.notRoot before.distinct,fun _ => held,?_,?_,?_,?_,?_,?_,?_,?_⟩
     · simp only [tailPending,tailBalance,ite_eq_left enough]
-      exact edit.stock p ⟨before.pages,before.constants,before.isa⟩ before.child.refs
+      exact edit.stock p ⟨before.pages,before.constants,before.isa⟩ away
     · simpa only [tailPending,ite_eq_left enough,List.length_reverse] using before.remaining
-    simpa only [tailBalance,ite_eq_left enough,afterFirst] using before.debit
+    · simpa only [tailBalance,ite_eq_left enough,afterFirst] using before.debit
+    · simpa only [tailFrame,tailPage,ite_eq_left enough] using write.level
+    · simpa only [tailFrame,ite_eq_left enough] using attached.notRoot
+    · simpa only [tailFrame,ite_eq_left enough] using before.distinct
+    · exact fun no => (no enough).elim
+    simpa only [tailFrame,tailPending,ite_eq_left enough] using away
   rw [ite_eq_right enough] at result
   obtain ⟨_,_,_,_,_,second,after,call,write⟩ := result.trace
   obtain ⟨_,step,args⟩ := after.trace
   have before := second.nested p entry small
   have edit := SlotCall.increment call p before.child.frame step args write
+  have away := freshFromRefs before.stock.pages before.child.refs
   obtain ⟨upper,middle,root,parent,diff⟩ := second.parents p attached.notRoot
   refine ⟨by rw [tailFrame,ite_eq_right enough]; exact edit.active p before.child.locked,
-    edit.parents p upper root parent,middle.transfer p (edit.retain p middle.frame diff),?_,?_,?_⟩
+    edit.parents p upper root parent,fun _ => middle.transfer p (edit.retain p middle.frame diff),
+    ?_,?_,?_,?_,?_,?_,?_,?_⟩
   · simpa only [tailPending,tailBalance,ite_eq_right enough] using
-      edit.stock p before.stock before.child.refs
+      edit.stock p before.stock away
   · simpa only [tailPending,ite_eq_right enough,List.length_reverse] using before.remaining
-  simpa only [tailBalance,ite_eq_right enough] using before.debit
+  · simpa only [tailBalance,ite_eq_right enough] using before.debit
+  · simpa only [tailFrame,tailPage,ite_eq_right enough] using write.level
+  · simpa only [tailFrame,ite_eq_right enough] using root
+  · simpa only [tailFrame,ite_eq_right enough] using parent
+  · intro _
+    simpa only [tailFrame,ite_eq_right enough] using diff
+  simpa only [tailFrame,tailPending,ite_eq_right enough] using away
 
 end M0.Runtime.Kspace.Table.Boot.Linear

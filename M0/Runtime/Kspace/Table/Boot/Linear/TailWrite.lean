@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.Install.Link
+import M0.Runtime.Kspace.Table.Boot.Install.Headers
 import M0.Runtime.Kspace.Table.Boot.Linear.Leaf
 import M0.Runtime.Kspace.Table.Boot.Linear.Reattach
 
@@ -34,8 +35,19 @@ theorem tailLeaf (word : PAddr) (small : Cursor.wide b.limit = false) :
   rw [tailSlot,ite_eq_left rfl]
   exact decodePage (fits small (Nat.le_refl _)) (Leaf.byte word)
 
-abbrev TailWrite (b : BootConfig) (s t : State) (child word : PAddr) (l : DirectMap.Page) :=
-  Install.Insert.Post b s t child l (offset (count b)) word 0 0
+structure TailWrite (b : BootConfig) (s t : State) (child word : PAddr) (l : DirectMap.Page) : Prop where
+  post : Install.Insert.Post b s t child l (offset (count b)) word 0 0
+  level : Report.Word t.mem (Slot.pa b child 0 + 3) 1 l.level
+
+theorem keepLevel {pa : PAddr} {n : BitVec 16} {i : Nat}
+    (out : Install.Insert.Post b s t child l pa word i n) (p : Plan b)
+    (frame : Slot.Frame b child) (level : Report.Word s.mem (Slot.pa b child 0 + 3) 1 l.level) :
+    Report.Word t.mem (Slot.pa b child 0 + 3) 1 l.level := by
+  obtain ⟨_,_,first,inc,last,_⟩ := out.edits p frame
+  have pos : (Slot.pa b child 0 + 3).toNat = (Slot.pa b child 0).toNat + 3 :=
+    Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
+  have low := Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide))
+  exact last.keep (inc.keep (first.keep level (.inl (by omega))) (.inl (by omega))) (.inl (by omega))
 
 theorem insertIncluded : Install.Insert.rows ⊆ rows := by
   intro i h
@@ -69,7 +81,7 @@ theorem writeTail (small : Cursor.wide b.limit = false) (region : Memset.Region 
       iprop(s.own cpu ∗ block child 4096 (fun _ => 0)) Install.Insert.rows PTE.Write.exitPC
       iprop(∃ t : State, ⌜TailWrite b s t child word l⌝ ∗ t.own cpu ∗ block child 4096 (tailTable b word)) := by
   intro code ok
-  unfold Binary.resumeAt State.own TailWrite tailTable
+  unfold Binary.resumeAt State.own tailTable
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨⟨Hr,Hm⟩,Hpage⟩,HΦ⟩
   ihave %pre := input $$ Hm
   have ready : Install.Insert.Ready b s child l (offset (count b)) word 0 0 :=
@@ -77,6 +89,12 @@ theorem writeTail (small : Cursor.wide b.limit = false) (region : Memset.Region 
   have path := Install.Insert.run (rsw := rsw) cpu hc image p cov ram ready (fun _ => 0) code ok
   unfold Binary.resumeAt State.own at path
   iapply path
-  iframe Hw Hc Hclk Hp HT Hr Hm Hpage HΦ
+  iframe Hw Hc Hclk Hp HT Hr Hm Hpage
+  iintro Hc Hclk Hp HT ⟨%t,%out,Ht,Htable⟩
+  iapply HΦ $$ Hc Hclk Hp HT
+  iexists t
+  iframe Ht Htable
+  ipureintro
+  exact ⟨out,keepLevel out p pre.1.request.frame pre.1.request.level⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear

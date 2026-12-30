@@ -41,16 +41,22 @@ def located (s : State) (a : PAddr) (i : Nat) :=
   let t := (t.set 14 ((Slot.va a 0 >>> 6) <<< 12)).set 14 (direct a)
   (t.set 12 (Table.Enter.offset i)).set 12 (wordAt (direct a) i)
 
-theorem initRun (h : Ready s a d limit va i) :
+theorem initRunFor (cursor : s.regs.get 8 = Stack.addr d + 48)
+    (token : PadIntegral.Read imageBank s.mem (Stack.addr d + 48 + 64) 8 (Stack.addr d + 327))
+    (location : PadIntegral.Read imageBank s.mem (Stack.addr d + 48 + 72) 8 Cursor.location) :
     Early.run entry s init imageBank = some (comparePC,initial s d) := by
   apply Instruction.link (ops := rv_ops% init) (by kernel_rfl)
-  erw [PadIntegral.load (op := .ld) h.object.token (by exact congrArg (· + 64) h.cursor),
-    PadIntegral.load (op := .ld) h.object.location (by exact congrArg (· + 72) h.cursor),
+  erw [PadIntegral.load (op := .ld) token (by exact congrArg (· + 64) cursor),
+    PadIntegral.load (op := .ld) location (by exact congrArg (· + 72) cursor),
     literal 3,literal 1,core 10 (BitVec.ofInt 64 (-1048576)),literal (-1),
     Segment.shr ppnMask,Segment.shl Borrow.Setup.metaBase
       (by exact (show (-1 : PAddr) <<< 45 = Borrow.Setup.metaBase by decide +kernel)),
     Steps.jump comparePC]
   rfl
+
+theorem initRun (h : Ready s a d limit va i) :
+    Early.run entry s init imageBank = some (comparePC,initial s d) :=
+  initRunFor h.cursor h.object.token h.object.location
 
 theorem compareRun (current : s.regs.get 11 = l.tag) (order : s.regs.get 21 ≤ l.tag) :
     Early.run comparePC s compareLevel imageBank = some (selectPC,compared s l) := by
