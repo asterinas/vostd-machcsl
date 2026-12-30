@@ -13,8 +13,10 @@ On the ordinary path the proof populates the buddy allocator and constructs
 the permanent Sv48 root. It accounts for the root, 256 child tables and
 seven remaining cached pages. On the vacant path the
 [direct-map proof](Verification/M0/DirectMap.lean) installs all complete
-1 GiB leaves. It reaches cursor destruction for an aligned end or checks
-the first smaller request up to the level change. If the physical end is
+1 GiB leaves. For an aligned end it runs the cursor destructor up to
+`dfs_release_lock`. For a smaller tail it follows the vacant entry
+through the allocator dispatch to the first CPU-local cache load.
+If the physical end is
 at least 512 GiB and construction succeeds, the attempted 512 GiB
 mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

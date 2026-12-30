@@ -34,7 +34,9 @@ theorem slot (word : PAddr) (i j : Nat) :
       rw [ite_eq_left rfl,ite_eq_left (Nat.lt_succ_self i)]
     simp only [ite_eq_right eq,show j < i+1 ↔ j < i by omega]
 
-structure Live (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop where
+/-- The initial memory can be the current one. The implication records
+preservation of any read-only image without requiring one to run the loop. -/
+structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop where
   root : Slot.Frame b a
   region : Memset.Region b.ram (a+4096) 4096
   cursor : Cursor.New.Return.Positioned m (a+4096) b.limit cursorDepth
@@ -43,28 +45,29 @@ structure Live (b : BootConfig) (m : Memory) (a word : PAddr) (i : Nat) : Prop w
   parent : Report.Word m (Slot.pa b a 0) 2 256
   child : Report.Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 i)
   isa : PTE.Encode.ISA m word
+  constants : ∀ {img : Image}, ReadOnly img origin → ReadOnly img m
 
-structure Ready (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Prop where
-  live : Live b s.mem a word i
+structure Ready (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Prop where
+  live : Live origin b s.mem a word i
   loop : Loop.Ready s cursorDepth (offset i) (left b i)
 
 def terminal (b : BootConfig) := Loop.targetPC (left b (count b))
 
-structure Done (b : BootConfig) (t : State) (a word : PAddr) : Prop where
-  live : Live b t.mem a word (count b)
-  trace : ∃ s, Ready b s a word (count b) ∧ Loop.Post s t cursorDepth
+structure Done (origin : Memory) (b : BootConfig) (t : State) (a word : PAddr) : Prop where
+  live : Live origin b t.mem a word (count b)
+  trace : ∃ s, Ready origin b s a word (count b) ∧ Loop.Post s t cursorDepth
     (offset (count b)) (left b (count b))
 
 def inspectRows := ((DirectMap.Loop.rows ++ DirectMap.Enter.rows) ++ Check.rows) ++ Branch.rows
 def rows := inspectRows ++ (Install.rows ++ Install.finishRows)
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Binary.Contract GF where
+    (cpu : CPU) (origin : Memory) (b : BootConfig) (s : State) (a word : PAddr) (i : Nat) : Binary.Contract GF where
   entry := DirectMap.returnPC
   exitPC := terminal b
   code := rows
   pre := iprop(s.own cpu ∗ block (a+4096) 4096 (table word i))
-  post := iprop% ∃ t : State, ⌜Done b t a word⌝ ∗
+  post := iprop% ∃ t : State, ⌜Done origin b t a word⌝ ∗
     t.own cpu ∗ block (a+4096) 4096 (table word (count b))
 
 end M0.Runtime.Kspace.Table.Boot.Linear

@@ -11,7 +11,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-variable {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+variable {origin : Memory} {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -20,10 +20,10 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (small : Cursor.wide b.limit = false)
 include hc image p cov ram small
 
-theorem step (h : Ready b s a word i) (hi : i < count b) :
+theorem step (h : Ready origin b s a word i) (hi : i < count b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word i)) rows DirectMap.returnPC
-      iprop(∃ t : State, ⌜Ready b t a word (i+1)⌝ ∗
+      iprop(∃ t : State, ⌜Ready origin b t a word (i+1)⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (i+1))) := by
   have access := Tree.access cpu hc b rsw
   have base := Cursor.Range.ofPlan p cov
@@ -41,7 +41,7 @@ theorem step (h : Ready b s a word i) (hi : i < count b) :
     rfl
   obtain ⟨pre,read,test⟩ := Check.pageRunAt (present := false) cpu hc image access ram
     check enter.object live.held.frame live.region (table word i)
-    (index base small hi) (Nat.lt_trans hi (count_lt small)) valid
+    (index base small (Nat.le_of_lt hi)) (Nat.lt_trans hi (count_lt small)) valid
   have args : Branch.Ready pre (DirectMap.Enter.sp cursorDepth)
       (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth + 208) :=
     ⟨(test.keeps 2 (by decide)).trans enter.stack,(test.keeps 8 (by decide)).trans enter.cursor,

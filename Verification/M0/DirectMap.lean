@@ -1,7 +1,8 @@
 import Verification.M0.FirstLeaf
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
-store and the final size check. Both launch modes use the same live execution.
+store, then to the release call or the first CPU-local cache load.
+Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
 open MachCSL LeanRV64D M0.Early M0.Mapped M0.Runtime M0.Artifact
@@ -24,16 +25,16 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-/-- Every complete 1 GiB leaf has been written. The cursor is either
-at the destructor setup or the branch that changes the mapping level. -/
+/-- Every complete 1 GiB leaf has been written. The cursor has transferred
+its guard to the release routine or entered the child-table allocator. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.Linear.boundary i.config
+  pc := Boot.Linear.nextPC i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
     iprop(∃ out t pool tree x word u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.Linear.Reached image b t u pool a x word⌝ ∗
+      Boot.Linear.Advanced image b t u pool a x word⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
       Boot.Linear.pages b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)

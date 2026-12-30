@@ -22,6 +22,7 @@ theorem table_loop_symbols : image.checkSymbols KA.tableLoopBindings = true := b
 theorem table_cursor_symbols : image.checkSymbols KA.tableCursorBindings = true := by decide +kernel
 theorem table_map_symbols : image.checkSymbols KA.tableMapBindings = true := by decide +kernel
 theorem table_entry_symbols : image.checkSymbols KA.tableEntryBindings = true := by decide +kernel
+theorem table_down_symbols : image.checkSymbols KA.tableDownBindings = true := by decide +kernel
 
 theorem service_instructions : codeOK image Console.reservedCode = true := by decide +kernel
 theorem writer_instructions (xs : List (BitVec 8)) :

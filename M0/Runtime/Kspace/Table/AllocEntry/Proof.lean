@@ -18,20 +18,38 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 
 include hc bank p cov ram
 
-theorem prefixPath (h : Ready b s root d idx value l) :
+variable {argPtr refPtr : PAddr}
+
+theorem prefixPath (h : Indirect b s root d argPtr refPtr value l) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry (s.own cpu)
-      prefixRows checkPC (((loaded s d root).set 21 (l.setWidth 64)).own cpu) := by
+      prefixRows checkPC (((loaded s d root argPtr refPtr).set 21 (l.setWidth 64)).own cpu) := by
   have start := Early.run_pathWith bank cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _ (pushRun h)
-  have read := loadLevel (rsw := rsw) (s := loaded s d root) cpu hc p cov ram h.frame
+  have read := loadLevel (rsw := rsw) (s := loaded s d root argPtr refPtr) cpu hc p cov ram h.frame
     levelPC level 10 21 rfl ((h.room.writes s).keep h.level (h.room.away p h.frame))
   exact start.append read
+
+def decisionRows := prefixRows ++ code (check ++ present)
+
+/-- Stop just before dispatch. Neither the vtable contents nor a
+successful allocation are needed to determine this branch. -/
+theorem decision (h : Indirect b s root d argPtr refPtr value l)
+    (inner : l ≠ 1) (empty : value &&& 1 = 0) :
+    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry (s.own cpu)
+      decisionRows allocatePC ((tested s d root l value argPtr refPtr).own cpu) := by
+  have head := prefixPath (rsw := rsw) cpu hc bank p cov ram h
+  have choose := Early.run_pathWith bank cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _
+    (testRun h inner empty)
+  exact head.append choose
 
 theorem run (h : Ready b s root d idx value l) (a : Allocate img s value l) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg
       entry (s.own cpu) startRows Next.allocator (t.own cpu) ∧ Called s t d l := by
-  have head := prefixPath (rsw := rsw) cpu hc bank p cov ram h
+  have head := decision (rsw := rsw) cpu hc bank p cov ram h.indirect a.inner a.empty
   have invoke := Early.run_pathWith bank cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _
-    (allocateRun h a)
-  exact ⟨_,head.append invoke,post img h⟩
+    (dispatchRun (s := tested s d root l value)
+      (Next.keepReadOnly (h.room.writes s) a.ro h.room.below) a.data)
+  refine ⟨_,?_,post img h⟩
+  simpa only [called,startRows,decisionRows,code,List.map_append,List.append_assoc] using
+    head.append invoke
 
 end M0.Runtime.Kspace.Table.AllocEntry

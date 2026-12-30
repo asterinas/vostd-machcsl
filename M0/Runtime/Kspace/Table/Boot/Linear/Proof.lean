@@ -14,18 +14,19 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-variable {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+variable {origin : Memory} {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
 
 variable {src pre z : State}
 
-theorem Live.sent (h : Live b s.mem a word i) (p : Plan b)
-    (sent : Loop.Sent s src cursorDepth (offset i) (left b i)) : Live b src.mem a word i := by
+theorem Live.sent (h : Live origin b s.mem a word i) (p : Plan b)
+    (sent : Loop.Sent s src cursorDepth (offset i) (left b i)) : Live origin b src.mem a word i := by
   obtain ⟨_,_,same,out⟩ := sent
   rw [←same] at h
   obtain ⟨held,parent,child⟩ := out.metadata cursorRoom p h.root h.held h.parent h.child
-  exact ⟨h.root,h.region,h.cursor.afterInvoke cursorRoom out,held,parent,child,out.isa cursorRoom h.isa⟩
+  exact ⟨h.root,h.region,h.cursor.afterInvoke cursorRoom out,held,parent,child,out.isa cursorRoom h.isa,
+    fun ro => Next.keepReadOnly out.writes (h.constants ro)⟩
 
-theorem Live.enter (h : Live b src.mem a word i) (base : Cursor.Range b.limit)
+theorem Live.enter (h : Live origin b src.mem a word i) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (hi : i < count b)
     (sent : Loop.Sent s src cursorDepth (offset i) (left b i)) :
     DirectMap.Enter.Ready src (a+4096) cursorDepth b.limit (offset i) := by
@@ -38,7 +39,7 @@ theorem Live.enter (h : Live b src.mem a word i) (base : Cursor.Range b.limit)
   exact DirectMap.Enter.fromRequest cursorRoom (range base (Nat.le_of_lt hi))
     (by decide +kernel) (more hi) level out h.cursor.object
 
-theorem Live.install (h : Live b src.mem a word i) (p : Plan b) (base : Cursor.Range b.limit)
+theorem Live.install (h : Live origin b src.mem a word i) (p : Plan b) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (hi : i < count b)
     (enter : DirectMap.Enter.Post src u (a+4096) cursorDepth b.limit (offset i))
     (same : v.mem = u.mem)
@@ -51,17 +52,17 @@ theorem Live.install (h : Live b src.mem a word i) (p : Plan b) (base : Cursor.R
   have space : Walk.StackSpace u.mem := enter.space
   rw [←same] at obj req space
   exact ⟨small,Replace.fromBranchAt cursorRoom (by decide +kernel) space branch obj held.frame.aligned,
-    req,held,child,h.region,index base small hi,Nat.lt_trans hi (count_lt small),
+    req,held,child,h.region,index base small (Nat.le_of_lt hi),Nat.lt_trans hi (count_lt small),
     by rw [slot,ite_eq_right (Nat.lt_irrefl i)],isa,guard small hi⟩
 
-theorem Live.next (h : Live b src.mem a word i) (p : Plan b) (base : Cursor.Range b.limit)
+theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (hi : i < count b)
     (sent : Loop.Sent s src cursorDepth (offset i) (left b i))
     (enter : DirectMap.Enter.Post src u (a+4096) cursorDepth b.limit (offset i))
     (same : v.mem = u.mem)
     (post : Install.Post b v t (a+4096) (offset i) word i (BitVec.ofNat 16 i))
     (fin : Install.Finished b src v t z (a+4096) (offset i) i) :
-    Ready b z a word (i+1) := by
+    Ready origin b z a word (i+1) := by
   have diff : a ≠ a+4096 := by
     intro eq
     exact (by decide : (4096 : PAddr) ≠ 0) (BitVec.add_right_eq_self.mp eq.symm)
@@ -72,7 +73,16 @@ theorem Live.next (h : Live b src.mem a word i) (p : Plan b) (base : Cursor.Rang
   obtain ⟨_,ready,_,out⟩ := sent
   obtain ⟨_,stack,_,kept,space⟩ := fin.fields out.ra
   rw [selected base small hi] at ready out
-  refine ⟨⟨h.root,h.region,?_,held,parent,?_,isa⟩,?_⟩
+  have preserve {img : Image} (ro : ReadOnly img origin) : ReadOnly img z.mem := by
+    have before : ReadOnly img v.mem := by
+      rw [same]
+      exact Next.keepReadOnly enter.writes (h.constants ro)
+    intro q k hit
+    obtain ⟨lo,hi⟩ : initRoPA.toNat ≤ q.toNat ∧ q.toNat+k ≤ initRoPA.toNat + initRoSize :=
+      View.inside_iff.mpr hit
+    exact fin.keep post p h.held.frame (before hit) (Nat.le_trans (by decide +kernel) lo)
+      (Nat.le_trans hi (by decide +kernel))
+  refine ⟨⟨h.root,h.region,?_,held,parent,?_,isa,preserve⟩,?_⟩
   · rw [offset_succ]
     exact cursor
   · rw [BitVec.ofNat_add]

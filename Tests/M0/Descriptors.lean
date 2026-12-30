@@ -109,9 +109,9 @@ example : Geometry.Suitable outside ∧ room outside ∧ ¬ covered outside ∧
     (selectedCursor outside).tail = 2^39 ∧ Input.descriptorCount outside = 0 ∧
     Input.kspacePC outside = loopPC := by decide +kernel
 
--- Count the continuation separately from the launch code. The two sets
--- are disjoint after sharing the existing 59-site descriptor encoder.
-example : Format.Console.kspaceCode.length = 1986 ∧
+-- Count distinct sites after sharing the encoder and allocator. The
+-- level change and cursor destructor add 42 sites each.
+example : Format.Console.kspaceCode.length = 2070 ∧
     (Format.Console.kspaceCode.map Prod.fst).Nodup := by
   exact ⟨by decide +kernel,(Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 

@@ -1,6 +1,6 @@
 import Verification.M0.Artifact
 import Verification.M0.Statuses
-import Verification.M0.DirectMap
+import Verification.M0.DirectPlan
 
 /-! The M0 artifact checks and both launch contracts for all valid
 selections of enabled harts, including the parameterized memory bounds.
@@ -63,45 +63,11 @@ theorem LogSafety.atChoice [Reset.StubWindow] {tree : File} (log : LogSafety (GF
   obtain ⟨start,id,addr⟩ := DtbPlacement.encode launch (small mode) (low mode)
   exact ⟨id,addr,log.reset start⟩
 
-instance (b : BootConfig) : Decidable (DirectReady b) :=
-  decidable_of_iff (Kspace.Table.Boot.active b ∧
-    Kspace.Table.Boot.Writable (Kspace.Refill.block b) ∧ Kspace.Table.Boot.enough b = true ∧
-    b.limit.toNat < 2^39) ⟨fun h => ⟨h.1,h.2.1,h.2.2.1,h.2.2.2⟩,
-      fun h => ⟨h.active,h.writable,h.enough,h.small⟩⟩
-
-omit [BootWindow] in
-/-- The reporting tool tests the configuration built from the decoded resources.
-The chosen placement produces the very same configuration on both routes. -/
-theorem LogSafety.directAtChoice [Reset.StubWindow] {tree : File} (log : LogSafety (GF := GF) tree)
-    {r : Resources} {fw : Nat} {wanted : Option Nat} {resetMode : Bool} {s : DtbPlacement.Handoff}
-    (read : Runtime.discover tree = some r) (host : r.Covered machine)
-    (chosen : DtbPlacement.choose r.required image tree r fw wanted resetMode = some s)
-    (ready : DirectReady (r.config tree s.pa fw)) :
-    (∃ (t : Selection machine tree s.pa fw s.hid) (n : Nat),
-      t.input.kernelTo t.index image (directPoint (GF := GF) t.input t.index n)
-        Input.logConfig (directResume t.input t.index)) ∧
-    (resetMode = true →
-      ∃ (t : Selection machine tree s.firmware.blob fw s.firmware.hid.toNat) (n : Nat),
-        t.input.resetEntry t.index s.firmware image (directPoint (GF := GF) t.input t.index n)
-          Input.logConfig (directResume t.input t.index)) := by
-  obtain ⟨ok,_,small,low,_⟩ := DtbPlacement.choose_ok read chosen
-  have launch := (Resources.launch_on read).mpr ⟨host,ok⟩
-  have same {pa : PAddr} (i : Input machine tree pa fw) (eq : pa = s.pa) :
-      DirectReady i.config := by
-    unfold Input.config
-    rw [Option.some.inj (i.decoded.symm.trans read),eq]
-    exact ready
-  constructor
-  · obtain ⟨t,elf,_,geo⟩ := launch
-    exact ⟨t,log.directKernel t elf geo (same t.input rfl)⟩
-  intro mode
-  obtain ⟨⟨t,args,elf,geo⟩,_,addr⟩ := DtbPlacement.encode launch (small mode) (low mode)
-  exact ⟨t,log.directReset t args elf geo (same t.input addr)⟩
-
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``checkedKernelSafety,``hardwareKernelSafety,``checkedResetSafety,
-      ``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice,``LogSafety.directAtChoice] do
+      ``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice,``LogSafety.directAtChoice,
+      ``BootFile.directPlan,``BootFile.report] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

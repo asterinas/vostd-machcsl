@@ -435,6 +435,12 @@ private def tableAdvanceSpans : List Window :=
   [window "moveForward" 0 16, window "moveForward" 39 42]
 private def tableMapTailSpans : List Window :=
   [window "cursorMap" 71 73, window "cursorMap" 205 220]
+private def tableDownNames : List (String × Selector) :=
+  [("cursorDrop", .rust ["10page_table6cursor","6Cursor","14KernelPtConfig","4Drop4drop"]),
+   ("unlockCursor", .rust ["10page_table6cursor7locking16dfs_release_lock","14KernelPtConfig"])]
+private def tableDownSpans : List Window :=
+  [window "cursorMap" 86 95, window "cursorMap" 101 131, window "cursorMap" 192 195,
+   window "initKernelTable" 159 162, window "cursorDrop" 0 39]
 private def tableInstallSpans : List Window := [window "pteReplace" 0 213]
 
 private def tableAllocEntrySpans : List Window := [window "tableAllocEntry" 0 100]
@@ -583,7 +589,7 @@ def main (args : List String) : IO Unit := do
   let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames ++ poolGlobalNames ++
     poolReturnNames ++ poolBalanceNames ++ poolFinishNames ++ poolTransferNames ++ tableNames ++
     tableGuardNames ++ tableLoopNames ++ tableCursorNames ++ tableMapNames ++ tableEntryNames ++
-    tableReplaceNames ++ tableMapTailNames
+    tableReplaceNames ++ tableMapTailNames ++ tableDownNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -639,6 +645,9 @@ def main (args : List String) : IO Unit := do
   let tailImage ← generate img tables bindings tableMapTailNames tableMapTailSpans
     "tableMapTailBindings" "tableMapTailSnapshot"
   outputFile args "M0/Code/TableMapTailImage.lean" tailImage
+  let downImage ← generate img tables bindings tableDownNames tableDownSpans
+    "tableDownBindings" "tableDownSnapshot"
+  outputFile args "M0/Code/TableDownImage.lean" downImage
   let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
   outputFile args "M0/Code/Blocks/Bindings.lean" blocks
   for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans),
@@ -670,5 +679,5 @@ def main (args : List String) : IO Unit := do
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
-    tableAdvanceSpans.length + tableMapTailSpans.length
+    tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

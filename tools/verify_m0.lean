@@ -36,9 +36,9 @@ open MachCSL M0.Runtime M0.FileChecks
 
 private theorem requested [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
-    FileChecks.Result (GF := GF) FileChecks.dt hart reserved
+    FileChecks.CheckedPlan (GF := GF) FileChecks.dt hart reserved
       (replan FileChecks.dt FileChecks.plan hart reserved) :=
-  checkedFile.request plan_eq hart reserved
+  checkedFile.report plan_eq hart reserved
 
 private def checkInput (path : System.FilePath) (embedded : M0.File) : Elab.Command.CommandElabM Unit := do
   let actual := M0.File.pack (← IO.FS.readBinFile path)
@@ -75,12 +75,13 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.Linear.boundary b else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.Linear.nextPC b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
-        let location := if rest == 0 then "at cursor destructor setup"
-          else if rest >= 2^21 then "at the level change for a 2 MiB request" else "at the level change for a 4 KiB request"
+        let location := if rest == 0 then "at the call to dfs_release_lock"
+          else if rest >= 2^21 then "before the allocator's first cache load for a 2 MiB request"
+          else "before the allocator's first cache load for a 4 KiB request"
         s!"{location} after installing {leaves} full 1 GiB mappings ({rest} bytes left)"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
@@ -149,8 +150,8 @@ elab "check_m0_target" : command => do
   Elab.Command.elabCommand (← `(verify_input $tree as $result))
   Elab.Command.elabCommand (← `(theorem $selected [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
-      FileChecks.Result (GF := GF) $tree hart reserved (replan $tree $plan hart reserved) :=
-    BootFile.request $file $eq hart reserved))
+      FileChecks.CheckedPlan (GF := GF) $tree hart reserved (replan $tree $plan hart reserved) :=
+    BootFile.report $file $eq hart reserved))
   Elab.Command.elabCommand (← `(theorem $kernel [Board] [BootWindow] {hlc : Iris.HasLC}
       {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] :
       FileChecks.KernelSafety (GF := GF) $tree := FileChecks.kernelSafety $file))

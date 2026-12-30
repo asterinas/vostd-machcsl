@@ -12,7 +12,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3000000
 
-variable {b : BootConfig} {s t : State} {a word : PAddr} {i : Nat} {l : Page}
+variable {origin : Memory} {b : BootConfig} {s t : State} {a word : PAddr} {i : Nat} {l : Page}
 
 theorem tailTarget (b : BootConfig) :
     DirectMap.Enter.target b.limit (tailPage b) = DirectMap.Enter.anotherPC := by
@@ -22,7 +22,7 @@ theorem tailTarget (b : BootConfig) :
   · exact DirectMap.Enter.target_base _
 
 theorem TailRequest.enter (h : TailRequest b s l) (base : Cursor.Range b.limit)
-    (live : Live b s.mem a word (count b)) :
+    (live : Live origin b s.mem a word (count b)) :
     DirectMap.Enter.ReadyAt s (a+4096) cursorDepth b.limit (offset (count b)) l := by
   have bound := Linear.range base (Nat.le_refl (count b))
   refine ⟨cursorRoom,base,by decide +kernel,h.space,h.stack,h.cursor,h.arg,
@@ -37,29 +37,30 @@ theorem TailRequest.enter (h : TailRequest b s l) (base : Cursor.Range b.limit)
     | large d => cases d <;> decide +kernel
   omega
 
-theorem Done.descend (h : Done b s a word) (base : Cursor.Range b.limit)
+theorem Done.descend (h : Done origin b s a word) (base : Cursor.Range b.limit)
     (nonzero : b.limit.toNat % 2^30 ≠ 0) :
     DirectMap.Enter.ReadyAt s (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b) :=
   (h.tailRequest base nonzero).2.enter base h.live
 
 theorem Live.belowCursor {m n : Memory} {q : PAddr} {k : Nat}
-    (h : Live b m a word i) (p : Plan b) (edit : Writes m n q k)
+    (h : Live origin b m a word i) (p : Plan b) (edit : Writes m n q k)
     (low : q.toNat + k ≤ initStackPA.toNat + (cursorDepth+48)) :
-    Live b n a word i := by
+    Live origin b n a word i := by
   have stack : q.toNat + k ≤ initStackPA.toNat + initStackSize :=
     Nat.le_trans low (by decide +kernel)
   have after {r} (frame : Slot.Frame b r) :=
     Nat.le_trans stack (Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide)))
   refine ⟨h.root,h.region,?_,h.held.keep p edit stack,
     edit.keep h.parent (.inl (after h.root)),edit.keep h.child (.inl (after h.held.frame)),
-    h.isa.stack edit (Nat.le_trans low (by decide +kernel))⟩
+    h.isa.stack edit (Nat.le_trans low (by decide +kernel)),
+    fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel))⟩
   apply h.cursor.keep cursorRoom
   intro addr sz x old lo _
   exact edit.keep old (.inl (Nat.le_trans low lo))
 
-theorem Done.descended (h : Done b s a word) (p : Plan b)
+theorem Done.descended (h : Done origin b s a word) (p : Plan b)
     (post : DirectMap.Enter.PostAt s t (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b)) :
-    Live b t.mem a word (count b) :=
+    Live origin b t.mem a word (count b) :=
   h.live.belowCursor p post.writes (by decide +kernel)
 
 end M0.Runtime.Kspace.Table.Boot.Linear

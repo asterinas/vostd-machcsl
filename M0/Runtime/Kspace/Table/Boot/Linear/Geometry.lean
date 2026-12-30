@@ -90,7 +90,7 @@ theorem selected (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = fa
   rw [Loop.selected,largest,ite_eq_right no,ite_eq_left yes]
 
 theorem index (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false)
-    (hi : i < count b) :
+    (hi : i ≤ count b) :
     Check.shiftedAt b.limit (direct (offset i)) &&& 511 = Table.Enter.ord i := by
   have bound := count_lt small
   unfold Check.shiftedAt Check.amount DirectMap.first
@@ -98,7 +98,7 @@ theorem index (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false
   change (direct (offset i) >>> (30 : Nat)) &&& 511 = BitVec.ofNat 64 i
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_and,BitVec.toNat_ushiftRight,Nat.shiftRight_eq_div_pow,
-    (range base (Nat.le_of_lt hi)).address,offset_nat (Nat.le_of_lt hi),BitVec.toNat_ofNat]
+    (range base hi).address,offset_nat hi,BitVec.toNat_ofNat]
   change ((0xffff800000000000 + i * 2^30) / 2^30 &&& (2^9-1)) = _
   rw [Nat.and_two_pow_sub_one_eq_mod]
   omega

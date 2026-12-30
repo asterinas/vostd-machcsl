@@ -21,7 +21,7 @@ def boundary (b : BootConfig) :=
 
 structure Reached (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAddr)
     (x : BitVec 32) (word : PAddr) : Prop where
-  live : Live b t.mem a word (count b)
+  live : Live s.mem b t.mem a word (count b)
   trace : ∃ u, Result img b s u r a x word ∧
     if b.limit.toNat % 2^30 = 0 then t = u
     else DirectMap.Enter.PostAt u t (a+4096) cursorDepth b.limit (offset (count b)) (tailPage b)

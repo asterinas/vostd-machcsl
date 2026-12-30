@@ -6,6 +6,8 @@ import M0.Runtime.Kspace.Table.DirectMap.PTE.Item.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Return.Code
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Vacant.Code
 import M0.Runtime.Kspace.Table.DirectMap.Tail.Code
+import M0.Runtime.Kspace.Table.DirectMap.Drop.Code
+import M0.Runtime.Kspace.Table.DirectMap.Vacancy.Code
 
 /-! Reserve only the sites that are new to the startup program.
 The descriptor mapper supplies the encoder, and the first direct-map
@@ -18,5 +20,9 @@ def storeRows := Address.rows ++ Write.rows
 def extraRows := leafRows ++ storeRows ++ DirectMap.PTE.Return.rows ++
   DirectMap.Replace.Return.rows ++ DirectMap.Tail.rows ++ DirectMap.Forward.rows
 def additional := extraRows ++ Early.code DirectMap.Loop.test
+def boundaryRows := (DirectMap.Down.rows ++ DirectMap.Vacancy.rows) ++ DirectMap.Drop.rows
+
+theorem boundarySize : boundaryRows.length = 84 ∧ (boundaryRows.map Prod.fst).Nodup := by
+  decide +kernel
 
 end M0.Runtime.Kspace.Table.Boot

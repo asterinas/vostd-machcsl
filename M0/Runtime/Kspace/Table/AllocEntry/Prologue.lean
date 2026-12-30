@@ -17,23 +17,49 @@ variable {b : BootConfig} {s : State} {root value : PAddr} {d idx : Nat} {l : Bi
 def pushed (s : State) (d : Nat) : State :=
   ⟨s.regs.set 2 (Stack.addr d),install s.mem (spills d s.regs)⟩
 
-def loaded (s : State) (d : Nat) (root : PAddr) :=
-  (((pushed s d).set 8 (top d + 8)).set 20 (top d)).set 10 (Slot.va root 0)
+/-- The descriptor may live in a separate guard array. The only stack
+layout constraint is that all three reads survive the callee's spills. -/
+structure Indirect (b : BootConfig) (s : State) (root : PAddr) (d : Nat)
+    (argPtr refPtr value : PAddr) (l : BitVec 8) : Prop where
+  stack : s.regs.get 2 = top d
+  arg : s.regs.get 10 = argPtr
+  room : Room d
+  space : Walk.StackSpace s.mem
+  frame : Slot.Frame b root
+  level : Report.Word s.mem (Slot.pa b root 0 + 3) 1 l
+  parent : PadIntegral.Read imageBank (pushed s d).mem argPtr 8 refPtr
+  desc : PadIntegral.Read imageBank (pushed s d).mem refPtr 8 (Slot.va root 0)
+  pte : PadIntegral.Read imageBank (pushed s d).mem (argPtr+8) 8 value
 
-def checked (s : State) (d : Nat) (root : PAddr) (l : BitVec 8) :=
-  (((loaded s d root).set 21 (l.setWidth 64)).set 10 1).set 9 0
+theorem Ready.indirect (h : Ready b s root d idx value l) :
+    Indirect b s root d (top d+8) (top d) value l := by
+  obtain ⟨desc,parent,pte,_⟩ := words (t := pushed s d) h (h.room.writes s)
+  refine ⟨h.input.stack,h.input.arg,h.room,h.space,h.frame,h.level,parent,desc,?_⟩
+  rw [BitVec.add_assoc]
+  exact pte
 
-def tested (s : State) (d : Nat) (root : PAddr) (l : BitVec 8) (value : PAddr) :=
-  ((checked s d root l).set 10 value).set 10 (value &&& 1)
+variable {argPtr refPtr : PAddr}
+
+def loaded (s : State) (d : Nat) (root : PAddr)
+    (argPtr : PAddr := top d+8) (refPtr : PAddr := top d) :=
+  (((pushed s d).set 8 argPtr).set 20 refPtr).set 10 (Slot.va root 0)
+
+def checked (s : State) (d : Nat) (root : PAddr) (l : BitVec 8)
+    (argPtr : PAddr := top d+8) (refPtr : PAddr := top d) :=
+  (((loaded s d root argPtr refPtr).set 21 (l.setWidth 64)).set 10 1).set 9 0
+
+def tested (s : State) (d : Nat) (root : PAddr) (l : BitVec 8) (value : PAddr)
+    (argPtr : PAddr := top d+8) (refPtr : PAddr := top d) :=
+  ((checked s d root l argPtr refPtr).set 10 value).set 10 (value &&& 1)
 
 private def saveOps : List Instruction :=
   ⟨entry,entry+2,.core (.simple (.addi 2 2 (-96)))⟩ :: storeOps (entry+2) slots
 
-theorem pushRun (h : Ready b s root d idx value l) :
-    Early.run entry s (prologue ++ args) imageBank = some (levelPC,loaded s d root) := by
+theorem pushRun (h : Indirect b s root d argPtr refPtr value l) :
+    Early.run entry s (prologue ++ args) imageBank = some (levelPC,loaded s d root argPtr refPtr) := by
   have cells := StackStores.ready (spills d s.regs) h.space h.room.area.ready
   have adjust : s.regs.get 2 + (-96) = Stack.addr d := by
-    rw [h.input.stack,top,← Stack.plus,BitVec.add_assoc]
+    rw [h.stack,top,← Stack.plus,BitVec.add_assoc]
     exact BitVec.add_zero _
   have store : Early.run entry s prologue imageBank = some (argsPC,pushed s d) := by
     apply Instruction.link (ops := saveOps) (by kernel_rfl)
@@ -44,12 +70,11 @@ theorem pushRun (h : Ready b s root d idx value l) :
     rw [Borrow.push (ops := []) (pc := entry + 2) cells]
     kernel_rfl
   apply run_chain store
-  have prior := words (t := pushed s d) h (h.room.writes s)
   apply Instruction.link (ops := rv_ops% args) (by kernel_rfl)
   unfold pushed
-  erw [move (top d+8) (by exact h.input.arg),load (op := .ld) prior.2.1
-    (by change s.regs.get 10 + 0 = _; rw [h.input.arg]; exact BitVec.add_zero _),
-    load (op := .ld) prior.1 (by exact BitVec.add_zero _)]
+  erw [move argPtr (by exact h.arg),load (op := .ld) h.parent
+    (by change s.regs.get 10 + 0 = _; rw [h.arg]; exact BitVec.add_zero _),
+    load (op := .ld) h.desc (by exact BitVec.add_zero _)]
   rfl
 
 private theorem compareLevel (l : BitVec 8) : bcond .BEQ (l.setWidth 64) 1 = decide (l = 1) := by
@@ -78,17 +103,15 @@ theorem checkRun (z : State) (l : BitVec 8) :
     (by exact compareLevel l) (by kernel_rfl)]
   rfl
 
-theorem presentRun (h : Ready b s root d idx value l) :
-    Early.run presentPC (checked s d root l) present imageBank =
-      some ((if value &&& 1 = 0 then allocatePC else leavePC),tested s d root l value) := by
-  have prior := words (t := pushed s d) h (h.room.writes s)
+theorem presentRun (h : Indirect b s root d argPtr refPtr value l) :
+    Early.run presentPC (checked s d root l argPtr refPtr) present imageBank =
+      some ((if value &&& 1 = 0 then allocatePC else leavePC),tested s d root l value argPtr refPtr) := by
   have cmp : bcond .BNE (value &&& 1) 0 = decide (value &&& 1 ≠ 0) := by
     apply Bool.eq_iff_iff.mpr
     rw [bcond,bne_iff_ne,decide_eq_true_eq]
   apply Instruction.link (ops := rv_ops% present) (by kernel_rfl)
   unfold checked
-  erw [load (op := .ld) prior.2.2.1
-      (by change top d + 8 + 8 = _; rw [BitVec.add_assoc]; rfl),
+  erw [load (op := .ld) h.pte (by rfl),
     Pool.Transfer.Caller.andi (value &&& 1) (by rfl),branch (dest := leavePC) (decide (value &&& 1 ≠ 0))
       (by decide +kernel) (by exact cmp) (by kernel_rfl)]
   simp only [decide_eq_true_eq,Ne,ite_not]

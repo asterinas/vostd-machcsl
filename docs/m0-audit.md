@@ -11,7 +11,7 @@ The earlier cases used an executable built from Asterinas
 with OSDK 0.19.0. Its SHA-256 is
 `fd80a3f350dc09805f8e41567dd7e3fa94eb36657b4ea729190acebcd6d2570a`.
 The [migration report](m0-migration-6764cd887.md) identifies the later ELF
-used for cases 6 through 8.
+used for cases 6 through 9.
 The rounded image end remains unchanged. On that build the two PCs in
 cases 3 and 4 are `KA.skipNode + 0x26a` (`0xffffffff80273b58`) and
 `KA.initramfs + 0xca` (`0xffffffff80263816`), respectively.
@@ -220,3 +220,29 @@ Run `lake build +Verification.M0.Regression.DirectMap` with the M0
 artifacts. Check whether the intended platform range permits this
 configuration and whether the mapper should limit leaf size below
 the shared root level.
+
+## 9. Padding before a root device
+
+**Parser diagnostic.** Two extended DTBs have identical lengths, string
+offsets, RAM and hart IDs. Both grow the original structure by 180 bytes.
+The [first tree](../Verification/M0/Regression/RelocatedSuffix.lean)
+places a four-byte `FDT_NOP` between `/cpus` and `/soc`. The
+[control](../Verification/M0/Regression/RelocatedLaunch.lean) moves
+that word after the last root child, before the root end token.
+
+The [failed queries](../Verification/M0/Regression/RejectedRootNop.lean)
+start independently. From the common argument reader, the first tree
+reaches `KA.chosen[47]` with `a0 = 0` in 2,353 blocks. From the initrd
+reader it reaches `KA.initramfs[92]` with `a0 = 0` in 4,720 blocks.
+The first trace rules out `BootFile` for that tree under the current
+block table. Seven further instructions call `core::option::expect_failed`
+with the 19 bytes `/chosen is required` from the ELF. The separate
+initrd trace takes four more instructions to `core::option::unwrap_failed`.
+The normal boot path does not proceed from the first failure to the
+second query. Neither proof executes the handler body.
+
+The [comparison](../Verification/M0/Regression/RelocatedResult.lean)
+checks that the planner makes the same proposals for both trees for all
+hart and reservation choices. Only the control passes the boot queries.
+Determine which padding placements the OSTD reader should accept before
+classifying this behavior. The traces establish no memory-safety violation.

@@ -1,10 +1,11 @@
 import M0.Runtime.Kspace.Table.Boot.MappingCode
-import M0.Runtime.Kspace.Table.Boot.Linear.Spec
+import M0.Runtime.Kspace.Table.Boot.Windows
+import M0.Runtime.Kspace.Table.Boot.Linear.Follow
 import M0.Runtime.Kspace.Refill.Windows
 import M0.Runtime.Format.MappingCode
 
 /-! Reuse the same instruction windows on every trip through the
-linear mapping loop, including the final size test. -/
+linear mapping loop, including the final size test and both exits. -/
 namespace M0.Runtime.Kspace.Table.Boot
 open MachCSL M0.Mapped Metadata.Borrow Format
 open Iris Iris.BI Iris.ProofMode
@@ -58,14 +59,42 @@ theorem linearSites : Linear.rows ⊆ Console.program.rows := by
     Install.rows,Install.finishRows,Install.returnRows,List.mem_append] at install ⊢
   grind only
 
+theorem boundarySites : boundaryRows ⊆ Console.program.rows := by
+  rw [Console.program,Replay.Program.rows_reserve]
+  intro i hi
+  simp only [Console.reservedCode,Console.kspaceCode,List.mem_append,hi,or_true,true_or]
+
+theorem allSites : Linear.allRows ⊆ Console.program.rows := by
+  intro x hx
+  rcases List.mem_append.mp hx with loop | after
+  · exact linearSites loop
+  simp only [Linear.followRows,Linear.cacheRows,Linear.allocateRows,Linear.requestRows,List.mem_append] at after
+  have site (member : x ∈ AllocEntry.rows) : x ∈ Console.program.rows := by
+    apply Refill.tableRows
+    simp only [Console.tableCode,List.mem_append,member,true_or,or_true]
+  rcases after with ((((down | entry) | alloc) | dispatch) | cache) | drop
+  · exact boundarySites (List.mem_append_left _ (List.mem_append_left _ down))
+  · exact boundarySites (List.mem_append_left _ (List.mem_append_right _ entry))
+  · have used : x ∈ AllocEntry.rows := by
+      simp only [AllocEntry.rows,AllocEntry.startRows,AllocEntry.decisionRows,Early.code,
+        List.map_append,List.mem_append] at alloc ⊢
+      grind only
+    exact site used
+  · apply site
+    simp only [AllocEntry.rows,AllocEntry.startRows,Early.code,List.map_append,
+      List.mem_append] at dispatch ⊢
+    grind only
+  · exact requestWindows (List.mem_append_left _ cache)
+  exact boundarySites (List.mem_append_right _ drop)
+
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 
 theorem fetch (img : Image) :
     M0.Mapped.windows img Console.program.rows ⊢@{IProp GF}
-      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img Linear.rows := by
+      M0.Mapped.windows img mappingRows ∗ M0.Mapped.windows img Linear.allRows := by
   iintro #Hw
   isplit
   · iapply Replay.Program.subsetWindows img (fun _ h => firstSites h) $$ Hw
-  iapply Replay.Program.subsetWindows img (fun _ h => linearSites h) $$ Hw
+  iapply Replay.Program.subsetWindows img (fun _ h => allSites h) $$ Hw
 
 end M0.Runtime.Kspace.Table.Boot

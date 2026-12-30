@@ -12,7 +12,7 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-variable {b : BootConfig} {t : State} {a word : PAddr}
+variable {origin : Memory} {b : BootConfig} {t : State} {a word : PAddr}
 
 theorem left_eq_zero_iff (b : BootConfig) :
     left b (count b) = 0 ↔ b.limit.toNat % 2^30 = 0 := by
@@ -63,7 +63,7 @@ structure TailRequest (b : BootConfig) (t : State) (l : Page) : Prop where
   balance : (t.regs.get 19).toNat + l.width = b.limit.toNat % 2^30
   range : Loop.Range b.limit (t.regs.get 25) (t.regs.get 19)
 
-theorem Done.finished (h : Done b t a word) (zero : b.limit.toNat % 2^30 = 0) :
+theorem Done.finished (h : Done origin b t a word) (zero : b.limit.toNat % 2^30 = 0) :
     terminal b = Loop.finishedPC ∧ Loop.Ready t cursorDepth b.limit 0 ∧
     t.regs.get 10 = b.limit := by
   obtain ⟨s,ready,out⟩ := h.trace
@@ -78,7 +78,7 @@ theorem Done.finished (h : Done b t a word) (zero : b.limit.toNat % 2^30 = 0) :
   exact ⟨rfl,⟨loop.room,loop.space,loop.stack,loop.address,loop.size,loop.target,
     loop.stride,loop.flags,loop.kind,loop.present⟩,rfl⟩
 
-theorem Done.tailRequest (h : Done b t a word) (base : Cursor.Range b.limit)
+theorem Done.tailRequest (h : Done origin b t a word) (base : Cursor.Range b.limit)
     (nonzero : b.limit.toNat % 2^30 ≠ 0) :
     terminal b = DirectMap.exitPC ∧ TailRequest b t (tailPage b) := by
   obtain ⟨_,_,out⟩ := h.trace
@@ -93,7 +93,7 @@ theorem Done.tailRequest (h : Done b t a word) (base : Cursor.Range b.limit)
     post.following,post.present,post.level,post.flags,post.kind,post.address,post.space,
     largest_fits (r.base more),balance,after⟩⟩
 
-theorem Done.tail (h : Done b t a word) (base : Cursor.Range b.limit) :
+theorem Done.tail (h : Done origin b t a word) (base : Cursor.Range b.limit) :
     if b.limit.toNat % 2^30 = 0 then
       terminal b = Loop.finishedPC ∧ Loop.Ready t cursorDepth b.limit 0 ∧ t.regs.get 10 = b.limit
     else if 2^21 ≤ b.limit.toNat % 2^30 then

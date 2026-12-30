@@ -30,7 +30,7 @@ theorem skipRun (h : Ready b s root d idx value l) (stop : l = 1 ∨ value &&& 1
     rcases hk with rfl|rfl|rfl|rfl|rfl <;> rfl
   rw [skipTest,ite_eq_right leaf]
   rw [decide_eq_false leaf] at test
-  have second := presentRun h
+  have second := presentRun h.indirect
   rw [ite_eq_right (stop.resolve_left leaf)] at second
   refine ⟨_,run_chain test second,⟨h.input.stack,rfl,h.room.saved h.space,?_⟩,rfl,rfl⟩
   intro k hk
@@ -48,7 +48,7 @@ theorem skip (h : Ready b s root d idx value l) (stop : l = 1 ∨ value &&& 1 �
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry (s.own cpu)
       (skipRows l) (jumpPc (s.regs.get 1)) (t.own cpu) ∧ Unchanged s t d := by
   obtain ⟨u,branch,can,zero,mem⟩ := skipRun h stop
-  have head := prefixPath (rsw := rsw) cpu hc bank p cov ram h
+  have head := prefixPath (rsw := rsw) cpu hc bank p cov ram h.indirect
   have test := Early.run_pathWith bank cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _ branch
   have pop := Early.run_pathWith bank cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _ (leaveRun can)
   refine ⟨_,(head.append test).append pop,zero,restored can,?_⟩

@@ -19,17 +19,22 @@ variable {img : Image} {b : BootConfig} {s t u : State} {r : FreeRAM}
 theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
     (isa : DirectMap.PTE.Encode.ISA s.mem word) :
-    Linear.Ready b t a word 1 := by
+    Linear.Ready s.mem b t a word 1 := by
   obtain ⟨seen,_⟩ := h.install small
   obtain ⟨_,region,_⟩ := seen.vacant p cov small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
   obtain ⟨held,parent,child,_⟩ := h.fields p cov small
-  exact ⟨⟨closed.frame,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa⟩,
+  refine ⟨⟨closed.frame,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,?_⟩,
     h.loopReady small⟩
+  intro elf ro q k hit
+  obtain ⟨lo,hi⟩ : initRoPA.toNat ≤ q.toNat ∧ q.toNat+k ≤ initRoPA.toNat + initRoSize :=
+    View.inside_iff.mpr hit
+  exact h.keep p cov small (ro hit) (Nat.le_trans (by decide +kernel) lo)
+    (Nat.le_trans hi (by decide +kernel))
 
 def Linear.Result (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PAddr)
     (x : BitVec 32) (word : PAddr) :=
-  (∃ u, FirstMapping img b s u r a x word) ∧ Linear.Done b t a word
+  (∃ u, FirstMapping img b s u r a x word) ∧ Linear.Done s.mem b t a word
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)

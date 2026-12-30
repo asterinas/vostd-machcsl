@@ -44,7 +44,7 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
     p yes.1.1 ram seen enough narrow isa image replace_instructions
 
 /-- Transfer the first installed leaf to the induction invariant and execute
-the remaining complete 1 GiB requests and the entry checks for any smaller tail request. -/
+the remaining complete 1 GiB requests through the allocation decision and allocator prologue or the release call. -/
 theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
@@ -55,8 +55,8 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.boundary b)
-        iprop(∃ u : State, ⌜Boot.Linear.Reached image b t u r a x word⌝ ∗
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.nextPC b)
+        iprop(∃ u : State, ⌜Boot.Linear.Advanced image b t u r a x word⌝ ∗
           u.own cpu ∗ Boot.Linear.pages b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
@@ -69,9 +69,9 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hrest⟩
   have token : Tree.token (GF := GF) cpu b Pointer.bothDone.atLevel =
         Input.metadataToken b cpu := (ite_eq_left yes.1).symm
-  have nextStep := Boot.Linear.reach (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
-    Runtime.Format.Console.imageWithin p yes.1.1 ram mapped narrow isa image
-    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.linearSites h))
+  have nextStep := Boot.Linear.advance (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
+    Runtime.Format.Console.imageWithin p yes.1.1 ram kspaceImage.table mapped narrow isa image
+    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.allSites h))
   rw [token] at nextStep
   unfold Binary.resumeAt at nextStep
   iapply nextStep
@@ -80,6 +80,11 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
+      ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
+      ``Boot.Linear.toCache,``Boot.Linear.AtCache.fields,
+      ``Boot.Linear.allocate,``Boot.Linear.Allocating.args,``Boot.Linear.Reached.constants,
+      ``Boot.Linear.Advanced.aligned,``Boot.Linear.Advanced.partialPage,``Boot.Linear.Requested.fields,
+      ``DirectMap.Down.valid,``DirectMap.Drop.valid,``DirectMap.Vacancy.valid,``AllocEntry.decision,
       ``Boot.Linear.valid,``Boot.Linear.complete,``Boot.Linear.step,``Boot.Linear.leaf,``Boot.Linear.unused,
       ``Boot.Linear.Reached.address,``Boot.Linear.reach,``Boot.Linear.Reached.smaller,``Boot.Linear.Reached.finished,
       ``Boot.Linear.Done.tail,``Boot.FirstMapping.linear,``Boot.Linear.atLeastTwo,

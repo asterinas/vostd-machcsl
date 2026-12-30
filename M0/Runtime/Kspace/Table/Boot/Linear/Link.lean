@@ -11,7 +11,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3600000
 
-variable {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
+variable {origin : Memory} {b : BootConfig} {s t u v : State} {a word : PAddr} {i j : Nat}
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -26,14 +26,14 @@ theorem loopSites : DirectMap.Loop.rows ⊆ rows := by
   simp only [rows,inspectRows,List.mem_append,hx,true_or]
 
 omit ram small in
-theorem last (h : Ready b s a word (count b)) :
+theorem last (h : Ready origin b s a word (count b)) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word (count b))) rows (terminal b)
-      iprop(∃ t : State, ⌜Done b t a word⌝ ∗
+      iprop(∃ t : State, ⌜Done origin b t a word⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (count b))) := by
   obtain ⟨t,path,out⟩ := DirectMap.Loop.run cpu hc image (Tree.access cpu hc b rsw)
     h.loop (range (Cursor.Range.ofPlan p cov) (Nat.le_refl _))
-  have live : Live b t.mem a word (count b) := by
+  have live : Live origin b t.mem a word (count b) := by
     have act := out
     unfold Loop.Post at act
     split at act
@@ -48,10 +48,10 @@ theorem last (h : Ready b s a word (count b)) :
   ipureintro
   exact ⟨live,s,h,out⟩
 
-theorem run (h : Ready b s a word i) (hi : i ≤ count b) :
+theorem run (h : Ready origin b s a word i) (hi : i ≤ count b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(s.own cpu ∗ block (a+4096) 4096 (table word i)) rows (terminal b)
-      iprop(∃ t : State, ⌜Done b t a word⌝ ∗
+      iprop(∃ t : State, ⌜Done origin b t a word⌝ ∗
         t.own cpu ∗ block (a+4096) 4096 (table word (count b))) := by
   generalize hk : count b - i = k
   induction k generalizing i s with
@@ -67,8 +67,8 @@ theorem run (h : Ready b s a word i) (hi : i ≤ count b) :
       (fun t ready => ih ready less (by omega))
     exact Replay.Program.embedTransition path fun _ hit => (List.mem_append.mp hit).elim id id
 
-theorem valid (h : Ready b s a word i) (hi : i ≤ count b) :
-    (contract (GF := GF) cpu b s a word i).Valid phys (Tree.token cpu b rsw) cpu cfg :=
+theorem valid (h : Ready origin b s a word i) (hi : i ≤ count b) :
+    (contract (GF := GF) cpu origin b s a word i).Valid phys (Tree.token cpu b rsw) cpu cfg :=
   run cpu hc image p cov ram small h hi
 
 end M0.Runtime.Kspace.Table.Boot.Linear

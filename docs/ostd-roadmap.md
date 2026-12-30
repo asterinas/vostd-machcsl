@@ -12,8 +12,10 @@ it releases the boot page table borrow, initializes both allocation
 pools and constructs the permanent root and its 256 child tables.
 
 1. Continue the [direct-map proof](../Verification/M0/DirectMap.lean)
-   after the complete 1 GiB prefix. Prove descent for 2 MiB and 4 KiB
-   tail requests and release the cursor guards on exit. Track the [occupied root slot](m0-audit.md) separately
+   from the allocator's first cache load for a 2 MiB or 4 KiB tail.
+   Establish the cache hit, install the child table and map the remaining
+   bytes. For aligned ends, complete the DFS that releases the descriptor
+   lock after the cursor drops its guards. Track the [occupied root slot](m0-audit.md) separately
    on the 512 GiB path. Extend later allocator refills through pool
    transfers while preserving the partial results for smaller banks.
 2. Extend the logging and descriptor proofs to AP allocations across
