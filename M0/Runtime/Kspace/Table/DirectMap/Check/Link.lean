@@ -25,6 +25,21 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image access ram
 
+theorem atLevel {l : Page} {va : PAddr} {i : Nat} {present : Bool} (h : ReadyFor s l d)
+    (obj : Guard s.mem a d l va)
+    (frame : Slot.Frame b a) (region : Memset.Region b.ram a 4096)
+    (f : Bytes) (index : shiftedLevel l va &&& 511 = Enter.ord i) (hi : i < 512)
+    (flag : Enter.selected f i &&& 1 = if present then 1 else 0) :
+    ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f)
+      rows (if present then presentPC else vacantPC) iprop(t.own cpu ∗ block a 4096 f) ∧
+      Checked s t l i present := by
+  have setupPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (setupRun h obj)
+  have trace := inspectRunAt (i := i) (present := present) (located s a l d va)
+    f region rfl index h.bias frame.aligned hi flag
+  have path := Enter.lendPath cpu hc access ram trace
+  rw [rows,sites,code,List.map_append]
+  exact ⟨_,(setupPath.frame _).append path,postAt s a l va _ d i present⟩
+
 theorem pageRunAt {va : PAddr} {i : Nat} {present : Bool} (h : Ready s limit d)
     (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) va)
     (frame : Slot.Frame b a) (region : Memset.Region b.ram a 4096)
@@ -32,13 +47,8 @@ theorem pageRunAt {va : PAddr} {i : Nat} {present : Bool} (h : Ready s limit d)
     (flag : Enter.selected f i &&& 1 = if present then 1 else 0) :
     ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f)
       rows (if present then presentPC else vacantPC) iprop(t.own cpu ∗ block a 4096 f) ∧
-      PostAt s t limit i present := by
-  have setupPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (setupRun h obj)
-  have trace := inspectRunAt (i := i) (present := present) (located s a limit d va)
-    f region rfl index h.bias frame.aligned hi flag
-  have path := Enter.lendPath cpu hc access ram trace
-  rw [rows,sites,code,List.map_append]
-  exact ⟨_,(setupPath.frame _).append path,postAt s a limit va _ d i present⟩
+      PostAt s t limit i present :=
+  atLevel cpu hc image access ram h.initial (.ofObject obj) frame region f index hi flag
 
 theorem pageRun (h : Ready s limit d)
     (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48))

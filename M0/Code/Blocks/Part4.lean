@@ -80,6 +80,9 @@ def nodeFind_at358 : Replay.Piece :=
 def nodeFind_at360 : Replay.Piece :=
   Replay.basic (rv_pc% KA.nodeFind [360]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [360], rv_pc% KA.nodeFind [363]])
 
+def nodeFind_at362 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.nodeFind [362]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [362], rv_pc% KA.nodeFind [363]])
+
 def nodeFind_at363 : Replay.Piece :=
   Replay.basic (rv_pc% KA.nodeFind [363]) (rv_sites% KA.snapshot [rv_pc% KA.nodeFind [363], rv_pc% KA.nodeFind [376]])
 
@@ -391,8 +394,5 @@ def normalizeRegions_at283 : Replay.Piece :=
 
 def normalizeRegions_at290 : Replay.Piece :=
   Replay.basic (rv_pc% KA.normalizeRegions [290]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [290], rv_pc% KA.normalizeRegions [291]])
-
-def normalizeRegions_at291 : Replay.Piece :=
-  Replay.basic (rv_pc% KA.normalizeRegions [291]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [291], rv_pc% KA.normalizeRegions [299]])
 
 end M0.Runtime.Blocks

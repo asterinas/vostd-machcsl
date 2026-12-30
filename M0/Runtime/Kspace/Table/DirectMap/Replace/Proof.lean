@@ -37,22 +37,20 @@ theorem Ready.objectAfter (h : Ready s a d limit va) {q : PAddr} {k : Nat}
     (.inl (Nat.le_trans below (Nat.le_trans (by omega) (Nat.le_of_eq cursor.symm))))
 
 theorem Ready.read (h : Ready s a d limit va) (post : Prologue.Post s u (depth d)) :
-    Read.Ready u a limit d (Stack.addr d + 48) va := by
-  refine ⟨post.cursor.trans h.cursor,(post.keeps 11 (by decide)).trans h.cursor,
-    h.objectAfter post.writes ?_,h.aligned⟩
+    Read.Ready u a (.large (first limit)) (Stack.addr d + 48) va := by
   have first : (Prologue.base (depth d)).toNat =
       initStackPA.toNat + (depth d + 48) := (Prologue.area h.opening.room).start
   have lower := h.lower
   have hi : initStackPA.toNat + (depth d + 48) + 48 ≤ initStackPA.toNat + d := by
     unfold depth
     omega
-  exact Nat.le_trans (Nat.le_of_eq (congrArg (· + 48) first)) hi
-
-theorem Ready.pass (h : Ready s a d limit va) (saved : Prologue.Post s u (depth d))
-    (read : Read.Post u v limit d pte (Stack.addr d + 48) va i) :
-    Pass.Ready v (depth d) (Check.guardVA limit d) pte (Table.Enter.ord i) :=
-  ⟨h.opening.room,read.mem.symm ▸ saved.space,(read.keeps 2 (by decide)).trans saved.stack,
-    read.guard,read.pte,read.slot⟩
+  have obj := h.objectAfter post.writes (Nat.le_trans (Nat.le_of_eq (congrArg (· + 48) first)) hi)
+  refine ⟨post.cursor.trans h.cursor,(post.keeps 11 (by decide)).trans h.cursor,
+    ?_,Check.Guard.ofObject obj,h.aligned⟩
+  rw [show (Page.large (DirectMap.first limit)).level = Cursor.Lock.byteLevel limit by
+    unfold DirectMap.first Cursor.Lock.byteLevel Cursor.level
+    split <;> rfl]
+  exact obj.level
 
 theorem frameWrites (room : Room n) (first : Writes s.mem m (Prologue.base n) 48)
     (last : Writes m t.mem (Pass.base n) 24) : Writes s.mem t.mem (Pass.base n) 72 := by
@@ -61,7 +59,7 @@ theorem frameWrites (room : Room n) (first : Writes s.mem m (Prologue.base n) 48
   exact (first.widen (by omega) (by omega)).trans (last.widen (by omega) (by omega))
 
 theorem post (h : Ready s a d limit va) (saved : Prologue.Post s u (depth d))
-    (read : Read.Post u v limit d pte (Stack.addr d + 48) va i)
+    (read : Read.Post u v (.large (first limit)) pte (Stack.addr d + 48) va i)
     (call : Pass.Post v t (depth d) (Check.guardVA limit d) pte (Table.Enter.ord i)) :
     Post s t a d limit pte va i := by
   have room := h.opening.room
@@ -86,7 +84,8 @@ theorem post (h : Ready s a d limit va) (saved : Prologue.Post s u (depth d))
       omega
     exact Nat.le_trans (Nat.le_of_eq (congrArg (· + 72) pa)) hi
   refine ⟨h.lower,call.ra,?_,?_,?_,call.result,call.entryPtr,(keep 12 (by decide)).trans h.item,
-    (call.keeps 18 (by decide)).trans read.start,(call.keeps 19 (by decide)).trans read.level,
+    (call.keeps 18 (by decide)).trans read.start,(call.keeps 19 (by decide)).trans (read.level.trans (by
+      unfold first Cursor.level; split <;> rfl)),
     keep,obj,call.record,saved.saved.keep room last,call.space,⟨_,saved.writes,last⟩,all⟩
   · rw [call.keeps 2 (by decide),read.keeps 2 (by decide),saved.stack]
   · rw [call.keeps 8 (by decide),read.receiver,saved.keeps 10 (by decide),h.receiver]

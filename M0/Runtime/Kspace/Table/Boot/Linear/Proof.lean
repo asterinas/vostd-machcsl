@@ -52,9 +52,9 @@ theorem Live.install (h : Live origin b src.mem a word i) (p : Plan b) (base : C
   have req := enter.request
   have space : Walk.StackSpace u.mem := enter.space
   rw [←same] at obj req space
-  exact ⟨small,Replace.fromBranchAt cursorRoom (by decide +kernel) space branch obj held.frame.aligned,
+  exact ⟨Replace.fromBranchAt cursorRoom (by decide +kernel) space branch obj held.frame.aligned,
     req,held,child,h.region,index base small (Nat.le_of_lt hi),Nat.lt_trans hi (count_lt small),
-    by rw [slot,ite_eq_right (Nat.lt_irrefl i)],isa,guard small hi⟩
+    by rw [slot,ite_eq_right (Nat.lt_irrefl i)],isa,guard small (Nat.le_of_lt hi)⟩
 
 theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (hi : i < count b)

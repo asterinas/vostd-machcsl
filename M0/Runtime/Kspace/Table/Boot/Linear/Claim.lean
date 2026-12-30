@@ -1,5 +1,4 @@
-import M0.Runtime.Kspace.Table.Boot.Linear.Hit
-import M0.Runtime.Kspace.Table.Cached.Proof
+import M0.Runtime.Kspace.Table.Boot.Linear.Callback
 
 /-! Take the page returned by the cache out of the free pool exactly
 once. The same claim, clearing, lock and encoding proofs apply when
@@ -75,34 +74,20 @@ theorem toClaim (h : Reached img b s u r a x word) (small : Cursor.wide b.limit 
   obtain ⟨v,hit,ret⟩ := toHit cpu hc image (Tree.access cpu hc b rsw) p cov h small atCache
   obtain ⟨_,_,_,_,_,fresh,out⟩ := ret.pick
   let g := fun j => real.byte ((newPage b r a).toNat + j)
-  have start := AllocEntry.Success.startFromRequest (rsw := rsw) cpu hc image p cov ram
-    out.input fresh.2.1 g
   have take := fresh.take (GF := GF) ram real
-  apply (hit.frame _).append
-  apply Binary.path.bind (post := fun w => AllocEntry.Success.Fresh b v w (newPage b r a) callDepth 3)
-    (own := fun w => iprop((w.own cpu ∗ pair b r a (table word (count b))) ∗ otherPages b real r a))
-    (b := AllocEntry.lockReturn) (xs := AllocEntry.Success.prefixRows)
-  · apply (start.frame iprop(block (a+4096) 4096 (table word (count b)) ∗
-        otherPages b real r a)).consequence
-    · unfold pages Cursor.Pages.other otherPages
-      iintro ⟨Hv,Hroot,Hparent,Hpool,Hused⟩
-      icases take $$ Hpool with ⟨Hnew,Hrest⟩
-      iframe Hv Hnew Hparent Hroot Hrest Hused
-    unfold pair
-    iintro ⟨⟨%w,%held,Hw,Hnew⟩,Hparent,Hother⟩
-    iexists w
-    iframe Hw Hnew Hparent Hother
-    ipureintro
-    exact held
-  intro w held
-  have encode := AllocEntry.Success.pointerFromRequest (rsw := rsw) cpu hc image p cov ram
-    out.input fresh.2.1.mapped (by decide +kernel) held
-  apply (encode.frame iprop(pair b r a (table word (count b)) ∗ otherPages b real r a)).consequence
-  · iintro ⟨⟨Hw,Hpair⟩,Hother⟩
-    iframe Hw Hpair Hother
-  iintro ⟨⟨%z,%packed,Hz⟩,Hpair,Hother⟩
+  let rest := iprop(block (a+4096) 4096 (table word (count b)) ∗
+    otherPages (GF := GF) b real r a)
+  have split : pages (GF := GF) b real r a word ⊢ block (newPage b r a) 4096 g ∗ rest := by
+    unfold pages Cursor.Pages.other rest otherPages g
+    iintro ⟨Hroot,Hparent,Hpool,Hused⟩
+    icases take $$ Hpool with ⟨Hnew,Hrest⟩
+    iframe Hnew Hparent Hroot Hrest Hused
+  have enc := callbackEncode (rsw := rsw) cpu hc image p cov ram out.input fresh.2.1 g split
+  apply ((hit.frame _).append enc).consequence .rfl
+  unfold pair rest
+  iintro ⟨%z,%packed,Hz,Hnew,Hparent,Hother⟩
   iexists z
-  iframe Hz Hpair Hother
+  iframe Hz Hparent Hnew Hother
   ipureintro
   exact ⟨v,ret,packed⟩
 

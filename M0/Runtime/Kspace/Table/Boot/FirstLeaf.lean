@@ -24,7 +24,7 @@ def AtEncoder (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM) (a : PA
     (x : BitVec 32) :=
   Inspected img b s r a x ∧ ∃ u v,
     DirectMap.Replace.Post s u (a+4096) cursorDepth b.limit 0 ∧
-    Vacant.Post b u v (a+4096) cursorDepth b.limit 0 0 ∧ Item.Post v t cursorDepth b.limit
+    Vacant.Post b u v (a+4096) cursorDepth (.large (DirectMap.first b.limit)) 0 0 (DirectMap.Check.idx b.limit) ∧ Item.Post v t cursorDepth (.large (DirectMap.first b.limit))
 
 theorem AtEncoder.fields (h : AtEncoder img b s t r a x) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :

@@ -16,7 +16,7 @@ variable {img : Image} {b : BootConfig} {s t u : State} {r : FreeRAM}
 
 def Counted (img : Image) (b : BootConfig) (t : State) (r : FreeRAM) (a : PAddr)
     (x : BitVec 32) :=
-  ∃ s, Replacing img b s r a x ∧ Vacant.Post b s t (a+4096) cursorDepth b.limit 0 0
+  ∃ s, Replacing img b s r a x ∧ Vacant.Post b s t (a+4096) cursorDepth (.large (DirectMap.first b.limit)) 0 0 (DirectMap.Check.idx b.limit)
 
 theorem Counted.fields (h : Counted img b t r a x) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
@@ -36,7 +36,7 @@ theorem Counted.fields (h : Counted img b t r a x) (p : Plan b)
     exact (by decide : (4096 : PAddr) ≠ 0) (BitVec.add_right_eq_self.mp eq.symm)
   exact ⟨post.held p cursorRoom lock,
     post.sibling p cursorRoom lock.frame closed.frame diff header,post.count,post.absent,
-    by simpa only [DirectMap.Check.idx,small,Bool.false_eq_true,↓reduceIte] using
+    by simpa only [DirectMap.Check.firstGuard,DirectMap.Check.idx,small,Bool.false_eq_true,↓reduceIte] using
       post.record p cursorRoom lock.frame⟩
 
 end M0.Runtime.Kspace.Table.Boot

@@ -11,6 +11,9 @@ namespace M0.Runtime.Blocks
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
+def skipNode_at37 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.skipNode [37]) (rv_sites% KA.snapshot [rv_pc% KA.skipNode [37], rv_pc% KA.skipNode [42]])
+
 def skipNode_at42 : Replay.Piece :=
   Replay.basic (rv_pc% KA.skipNode [42]) (rv_sites% KA.snapshot [rv_pc% KA.skipNode [42], rv_pc% KA.skipNode [44]])
 

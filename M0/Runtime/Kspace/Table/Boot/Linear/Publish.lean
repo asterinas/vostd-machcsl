@@ -25,29 +25,17 @@ theorem Encoded.input (h : Encoded img b s u t r a word) (p : Plan b)
   obtain ⟨_,ret,packed⟩ := h.trace
   obtain ⟨_,_,call,eq,_,_,served⟩ := ret.pick
   have root := call.live.held.frame
-  have keep := (served.preserved p root cacheRoom.lower).trans
-    (packed.preservedFromRequest p root served.input.frame (entry.distinct small eq).1
-      callRoom (by decide +kernel))
-  obtain ⟨_,_,_,_,_,arg,parent,_⟩ := call.args
-  have addr := (packed.keeps 8 (by decide)).trans ((served.post.kept 8 (by decide)).trans arg)
-  have guard := (packed.keeps 20 (by decide)).trans ((served.post.kept 20 (by decide)).trans parent)
-  obtain ⟨_,fresh,enc⟩ := packed.trace
-  obtain ⟨_,_,_,locked,_⟩ := fresh.trace
+  have region := call.live.region
+  have prior := call.live.child
   have ref : parentRef b = Stack.addr cursorDepth + 48 + 32 + 8 := by
     rw [parentRef,Check.guardVA,Check.offset,Cursor.New.Pack.selected,small]
     rfl
   obtain ⟨_,req,rfl⟩ := call.trace
   obtain ⟨_,v,_,vacant,layout,rfl⟩ := req.trace
-  have position := (callRoom.writes v).keep vacant.index.2
-    (.inl (by rw [callRoom.pastSpills,entrySP,callRoom.frame.second]; omega))
-  refine ⟨addr,enc.encoded,guard,(enc.keeps 23 (by decide)).trans locked.bias,
-    ⟨layout.desc.1,keep.keep layout.desc.2 (.inl ?_)⟩,
-    ⟨vacant.index.1,keep.keep position (.inl (by decide +kernel))⟩,
-    keep.keep call.live.child (.inr (.inl ⟨Nat.le_refl _,by omega⟩)),root,call.live.region,
-    layout.pte.1,keep.has ⟨_,layout.pte.2⟩,?_,count_lt small⟩
-  · rw [ref]
-    decide +kernel
-  rw [ref]
-  decide +kernel
+  have keep := callbackKeep (img := img) (c := v) (ref := parentRef b) p served packed
+    root (entry.distinct small eq).1
+  exact callbackInput served packed keep root region
+    (keep.keep prior (.inr (.inl ⟨Nat.le_refl _,by omega⟩))) layout.desc vacant.index layout.space
+    (count_lt small) (by rw [ref]; decide +kernel) (by rw [ref]; decide +kernel)
 
 end M0.Runtime.Kspace.Table.Boot.Linear

@@ -13,10 +13,10 @@ On the ordinary path the proof populates the buddy allocator and constructs
 the permanent Sv48 root. It accounts for the root, 256 child tables and
 seven remaining cached pages. On the vacant path the
 [direct-map proof](Verification/M0/DirectMap.lean) installs all complete
-1 GiB leaves. For an aligned end the cursor destructor releases the
-guard and returns. A partial tail consumes one cached page, clears it
-and links it as a new level-two table. Six cached pages remain, and
-the new table still needs its first leaf or lower-level pointer.
+1 GiB leaves. At an aligned end it releases the guard and reaches the
+descriptor cursor call. For a partial tail it installs the first 2 MiB
+or 4 KiB leaf, advances the cursor and tests the remaining length.
+The proof decodes the new Sv48 tables for every byte mapped so far.
 If the physical end is
 at least 512 GiB and construction succeeds, the attempted 512 GiB
 mapping encounters an existing child and reaches `panic_fmt`.

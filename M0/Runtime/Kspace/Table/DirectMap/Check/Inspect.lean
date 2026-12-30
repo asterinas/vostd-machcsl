@@ -66,8 +66,8 @@ theorem inspectRunAt (s : State) (f : Bytes) (region : Memset.Region bank a 4096
     (by decide +kernel) (by exact taken) (by kernel_rfl)]
   cases present <;> rfl
 
-theorem postAt (s : State) (a limit va pte : PAddr) (d i : Nat) (present : Bool) :
-    PostAt s (testedAt (indexedAt (located s a limit d va) a i) pte present) limit i present := by
+theorem postAt (s : State) (a : PAddr) (l : Page) (va pte : PAddr) (d i : Nat) (present : Bool) :
+    Checked s (testedAt (indexedAt (located s a l d va) a i) pte present) l i present := by
   refine ⟨rfl,rfl,rfl,rfl,?_,rfl⟩
   intro k hk
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
@@ -83,27 +83,5 @@ theorem masked (limit : PAddr) : shifted limit &&& 511 = Enter.ord (idx limit) :
 theorem idx_lt (limit : PAddr) : idx limit < 512 := by unfold idx; split <;> decide
 
 def flagValue (limit : PAddr) : PAddr := if wide limit then 1 else 0
-
-abbrev indexed (s : State) (a limit : PAddr) := indexedAt s a (idx limit)
-abbrev tested (s : State) (pte limit : PAddr) := testedAt s pte (wide limit)
-
-theorem indexRun (desc : s.regs.get 10 = Slot.va a 0) (bits : s.regs.get 11 = shifted limit)
-    (bias : s.regs.get 22 = Clear.delta) (aligned : a.toNat % 4096 = 0) :
-    Early.run indexPC s index bank = some (loadPC,indexed s a limit) :=
-  indexRunAt desc (by rw [bits,masked]) bias aligned
-
-theorem inspectRun (s : State) (f : Bytes) (region : Memset.Region bank a 4096)
-    (desc : s.regs.get 10 = Slot.va a 0) (bits : s.regs.get 11 = shifted limit)
-    (bias : s.regs.get 22 = Clear.delta) (aligned : a.toNat % 4096 = 0)
-    (flag : Enter.selected f (idx limit) &&& 1 = flagValue limit) :
-    Early.run indexPC (Memset.lend s a 4096 f) inspect bank =
-      some (exitPC limit,Memset.lend (tested (indexed s a limit)
-        (Enter.selected f (idx limit)) limit) a 4096 f) :=
-  inspectRunAt (present := wide limit) s f region desc (by rw [bits,masked]) bias aligned
-    (idx_lt limit) flag
-
-theorem post (s : State) (a limit pte : PAddr) (d : Nat) :
-    Post s (tested (indexed (located s a limit d) a limit) pte limit) limit :=
-  postAt s a limit (direct 0) pte d (idx limit) (wide limit)
 
 end M0.Runtime.Kspace.Table.DirectMap.Check

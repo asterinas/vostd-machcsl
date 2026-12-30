@@ -7,11 +7,43 @@ import M0.Runtime.Metadata.Borrow.Segment.Contract
 locked cursor level. The actual load belongs to the next contract. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Down
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator Iris
-open Cursor.New.Pack (selected)
-open Cursor.Dfs.Start (ppnMask)
+open Cursor.Dfs.Start (Depth ppnMask)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2200000
+
+/- The backward edge after publishing a guard bypasses the initial
+loads. Only the active guard and the cursor address are read here. -/
+def compareSites := (compareLevel ++ (select ++ readGuard)) ++ ((scale ++ shift) ++ locate)
+def compareRows := code compareSites
+
+theorem splitRows : rows = code init ++ compareRows := by kernel_rfl
+
+structure ReadyAt (s : State) (a : PAddr) (d : Nat) (l : Depth) (va : PAddr) (i : Nat) : Prop where
+  cursor : s.regs.get 8 = Stack.addr d + 48
+  current : s.regs.get 11 = l.tag
+  request : s.regs.get 21 ≤ l.tag
+  bias : s.regs.get 22 = Clear.delta
+  maximum : s.regs.get 23 = 3
+  guard : Check.Guard s.mem a d (.large l) va
+  aligned : a.toNat % 4096 = 0
+  index : Check.shiftedLevel (.large l) va &&& 511 = Table.Enter.ord i
+  bound : i < 512
+
+structure PostAt (s t : State) (a : PAddr) (d : Nat) (l : Depth) (i : Nat) : Prop where
+  descriptor : t.regs.get 10 = Slot.va a 0
+  address : t.regs.get 12 = wordAt (direct a) i
+  guard : t.regs.get 13 = Check.guardAt (.large l) d
+  table : t.regs.get 14 = direct a
+  index : t.regs.get 15 = Table.Enter.ord i
+  bound : i < 512
+  keeps : ∀ k : BitVec 5, k ∉ [10,12,13,14,15] → t.regs.get k = s.regs.get k
+  mem : t.mem = s.mem
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (a : PAddr) (d : Nat) (l : Depth) (i : Nat) :
+    Binary.Contract GF :=
+  Segment.contract cpu comparePC exitPC compareSites s (fun t => PostAt s t a d l i)
 
 structure Ready (s : State) (a : PAddr) (d : Nat) (limit va : PAddr) (i : Nat) : Prop where
   cursor : s.regs.get 8 = Stack.addr d + 48

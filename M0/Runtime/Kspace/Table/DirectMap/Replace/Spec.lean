@@ -20,6 +20,26 @@ variable {root child : PAddr}
 
 def depth (d : Nat) := d-256
 
+/-- The read is performed after the spill. State exactly which
+cursor fields must still be readable at that point. -/
+structure Input (s : State) (a : PAddr) (n : Nat) (l : Page) (base va : PAddr) : Prop where
+  opening : Prologue.Ready s n
+  read : ∀ {u}, Prologue.Post s u n → Read.Ready u a l base va
+
+structure Visit (s t : State) (n : Nat) (l : Page) (base va pte : PAddr) (i : Nat) : Prop where
+  trace : ∃ u v, Prologue.Post s u n ∧ Read.Post u v l pte base va i ∧
+    Pass.Post v t n (base + Check.slotOffset l) pte (Table.Enter.ord i)
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (s : State) (a : PAddr) (n : Nat) (l : Page) (base va : PAddr)
+    (i : Nat) (f : Bytes) : Binary.Contract GF where
+  entry := entry
+  exitPC := exitPC
+  code := rows
+  pre := iprop(s.own cpu ∗ block a 4096 f)
+  post := iprop% ∃ t : State, ⌜Visit s t n l base va (Table.Enter.selected f i) i⌝ ∗
+    t.own cpu ∗ block a 4096 f
+
 structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (va : PAddr := direct 0) :
     Prop where
   room : Cursor.Room d

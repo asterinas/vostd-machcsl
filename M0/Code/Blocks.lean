@@ -602,9 +602,11 @@ def table (x : Special) : Replay.Program :=
                   (.fork 0xffffffff802741be
                     (.leaf nodeFind_at357)
                     (.fork 0xffffffff802741fc
-                      (.fork 0xffffffff802741ce
-                        (.fork 0xffffffff802741c6 (.leaf nodeFind_at358) (.leaf nodeFind_at360))
-                        (.fork 0xffffffff802741f6 (.leaf nodeFind_at363) (.leaf nodeFind_at376)))
+                      (.fork 0xffffffff802741c6
+                        (.leaf nodeFind_at358)
+                        (.fork 0xffffffff802741ce
+                          (.fork 0xffffffff802741ca (.leaf nodeFind_at360) (.leaf nodeFind_at362))
+                          (.fork 0xffffffff802741f6 (.leaf nodeFind_at363) (.leaf nodeFind_at376))))
                       (.leaf nodeFind_at379)))))
               (.fork 0xffffffff802742b4
                 (.fork 0xffffffff80274262

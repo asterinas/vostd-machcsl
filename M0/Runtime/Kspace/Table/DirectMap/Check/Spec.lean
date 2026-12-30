@@ -1,5 +1,6 @@
 import M0.Runtime.Kspace.Table.DirectMap.Check.Code
 import M0.Runtime.Kspace.Table.DirectMap.Spec
+import M0.Runtime.Kspace.Table.DirectMap.Page
 import M0.Runtime.Kspace.Table.Cursor.Dfs.Root.Spec
 import M0.Runtime.Kspace.Table.Cursor.New.Return.Client
 
@@ -29,19 +30,72 @@ def Lookup (b : BootConfig) (a child : PAddr) (out : Output) (limit : PAddr) : P
   if wide limit then Memset.Region b.ram a 4096 ∧ Enter.selected out.page 256 &&& 1 = 1
   else Memset.Region b.ram child 4096 ∧ child ∈ out.cache.used
 
+def offset (limit : PAddr) := BitVec.ofNat 64 (16 * Cursor.New.Pack.selected limit)
+def guardVA (limit : PAddr) (d : Nat) := Stack.addr d + 48 + offset limit
+
+def slotOffset (l : Page) := (l.tag + (-1)) <<< 4
+def guardAt (l : Page) (d : Nat) := Stack.addr d + 48 + slotOffset l
+def shiftedLevel (l : Page) (va : PAddr) := va >>> Sail.BitVec.extractLsb (l.factor + 3) 5 0
+
+/-- A cursor can be read at the initial level or after publishing a child.
+A load only needs the active guard, its descriptor and the current VA. -/
+structure Fields (m : Memory) (a base : PAddr) (l : Page) (va : PAddr) : Prop where
+  active : Read imageBank m (base + slotOffset l) 8 1
+  descriptor : Read imageBank m (base + slotOffset l + 8) 8 (Slot.va a 0)
+  start : Read imageBank m (base + 80) 8 va
+
+abbrev Guard (m : Memory) (a : PAddr) (d : Nat) := Fields m a (Stack.addr d + 48)
+
+theorem validLevel (l : Page) : bcond .BLTU 3 (l.tag + (-1)) = false := by
+  cases l with
+  | base => decide +kernel
+  | large x => cases x <;> decide +kernel
+
+theorem firstGuard (limit : PAddr) (d : Nat) : guardAt (.large (first limit)) d = guardVA limit d := by
+  unfold guardAt first guardVA offset Cursor.New.Pack.selected
+  split <;> rfl
+
+theorem Guard.ofObject {m : Memory} {va : PAddr}
+    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va) :
+    Guard m a d (.large (first limit)) va := by
+  have below : Cursor.New.Pack.selected limit < 4 := by
+    unfold Cursor.New.Pack.selected; split <;> decide
+  have live := obj.tag _ below
+  rw [Cursor.New.Pack.active,ite_eq_left rfl] at live
+  refine ⟨?_,?_,obj.start⟩
+  · change Read imageBank m (guardAt (.large (first limit)) d) 8 1
+    rw [firstGuard]; exact live
+  change Read imageBank m (guardAt (.large (first limit)) d + 8) 8 (Slot.va a 0)
+  rw [firstGuard,guardVA,offset,BitVec.add_assoc,show (8 : PAddr) = BitVec.ofNat 64 8 by rfl,
+    ← BitVec.ofNat_add]
+  exact obj.guard
+
+structure ReadyFor (s : State) (l : Page) (d : Nat) : Prop where
+  cursor : s.regs.get 8 = Stack.addr d + 48
+  level : s.regs.get 21 = l.tag
+  factor : s.regs.get 20 = l.factor
+  bias : s.regs.get 22 = Clear.delta
+
 structure Ready (s : State) (limit : PAddr) (d : Nat) : Prop where
   cursor : s.regs.get 8 = Stack.addr d + 48
   level : s.regs.get 21 = Cursor.level limit
   factor : s.regs.get 20 = (first limit).factor
   bias : s.regs.get 22 = Clear.delta
 
-structure PostAt (s t : State) (limit : PAddr) (i : Nat) (present : Bool) : Prop where
+theorem Ready.initial (h : Ready s limit d) : ReadyFor s (.large (first limit)) d := by
+  refine ⟨h.cursor,?_,h.factor,h.bias⟩
+  rw [h.level,Cursor.level,first]
+  split <;> rfl
+
+structure Checked (s t : State) (l : Page) (i : Nat) (present : Bool) : Prop where
   tag : t.regs.get 10 = if present then 1 else 0
   offset : t.regs.get 11 = Enter.offset i
-  shift : t.regs.get 20 = amount limit
-  order : t.regs.get 21 = Cursor.level limit + (-1)
+  shift : t.regs.get 20 = l.factor + 3
+  order : t.regs.get 21 = l.tag + (-1)
   keeps : ∀ k : BitVec 5, k ∉ [10,11,20,21] → t.regs.get k = s.regs.get k
   mem : t.mem = s.mem
+
+abbrev PostAt (s t : State) (limit : PAddr) := Checked s t (.large (first limit))
 
 abbrev Post (s t : State) (limit : PAddr) := PostAt s t limit (idx limit) (wide limit)
 

@@ -4,8 +4,8 @@ import M0.Runtime.Kspace.Table.Boot.Fetch
 import M0.Runtime.Kspace.Table.Boot.Linear.Address
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
-/-! The first insertion and all complete 1 GiB mappings as a continuation of the kernel-space
-checkpoint. This file discharges code identity against the loaded ELF.
+/-! Continue the kernel-space checkpoint through the whole-GiB prefix
+and the next loop test or the descriptor cursor call. This file discharges code identity against the loaded ELF.
 The launch checkpoint already owns all the required instruction windows. -/
 namespace M0.FileChecks
 open MachCSL M0.Early M0.Mapped M0.Runtime M0.Artifact M0.Runtime.Allocation
@@ -44,7 +44,8 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
     p yes.1.1 ram seen enough narrow isa image replace_instructions
 
 /-- Transfer the first installed leaf to the induction invariant and execute
-the remaining complete 1 GiB requests through the allocation decision and allocator prologue or the release call. -/
+all remaining full 1 GiB requests. An aligned end reaches the next cursor call.
+A partial tail installs the first smaller leaf and tests the remaining length. -/
 theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
@@ -81,6 +82,17 @@ run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
       ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
+      ``Boot.Linear.toNext,``Boot.Linear.ReadyNext.fields,``DirectMap.Next.valid,``DirectMap.Empty.valid,
+      ``DirectMap.Resume.valid,``DirectMap.Check.atLevel,``DirectMap.Down.validAt,``DirectMap.Replace.validLevel,
+      ``Boot.Install.Insert.valid,``Boot.Linear.writeMedium,``Boot.Linear.writeBase,``Boot.Linear.writeTail,
+      ``Boot.Linear.toPartial,``Boot.Linear.second,``Boot.Linear.reattach,``Boot.Linear.afterSecond,
+      ``Boot.Linear.tailLeaf,``Boot.Linear.Reattached.nested,``Boot.Linear.Advanced.tailAddress,
+      ``Boot.Linear.exitTail,``Boot.Linear.tailReturn,``Boot.Linear.Resumed.state,``Boot.Linear.tailIndex,
+      ``DirectMap.Forward.Inside.valid,``Boot.Linear.moveTail,``Boot.Linear.Moved.fields,
+      ``Boot.Linear.continueTail,``Boot.Linear.Continued.bounds,``Boot.Linear.Continued.next,
+      ``Boot.Linear.Advanced.decision,``Boot.Linear.Continued.size,``Boot.Linear.selectSmaller,
+      ``Boot.Linear.Continued.finished,``Boot.Install.advanceAlignedAt,``Boot.Install.Insert.returns,
+      ``Boot.Linear.Advanced.mapped,``Boot.Linear.Advanced.missing,``Boot.Linear.mappedEnd_le,
       ``Boot.Linear.toCache,``Boot.Linear.AtCache.fields,
       ``Boot.Linear.Reached.gp,``Boot.Linear.Reached.localPages,``Boot.Linear.toHit,
       ``Boot.Linear.AtReturn.pick,``Boot.Linear.toClaim,``Boot.Linear.Encoded.input,

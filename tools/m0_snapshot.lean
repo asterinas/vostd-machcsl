@@ -432,7 +432,7 @@ private def tableReplacedSpans : List Window :=
 private def tableMapTailNames : List (String × Selector) :=
   [("moveForward", .rust ["10page_table6cursor","6Cursor","12UserPtConfigE12move_forward"])]
 private def tableAdvanceSpans : List Window :=
-  [window "moveForward" 0 16, window "moveForward" 39 42]
+  [window "moveForward" 0 27, window "moveForward" 39 42]
 private def tableMapTailSpans : List Window :=
   [window "cursorMap" 71 73, window "cursorMap" 205 220]
 private def tableDownNames : List (String × Selector) :=
@@ -443,6 +443,9 @@ private def tableDownSpans : List Window :=
    window "initKernelTable" 159 162, window "cursorDrop" 0 39]
 private def tableUnlockSpans : List Window :=
   [window "unlockCursor" 0 56, window "unlockCursor" 63 73, window "unlockCursor" 84 100]
+private def tableResumeSpans : List Window :=
+  [window "cursorMap" 131 138, window "cursorMap" 173 180, window "cursorMap" 97 100,
+   window "initKernelTable" 162 214]
 private def tableInstallSpans : List Window := [window "pteReplace" 0 213]
 
 private def tableAllocEntrySpans : List Window := [window "tableAllocEntry" 0 100]
@@ -652,6 +655,8 @@ def main (args : List String) : IO Unit := do
   outputFile args "M0/Code/TableDownImage.lean" downImage
   let unlockImage ← generate img tables bindings [] tableUnlockSpans "" "tableUnlockSnapshot"
   outputFile args "M0/Code/TableUnlockImage.lean" unlockImage
+  let resumeImage ← generate img tables bindings [] tableResumeSpans "" "tableResumeSnapshot"
+  outputFile args "M0/Code/TableResumeImage.lean" resumeImage
   let blocks ← generate img tables bindings blockNames [] "extraBindings" "" "M0.Runtime.Blocks"
   outputFile args "M0/Code/Blocks/Bindings.lean" blocks
   for (name, file, ranges) in [("spill", "Spill", spillSpans), ("metadata", "Metadata", metadataSpans),
@@ -683,5 +688,6 @@ def main (args : List String) : IO Unit := do
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
-    tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length
+    tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length +
+    tableResumeSpans.length
   IO.println s!"Checked {keys.length} ELF symbols and {count} code ranges."

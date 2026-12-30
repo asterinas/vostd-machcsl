@@ -11,6 +11,9 @@ namespace M0.Runtime.Blocks
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
 
+def normalizeRegions_at291 : Replay.Piece :=
+  Replay.basic (rv_pc% KA.normalizeRegions [291]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [291], rv_pc% KA.normalizeRegions [299]])
+
 def normalizeRegions_at299 : Replay.Piece :=
   Replay.basic (rv_pc% KA.normalizeRegions [299]) (rv_sites% KA.snapshot [rv_pc% KA.normalizeRegions [299], rv_pc% KA.normalizeRegions [305]])
 
@@ -391,8 +394,5 @@ def skipNode_at10 : Replay.Piece :=
 
 def skipNode_at35 : Replay.Piece :=
   Replay.basic (rv_pc% KA.skipNode [35]) (rv_sites% KA.snapshot [rv_pc% KA.skipNode [35], rv_pc% KA.skipNode [37]])
-
-def skipNode_at37 : Replay.Piece :=
-  Replay.basic (rv_pc% KA.skipNode [37]) (rv_sites% KA.snapshot [rv_pc% KA.skipNode [37], rv_pc% KA.skipNode [42]])
 
 end M0.Runtime.Blocks

@@ -13,12 +13,12 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
-variable {s t u : State} {d : Nat} {limit word pa : PAddr} {m : Memory}
+variable {s t u : State} {d : Nat} {l : Page} {word pa : PAddr}
 
 open Iris.BI Iris.ProofMode
 
 theorem preserves (room : Cursor.Room d) (lower : 320 ≤ d)
-    (post : Item.Post u s d limit pa) (done : PageEntry.Post s t pa (Leaf.byte word))
+    (post : Item.Post u s d l pa) (done : PageEntry.Post s t pa (Leaf.byte word))
     {q : PAddr} {n : Nat} {x : BitVec (8*n)} (w : Word s.mem q n x)
     (above : initStackPA.toNat + Setup.depth d ≤ q.toNat) : Word t.mem q n x := by
   have frame := spill room lower post
@@ -41,7 +41,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d limit pa)
+theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l pa)
     (isa : ISA s.mem word) (check : Borrow.Encode.guardMask &&& pa = 0 := by decide +kernel) :
     Binary.path phys K cpu cfg Item.exitPC (s.own cpu) PageEntry.rows Item.returnPC
       iprop(∃ t : State, ⌜PageEntry.Post s t pa (Leaf.byte word)⌝ ∗ t.own cpu) := by

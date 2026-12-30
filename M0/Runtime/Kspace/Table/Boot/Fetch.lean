@@ -78,16 +78,27 @@ theorem attachSites : Linear.attachRows ⊆ Console.program.rows := by
 
 theorem allSites : Linear.allRows ⊆ Console.program.rows := by
   intro x hx
-  rcases List.mem_append.mp hx with loop | after
-  · exact linearSites loop
-  simp only [Linear.followRows,Linear.cacheRows,Linear.allocateRows,Linear.requestRows,
-    Linear.releaseRows,List.mem_append] at after
+  rcases List.mem_append.mp hx with tail | cleanup
+  case inr =>
+    apply boundarySites
+    simp only [Linear.nextRows,Linear.emptyRows,Linear.releaseRows,boundaryRows,exitRows,
+      List.mem_append] at cleanup ⊢
+    grind only
+  rcases List.mem_append.mp tail with partialRun | probe
+  case inr =>
+    exact boundarySites (List.mem_append_right _ (List.mem_append_right _ probe))
+  rcases List.mem_append.mp partialRun with after | more
+  case inr =>
+    rcases List.mem_append.mp more with resume | loop
+    · exact boundarySites (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ resume)))
+    exact linearSites loop
+  simp only [Linear.cacheRows,Linear.allocateRows,Linear.requestRows,List.mem_append] at after
   have site (member : x ∈ AllocEntry.rows) : x ∈ Console.program.rows := by
     apply Refill.tableRows
     simp only [Console.tableCode,List.mem_append,member,true_or,or_true]
-  rcases after with (((((down | entry) | alloc) | dispatch) | cache) | attached) | drop
-  · exact boundarySites (List.mem_append_left _ (List.mem_append_left _ down))
-  · exact boundarySites (List.mem_append_left _ (List.mem_append_right _ entry))
+  rcases after with ((((down | entry) | alloc) | dispatch) | cache) | attached
+  · exact boundarySites (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ down)))
+  · exact boundarySites (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ entry)))
   · have used : x ∈ AllocEntry.rows := by
       simp only [AllocEntry.rows,AllocEntry.startRows,AllocEntry.decisionRows,Early.code,
         List.map_append,List.mem_append] at alloc ⊢
@@ -98,8 +109,7 @@ theorem allSites : Linear.allRows ⊆ Console.program.rows := by
       List.mem_append] at dispatch ⊢
     grind only
   · exact requestWindows (List.mem_append_left _ cache)
-  · exact attachSites attached
-  exact boundarySites (List.mem_append_right _ (List.mem_append.mpr drop))
+  exact attachSites attached
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 

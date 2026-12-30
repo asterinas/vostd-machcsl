@@ -10,10 +10,8 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
-open Cursor.Dfs.Start (Depth)
 
-variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old : PAddr}
-    {d k : Nat} {n : BitVec 16}
+variable {m : Memory} {d : Nat}
 
 open Setup (sp localPA)
 

@@ -27,23 +27,54 @@ include hc image access
 variable (ram : bank.Within machine.ram)
 include ram
 
+theorem atLevel {n : Nat} {l : Page} {base : PAddr}
+    (h : Input s a n l base va) (region : Memset.Region bank a 4096) (f : Bytes)
+    (bits : Check.shiftedLevel l va &&& 511 = Table.Enter.ord i) (small : i < 512) :
+    ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f) rows exitPC
+      iprop(t.own cpu ∗ block a 4096 f) ∧
+      Visit s t n l base va (Table.Enter.selected f i) i := by
+  obtain ⟨u,beginPath,saved⟩ := Prologue.run cpu hc image access h.opening
+  obtain ⟨v,readPath,read⟩ :=
+    Read.runAt cpu hc image access ram (h.read saved) region f bits small
+  have ready : Pass.Ready v n (base + Check.slotOffset l) (Table.Enter.selected f i)
+      (Table.Enter.ord i) :=
+    ⟨h.opening.room,read.mem.symm ▸ saved.space,(read.keeps 2 (by decide)).trans saved.stack,
+      read.guard,read.pte,read.slot⟩
+  obtain ⟨t,callPath,call⟩ := Pass.run cpu hc image access ready
+  exact ⟨t,((beginPath.frame _).append readPath).append (callPath.frame _),
+    u,v,saved,read,call⟩
+
+theorem validLevel {n : Nat} {l : Page} {base : PAddr}
+    (h : Input s a n l base va) (region : Memset.Region bank a 4096) (f : Bytes)
+    (bits : Check.shiftedLevel l va &&& 511 = Table.Enter.ord i) (small : i < 512) :
+    (contractAt (GF := GF) cpu s a n l base va i f).Valid phys K cpu cfg := by
+  obtain ⟨t,path,out⟩ := atLevel cpu hc image access ram h region f bits small
+  unfold Binary.Contract.Valid
+  dsimp only [contractAt]
+  apply path.consequence .rfl
+  iintro H
+  iexists t
+  iframe H
+  ipureintro
+  exact out
+
 theorem runAt (h : Ready s a d limit va) (region : Memset.Region bank a 4096) (f : Bytes)
     (bits : Check.shiftedAt limit va &&& 511 = Table.Enter.ord i) (small : i < 512) :
     ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f) rows exitPC
       iprop(t.own cpu ∗ block a 4096 f) ∧
       Post s t a d limit (Table.Enter.selected f i) va i := by
-  obtain ⟨u,beginPath,saved⟩ := Prologue.run cpu hc image access h.opening
-  obtain ⟨v,readPath,read⟩ :=
-    Read.runAt cpu hc image access ram (h.read saved) region f bits small
-  obtain ⟨t,callPath,call⟩ := Pass.run cpu hc image access (h.pass saved read)
-  exact ⟨t,((beginPath.frame _).append readPath).append (callPath.frame _),
-    post h saved read call⟩
+  have input : Input s a (depth d) (.large (first limit)) (Stack.addr d + 48) va :=
+    ⟨h.opening,fun saved => h.read saved⟩
+  obtain ⟨t,path,⟨u,v,saved,read,call⟩⟩ := atLevel cpu hc image access ram input region f bits small
+  change Pass.Post v t (depth d) (Check.guardAt (.large (first limit)) d) _ _ at call
+  rw [Check.firstGuard] at call
+  exact ⟨t,path,post h saved read call⟩
 
 theorem run (h : Ready s a d limit) (region : Memset.Region bank a 4096) (f : Bytes) :
     ∃ t, Binary.path phys K cpu cfg entry iprop(s.own cpu ∗ block a 4096 f) rows exitPC
       iprop(t.own cpu ∗ block a 4096 f) ∧
       Post s t a d limit (Table.Enter.selected f (Check.idx limit)) :=
-  runAt cpu hc image access ram h region f (Check.masked limit) (Read.within limit)
+  runAt cpu hc image access ram h region f (Check.masked limit) (Check.idx_lt limit)
 
 theorem cached (h : Ready s a d limit) (region : Memset.Region bank a 4096)
     (hit : a ∈ inv.used) (real : BootImage) :
@@ -68,6 +99,6 @@ theorem validAt (h : Ready s a d limit va) (region : Memset.Region bank a 4096) 
 
 theorem valid (h : Ready s a d limit) (region : Memset.Region bank a 4096) (f : Bytes) :
     (contract (GF := GF) cpu s a d limit f).Valid phys K cpu cfg :=
-  validAt cpu hc image access ram h region f (Check.masked limit) (Read.within limit)
+  validAt cpu hc image access ram h region f (Check.masked limit) (Check.idx_lt limit)
 
 end M0.Runtime.Kspace.Table.DirectMap.Replace

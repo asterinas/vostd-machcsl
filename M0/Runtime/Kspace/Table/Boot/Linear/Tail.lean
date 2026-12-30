@@ -26,23 +26,29 @@ theorem terminal_eq (b : BootConfig) :
 def tailPage (b : BootConfig) : Page :=
   if 2^21 ≤ b.limit.toNat % 2^30 then .large .second else .base
 
+/-- For a sub-GiB suffix, only the 2 MiB alignment test can still
+affect the choice. This applies both before and after the first store. -/
+theorem selectSmaller {pa n : PAddr} (short : n.toNat < 2^30)
+    (alignment : 2^21 ≤ n.toNat → pa.toNat % 2^21 = 0 ∧ (direct pa).toNat % 2^21 = 0) :
+    Loop.selected pa n = if 2^21 ≤ n.toNat then .large .second else .base := by
+  have miss (l : Page) (width : 2^30 ≤ l.width) : ¬l.Fits pa (direct pa) n :=
+    fun fit => (Nat.not_le.mpr short) (Nat.le_trans width (Page.fits_iff.mp fit).1)
+  have second : (Page.large .second).Fits pa (direct pa) n ↔ 2^21 ≤ n.toNat := by
+    rw [Page.fits_iff]
+    exact ⟨And.left, fun h => ⟨h,alignment h⟩⟩
+  simp only [Loop.selected,largest,ite_eq_right (miss (.large .fourth) (by decide +kernel)),
+    ite_eq_right (miss (.large .third) (by decide +kernel)),second]
+
 theorem selectedTail (base : Cursor.Range b.limit) :
     Loop.selected (offset (count b)) (left b (count b)) = tailPage b := by
-  have short : (left b (count b)).toNat < 2^30 := by
-    rw [rest]
+  rw [tailPage,← rest]
+  apply selectSmaller
+  · rw [rest]
     exact Nat.mod_lt _ (by decide)
-  have miss (l : Page) (width : 2^30 ≤ l.width) :
-      ¬l.Fits (offset (count b)) (direct (offset (count b))) (left b (count b)) :=
-    fun fit => (Nat.not_le.mpr short) (Nat.le_trans width (Page.fits_iff.mp fit).1)
-  have second : (Page.large .second).Fits (offset (count b))
-      (direct (offset (count b))) (left b (count b)) ↔ 2^21 ≤ b.limit.toNat % 2^30 := by
-    rw [Page.fits_iff,rest]
-    have phys := offset_nat (Nat.le_refl (count b))
-    have virt := aligned base (Nat.le_refl _)
-    change 2^21 ≤ _ ∧ _ % 2^21 = 0 ∧ _ % 2^21 = 0 ↔ _
-    exact ⟨And.left, fun h => ⟨h,by omega,by omega⟩⟩
-  simp only [Loop.selected,largest,ite_eq_right (miss (.large .fourth) (by decide +kernel)),
-    ite_eq_right (miss (.large .third) (by decide +kernel)),second,tailPage]
+  intro _
+  have phys := offset_nat (Nat.le_refl (count b))
+  have virt := aligned base (Nat.le_refl _)
+  exact ⟨by omega,by omega⟩
 
 structure TailRequest (b : BootConfig) (t : State) (l : Page) : Prop where
   stack : t.regs.get 2 = Stack.addr cursorDepth

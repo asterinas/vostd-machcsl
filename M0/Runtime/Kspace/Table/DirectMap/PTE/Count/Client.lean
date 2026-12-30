@@ -22,8 +22,8 @@ theorem parentRoom (room : Cursor.Room d) (lower : 304 ≤ d) :
   unfold Replace.depth
   constructor <;> omega
 
-theorem fromSetup {i : Nat} (p : Plan b) (room : Cursor.Room d)
-    (post : Setup.Post s t a d limit pte i) (frame : Slot.Frame b a)
+theorem fromSetup {i : Nat} {l : Page} (p : Plan b) (room : Cursor.Room d)
+    (post : Setup.Post s t a d l pte i) (frame : Slot.Frame b a)
     (count : Word t.mem (Slot.pa b a 0) 2 n) (vacant : pte &&& 1 = 0 := by decide) :
     Ready b t a (Setup.parent d + 24) (Setup.parent d + 8) pte n := by
   have slot := Invoke.single (parentRoom room post.lower) post.space 8

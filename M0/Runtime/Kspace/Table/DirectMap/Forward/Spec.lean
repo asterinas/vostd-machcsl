@@ -1,8 +1,8 @@
 import M0.Runtime.Kspace.Table.DirectMap.Forward.Code
 import M0.Runtime.Kspace.Table.DirectMap.Enter.Bounds
 
-/-! The cursor and guard agree on the current level. No intermediate
-guard is dropped on this path, even when crossing an index boundary. -/
+/-! The cursor may have descended below its original lock level. Both the
+equal-level and nonzero-index cases leave all guards in place. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Forward
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator Iris
 open PadIntegral (Read)
@@ -13,20 +13,26 @@ set_option maxHeartbeats 1800000
 
 variable {s t : State} {base sp start : PAddr} {l : Depth}
 
+def advanceAt (start : PAddr) (l : Page) : PAddr :=
+  l.word + (start &&& (0 - l.word))
+
 def advance (start : PAddr) (l : Depth) : PAddr :=
   l.word + (start &&& (0 - l.word))
 
-structure Ready (s : State) (base sp start : PAddr) (l : Depth) : Prop where
+structure ReadyAt (s : State) (base sp start : PAddr) (l : Page) (g : Depth) : Prop where
   stack : s.regs.get 2 = sp
   cursor : s.regs.get 10 = base
   ok : legal (sp + (-8)) 8 imageBank = true
   free : Has s.mem (physical (sp + (-8))) 8
   level : Read imageBank s.mem (base + 104) 1 l.level
-  current : Read imageBank s.mem (base + 105) 1 l.level
+  current : Read imageBank s.mem (base + 105) 1 g.level
   value : Read imageBank s.mem (base + 80) 8 start
   below : (physical (sp + (-8))).toNat + 8 ≤ (physical (base + 80)).toNat
   low : (physical (base + 80)).toNat ≤ (physical (base + 104)).toNat
   high : (physical (base + 80)).toNat ≤ (physical (base + 105)).toNat
+
+abbrev Ready (s : State) (base sp start : PAddr) (l : Depth) :=
+  ReadyAt s base sp start (.large l) l
 
 structure Post (s t : State) (base sp start : PAddr) (l : Depth) : Prop where
   stack : t.regs.get 2 = sp

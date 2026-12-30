@@ -18,53 +18,40 @@ variable {s t u : State} {b : BootConfig} {a root child limit va : PAddr}
     {out : Output} {d : Nat}
 
 open PadIntegral (literal branch)
-open Cursor.New.Pack (selected)
+variable {l : Page}
 
-def offset (limit : PAddr) := BitVec.ofNat 64 (16 * selected limit)
-def guardVA (limit : PAddr) (d : Nat) := Stack.addr d + 48 + offset limit
+def selectedState (s : State) (l : Page) (d : Nat) :=
+  let t := (s.set 21 (l.tag + (-1))).set 10 3
+  (t.set 10 (slotOffset l)).set 10 (guardAt l d)
 
-def selectedState (s : State) (limit : PAddr) (d : Nat) :=
-  let t := (s.set 21 (Cursor.level limit + (-1))).set 10 3
-  (t.set 10 (offset limit)).set 10 (guardVA limit d)
-
-def exposed (s : State) (a limit : PAddr) (va : PAddr := direct 0) :=
+def exposed (s : State) (a : PAddr) (l : Page) (va : PAddr) :=
   let t := ((s.set 11 1).set 11 va).set 10 (Slot.va a 0)
-  t.set 20 (amount limit)
+  t.set 20 (l.factor + 3)
 
-def located (s : State) (a limit : PAddr) (d : Nat) (va : PAddr := direct 0) :=
-  (exposed (selectedState s limit d) a limit va).set 11 (shiftedAt limit va)
+def located (s : State) (a : PAddr) (l : Page) (d : Nat) (va : PAddr) :=
+  (exposed (selectedState s l d) a l va).set 11 (shiftedLevel l va)
 
-theorem selectRun (h : Ready s limit d) :
-    Early.run entry s select imageBank = some (readPC,selectedState s limit d) := by
-  have good : bcond .BLTU 3 (Cursor.level limit + (-1)) = false := by
-    unfold Cursor.level; split <;> decide +kernel
-  have scale : (Cursor.level limit + (-1)) <<< 4 = offset limit := by
-    unfold Cursor.level offset selected; split <;> decide +kernel
-  have base : offset limit + s.regs.get 8 = guardVA limit d := by
+theorem selectRun (h : ReadyFor s l d) :
+    Early.run entry s select imageBank = some (readPC,selectedState s l d) := by
+  have base : slotOffset l + s.regs.get 8 = guardAt l d := by
     rw [h.cursor,BitVec.add_comm]; rfl
   apply Instruction.link (ops := rv_ops% select) (by kernel_rfl)
-  erw [Steps.addi (Cursor.level limit + (-1)) (by exact congrArg (· + (-1)) h.level),
+  erw [Steps.addi (l.tag + (-1)) (by exact congrArg (· + (-1)) h.level),
     literal 3,branch (dest := rv_pc% KA.cursorMap [314]) false (by decide +kernel)
-      (by exact good) (by kernel_rfl),
-    Segment.shl (offset limit) (by exact scale),Segment.add (guardVA limit d) (by exact base)]
+      (by exact validLevel l) (by kernel_rfl),
+    Segment.shl (slotOffset l),Segment.add (guardAt l d) (by exact base)]
   rfl
 
-theorem readRun (ptrAt : s.regs.get 10 = guardVA limit d)
-    (cursor : s.regs.get 8 = Stack.addr d + 48) (factor : s.regs.get 20 = (first limit).factor)
-    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) va) :
-    Early.run readPC s read imageBank = some (shiftPC,exposed s a limit va) := by
-  have below : selected limit < 4 := by unfold selected; split <;> decide
-  have live := obj.tag _ below
-  rw [Cursor.New.Pack.active,ite_eq_left rfl] at live
-  have ptr : s.regs.get 10 + 8 =
-      Stack.addr d + 48 + BitVec.ofNat 64 (16 * selected limit + 8) := by
-    rw [ptrAt,guardVA,offset,BitVec.add_assoc,BitVec.ofNat_add]; rfl
+theorem readRun (ptrAt : s.regs.get 10 = guardAt l d)
+    (cursor : s.regs.get 8 = Stack.addr d + 48) (factor : s.regs.get 20 = l.factor)
+    (obj : Guard s.mem a d l va) :
+    Early.run readPC s read imageBank = some (shiftPC,exposed s a l va) := by
   apply Instruction.link (ops := rv_ops% read) (by kernel_rfl)
-  erw [Segment.deref live (by exact ptrAt),branch (dest := rv_pc% KA.cursorMap [272]) false
+  erw [Segment.deref obj.active (by exact ptrAt),branch (dest := rv_pc% KA.cursorMap [272]) false
       (by decide +kernel) (by rfl) (by kernel_rfl),
     PadIntegral.load (op := .ld) (x := va) obj.start (by exact congrArg (· + 80) cursor),
-    PadIntegral.load (op := .ld) (x := Slot.va a 0) obj.guard (by exact ptr),
-    Steps.addi (amount limit) (by exact congrArg (· + 3) factor)]
+    PadIntegral.load (op := .ld) (x := Slot.va a 0) obj.descriptor (by exact congrArg (· + 8) ptrAt),
+    Steps.addi (l.factor + 3) (by exact congrArg (· + 3) factor)]
   rfl
 
 theorem shiftRun {x y : PAddr} (data : s.regs.get 11 = x) (order : s.regs.get 20 = y) :
@@ -76,13 +63,12 @@ theorem shiftRun {x y : PAddr} (data : s.regs.get 11 = x) (order : s.regs.get 20
     rw [data,order])]
   rfl
 
-theorem setupRun (h : Ready s limit d)
-    (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) va) :
-    Early.run entry s setup imageBank = some (indexPC,located s a limit d va) := by
-  have got := readRun (s := selectedState s limit d) (d := d) (limit := limit)
+theorem setupRun (h : ReadyFor s l d) (obj : Guard s.mem a d l va) :
+    Early.run entry s setup imageBank = some (indexPC,located s a l d va) := by
+  have got := readRun (s := selectedState s l d) (d := d) (l := l)
     (a := a) rfl h.cursor h.factor obj
   exact Early.run_chain (Early.run_chain (selectRun h) got)
-    (shiftRun (s := exposed (selectedState s limit d) a limit va) (x := va)
-      (y := amount limit) rfl rfl)
+    (shiftRun (s := exposed (selectedState s l d) a l va) (x := va)
+      (y := l.factor + 3) rfl rfl)
 
 end M0.Runtime.Kspace.Table.DirectMap.Check

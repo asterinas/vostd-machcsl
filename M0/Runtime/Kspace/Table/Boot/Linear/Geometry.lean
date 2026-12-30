@@ -103,12 +103,12 @@ theorem index (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false
   rw [Nat.and_two_pow_sub_one_eq_mod]
   omega
 
-theorem fits (small : Cursor.wide b.limit = false) (hi : i < count b) :
+theorem fits (small : Cursor.wide b.limit = false) (hi : i ≤ count b) :
     Borrow.Encode.Fits (offset i) := by
   have := count_lt small
-  constructor <;> rw [offset_nat (Nat.le_of_lt hi)] <;> omega
+  constructor <;> rw [offset_nat hi] <;> omega
 
-theorem guard (small : Cursor.wide b.limit = false) (hi : i < count b) :
+theorem guard (small : Cursor.wide b.limit = false) (hi : i ≤ count b) :
     Borrow.Encode.guardMask &&& offset i = 0 :=
   (fits small hi).guard
 

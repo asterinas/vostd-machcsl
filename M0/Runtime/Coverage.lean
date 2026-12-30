@@ -4,7 +4,7 @@ import M0.DeviceTree.FindArgs
 
 /-! Block entry keys are distinct. The allocator epilogue, the root NOP
 loop, string and property loops, and the ISA intersection share
-123 instruction addresses.
+124 instruction addresses.
 The static union contains each address once,
 and any selected subset retains that property. -/
 
@@ -20,7 +20,7 @@ variable {bank : RamBank} {pc : PAddr} {s : Early.State} {n : Nat}
 theorem linkedKeys : (Keys program).Nodup :=
   distinctKeys 0 _ (by decide +kernel)
 
-theorem linkedRows : program.rows.length = 4805 ∧
+theorem linkedRows : program.rows.length = 4806 ∧
     (Find.pcs ++ allPCs program).Nodup :=
   ⟨by decide +kernel, (Early.fresh_sound 0 _ (by decide +kernel)).1⟩
 

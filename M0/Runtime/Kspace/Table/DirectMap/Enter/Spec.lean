@@ -26,13 +26,15 @@ def slots : Saves := (Callee.Frame.slots 160).take 12
 def Saved (d : Nat) (r : RegMap) (m : Memory) : Prop :=
   ∀ c ∈ slots, Read imageBank m (sp d + c.2.signExtend 64) 8 (r.get c.1)
 
-structure Request (m : Memory) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
-    (page : Page := .large (first limit)) : Prop where
+structure RequestFor (m : Memory) (d : Nat) (page : Page) (pa : PAddr) : Prop where
   present : Read imageBank m (Stack.addr d + 208) 1 1
   level : Read imageBank m (Stack.addr d + 209) 1 page.level
   flags : Read imageBank m (Stack.addr d + 210) 2 0x304
   kind : Read imageBank m (Stack.addr d + 212) 1 2
   address : Read imageBank m (Stack.addr d + 216) 8 pa
+
+abbrev Request (m : Memory) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
+    (page : Page := .large (first limit)) := RequestFor m d page pa
 
 structure Ready (s : State) (a : PAddr) (d : Nat) (limit : PAddr) (pa : PAddr := 0)
     (page : Page := .large (first limit)) : Prop where

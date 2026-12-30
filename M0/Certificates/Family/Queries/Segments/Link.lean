@@ -2,6 +2,7 @@ import M0.Certificates.Family.Queries.ByteCompare.Link
 import M0.Certificates.Family.Queries.ByteLead.Link
 import M0.Certificates.Family.Queries.ISARecords.Link
 import M0.Certificates.Family.Queries.Property.Name
+import M0.Certificates.Family.Queries.Nop
 
 /-! Use the property header and name scan at any nesting depth. When
 the caller also has a checked CPU or topology subtree, try that larger
@@ -54,7 +55,8 @@ private def field (dt : File) (d : Data) (text : d.text = Dtb.byte dt)
 headers. Only the latter may inspect an enabled CPU's status bytes. -/
 def names (dt : File) (d : Data) (text : d.text = Dtb.byte dt := by rfl)
     (size : d.size = dt.size := by rfl) (mask : Mask := scanMask dt) : Rule mask d :=
-  Rule.atPC Property.Header.pc (field dt d text size mask) (bytes mask d)
+  Rule.atPC Nop.restart (Nop.rule mask d)
+    (Rule.atPC Property.Header.pc (field dt d text size mask) (bytes mask d))
 
 private def sweep (pick : Cut → Sweep.SiteProof w) (dt : File) (h : Mask) (d : Data) : Rule h d where
   apply pc s := Sweep.series pick dt h d Sweep.batchSize (Cut.freeze pc s)

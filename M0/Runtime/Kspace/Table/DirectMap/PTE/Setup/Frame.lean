@@ -12,7 +12,7 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {b : BootConfig} {d n : Nat} {a limit guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory}
 
 variable {old pa va : PAddr} {i : Nat} {q : PAddr} {k : Nat}
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
@@ -21,7 +21,7 @@ structure Layout (d : Nat) : Prop where
   room : Cursor.Room d
   lower : 304 ≤ d
 
-theorem Ready.layout (h : Ready b s a d limit old pa i va) : Layout d := ⟨h.room,h.lower⟩
+theorem Ready.layout (h : Ready b s a d l old pa i va) : Layout d := ⟨h.room,h.lower⟩
 
 namespace Layout
 variable (r : Layout d)
@@ -81,17 +81,29 @@ theorem record {m' : Memory} (h : Replace.Pass.Record m (Replace.depth d) guard 
       (Nat.le_trans (Nat.add_le_add_left (Nat.le_add_right ..) _) (Nat.le_of_eq pos.symm))))⟩
   exact ⟨keep 24 h.guard,keep 32 h.pte,keep 40 h.slot⟩
 
-theorem object {m' : Memory}
-    (h : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va)
+theorem descriptor {m' : Memory}
+    (h : Read imageBank m (Check.guardAt l d + 8) 8 (Slot.va a 0))
     (edit : Writes m m' (physical (sp d)) 48) :
-    Cursor.New.Return.Object m' a limit d (Stack.addr d + 48) va := by
-  have pos : (physical (Stack.addr d + 48)).toNat =
-      initStackPA.toNat + (d+48) := (r.room.slot 48).2
-  exact objectKeep r.room h edit
-    (.inl (Nat.le_trans r.before (Nat.le_trans (by omega) (Nat.le_of_eq pos.symm))))
+    Read imageBank m' (Check.guardAt l d + 8) 8 (Slot.va a 0) := by
+  have keep (i : Nat) (hi : i ≤ 104)
+      (eq : Check.guardAt l d + 8 = Stack.addr d + BitVec.ofNat 64 i) :
+      Read imageBank m' (Check.guardAt l d + 8) 8 (Slot.va a 0) := by
+    have := r.room.upper
+    have pos := (byte (d + i) (by omega)).2.2
+    rw [← Stack.plus] at pos
+    refine ⟨h.1,edit.keep h.2 (.inl ?_)⟩
+    rw [eq,pos]
+    exact Nat.le_trans r.before (by omega)
+  cases l with
+  | base => exact keep 56 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
+  | large x =>
+    cases x
+    · exact keep 72 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
+    · exact keep 88 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
+    · exact keep 104 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
 
-theorem request {m' : Memory} (h : Enter.Request m d limit pa)
-    (edit : Writes m m' (physical (sp d)) 48) : Enter.Request m' d limit pa := by
+theorem request {m' : Memory} (h : Enter.RequestFor m d l pa)
+    (edit : Writes m m' (physical (sp d)) 48) : Enter.RequestFor m' d l pa := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : Read imageBank m (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :
@@ -105,7 +117,7 @@ theorem request {m' : Memory} (h : Enter.Request m d limit pa)
 end Layout
 
 namespace Post
-variable (out : Post s t a d limit old i)
+variable (out : Post s t a d l old i)
 include out
 
 theorem above {x : BitVec (8*n)} (room : Cursor.Room d) (word : Word s.mem q n x)
@@ -117,12 +129,12 @@ theorem keep {x : BitVec (8*n)} (room : Cursor.Room d) (word : Word s.mem q n x)
   out.writes.keep word (.inl (Nat.le_trans (Layout.high ⟨room,out.lower⟩)
     (Nat.le_trans (by decide +kernel) high)))
 
-theorem held (p : Plan b) (room : Cursor.Room d) (h : Cursor.Lock.Held b s.mem a limit) :
+theorem held {limit : PAddr} (p : Plan b) (room : Cursor.Room d) (h : Cursor.Lock.Held b s.mem a limit) :
     Cursor.Lock.Held b t.mem a limit :=
   h.keep p out.writes (Layout.high ⟨room,out.lower⟩)
 
-theorem request (room : Cursor.Room d) (h : Enter.Request s.mem d limit pa) :
-    Enter.Request t.mem d limit pa :=
+theorem request (room : Cursor.Room d) (h : Enter.RequestFor s.mem d l pa) :
+    Enter.RequestFor t.mem d l pa :=
   Layout.request ⟨room,out.lower⟩ h out.writes
 
 end Post

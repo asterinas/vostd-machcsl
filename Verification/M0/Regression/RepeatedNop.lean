@@ -1,13 +1,11 @@
 import Verification.M0.Regression.QueryLaunch
 import M0.Certificates.Family.Queries.Independence
-import M0.Certificates.Rejected
-import M0.Certificates.Family.Queries.Nop
+import M0.Certificates.Family.Queries.NopRun
 
-/-! The /chosen queries ignore the tail of the root, while the reservation
-search loops over the padding. Its second FDT_NOP re-enters instruction
-362 inside the existing [360,363) block. Keep that block intact and add
-the single-instruction entry at the next shared table regeneration.
-Then rerun both launches and retire the table-specific negative test. -/
+/-! A run of 22 FDT_NOP tokens after /chosen. The reservation search
+consumes the first two before re-entering nodeFind at instruction 362.
+The ordinary verifier handles the entire search and both boot modes.
+The isolated loop checks below exercise detection and stopping conditions. -/
 namespace M0.QuerySuffix
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family M0.FileChecks
 set_option maxRecDepth 65536
@@ -36,115 +34,89 @@ example (value : Fin (256^suffix.size)) :
   Edit.read_write (by unfold Edit.packed; decide +kernel) _ _ _ (by decide +kernel) value.isLt
 
 namespace Repeat
-open M0.Early M0.Runtime.Reloc.Nop
-
-theorem gap : program.lookup restart = none ∧ Mapped.codeOK image (code test) = true ∧
-    image.codeLayout (code test) = true := by constructor; kernel_rfl; decide +kernel
+open Family.Queries
 
 local instance : Stack.Window := .deep
 
-private def propose (p : Replay.Program) (c : Cut) (stop : PAddr) :
-    Elab.Term.TermElabM Lean.Expr := do
-  let mut q := c
-  let mut cs := #[]
-  for i in [:proposalBudget source.size] do
-    let some (pc,s) := Reloc.step p (Discover.data image source) q.pc q.model
-      | throwError "No transition at {q.pc} after {i} blocks"
-    q := Cut.freeze pc s
-    if pc == stop || i % 384 == 383 then cs := cs.push (i % 384 + 1,q)
-    if pc == stop then
-      logInfo m!"Reached {pc} after {i + 1} blocks"
-      return toExpr cs.toList
-  throwError "Exceeded proposal budget"
+private def data := Discover.data image source
+private def search := Segments.subtrees Pattern.Sweep.deep source data
 
-elab "repeat_trace%" : term => propose program (Reserve.start source) restart
+-- Use a loop state proposed by the linked reader only as a test input.
+-- The file proof below obtains and checks its own complete trace.
+elab "nop_sample%" : term =>
+  proposeCuts (scanMask source) data (Reserve.start source) Nop.restart search
 
-def parts : List (Nat × Cut) := repeat_trace%
-def entry := (parts.getLast?.getD (0,Reserve.start source)).2
+private def sample := ((nop_sample% : List (Nat × Cut)).getLast?.getD (0,Reserve.start source)).2
+private def offset (q : Cut) := match q.model.regs.get 11 with
+  | .ptr p => p.toNat
+  | _ => 0
 
+private def total := suffix.size / 4
+private def consumed := (offset sample - suffix.start) / 4
+private def length := ((sample.model.regs.get 10).literal.getD 0).toNat + 4 * consumed
 
--- The first two NOPs were handled by the main search. The loop checks
--- the remaining twenty without proposing a cut for each iteration.
-def firstByte := BitVec.ofNat 64 (suffix.start + 8)
-def bytesLeft := BitVec.ofNat 64 (suffix.size + 4)
-def count := (suffix.size - 8) / 4
+-- Only the file facts are computed here. Both the full run and the
+-- visit from the reservation query use the same maximal-run proof.
+private theorem allNops : Nop.Run source (scanMask source) suffix.start length total := by
+  constructor <;> decide +kernel
 
-theorem many : Nop.valid (Discover.data image source) entry firstByte bytesLeft count := by
-  have space : 4 * count + 4 ≤ bytesLeft.toNat := by decide +kernel
-  have top : bytesLeft.toNat < 2^63 := by decide +kernel
-  refine ⟨by kernel_rfl,by kernel_rfl,fun i => ⟨Nop.room space top i i.isLt,?_⟩⟩
-  revert i
-  unfold token
-  decide +kernel
+private def initial (len : PAddr) :=
+  Nop.cursor sample.model.regs sample.cells (BitVec.ofNat 64 suffix.start) len
 
-theorem stopBeforeEnd : ¬ Nop.valid (Discover.data image source) entry firstByte bytesLeft (count+1) := by
-  intro ok
-  have extraToken := (ok.2.2 ⟨count,by omega⟩).2
-  revert extraToken
-  unfold token
-  decide +kernel
+theorem full :
+    let s := initial (BitVec.ofNat 64 length)
+    let q := Nop.finish s suffix.start length total
+    search.apply Nop.restart s = some (2*total,q) ∧
+      Family.advance (scanMask source) data (Cut.freeze Nop.restart s) (2*total) = some q ∧
+      search.apply q.pc q.model = none := by
+  have ready : Nop.Ready (initial (BitVec.ofNat 64 length)) suffix.start length :=
+    ⟨rfl,rfl,rfl,rfl⟩
+  obtain ⟨k,run,result⟩ := Nop.checkedSlice (d := data) (scanMask source) ready rfl rfl
+    allNops.small allNops.inside allNops.signed (Nat.le_trans (by omega) allNops.room)
+  rw [run.unique allNops,ite_eq_right (show total ≠ 0 by decide +kernel)] at result
+  exact result
 
-def resume := Nop.skip entry firstByte bytesLeft count
+theorem loop :
+    let k := total - consumed
+    let q := Nop.finish sample.model (suffix.start + 4 * consumed) (length - 4 * consumed) k
+    search.apply sample.pc sample.model = some (2*k,q) ∧
+      Family.advance (scanMask source) data sample (2*k) = some q ∧
+      offset q = suffix.start + suffix.size ∧ Fdt.word source (offset q) = 2 ∧
+      search.apply q.pc q.model = none := by
+  have part := allNops.drop consumed (by decide +kernel)
+  have ready : Nop.Ready sample.model (suffix.start + 4 * consumed) (length - 4 * consumed) := by
+    constructor <;> kernel_rfl
+  obtain ⟨hit,exec,stop⟩ := part.checked (d := data) ready rfl rfl (by decide +kernel)
+  rw [show Cut.freeze Nop.restart sample.model = sample by kernel_rfl] at exec
+  exact ⟨hit,exec,by kernel_rfl,by kernel_rfl,stop⟩
 
-theorem route : Rejected.checked (Discover.data image source) Geometry.CollectStart.pc
-    (· = entry) (Reserve.start source) parts := by
-  repeat' refine Rejected.checked.cons (by as_aux_lemma => kernel_rfl) ?_
-  exact (by kernel_rfl : Cut.freeze entry.pc entry.model = entry)
+-- A protected byte stops scanning before its token, whether at entry
+-- or in the middle of a run.
+private def protectedAt (j : Nat) :=
+  Segments.names source data (mask := Traversal.Fields.mask source [⟨j,1⟩])
 
-private theorem absent (c : Cut) (h : c = entry) :
-    c.pc ≠ Geometry.CollectStart.pc ∧ program.lookup c.pc = none := by
-  rw [h,many.1]
-  exact ⟨by decide +kernel,gap.1⟩
+example : ∀ i : Fin 4, ((protectedAt (offset sample + i)).apply
+    sample.pc sample.model).isNone = true ∧
+    ((protectedAt (offset sample + 4 + i)).apply sample.pc sample.model).map Prod.fst =
+      some 2 := by decide +kernel
 
-theorem different : ¬ BootFile source ∧ BootFile target := by
-  refine ⟨?_,launchFile⟩
-  intro file
-  have read : Runtime.discover source = some ⟨⟨0x80000000,0x08000000⟩,[0]⟩ := by kernel_rfl
-  obtain ⟨c⟩ := file _ read (by decide)
-  obtain ⟨_,⟨t,exec,ok⟩,_⟩ := c.tables
-  apply (route.result absent).2 _ _ exec
-  simp only [Reserve.empty,Reserve.answer,Bool.and_eq_true,beq_iff_eq] at ok
-  exact ok.1.1.1
+private def fromFirst (len : PAddr) := search.apply Nop.restart (initial len)
 
-elab "repeat_tail%" : term => propose extended resume Geometry.CollectStart.pc
+example : (fromFirst 7).isNone = true ∧ (fromFirst 8).map Prod.fst = some 2 ∧
+    (fromFirst 0x8000000000000000).isNone = true := by decide +kernel
 
-def tailParts : List (Nat × Cut) := repeat_tail%
-def result := (tailParts.getLast?.getD (0,resume)).2
+verify_input source as padded
 
-theorem tailRoute : Entry.checked extended (Discover.data image source) resume result tailParts := by
-  repeat' refine Entry.checked.cons (by as_aux_lemma => kernel_rfl) ?_
-  exact Eq.refl result
-
-def steps := (parts.map Prod.fst).sum + (2 * count + (tailParts.map Prod.fst).sum)
-
-theorem complete :
-    Reloc.run extended (Discover.data image source) (Reserve.start source).pc
-      (Reserve.start source).model steps = some (result.pc,result.model) ∧
-    Reserve.empty result = true := by
-  obtain ⟨c,path,rfl⟩ := (route.result absent).1
-  exact ⟨Entry.append (Entry.preserve (extra := extra) gap.1 (Cut.correct path))
-    (Entry.append (Nop.skip_ok Nop.dispatch many) tailRoute.result),
-    by kernel_rfl⟩
-
-/-- The entire reservation query uses only the original code rows.
-Both the ambient bank and the concrete DTB address are parameters. -/
-theorem reservationPath [Board] [BootWindow] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors}
-    [MachGS hlc GF] [CurCtx] (cpu : CPU) {cfg : MConf}
-    (config : Mapped.Config (GF := GF) cfg) {ram : RamBank} (sub : ram.Within machine.ram)
-    {e : Reloc.Env} {st : Early.Bytes} {frame : Early.Bytes → Early.Memory}
-    (acc : Backing e (Discover.data image source) ram frame)
-    (mem : Reloc.Match e st (Reserve.start source).model.cells) :
-    ∃ z, Mapped.path (GF := GF) cpu cfg (Reserve.start source).pc
-      (((Reserve.start source).model.atFrame e st frame).own cpu) program.rows
-      Geometry.CollectStart.pc ((result.model.atFrame e z frame).own cpu) ∧
-      Reloc.Match e z result.model.cells ∧ Allows (Discover.data image source) st z := by
-  have dest : result.pc = Geometry.CollectStart.pc := by kernel_rfl
-  rw [← dest]
-  exact Entry.path cpu config sub acc mem covered complete.1
+example : paddedPlan.map (·.resources) = some ⟨⟨0x80000000,0x08000000⟩,[0]⟩ := by kernel_rfl
+example : paddedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
 
 run_cmd do
+  let some body := (← getConstInfo ``paddedReservations).value? (allowOpaque := true)
+    | throwError "Missing reservation query"
+  unless body.getUsedConstants.contains ``Segments.subtrees do
+    throwError "The padded launch did not use the automatic segment rules"
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for proof in [``allBytes,``gap,``different,``stopBeforeEnd,``complete,``reservationPath] do
+  for proof in [``Nop.rule,``Nop.checkedSlice,``Nop.Run.checked,``allBytes,``full,``loop,``padded] do
     unless ← Archive.permitted allowed proof do throwError "{proof} added proof dependencies"
 
 end Repeat

@@ -46,12 +46,18 @@ private theorem combine (n : Nat) (hi : n < 2^39) :
   rw [Nat.mod_mod_of_dvd _ (by decide : 2^18 ∣ 2^36)]
   omega
 
-private theorem direct_at {pa : PAddr} (lo : pa.toNat < 2^39) :
+theorem direct_at {pa : PAddr} (lo : pa.toNat < 2^39) :
     (direct pa).toNat = 0xffff800000000000 + pa.toNat := by
   change (0xffff800000000000 + pa.toNat) % 2^64 = _
   exact Nat.mod_eq_of_lt (by omega)
 
-private theorem vpnAt (low : a.toNat < 2^39) :
+theorem vpnNat (low : a.toNat < 2^39) :
+    (PagingMode.sv48.vpnOf (direct a)).toNat = 2^35 + a.toNat / 2^12 := by
+  simp only [PagingMode.vpnOf,BitVec.extractLsb'_toNat,direct_at low,Nat.shiftRight_eq_div_pow,
+    show PagingMode.sv48.vpnBits = 36 by rfl]
+  omega
+
+theorem vpnAt (low : a.toNat < 2^39) :
     PagingMode.sv48.canonical (direct a) ∧
       vpnIdx (PagingMode.sv48.vpnOf (direct a)) 3 = 256 ∧
       (vpnIdx (PagingMode.sv48.vpnOf (direct a)) 2).toNat = a.toNat / 2^30 := by

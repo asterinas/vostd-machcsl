@@ -38,7 +38,7 @@ theorem leaf (word : PAddr) (small : Cursor.wide b.limit = false) (hi : j < coun
     (Table.Enter.selected (table word (count b)) j &&& 1023) =
       if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27 := by
   rw [slot,ite_eq_left hi]
-  exact decodePage (fits small hi) (Leaf.byte word)
+  exact decodePage (fits small (Nat.le_of_lt hi)) (Leaf.byte word)
 
 theorem unused (word : PAddr) (hi : count b ≤ j) :
     Table.Enter.selected (table word (count b)) j = 0 := by

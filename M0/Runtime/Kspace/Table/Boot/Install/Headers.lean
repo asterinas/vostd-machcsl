@@ -18,47 +18,48 @@ variable {b : BootConfig} {s t u v : State} {a pa word : PAddr}
 open Report (Word)
 variable {root : PAddr} {m : BitVec 16}
 
-theorem Prepared.headers (h : Prepared b s t a pa i n) (p : Plan b)
-    (held : Cursor.Lock.Held b s.mem a b.limit) (parent : Slot.Frame b root)
-    (diff : root ≠ a) (header : Word s.mem (Slot.pa b root 0) 2 m) :
-    Cursor.Lock.Held b t.mem a b.limit ∧ Word t.mem (Slot.pa b root 0) 2 m ∧
-    Word t.mem (Slot.pa b a 0) 2 (n+1) := by
-  obtain ⟨_,_,prior,vacant,item⟩ := h
-  have before := prior.held p cursorRoom held
-  have high := Nat.le_trans Cursor.Dfs.Root.stackBelow (parent.afterDataAt p 0 (by decide))
-  have saved := prior.keep cursorRoom header (Nat.le_trans (by decide +kernel) high)
-  have top := vacant.sibling p cursorRoom held.frame parent diff saved
-  have low : (physical (Setup.sp cursorDepth + 8)).toNat + 16 ≤
-      initStackPA.toNat + initStackSize := by decide +kernel
-  have sub := Nat.le_trans Cursor.Dfs.Root.stackBelow (held.frame.afterDataAt p 0 (by decide))
-  exact ⟨(vacant.held p cursorRoom before).keep p item.writes low,
-    item.writes.keep top (.inl (Nat.le_trans low high)),
-    item.writes.keep vacant.count (.inl (Nat.le_trans low sub))⟩
+/-- Every insertion writes to the stack on either side of one
+descriptor update. The result is independent of the leaf level. -/
+theorem Insert.Post.edits {l : DirectMap.Page}
+    (h : Insert.Post b s v a l pa word i n) (p : Plan b) (frame : Slot.Frame b a) :
+    ∃ first second, Writes s.mem first initStackPA initStackSize ∧
+      Writes first second (Slot.pa b a 0) 2 ∧ Writes second v.mem initStackPA initStackSize ∧
+      Word v.mem (Slot.pa b a 0) 2 (n+1) := by
+  obtain ⟨t,⟨w,⟨_,⟨_,setup,count⟩,item⟩,done⟩,address⟩ := h
+  obtain ⟨_,ret,node⟩ := count.edits
+  have copied := Return.copyAt cursorRoom setup count item done
+  have spill := DirectMap.PTE.Encode.spill cursorRoom (by decide +kernel) item
+  have encoded : Writes w.mem t.mem initStackPA initStackSize := by
+    have left := spill.adjacent
+    have top := spill.endAt
+    have bound : 16 ≤ Setup.depth cursorDepth ∧ Setup.depth cursorDepth ≤ initStackSize :=
+      by decide +kernel
+    exact done.writes.widen (by omega) (by omega)
+  have saved : Writes t.mem v.mem initStackPA initStackSize :=
+    address.writes.widen (by rw [copied]; omega) (by rw [copied]; decide +kernel)
+  have after := (item.writes.widen (by decide +kernel) (by decide +kernel)).trans
+    (encoded.trans saved)
+  exact ⟨_,_,(setup.writes.widen (by decide +kernel) (by decide +kernel)).trans
+    (ret.widen (by decide +kernel) (by decide +kernel)),node,after,
+    after.keep count.count (.inl (Nat.le_trans Cursor.Dfs.Root.stackBelow
+      (frame.afterDataAt p 0 (by decide))))⟩
 
 theorem Post.headers (h : Post b s v a pa word i n) (p : Plan b)
     (held : Cursor.Lock.Held b s.mem a b.limit) (parent : Slot.Frame b root)
     (diff : root ≠ a) (header : Word s.mem (Slot.pa b root 0) 2 m) :
     Cursor.Lock.Held b v.mem a b.limit ∧ Word v.mem (Slot.pa b root 0) 2 m ∧
     Word v.mem (Slot.pa b a 0) 2 (n+1) := by
-  obtain ⟨t,⟨w,encoder,done⟩,address⟩ := h
-  obtain ⟨lock,root,child⟩ := encoder.headers p held parent diff header
-  obtain ⟨_,_,_,⟨_,setup,count⟩,item⟩ := encoder
-  have copied := Return.copyAt cursorRoom setup count item done
-  have returnLow : (Borrow.Encode.slot w.regs).toNat + 16 ≤
-      initStackPA.toNat + initStackSize := by
-    have spill := DirectMap.PTE.Encode.spill cursorRoom (by decide +kernel) item
-    have left := spill.adjacent
-    have top := spill.endAt
-    have bound : Setup.depth cursorDepth ≤ initStackSize := by decide +kernel
-    omega
-  have copyLow : (physical (t.regs.get 8 + 8)).toNat + 8 ≤
-      initStackPA.toNat + initStackSize := by rw [copied]; decide +kernel
-  have held := (lock.keep p done.writes returnLow).keep p address.writes copyLow
-  have keep {q : PAddr} (frame : Slot.Frame b q) {n : BitVec 16}
-      (wrd : Word w.mem (Slot.pa b q 0) 2 n) : Word v.mem (Slot.pa b q 0) 2 n := by
-    have high := Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide))
-    have encoded := done.writes.keep wrd (.inl (Nat.le_trans returnLow high))
-    exact address.writes.keep encoded (.inl (Nat.le_trans copyLow high))
-  exact ⟨held,keep parent root,keep lock.frame child⟩
+  obtain ⟨t,⟨w,⟨u,z,prior,vacant,item⟩,done⟩,address⟩ := h
+  have insert : Insert.Post b u v a (.large (DirectMap.first b.limit)) pa word i n :=
+    ⟨t,⟨w,⟨z,vacant,item⟩,done⟩,address⟩
+  obtain ⟨_,_,before,node,after,child⟩ := insert.edits p held.frame
+  have lock := (prior.held p cursorRoom held).keep p before (Nat.le_refl _)
+  have high := Nat.le_trans Cursor.Dfs.Root.stackBelow (parent.afterDataAt p 0 (by decide))
+  have saved := prior.keep cursorRoom header (Nat.le_trans (by decide +kernel) high)
+  have apart := PushFront.distinct p parent held.frame diff 0
+  refine ⟨(Count.keepLock p lock node).keep p after (Nat.le_refl _),
+    after.keep (node.keep (before.keep saved (.inl high)) ?_) (.inl high),child⟩
+  unfold M0.apart at apart ⊢
+  omega
 
 end M0.Runtime.Kspace.Table.Boot.Install

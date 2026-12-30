@@ -10,17 +10,15 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
-open Cursor.Dfs.Start (Depth)
 
-variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old pa : PAddr}
-    {d k : Nat} {n : BitVec 16}
+variable {s : State} {d : Nat} {l : Page} {pa : PAddr}
 
 open Setup (sp localPA)
 
-theorem post (h : Ready s d limit pa) : Post s (result s d limit pa) d limit pa := by
-  have set := scratchWrites h.layout s.mem limit
+theorem post (h : Ready s d l pa) : Post s (result s d l pa) d l pa := by
+  have set := scratchWrites h.layout s.mem l
   obtain ⟨out,writtenBytes⟩ := fields h.layout (readyScratch h) pa
-  have edit : Writes s.mem (result s d limit pa).mem (localPA d 8) 16 :=
+  have edit : Writes s.mem (result s d l pa).mem (localPA d 8) 16 :=
     (set.widen (by omega) (by omega)).trans writtenBytes
   refine ⟨h.stack,rfl,rfl,rfl,?_,out,fun ok => edit.has (h.space ok),edit⟩
   intro k hk

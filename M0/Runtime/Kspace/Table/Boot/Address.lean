@@ -30,7 +30,7 @@ theorem Inspected.install (h : Inspected img b s r a x) (p : Plan b)
   obtain ⟨ready,region,_⟩ := h.vacant p cov small
   have lock := h.childLock p cov small
   obtain ⟨_,_,out⟩ := h
-  refine ⟨small,ready,out.request,lock,count,region,?_,by decide,Enter.selectedZero _,isa,
+  refine ⟨ready,out.request,lock,count,region,?_,by decide,Enter.selectedZero _,isa,
     by decide +kernel⟩
   simpa only [DirectMap.Check.idx,small,Bool.false_eq_true,↓reduceIte] using
     DirectMap.Check.masked b.limit

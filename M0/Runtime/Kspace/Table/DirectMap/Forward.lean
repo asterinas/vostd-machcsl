@@ -16,13 +16,14 @@ set_option maxHeartbeats 1800000
 variable {s t : State} {base sp start : PAddr} {l : Depth}
 
 theorem finish (h : Ready s base sp start l) :
-    ∃ t, Early.run alignPC (shifted s sp start l) (align ++ write) imageBank =
+    ∃ t, Early.run alignPC (shifted s sp start (.large l) l) (align ++ write) imageBank =
       some (jumpPc (s.regs.get 1),t) ∧ Post s t base sp start l := by
   have edit := edits s sp
-  obtain ⟨t,path,out⟩ := Return.run (aligned s sp start l) base (advance start l) sp
+  obtain ⟨t,path,out⟩ := Return.run (aligned s sp start (.large l) l) base (advance start l) sp
     (s.regs.get 1) h.cursor rfl rfl ⟨h.ok,same h.free _⟩ h.value.1
     (edit.has ⟨_,h.value.2⟩) (.inr h.below)
-  refine ⟨t,Early.run_chain (alignRun s sp start l) path,
+  refine ⟨t,Early.run_chain (alignRun s sp start (.large l) l
+      (jump := true) (by cases l <;> decide +kernel)) path,
     out.stack,out.ra,out.read,?_,_,edit,out.writes⟩
   intro k hk
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
@@ -32,9 +33,11 @@ theorem finish (h : Ready s base sp start l) :
     ite_eq_right h₂,ite_eq_right h₁₁,ite_eq_right h₁₂,ite_eq_right h₁₃,
     ite_eq_right h₁₄,ite_eq_right h₁₅,ite_eq_right h₁₆]
 
-theorem stride (l : Depth) :
+theorem strideAt (l : Page) :
     (4096 : PAddr) <<< Sail.BitVec.extractLsb l.count 5 0 = l.word := by
-  cases l <;> decide +kernel
+  cases l with
+  | base => decide +kernel
+  | large d => cases d <;> decide +kernel
 
 theorem directStart (l : Depth) : advance (direct 0) l = direct l.word := by
   cases l <;> decide +kernel
@@ -51,7 +54,7 @@ theorem run (h : Ready s base sp start l) :
       Post s t base sp start l := by
   have initial := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (prepareRun h)
   have scale := Buddy.shiftAt cpu hc access shiftPC 11 16 11 shift
-    (s := prepared s sp start l) (v := l.word) (stride l)
+    (s := prepared s sp start (.large l) l) (v := l.word) (strideAt (.large l))
   obtain ⟨t,last,out⟩ := finish h
   have final := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ last
   exact ⟨_,(initial.append scale).append final,out⟩

@@ -11,10 +11,8 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
-open Cursor.Dfs.Start (Depth)
 
-variable {b : BootConfig} {s t u v : State} {m m' : Memory} {a limit old pa : PAddr}
-    {d k : Nat} {n : BitVec 16}
+variable {s : State} {d : Nat} {l : Page} {pa : PAddr}
 
 open Setup (sp localPA)
 
@@ -24,8 +22,8 @@ def written (s : State) (d : Nat) (pa : PAddr := 0) : State := ⟨s.regs.set 10 
 def called (s : State) (d : Nat) : State :=
   ((s.set 10 (sp d + 8)).set 1 (PcRel.upper callPC exitPC)).set 1 returnPC
 
-def result (s : State) (d : Nat) (limit : PAddr) (pa : PAddr := 0) :=
-  called (written (current s d limit pa) d pa) d
+def result (s : State) (d : Nat) (l : Page) (pa : PAddr := 0) :=
+  called (written (current s d l pa) d pa) d
 
 theorem pageRun (layout : Setup.Layout d) (space : Walk.StackSpace s.mem)
     (stack : s.regs.get 2 = sp d) (addr : s.regs.get 10 = pa) :
@@ -71,14 +69,14 @@ theorem callRun (stack : s.regs.get 2 = sp d) :
     PadIntegral.core 1 (PcRel.upper callPC exitPC)]
   kernel_rfl
 
-theorem readyScratch (h : Ready s d limit pa) : Walk.StackSpace (scratch s.mem d limit) :=
-  fun ok => (scratchWrites h.layout s.mem limit).has (h.space ok)
+theorem readyScratch (h : Ready s d l pa) : Walk.StackSpace (scratch s.mem d l) :=
+  fun ok => (scratchWrites h.layout s.mem l).has (h.space ok)
 
-theorem finishRun (h : Ready s d limit pa) :
-    Early.run pagePC (current s d limit pa) finish imageBank = some (exitPC,result s d limit pa) := by
-  have page := pageRun (s := current s d limit pa) h.layout (readyScratch h) h.stack (show _ = pa from rfl)
-  have flags := packRun (s := current s d limit pa) h.layout (readyScratch h) h.stack rfl rfl rfl pa
-  have jump := callRun (s := written (current s d limit pa) d pa) (d := d) h.stack
+theorem finishRun (h : Ready s d l pa) :
+    Early.run pagePC (current s d l pa) finish imageBank = some (exitPC,result s d l pa) := by
+  have page := pageRun (s := current s d l pa) h.layout (readyScratch h) h.stack (show _ = pa from rfl)
+  have flags := packRun (s := current s d l pa) h.layout (readyScratch h) h.stack rfl rfl rfl pa
+  have jump := callRun (s := written (current s d l pa) d pa) (d := d) h.stack
   exact Early.run_chain (Early.run_chain page flags) jump
 
 end M0.Runtime.Kspace.Table.DirectMap.PTE.Item

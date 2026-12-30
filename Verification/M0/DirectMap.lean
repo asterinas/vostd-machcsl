@@ -1,7 +1,7 @@
 import Verification.M0.FirstLeaf
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
-store, then through the guard release or the next child installation.
+store, then to the descriptor cursor call or the loop test after the first smaller leaf.
 Both launch modes use the same live execution.
 The occupied root, incomplete batches and AP spill remain separate exits. -/
 namespace M0.FileChecks
@@ -26,7 +26,9 @@ section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
 /-- Every complete 1 GiB leaf has been written. Aligned ends have released
-the guard. Partial tails now own an additional linked, empty child. -/
+the guard and reached the next cursor call. Partial tails own the new
+child tables and the first smaller leaf, and have reached the next
+mapping call or the start of cursor destruction. -/
 def directPoint (n : Nat) : Checkpoint GF where
   pc := Boot.Linear.nextPC i.config
   state f real rest :=

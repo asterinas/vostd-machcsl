@@ -79,10 +79,13 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
-        let checkpoint := if rest == 0 then "on return from dfs_release_lock with the guard unlocked"
-          else if rest >= 2^21 then "with a zeroed child table linked for a 2 MiB request"
-          else "with a zeroed child table linked for a 4 KiB request"
-        s!"{checkpoint}. The direct map has {leaves} full 1 GiB leaves and {rest} bytes left to map"
+        let remaining := b.limit.toNat - Kspace.Table.Boot.Linear.mappedEnd b
+        let first := if rest >= 2^21 then "2 MiB" else "4 KiB"
+        let following := if (Kspace.Table.Boot.Linear.nextSize b).width == 4096 then "4 KiB" else "2 MiB"
+        let checkpoint := if rest == 0 then "at Cursor::new for the descriptor range after guard release"
+          else if remaining == 0 then s!"before cursor destruction after the first {first} leaf"
+          else s!"at CursorMut::map for a {following} request after the first {first} leaf"
+        s!"{checkpoint}. The direct map has {leaves} full 1 GiB leaves and {remaining} bytes left to map"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++
