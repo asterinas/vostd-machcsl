@@ -29,8 +29,7 @@ theorem Ready.descriptor (h : Ready img b inv m) (p : Plan b)
   have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo
   refine ⟨h.pages.descriptor p frame ?_ w lo hi,(fun {_ _} ok =>
     Boot.constantsAfter h.ro w (.inr (Nat.le_trans (by decide +kernel) high)) ok),
-    h.cell.imp fun _ cell => ⟨w.keep cell.armed (.inr (Nat.le_trans (by decide +kernel) high)),
-      w.keep cell.mask (.inr (Nat.le_trans (by decide +kernel) high))⟩⟩
+    h.cell.imp fun _ cell => cell.high w high⟩
   simpa only [List.mem_reverse] using away
 
 theorem Acquired.release (h : Acquired img b inv a m) (p : Plan b)

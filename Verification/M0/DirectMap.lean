@@ -25,18 +25,19 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 section
 variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-/-- All leaves through the physical limit have been installed. The guard
-has been released and the descriptor cursor has read its child from root slot 448. -/
+/-- The direct map covers the physical interval. A pending descriptor
+request keeps its cursor. Once that range is complete we reach either a
+kernel table allocation request or the release of the image cursor. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.Linear.Fill.selectionPC i.config
+  pc := Boot.KernelStart.finalPC i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
-    iprop(∃ out t pool tree x word u, ⌜i.descriptorHistory k image n f real out ∧
+    iprop(∃ out t pool tree x word parent u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.Linear.Fill.Selected image b t u pool a x word⌝ ∗
+      Boot.KernelStart.Reached image b t u pool a x word parent⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.Linear.Fill.owned b real pool a word ∗ windows image Runtime.Format.Console.program.rows ∗
+      Boot.KernelStart.outputPages b real pool a word parent ∗ windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
 abbrev directResume : Input.KernelResume GF :=
@@ -59,6 +60,7 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   obtain ⟨history,post⟩ := facts
   obtain ⟨x,word,isa,call⟩ := linearMap (real := i.initial image firmware) (i.hart k) cfg
     (i.plan geo) i.supported.bank ready.active ready.writable ready.enough post ready.small
+    (Descriptor.selected i geo)
   unfold Binary.resumeAt at call
   have poolEq := show i.kspacePool (GF := GF) (i.initial image firmware) pool tree =
       iprop(bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
@@ -68,9 +70,9 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   icases Hpool with ⟨Hslot,Hrest⟩
   iapply call
   iframe Hw Hc Hclk Hp HT Ht Hrest
-  iintro Hc Hclk Hp HT ⟨%u,%mapped,Hu,Hpages⟩
+  iintro Hc Hclk Hp HT ⟨%parent,%u,%mapped,Hu,Hpages⟩
   iapply HΦ $$ Hc Hclk Hp HT
-  iexists out,t,pool,tree,x,word,u
+  iexists out,t,pool,tree,x,word,parent,u
   isplit
   · ipureintro
     exact ⟨history,post,isa,mapped⟩

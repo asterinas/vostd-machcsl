@@ -31,14 +31,18 @@ structure Ready (s : State) (root limit : PAddr) (d : Nat) : Prop
   aligned : root.toNat % 4096 = 0
   space : Walk.StackSpace s.mem
 
-structure Locals (m : Memory) (limit : PAddr) (d : Nat) : Prop where
+/-- The two callers save different source locations and exclusive bounds. -/
+structure FrameArgs (m : Memory) (d : Nat) (source hi : PAddr) : Prop where
   output : Read imageBank m (sp d + 8) 8 (Stack.addr d + 208)
-  ending : Read imageBank m (sp d + 16) 8 (direct limit)
+  ending : Read imageBank m (sp d + 16) 8 hi
   bias : Read imageBank m (sp d + 24) 8 descriptorBias
   offset : Read imageBank m (sp d + 32) 8 Pool.Finish.Drop.bias
   mask : Read imageBank m (sp d + 40) 8 indexMask
   token : Read imageBank m (sp d + 48) 8 (Stack.addr d + 327)
-  location : Read imageBank m (sp d + 56) 8 Cursor.location
+  location : Read imageBank m (sp d + 56) 8 source
+
+abbrev Locals (m : Memory) (limit : PAddr) (d : Nat) :=
+  FrameArgs m d Cursor.location (direct limit)
 
 structure Post (s t : State) (root limit : PAddr) (d : Nat) : Prop where
   find : Find.Ready t root limit

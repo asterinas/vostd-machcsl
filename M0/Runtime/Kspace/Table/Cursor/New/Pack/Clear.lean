@@ -11,26 +11,26 @@ open Pool.Transfer
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2200000
 
-variable {b : BootConfig} {s t u : State} {a limit : PAddr} {d : Nat} {m m' : Memory}
+variable {b : BootConfig} {s t u : State} {a source hi : PAddr} {g : Guard} {d : Nat} {m m' : Memory}
 
 open PadIntegral (core move literal branch)
 
-def tagged (s : State) (limit : PAddr) :=
-  (s.set 10 (level limit + (-1))).set 11 3
+def tagged (s : State) (g : Guard) :=
+  (s.set 10 (g.level + (-1))).set 11 3
 
 def zeroed (s : State) (d : Nat) := State.mk s.regs (install s.mem (vacant d))
 
-def indexed (s : State) (d : Nat) (limit : PAddr) :=
-  let t := (s.set 10 ((level limit + (-1)) <<< 4)).set 11 (sp d + 64)
-  t.set 10 (guardVA d limit)
+def indexed (s : State) (d : Nat) (g : Guard) :=
+  let t := (s.set 10 ((g.level + (-1)) <<< 4)).set 11 (sp d + 64)
+  t.set 10 (guardVA d g)
 
-def checked (s : State) (d : Nat) (limit : PAddr) :=
-  (indexed (zeroed (tagged s limit) d) d limit).set 11 0
+def checked (s : State) (d : Nat) (g : Guard) :=
+  (indexed (zeroed (tagged s g) d) d g).set 11 0
 
-theorem tagRun (h : s.regs.get 8 = level limit) :
-    Early.run entry s tag imageBank = some (zeroPC,tagged s limit) := by
+theorem tagRun (h : s.regs.get 8 = g.level) :
+    Early.run entry s tag imageBank = some (zeroPC,tagged s g) := by
   apply Instruction.link (ops := rv_ops% tag) (by kernel_rfl)
-  erw [Steps.addi (level limit + (-1)) (by exact congrArg (· + (-1)) h),literal 3]
+  erw [Steps.addi (g.level + (-1)) (by exact congrArg (· + (-1)) h),literal 3]
   rfl
 
 theorem zeroRun (layout : Layout d) (space : Walk.StackSpace s.mem) (stack : s.regs.get 2 = sp d) :
@@ -43,32 +43,32 @@ theorem zeroRun (layout : Layout d) (space : Walk.StackSpace s.mem) (stack : s.r
     Segment.save stores.tail.tail.tail (by exact congrArg (· + 112) stack)]
   rfl
 
-theorem indexRun (stack : s.regs.get 2 = sp d) (idx : s.regs.get 10 = level limit + (-1))
+theorem indexRun (stack : s.regs.get 2 = sp d) (idx : s.regs.get 10 = g.level + (-1))
     (bound : s.regs.get 11 = 3) :
-    Early.run indexPC s index imageBank = some (testPC,indexed s d limit) := by
+    Early.run indexPC s index imageBank = some (testPC,indexed s d g) := by
   have ok : bcond .BLTU (s.regs.get 11) (s.regs.get 10) = false := by
-    rw [idx,bound,level]; split <;> decide +kernel
-  have ptr : ((level limit + (-1)) <<< 4) + (sp d + 64) = guardVA d limit := by
+    rw [idx,bound]
+    rcases g.cases with rfl|rfl|rfl|rfl <;> decide +kernel
+  have ptr : ((g.level + (-1)) <<< 4) + (sp d + 64) = guardVA d g := by
     rw [BitVec.add_comm,BitVec.add_assoc,guardVA]
     apply congrArg (fun x : PAddr => sp d + x)
-    unfold level offset
-    split <;> decide +kernel
+    rcases g.cases with rfl|rfl|rfl|rfl <;> decide +kernel
   apply Instruction.link (ops := rv_ops% index) (by kernel_rfl)
   erw [branch (dest := indexPC + 0xd8) false (by decide +kernel) (by exact ok)
       (by kernel_rfl),
-    Segment.shl ((level limit + (-1)) <<< 4) (by change s.regs.get 10 <<< (4 : Nat) = _; rw [idx]),
+    Segment.shl ((g.level + (-1)) <<< 4) (by change s.regs.get 10 <<< (4 : Nat) = _; rw [idx]),
     Steps.addi (sp d + 64) (by exact congrArg (· + 64) stack),
-    Segment.add (guardVA d limit) (by exact ptr)]
+    Segment.add (guardVA d g) (by exact ptr)]
   rfl
 
-theorem testRun (h : Ready s a limit d) :
+theorem testRun (h : ReadyAt s a d source hi g) :
     Early.run entry s (((tag ++ clear) ++ index) ++ test) imageBank =
-      some (setPC,checked s d limit) := by
-  have prep := Early.run_chain (tagRun h.level) (zeroRun (s := tagged s limit) h.layout h.space h.stack)
-  have go := indexRun (s := zeroed (tagged s limit) d) (limit := limit) (d := d) h.stack rfl rfl
+      some (setPC,checked s d g) := by
+  have prep := Early.run_chain (tagRun h.level) (zeroRun (s := tagged s g) h.layout h.space h.stack)
+  have go := indexRun (s := zeroed (tagged s g) d) (g := g) (d := d) h.stack rfl rfl
   refine Early.run_chain (Early.run_chain prep go) ?_
   apply Instruction.link (ops := rv_ops% test) (by kernel_rfl)
-  erw [Segment.deref (first h.layout h.space limit),
+  erw [Segment.deref (zeroTag h.layout h.space g.index g.bound),
     branch (dest := setPC) true (by decide +kernel) (by rfl) (by kernel_rfl)]
   rfl
 

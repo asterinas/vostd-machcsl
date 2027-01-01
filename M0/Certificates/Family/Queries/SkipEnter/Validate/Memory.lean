@@ -46,13 +46,11 @@ theorem stored (area : Buffer d sp dst high) : Stored (filled (spill cs sp r) ds
   have x := area.before
   omega
 
-theorem keep (area : Buffer d sp dst high) : ∀ a v, offset high ≤ offset a → Slot cs a v → Slot (filled (spill cs sp r) dst j size) a v := by
-  intro p x hi old
-  have f := area.before
-  have g := area.ordered
-  have h := area.tail
-  have l := area.clear
-  apply writes _ (.inr (by omega)) area
+theorem untouched (area : Buffer d sp dst high)
+    (lower : offset (base sp)+96 ≤ offset a)
+    (clear : offset a+8 ≤ offset dst ∨ offset (dst+16)+8 ≤ offset a)
+    (old : Slot cs a v) : Slot (filled (spill cs sp r) dst j size) a v := by
+  apply writes _ clear area
   unfold spill
   generalize List.finRange 12 = xs
   induction xs with
@@ -61,6 +59,15 @@ theorem keep (area : Buffer d sp dst high) : ∀ a v, offset high ≤ offset a �
     apply Slot.put ih
     simp only [Cell.disjoint,entry,Bool.or_eq_true,decide_eq_true_eq,area.off]
     omega
+
+theorem keep (area : Buffer d sp dst high) : ∀ a v, offset high ≤ offset a → Slot cs a v →
+    Slot (filled (spill cs sp r) dst j size) a v := by
+  intro p x hi old
+  have f := area.before
+  have g := area.ordered
+  have h := area.tail
+  have l := area.clear
+  exact untouched area (by omega) (.inr (by omega)) old
 
 theorem result (area : Buffer d sp dst high) :
     Slot (filled cs dst j size) dst (.lit 0) ∧

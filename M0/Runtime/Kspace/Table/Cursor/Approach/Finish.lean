@@ -1,7 +1,6 @@
 import M0.Runtime.Kspace.Table.Cursor.Approach.Lock
 import M0.Runtime.Kspace.Table.Cursor.Copy.Link
-import M0.Runtime.Kspace.Table.Cursor.New.Pack.Link
-import M0.Runtime.Kspace.Table.Cursor.New.Return.Link
+import M0.Runtime.Kspace.Table.Cursor.New.Publish
 
 /-! Resume Cursor::new after DFS. Restore the argument registers
 saved on entry and pass the returned cursor on to memcpy. -/
@@ -15,7 +14,7 @@ set_option maxHeartbeats 2200000
 variable {b : BootConfig} {s t u v : State} {a limit child : PAddr} {x : BitVec 32}
     {d : Nat} {f : Bytes}
 
-def finishRows := (New.Pack.rows ++ New.Return.rows) ++ Copy.rows
+def finishRows := New.publishRows ++ Copy.rows
 
 structure Finished (u q v : State) (a limit : PAddr) (d : Nat) : Prop where
   limitReg : v.regs.get 19 = limit
@@ -41,17 +40,16 @@ theorem finish (h : Ready b.ram s a limit child x d f)
   have saved : Callee.Frame.Saved New.sizeBytes (New.sp d) z.regs w.mem := by
     rw [walk.mem]
     exact frame.saved
-  obtain ⟨y,pack,packed⟩ := New.Pack.run cpu hc image access (New.Pack.fromDfs ready.layout lock out)
-  obtain ⟨q,ret,returned⟩ := New.Return.run cpu hc image access
-    (New.Return.fromPack p ready lock out packed start.stack saved)
+  obtain ⟨q,ret,y,packed,returned⟩ := New.publishAt cpu hc image access p ready lock out
+    start.stack saved
   have link : jumpPc (z.regs.get 1) = Copy.entry := by rw [start.ra]; decide +kernel
   rw [link] at ret
   obtain ⟨v,call,entered⟩ := Copy.run cpu hc image access
     (Copy.fromCaller h.room start.stack packed returned)
-  exact ⟨v,(pack.append ret).append call,q,⟨
+  exact ⟨v,ret.append call,q,⟨
     (entered.keeps 19 (by decide)).trans ((returned.regs 19 (by decide)).trans start.savedLimit),
     (entered.keeps 21 (by decide)).trans ((returned.regs 21 (by decide)).trans start.savedEnd),
-    returned.object packed,⟨_,_,_,Copy.fromCaller h.room start.stack packed returned,entered⟩,
+    returned.objectAt packed,⟨_,_,_,Copy.fromCaller h.room start.stack packed returned,entered⟩,
     ⟨_,packed.writes,returned.writes⟩,
     (entered.keeps 3 (by decide)).trans (returned.gp.trans (packed.keeps 3 (by decide)))⟩,
     (entered.keeps 9 (by decide)).trans ((returned.regs 9 (by decide)).trans (start.keeps 9 (by decide))),

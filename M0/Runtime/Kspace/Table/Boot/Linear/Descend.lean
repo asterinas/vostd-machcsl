@@ -54,6 +54,7 @@ theorem Live.belowCursor {m n : Memory} {q : PAddr} {k : Nat}
     h.region,?_,h.held.keep p edit stack,
     edit.keep h.parent (.inl (after h.root)),edit.keep h.child (.inl (after h.held.frame)),
     h.isa.stack edit (Nat.le_trans low (by decide +kernel)),
+    (fun diff node => (h.siblings diff node).below p edit (Nat.le_trans stack Cursor.Dfs.Root.stackBelow)),
     (fun away pages => (h.pages away pages).stack p edit (Nat.le_trans stack (by decide +kernel))),
     fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel))⟩
   apply h.cursor.keep cursorRoom

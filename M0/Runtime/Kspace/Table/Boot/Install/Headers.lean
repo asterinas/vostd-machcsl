@@ -12,6 +12,7 @@ open DirectMap.PTE
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3200000
 
+variable {exec : Bool}
 variable {b : BootConfig} {s t u v : State} {a pa word : PAddr}
     {i : Nat} {n : BitVec 16} {f : Bytes}
 
@@ -21,7 +22,7 @@ variable {root : PAddr} {m : BitVec 16}
 /-- Every insertion writes to the stack on either side of one
 descriptor update. The result is independent of the leaf level. -/
 theorem Insert.Post.edits {l : DirectMap.Page}
-    (h : Insert.Post b s v a l pa word i n) (p : Plan b) (frame : Slot.Frame b a) :
+    (h : Insert.Post b s v a l pa word i n exec) (p : Plan b) (frame : Slot.Frame b a) :
     ∃ first second, Writes s.mem first initStackPA initStackSize ∧
       Writes first second (Slot.pa b a 0) 2 ∧ Writes second v.mem initStackPA initStackSize ∧
       Word v.mem (Slot.pa b a 0) 2 (n+1) := by

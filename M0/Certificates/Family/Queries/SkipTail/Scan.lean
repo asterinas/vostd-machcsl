@@ -1,3 +1,4 @@
+import M0.Certificates.Family.Queries.SkipTail.Stable
 import M0.Certificates.Family.Queries.SkipTail.Read
 
 /-! skip_current_node uses a separate loop from find_node. In this
@@ -14,7 +15,7 @@ open private M0.Runtime.Reloc.Family.Queries.Nop.byteStep M0.Runtime.Reloc.Famil
 
 
 
-def Kept (r t : Regs) := t.get 2 = r.get 2 ∧ t.get 8 = r.get 8
+def Kept (r t : Regs) := t.get 2 = r.get 2 ∧ t.get 8 = r.get 8 ∧ High r t
 
 private def assembled (r : Regs) (cs : Cells) (p n v raw : PAddr) : Regs :=
   let a := ((((Nop.cursor r cs p n).regs.set 14 (.lit 0)).set 15 (.lit 0)).set 16 (.lit v)).set 17 (.lit 0)
@@ -30,7 +31,7 @@ private theorem advance (r : Regs) {t : Nat} (tag : t = 1 ∨ t = 2 ∨ t = 4) :
   let out := ((assembled r cs p n (addr t) (addr (t*2^24))).set 11 (.ptr (p+4))).set 10 (.lit (n+(-4)))
   have eq : Nop.cursor out cs (p+4) (n+(-4)) = ⟨out,cs⟩ :=
     M0.Runtime.Reloc.Family.Queries.Nop.cursor_eq (Model.mk out cs) rfl rfl rfl rfl
-  refine ⟨out,?_,rfl,rfl⟩
+  refine ⟨out,?_,rfl,rfl,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩⟩
   unfold tailCode
   rw [M0.Runtime.Reloc.Family.Queries.Nop.addStep 11 4 (.ptr (p+4)),M0.Runtime.Reloc.Family.Queries.Nop.addStep 10 0xffc (.lit (n+(-4))),eq]
   rcases tag with rfl|rfl|rfl <;> rfl

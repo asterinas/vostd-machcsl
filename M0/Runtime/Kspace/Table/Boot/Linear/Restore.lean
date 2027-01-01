@@ -14,14 +14,72 @@ set_option maxHeartbeats 3600000
 variable {b : BootConfig} {s t u v z : State} {a word : PAddr}
     {img : Image} {r : FreeRAM} {x : BitVec 32}
 
-structure CallbackReturn (c z : State) (child : PAddr) : Prop where
-  ready : AllocEntry.Restorable c.regs z callDepth
+structure CallbackReturnAt (c z : State) (child : PAddr) (d : Nat) (arg : PAddr) : Prop where
+  ready : AllocEntry.Restorable c.regs z d
   tag : z.regs.get 9 = 1
   value : z.regs.get 18 = Slot.va child 0
-  keep : ∀ {q : PAddr} {k : Nat} {val : BitVec (8*k)}, Report.Word c.mem q k val →
-    (physical entrySP).toNat + 24 ≤ q.toNat → q.toNat+k ≤ initStackPA.toNat + initStackSize →
+  keepAt : ∀ {q : PAddr} {k : Nat} {val : BitVec (8*k)}, Report.Word c.mem q k val →
+    (physical (AllocEntry.top d)).toNat ≤ q.toNat → q.toNat+k ≤ initStackPA.toNat + initStackSize →
+    apart (physical (arg+8)) 8 q k →
     Report.Word z.mem q k val
   space : Walk.StackSpace z.mem
+
+theorem callbackReturnAt {d : Nat} {c : State} {root arg child ref old : PAddr} {xs : List PAddr}
+    {l : BitVec 8} {n : BitVec 16} (p : Plan b) (site : CallbackSite d arg)
+    (sp : c.regs.get 2 = AllocEntry.top d)
+    (space : Walk.StackSpace c.mem)
+    (served : Served b (dispatchedAt img c d root arg ref l) v d xs child old l)
+    (packed : AllocEntry.Success.Packed b v t child d l)
+    (parent : Slot.Frame b root) (diff : child ≠ root)
+    (out : AllocEntry.Install.PostAt b t z root arg ref (Encode.encoded child 0) n) :
+    CallbackReturnAt c z child d arg := by
+  have prior := callbackKeepAt p site.lower served packed parent diff
+  have was : AllocEntry.Saved c.regs d (dispatchedAt img c d root arg ref l).mem :=
+    site.room.saved space
+  have upper : AllocEntry.Upper c.regs (dispatchedAt img c d root arg ref l).regs := by
+    intro k hit
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hit
+    rcases hit with rfl|rfl|rfl|rfl|rfl <;> rfl
+  have saved := prior.saved site.room was
+  obtain ⟨_,fresh,enc⟩ := packed.trace
+  obtain ⟨_,_,_,locked,_⟩ := fresh.trace
+  have stack := (out.keep 2 (by decide)).trans ((packed.keeps 2 (by decide)).trans served.input.stack)
+  have tag := (out.keep 9 (by decide)).trans ((enc.keeps 9 (by decide)).trans locked.one)
+  have value := (out.keep 18 (by decide)).trans enc.descriptor
+  obtain ⟨_,copy,inc⟩ := out.writes
+  have first := site.layout.first
+  have base := site.start
+  have last := AllocEntry.Success.stackBound site.room
+  refine ⟨⟨sp,stack,?_,?_⟩,tag,value,?_,?_⟩
+  · intro j hj
+    obtain ⟨_,hi⟩ := AllocEntry.Success.spillBounds site.room hj
+    refine ⟨(saved j hj).1,inc.keep (copy.keep (saved j hj).2 (.inr ?_)) (.inr ?_)⟩
+    · omega
+    exact Nat.le_trans hi (Nat.le_trans (by omega : (physical (AllocEntry.top d)).toNat ≤ initStackPA.toNat + initStackSize)
+      (Nat.le_trans (by decide +kernel) (parent.afterDataAt p 0 (by decide))))
+  · intro k hk
+    have safe : ∀ j ∈ ([3,24,25,26,27] : List (BitVec 5)),
+        j ∉ [10,11,12] ∧ j ∈ [2,3,8,20,24,25,26,27] ∧
+        j ∈ [1,2,3,8,9,18,19,20,21,22,23,24,25,26,27] := by decide +kernel
+    obtain ⟨pub,pack,cache⟩ := safe k hk
+    exact (out.keep k pub).trans
+      ((packed.keeps k pack).trans ((served.post.kept k cache).trans (upper k hk)))
+  · intro loc width val old lo hi separate
+    have above := site.room.pastSpills
+    have pushed := (site.room.writes c).keep old (.inl (by omega))
+    have held := prior.keep pushed (.inl ⟨by omega,hi⟩)
+    exact inc.keep (copy.keep held separate)
+      (.inr (Nat.le_trans hi (Nat.le_trans (by decide +kernel) (parent.afterDataAt p 0 (by decide)))))
+  exact fun hit => inc.has (copy.has (prior.has ((site.room.writes c).has (space hit))))
+
+abbrev CallbackReturn (c z : State) (child : PAddr) :=
+  CallbackReturnAt c z child callDepth entrySP
+
+theorem CallbackReturn.keep {c z : State} {child q : PAddr} {k : Nat} {val : BitVec (8*k)}
+    (h : CallbackReturn c z child) (old : Report.Word c.mem q k val)
+    (lo : (physical entrySP).toNat + 24 ≤ q.toNat)
+    (hi : q.toNat+k ≤ initStackPA.toNat + initStackSize) : Report.Word z.mem q k val :=
+  h.keepAt old (Nat.le_trans (by decide +kernel) lo) hi (.inl (Nat.le_trans (by decide +kernel) lo))
 
 theorem callbackReturn {c : State} {root child ref old : PAddr} {xs : List PAddr}
     {l : BitVec 8} {n : BitVec 16} (p : Plan b) (sp : c.regs.get 2 = entrySP)
@@ -30,41 +88,9 @@ theorem callbackReturn {c : State} {root child ref old : PAddr} {xs : List PAddr
     (packed : AllocEntry.Success.Packed b v t child callDepth l)
     (parent : Slot.Frame b root) (diff : child ≠ root)
     (out : AllocEntry.Install.PostAt b t z root entrySP ref (Encode.encoded child 0) n) :
-    CallbackReturn c z child := by
-  have prior := callbackKeep p served packed parent diff
-  have was : AllocEntry.Saved c.regs callDepth (dispatched img c root ref l).mem :=
-    callRoom.saved space
-  have upper : AllocEntry.Upper c.regs (dispatched img c root ref l).regs := by
-    intro k hit
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hit
-    rcases hit with rfl|rfl|rfl|rfl|rfl <;> rfl
-  have saved := prior.saved callRoom was
-  obtain ⟨_,fresh,enc⟩ := packed.trace
-  obtain ⟨_,_,_,locked,_⟩ := fresh.trace
-  have stack := (out.keep 2 (by decide)).trans ((packed.keeps 2 (by decide)).trans served.input.stack)
-  have tag := (out.keep 9 (by decide)).trans ((enc.keeps 9 (by decide)).trans locked.one)
-  have value := (out.keep 18 (by decide)).trans enc.descriptor
-  obtain ⟨_,copy,inc⟩ := out.writes
-  refine ⟨⟨sp,stack,?_,?_⟩,tag,value,?_,?_⟩
-  · intro j hj
-    obtain ⟨_,hi⟩ := AllocEntry.Success.spillBounds callRoom hj
-    refine ⟨(saved j hj).1,inc.keep (copy.keep (saved j hj).2 (.inr ?_)) (.inr ?_)⟩
-    · rw [entrySP,callRoom.frame.first]
-      omega
-    exact Nat.le_trans hi (Nat.le_trans (by decide +kernel) (parent.afterDataAt p 0 (by decide)))
-  · intro k hk
-    have safe : ∀ j ∈ ([3,24,25,26,27] : List (BitVec 5)),
-        j ∉ [10,11,12] ∧ j ∈ [2,3,8,20,24,25,26,27] ∧
-        j ∈ [1,2,3,8,9,18,19,20,21,22,23,24,25,26,27] := by decide +kernel
-    obtain ⟨pub,pack,cache⟩ := safe k hk
-    exact (out.keep k pub).trans
-      ((packed.keeps k pack).trans ((served.post.kept k cache).trans (upper k hk)))
-  · intro loc width val old lo hi
-    have pushed := (callRoom.writes c).keep old (.inl (Nat.le_trans (by decide +kernel) lo))
-    have held := prior.keep pushed (.inl ⟨Nat.le_trans (by decide +kernel) lo,hi⟩)
-    exact inc.keep (copy.keep held (.inl (Nat.le_trans (by decide +kernel) lo)))
-      (.inr (Nat.le_trans hi (Nat.le_trans (by decide +kernel) (parent.afterDataAt p 0 (by decide)))))
-  exact fun hit => inc.has (copy.has (prior.has ((callRoom.writes c).has (space hit))))
+    CallbackReturn c z child :=
+  callbackReturnAt p directSite sp space served packed parent diff out
+
 /-- The saved caller is the state that actually built the vacant entry.
 The guard array resides above all temporary allocation and entry writes. -/
 structure CallFrame (b : BootConfig) (u z : State) (a child : PAddr) : Prop where

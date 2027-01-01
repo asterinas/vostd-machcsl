@@ -14,7 +14,7 @@ set_option maxRecDepth 65536
 
 variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
   {s t : Model} {cs xs ys zs : Cells} {sp cur a : PAddr} {r : Regs}
-  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value}
+  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value} {abi : ABI}
 
 open private M0.Runtime.Reloc.Family.Queries.Nop.addStep from M0.Certificates.Family.Queries.Nop
 
@@ -22,16 +22,16 @@ private def pop := rv_pc% KA.strAtOffset [35]
 private def checkCode := rv_sites% KA.snapshot [validName,pop]
 private def popCode := rv_sites% KA.snapshot [pop,rv_pc% KA.strAtOffset [40]]
 
-structure Result (s : Model) (sp : PAddr) (dt : File) (j bytes : Nat) : Prop extends Preserved s sp dt j where
+structure Result (s : Model) (sp : PAddr) (abi : ABI) (dt : File) (j bytes : Nat) : Prop extends Preserved s abi dt j where
   stack : s.regs.get 2 = .lit (frame sp)
   ptr : s.regs.get 10 = .ptr (addr (start dt j))
   size : s.regs.get 11 = .lit (addr bytes)
 
-private theorem finish (h : Preserved s sp dt j)
+private theorem finish (h : Preserved s abi dt j)
     (ok : SkipEnter.Validate.Success s t (str sp) (str sp) (str sp+24) (start dt j) len)
     (link : Slot s.cells (str sp+24) (.lit commit)) :
     ∃ u, Family.run mask d validName t 2 = some (commit,u) ∧
-      Result u sp dt j len ∧ u.cells = t.cells := by
+      Result u sp abi dt j len ∧ High t.regs u.regs ∧ u.cells = t.cells := by
   have ra := ok.above _ _ (Nat.le_refl _) link
   cases t with
   | mk r cs =>
@@ -48,7 +48,7 @@ private theorem finish (h : Preserved s sp dt j)
       rw [show str sp+0 = str sp from BitVec.add_zero _]
       exact ok.tag
     refine ⟨⟨e.set 2 (.lit (frame sp)),cs⟩,?_,⟨⟨ok.s0.trans h.result,ok.s1.trans h.len,
-      ok.s2.trans h.payload,ok.s3.trans h.bound⟩,rfl,rfl,rfl⟩,rfl⟩
+      ok.s2.trans h.payload,ok.s3.trans h.bound⟩,rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl⟩
     have first : Family.step mask d validName ⟨r,cs⟩ = some (pop,⟨a,cs⟩) := by
       change Family.sites mask d validName ⟨r,cs⟩ checkCode = _
       unfold checkCode
@@ -82,18 +82,19 @@ theorem Record.text (item : Record dt mask limit j stop key) (src : Source d dt)
     omega
   exact ⟨shrink item.span.1,fun p hp => shrink (item.span.2 p hp)⟩
 
-theorem getString (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d dt)
-    (area : Area d sp cur) (item : Record dt mask limit j stop key)
+theorem getString (h : AtString s sp abi dt j) (src : Source d dt) (desc : Descriptor d dt)
+    (area : Area d sp cur abi) (item : Record dt mask limit j stop key)
     (ro : Early.read d.ro (roOffset FdtKeys.mask) 8 = Ascii.mask)
     (buffer : SkipEnter.Validate.Buffer d (str sp) (str sp) (str sp+24)) :
     ∃ n t, Family.run mask d KA.strAtOffset s n = some (commit,t) ∧
-      Result t sp dt j key.length ∧ After (pushed s.cells sp) t.cells sp := by
-  obtain ⟨n,u,f,kept,args,eq⟩ := scan h src desc area item
+      Result t sp abi dt j key.length ∧ High s.regs t.regs ∧ After (pushed s.cells sp) t.cells sp := by
+  obtain ⟨n,u,f,kept,args,first,eq⟩ := scan h src desc area item
   obtain ⟨m,v,g,ok⟩ := SkipEnter.Validate.check args buffer (item.text src ro)
   rw [Ascii.jump_eq (by decide +kernel)] at g
   have link : Slot u.cells (str sp+24) (.lit commit) := by rw [eq]; exact area.linkLive
-  obtain ⟨t,i,out,eq'⟩ := finish (mask:=mask) (d:=d) kept ok link
-  refine ⟨n+(m+2),t,?_,out,?_⟩
+  obtain ⟨t,i,out,last,eq'⟩ := finish (mask:=mask) (d:=d) kept ok link
+  have middle : High u.regs v.regs := ⟨ok.s4,ok.s5,ok.s6,ok.s7,ok.s8,ok.s9,ok.s10,ok.s11⟩
+  refine ⟨n+(m+2),t,?_,out,(first.trans middle).trans last,?_⟩
   · rw [run_split,f,Option.bind_some,run_split,g,Option.bind_some]
     exact i
   rw [eq',←eq]

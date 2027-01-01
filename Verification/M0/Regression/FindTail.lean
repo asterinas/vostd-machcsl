@@ -14,45 +14,38 @@ set_option maxHeartbeats 64000000
 private def data := Reloc.Args.data image long
 private def cur : PAddr := KA.sp-0x31b0
 private def out : PAddr := KA.sp-0x31e8
-private def sample := parts[1].2
-
-private theorem frame : FindTail.Frame data cur out := by
-  constructor <;> unfold SkipTail.Writable <;> decide +kernel
-
-private theorem input : FindTail.Input data sample.model cur out 1024 (1228-1024) := by
-  constructor <;> kernel_rfl
-
-private theorem tags : SkipTail.Word long (scanMask long) 1024 4 ∧
-    SkipTail.Tail long (scanMask long) (1024+4) 1028 .child ∧ 1028+4 ≤ 1228 :=
-  SkipTail.ofBytes (limit := 1228) (by decide +kernel) (by kernel_rfl)
-    (by kernel_rfl) (by decide +kernel)
-
-private theorem entry : Cut.advance data (Reloc.Args.start long) 2342 = some sample :=
-  route.take 1 (by decide)
-
-theorem reaches : ∃ q, Cut.advance data (Reloc.Args.start long) 2351 = some q ∧
-    q.pc = FindTail.restore ∧ FindTail.Result sample.model q.model cur out 1028 1228 :=
-  FindTail.append (limit := 1228) entry (by kernel_rfl) ⟨rfl,rfl,by decide +kernel⟩
-    frame input tags.1 tags.2.1 tags.2.2 (by decide)
+theorem reaches :
+    ∃ n t q, Cut.advance data (Reloc.Args.start long) n = some t ∧
+      t.pc = FindTail.inspect ∧
+      Cut.advance data (Reloc.Args.start long) (n+9) = some q ∧
+      q.pc = FindTail.restore ∧ FindTail.Result t.model q.model cur out 1028 1228 := by
+  obtain ⟨n,t,q,_,miss⟩ := route
+  exact ⟨n,t,q,FindNext.Lower.advance miss.test.path,miss.test.pc,
+    FindNext.Lower.advance miss.restore,miss.pc,miss.state⟩
 
 /-- At the restore block a0 holds a length. Two blocks later the
 caller sees the zero result and enters the missing-node branch. -/
 theorem returned [Board] {pa : PAddr} {fw : Nat} {high : Bool}
     (i : Input machine long pa fw) (geom : Geometry.Suitable i.config high)
     (ok : i.tailOK image = true) (mapped : pa.toNat + long.size ≤ 2^39) :
-    ∃ r st t, program.run i.config.ram KA.nodeFind (i.commonStart image) 2351 =
+    ∃ n r st t, program.run i.config.ram KA.nodeFind (i.commonStart image) (n+9) =
         some (FindTail.restore,⟨r,Reloc.Args.memory i image st⟩) ∧
       r.get 10 = 196 ∧ r.get 14 = 0x01000000 ∧ Early.read st (offset out) 8 = 0 ∧
       program.run i.config.ram FindTail.restore ⟨r,Reloc.Args.memory i image st⟩ 2 =
         some (argsStop,t) ∧ t.regs.get 10 = 0 := by
-  obtain ⟨r,st,pre,left,tag,zero⟩ := FindTail.query (limit := 1228)
-    i geom ok mapped entry (by kernel_rfl) frame input tags.1 tags.2.1
-    (by decide +kernel) tags.2.2 (by decide)
-  obtain ⟨t,_,path,miss,_⟩ := RejectedRootNop.reaches i geom ok mapped
-  change program.run _ _ _ (2351+2) = _ at path
-  change program.run _ _ _ 2351 = _ at pre
-  simp only [Replay.Program.run_add,pre,Option.bind_some] at path
-  exact ⟨r,st,t,pre,left,tag,zero,path,miss⟩
+  obtain ⟨n,_,q,_,miss⟩ := route
+  obtain ⟨e,st,pre,_,mem⟩ := Reloc.Args.runTo i geom ok mapped (FindNext.Lower.advance miss.restore)
+  rw [miss.pc] at pre
+  obtain ⟨t,path,zero⟩ := miss.branch i geom ok mapped
+  rw [Replay.Program.run_add,pre,Option.bind_some] at path
+  have slot : Reloc.lookup (offset (out+0)) 8 q.model.cells = some (.lit 0) := by
+    rw [miss.state.cells,FindTail.written]
+    change Reloc.lookup (offset (SkipComparison.site.out+0)) 8 _ = _
+    rw [Cell.put,Reloc.lookup,ite_eq_left ⟨rfl,rfl⟩]
+  have result := mem.lookup slot
+  rw [show out+(0:PAddr) = out from BitVec.add_zero _,Reloc.trunc8] at result
+  exact ⟨n,q.model.regs.eval e,st,t,pre,by rw [Regs.eval_get,miss.state.left];rfl,
+    by rw [Regs.eval_get,miss.state.child];rfl,result,path,zero⟩
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub

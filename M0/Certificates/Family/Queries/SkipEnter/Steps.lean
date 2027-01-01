@@ -43,11 +43,11 @@ theorem load {i : Site} {tail : List Site} {pc a : PAddr}
   rfl
 
 theorem byte {i : Site} {tail : List Site} {pc : PAddr}
-    (op : Load) (rd : BitVec 5) (off : BitVec 12) (x : Value)
+    (op : Load) (rd base : BitVec 5) (off : BitVec 12) (x : Value)
     (h : Nop.byte mask d cs op (p + off.signExtend 64) x)
-    (ptr : r.get 18 = .ptr p := by kernel_rfl)
+    (ptr : r.get base = .ptr p := by kernel_rfl)
     (hp : pc = i.pc := by kernel_rfl)
-    (kind : i.act = .load op rd 18 off := by kernel_rfl)
+    (kind : i.act = .load op rd base off := by kernel_rfl)
     (nz : rd != 0#5 := by decide +kernel) :
     Family.sites mask d pc ⟨r,cs⟩ (i::tail) =
       Family.sites mask d (i.row.npc i.pc) ⟨r.set rd x,cs⟩ tail := by

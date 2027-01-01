@@ -42,8 +42,9 @@ private def refinePieces (img : Image) (src : File) (limit : Nat)
 
 /-- Retain the original register states on both sides of each shared
 scan. Only intervening machine paths can acquire more cuts. -/
-def partition (p : Selected) (img : Image) (src : File) (limit : Nat) : Except String Selected := do
-  let mut c := Feature.start
+def partition (p : Selected) (img : Image) (src : File) (limit : Nat)
+    (start : Cut := Feature.start) : Except String Selected := do
+  let mut c := start
   let mut visits := #[]
   for v in p.visits do
     let before ← refinePieces img src limit c v.before

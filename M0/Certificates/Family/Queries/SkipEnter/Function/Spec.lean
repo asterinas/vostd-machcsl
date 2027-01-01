@@ -68,6 +68,7 @@ structure Capacity (d : Data) (sp cur : PAddr) (depth : Nat) : Prop extends
 structure Result (s t : Model) (sp cur ra : PAddr) (limit stop : Nat) : Prop where
   out : SkipReturn.Output t sp cur (callerOf s ra) (stop+4) (limit-stop-4)
   kept : Protects s.cells t.cells sp cur
+  high : High s.regs t.regs
 
 /-- A caller's recursive depth allowance is reduced by one when the
 child allocates its frame. -/

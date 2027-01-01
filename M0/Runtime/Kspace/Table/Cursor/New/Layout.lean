@@ -66,17 +66,18 @@ theorem top : (Callee.Frame.first sizeBytes (sp d)).toNat + 104 =
   have := layout.depth
   omega
 
-theorem cells (limit : PAddr) (space : Walk.StackSpace m) : CanStore m (scratch d Cursor.location (direct limit)) :=
-  StackStores.ready _ space layout.localArea.ready
-
-theorem locals (limit : PAddr) (space : Walk.StackSpace m) :
-    Locals (install m (scratch d Cursor.location (direct limit))) limit d := by
-  have slots := layout.cells limit space
-  have sep : ((scratch d Cursor.location (direct limit)).map Prod.fst).Pairwise Borrow.disjoint := layout.localArea.apart
+theorem arguments (source hi : PAddr) (space : Walk.StackSpace m) :
+    FrameArgs (install m (scratch d source hi)) d source hi := by
+  have slots : CanStore m (scratch d source hi) := StackStores.ready _ space layout.localArea.ready
+  have sep : ((scratch d source hi).map Prod.fst).Pairwise Borrow.disjoint := layout.localArea.apart
   exact ⟨StackStores.read slots sep 2 _ _,StackStores.read slots sep 5 _ _,
     StackStores.read slots sep 4 _ _,StackStores.read slots sep 6 _ _,
     StackStores.read slots sep 3 _ _,StackStores.read slots sep 1 _ _,
     StackStores.read slots sep 0 _ _⟩
+
+theorem locals (limit : PAddr) (space : Walk.StackSpace m) :
+    Locals (install m (scratch d Cursor.location (direct limit))) limit d :=
+  layout.arguments Cursor.location (direct limit) space
 
 theorem footprint (source hi : PAddr) (m : Memory) :
     Writes m (install m (scratch d source hi)) (physical (sp d + 8)) 56 :=

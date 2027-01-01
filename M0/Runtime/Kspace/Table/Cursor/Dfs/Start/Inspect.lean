@@ -65,9 +65,9 @@ theorem inspectPath (h : Ready b s a d r) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry (s.own cpu)
       prefixRows offsetPC ((shifted s d a r).own cpu) := by
   have access := Tree.access cpu hc b rsw
-  have start := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (beforeRun h)
+  have start := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (beforeRun h.input)
   have read := AllocEntry.loadLevel (rsw := rsw) (s := loaded s d a) cpu hc p cov ram h.frame
-    levelPC levelRow 21 11 rfl (keepLevel h p (h.room.pushEdit s))
+    levelPC levelRow 21 11 rfl (keepLevel h.input p (h.room.pushEdit s))
   have test := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (testRun h)
   have scale := Buddy.shiftAt cpu hc access shiftPC 22 12 11 shift (s := tested s d a r)
     (v := r.depth.word) r.depth.stride

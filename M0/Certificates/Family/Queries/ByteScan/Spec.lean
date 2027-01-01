@@ -42,6 +42,8 @@ inductive Loop where
   | indexed
   | tail
   | split (delimiter : PAddr)
+  | head (delimiter : PAddr)
+  | finishAligned (delimiter : PAddr)
 
 def Loop.start : Loop → PAddr
   | .property => Node.Name.loop
@@ -51,6 +53,8 @@ def Loop.start : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [3]
   | .tail => rv_pc% KA.fromUtf8 [63]
   | .split _ => rv_pc% KA.splitNext [40]
+  | .head _ => rv_pc% KA.memchrAligned [13]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [47]
 
 def Loop.next : Loop → PAddr
   | .property => Node.Name.step
@@ -60,6 +64,8 @@ def Loop.next : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [6]
   | .tail => rv_pc% KA.fromUtf8 [65]
   | .split _ => rv_pc% KA.splitNext [42]
+  | .head _ => rv_pc% KA.memchrAligned [15]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [49]
 
 def Loop.hit : Loop → PAddr
   | .property => Node.Name.found
@@ -69,6 +75,8 @@ def Loop.hit : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [9]
   | .tail => rv_pc% KA.fromUtf8 [103]
   | .split _ => rv_pc% KA.splitNext [52]
+  | .head _ => rv_pc% KA.memchrAligned [57]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [54]
 
 def Loop.miss : Loop → PAddr
   | .property => rv_pc% KA.strAtOffset [22]
@@ -78,6 +86,8 @@ def Loop.miss : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [8]
   | .tail => rv_pc% KA.fromUtf8 [68]
   | .split _ => rv_pc% KA.splitNext [45]
+  | .head _ => rv_pc% KA.memchrAligned [18]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [52]
 
 /-- The UTF-8 tail checks the sign of the loaded byte. The other
 sites compare an unsigned byte against a single delimiter. -/
@@ -102,12 +112,13 @@ def Loop.test (l : Loop) (x : BitVec 8) : Bool :=
   match l with
   | .tail => (l.decode.word x).slt 0
   | .stem => l.decode.word x == 64
-  | .split delimiter => delimiter == l.decode.word x
+  | .split delimiter | .head delimiter | .finishAligned delimiter => delimiter == l.decode.word x
   | _ => l.decode.word x == 0
 
 def Loop.dst : Loop → Reg
   | .property => 14
-  | .skip | .indexed | .split _ => 13
+  | .skip | .indexed | .split _ | .finishAligned _ => 13
+  | .head _ => 17
   | .child _ | .stem => 15
   | .tail => 25
 
@@ -116,11 +127,13 @@ def Loop.cursor : Loop → Reg
   | .skip => 12
   | .indexed => 10
   | .split _ => 11
-  | .child _ | .stem => 14
+  | .child _ | .stem | .finishAligned _ => 14
+  | .head _ => 16
 
 def Loop.counter : Loop → Reg
   | .property | .child _ => 12
-  | .skip | .indexed => 11
+  | .skip | .indexed | .finishAligned _ => 11
+  | .head _ => 14
   | .stem | .split _ => 10
   | .tail => 18
 
@@ -134,6 +147,8 @@ def Loop.setup (l : Loop) (r : Regs) (total : Nat) : Regs :=
   | .indexed => r.set 12 (.lit (BitVec.ofNat 64 total))
   | .stem => (r.set 12 (.lit (Node.Name.count total))).set 13 (.lit 64)
   | .split delimiter => (r.set 12 (.lit (Node.Name.count total))).set 19 (.lit delimiter)
+  | .head delimiter => (r.set 15 (.lit (Node.Name.count total))).set 10 (.lit delimiter)
+  | .finishAligned delimiter => (r.set 12 (.lit (Node.Name.count total))).set 10 (.lit delimiter)
 
 /-- The CStr helper keeps its base register fixed and increments
 a positive index. The inlined searches advance the pointer directly. -/

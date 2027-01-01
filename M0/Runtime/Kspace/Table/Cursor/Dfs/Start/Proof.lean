@@ -57,7 +57,7 @@ theorem post (h : Ready b s a d r) (p : Plan b) : Post b s (result s a d r) a d 
   have slot := (h.room.slot 8).1
   refine ⟨rfl,rfl,rfl,?saved,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
     ⟨slot.1,same ((h.room.pushEdit s).has (h.space slot.2)) ppnMask⟩,
-    rfl,rfl,rfl,rfl,keepLevel h p all,fun ok => all.has (h.space ok),all⟩
+    rfl,rfl,rfl,rfl,keepLevel h.input p all,fun ok => all.has (h.space ok),all⟩
   intro c hit
   have ok := save c hit
   have bound := of_decide_eq_true (List.all_eq_true.mp h.room.layout.bounds _

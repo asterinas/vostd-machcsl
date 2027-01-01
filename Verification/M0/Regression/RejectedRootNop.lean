@@ -1,4 +1,4 @@
-import Verification.M0.Regression.RelocatedSuffix
+import Verification.M0.Regression.TreeEndpoint
 import M0.Certificates.Rejected
 
 /-! The root NOP in the extended tree precedes /soc and /chosen. The
@@ -25,40 +25,33 @@ private theorem halt {stop exit : PAddr} (ne : stop ≠ exit) (noneAt : program.
 section
 local instance : Stack.Window := .whole
 
-elab "root_nop_arguments%" : term =>
-  proposeCuts (scanMask long) (Reloc.Args.data image long) (Reloc.Args.start long) argsStop
+open Family.Queries
+open M0.SkipComparison (site library)
 
-private def proposed : List (Nat × Cut) := root_nop_arguments%
+private theorem resources : Runtime.discover long =
+    some ⟨⟨0x80000000,0x08000000⟩,[3,0]⟩ := by kernel_rfl
 
-elab "root_parts%" : term => do
-  let some xs := Rejected.splitLast (Reloc.Args.data image long) (Reloc.Args.start long) proposed 11
-    | throwError "expected a root child test before the final return"
-  return toExpr xs
-
-def parts : List (Nat × Cut) := root_parts%
-
-theorem route : Rejected.checked (Reloc.Args.data image long) M0.Args.returnPC
-    (missing argsStop) (Reloc.Args.start long) parts := by
-  repeat' refine Rejected.checked.cons (by as_aux_lemma => kernel_rfl) ?_
-  exact ⟨by kernel_rfl,by kernel_rfl⟩
+/-- The direct lookup report supplies the last successful skip and
+the entire following NOP run, including the offending child tag. -/
+theorem route :
+    ∃ n t q u, FindNext.Missed site image long 1228 1024 1028 n t q u :=
+  (Fdt.Format.Library.stopped (lib := library) (fill := .zero)
+    TreeEndpoint.saved resources TreeEndpoint.root).2
 
 theorem rejected : ¬ BootFile long := by
   intro file
-  have read : Runtime.discover long = some ⟨⟨0x80000000,0x08000000⟩,[3,0]⟩ := by kernel_rfl
-  obtain ⟨c⟩ := file _ read (by decide)
-  obtain ⟨t,run,final⟩ := c.chosen
-  exact (route.result (halt (by decide +kernel) (by kernel_rfl))).2 _ _ run final.1
+  obtain ⟨c⟩ := file _ resources (by decide)
+  obtain ⟨_,_,_,_,miss⟩ := route
+  exact miss.rejects c.args c.chosen
 
 private theorem branch [platform : Board] {pa : PAddr} {fw : Nat}
     (i : Input machine long pa fw) {allowHigh : Bool}
     (geom : Geometry.Suitable i.config allowHigh) (ok : i.tailOK image = true)
     (mapped : pa.toNat + long.size ≤ 2^39) :
-    ∃ t, program.run i.config.ram KA.nodeFind (i.commonStart image) (parts.map Prod.fst).sum =
+    ∃ n t, program.run i.config.ram KA.nodeFind (i.commonStart image) n =
       some (argsStop,t) ∧ t.regs.get 10 = 0 := by
-  obtain ⟨c,run,pc,a0⟩ := (route.result (halt (by decide +kernel) (by kernel_rfl))).1
-  obtain ⟨e,u,path,_,_⟩ := Reloc.Args.runTo i geom ok mapped run
-  rw [pc] at path
-  exact ⟨_,path,by simp only [Model.atFrame,Regs.eval_get,a0,Value.eval]⟩
+  obtain ⟨_,_,_,_,miss⟩ := route
+  exact ⟨_,miss.branch i geom ok mapped⟩
 
 end
 
@@ -154,13 +147,13 @@ theorem reaches [platform : Board] {pa : PAddr} {fw : Nat}
     (i : Input machine long pa fw) {allowHigh : Bool}
     (geom : Geometry.Suitable i.config allowHigh) (ok : i.tailOK image = true)
     (mapped : pa.toNat + long.size ≤ 2^39) :
-    ∃ t u, program.run i.config.ram KA.nodeFind (i.commonStart image) (parts.map Prod.fst).sum =
+    ∃ n t u, program.run i.config.ram KA.nodeFind (i.commonStart image) n =
       some (argsStop,t) ∧ t.regs.get 10 = 0 ∧
       Early.run argsStop t Failure.argsCode i.config.ram = some (Failure.expect.addr,u) ∧
       u.mem = t.mem ∧ u.regs.get 11 = 19 ∧ u.regs.get 10 = Failure.argumentText := by
-  obtain ⟨t,run,zero⟩ := branch i geom ok mapped
+  obtain ⟨n,t,run,zero⟩ := branch i geom ok mapped
   obtain ⟨call,mem,params⟩ := Failure.atCall false t i.config.ram
-  exact ⟨_,_,run,zero,call,mem,params rfl⟩
+  exact ⟨n,_,_,run,zero,call,mem,params rfl⟩
 
 /-- Instantiate the separate initrd query's final symbolic cut. The actual
 boot-argument failure above prevents a normal handoff to that query. -/
@@ -181,7 +174,7 @@ theorem initrdCall :
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``rejected,``reaches,``noReservationTrace,``initrdCall,``Failure.linked,
+  for name in [``route,``rejected,``reaches,``noReservationTrace,``initrdCall,``Failure.linked,
       ``Failure.checked,``Failure.toHandler,``Failure.message] do
     unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
 

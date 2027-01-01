@@ -186,6 +186,10 @@ the shared root level.
 
 ## FDT padding and library behavior
 
+The [DTB acceptance profiles](m0-dtb.md) separate the format constraints,
+the behavior of the pinned parser and the inputs covered by the
+machine-code proofs. The cases below concern the pinned parser.
+
 Both failures below originate in the traversal code of
 [`fdt` 0.1.5](https://github.com/asterinas/asterinas/blob/6764cd88768b6d57afb58385e2199c367bb7c1a4/Cargo.lock#L813-L818).
 [DTSpec §5.4.1](https://devicetree-specification.readthedocs.io/en/stable/flattened-format.html#lexical-structure)

@@ -10,7 +10,7 @@ open Cursor.Dfs.Start (Depth)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1800000
 
-variable {s t : State} {base sp start : PAddr} {l : Page} {g : Depth}
+variable {s t : State} {base sp start : PAddr} {l : Page} {g : Page}
 
 open PadIntegral (branch literal)
 
@@ -22,16 +22,16 @@ def sized (s : State) (l : Page) :=
   let t := (t.set 12 (l.tag <<< 3)).set 12 l.factor
   (t.set 11 l.arg).set 11 l.count
 
-def loaded (s : State) (start : PAddr) (l : Depth) :=
+def loaded (s : State) (start : PAddr) (l : Page) :=
   ((s.set 14 start).set 16 4096).set 13 l.tag
 
-def prepared (s : State) (sp start : PAddr) (l : Page) (g : Depth) :=
+def prepared (s : State) (sp start : PAddr) (l : Page) (g : Page) :=
   loaded (sized (pushed s sp) l) start g
 
-def shifted (s : State) (sp start : PAddr) (l : Page) (g : Depth) :=
+def shifted (s : State) (sp start : PAddr) (l : Page) (g : Page) :=
   (prepared s sp start l g).set 11 l.word
 
-def aligned (s : State) (sp start : PAddr) (l : Page) (g : Depth) :=
+def aligned (s : State) (sp start : PAddr) (l : Page) (g : Page) :=
   let t := (shifted s sp start l g).set 16 (0 - l.word)
   (t.set 14 (start &&& (0 - l.word))).set 11 (advanceAt start l)
 
@@ -81,7 +81,7 @@ theorem prepareRun (h : ReadyAt s base sp start l g) :
     h.cursor ⟨h.value.1,value⟩ ⟨h.current.1,cur⟩
   exact Early.run_chain (Early.run_chain (pushRun h) first) second
 
-theorem alignRun (s : State) (sp start : PAddr) (l : Page) (g : Depth)
+theorem alignRun (s : State) (sp start : PAddr) (l : Page) (g : Page)
     {jump : Bool} (ok : bcond .BGEU l.tag g.tag = jump) :
     Early.run alignPC (shifted s sp start l g) align imageBank =
       some (if jump then writePC else loopPC,aligned s sp start l g) := by

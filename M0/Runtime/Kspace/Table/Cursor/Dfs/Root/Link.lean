@@ -33,7 +33,7 @@ theorem run (h : Ready s u d r page) (real : BootImage) :
     (fun _ => owned real a out) (fun i v => Live u v d r page i)
     (fun lo pt inv => visit (rsw := rsw) cpu hc image p cov ram h real lo pt inv)
     (fun live along => live.step along) ready (Nat.le_refl _) (Live.initial h)
-  obtain ⟨w,tail,endState⟩ := Empty.finish cpu hc image access h.start (u := v)
+  obtain ⟨w,tail,endState⟩ := Empty.finish cpu hc image access h.start.input (u := v)
     (done.trace.saved p h) ((done.regs 2 (by decide)).trans h.post.stack)
     ((done.regs 3 (by decide)).trans h.post.gp) ((done.regs 4 (by decide)).trans h.post.tp)
   exact ⟨w,Replay.Program.embedTransition (loop.append (tail.frame _)) coverage,

@@ -29,11 +29,11 @@ theorem execute {enabled : Bool} (src : Source d dt) (ro : MaskLiteral d) (size 
   obtain ⟨atPos,props,children⟩ := tree.contents
   have entry : Entry s (sp+80) cur (s.regs.get 11) := ⟨args.stack,args.cursor,rfl⟩
   have saved : SkipReturn.Restored s sp (callerOf s ra) := ⟨args.ret,args.stack,rfl,rfl,rfl,rfl⟩
-  obtain ⟨n,u,first,ready,slots,kept⟩ := opening src ro size cap.frame cap.prologue
+  obtain ⟨n,u,first,ready,slots,head,kept⟩ := opening src ro size cap.frame cap.prologue
     cap.order cap.layout cap.area entry saved args.pos tree.tag tree.name props parse children
-  obtain ⟨m,t,rest,out,last⟩ := children.execute src ro size signed cap.frame cap.layout
+  obtain ⟨m,t,rest,out,tail,last⟩ := children.execute src ro size signed cap.frame cap.layout
     cap.order cap.space slots levels ready
-  refine ⟨n+m,t,?_,out,kept.trans last⟩
+  refine ⟨n+m,t,?_,out,kept.trans last,head.trans tail⟩
   rw [run_split,first,Option.bind_some]
   exact rest
 

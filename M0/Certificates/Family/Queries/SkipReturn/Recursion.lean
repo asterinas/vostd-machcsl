@@ -36,7 +36,8 @@ theorem Forest.execute {enabled : Bool} (forest : Forest dt mask limit j stop de
     (parsers : SkipEnter.Properties.Levels d dt mask cur caller limit enabled sp depth)
     (h : At s sp cur caller j (limit-j) initial) :
     ∃ n t, Family.run mask d (dispatch initial) s n = some (jumpPc c.ra,t) ∧
-      Output t sp cur c (stop+4) (limit-stop-4) ∧ Protects s.cells t.cells sp cur := by
+      Output t sp cur c (stop+4) (limit-stop-4) ∧ High s.regs t.regs ∧
+      Protects s.cells t.cells sp cur := by
   induction forest generalizing initial s sp c with
   | done tail room =>
     exact ⟨_,terminal src frame ok slots h tail room signed⟩
@@ -46,8 +47,8 @@ theorem Forest.execute {enabled : Bool} (forest : Forest dt mask limit j stop de
     obtain ⟨layer,lowerSpace⟩ := capacity
     have available := parsers
     rw [SkipEnter.Properties.Levels] at available
-    obtain ⟨n,u,entry,ready,save,kept⟩ := descend src ro size frame layer h tag name props available.1 children
-    obtain ⟨m,v,child,back,protectedChild⟩ := childIH (layer.frameAt frame) layer.layout layer.order
+    obtain ⟨n,u,entry,ready,save,head,kept⟩ := descend src ro size frame layer h tag name props available.1 children
+    obtain ⟨m,v,child,back,body,protectedChild⟩ := childIH (layer.frameAt frame) layer.layout layer.order
       lowerSpace save available.2 ready
     have room : mid+4+4 ≤ limit := by have := siblings.bounds; omega
     obtain ⟨w,step,restart,unchanged⟩ := rejoin (mask := mask) (d := d) back (by omega) (by omega)
@@ -55,8 +56,9 @@ theorem Forest.execute {enabled : Bool} (forest : Forest dt mask limit j stop de
       rw [unchanged]; exact kept.trans protectedChild
     have live := safe.savedCaller layer ord ok slots
     rw [show limit-mid-4 = limit-(mid+4) by omega] at restart
-    obtain ⟨k,t,rest,post,retained⟩ := siblingIH frame ok ord space live parsers restart
-    refine ⟨n+m+(k+1),t,?_,post,(safe.up layer ord).trans retained⟩
+    obtain ⟨k,t,rest,post,tail,retained⟩ := siblingIH frame ok ord space live parsers restart
+    have high := ((head.trans body).trans (High.step step (by kernel_rfl))).trans tail
+    refine ⟨n+m+(k+1),t,?_,post,high,(safe.up layer ord).trans retained⟩
     rw [show dispatch true = SkipEnter.inspect by rfl] at child
     rw [run_split,run_split,entry,Option.bind_some,child,Option.bind_some,
       Family.run,step,Option.bind_some]
@@ -71,6 +73,7 @@ theorem Forest.run (forest : Forest dt mask limit j stop depth)
     (h : At s sp cur caller j (limit-j) initial) :
     ∃ n t, Family.run mask d (dispatch initial) s n = some (jumpPc c.ra,t) ∧
       Output t sp cur c (stop+4) (limit-stop-4) ∧ Protects s.cells t.cells sp cur := by
-  exact forest.execute src ro size signed frame ok ord space slots .none h
+  obtain ⟨n,t,run,out,_,kept⟩ := forest.execute src ro size signed frame ok ord space slots .none h
+  exact ⟨n,t,run,out,kept⟩
 
 end M0.Runtime.Reloc.Family.Queries.SkipReturn

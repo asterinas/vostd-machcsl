@@ -38,9 +38,9 @@ theorem startAt {c : SkipReturn.Caller} {dt : File} {key : Fdt.Name}
     (pos : Position s.cells cur j (len+4)) (area : Area d sp) :
     ∃ u, Family.run mask d KA.skipNode s (blocks key.length) = some (KA.fromUtf8,u) ∧
       Utf8 u sp cur caller (j+4) len key.length ∧
-      SkipReturn.Saved u.cells sp c ∧ Keeps s.cells u.cells sp := by
-  obtain ⟨u,body,out,cells⟩ := nameCall src tag name args frm ok pos
-  refine ⟨u,body,out,by rw [cells];exact savedAt regs frm ord ok,?_⟩
+      SkipReturn.Saved u.cells sp c ∧ High s.regs u.regs ∧ Keeps s.cells u.cells sp := by
+  obtain ⟨u,body,out,high,cells⟩ := nameCall src tag name args frm ok pos
+  refine ⟨u,body,out,by rw [cells];exact savedAt regs frm ord ok,high,?_⟩
   rw [cells]
   obtain ⟨a,b,c,e⟩ := ord
   intro q x hi slot

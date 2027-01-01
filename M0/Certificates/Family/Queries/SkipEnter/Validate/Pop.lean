@@ -75,6 +75,7 @@ theorem pop (area : Buffer d sp dst high) (keep : Live r sp dst ra j size) :
   have set := result (cs := spill s.cells sp s.regs) (j := j) (size := size) area
   rw [Family.run,fill keep area,Option.bind_some,Family.run,mark keep area,restored,
     Option.bind_some,Family.run]
-  exact ⟨_,rfl,rfl,rfl,rfl,rfl,rfl,set.1,set.2.1,set.2.2,Validate.keep area⟩
+  exact ⟨_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
+    set.1,set.2.1,set.2.2,fun _ _ lo hi => untouched area lo (.inl hi),Validate.keep area⟩
 
 end M0.Runtime.Reloc.Family.Queries.SkipEnter.Validate

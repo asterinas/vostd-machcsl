@@ -415,7 +415,13 @@ private def tableCursorSpans : List Window :=
   [window "initKernelTable" 44 76, window "cursorNew" 0 294]
 
 private def tableDfsSpans : List Window := [window "cursorDfs" 0 126]
+private def tableKernelSpans : List Window :=
+  [window "initKernelTable" 379 447, window "initKernelTable" 462 484]
 private def tableCopySpans : List Window := [window "initKernelTable" 77 90]
+private def tableDescriptorNames : List (String × Selector) :=
+  [("largestPages", .rust ["4ostd2mm10page_table13largest_pages","6kspace14KernelPtConfig"])]
+private def tableDescriptorSpans : List Window :=
+  [window "initKernelTable" 215 285, window "initKernelTable" 300 378, window "largestPages" 0 23]
 private def tableMapNames : List (String × Selector) :=
   [("cursorMap", .rust ["10page_table6cursor","9CursorMut","14KernelPtConfigE3map"])]
 private def tableMapSpans : List Window := [window "initKernelTable" 91 143]
@@ -432,7 +438,7 @@ private def tableReplacedSpans : List Window :=
 private def tableMapTailNames : List (String × Selector) :=
   [("moveForward", .rust ["10page_table6cursor","6Cursor","12UserPtConfigE12move_forward"])]
 private def tableAdvanceSpans : List Window :=
-  [window "moveForward" 0 27, window "moveForward" 39 42]
+  [window "moveForward" 0 42]
 private def tableMapTailSpans : List Window :=
   [window "cursorMap" 71 73, window "cursorMap" 205 220]
 private def tableDownNames : List (String × Selector) :=
@@ -596,7 +602,7 @@ def main (args : List String) : IO Unit := do
   let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames ++ poolGlobalNames ++
     poolReturnNames ++ poolBalanceNames ++ poolFinishNames ++ poolTransferNames ++ tableNames ++
     tableGuardNames ++ tableLoopNames ++ tableCursorNames ++ tableMapNames ++ tableEntryNames ++
-    tableReplaceNames ++ tableMapTailNames ++ tableDownNames
+    tableReplaceNames ++ tableMapTailNames ++ tableDownNames ++ tableDescriptorNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -640,6 +646,9 @@ def main (args : List String) : IO Unit := do
   let cursorImage ← generate img tables bindings tableCursorNames tableCursorSpans
     "tableCursorBindings" "tableCursorSnapshot"
   outputFile args "M0/Code/TableCursorImage.lean" cursorImage
+  let descImage ← generate img tables bindings tableDescriptorNames tableDescriptorSpans
+    "tableDescriptorBindings" "tableDescriptorSnapshot"
+  outputFile args "M0/Code/TableDescriptorImage.lean" descImage
   let mapImage ← generate img tables bindings tableMapNames tableMapSpans
     "tableMapBindings" "tableMapSnapshot"
   outputFile args "M0/Code/TableMapImage.lean" mapImage
@@ -674,6 +683,7 @@ def main (args : List String) : IO Unit := do
       ("poolSelect", "PoolSelect", poolSelectSpans),
       ("tableLock", "TableLock", tableLockSpans),
       ("tableDfs", "TableDfs", tableDfsSpans),
+      ("tableKernel", "TableKernel", tableKernelSpans),
       ("tableCopy", "TableCopy", tableCopySpans),
       ("tableInstall", "TableInstall", tableInstallSpans),
       ("tableReplaced", "TableReplaced", tableReplacedSpans),
@@ -690,6 +700,7 @@ def main (args : List String) : IO Unit := do
     poolLocalSuccessSpans.length + poolLocalTakeSpans.length + poolSelectSpans.length + poolLocalSpans.length + poolZeroSpans.length + poolCacheSpans.length + poolHitSpans.length +
     tableSpans.length + tableGuardSpans.length + tableLockSpans.length + tableLoopSpans.length +
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
+    tableDescriptorSpans.length + tableKernelSpans.length +
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
     tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length +

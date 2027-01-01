@@ -12,13 +12,13 @@ set_option maxHeartbeats 600000
 
 open PadIntegral (Read)
 
-variable {b : BootConfig} {s t u : State} {a old pa : PAddr} {d : Nat} {l : Page} {n : BitVec 16}
+variable {exec : Bool} {b : BootConfig} {s t u : State} {a old pa : PAddr} {d : Nat} {l : Page} {n : BitVec 16}
 
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
 theorem requestAfter (p : Plan b) (room : Cursor.Room d) (lower : 304 ≤ d)
-    (frame : Slot.Frame b a) (request : Enter.RequestFor s.mem d l pa)
-    (post : Count.Post b s t a (Setup.parent d + 8) n) : Enter.RequestFor t.mem d l pa := by
+    (frame : Slot.Frame b a) (request : Enter.RequestFor s.mem d l pa exec)
+    (post : Count.Post b s t a (Setup.parent d + 8) n) : Enter.RequestFor t.mem d l pa exec := by
   have keep (i : Nat) {k : Nat} {x : BitVec (8*k)}
       (old : Read imageBank s.mem (Stack.addr d + BitVec.ofNat 64 i) k x)
       (lo : 208 ≤ i := by decide) (hi : i+k ≤ 224 := by decide) :
@@ -36,9 +36,9 @@ theorem requestAfter (p : Plan b) (room : Cursor.Room d) (lower : 304 ≤ d)
     keep 212 request.kind,keep 216 request.address⟩
 
 theorem fromCount {i : Nat} (p : Plan b) (room : Cursor.Room d) (frame : Slot.Frame b a)
-    (request : Enter.RequestFor s.mem d l pa) (setup : Setup.Post s u a d l old i)
+    (request : Enter.RequestFor s.mem d l pa exec) (setup : Setup.Post s u a d l old i)
     (counted : Count.Post b u t a (Setup.parent d + 8) n) :
-    Ready t d l pa :=
+    Ready t d l pa exec :=
   ⟨⟨room,setup.lower⟩,(counted.keeps 2 (by decide)).trans setup.stack,
     (counted.keeps 12 (by decide)).trans setup.item,(counted.keeps 11 (by decide)).trans setup.present,
     (counted.keeps 13 (by decide)).trans setup.tag,(counted.keeps 14 (by decide)).trans setup.kind,

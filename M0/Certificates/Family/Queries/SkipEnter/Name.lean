@@ -32,11 +32,11 @@ theorem scan (src : Source d dt) (h : Parent s sp cur caller)
     (x : s.regs.get 10 = .lit (addr (len+4))) (y : s.regs.get 18 = .ptr (addr j))
     (name : Name dt mask (j+4) len key) :
     ∃ t, Family.run mask d beforeName s (2+(2*key.length+1)) = some (Loop.skip.hit,t) ∧
-      Found t sp cur caller (j+4) len key.length ∧ t.cells = s.cells := by
+      Found t sp cur caller (j+4) len key.length ∧ High s.regs t.regs ∧ t.cells = s.cells := by
   have small := src.small
   have inside := name.within
   have width : len < 2^64 := by omega
-  obtain ⟨u,pre,parent,pos,left⟩ := prepare (mask := mask) (d := d) h x y name.positive width
+  obtain ⟨u,pre,parent,pos,left,high⟩ := prepare (mask := mask) (d := d) h x y name.positive width
   have found : ByteScan.search (ByteScan.Storage.tree.text d) Loop.skip.test (j+4) len =
       .hit key.length 0 := by
     change ByteScan.search d.text Loop.property.test _ _ = _
@@ -52,7 +52,7 @@ theorem scan (src : Source d dt) (h : Parent s sp cur caller)
   dsimp only at body
   rw [found] at body
   rw [run_split,pre,Option.bind_some]
-  refine ⟨_,body,⟨⟨parent.stack,parent.cursor,parent.arg⟩,pos,left,?_⟩,rfl⟩
+  refine ⟨_,body,⟨⟨parent.stack,parent.cursor,parent.arg⟩,pos,left,?_⟩,high.trans ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl⟩
   change Value.lit (Node.Name.count (0+key.length)) = _
   rw [Nat.zero_add]
 

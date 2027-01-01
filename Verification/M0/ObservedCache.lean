@@ -43,11 +43,11 @@ private def reprobe (target base : Ident) (profile : Term) (file : Ident) (tree 
   logInfo m!"{target.getId.eraseMacroScopes} reuses the traversal of {base.getId.eraseMacroScopes} and checks the selected ISA path"
   let plan := mkIdent (file.getId.appendAfter "ISA")
   let valid := mkIdent (file.getId.appendAfter "Valid")
-  elabCommand (← `(check_selected_loop $target as $plan, $valid))
+  let (isa,_) ← selectedProof target plan valid
   elabCommand (← `(theorem $file : BootFile $target :=
     Observed.Profile.reprobe (src := $base) (dt := $target) $profile
       (by as_aux_lemma => kernel_rfl) (by as_aux_lemma => kernel_rfl)
-      (Feature.Mixed.Selected.evidence $valid (Agreement.refl _ _))))
+      ($isa (Agreement.refl _ _))))
 
 /-- Prefer a complete observed hit or an all-selections profile. A change
 to CPU status can reuse the traversal even when neither profile covers

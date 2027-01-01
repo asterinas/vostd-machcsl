@@ -29,7 +29,7 @@ theorem check (args : Args s sp dst ra j size) (area : Buffer d sp dst high)
 theorem validate (args : Utf8 s sp cur caller j len size) (area : Area d sp)
     (text : Text mask d j size) :
     ∃ n t, Family.run mask d KA.fromUtf8 s n = some (SkipReturn.utfReturn,t) ∧
-      SkipReturn.NameInput t sp cur caller j len size ∧ Above s.cells t.cells sp := by
+      SkipReturn.NameInput t sp cur caller j len size ∧ High s.regs t.regs ∧ Above s.cells t.cells sp := by
   have area' : Buffer d sp (sp+8) (sp+40) := by
     refine ⟨area.spill,area.off,area.tag,area.ptr,area.size,area.before,?_,?_,?_⟩
     · rw [BitVec.add_assoc,show (8:PAddr)+8 = 16 by decide]
@@ -45,6 +45,7 @@ theorem validate (args : Utf8 s sp cur caller j len size) (area : Area d sp)
   have sizeSlot := ok.sizeSlot
   rw [BitVec.add_assoc,show (8:PAddr)+16 = 24 by decide] at sizeSlot
   exact ⟨n,t,run,⟨⟨ok.stack,ok.s0.trans args.cursor,ok.s1.trans args.arg⟩,
-    ok.s2.trans args.pos,ok.s3.trans args.left,ok.tag,sizeSlot⟩,ok.above⟩
+    ok.s2.trans args.pos,ok.s3.trans args.left,ok.tag,sizeSlot⟩,
+    ⟨ok.s4,ok.s5,ok.s6,ok.s7,ok.s8,ok.s9,ok.s10,ok.s11⟩,ok.above⟩
 
 end M0.Runtime.Reloc.Family.Queries.SkipEnter.Validate

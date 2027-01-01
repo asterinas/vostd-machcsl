@@ -9,7 +9,7 @@ open Cursor.Dfs.Start (Depth)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2400000
 
-variable {s t : State} {base sp start : PAddr} {l : Page} {g : Depth}
+variable {s t : State} {base sp start : PAddr} {l : Page} {g : Page}
 
 open Iris.BI Iris.ProofMode
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]

@@ -28,6 +28,15 @@ def align := rv_sites% KA.tableAdvanceSnapshot [alignPC,loopPC]
 def probe := rv_sites% KA.tableAdvanceSnapshot [loopPC,popPC]
 def write := rv_sites% KA.tableAdvanceSnapshot [writePC,past]
 
+namespace Boundary
+
+def levelPC := rv_pc% KA.moveForward [33]
+def clear := rv_sites% KA.tableAdvanceSnapshot [popPC,levelPC]
+def raise := rv_sites% KA.tableAdvanceSnapshot [levelPC,writePC]
+def extra := code (clear ++ raise)
+
+end Boundary
+
 def before := (push ++ sizeSites) ++ load
 def rows := (code before ++ [(shiftPC,shift)]) ++ code (align ++ write)
 def insideRows := (code before ++ [(shiftPC,shift)]) ++ code ((align ++ probe) ++ write)

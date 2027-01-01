@@ -18,16 +18,18 @@ open PadIntegral (Read)
 variable {b : BootConfig} {s t u v : State} {a root limit first : PAddr}
     {d : Nat} {x y : BitVec 32} {m n : Memory}
 
+variable {source lo hi baseVA : PAddr}
+
 open PadIntegral (core move literal branch)
 
-def called (s : State) (a : PAddr) (d : Nat) :=
+def called (s : State) (a : PAddr) (d : Nat) (source : PAddr) :=
   let t := (s.set 9 (a >>> 6)).set 10 New.indexMask
   let t := (t.set 10 (a >>> 6)).set 10 (Slot.va a 0)
-  let t := (t.set 11 (Stack.addr d + 327)).set 12 Cursor.location
+  let t := (t.set 11 (Stack.addr d + 327)).set 12 source
   (t.set 1 (PcRel.upper lockPC KA.rootLock)).set 1 resumePC
 
-theorem enterRun (h : Ready b s a limit x d) :
-    Early.run entry s enter imageBank = some (KA.rootLock,called s a d) := by
+theorem enterRun (h : ReadyAt b s a limit x d source lo hi) :
+    Early.run entry s enter imageBank = some (KA.rootLock,called s a d source) := by
   have add : (a >>> 6) + s.regs.get 25 = Slot.va a 0 := by
     rw [h.bias]
     exact (BitVec.add_zero _).symm
@@ -39,12 +41,12 @@ theorem enterRun (h : Ready b s a limit x d) :
     Segment.add (Slot.va a 0) (by exact add),
     PadIntegral.load (op := .ld) (x := Stack.addr d + 327) h.locals.token
       (by exact congrArg (· + 48) h.stack),
-    PadIntegral.load (op := .ld) (x := Cursor.location) h.locals.location
+    PadIntegral.load (op := .ld) (x := source) h.locals.location
       (by exact congrArg (· + 56) h.stack),
     core 1 (PcRel.upper lockPC KA.rootLock)]
   kernel_rfl
 
-theorem Ready.layout (h : Ready b s a limit x d) : New.Layout d := ⟨h.room,h.depth⟩
+theorem ReadyAt.layout (h : ReadyAt b s a limit x d source lo hi) : New.Layout d := ⟨h.room,h.depth⟩
 
 theorem fieldAt (p : Plan b) (f : Slot.Frame b a) :
     (field b a).toNat = (Slot.pa b a 0).toNat + 4 :=
@@ -57,7 +59,7 @@ theorem high (p : Plan b) (f : Slot.Frame b a) :
   rw [fieldAt p f]
   omega
 
-theorem Ready.saved (h : Ready b s a limit x d) :
+theorem ReadyAt.saved (h : ReadyAt b s a limit x d source lo hi) :
     (physical (New.sp d + 128)).toNat + 8 ≤ initStackPA.toNat + initStackSize := by
   have pos : (physical (New.sp d + 128)).toNat = initStackPA.toNat + (d-240+128) :=
     (h.layout.slot 128).2
@@ -65,9 +67,9 @@ theorem Ready.saved (h : Ready b s a limit x d) :
   have := h.depth
   omega
 
-theorem keepLocals (h : Ready b s a limit x d) (p : Plan b)
+theorem keepLocals (h : ReadyAt b s a limit x d source lo hi) (p : Plan b)
     (lock : Writes s.mem m (field b a) 4)
-    (save : Writes m n (physical (New.sp d + 128)) 8) : New.Locals n limit d := by
+    (save : Writes m n (physical (New.sp d + 128)) 8) : New.FrameArgs n d source hi := by
   have step (i : Nat) (aligned : i % 8 = 0) (fits : i ≤ 56)
       {value} (read : Read imageBank s.mem (New.sp d + BitVec.ofNat 64 i) 8 value) :
       Read imageBank n (New.sp d + BitVec.ofNat 64 i) 8 value := by

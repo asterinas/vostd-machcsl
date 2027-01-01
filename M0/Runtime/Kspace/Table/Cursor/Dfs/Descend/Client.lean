@@ -36,8 +36,8 @@ theorem Post.next (post : Post b s t a d r i l x) (ready : Ready b s a d r i l x
   have small : Start.Room (d-128) := ⟨by omega,by omega,by omega⟩
   have off : (physical (Start.sp d + 16)).toNat =
       initStackPA.toNat + (d-128+16) := (ready.room.slot 16).2
-  exact ⟨small,post.stack,post.space,by rw [post.desc]; exact post.ptr,
-    by rw [post.desc,off]; omega,ready.frame,post.level,post.base,post.low,post.high,
+  exact ⟨⟨small,post.stack,post.space,by rw [post.desc]; exact post.ptr,
+    by rw [post.desc,off]; omega,ready.frame,post.level⟩,post.base,post.low,post.high,
     validChild parent inside more rank bound⟩
 
 theorem childBound (parent : r.Valid) (inside : r.first ≤ i) (more : i < r.stop)

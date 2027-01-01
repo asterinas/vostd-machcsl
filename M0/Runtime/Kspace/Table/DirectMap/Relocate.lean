@@ -16,14 +16,14 @@ set_option maxHeartbeats 2000000
 
 variable {s u v t : State} {d : Nat} {a limit tag x y z q : PAddr} {i n : Nat}
 
-structure Relocation (s u v t : State) (d : Nat) (tag x y z : PAddr) : Prop where
+structure Relocation (c : Cursor.Copy.Call) (s u v t : State) (d : Nat) (tag x y z : PAddr) : Prop where
   args : Cursor.Copy.Ready s d tag x y z
-  stage : Cursor.Copy.Post s u d tag x y z
+  stage : Cursor.Copy.PostAt c s u d tag x y z
   copy : WordCopy.Post u v (Stack.addr d + 80) (Stack.addr d + 240) 10
   init : Initialized v t d tag x y z
 
 namespace Relocation
-variable (h : Relocation s u v t d tag x y z)
+variable {c : Cursor.Copy.Call} (h : Relocation c s u v t d tag x y z)
 include h
 
 theorem before {w : BitVec (8*n)} (src : Word s.mem q n w)

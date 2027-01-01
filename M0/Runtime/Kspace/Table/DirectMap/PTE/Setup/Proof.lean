@@ -13,15 +13,15 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory} {exec : Bool}
 
 variable {old pa va : PAddr} {i : Nat}
 
-theorem post (h : Ready b s a d l old pa i va) :
-    Post s (finalState s a l d pa) a d l old i := by
+theorem post (h : Ready b s a d l old pa i va exec) :
+    Post s (finalState s a l d pa exec) a d l old i := by
   have r := h.layout
-  have edit := r.scratchWrites (pushed s d).mem l pa
-  have all : Writes s.mem (finalState s a l d pa).mem (physical (sp d)) 48 :=
+  have edit := r.scratchWrites (pushed s d).mem l pa exec
+  have all : Writes s.mem (finalState s a l d pa exec).mem (physical (sp d)) 48 :=
     (r.pushEdit s).trans (r.inside edit)
   have saved : Saved d s.regs (pushed s d).mem :=
     StackStores.spill s.regs (sp d) slots h.space r.saves.ready r.saves.apart (by decide +kernel)

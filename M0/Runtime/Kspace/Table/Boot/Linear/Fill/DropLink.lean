@@ -56,7 +56,8 @@ theorem Final.dropped (h : Final img b s t r a x word) (p : Plan b) (cov : Descr
   obtain ⟨_,middle⟩ := upper.middle
   obtain ⟨_,_,locked⟩ := held.locked
   obtain ⟨_,_,mid⟩ := middle.locked
-  obtain ⟨bounds,slot⟩ := done.tracked p
+  obtain ⟨remaining,slot⟩ := done.resources p cov entry rest
+  have bounds := remaining.pages.bounds
   exact ⟨post.toArgs,Release.Enter.fromDrop post.toArgs held cursorRoom (by decide +kernel) h.bounds,
     entry.live.region,Segment.narrow ⟨_,locked⟩ (by decide),upper.parents,
     middle.frame,middle.level,middle.region,Segment.narrow ⟨_,mid⟩ (by decide),

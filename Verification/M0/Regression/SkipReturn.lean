@@ -20,9 +20,9 @@ check_skip_forest image, long, sample as devices
 theorem bounds : (devicesSegment.start,devicesSegment.stop,devicesSegment.depth) =
     (232,264,2) := by kernel_rfl
 
-private def out := KA.sp-0x31e8
+def out := KA.sp-0x31e8
 
-private theorem context : SkipReturn.Search.Context data sample.model.cells
+theorem context : SkipReturn.Search.Context data sample.model.cells
     (Stack.addr devicesSegment.top) (Stack.addr devicesSegment.point) out devicesSegment.saved := by
   refine ⟨by kernel_rfl,by kernel_rfl,by unfold SkipTail.Writable; decide +kernel,
     by decide +kernel,?_,by kernel_rfl,by kernel_rfl,by kernel_rfl,by kernel_rfl,by kernel_rfl⟩

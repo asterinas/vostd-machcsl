@@ -12,7 +12,7 @@ set_option maxRecDepth 65536
 
 variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
   {s t : Model} {cs xs ys zs : Cells} {sp cur a : PAddr} {r : Regs}
-  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value}
+  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value} {abi : ABI}
 
 open M0.Runtime.Node.Property (Four)
 
@@ -34,10 +34,10 @@ private theorem writable (w : Writable d a 8) : Property.writable d a = true := 
   simp only [Property.writable,Bool.and_eq_true]
   exact ⟨⟨w.1,w.2.1⟩,w.2.2⟩
 
-theorem decode (h : Tagged s sp cur j (limit-j)) (eq : s.cells = spill xs sp cur)
-    (src : Source d dt) (area : Area d sp cur) (item : Record dt mask limit j stop key) :
+theorem decode (h : Tagged s sp cur abi j (limit-j)) (eq : s.cells = spill xs sp abi)
+    (src : Source d dt) (area : Area d sp cur abi) (item : Record dt mask limit j stop key) :
     ∃ t, Family.run mask d Property.Header.pc s 3 = some (KA.strAtOffset,t) ∧
-      AtString t sp dt j ∧ t.cells = advanced xs sp cur stop limit := by
+      AtString t sp abi dt j ∧ High s.regs t.regs ∧ t.cells = advanced xs sp cur abi stop limit := by
   have room := item.payload
   have fit := item.limitOk
   have small := src.small
@@ -63,7 +63,7 @@ theorem decode (h : Tagged s sp cur j (limit-j)) (eq : s.cells = spill xs sp cur
   simp only [Property.Header.Decoded,show z.pos.toNat = j from jj,show z.left.toNat = limit-j from ll,
     Nat.sub_sub] at result
   obtain ⟨width,payload,tree,name,cells⟩ := result
-  refine ⟨⟨⟨?_,width,payload,?_⟩,?_,?_,tree,name⟩,?_⟩
+  refine ⟨⟨⟨?_,width,payload,?_⟩,?_,?_,tree,name⟩,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,?_⟩
   · exact h.out
   · exact h.bound
   · exact h.stack

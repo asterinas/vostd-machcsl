@@ -85,26 +85,31 @@ def savedBounds (s : State) := (s.regs.get 9, s.regs.get 18)
 
 namespace Choose
 
-structure Ready (s : State) (d : Nat) (pa va n : PAddr) : Prop where
+structure ReadyAt (c : Mapper) (s : State) (d : Nat) (pa va n : PAddr) : Prop where
   room : Cursor.Room d
   space : Walk.StackSpace s.mem
   stack : s.regs.get 2 = Stack.addr d
   address : s.regs.get 10 = pa
-  size : s.regs.get 19 = n
-  target : s.regs.get 20 = va
-  stride : s.regs.get 21 = 4096
-  flags : s.regs.get 22 = 0x304
-  kind : s.regs.get 23 = 2
-  present : s.regs.get 24 = 1
+  size : s.regs.get (Mapper.len c) = n
+  target : s.regs.get (Mapper.virt c) = va
+  stride : s.regs.get (Mapper.step c) = 4096
+  flags : s.regs.get (Mapper.flags c) = (Mapper.attributes c).setWidth 64
+  kind : s.regs.get (Mapper.kind c) = 2
+  present : s.regs.get (Mapper.present c) = 1
+
+abbrev Ready := ReadyAt .linear
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (c : Mapper) (s : State) (d : Nat) (pa va n : PAddr) : Binary.Contract GF where
+  entry := Mapper.choosePC c
+  exitPC := Mapper.advancePC c
+  code := Mapper.selectRows c
+  pre := s.own cpu
+  post := iprop% ∃ t : State, ⌜Invoke.Next.ReadyAt c t d pa va n (largest pa va n) ∧
+    t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3 ∧ savedBounds t = savedBounds s⌝ ∗ t.own cpu
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (s : State) (d : Nat) (pa va n : PAddr) : Binary.Contract GF where
-  entry := choosePC
-  exitPC := advancePC
-  code := selectRows
-  pre := s.own cpu
-  post := iprop% ∃ t : State, ⌜Invoke.Next.Ready t d pa va n (largest pa va n) ∧
-    t.mem = s.mem ∧ t.regs.get 3 = s.regs.get 3 ∧ savedBounds t = savedBounds s⌝ ∗ t.own cpu
+    (cpu : CPU) := contractAt (GF := GF) cpu .linear
 
 end Choose
 end M0.Runtime.Kspace.Table.DirectMap

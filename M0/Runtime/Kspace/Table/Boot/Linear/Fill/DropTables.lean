@@ -42,7 +42,7 @@ theorem plainTables (h : Ready img b s r a word (slots b)) (done : residue b = 0
   have level := h.state.level
   have region := h.cursor.region
   have header := h.state.toTailHeader
-  refine ⟨⟨h.state.parents,?_⟩,?_,h.gp,h.state.isa⟩
+  refine ⟨⟨h.state.parents,h.state.siblings,?_⟩,?_,h.gp,h.state.isa⟩
   · by_cases med : 2^21 ≤ b.limit.toNat % 2^30
     · rw [tailFrame,ite_eq_left med] at header region level
       rw [tailPage,ite_eq_left med] at level
@@ -76,7 +76,7 @@ theorem mixedTables (h : ChildComplete img b s t r a word) (p : Plan b)
   have high := Nat.le_trans Cursor.Dfs.Root.stackBelow (desc.frame.afterDataAt p 0 (by decide))
   obtain ⟨_,_,old⟩ := fresh.locked
   have lock := ready.keeps.headers old (by omega) (.inl (by omega))
-  exact ⟨keep.basePages p ready.keeps desc.frame root parent diff,
+  exact ⟨keep.basePages p ready.keeps desc.frame (pendingPair b r a).2 root parent diff,
     fun _ => ⟨desc.frame,desc.level,desc.region,Segment.narrow ⟨_,lock⟩ (by decide)⟩,
     ready.gp,desc.isa⟩
 

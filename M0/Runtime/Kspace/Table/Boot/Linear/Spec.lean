@@ -1,5 +1,7 @@
+import M0.Runtime.Kspace.Table.Boot.Install.Entries
 import M0.Runtime.Kspace.Table.Boot.Linear.Geometry
 import M0.Runtime.Kspace.Table.Boot.Linear.RootSlot
+import M0.Runtime.Kspace.Table.Boot.Linear.Siblings
 import M0.Runtime.Kspace.Table.Boot.Install.Link
 import M0.Runtime.Kspace.Table.Boot.Install.Positioned
 import M0.Runtime.Kspace.Table.Boot.Install.Finish
@@ -23,21 +25,13 @@ theorem boundsRestored (kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, t.r
     savedBounds t = savedBounds s :=
   Prod.ext (kept 9 (by decide +kernel)) (kept 18 (by decide +kernel))
 
-def table (word : PAddr) : Nat → Bytes
-  | 0 => fun _ => 0
-  | k+1 => Install.page (table word k) k (offset k) word
+def table (word : PAddr) : Nat → Bytes :=
+  Install.pages (fun _ => 0) 0 offset word
 
 theorem slot (word : PAddr) (i j : Nat) :
     Table.Enter.selected (table word i) j =
-      if j < i then PageEntry.value (offset j) (Leaf.byte word) else 0 := by
-  induction i with
-  | zero => exact Table.Enter.selectedZero _
-  | succ i ih =>
-    rw [table,Install.page,PTE.Write.selected,ih]
-    by_cases eq : j = i
-    · subst j
-      rw [ite_eq_left rfl,ite_eq_left (Nat.lt_succ_self i)]
-    simp only [ite_eq_right eq,show j < i+1 ↔ j < i by omega]
+      if j < i then PageEntry.value (offset j) (Leaf.byte word) else 0 :=
+  Install.prefixSlot offset word i j
 
 /-- The initial memory can be the current one. The implication records
 preservation of both the read-only image and any disjoint cached pages. -/
@@ -51,6 +45,7 @@ structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) 
   parent : Report.Word m (Slot.pa b a 0) 2 256
   child : Report.Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 i)
   isa : PTE.Encode.ISA m word
+  siblings : PreservesSiblings b origin m a
   pages : ∀ {xs old}, (a+4096) ∉ xs → Pages b origin xs old → Pages b m xs old
   constants : ∀ {img : Image}, ReadOnly img origin → ReadOnly img m
 

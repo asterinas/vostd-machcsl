@@ -11,14 +11,14 @@ set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
 
-variable {s : State} {d : Nat} {l : Page} {pa : PAddr}
+variable {exec : Bool} {s : State} {d : Nat} {l : Page} {pa : PAddr}
 
 open Setup (sp localPA)
 
-theorem post (h : Ready s d l pa) : Post s (result s d l pa) d l pa := by
-  have set := scratchWrites h.layout s.mem l
-  obtain ⟨out,writtenBytes⟩ := fields h.layout (readyScratch h) pa
-  have edit : Writes s.mem (result s d l pa).mem (localPA d 8) 16 :=
+theorem post (h : Ready s d l pa exec) : Post s (result s d l pa exec) d l pa exec := by
+  have set := scratchWrites h.layout s.mem l exec
+  obtain ⟨out,writtenBytes⟩ := fields h.layout (readyScratch h) pa exec
+  have edit : Writes s.mem (result s d l pa exec).mem (localPA d 8) 16 :=
     (set.widen (by omega) (by omega)).trans writtenBytes
   refine ⟨h.stack,rfl,rfl,rfl,?_,out,fun ok => edit.has (h.space ok),edit⟩
   intro k hk

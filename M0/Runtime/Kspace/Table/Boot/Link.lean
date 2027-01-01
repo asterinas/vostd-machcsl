@@ -33,6 +33,7 @@ theorem windows : rows ⊆ Console.program.rows := by
   intro i hi
   simp only [rows,afterClaim,protectedRows,reloadRows,seriesRows,followRows,directRows,
     Cursor.Dfs.Root.rows,Cursor.Dfs.Descend.rows,Cursor.Dfs.Descend.extra,Cursor.Approach.finishRows,
+    Cursor.New.publishRows,
     DirectMap.allRows,DirectMap.Initial.rows,
     Cursor.Approach.lockRows,Cursor.Approach.rows,Cursor.rows,Cursor.extra,Cursor.Lock.rows,Cursor.Lock.extra,remainingRows,Replenish.Cycle.runRows,
     Replenish.Cycle.issueRows,Replenish.Cycle.partialRows,Cached.resumeRows,Cached.finalRows,Leave.rows,Leave.extra,
@@ -65,7 +66,8 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 theorem complete (yes : active b) (elf : Kspace.ImageOK img)
-    (history : Input.allocatorPost img b s u r tree) (prev : Refill.Complete img b u t)
+    (history : Input.allocatorPost img b s u r tree) (seed : KernelFields.Seed s)
+    (prev : Refill.Complete img b u t)
     (real : BootImage) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Claim.entry
       iprop(t.own cpu ∗ real.pool r.free) rows (exitPC b (Refill.block b))
@@ -73,7 +75,7 @@ theorem complete (yes : active b) (elf : Kspace.ImageOK img)
   obtain ⟨supply,ro,x,ready⟩ := client p yes.1 yes.2.1 yes.2.2 history prev
   have page := Clear.selected (k := 3) p supply cov (by decide) yes.2.2
   have src := Refill.source p yes.1 history
-  obtain ⟨mask,_,isa⟩ := allocatorISA p yes.1 history
+  obtain ⟨mask,_,isa⟩ := allocatorISA p yes.1 history seed
   apply (run (rsw := rsw) (real := real) cpu hc image p cov ram elf yes.2.1 yes.2.2
     src prev (captureSegment p yes.1 yes.2.1 history prev) rfl ready ro ⟨mask,refillISA prev yes.2.1 isa⟩ supply page).consequence .rfl
   iintro ⟨%z,%result,Hz⟩

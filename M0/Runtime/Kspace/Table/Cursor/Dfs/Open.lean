@@ -82,19 +82,21 @@ theorem sliceBound (p : Plan b) (cov : Descriptor.covered b) :
   change 0xffff800000000000 + ((0 + b.limit.toNat) / 2^30 + n) * 2^30 < 2^64
   omega
 
-theorem fromLock (p : Plan b) (ready : Lock.Ready b s a limit x d)
-    (post : Lock.Post b s t a limit x d) (range : Range limit) (depth : 368 ≤ d) :
-    Start.Ready b t a (d-240) (slice limit) := by
+theorem fromLockAt {r : Slice} {source : PAddr} (p : Plan b)
+    (ready : Lock.ReadyAt b s a limit x d source r.low r.high)
+    (post : Lock.PostAt b s t a limit x d source r.low r.high r.base)
+    (valid : r.Valid) (levEq : r.depth.level = Lock.byteLevel limit) (depth : 368 ≤ d) :
+    Start.Ready b t a (d-240) r := by
   have := ready.room.aligned
   have := ready.room.upper
   have room : Start.Room (d-240) := ⟨by omega,by omega,by omega⟩
   have off : (physical (New.sp d + 128)).toNat =
       initStackPA.toNat + (d-240+128) := (ready.layout.slot 128).2
-  refine ⟨room,post.stack,post.space,?_,?_,ready.frame,?_,post.beginAt,post.start,post.stop,
-    sliceValid range⟩
+  refine ⟨⟨room,post.stack,post.space,?_,?_,ready.frame,?_⟩,post.beginAt,post.start,post.stop,
+    valid⟩
   · rw [post.ptr]; exact post.saved
   · rw [post.ptr,off]; omega
-  rw [sliceLevel]
+  rw [levEq]
   obtain ⟨m,lock,save⟩ := post.edits
   have lev : (Slot.pa b a 0 + 3).toNat = (Slot.pa b a 0).toNat + 3 :=
     Slot.fieldNat (i := 3) (ready.frame.paAligned p 0 (by decide)) (by decide)
@@ -102,5 +104,10 @@ theorem fromLock (p : Plan b) (ready : Lock.Ready b s a limit x d)
   have sep : initStackPA.toNat + initStackSize ≤ Input.Tail.apPA.toNat := by decide +kernel
   exact save.keep (lock.keep ready.level (.inr (by rw [lev,Lock.fieldAt p ready.frame])))
     (.inl (by omega))
+
+theorem fromLock (p : Plan b) (ready : Lock.Ready b s a limit x d)
+    (post : Lock.Post b s t a limit x d) (range : Range limit) (depth : 368 ≤ d) :
+    Start.Ready b t a (d-240) (slice limit) :=
+  fromLockAt p ready post (sliceValid range) (sliceLevel limit) depth
 
 end M0.Runtime.Kspace.Table.Cursor.Dfs

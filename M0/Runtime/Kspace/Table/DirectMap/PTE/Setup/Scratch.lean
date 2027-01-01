@@ -20,10 +20,10 @@ def page (m : Memory) (d : Nat) (pa : PAddr) := put (localPA d 8) 8 pa m
 def levelByte (m : Memory) (d : Nat) (l : Page) (pa : PAddr) :=
   put (localPA d 16) 1 l.level (page m d pa)
 def low (m : Memory) (d : Nat) (l : Page) (pa : PAddr) := put (localPA d 17) 1 4 (levelByte m d l pa)
-def highByte (m : Memory) (d : Nat) (l : Page) (pa : PAddr) := put (localPA d 18) 1 3 (low m d l pa)
-def scratch (m : Memory) (d : Nat) (l : Page) (pa : PAddr) := put (localPA d 19) 1 2 (highByte m d l pa)
-def localBytes (m : Memory) (d : Nat) (l : Page) (pa : PAddr) :=
-  put (localPA d 7) 1 (l.level) (scratch m d l pa)
+def highByte (m : Memory) (d : Nat) (l : Page) (pa : PAddr) (exec : Bool := false) := put (localPA d 18) 1 (PageEntry.perms exec) (low m d l pa)
+def scratch (m : Memory) (d : Nat) (l : Page) (pa : PAddr) (exec : Bool := false) := put (localPA d 19) 1 2 (highByte m d l pa exec)
+def localBytes (m : Memory) (d : Nat) (l : Page) (pa : PAddr) (exec : Bool := false) :=
+  put (localPA d 7) 1 (l.level) (scratch m d l pa exec)
 
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
@@ -38,8 +38,8 @@ theorem byteOffset (i : Nat) (small : i ≤ 19 := by decide) :
   rw [← Stack.plus] at base
   exact base.trans (by rw [r.base,Nat.add_assoc])
 
-theorem init (m : Memory) (l : Page) (pa : PAddr) :
-    Writes m (scratch m d l pa) (localPA d 7) 13 := by
+theorem init (m : Memory) (l : Page) (pa : PAddr) (exec : Bool := false) :
+    Writes m (scratch m d l pa exec) (localPA d 7) 13 := by
   have head := r.byteOffset 7
   have pageAt := r.byteOffset 8
   have sizeAt := r.byteOffset 16
@@ -49,15 +49,15 @@ theorem init (m : Memory) (l : Page) (pa : PAddr) :
   have w := Writes.store m (localPA d 8) 8 pa
   have tag := Writes.store (page m d pa) (localPA d 16) 1 l.level
   have a := Writes.store (levelByte m d l pa) (localPA d 17) 1 4
-  have b := Writes.store (low m d l pa) (localPA d 18) 1 3
-  have c := Writes.store (highByte m d l pa) (localPA d 19) 1 2
+  have b := Writes.store (low m d l pa) (localPA d 18) 1 (PageEntry.perms exec)
+  have c := Writes.store (highByte m d l pa exec) (localPA d 19) 1 2
   exact ((((w.widen (by omega) (by omega)).trans (tag.widen (by omega) (by omega))).trans
     (a.widen (by omega) (by omega))).trans (b.widen (by omega) (by omega))).trans
     (c.widen (by omega) (by omega))
 
-theorem scratchWrites (m : Memory) (l : Page) (pa : PAddr) :
-    Writes m (localBytes m d l pa) (localPA d 7) 13 :=
-  (r.init m l pa).trans ((Writes.store (scratch m d l pa) (localPA d 7) 1
+theorem scratchWrites (m : Memory) (l : Page) (pa : PAddr) (exec : Bool := false) :
+    Writes m (localBytes m d l pa exec) (localPA d 7) 13 :=
+  (r.init m l pa exec).trans ((Writes.store (scratch m d l pa exec) (localPA d 7) 1
     (l.level)).widen (by omega) (by omega))
 
 theorem inside {m' : Memory} (edit : Writes m m' (localPA d 7) 13) :

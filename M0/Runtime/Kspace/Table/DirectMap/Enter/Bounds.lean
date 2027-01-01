@@ -16,16 +16,23 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
+variable {exec : Bool}
 variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {page live : Page} {guard : Depth} {m n : Memory}
 
 open PadIntegral (move literal core branch)
 
-def opened (s : State) (d : Nat) (limit pa : PAddr) : State :=
-  let t := ((s.set 8 (Stack.addr d + 48)).set 10 (direct pa)).set 12 (direct limit)
+def openedCursor (s : State) (d : Nat) (va last : PAddr) : State :=
+  let t := ((s.set 8 (Stack.addr d + 48)).set 10 va).set 12 last
   (t.set 9 (Stack.addr d + 208)).set 11 1
 
-def checkedAt (s : State) (page : Page) (l : Depth) : State :=
+def checkedCursor (s : State) (page : Page) (l : Page) : State :=
   (((s.set 11 page.tag).set 21 page.tag).set 11 4).set 11 l.tag
+
+abbrev opened (s : State) (d : Nat) (limit pa : PAddr) :=
+  openedCursor s d (direct pa) (direct limit)
+
+abbrev checkedAt (s : State) (page : Page) (l : Depth) :=
+  checkedCursor s page (.large l)
 
 def scaledAt (s : State) (page : Page) : State :=
   let t := ((s.set 20 (page.tag <<< 3)).set 20 page.factor).set 11 page.arg
@@ -39,15 +46,18 @@ theorem firstByte (limit : PAddr) :
   rw [firstTag,Cursor.Lock.byteLevel,Cursor.level]
   split <;> rfl
 
-theorem boundsRunFor (forward : (direct pa).ult (direct limit) = true)
-    (obj : Fields s.mem d limit pa live guard)
-    (request : Request s.mem d limit pa page)
+section
+variable {va last : PAddr} {guardLevel : Page}
+
+theorem boundsCursor (forward : va.ult last = true)
+    (obj : CursorFields s.mem d va last live guardLevel)
+    (request : RequestFor s.mem d page pa exec)
     (cursor : s.regs.get 10 = Stack.addr d + 48)
     (arg : s.regs.get 11 = Stack.addr d + 208) :
-    Early.run rangePC s bounds imageBank = some (levelPC,opened s d limit pa) := by
+    Early.run rangePC s bounds imageBank = some (levelPC,openedCursor s d va last) := by
   have start : s.regs.get 10 + 80 = Stack.addr d + 48 + 80 := by rw [cursor]
   have ptr : s.regs.get 11 + 0#64 = Stack.addr d + 208 := by rw [arg,BitVec.add_zero]
-  have ok : bcond .BGEU (direct pa) (direct limit) = false := by
+  have ok : bcond .BGEU va last = false := by
     simp only [bcond,forward,Bool.not_true]
   apply Instruction.link (ops := rv_ops% bounds) (by kernel_rfl)
   erw [move (Stack.addr d + 48) (by exact cursor),
@@ -58,6 +68,42 @@ theorem boundsRunFor (forward : (direct pa).ult (direct limit) = true)
     PadIntegral.load (op := .lbu) request.present (by exact ptr),
     branch (dest := levelPC) true (by decide +kernel) (by kernel_rfl) (by kernel_rfl)]
   rfl
+
+theorem levelCursor (obj : CursorFields s.mem d va last live guardLevel)
+    (request : RequestFor s.mem d page pa exec) (ordered : page.tag ≤ guardLevel.tag)
+    (cursor : s.regs.get 8 = Stack.addr d + 48)
+    (arg : s.regs.get 9 = Stack.addr d + 208) :
+    Early.run levelPC s level imageBank = some (factorPC,checkedCursor s page guardLevel) := by
+  have addr : s.regs.get 9 + 1 = Stack.addr d + 209 := by rw [arg,BitVec.add_assoc]; rfl
+  have mask : Load.lbu.extend page.level &&& 255 = page.tag := by
+    cases page with
+    | base => decide +kernel
+    | large k => cases k <;> decide +kernel
+  have bound : bcond .BLTU 4 page.tag = false := by
+    cases page with
+    | base => decide +kernel
+    | large k => cases k <;> decide +kernel
+  have same : bcond .BLTU (Load.lbu.extend guardLevel.level) page.tag = false := by
+    change guardLevel.tag.ult page.tag = false
+    exact Bool.eq_false_iff.mpr fun bad =>
+      Nat.not_lt_of_le (BitVec.le_def.mp ordered) (BitVec.ult_iff_toNat_lt.mp bad)
+  apply Instruction.link (ops := rv_ops% level) (by kernel_rfl)
+  erw [PadIntegral.load (op := .lbu) request.level (by exact addr),
+    Caller.andi page.tag (by exact mask),literal 4,
+    branch (dest := invalidPC) false (by decide +kernel) (by exact bound) (by kernel_rfl),
+    PadIntegral.load (op := .lbu) obj.current (by exact congrArg (· + 105) cursor),
+    branch (dest := invalidPC) false (by decide +kernel) (by exact same) (by kernel_rfl)]
+  rfl
+
+end
+
+theorem boundsRunFor (forward : (direct pa).ult (direct limit) = true)
+    (obj : Fields s.mem d limit pa live guard)
+    (request : Request s.mem d limit pa page)
+    (cursor : s.regs.get 10 = Stack.addr d + 48)
+    (arg : s.regs.get 11 = Stack.addr d + 208) :
+    Early.run rangePC s bounds imageBank = some (levelPC,opened s d limit pa) :=
+  boundsCursor forward obj.general request cursor arg
 
 theorem boundsRun (forward : (direct pa).ult (direct limit) = true)
     (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
@@ -71,27 +117,8 @@ theorem levelRunFor (obj : Fields s.mem d limit pa live guard)
     (request : Request s.mem d limit pa page) (ordered : page.tag ≤ guard.tag)
     (cursor : s.regs.get 8 = Stack.addr d + 48)
     (arg : s.regs.get 9 = Stack.addr d + 208) :
-    Early.run levelPC s level imageBank = some (factorPC,checkedAt s page guard) := by
-  have addr : s.regs.get 9 + 1 = Stack.addr d + 209 := by rw [arg,BitVec.add_assoc]; rfl
-  have mask : Load.lbu.extend page.level &&& 255 = page.tag := by
-    cases page with
-    | base => decide +kernel
-    | large k => cases k <;> decide +kernel
-  have bound : bcond .BLTU 4 page.tag = false := by
-    cases page with
-    | base => decide +kernel
-    | large k => cases k <;> decide +kernel
-  have same : bcond .BLTU (Load.lbu.extend guard.level) page.tag = false := by
-    change guard.tag.ult page.tag = false
-    exact Bool.eq_false_iff.mpr fun bad =>
-      Nat.not_lt_of_le (BitVec.le_def.mp ordered) (BitVec.ult_iff_toNat_lt.mp bad)
-  apply Instruction.link (ops := rv_ops% level) (by kernel_rfl)
-  erw [PadIntegral.load (op := .lbu) request.level (by exact addr),
-    Caller.andi page.tag (by exact mask),literal 4,
-    branch (dest := invalidPC) false (by decide +kernel) (by exact bound) (by kernel_rfl),
-    PadIntegral.load (op := .lbu) obj.current (by exact congrArg (· + 105) cursor),
-    branch (dest := invalidPC) false (by decide +kernel) (by exact same) (by kernel_rfl)]
-  rfl
+    Early.run levelPC s level imageBank = some (factorPC,checkedAt s page guard) :=
+  levelCursor obj.general request ordered cursor arg
 
 theorem levelRunAt (obj : Cursor.New.Return.Object s.mem a limit d (Stack.addr d + 48) (direct pa))
     (request : Request s.mem d limit pa page) (ordered : page.tag ≤ (first limit).tag)

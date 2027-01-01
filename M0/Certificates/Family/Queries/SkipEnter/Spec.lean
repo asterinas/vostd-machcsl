@@ -40,6 +40,7 @@ structure Call (s t : Model) (sp cur : PAddr) (caller : Value) : Prop extends En
   saved : Ready t sp cur caller
   ret : t.regs.get 1 = .lit resume
   cells : t.cells = s.cells
+  high : High s.regs t.regs
 
 structure Stream (d : Data) (cs : Cells) (cur : PAddr) (j len : Nat) : Prop where
   ptr : fetch d cs .ld (.lit (cur+0)) = some (.ptr (addr j))

@@ -36,7 +36,7 @@ theorem forwardReady
   refine ⟨⟨sp,base,by decide +kernel,space (by decide +kernel),?_,?_,obj.start,
     by decide +kernel,by decide +kernel,by decide +kernel⟩,?_⟩
   · rw [DirectMap.Page.level,←lvl]; exact obj.level
-  · rw [←lvl]; exact obj.current
+  · rw [DirectMap.Page.level,←lvl]; exact obj.current
   rw [ra]
   decide +kernel
 
@@ -59,19 +59,23 @@ theorem Finished.fields (h : Finished b src s t z a pa i) (ra : src.regs.get 1 =
   intro q ok
   exact second.has (first.has (available ok))
 
-theorem advanceAlignedAt {l : Page} (align : (direct pa).toNat % l.width = 0) :
-    Forward.advanceAt (direct pa) l = direct (pa + l.word) := by
-  have low : direct pa &&& (l.word + (-1)) = 0 := by
+theorem advanceVA {va : PAddr} {l : Page} (align : va.toNat % l.width = 0) :
+    Forward.advanceAt va l = va + l.word := by
+  have low : va &&& (l.word + (-1)) = 0 := by
     rw [BitVec.and_comm]
     exact BitVec.eq_of_toNat_eq ((l.low _).trans align)
-  have eq := BitVec.and_or_distrib_left (x := direct pa) (y := l.word + (-1)) (z := 0 - l.word)
+  have eq := BitVec.and_or_distrib_left (x := va) (y := l.word + (-1)) (z := 0 - l.word)
   rw [show (l.word + (-1)) ||| (0 - l.word) = BitVec.allOnes 64 from by
         cases l with
         | base => decide +kernel
         | large d => cases d <;> decide +kernel,BitVec.and_allOnes,low,
       show (0 : PAddr) = 0#64 by rfl,BitVec.zero_or] at eq
-  change direct pa = direct pa &&& (0 - l.word) at eq
-  rw [Forward.advanceAt,←eq,direct_add,BitVec.add_comm]
+  change va = va &&& (0 - l.word) at eq
+  rw [Forward.advanceAt,←eq,BitVec.add_comm]
+
+theorem advanceAlignedAt {l : Page} (align : (direct pa).toNat % l.width = 0) :
+    Forward.advanceAt (direct pa) l = direct (pa + l.word) := by
+  rw [advanceVA align,direct_add]
 
 theorem advanceAligned {l : Depth} (align : (direct pa).toNat % l.width = 0) :
     Forward.advance (direct pa) l = direct (pa + l.word) :=
@@ -81,7 +85,8 @@ theorem Finished.aligned (h : Finished b src s t z a pa i)
     (align : (direct pa).toNat % 2^30 = 0) :
     PadIntegral.Read imageBank z.mem (Stack.addr cursorDepth + 48 + 80) 8 (direct (pa + 2^30)) := by
   obtain ⟨_,_,_,_,moved⟩ := h
-  have value := moved.value
+  have value : PadIntegral.Read imageBank z.mem (Stack.addr cursorDepth + 48 + 80) 8
+      (Forward.advance (direct pa) .third) := moved.value
   rw [advanceAligned (l := .third) align] at value
   exact value
 

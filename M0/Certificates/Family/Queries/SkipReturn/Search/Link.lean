@@ -24,15 +24,16 @@ theorem append {a b : Cut} {m : Nat} (forest : Forest dt mask limit j stop depth
     (room : stop+8 ≤ limit) (word : Word dt mask (stop+4) 1) :
     ∃ n t, Cut.advance d a (m+n+5) = some t ∧ t.pc = FindTail.descend ∧
       Slot t.model.cells (out+0) (.lit 0) ∧
-      SkipEnter.Position t.model.cells cur (stop+4) (limit-stop-4) := by
+      SkipEnter.Position t.model.cells cur (stop+4) (limit-stop-4) ∧
+      Parent t.model b.model.cells sp cur out := by
   obtain ⟨n,u,path,back,post,kept⟩ :=
     forest.append src ro size signed pre pc frame ok order space slots h
-  obtain ⟨v,run,miss,pos⟩ := ctx.continueAt src ok post kept (by omega) (by omega) word
+  obtain ⟨v,run,miss,pos,parent,_⟩ := ctx.continueAt src ok post kept (by omega) (by omega) word
   have agree : Family.Compatible mask d d := ⟨rfl,rfl,rfl,rfl,fun _ _ _ => rfl⟩
   refine ⟨n,Cut.freeze FindTail.descend v,Cut.combine path ?_,rfl,?_⟩
   · rw [Cut.advance,back,agree.run_ok run,Option.map_some]
   rw [Cut.thaw]
-  exact ⟨miss,pos⟩
+  exact ⟨miss,pos,parent⟩
 
 end
 section
@@ -57,7 +58,7 @@ theorem query [Board] {img : Image} {pa : PAddr} {fw m : Nat} {high : Bool} {ent
     ∃ n r st, program.run i.config.ram KA.nodeFind (i.commonStart img) (m+n+5) =
         some (FindTail.descend,⟨r,Reloc.Args.memory i img st⟩) ∧
       Early.read st (offset out) 8 = 0 ∧ Early.read st (offset (cur+8)) 8 = addr (limit-stop-4) := by
-  obtain ⟨n,t,path,pc,miss,pos⟩ := append forest ⟨rfl,rfl,small⟩ ro size signed pre pc
+  obtain ⟨n,t,path,pc,miss,pos,_⟩ := append forest ⟨rfl,rfl,small⟩ ro size signed pre pc
     frame ok ord space slots h ctx room word
   obtain ⟨e,u,run,_,mem⟩ := Reloc.Args.runTo i geom ready mapped path
   rw [pc] at run

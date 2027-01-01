@@ -82,29 +82,58 @@ theorem childDescriptor (p : Plan b)
   obtain ⟨_,_,before,node,after,count⟩ := out.edits p frame
   have high := frame.afterDataAt p 0 (by decide)
   have prior := pre.isa.stack before (by decide +kernel)
-  have isa := PTE.Encode.ISA.mk (node.keep prior.armed (.inr (Nat.le_trans (by decide +kernel) high)))
-    (node.keep prior.mask (.inr (Nat.le_trans (by decide +kernel) high)))
+  have isa := prior.high node high
   exact ⟨frame,pre.region,isa.stack after (by decide +kernel),
     keepLevel out p frame pre.vacant.request.level,by rw [BitVec.ofNat_add]; exact count⟩
 
-/-- Between two base-page requests only the position changes inside
-the cursor. Among descriptor bytes, only the active count changes. -/
+/-- A base-page loop touches the stack and the active count. The
+same sequence accounts for protected headers and allocator stock. -/
+inductive ChildEdits (b : BootConfig) (child : PAddr) (origin : Memory) : Memory → Prop
+  | refl : ChildEdits b child origin origin
+  | stack {m n : Memory} {q k} (prior : ChildEdits b child origin m) (write : Writes m n q k)
+      (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) : ChildEdits b child origin n
+  | count {m n : Memory} (prior : ChildEdits b child origin m)
+      (write : Writes m n (Slot.pa b child 0) 2) : ChildEdits b child origin n
+
 structure ChildKeeps (b : BootConfig) (child : PAddr) (origin m : Memory) : Prop where
   cursor : TailGuards.Preserved origin m
-  headers : ∀ {q k val}, Word origin q k val →
-    initStackPA.toNat + initStackSize ≤ q.toNat →
-    apart (Slot.pa b child 0) 2 q k → Word m q k val
+  edits : ChildEdits b child origin m
 
 variable {origin : Memory}
 
+theorem ChildEdits.headers (h : ChildEdits b child origin m) {val}
+    (old : Word origin q k val) (high : initStackPA.toNat + initStackSize ≤ q.toNat)
+    (sep : apart (Slot.pa b child 0) 2 q k) : Word m q k val := by
+  induction h with
+  | refl => exact old
+  | stack _ write low ih => exact write.keep ih (.inl (Nat.le_trans low high))
+  | count _ write ih => exact write.keep ih sep
+
+theorem ChildEdits.stock (h : ChildEdits b child origin m) (p : Plan b)
+    {xs : List PAddr} {balance : PAddr} (frame : Slot.Frame b child) (away : child ∉ xs)
+    (old : Stock img b origin xs balance word) : Stock img b m xs balance word := by
+  induction h with
+  | refl => exact old
+  | stack _ write low ih => exact ih.stack p write (Nat.le_trans low (by decide +kernel))
+  | count _ write ih => exact ih.descriptor p frame away write (Nat.le_refl _) (by omega)
+
+theorem ChildKeeps.headers (h : ChildKeeps b child origin m) {val}
+    (old : Word origin q k val) (high : initStackPA.toNat + initStackSize ≤ q.toNat)
+    (sep : apart (Slot.pa b child 0) 2 q k) : Word m q k val :=
+  h.edits.headers old high sep
+
+theorem ChildKeeps.stock (h : ChildKeeps b child origin m) (p : Plan b)
+    {xs : List PAddr} {balance : PAddr} (frame : Slot.Frame b child) (away : child ∉ xs)
+    (old : Stock img b origin xs balance word) : Stock img b m xs balance word :=
+  h.edits.stock p frame away old
+
 theorem ChildKeeps.refl (b : BootConfig) (child : PAddr) (origin : Memory) :
-    ChildKeeps b child origin origin := ⟨fun old _ => old,fun old _ _ => old⟩
+    ChildKeeps b child origin origin := ⟨fun old _ => old,.refl⟩
 
 theorem ChildKeeps.stack (h : ChildKeeps b child origin m) (edit : Writes m n q k)
     (low : q.toNat+k ≤ initStackPA.toNat + initStackSize)
     (keep : TailGuards.Preserved m n) : ChildKeeps b child origin n :=
-  ⟨fun old ok => keep (h.cursor old ok) ok,
-   fun old hi sep => edit.keep (h.headers old hi sep) (.inl (Nat.le_trans low hi))⟩
+  ⟨fun old ok => keep (h.cursor old ok) ok,h.edits.stack edit low⟩
 
 structure ChildReady (b : BootConfig) (t : State) (child word : PAddr) (i : Nat)
     (origin : Memory) : Prop where

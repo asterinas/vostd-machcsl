@@ -11,7 +11,7 @@ set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
 
-variable {s : State} {d : Nat} {l : Page} {pa : PAddr}
+variable {exec : Bool} {s : State} {d : Nat} {l : Page} {pa : PAddr}
 
 open Setup (sp)
 
@@ -19,13 +19,13 @@ def staged (s : State) (d : Nat) (l : Page) :=
   let t := (s.set 12 2).set 11 l.tag
   (t.set 13 (sp d + 9)).set 12 2
 
-def recovered (s : State) := (s.set 14 4).set 13 3
+def recovered (s : State) (exec : Bool := false) := (s.set 14 4).set 13 ((PageEntry.perms exec).setWidth 64)
 
-def current (s : State) (d : Nat) (l : Page) (pa : PAddr := 0) :=
-  recovered (staged (decoded s d l pa) d l)
+def current (s : State) (d : Nat) (l : Page) (pa : PAddr := 0) (exec : Bool := false) :=
+  recovered (staged (decoded s d l pa exec) d l) exec
 
 theorem stageRun (stack : s.regs.get 2 = sp d) (item : s.regs.get 12 = Stack.addr d + 208)
-    (tag : s.regs.get 11 = 1) (bytes : BytesReady s.mem d l) :
+    (tag : s.regs.get 11 = 1) (bytes : BytesReady s.mem d l exec) :
     Early.run stagePC s stage imageBank = some (recoverPC,staged s d l) := by
   have skip : bcond .BEQ (s.regs.get 11) 0 = false := by rw [tag]; decide
   have addr : s.regs.get 12 + 4 = Stack.addr d + 212 := by rw [item,BitVec.add_assoc]; rfl
@@ -37,8 +37,8 @@ theorem stageRun (stack : s.regs.get 2 = sp d) (item : s.regs.get 12 = Stack.add
     Pool.Transfer.Caller.andi 2 (by kernel_rfl),Steps.jump recoverPC]
   rfl
 
-theorem recoverRun (base : s.regs.get 13 = sp d + 9) (bytes : BytesReady s.mem d l) :
-    Early.run recoverPC s recover imageBank = some (pagePC,recovered s) := by
+theorem recoverRun (base : s.regs.get 13 = sp d + 9) (bytes : BytesReady s.mem d l exec) :
+    Early.run recoverPC s recover imageBank = some (pagePC,recovered s exec) := by
   have point : s.regs.get 13 + 0#64 = sp d + 9 := by rw [base,BitVec.add_zero]
   have succ : s.regs.get 13 + 1 = sp d + 10 := by rw [base,BitVec.add_assoc]; rfl
   apply Instruction.link (ops := rv_ops% recover) (by kernel_rfl)
@@ -46,11 +46,11 @@ theorem recoverRun (base : s.regs.get 13 = sp d + 9) (bytes : BytesReady s.mem d
     PadIntegral.load (op := .lbu) bytes.high (by exact succ)]
   rfl
 
-theorem unpackRun (h : Ready s d l pa) (bytes : BytesReady (scratch s.mem d l) d l) :
-    Early.run stagePC (decoded s d l pa) unpack imageBank = some (pagePC,current s d l pa) := by
-  have start := stageRun (s := decoded s d l pa) (d := d) (l := l)
+theorem unpackRun (h : Ready s d l pa exec) (bytes : BytesReady (scratch s.mem d l exec) d l exec) :
+    Early.run stagePC (decoded s d l pa exec) unpack imageBank = some (pagePC,current s d l pa exec) := by
+  have start := stageRun (s := decoded s d l pa exec) (d := d) (l := l)
     h.stack h.item rfl bytes
-  have last := recoverRun (s := staged (decoded s d l pa) d l) (d := d) (l := l)
+  have last := recoverRun (s := staged (decoded s d l pa exec) d l) (d := d) (l := l)
     rfl bytes
   exact Early.run_chain start last
 

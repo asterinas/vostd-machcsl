@@ -30,22 +30,27 @@ structure Ready (s : State) (d : Nat) (v w x y : PAddr) : Prop where
   third : Read imageBank s.mem (Stack.addr d + 232) 8 y
   success : v ≠ 2
 
-structure Post (s t : State) (d : Nat) (v w x y : PAddr) : Prop where
+structure PostAt (c : Call) (s t : State) (d : Nat) (v w x y : PAddr) : Prop where
   stack : t.regs.get 2 = Stack.addr d
   dest : t.regs.get 10 = Stack.addr d + 80
   src : t.regs.get 11 = Stack.addr d + 240
   size : t.regs.get 12 = 80
-  link : t.regs.get 1 = returnPC
-  tag : t.regs.get 20 = v
-  keeps : ∀ k : BitVec 5, k ∉ [1,10,11,12,13,20] → t.regs.get k = s.regs.get k
+  link : t.regs.get 1 = c.returnPC
+  tag : t.regs.get c.tag = v
+  keeps : ∀ k : BitVec 5, k ∉ [1,10,11,12,13,c.tag] → t.regs.get k = s.regs.get k
   first : Read imageBank t.mem (Stack.addr d + 160) 8 w
   second : Read imageBank t.mem (Stack.addr d + 168) 8 x
   third : Read imageBank t.mem (Stack.addr d + 176) 8 y
   space : Walk.StackSpace t.mem
   writes : Writes s.mem t.mem (physical (Stack.addr d + 160)) 24
 
+abbrev Post := PostAt .linear
+
+def contractAt [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
+    (cpu : CPU) (c : Call) (s : State) (d : Nat) (v w x y : PAddr) : Binary.Contract GF :=
+  Borrow.Segment.contract cpu c.entry exitPC c.sites s (fun t => PostAt c s t d v w x y)
+
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (s : State) (d : Nat) (v w x y : PAddr) : Binary.Contract GF :=
-  Borrow.Segment.contract cpu entry exitPC sites s (fun t => Post s t d v w x y)
+    (cpu : CPU) := contractAt (GF := GF) cpu .linear
 
 end M0.Runtime.Kspace.Table.Cursor.Copy

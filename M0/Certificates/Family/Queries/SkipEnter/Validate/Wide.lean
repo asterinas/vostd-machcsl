@@ -31,22 +31,7 @@ theorem wideStep (text : Text mask d j size) (h : Cursor r sp dst ra j size i) (
   let a := ((r.set 18 (.ptr p)).set 25 (.lit x)).set 18 (.lit y)
   let b := (a.set 26 (.lit top)).set 26 (.lit Ascii.mask)
   let t := (b.set 18 (.lit (y ||| x))).set 18 (.lit 0)
-  have one : Nop.byte mask d cs .ld (p+0) (.lit x) := by
-    rw [show p+(0:PAddr) = p from BitVec.add_zero p]
-    exact word text (by omega) aligned
-  have two : Nop.byte mask d cs .ld (p+8) (.lit y) := by
-    have ea : p+8 = addr j + addr (i+8) := by
-      unfold p
-      rw [BitVec.add_assoc]; simp only [addr,BitVec.ofNat_add];rfl
-    have al : (addr j + addr (i+8)).toNat % 8 = 0 := by
-      rw [← ea,BitVec.toNat_add]
-      change (p.toNat + 8) % 2^64 % 8 = 0
-      change p.toNat % 8 = 0 at aligned
-      omega
-    rw [ea]
-    unfold y
-    rw [Nat.add_assoc]
-    exact word text (by omega) al
+  obtain ⟨one,two⟩ := pair (cs:=cs) text hi aligned
   have location : top + ((0x86e#12).signExtend 64) = FdtKeys.mask := by unfold top;decide +kernel
   have ro : fetch d cs .ld (.lit (top + ((0x86e#12).signExtend 64))) = some (.lit Ascii.mask) :=
     by rw [location];exact maskRead text (by omega)
@@ -56,7 +41,7 @@ theorem wideStep (text : Text mask d j size) (h : Cursor r sp dst ra j size i) (
   unfold body
   rw [writeReg 18 (.simple (.add 18 11 13)) (.ptr p) (by
       intros;rw [Regs.core,Regs.simple,h.ptr,h.pos];rfl),
-    byte .ld 25 0 (.lit x) one (by rfl),byte .ld 18 8 (.lit y) two (by rfl),
+    byte .ld 25 18 0 (.lit x) one (by rfl),byte .ld 18 18 8 (.lit y) two (by rfl),
     M0.Runtime.Reloc.Family.Queries.SkipTail.update 26 ((rv_pc% KA.fromUtf8 [53])+0x2000),
     load (a := top) 26 26 0x86e (.lit Ascii.mask) (by rfl) ro,
     writeReg (r := b) 18 (.or 18 18 25) (.lit (y ||| x)) (by intros;rfl),

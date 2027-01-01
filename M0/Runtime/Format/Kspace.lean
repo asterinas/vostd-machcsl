@@ -85,7 +85,8 @@ def kspacePool (real : BootImage) (r : FreeRAM) (tree : Tree.Model) : IProp GF :
 theorem toKspace (session : Console.Log.Session cpu cfg K vec F img)
     (code : Kspace.ImageOK img) (p : Allocation.Plan i.config)
     (prev : metadataPost img i.config s t r tree) (real : BootImage)
-    (cache : mappedAll i.config → Kspace.Cache.Live img i.config t.mem) :
+    (cache : mappedAll i.config → Kspace.Cache.Live img i.config t.mem)
+    (kernel : mappedAll i.config → KernelFields.Seed s) :
     windows img Console.program.rows ∗ sConf cpu (DFrac.own 1) cfg ∗ clockCells cpu ∗
       pcIs cpu (metadataPC i.config) ∗ metadataToken i.config cpu ∗ t.own cpu ∗
       i.metadataPool real r tree ∗ Sbi.trap cpu vec ∗ F ∗
@@ -104,7 +105,7 @@ theorem toKspace (session : Console.Log.Session cpu cfg K vec F img)
     obtain ⟨v,history,post⟩ := result
     rw [ite_eq_left yes.1] at post
     have call := Boot.complete (rsw := Pointer.bothDone.atLevel) cpu session.cfg
-      Console.imageWithin p yes.1.1 i.supported.bank yes code history post real
+      Console.imageWithin p yes.1.1 i.supported.bank yes code history (kernel yes.1) post real
     have token : Tree.token (GF := GF) cpu i.config Pointer.bothDone.atLevel =
         metadataToken i.config cpu := (ite_eq_left yes.1).symm
     rw [token] at call

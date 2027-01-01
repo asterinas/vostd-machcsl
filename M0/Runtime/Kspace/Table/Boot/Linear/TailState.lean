@@ -48,6 +48,7 @@ structure TailMiddle (b : BootConfig) (m : Memory) (a : PAddr) (n : BitVec 16 :=
 structure TailState (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
     (a word : PAddr) (n : BitVec 16 := 1) : Prop extends TailHeader b m (tailFrame b r a) n where
   parents : TailParents b m a
+  siblings : Siblings b m r a
   middle : ¬ 2^21 ≤ b.limit.toNat % 2^30 → TailMiddle b m (newPage b r a)
   stock : Stock img b m (tailPending b r a) (tailBalance b r a) word
   remaining : (tailPending b r a).length = if 2^21 ≤ b.limit.toNat % 2^30 then 6 else 5
@@ -68,10 +69,6 @@ theorem TailState.first (h : TailState img b m r a word) : TailHeader b m (newPa
 
 theorem TailState.isa (h : TailState img b m r a word n) : PTE.Encode.ISA m word :=
   h.stock.isa
-
-def Retains (b : BootConfig) (m m' : Memory) (a : PAddr) :=
-  ∀ {loc width value}, Word m loc width value → (Slot.pa b a 0).toNat ≤ loc.toNat →
-    loc.toNat + width ≤ (Slot.pa b a 0).toNat + 8 → Word m' loc width value
 
 theorem TailHeader.transfer (h : TailHeader b m a n) (p : Plan b)
     (keep : Retains b m m' a) : TailHeader b m' a n := by
@@ -102,6 +99,7 @@ theorem TailState.keep (h : TailState img b m r a word n) (p : Plan b) (edit : W
   have pos : (Slot.pa b (tailFrame b r a) 0 + 3).toNat = (Slot.pa b (tailFrame b r a) 0).toNat + 3 :=
     Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
   exact ⟨h.toTailHeader.transfer p (keep h.frame),h.parents.transfer p (fun frame _ => keep frame),
+    h.siblings.below p edit (Nat.le_trans low Cursor.Dfs.Root.stackBelow),
     (fun short => (h.middle short).transfer p (keep (h.middle short).frame)),h.stock.stack p edit
       (Nat.le_trans low AllocEntry.Success.between.1),h.remaining,h.debit,
     keep h.frame h.level (by omega) (by omega),h.rootAway,h.parentAway,h.middleAway,h.away⟩
@@ -181,11 +179,81 @@ private theorem Increment.parents (edit : Increment b m m' child n) (p : Plan b)
   intro addr frame eq
   exact edit.retain p frame (by rcases eq with rfl | rfl <;> assumption)
 
+/-- The two tail allocations consume the first two cached frames.
+Neither frame can be a sibling already installed by the root builder. -/
+theorem pendingPair (b : BootConfig) (r : FreeRAM) (a : PAddr) :
+    newPage b r a ∈ (result b r a).cache.pending ∧
+    nestedPage b r a ∈ (result b r a).cache.pending := by
+  have length := pendingLength b r a
+  unfold newPage nestedPage
+  generalize (result b r a).cache.pending = xs at *
+  match xs with
+  | [] | [_] => simp at length
+  | _::_::_ => simp
+
+theorem tailPendingMember (b : BootConfig) (r : FreeRAM) (a : PAddr) :
+    tailFrame b r a ∈ (result b r a).cache.pending := by
+  unfold tailFrame
+  split
+  · exact (pendingPair b r a).1
+  exact (pendingPair b r a).2
+
+/-- The immediate second descent and the descent after inserting 2 MiB
+leaves use the same callback. Publication changes the middle count,
+but its lock and level and all other installed children survive. -/
+theorem publishNested {target : Memory} {size : BitVec 16} (p : Plan b)
+    (upper : TailParents b m a) (siblings : Siblings b m r a)
+    (frame : Slot.Frame b (newPage b r a))
+    (old : ∃ y : BitVec 32, y &&& 255 = 0 ∧ Word m (Table.Claim.flag b (newPage b r a)) 4 (y ^^^ 1))
+    (root : newPage b r a ≠ a) (parent : newPage b r a ≠ a+4096)
+    (fresh : nestedPage b r a ≠ a) (second : nestedPage b r a ≠ a+4096)
+    (diff : nestedPage b r a ≠ newPage b r a)
+    (preserve : ∀ {addr}, Slot.Frame b addr → nestedPage b r a ≠ addr →
+      AllocEntry.Success.Preserved b addr callDepth m m')
+    (edits : ∃ tmp, Writes m' tmp (physical (entrySP+8)) 8 ∧
+      Writes tmp target (Slot.pa b (newPage b r a) 0) 2)
+    (stored : Word target (Slot.pa b (newPage b r a) 0) 2 size) :
+    TailParents b target a ∧ TailHeader b target (newPage b r a) size ∧ Siblings b target r a ∧
+    (Word m (Slot.pa b (newPage b r a) 0 + 3) 1 2 →
+      Word target (Slot.pa b (newPage b r a) 0 + 3) 1 2) := by
+  obtain ⟨_,copy,inc⟩ := edits
+  have keep {addr} (other : Slot.Frame b addr) (distinct : newPage b r a ≠ addr)
+      (own : nestedPage b r a ≠ addr) : Retains b m target addr := by
+    have sep := AllocEntry.Success.slotsApart p other frame distinct
+    intro loc width value prior lo hi
+    have kept := (preserve other own).keep prior (.inr (.inl ⟨lo,by omega⟩))
+    have high := Nat.le_trans (other.afterDataAt p 0 (by decide)) lo
+    exact inc.keep (copy.keep kept (.inl (Nat.le_trans (by decide +kernel) high)))
+      (by unfold apart at sep ⊢; omega)
+  have middle {q k val} (prior : Word m q k val)
+      (low : (Slot.pa b (newPage b r a) 0).toNat + 2 ≤ q.toNat)
+      (high : q.toNat+k ≤ (Slot.pa b (newPage b r a) 0).toNat + 8) : Word target q k val := by
+    have kept := (preserve frame diff).keep prior (.inr (.inl ⟨by omega,by omega⟩))
+    have before := frame.afterDataAt p 0 (by decide)
+    exact inc.keep (copy.keep kept (.inl (Nat.le_trans (by decide +kernel)
+      (Nat.le_trans before (by omega))))) (.inl low)
+  obtain ⟨val,free,lock⟩ := old
+  have flag := Table.Claim.flagPos p frame
+  have pos : (Slot.pa b (newPage b r a) 0 + 3).toNat =
+      (Slot.pa b (newPage b r a) 0).toNat + 3 :=
+    Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
+  refine ⟨upper.transfer p ?_,⟨frame,stored,val,free,middle lock (by omega) (by omega)⟩,?_,
+    fun level => middle level (by omega) (by omega)⟩
+  · intro addr other eq
+    rcases eq with rfl|rfl
+    · exact keep other root fresh
+    exact keep other parent second
+  intro c hit ne
+  obtain ⟨away,node⟩ := siblings c hit ne
+  have first : newPage b r a ≠ c := fun eq => away (eq ▸ (pendingPair b r a).1)
+  have last : nestedPage b r a ≠ c := fun eq => away (eq ▸ (pendingPair b r a).2)
+  exact ⟨away,node.transfer p (keep node.frame first last)⟩
+
 /-- The second callback writes a new child and increments the first
 child's count. No other descriptor of the active path was changed. -/
 private theorem Reattached.parents (h : Reattached img b w j r a word)
     (p : Plan b) (root : newPage b r a ≠ a) :
-    TailParents b j.mem a ∧ TailMiddle b j.mem (newPage b r a) ∧
+    TailParents b j.mem a ∧ TailMiddle b j.mem (newPage b r a) ∧ Siblings b j.mem r a ∧
     nestedPage b r a ≠ a ∧ nestedPage b r a ≠ a+4096 ∧ nestedPage b r a ≠ newPage b r a := by
   obtain ⟨_,y,_,hit,packed,store,_,back⟩ := h.trace
   obtain ⟨_,eq,_,fresh,diff,served⟩ := hit.pick
@@ -199,33 +267,11 @@ private theorem Reattached.parents (h : Reattached img b w j r a word)
       AllocEntry.Success.Preserved b addr callDepth (secondCall img w (newPage b r a)).mem y.mem :=
     (served.preserved p frame cacheRoom.lower).trans
       (packed.preservedFromRequest p frame served.input.frame neq callRoom (by decide +kernel))
-  obtain ⟨_,copy,inc⟩ := store.writes
+  obtain ⟨upper,header,siblings,_⟩ := publishNested p before.upper before.siblings before.child.frame
+    before.child.locked root before.distinct fresh.1 second diff preserve store.writes store.count
   have lvl := h.midLevel
   rw [back.mem] at lvl ⊢
-  refine ⟨before.upper.transfer p ?_,⟨⟨before.child.frame,store.count,?_⟩,lvl,h.midRegion⟩,
-    fresh.1,second,diff⟩
-  · intro addr frame eq
-    have own : nestedPage b r a ≠ addr := by
-      rcases eq with rfl | rfl
-      · exact fresh.1
-      exact second
-    have distinct : newPage b r a ≠ addr := by
-      rcases eq with rfl | rfl
-      · exact root
-      exact before.distinct
-    have sep := AllocEntry.Success.slotsApart p frame before.child.frame distinct
-    intro loc width value old lo hi
-    have prior := (preserve frame own).keep old (.inr (.inl ⟨lo,by omega⟩))
-    have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo
-    exact inc.keep (copy.keep prior (.inl (Nat.le_trans (by decide +kernel) high)))
-      (by unfold apart at sep ⊢; omega)
-  obtain ⟨val,free,old⟩ := before.child.locked
-  have frame := before.child.frame
-  have start := Table.Claim.flagPos p frame
-  have prior := (preserve frame diff).keep old (.inr (.inl ⟨by omega,by omega⟩))
-  have high := frame.afterDataAt p 0 (by decide)
-  exact ⟨val,free,inc.keep (copy.keep prior (.inl (Nat.le_trans (by decide +kernel)
-    (Nat.le_trans high (by omega))))) (.inl (by omega))⟩
+  exact ⟨upper,⟨header,lvl,h.midRegion⟩,siblings,fresh.1,second,diff⟩
 
 theorem TailState.insert {pa : PAddr} {i : Nat} (h : TailState img b s.mem r a word n)
     (p : Plan b) (out : Install.Insert.Post b s t (tailFrame b r a) (tailPage b) pa word i n) :
@@ -234,6 +280,7 @@ theorem TailState.insert {pa : PAddr} {i : Nat} (h : TailState img b s.mem r a w
   have edit : Increment b s.mem t.mem (tailFrame b r a) (n+1) :=
     ⟨h.frame,⟨_,_,before,node,after⟩,num⟩
   exact ⟨edit.active p h.locked,edit.parents p h.parents h.rootAway h.parentAway,
+    h.siblings.pending p (tailPendingMember b r a) (fun frame diff => edit.retain p frame diff),
     fun short => (h.middle short).transfer p (edit.retain p (h.middle short).frame (h.middleAway short)),
     edit.stock p h.stock h.away,h.remaining,h.debit,keepLevel out p h.frame h.level,
     h.rootAway,h.parentAway,h.middleAway,h.away⟩
@@ -250,7 +297,9 @@ theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Des
     have held := edit.active p before.child.locked
     have away := freshFromRefs before.pages before.child.refs
     refine ⟨by rw [tailFrame,ite_eq_left enough]; exact held,
-      edit.parents p before.upper attached.notRoot before.distinct,fun no => (no enough).elim,?_,?_,?_,?_,?_,?_,?_,?_⟩
+      edit.parents p before.upper attached.notRoot before.distinct,
+      before.siblings.pending p (pendingPair b r a).1 (fun frame diff => edit.retain p frame diff),
+      fun no => (no enough).elim,?_,?_,?_,?_,?_,?_,?_,?_⟩
     · simp only [tailPending,tailBalance,ite_eq_left enough]
       exact edit.stock p ⟨before.pages,before.constants,before.isa⟩ away
     · simpa only [tailPending,ite_eq_left enough,List.length_reverse] using before.remaining
@@ -266,9 +315,11 @@ theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Des
   have before := second.nested p entry small
   have edit := SlotCall.increment call p before.child.frame step args write
   have away := freshFromRefs before.stock.pages before.child.refs
-  obtain ⟨upper,middle,root,parent,diff⟩ := second.parents p attached.notRoot
+  obtain ⟨upper,middle,siblings,root,parent,diff⟩ := second.parents p attached.notRoot
   refine ⟨by rw [tailFrame,ite_eq_right enough]; exact edit.active p before.child.locked,
-    edit.parents p upper root parent,fun _ => middle.transfer p (edit.retain p middle.frame diff),
+    edit.parents p upper root parent,
+    siblings.pending p (pendingPair b r a).2 (fun frame ne => edit.retain p frame ne),
+    fun _ => middle.transfer p (edit.retain p middle.frame diff),
     ?_,?_,?_,?_,?_,?_,?_,?_⟩
   · simpa only [tailPending,tailBalance,ite_eq_right enough] using
       edit.stock p before.stock away

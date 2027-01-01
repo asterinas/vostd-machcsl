@@ -31,7 +31,7 @@ theorem stableStep (h : Stable s u) (step : Step.Post u t a r i) : Stable s t :=
   ⟨(step.keeps 2 (by decide)).trans h.stack,(step.keeps 3 (by decide)).trans h.gp,
     (step.keeps 4 (by decide)).trans h.tp,step.mem.trans h.mem⟩
 
-theorem pop (h : Start.Ready b s a d r)
+theorem pop {l : BitVec 8} (h : Start.InputFrame b s a d l)
     (saved : Callee.Frame.Saved Start.bytes (Start.sp d) s.regs u.mem)
     (ptr : u.regs.get 2 = Start.sp d) :
     Early.run Start.returnPC u restore imageBank =
@@ -48,7 +48,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : bank.Within machine.ram)
 include hc image access
 
-theorem finish (h : Start.Ready b s a d r)
+theorem finish {l : BitVec 8} (h : Start.InputFrame b s a d l)
     (saved : Callee.Frame.Saved Start.bytes (Start.sp d) s.regs u.mem)
     (ptr : u.regs.get 2 = Start.sp d) (gp : u.regs.get 3 = s.regs.get 3)
     (tp : u.regs.get 4 = s.regs.get 4) :

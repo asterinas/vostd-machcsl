@@ -13,29 +13,30 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {r q : RegMap} {d : Nat} {limit : PAddr} {m n : Memory}
+variable {s t u : State} {r q : RegMap} {d : Nat} {source lo hi rank : PAddr} {m n : Memory}
 
-def result (s : State) (r : RegMap) (d : Nat) (limit : PAddr) : State :=
-  let t := marked s d limit
+def result (s : State) (r : RegMap) (d : Nat) (source lo hi rank : PAddr) : State :=
+  let t := marked s d source lo hi rank
   ⟨Callee.Frame.restored sizeBytes r t.regs,t.mem⟩
 
-theorem restoreRun (h : Ready s r d limit) :
-    Early.run restorePC (marked s d limit) restore imageBank =
-      some (jumpPc (r.get 1),result s r d limit) := by
+theorem restoreRun (h : ReadyAt s r d source lo hi rank) :
+    Early.run restorePC (marked s d source lo hi rank) restore imageBank =
+      some (jumpPc (r.get 1),result s r d source lo hi rank) := by
   have stack : sp d + sizeBytes.signExtend 64 = r.get 2 := by
     rw [sp,show sizeBytes.signExtend 64 = BitVec.ofNat 64 240 from rfl,Stack.plus,
       Nat.sub_add_cancel h.layout.depth,h.caller]
   have saved := restoreSaved h.layout (published h).1 h.saved
-  exact Callee.Frame.restore (q := (marked s d limit).regs) (by kernel_rfl) saved h.stack stack rfl
+  exact Callee.Frame.restore (q := (marked s d source lo hi rank).regs) (by kernel_rfl) saved h.stack stack rfl
 
-theorem execute (h : Ready s r d limit) :
-    Early.run entry s sites imageBank = some (jumpPc (r.get 1),result s r d limit) :=
+theorem execute (h : ReadyAt s r d source lo hi rank) :
+    Early.run entry s sites imageBank = some (jumpPc (r.get 1),result s r d source lo hi rank) :=
   Early.run_chain (Early.run_chain (Early.run_chain (copyRun h) (tokenRun h))
     (Early.run_chain (locationRun h) (levelsRun h))) (restoreRun h)
 
-theorem post (h : Ready s r d limit) : Post s (result s r d limit) r d limit := by
+theorem post (h : ReadyAt s r d source lo hi rank) :
+    PostAt s (result s r d source lo hi rank) r d source lo hi rank := by
   obtain ⟨write,fields,top,cur⟩ := published h
-  exact ⟨Callee.Frame.restored_regs sizeBytes r (marked s d limit).regs,rfl,rfl,
+  exact ⟨Callee.Frame.restored_regs sizeBytes r (marked s d source lo hi rank).regs,rfl,rfl,
     fields,top,cur,fun hit => write.has (h.space hit),write⟩
 
 end M0.Runtime.Kspace.Table.Cursor.New.Return

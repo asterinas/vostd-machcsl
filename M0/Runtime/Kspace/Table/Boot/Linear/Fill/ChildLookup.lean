@@ -1,4 +1,4 @@
-import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Index
+import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Node
 
 /-! Borrow the installed root image and execute the descriptor lookup
 through the child-level comparison. No lower PTE has been loaded yet. -/
@@ -22,6 +22,9 @@ structure Selected (img : Image) (b : BootConfig) (s z : State) (r : FreeRAM)
     (result b r a).children[192]? = some child ∧ child ≠ a+4096 ∧
     Cursor.Find.Lookup b.ram a child (result b r a).page 448 ∧
     z = Cursor.Find.found t a child 448 (result b r a).page
+  node : Cursor.Node b z.mem (z.regs.get 9) 3
+  count : Report.Word z.mem (Slot.pa b (z.regs.get 9) 0) 2 0
+  mapped : Memset.Region b.ram (z.regs.get 9) 4096
 
 theorem Selected.mapping (h : Selected img b s z r a x word) :
     ∃ t, Final img b s t r a x word := by
@@ -45,12 +48,13 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-omit cov in
 theorem selectChild (small : Cursor.wide b.limit = false) (h : AtLookup img b s t r a x word) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Cursor.Find.entry
       iprop(t.own cpu ∗ owned b real r a word) Cursor.Find.rows (selectionPC b)
       iprop(∃ z : State, ⌜Selected img b s z r a x word⌝ ∗ z.own cpu ∗ owned b real r a word) := by
   obtain ⟨child,idx,diff,lookup⟩ := h.slot small
+  have hit := List.mem_reverse.mp (List.mem_of_getElem? idx)
+  have idle := (h.siblings p cov small child hit diff).2
   have path := Cursor.Find.shared cpu hc image (Tree.access cpu hc b rsw) ram
     (h.shared p small) lookup
   apply (path.frame iprop(block (a+4096) 4096 (finalTable b r a word) ∗ lowerTables b r a word ∗
@@ -59,12 +63,15 @@ theorem selectChild (small : Cursor.wide b.limit = false) (h : AtLookup img b s 
   · iintro ⟨Ht,Hp⟩
     icases views b real r a word $$ Hp with ⟨Hr,Ho,Hl,Hclose⟩
     iframe Ht Hr Ho Hl Hclose
-  iintro ⟨⟨Hz,Hr⟩,Ho,Hl,Hclose⟩
+  unfold State.own
+  iintro ⟨⟨⟨Hz,Hm⟩,Hr⟩,Ho,Hl,Hclose⟩
+  ihave %facts := idleNode (GF := GF)
+    (m := (Cursor.Find.found t a child 448 (result b r a).page).mem) idle p $$ Hm
   iexists (Cursor.Find.found t a child 448 (result b r a).page)
-  iframe Hz
+  iframe Hz Hm
   isplitl []
   · ipureintro
-    exact ⟨t,child,h,idx,diff,lookup,rfl⟩
+    exact ⟨⟨t,child,h,idx,diff,lookup,rfl⟩,facts.1,facts.2,idle.mapped⟩
   iapply Hclose $$ Hr Ho Hl
 
 theorem toChild (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
@@ -74,7 +81,7 @@ theorem toChild (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a 
       iprop(∃ z : State, ⌜Selected img b s z r a x word⌝ ∗ z.own cpu ∗ owned b real r a word) :=
   (toLookup (rsw := rsw) (real := real) cpu hc image p cov ram elf h small isa).bind
     (own := fun t : State => iprop(t.own cpu ∗ owned b real r a word))
-    (fun _ out => selectChild cpu hc image p ram small out)
+    (fun _ out => selectChild cpu hc image p cov ram small out)
 
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

@@ -15,14 +15,14 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {r q : RegMap} {d : Nat} {limit : PAddr} {m n : Memory}
+variable {s t u : State} {r q : RegMap} {d : Nat} {source lo hi rank : PAddr} {m n : Memory}
 
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 
 theorem slotOutput : output d = Stack.addr (d+208) := Stack.plus d 208
 
-theorem addresses (q : RegMap) (limit : PAddr) :
-    (words q d limit).map Prod.fst = (locks ++ suffix).map (Slots.addr (d+208)) := by
+theorem addresses (q : RegMap) (source lo hi : PAddr) :
+    (words q d source lo hi).map Prod.fst = (locks ++ suffix).map (Slots.addr (d+208)) := by
   unfold words first last Slots.addr
   rw [slotOutput]
   rfl
@@ -54,19 +54,19 @@ theorem short (i : Nat) (ok : i ≤ 105) :
   have := layout.room.upper
   exact byte _ (by omega)
 
-theorem cells (q : RegMap) (limit : PAddr) (space : Walk.StackSpace m) :
-    CanStore m (words q d limit) := by
+theorem cells (q : RegMap) (source lo hi : PAddr) (space : Walk.StackSpace m) :
+    CanStore m (words q d source lo hi) := by
   refine StackStores.ready _ space ?_
   rw [addresses]
   exact (area layout).ready
 
-theorem pointwise (q : RegMap) (limit : PAddr) :
-    ((words q d limit).map Prod.fst).Pairwise Borrow.disjoint := by
+theorem pointwise (q : RegMap) (source lo hi : PAddr) :
+    ((words q d source lo hi).map Prod.fst).Pairwise Borrow.disjoint := by
   rw [addresses]
   exact (area layout).apart
 
-theorem within (q : RegMap) (limit : PAddr) :
-    ((words q d limit).map Prod.fst).all (fun v => decide
+theorem within (q : RegMap) (source lo hi : PAddr) :
+    ((words q d source lo hi).map Prod.fst).all (fun v => decide
       ((physical (output d)).toNat ≤ (physical v).toNat ∧
       (physical v).toNat + 8 ≤ (physical (output d)).toNat + 104)) = true := by
   have bound := (area layout).bounds
@@ -75,9 +75,9 @@ theorem within (q : RegMap) (limit : PAddr) :
   rw [addresses]
   exact bound
 
-theorem footprint (m : Memory) (q : RegMap) (limit : PAddr) :
-    Writes m (install m (words q d limit)) (physical (output d)) 104 :=
-  StackStores.footprint _ _ _ _ (within layout q limit)
+theorem footprint (m : Memory) (q : RegMap) (source lo hi : PAddr) :
+    Writes m (install m (words q d source lo hi)) (physical (output d)) 104 :=
+  StackStores.footprint _ _ _ _ (within layout q source lo hi)
 
 theorem restoreSaved (w : Writes m n (physical (output d)) 106)
     (saved : Callee.Frame.Saved sizeBytes (sp d) r m) :

@@ -19,7 +19,7 @@ def advanceAt (start : PAddr) (l : Page) : PAddr :=
 def advance (start : PAddr) (l : Depth) : PAddr :=
   l.word + (start &&& (0 - l.word))
 
-structure ReadyAt (s : State) (base sp start : PAddr) (l : Page) (g : Depth) : Prop where
+structure ReadyAt (s : State) (base sp start : PAddr) (l : Page) (g : Page) : Prop where
   stack : s.regs.get 2 = sp
   cursor : s.regs.get 10 = base
   ok : legal (sp + (-8)) 8 imageBank = true
@@ -32,14 +32,17 @@ structure ReadyAt (s : State) (base sp start : PAddr) (l : Page) (g : Depth) : P
   high : (physical (base + 80)).toNat ≤ (physical (base + 105)).toNat
 
 abbrev Ready (s : State) (base sp start : PAddr) (l : Depth) :=
-  ReadyAt s base sp start (.large l) l
+  ReadyAt s base sp start (.large l) (.large l)
 
-structure Post (s t : State) (base sp start : PAddr) (l : Depth) : Prop where
+structure PostAt (s t : State) (base sp start : PAddr) (l : Page) : Prop where
   stack : t.regs.get 2 = sp
   ra : t.regs.get 1 = s.regs.get 1
-  value : Read imageBank t.mem (base + 80) 8 (advance start l)
+  value : Read imageBank t.mem (base + 80) 8 (advanceAt start l)
   keeps : ∀ k : BitVec 5, k ∉ [1,2,11,12,13,14,15,16] → t.regs.get k = s.regs.get k
   edits : ∃ m, Writes s.mem m (physical (sp + (-8))) 8 ∧ Writes m t.mem (physical (base+80)) 8
+
+abbrev Post (s t : State) (base sp start : PAddr) (l : Depth) :=
+  PostAt s t base sp start (.large l)
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (s : State) (base sp start : PAddr) (l : Depth) : Binary.Contract GF where

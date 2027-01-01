@@ -14,6 +14,7 @@ open DirectMap
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3200000
 
+variable {exec : Bool}
 variable {b : BootConfig} {s t u v z w : State} {a word child : PAddr}
     {img : Image} {r : FreeRAM} {x : BitVec 32} {real : BootImage}
 
@@ -40,7 +41,7 @@ structure TailWrite (b : BootConfig) (s t : State) (child word : PAddr) (l : Dir
   level : Report.Word t.mem (Slot.pa b child 0 + 3) 1 l.level
 
 theorem keepLevel {pa : PAddr} {n : BitVec 16} {i : Nat}
-    (out : Install.Insert.Post b s t child l pa word i n) (p : Plan b)
+    (out : Install.Insert.Post b s t child l pa word i n exec) (p : Plan b)
     (frame : Slot.Frame b child) (level : Report.Word s.mem (Slot.pa b child 0 + 3) 1 l.level) :
     Report.Word t.mem (Slot.pa b child 0 + 3) 1 l.level := by
   obtain ⟨_,_,first,inc,last,_⟩ := out.edits p frame

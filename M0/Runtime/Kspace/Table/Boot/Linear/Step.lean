@@ -61,7 +61,7 @@ theorem step (h : Ready origin b s a word i gp) (hi : i < count b) :
     exact out.ra
   obtain ⟨z,back,fin⟩ := Install.finish cpu hc image access p live.held.frame post enter same
     input.stack ra small branch
-  rw [table]
+  rw [show table word (i+1) = Install.page (table word i) i (offset i) word by rfl]
   apply (back.frame _).consequence .rfl
   iintro H
   iexists z

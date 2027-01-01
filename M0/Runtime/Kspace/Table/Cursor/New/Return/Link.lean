@@ -14,7 +14,7 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {r q : RegMap} {d : Nat} {limit : PAddr} {m n : Memory}
+variable {s t u : State} {r q : RegMap} {d : Nat} {source lo hi rank limit : PAddr} {m n : Memory}
 
 open Iris
 
@@ -23,13 +23,22 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (bank : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc bank access
 
+theorem runAt (h : ReadyAt s r d source lo hi rank) :
+    ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (jumpPc (r.get 1)) (t.own cpu) ∧
+      PostAt s t r d source lo hi rank :=
+  ⟨_,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (execute h),post h⟩
+
+theorem validAt (h : ReadyAt s r d source lo hi rank) :
+    (contractAt (GF := GF) cpu s r d source lo hi rank).Valid phys K cpu cfg :=
+  Route.valid cpu hc bank access ⟨_,.exactRun (execute h),post h⟩
+
 theorem run (h : Ready s r d limit) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (jumpPc (r.get 1)) (t.own cpu) ∧
       Post s t r d limit :=
-  ⟨_,Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (execute h),post h⟩
+  runAt cpu hc bank access h
 
 theorem valid (h : Ready s r d limit) :
     (contract (GF := GF) cpu s r d limit).Valid phys K cpu cfg :=
-  Route.valid cpu hc bank access ⟨_,.exactRun (execute h),post h⟩
+  validAt cpu hc bank access h
 
 end M0.Runtime.Kspace.Table.Cursor.New.Return

@@ -30,11 +30,11 @@ private theorem immediate (src : Source d dt) (frame : Frame d sp cur)
     (ok : Layout sp cur) (slots : Saved s.cells sp c)
     (h : At s sp cur caller j (limit-j) true) (word : Word dt mask j 2) (room : j+4 ≤ limit) :
     ∃ t, Family.run mask d SkipEnter.inspect s 4 = some (jumpPc c.ra,t) ∧
-      Output t sp cur c (j+4) (limit-j-4) ∧ Protects s.cells t.cells sp cur := by
+      Output t sp cur c (j+4) (limit-j-4) ∧ High s.regs t.regs ∧ Protects s.cells t.cells sp cur := by
   obtain ⟨u,step,ready,cell⟩ := SkipEnter.empty src h.toParent h.pos.ptr.load h.left word
   have live : Saved u.cells sp c := by rw [cell]; exact slots
-  obtain ⟨v,path,post,mem⟩ := direct src frame ok live ready word (by omega)
-  refine ⟨v,?_,post,?_⟩
+  obtain ⟨v,path,post,high,mem⟩ := direct src frame ok live ready word (by omega)
+  refine ⟨v,?_,post,(High.step step (by kernel_rfl)).trans high,?_⟩
   · rw [Family.run,step,Option.bind_some]
     exact path
   rw [mem,cell]
@@ -47,13 +47,14 @@ private theorem padding (src : Source d dt) (frame : Frame d sp cur)
     (small : limit < 2^63) :
     ∃ t, Family.run mask d SkipEnter.inspect s (SkipTail.blocks j stop+1) =
         some (jumpPc c.ra,t) ∧
-      Output t sp cur c (stop+4) (limit-stop-4) ∧ Protects s.cells t.cells sp cur := by
+      Output t sp cur c (stop+4) (limit-stop-4) ∧ High s.regs t.regs ∧ Protects s.cells t.cells sp cur := by
   obtain ⟨u,step,ready,cell⟩ := SkipEnter.padding src h.toParent h.pos.ptr.load h.left word
-  obtain ⟨v,path,last,mem⟩ := SkipTail.padded src frame ready tail room small
+  obtain ⟨v,path,last,high,mem⟩ := SkipTail.padded src frame ready tail room small
   rw [cell] at mem
   have live : Saved v.cells sp c := by rw [mem]; exact (slots.save ok).write ok
   obtain ⟨w,ret,restored,kept⟩ := pop (d := d) (mask := mask) last.stack live
-  refine ⟨w,?_,?_,?_⟩
+  have same := (High.step step (by kernel_rfl)).trans high
+  refine ⟨w,?_,?_,same.trans (High.step ret (by kernel_rfl)),?_⟩
   · rw [run_split]
     have route : Family.run mask d SkipEnter.inspect s (SkipTail.blocks j stop) =
         some (restore,v) := by
@@ -73,10 +74,10 @@ theorem terminal (src : Source d dt) (frame : Frame d sp cur)
     (h : At s sp cur caller j (limit-j) initial) (tail : Tail dt mask j stop .endNode)
     (room : stop+4 ≤ limit) (small : limit < 2^63) :
     ∃ t, Family.run mask d (dispatch initial) s (cost j stop) = some (jumpPc c.ra,t) ∧
-      Output t sp cur c (stop+4) (limit-stop-4) ∧ Protects s.cells t.cells sp cur := by
+      Output t sp cur c (stop+4) (limit-stop-4) ∧ High s.regs t.regs ∧ Protects s.cells t.cells sp cur := by
   cases initial
-  · obtain ⟨u,path,post,mem⟩ := exit src frame ok slots h.returned tail room small
-    refine ⟨u,path,post,?_⟩
+  · obtain ⟨u,path,post,high,mem⟩ := exit src frame ok slots h.returned tail room small
+    refine ⟨u,path,post,high,?_⟩
     rw [mem,previous]
     split
     · exact Protects.write

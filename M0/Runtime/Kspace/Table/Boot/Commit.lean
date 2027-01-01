@@ -26,7 +26,8 @@ theorem leafWord (word : PAddr) (i : Nat) :
       if i = 0 then (if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27) else 0 := by
   rw [leafPage,Write.selected,Enter.selectedZero]
   unfold leafValue PageEntry.value PageEntry.bits
-  split <;> first | rfl | split <;> rfl
+  simp only [Bool.false_eq_true,ite_false]
+  cases PageEntry.enabled (Leaf.byte word) <;> rfl
 
 def installRows := (leafRows ++ PageEntry.rows) ++ storeRows
 

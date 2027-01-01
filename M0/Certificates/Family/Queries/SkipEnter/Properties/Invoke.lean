@@ -17,11 +17,12 @@ variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
 theorem first (src : Source d dt) (h : Parent s sp cur caller)
     (pos : Position s.cells cur j len) (tag : Word dt mask j 3) :
     ∃ t, Family.run mask d SkipReturn.property s 2 = some (call,t) ∧
-      Live t sp cur caller ∧ t.cells = s.cells := by
+      Live t sp cur caller ∧ High s.regs t.regs ∧ t.cells = s.cells := by
   obtain ⟨u,step,ready,prop,_,same⟩ := SkipReturn.propertyWord src h pos.ptr.load tag (by decide)
   let t : Model := ⟨u.regs.set 19 (.lit 3),u.cells⟩
   have init : Family.step mask d SkipReturn.firstProperty u = some (call,t) := by unfold t; kernel_rfl
-  refine ⟨t,?_,⟨⟨ready.stack,ready.cursor,ready.arg⟩,prop,rfl⟩,same⟩
+  refine ⟨t,?_,⟨⟨ready.stack,ready.cursor,ready.arg⟩,prop,rfl⟩,
+    (High.step step (by kernel_rfl)).trans (High.step init (by kernel_rfl)),same⟩
   rw [Family.run,step,ite_eq_left rfl,Option.bind_some,Family.run,init,Option.bind_some,Family.run]
 
 private def callCode := rv_sites% KA.snapshot [call,resume]

@@ -462,7 +462,7 @@ run_cmd do
   -- The public entry contract and its consumers must not reacquire a
   -- parser certificate after reaching the log. Check their signatures.
   for name in [``EarlyBootPost.mk,``Runtime.Input.toNested,``Runtime.Input.toMessage,
-      ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.toDescriptors,
+      ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.logOffset,``Runtime.Input.toDescriptors,
       ``FrameAllocator.Account.valid,``FrameAllocator.Account.Post.counted,
       ``Runtime.Input.toAllocator,``Runtime.Input.toKspace,``Kspace.valid,``Runtime.Input.resetBoundary,``Runtime.Input.kernelBoundary,
       ``Runtime.Input.referenceBoundary,``Runtime.Input.enterBorrow] do
@@ -551,7 +551,7 @@ run_cmd do
       ``Kspace.Table.Boot.Inspected.held,``Kspace.Table.Cursor.Lock.Held.byte,
       ``KernelSafety.descriptors,``KernelSafety.atPC,
       ``mapDiagnostic,``table_map_symbols,``table_entry_symbols,
-      ``table_cursor_symbols,``table_guard_symbols,``table_loop_symbols,
+      ``table_descriptor_symbols,``table_cursor_symbols,``table_guard_symbols,``table_loop_symbols,
       ``Kspace.Refill.Post.lookup,``Kspace.Refill.Post.published,
       ``Runtime.Input.toKspace,``Metadata.Borrow.Mapping.valid,``Metadata.Borrow.Mapping.loop,``Metadata.Borrow.Mapping.Post.mapped,
       ``Metadata.Borrow.Mapping.Stopped.boundary,``Metadata.Borrow.Grow.valid,``Metadata.Borrow.Next.valid,

@@ -70,19 +70,24 @@ variable {j src : State} {pa : PAddr} {l : Page}
 
 /-- move_forward restores the iterator registers saved by map. The
 link register is returned explicitly by the inner epilogue. -/
+theorem restoredSlots (tail : DirectMap.Tail.Post j v src.regs)
+    (link : z.regs.get 1 = v.regs.get 1)
+    (kept : ∀ k : BitVec 5, k ∉ [1,2,5,11,12,13,14,15,16,17] → z.regs.get k = v.regs.get k) :
+    ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k := by
+  intro k hit
+  by_cases one : k = 1
+  · subst k
+    exact link.trans tail.ra
+  have safe : ∀ i ∈ DirectMap.Enter.slots.map Prod.fst, i ≠ 1 →
+      i ∉ [1,2,5,11,12,13,14,15,16,17] := by decide +kernel
+  exact (kept k (safe k hit one)).trans (tail.restored k hit)
+
 theorem insideFields (tail : DirectMap.Tail.Post j v src.regs)
     (moved : Forward.Inside.Post v z (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
       (direct pa) l) (before : Walk.StackSpace v.mem) :
     (∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k) ∧
     Walk.StackSpace z.mem := by
-  have kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k := by
-    intro k hit
-    by_cases one : k = 1
-    · subst k
-      exact moved.ra.trans tail.ra
-    have safe : ∀ i ∈ DirectMap.Enter.slots.map Prod.fst, i ≠ 1 →
-        i ∉ [1,2,5,11,12,13,14,15,16,17] := by decide +kernel
-    exact (moved.keeps k (safe k hit one)).trans (tail.restored k hit)
+  have kept := restoredSlots (src := src) (z := z) tail moved.ra moved.keeps
   have space : Walk.StackSpace z.mem := by
     obtain ⟨_,save,update⟩ := moved.edits
     exact fun ok => update.has (save.has (before ok))
@@ -114,7 +119,7 @@ theorem moveInside [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [M
     (cpu : CPU) (hc : Config (GF := GF) cfg) (image : imageBank.Within machine.ram)
     (access : Mapped.Access cpu cfg K) (link : v.regs.get 1 = DirectMap.returnPC)
     (ready : Forward.ReadyAt v (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
-      (direct pa) (tailPage b) .third)
+      (direct pa) (tailPage b) (.large .third))
     (inside : Forward.Inside.index (tailPage b) (direct pa) ≠ 0) :
     ∃ z, Binary.path phys K cpu cfg KA.moveForward (v.own cpu)
       Forward.insideRows DirectMap.returnPC (z.own cpu) ∧

@@ -13,7 +13,7 @@ set_option maxHeartbeats 600000
 
 open PadIntegral (Read)
 
-variable {m : Memory} {d : Nat} {l : Page} {pa : PAddr}
+variable {exec : Bool} {m : Memory} {d : Nat} {l : Page} {pa : PAddr}
 
 open Setup (sp localPA)
 
@@ -23,50 +23,50 @@ def half (l : Page) := Store.sh.value (joined l)
 def paired (m : Memory) (d : Nat) (l : Page) :=
   put (localPA d 8) 2 (half l) m
 
-def scratch (m : Memory) (d : Nat) (l : Page) := put (localPA d 10) 1 3 (paired m d l)
+def scratch (m : Memory) (d : Nat) (l : Page) (exec : Bool := false) := put (localPA d 10) 1 (PageEntry.perms exec) (paired m d l)
 
 theorem legalHalf {addr : PAddr} (ok : Early.legal addr 8 imageBank = true) :
     Early.legal addr 2 imageBank = true := by
   simp only [Early.legal,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,RamBank.contains] at ok ⊢
   exact ⟨⟨⟨ok.1.1.1,by omega⟩,by omega⟩,ok.2.1,by omega⟩
 
-theorem scratchWrites (layout : Setup.Layout d) (m : Memory) (l : Page) :
-    Writes m (scratch m d l) (localPA d 8) 3 := by
+theorem scratchWrites (layout : Setup.Layout d) (m : Memory) (l : Page) (exec : Bool := false) :
+    Writes m (scratch m d l exec) (localPA d 8) 3 := by
   have first := layout.byteOffset 8
   have last := layout.byteOffset 10
   have set := Writes.store m (localPA d 8) 2 (half l)
-  have one := Writes.store (paired m d l) (localPA d 10) 1 3
+  have one := Writes.store (paired m d l) (localPA d 10) 1 (PageEntry.perms exec)
   exact (set.widen (Nat.le_refl _) (by omega)).trans (one.widen (by omega) (by omega))
 
-structure BytesReady (m : Memory) (d : Nat) (l : Page) : Prop where
+structure BytesReady (m : Memory) (d : Nat) (l : Page) (exec : Bool := false) : Prop where
   level : Read imageBank m (sp d + 8) 1 l.level
   low : Read imageBank m (sp d + 9) 1 4
-  high : Read imageBank m (sp d + 10) 1 3
+  high : Read imageBank m (sp d + 10) 1 (PageEntry.perms exec)
   kind : Read imageBank m (Stack.addr d + 212) 1 2
 
 theorem stored (layout : Setup.Layout d) (space : Walk.StackSpace m)
-    (request : Enter.RequestFor m d l pa) :
-    Word (scratch m d l) (localPA d 8) 2 (half l) ∧
-    Word (scratch m d l) (localPA d 10) 1 3 ∧
-    Word (scratch m d l) (physical (Stack.addr d + 212)) 1 2 := by
+    (request : Enter.RequestFor m d l pa exec) :
+    Word (scratch m d l exec) (localPA d 8) 2 (half l) ∧
+    Word (scratch m d l exec) (localPA d 10) 1 (PageEntry.perms exec) ∧
+    Word (scratch m d l exec) (physical (Stack.addr d + 212)) 1 2 := by
   have pair : Has m (localPA d 8) 2 :=
     Segment.narrow (space (layout.localRoom.slot 8).1.2) (by decide)
   have tag := Invoke.single layout.localRoom space 10
   have set := Writes.store m (localPA d 8) 2 (half l)
-  have one := Writes.store (paired m d l) (localPA d 10) 1 3
+  have one := Writes.store (paired m d l) (localPA d 10) 1 (PageEntry.perms exec)
   have pos : (physical (Stack.addr d + 212)).toNat = initStackPA.toNat + (d+212) :=
     (Invoke.single layout.room space 212).offset
   have beginAt := layout.byteOffset 8
   have last := layout.byteOffset 10
   have high := layout.before
   exact ⟨one.keep (same pair _) (.inr (by omega)),same (set.has tag.space) _,
-    (scratchWrites layout m l).keep request.kind.2 (.inl (by omega))⟩
+    (scratchWrites layout m l exec).keep request.kind.2 (.inl (by omega))⟩
 
 open Iris.BI Iris.ProofMode
 
 theorem readable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (layout : Setup.Layout d) (space : Walk.StackSpace m) (request : Enter.RequestFor m d l pa) :
-    owns (GF := GF) (scratch m d l) ⊢ ⌜BytesReady (scratch m d l) d l⌝ := by
+    (layout : Setup.Layout d) (space : Walk.StackSpace m) (request : Enter.RequestFor m d l pa exec) :
+    owns (GF := GF) (scratch m d l exec) ⊢ ⌜BytesReady (scratch m d l exec) d l exec⌝ := by
   obtain ⟨word,flag,kind⟩ := stored layout space request
   have after : (localPA d 9).toNat = (localPA d 8).toNat + 1 := by
     rw [layout.byteOffset 9,layout.byteOffset 8]

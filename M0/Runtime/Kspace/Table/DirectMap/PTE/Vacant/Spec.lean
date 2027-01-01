@@ -18,8 +18,8 @@ theorem size : rows.length = 43 ∧ (rows.map Prod.fst).Nodup := by decide +kern
 
 structure Ready (b : BootConfig) (s : State) (a : PAddr) (d : Nat)
     (l : Page) (old : PAddr) (n : BitVec 16) (pa : PAddr)
-    (i : Nat) (va : PAddr) : Prop where
-  request : Setup.Ready b s a d l old pa i va
+    (i : Nat) (va : PAddr) (exec : Bool := false) : Prop where
+  request : Setup.Ready b s a d l old pa i va exec
   absent : old &&& 1 = 0
   occupied : Report.Word s.mem (Slot.pa b a 0) 2 n
 

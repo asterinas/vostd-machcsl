@@ -64,31 +64,31 @@ theorem flagsDecoded : flags.map Site.instruction = flagsOps := by kernel_rfl
 def branchPC (ad : Bool) := if !ad then clear else preset
 def baseBits (ad : Bool) : PAddr := if ad then 0xc1 else 1
 
-def tested (r : RegMap) (a : PAddr) (ext : BitVec 8) :=
-  let x := (((loaded r a).set 14 0x300).set 13 0x20000).set 12 0x20304
-  let y := (((x.set 16 (ext.setWidth 64)).set 13 0x80c).set 14 8).set 15 0x20
-  let z := (((y.set 13 0).set 14 0).set 15 0x20).set 17 0x1018
-  (((z.set 5 0x406).set 6 (ext.setWidth 64 &&& 16)).set 16 0).set 17 6
+def tested (r : RegMap) (a : PAddr) (ext : BitVec 8) (exec : Bool) :=
+  let x := (((loaded r a exec).set 14 (if exec then 0x700 else 0x300)).set 13 0x20000).set 12 (if exec then 0x20704 else 0x20304)
+  let y := (((x.set 16 (ext.setWidth 64)).set 13 (if exec then 0x81c else 0x80c)).set 14 8).set 15 0x20
+  let z := (((y.set 13 0).set 14 0).set 15 0x20).set 17 (if exec then 0x1038 else 0x1018)
+  (((z.set 5 (if exec then 0x40e else 0x406)).set 6 (ext.setWidth 64 &&& 16)).set 16 0).set 17 (if exec then 14 else 6)
 
-def combined (r : RegMap) (a : PAddr) (ext : BitVec 8) (ad : Bool) :=
-  let u := (tested r a ext).set 5 (baseBits ad)
-  let v := (((u.set 14 0x20).set 15 6).set 14 0x26).set 15 (baseBits ad)
-  ((v.set 13 4).set 12 (bits ad)).set 11 4
+def combined (r : RegMap) (a : PAddr) (ext : BitVec 8) (ad : Bool) (exec : Bool) :=
+  let u := (tested r a ext exec).set 5 (baseBits ad)
+  let v := (((u.set 14 0x20).set 15 (if exec then 14 else 6)).set 14 (if exec then 0x2e else 0x26)).set 15 (baseBits ad)
+  ((v.set 13 4).set 12 (bits ad exec)).set 11 4
 
-variable {s : State} {a : PAddr} {ext : BitVec 8}
+variable {s : State} {a : PAddr} {ext : BitVec 8} {exec : Bool}
 
-theorem testAD (h : Ready s a ext) :
-    Early.run compute ⟨loaded s.regs a,Encode.saved s⟩ logic imageBank =
-      some (branchPC (enabled ext),⟨tested s.regs a ext,Encode.saved s⟩) := by
+theorem testAD (h : Ready s a ext exec) :
+    Early.run compute ⟨loaded s.regs a exec,Encode.saved s⟩ logic imageBank =
+      some (branchPC (enabled ext),⟨tested s.regs a ext exec,Encode.saved s⟩) := by
   have pick : (ext.setWidth 64 &&& 16 == 0) = !(enabled ext) := by simp [enabled,bne]
   apply Instruction.link logicDecoded
   unfold logicOps
-  erw [core 14 0x300,core 13 0x20000,core 12 0x304,core 12 0x20304,RegMap.set_set_same,
+  erw [core 14 (if exec then 0x700 else 0x300) (by cases exec <;> kernel_rfl),core 13 0x20000,core 12 (if exec then 0x704 else 0x304) (by cases exec <;> kernel_rfl),core 12 (if exec then 0x20704 else 0x20304) (by cases exec <;> kernel_rfl),RegMap.set_set_same,
     PadIntegral.load (op := .lbu) (x := ext) h.isa,
-    core 13 0x80c,core 14 8,core 15 0x20,core 13 0,core 14 0,core 15 0x20,
-    core 17 0x1018,core 5 0x406,core 6 (ext.setWidth 64 &&& 16)
+    core 13 (if exec then 0x81c else 0x80c) (by cases exec <;> kernel_rfl),core 14 8 (by cases exec <;> kernel_rfl),core 15 0x20 (by cases exec <;> kernel_rfl),core 13 0 (by cases exec <;> kernel_rfl),core 14 0 (by cases exec <;> kernel_rfl),core 15 0x20 (by cases exec <;> kernel_rfl),
+    core 17 (if exec then 0x1038 else 0x1018) (by cases exec <;> kernel_rfl),core 5 (if exec then 0x40e else 0x406) (by cases exec <;> kernel_rfl),core 6 (ext.setWidth 64 &&& 16)
       (by simp only [Action.compute,checkedWrite,applyWord_eq]; rfl),
-    core 16 0,core 17 6,branch (dest := clear) (!(enabled ext)) (by decide +kernel)
+    core 16 0 (by cases exec <;> kernel_rfl),core 17 (if exec then 14 else 6) (by cases exec <;> kernel_rfl),branch (dest := clear) (!(enabled ext)) (by decide +kernel)
       (by exact pick) (by kernel_rfl)]
   rfl
 
@@ -101,13 +101,13 @@ theorem chooseAD (ad : Bool) (m : Memory) (r : RegMap) :
   apply Instruction.link setADDecoded
   kernel_rfl
 
-theorem combine (m : Memory) (r : RegMap) (a : PAddr) (ext : BitVec 8) (ad : Bool) :
-    Early.run merge ⟨(tested r a ext).set 5 (baseBits ad),m⟩ flags imageBank =
-      some (check,⟨combined r a ext ad,m⟩) := by
+theorem combine (m : Memory) (r : RegMap) (a : PAddr) (ext : BitVec 8) (ad : Bool) (exec : Bool) :
+    Early.run merge ⟨(tested r a ext exec).set 5 (baseBits ad),m⟩ flags imageBank =
+      some (check,⟨combined r a ext ad exec,m⟩) := by
   apply Instruction.link flagsDecoded
   unfold flagsOps
-  erw [core 14 0x20,core 15 6,core 14 0x26,core 15 (baseBits ad) (by cases ad <;> kernel_rfl),
-    core 13 4,core 12 (bits ad) (by cases ad <;> kernel_rfl)]
-  kernel_rfl
+  erw [core 14 0x20 (by cases exec <;> kernel_rfl),core 15 (if exec then 14 else 6) (by cases exec <;> kernel_rfl),core 14 (if exec then 0x2e else 0x26) (by cases exec <;> kernel_rfl),core 15 (baseBits ad) (by cases ad <;> kernel_rfl),
+    core 13 4 (by cases exec <;> kernel_rfl),core 12 (bits ad exec) (by cases exec <;> cases ad <;> kernel_rfl)]
+  cases exec <;> kernel_rfl
 
 end M0.Runtime.Metadata.Borrow.PageEntry

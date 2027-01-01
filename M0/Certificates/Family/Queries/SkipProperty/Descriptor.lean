@@ -12,7 +12,7 @@ set_option maxRecDepth 65536
 
 variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
   {s t : Model} {cs xs ys zs : Cells} {sp cur a : PAddr} {r : Regs}
-  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value}
+  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value} {abi : ABI}
 
 private theorem wordLoad {i : Site} {tail : List Site} {pc a : PAddr}
     (rd rs : BitVec 5) (off : BitVec 12) (v : Value)
@@ -36,17 +36,17 @@ private def readCode := rv_sites% KA.snapshot [KA.strAtOffset,guard]
 private def guardCode := rv_sites% KA.snapshot [guard,check]
 private def checkCode := rv_sites% KA.snapshot [check,setup]
 
-structure Offsets (s : Model) (sp : PAddr) (dt : File) (j : Nat) : Prop extends Preserved s sp dt j where
+structure Offsets (s : Model) (sp : PAddr) (abi : ABI) (dt : File) (j : Nat) : Prop extends Preserved s abi dt j where
   stack : s.regs.get 2 = .lit (str sp)
   beginAt : s.regs.get 10 = .lit (addr (Fdt.word dt 12))
   name : s.regs.get 11 = .lit (addr (index dt j))
   tree : s.regs.get 14 = .lit KA.deviceTree
   bytes : s.regs.get 15 = .lit (addr (Fdt.word dt 32))
 
-private theorem descriptor (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d dt)
-    (area : Area d sp cur) (room : Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size) :
+private theorem descriptor (h : AtString s sp abi dt j) (src : Source d dt) (desc : Descriptor d dt)
+    (area : Area d sp cur abi) (room : Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size) :
     ∃ t, Family.step mask d KA.strAtOffset s = some (guard,t) ∧
-      Offsets t sp dt j ∧ t.cells = pushed s.cells sp := by
+      Offsets t sp abi dt j ∧ t.cells = pushed s.cells sp := by
   let endPos := addr (Fdt.word dt 32 + Fdt.word dt 12)
   have small := src.small
   have enough : bcond .BLTU (addr dt.size) endPos = false := by
@@ -85,10 +85,11 @@ private theorem descriptor (h : AtString s sp dt j) (src : Source d dt) (desc : 
     · unfold t f e c b a; kernel_rfl
     rw [enough]; rfl
 
-theorem lookup (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d dt)
-    (area : Area d sp cur) (item : Record dt mask limit j stop key) :
+theorem lookup (h : AtString s sp abi dt j) (src : Source d dt) (desc : Descriptor d dt)
+    (area : Area d sp cur abi) (item : Record dt mask limit j stop key) :
     ∃ t, Family.run mask d KA.strAtOffset s 3 = some (setup,t) ∧
-      Offsets t sp dt j ∧ t.regs.get 17 = .lit (addr (index dt j)) ∧ t.cells = pushed s.cells sp := by
+      Offsets t sp abi dt j ∧ t.regs.get 17 = .lit (addr (index dt j)) ∧ High s.regs t.regs ∧
+      t.cells = pushed s.cells sp := by
   obtain ⟨u,f,ok,eq⟩ := descriptor (mask:=mask) h src desc area item.strings
   have within := item.inTable
   have small := src.small
@@ -103,7 +104,8 @@ theorem lookup (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d
   cases u with
   | mk r cs =>
     let t := r.set 17 (.lit (addr (index dt j)))
-    refine ⟨⟨t,cs⟩,?_,⟨⟨ok.result,ok.len,ok.payload,ok.bound⟩,ok.stack,ok.beginAt,ok.name,ok.tree,ok.bytes⟩,rfl,eq⟩
+    refine ⟨⟨t,cs⟩,?_,⟨⟨ok.result,ok.len,ok.payload,ok.bound⟩,ok.stack,ok.beginAt,ok.name,ok.tree,ok.bytes⟩,rfl,
+      (High.step f (by kernel_rfl)).trans ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,eq⟩
     have g : Family.step mask d guard ⟨r,cs⟩ = some (check,⟨t,cs⟩) := by
       change Family.sites mask d guard ⟨r,cs⟩ guardCode = _
       unfold guardCode

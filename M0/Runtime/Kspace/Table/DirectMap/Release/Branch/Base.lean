@@ -11,6 +11,7 @@ open Iris Iris.BI Iris.ProofMode
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2500000
 
+variable {allow : PAddr → Prop}
 variable {b : BootConfig} {s t u v w : State} {a child : PAddr} {d i : Nat} {r : Slice} {f : Bytes}
 
 namespace Base
@@ -67,10 +68,10 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem run (h : Input b s a d) :
+theorem run (h : Input b s a d) (ok : allow a) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entryPC
       (s.own cpu) Release.rows (jumpPc (s.regs.get 1)) (t.own cpu) ∧
-      Returned b s t a d := by
+      Returned b s t a d allow := by
   have access := Tree.access cpu hc b rsw
   have headPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (before h)
   have read := AllocEntry.loadLevel (rsw := rsw) (s := loaded s d a) cpu hc p cov ram
@@ -79,7 +80,8 @@ theorem run (h : Input b s a d) :
   obtain ⟨t,path,out⟩ := Finish.run (rsw := rsw) cpu hc image p cov ram (finish h)
   exact ⟨t,Replay.Program.embedTransition (((headPath.append read).append test).append path)
     (fun _ hit => included hit),out.toRestored,out.unlocked,
-    .seq (.push (h.room.pushEdit s) (Nat.le_of_eq h.room.beginAt)) (.unlock h.frame out.writes)⟩
+    .seq (.push (h.room.pushEdit s) (Nat.le_of_eq h.room.beginAt))
+      (.unlock h.frame out.writes out.unlocked ok)⟩
 
 end Base
 end M0.Runtime.Kspace.Table.DirectMap.Release.Branch

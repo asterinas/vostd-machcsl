@@ -13,12 +13,12 @@ theorem covered (ad : Bool) : ∀ x ∈ Early.code (sites ad), x ∈ rows := by
 
 theorem valid [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}
-    {s : State} {a : PAddr} {ext : BitVec 8}
+    {s : State} {a : PAddr} {ext : BitVec 8} {exec : Bool}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
-    (access : Mapped.Access cpu cfg K) (h : Ready s a ext) :
-    (contract (GF := GF) cpu s a ext).Valid phys K cpu cfg :=
+    (access : Mapped.Access cpu cfg K) (h : Ready s a ext exec) :
+    (contract (GF := GF) cpu s a ext exec).Valid phys K cpu cfg :=
   Replay.Program.embedTransition
-    (Segment.valid (post := fun t => Post s t a ext) cpu hc bank access (run h))
+    (Segment.valid (post := fun t => Post s t a ext exec) cpu hc bank access (run h))
     (covered (enabled ext))
 
 end M0.Runtime.Metadata.Borrow.PageEntry

@@ -19,20 +19,20 @@ open SkipProperty (Record used index budget)
 
 namespace Items
 
-private def take (dt : File) (mask : Mask) (limit j : Nat) : Option Nat := do
+def take (dt : File) (mask : Mask) (limit j : Nat) : Option (Nat × Nat) := do
   let key ← Fdt.cstr dt (SkipProperty.start dt j) (budget dt j)
   if mask.outside j 4 ∧ mask.outside (j+4) 8 ∧ j + used dt j ≤ limit ∧
       Fdt.word dt 12 + Fdt.word dt 32 ≤ dt.size ∧ index dt j < Fdt.word dt 32 ∧
       key.length < budget dt j ∧
       (∀ i : Fin key.length, (Dtb.byte dt (SkipProperty.start dt j + i.val)).toNat < 128) ∧
       mask.outside (SkipProperty.start dt j) (key.length+1) then
-    return j + used dt j
+    return (j + used dt j,key.length)
   else none
 
 omit [Stack.Window] in
-private theorem take_ok (size : limit ≤ dt.size) (tag : Fdt.word dt j = 3)
-    (ok : take dt mask limit j = some mid) :
-    ∃ key, Record dt mask limit j mid key := by
+theorem take_ok (size : limit ≤ dt.size) (tag : Fdt.word dt j = 3)
+    (ok : take dt mask limit j = some (mid,len)) :
+    ∃ key, Record dt mask limit j mid key ∧ key.length = len := by
   unfold take at ok
   obtain ⟨key,name,result⟩ := Option.bind_eq_some_iff.mp ok
   split at result
@@ -41,14 +41,14 @@ private theorem take_ok (size : limit ≤ dt.size) (tag : Fdt.word dt j = 3)
     cases result
     have bound : j+4 ≤ dt.size := by unfold used at space;omega
     exact ⟨key,⟨⟨bound,tag,fun i => Mask.sub word i.isLt⟩,fields,size,space,rfl,
-      strings,inside,name,room,ascii,span⟩⟩
+      strings,inside,name,room,ascii,span⟩,rfl⟩
   cases result
 
 def read (dt : File) (mask : Mask) (limit : Nat) (enabled : Bool) : Nat → Nat → Option Nat
   | 0,j => if enabled ∧ Fdt.word dt j = 3 then none else some j
   | n+1,j =>
     if enabled ∧ Fdt.word dt j = 3 then do
-      let mid ← take dt mask limit j
+      let (mid,_) ← take dt mask limit j
       read dt mask limit enabled n mid
     else some j
 
@@ -66,8 +66,8 @@ theorem sound (size : limit ≤ dt.size)
     rw [read] at ok
     split at ok
     · rename_i prop
-      obtain ⟨mid,item,later⟩ := Option.bind_eq_some_iff.mp ok
-      obtain ⟨key,record⟩ := take_ok size prop.2 item
+      obtain ⟨⟨mid,len⟩,item,later⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨key,record,_⟩ := take_ok size prop.2 item
       exact .more prop.1 record (ih later)
     cases ok
     exact .done

@@ -16,16 +16,20 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem valid (h : Ready s d pa va n) (nz : va ≠ 0) (base : Page.base.Fits pa va n) :
-    (contract (GF := GF) cpu s d pa va n).Valid phys K cpu cfg := by
-  obtain ⟨t,path,post⟩ := run cpu hc image access h nz base
+theorem validAt {c : Mapper} (h : ReadyAt c s d pa va n) (nz : va ≠ 0) (base : Page.base.Fits pa va n) :
+    (contractAt (GF := GF) cpu c s d pa va n).Valid phys K cpu cfg := by
+  obtain ⟨t,path,post⟩ := runAt cpu hc image access h nz base
   unfold Binary.Contract.Valid
-  dsimp only [contract]
+  dsimp only [contractAt]
   apply path.consequence .rfl
   iintro H
   iexists t
   iframe H
   ipureintro
   exact post
+
+theorem valid (h : Ready s d pa va n) (nz : va ≠ 0) (base : Page.base.Fits pa va n) :
+    (contract (GF := GF) cpu s d pa va n).Valid phys K cpu cfg :=
+  validAt cpu hc image access h nz base
 
 end M0.Runtime.Kspace.Table.DirectMap.Choose

@@ -24,51 +24,56 @@ structure NestedInventory (img : Image) (b : BootConfig) (m : Memory) (r : FreeR
   remaining : (result b r a).cache.pending.tail.tail.length = 5
   debit : (afterSecondCount b r a).toNat + 8192 = (result b r a).cache.count.toNat
 
+theorem Reached.usable (entry : Reached img b s u r a x word)
+    (small : Cursor.wide b.limit = false) : Cached.Usable b a (result b r a).cache := by
+  obtain ⟨_,first⟩ := entry.first
+  obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := (first.install small).1.edits small
+  exact closed.usable
+
+/-- Both paths through the second allocation consume the same cache
+slot. Only the pre-existing middle-table count differs. -/
+theorem SecondTrace.nested {v q : State} {n : BitVec 16} (hit : SecondTrace img b w v r a)
+    (p : Plan b) (entry : Reached img b s u r a x word) (small : Cursor.wide b.limit = false)
+    (prior : CacheState img b (secondCall img w (newPage b r a)).mem r a word)
+    (old : (afterFirst b r a).toNat + 4096 = (result b r a).cache.count.toNat)
+    (parent : Slot.Frame b (newPage b r a))
+    (packed : AllocEntry.Success.Packed b v y (nestedPage b r a) callDepth 2)
+    (store : AllocEntry.Install.PostAt b y q (newPage b r a) entrySP secondRef
+      (nestedPointer b r a) n) (back : Back q j (nestedPage b r a)) :
+    NestedInventory img b j.mem r a word := by
+  obtain ⟨xs,eq,len,_,diff,served⟩ := hit.pick
+  have away : newPage b r a ∉ xs.reverse ∧ nestedPage b r a ∉ xs.reverse := by
+    have sep := (entry.usable small).disjoint
+    obtain ⟨first,ys,head,_⟩ := entry.pending small
+    rw [head] at eq sep
+    change ys = _ at eq
+    rw [eq] at sep
+    obtain ⟨one,tail⟩ := List.pairwise_cons.mp sep
+    have two := (List.pairwise_cons.mp tail).1
+    constructor
+    · rw [newPage,head]
+      intro bad
+      have gap := one first (List.mem_cons_of_mem _ (List.mem_reverse.mp bad))
+      unfold apart at gap
+      omega
+    intro bad
+    have gap := two _ (List.mem_reverse.mp bad)
+    unfold apart at gap
+    omega
+  obtain ⟨fresh,bank⟩ := cacheContents p cacheRoom.lower served packed store
+    prior.constants prior.isa parent diff away.1 away.2 (by decide +kernel)
+  rw [back.mem]
+  refine ⟨fresh,by rw [eq]; exact bank,by rw [eq]; exact len,?_⟩
+  have debit := served.debit
+  unfold afterSecondCount
+  omega
+
 theorem Reattached.nested (attached : Reattached img b w j r a word)
     (p : Plan b) (entry : Reached img b s u r a x word) (small : Cursor.wide b.limit = false) :
     NestedInventory img b j.mem r a word := by
-  obtain ⟨v,src,_,hit,packed,store,_,back⟩ := attached.trace
-  obtain ⟨xs,eq,len,_,diff,served⟩ := hit.pick
-  have parentAway : newPage b r a ∉ xs.reverse := by
-    have away := hit.before.childAway
-    rw [eq,List.mem_reverse] at away
-    rw [List.mem_reverse]
-    exact fun mem => away (List.mem_cons_of_mem _ mem)
-  have childAway : nestedPage b r a ∉ xs.reverse := by
-    obtain ⟨_,first⟩ := entry.first
-    obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := (first.install small).1.edits small
-    have usable : Cached.Usable b a (result b r a).cache := closed.usable
-    have sep := usable.disjoint
-    obtain ⟨_,ys,prior,_⟩ := entry.pending small
-    rw [prior] at eq sep
-    change ys = _ at eq
-    rw [eq] at sep
-    intro bad
-    have gap := (List.pairwise_cons.mp (List.pairwise_cons.mp sep).2).1 _
-      (List.mem_reverse.mp bad)
-    unfold apart at gap
-    omega
-  have child := served.input.frame
-  have parent := hit.before.child.frame
-  have initial : Stock img b v.mem xs.reverse (afterSecondCount b r a) word :=
-    ⟨served.rest,served.ro cacheRoom.lower hit.before.constants,
-      served.isa cacheRoom.lower hit.before.isa⟩
-  have bank := initial.pack p child childAway packed
-  have fresh := ClaimedChild.ofPacked p child packed
-  obtain ⟨_,copy,inc⟩ := store.writes
-  have nextStock := (bank.stack p copy (by decide +kernel)).descriptor p parent parentAway
-    inc (Nat.le_refl _) (by omega)
-  have disjoint := AllocEntry.Success.slotsApart p child parent (Ne.symm diff)
-  rw [back.mem]
-  refine ⟨(fresh.stack p copy (by decide +kernel)).keep p inc ?_,
-    by rw [eq]; exact nextStock,by rw [eq]; exact len,?_⟩
-  · unfold apart at disjoint ⊢
-    omega
-  have debit := served.debit
-  have old := hit.before.debit
-  change (afterFirst b r a).toNat + 4096 = _ at old
-  unfold afterSecondCount
-  omega
+  obtain ⟨_,_,_,hit,packed,store,_,back⟩ := attached.trace
+  exact hit.trace.nested p entry small hit.before.toStock hit.before.debit
+    hit.before.child.frame packed store back
 
 theorem Reattached.facts (attached : Reattached img b w j r a word) (p : Plan b)
     (_cov : Descriptor.covered b) (h : Attached img b s u t r a word)

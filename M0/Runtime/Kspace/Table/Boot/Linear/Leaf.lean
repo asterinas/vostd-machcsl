@@ -13,9 +13,9 @@ variable {a : PAddr} {b : BootConfig} {i j : Nat}
 
 /-- The leaf and pointer forms carry the same PPN. Their low tag bits
 disappear when the caller shifts the entry into a physical address. -/
-theorem decodePage (fit : Borrow.Encode.Fits a) (ext : BitVec 8) :
-    ((PageEntry.value a ext <<< 2) &&& Borrow.Setup.ppnMask) = a ∧
-    (PageEntry.value a ext &&& 1023) = PageEntry.bits (PageEntry.enabled ext) := by
+theorem decodePage (fit : Borrow.Encode.Fits a) (ext : BitVec 8) (exec : Bool := false) :
+    ((PageEntry.value a ext exec <<< 2) &&& Borrow.Setup.ppnMask) = a ∧
+    (PageEntry.value a ext exec &&& 1023) = PageEntry.bits (PageEntry.enabled ext) exec := by
   have clear (k : PAddr) (mask : Borrow.Encode.addressMask &&& k = 0#64) :
       Borrow.Encode.pageBits a &&& k = 0#64 := by
     rw [Borrow.Encode.pageBits,BitVec.and_assoc,mask,BitVec.and_zero]
@@ -28,10 +28,10 @@ theorem decodePage (fit : Borrow.Encode.Fits a) (ext : BitVec 8) :
   unfold PageEntry.value
   constructor
   · rw [BitVec.shiftLeft_or_distrib,BitVec.and_or_distrib_right,ptr,
-      show (PageEntry.bits (PageEntry.enabled ext) <<< 2) &&& Borrow.Setup.ppnMask = 0#64 by
-        cases PageEntry.enabled ext <;> decide +kernel,BitVec.or_zero]
+      show (PageEntry.bits (PageEntry.enabled ext) exec <<< 2) &&& Borrow.Setup.ppnMask = 0#64 by
+        cases PageEntry.enabled ext <;> cases exec <;> decide +kernel,BitVec.or_zero]
   rw [BitVec.and_or_distrib_right,clear 1023 (by decide +kernel),BitVec.zero_or]
-  cases PageEntry.enabled ext <;> decide +kernel
+  cases PageEntry.enabled ext <;> cases exec <;> decide +kernel
 
 theorem leaf (word : PAddr) (small : Cursor.wide b.limit = false) (hi : j < count b) :
     ((Table.Enter.selected (table word (count b)) j <<< 2) &&& Borrow.Setup.ppnMask) = offset j ∧

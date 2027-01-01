@@ -12,18 +12,18 @@ set_option maxRecDepth 65536
 
 variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
   {s t : Model} {cs xs ys zs : Cells} {sp cur a : PAddr} {r : Regs}
-  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value}
+  {j k len stop limit : Nat} {key : Fdt.Name} {v : Value} {abi : ABI}
 
 open M0.Runtime.Node.Name (loop found)
 
 private def setupCode := rv_sites% KA.snapshot [setup,loop]
 private def callCode := rv_sites% KA.snapshot [found,validName]
 
-private theorem prepare (h : Offsets s sp dt j) (x : s.regs.get 17 = .lit (addr (index dt j)))
+private theorem prepare (h : Offsets s sp abi dt j) (x : s.regs.get 17 = .lit (addr (index dt j)))
     (desc : Descriptor d dt) (within : index dt j < Fdt.word dt 32) :
     ∃ t, Family.step mask d setup s = some (loop,Property.Name.frame t (start dt j) 0
-      (budget dt j) (.lit KA.deviceTree)) ∧ Preserved t sp dt j ∧
-        t.regs.get 2 = .lit (str sp) ∧ t.regs.get 11 = .ptr (addr (start dt j)) ∧ t.cells = s.cells := by
+      (budget dt j) (.lit KA.deviceTree)) ∧ Preserved t abi dt j ∧
+        t.regs.get 2 = .lit (str sp) ∧ t.regs.get 11 = .ptr (addr (start dt j)) ∧ High s.regs t.regs ∧ t.cells = s.cells := by
   cases s with
   | mk r cs =>
     let a := r.set 12 (.lit 0)
@@ -52,7 +52,7 @@ private theorem prepare (h : Offsets s sp dt j) (x : s.regs.get 17 = .lit (addr 
       have minus (a b : PAddr) : a - (b+a) = -b := by bv_decide
       rw [minus]
       rfl
-    refine ⟨⟨t,cs⟩,?_,⟨h.result,h.len,h.payload,h.bound⟩,h.stack,rfl,rfl⟩
+    refine ⟨⟨t,cs⟩,?_,⟨h.result,h.len,h.payload,h.bound⟩,h.stack,rfl,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl⟩
     have same : Property.Name.frame ⟨t,cs⟩ (start dt j) 0 (budget dt j) (.lit KA.deviceTree) =
         ⟨t,cs⟩ := by
       change Model.mk (t |>.set 10 (.lit (Node.Name.count (budget dt j))) |>.set 12 (.lit 0)
@@ -72,11 +72,12 @@ private theorem prepare (h : Offsets s sp dt j) (x : s.regs.get 17 = .lit (addr 
       SkipEnter.move (r:=f) 13 11 (.ptr (addr (start dt j))) rfl]
     rfl
 
-private theorem callUtf (h : Preserved s sp dt j)
+private theorem callUtf (h : Preserved s abi dt j)
     (stack : s.regs.get 2 = .lit (str sp)) (name : s.regs.get 11 = .ptr (addr (start dt j)))
     (left : s.regs.get 12 = .lit (Node.Name.count len)) :
-    ∃ t, Family.step mask d found s = some (KA.fromUtf8,t) ∧ Preserved t sp dt j ∧
-      SkipEnter.Validate.Args t (str sp) (str sp) validName (start dt j) len ∧ t.cells = s.cells := by
+    ∃ t, Family.step mask d found s = some (KA.fromUtf8,t) ∧ Preserved t abi dt j ∧
+      SkipEnter.Validate.Args t (str sp) (str sp) validName (start dt j) len ∧
+      High s.regs t.regs ∧ t.cells = s.cells := by
   cases s with
   | mk r cs =>
     let a := r.set 12 (.lit (addr len))
@@ -87,7 +88,7 @@ private theorem callUtf (h : Preserved s sp dt j)
         show r.get 12 = .lit (Node.Name.count len) from left,Value.sub,Node.Name.count,BitVec.sub_eq_add_neg,
         BitVec.neg_neg,show (0:PAddr) + BitVec.ofNat 64 len = _ from BitVec.zero_add _]
       rfl
-    refine ⟨⟨t,cs⟩,?_,⟨h.result,h.len,h.payload,h.bound⟩,⟨rfl,stack,rfl,name,rfl⟩,rfl⟩
+    refine ⟨⟨t,cs⟩,?_,⟨h.result,h.len,h.payload,h.bound⟩,⟨rfl,stack,rfl,name,rfl⟩,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl⟩
     change Family.sites mask d found ⟨r,cs⟩ callCode = _
     unfold callCode
     rw [assign (.simple (.sub 12 0 12)) 12 (.lit (addr len)) (neg _ _),
@@ -102,13 +103,13 @@ theorem Record.within (item : Record dt mask limit j stop key) :
   have := item.inTable
   omega
 
-theorem scan (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d dt)
-    (area : Area d sp cur) (item : Record dt mask limit j stop key) :
-    ∃ n t, Family.run mask d KA.strAtOffset s n = some (KA.fromUtf8,t) ∧ Preserved t sp dt j ∧
+theorem scan (h : AtString s sp abi dt j) (src : Source d dt) (desc : Descriptor d dt)
+    (area : Area d sp cur abi) (item : Record dt mask limit j stop key) :
+    ∃ n t, Family.run mask d KA.strAtOffset s n = some (KA.fromUtf8,t) ∧ Preserved t abi dt j ∧
       SkipEnter.Validate.Args t (str sp) (str sp) validName (start dt j) key.length ∧
-      t.cells = pushed s.cells sp := by
-  obtain ⟨u,f,h,x,eq⟩ := lookup h src desc area item
-  obtain ⟨v,g,kept,stack,name,eq'⟩ := prepare (mask:=mask) h x desc item.inTable
+      High s.regs t.regs ∧ t.cells = pushed s.cells sp := by
+  obtain ⟨u,f,h,x,headRegs,eq⟩ := lookup h src desc area item
+  obtain ⟨v,g,kept,stack,name,prep,eq'⟩ := prepare (mask:=mask) h x desc item.inTable
   have bound := item.within
   have small := src.small
   have path := Property.Name.run (h:=mask) src.text src.size src.small v (.lit KA.deviceTree)
@@ -118,9 +119,12 @@ theorem scan (h : AtString s sp dt j) (src : Source d dt) (desc : Descriptor d d
       rwa [Nat.add_sub_of_le lo] at byte)
   rw [Nat.zero_add] at path
   let w := Property.Name.frame v (start dt j+key.length) key.length (budget dt j) (.lit 0)
-  have keep : Preserved w sp dt j := ⟨kept.result,kept.len,kept.payload,kept.bound⟩
-  obtain ⟨t,i,out,args,eq''⟩ := callUtf (mask:=mask) (d:=d) (len:=key.length) keep stack name rfl
-  refine ⟨3+(1+((2*key.length+1)+1)),t,?_,out,args,eq''.trans (eq'.trans eq)⟩
+  have keep : Preserved w abi dt j := ⟨kept.result,kept.len,kept.payload,kept.bound⟩
+  obtain ⟨t,i,out,args,call,eq''⟩ := callUtf (mask:=mask) (d:=d) (len:=key.length) keep stack name rfl
+  have keptRegs : High u.regs w.regs :=
+    prep.trans ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have stable := (headRegs.trans keptRegs).trans call
+  refine ⟨3+(1+((2*key.length+1)+1)),t,?_,out,args,stable,eq''.trans (eq'.trans eq)⟩
   rw [run_split,f,Option.bind_some,run_split]
   have first : Family.run mask d setup u 1 = some (loop,Property.Name.frame v (start dt j) 0
       (budget dt j) (.lit KA.deviceTree)) := by rw [Family.run,g,Option.bind_some]; rfl

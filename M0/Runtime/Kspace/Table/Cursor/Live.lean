@@ -31,6 +31,32 @@ theorem Cursor.lockWord (free : Word m q 1 0) (space : Has m q 4) :
   ipureintro
   exact ⟨v,word,Lock.lowMask (congrArg Prod.fst (Option.some.inj (byte.symm.trans free)))⟩
 
+theorem Cursor.headerBytes (p : Plan b) (frame : Slot.Frame b a)
+    (data : Word m (Slot.pa b a 0) 4 (AllocEntry.Claimed.data l))
+    : owns (GF := GF) m ⊢ ⌜Word m (Slot.pa b a 0 + 2) 1 0 ∧
+      Word m (Slot.pa b a 0 + 3) 1 (l-1)⌝ := by
+  have spare := Segment.subword (GF := GF) (i := 2) data
+    (Slot.fieldNat (i := 2) (frame.paAligned p _ (by decide)) (by decide)) (by decide)
+  have order := Segment.subword (GF := GF) (i := 3) data
+    (Slot.fieldNat (i := 3) (frame.paAligned p _ (by decide)) (by decide)) (by decide)
+  rw [Cursor.stray] at spare
+  rw [AllocEntry.Claimed.levelByte] at order
+  iintro Hm
+  ihave %alive := spare $$ Hm
+  ihave %rank := order $$ Hm
+  ipureintro
+  exact ⟨alive,rank⟩
+
+theorem Cursor.nodeOfHeader (p : Plan b) (frame : Slot.Frame b a)
+    (data : Word m (Slot.pa b a 0) 4 (AllocEntry.Claimed.data l))
+    (space : Has m (Claim.flag b a) 4) (clear : Word m (Claim.flag b a) 1 0) :
+    owns (GF := GF) m ⊢ ⌜Cursor.Node b m a (l-1)⌝ := by
+  iintro Hm
+  ihave %header := Cursor.headerBytes p frame data $$ Hm
+  ihave %word := Cursor.lockWord (GF := GF) clear space $$ Hm
+  ipureintro
+  exact ⟨frame,header.1,header.2,word⟩
+
 theorem Cached.Archive.node (h : Cached.Archive b root y used pending m)
     (p : Plan b) (level : Word m (Slot.pa b root 0 + 3) 1 l) (hit : a ∈ used) :
     owns (GF := GF) m ⊢ ⌜Cursor.Node b m a (l-1)⌝ := by
@@ -38,18 +64,7 @@ theorem Cached.Archive.node (h : Cached.Archive b root y used pending m)
   obtain ⟨k,old,data⟩ := child.data
   have same : k = l := congrArg Prod.fst (Option.some.inj (old.symm.trans level))
   subst k
-  have spare := Segment.subword (GF := GF) (i := 2) data
-    (Slot.fieldNat (i := 2) (child.frame.paAligned p _ (by decide)) (by decide)) (by decide)
-  have order := Segment.subword (GF := GF) (i := 3) data
-    (Slot.fieldNat (i := 3) (child.frame.paAligned p _ (by decide)) (by decide)) (by decide)
-  rw [Cursor.stray] at spare
-  rw [AllocEntry.Claimed.levelByte] at order
-  iintro Hm
-  ihave %alive := spare $$ Hm
-  ihave %rank := order $$ Hm
-  ihave %word := Cursor.lockWord (GF := GF) (clear (by simp)) child.space $$ Hm
-  ipureintro
-  exact ⟨child.frame,alive,rank,word⟩
+  exact Cursor.nodeOfHeader p child.frame data child.space (clear (by simp))
 
 theorem Cached.Closed.node (h : Cached.Closed img b regs t root x l n inv y history) :
     owns (GF := GF) t.mem ⊢ ⌜Cursor.Node b t.mem root l⌝ := by

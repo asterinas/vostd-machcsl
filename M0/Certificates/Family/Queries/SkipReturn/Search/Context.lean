@@ -29,7 +29,7 @@ structure Context (d : Data) (xs : Cells) (sp cur out : PAddr) (c : Caller) : Pr
   miss : c.ra = FindTail.miss
   result : c.s0 = .lit out
   writable : Writable d (out+0) 8
-  separate : offset (out+0)+8 ≤ offset (cur+0)
+  separate : offset (out+0)+8 ≤ offset (cur+0) ∨ offset (cur+8)+8 ≤ offset (out+0)
   live : ∀ i : Fin 13, Live xs sp cur out i
   link : value xs sp 0 = .lit returned
   base : value xs sp 1 = .lit out

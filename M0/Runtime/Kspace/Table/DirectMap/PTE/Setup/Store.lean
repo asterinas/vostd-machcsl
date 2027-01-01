@@ -13,13 +13,13 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory} {exec : Bool}
 
 def packed (s : State) (d : Nat) (l : Page) (pa : PAddr) : State :=
   ⟨s.regs,levelByte s.mem d l pa⟩
 
-def written (s : State) (d : Nat) (l : Page) (pa : PAddr) : State :=
-  ⟨s.regs,scratch s.mem d l pa⟩
+def written (s : State) (d : Nat) (l : Page) (pa : PAddr) (exec : Bool := false) : State :=
+  ⟨s.regs,scratch s.mem d l pa exec⟩
 
 theorem saveItemRun {pa : PAddr} (r : Layout d) (space : Walk.StackSpace s.mem)
     (stack : s.regs.get 2 = sp d)
@@ -41,10 +41,10 @@ theorem saveItemRun {pa : PAddr} (r : Layout d) (space : Walk.StackSpace s.mem)
   rfl
 
 theorem saveFlagsRun (r : Layout d) (space : Walk.StackSpace s.mem)
-    (stack : s.regs.get 2 = sp d) (lo : s.regs.get 6 = 4) (hi : s.regs.get 5 = 3)
+    (stack : s.regs.get 2 = sp d) (lo : s.regs.get 6 = 4) (hi : s.regs.get 5 = (PageEntry.perms exec).setWidth 64)
     (kind : s.regs.get 15 = 2) (l : Page) (pa : PAddr) :
     Early.run saveFlagsPC (packed s d l pa) saveFlags imageBank =
-      some (guardPC,written s d l pa) := by
+      some (guardPC,written s d l pa exec) := by
   have firstWrite := Writes.store s.mem (localPA d 8) 8 pa
   have secondWrite := Writes.store (page s.mem d pa) (localPA d 16) 1 l.level
   have ready : Walk.StackSpace (levelByte s.mem d l pa) :=
@@ -53,14 +53,15 @@ theorem saveFlagsRun (r : Layout d) (space : Walk.StackSpace s.mem)
   have g := Invoke.single r.localRoom ready 18
   have k := Invoke.single r.localRoom ready 19
   have w := Writes.store (levelByte s.mem d l pa) (localPA d 17) 1 4
-  have v := Writes.store (low s.mem d l pa) (localPA d 18) 1 3
+  have v := Writes.store (low s.mem d l pa) (localPA d 18) 1 (PageEntry.perms exec)
   have x : Store.sb.value (s.regs.get 6) = 4 := by rw [lo]; rfl
-  have y : Store.sb.value (s.regs.get 5) = 3 := by rw [hi]; rfl
+  have y : Store.sb.value (s.regs.get 5) = PageEntry.perms exec := by
+    rw [hi]; cases exec <;> rfl
   have z : Store.sb.value (s.regs.get 15) = 2 := by rw [kind]; rfl
   apply Instruction.link (ops := rv_ops% saveFlags) (by kernel_rfl)
   erw [Segment.store (op := .sb) (va := sp d + 17) f.ok f.space 4
       (by exact congrArg (· + 17) stack) (by exact x),
-    Segment.store (op := .sb) (va := sp d + 18) g.ok (w.has g.space) 3
+    Segment.store (op := .sb) (va := sp d + 18) g.ok (w.has g.space) (PageEntry.perms exec)
       (by exact congrArg (· + 18) stack) (by exact y),
     Segment.store (op := .sb) (va := sp d + 19) k.ok (v.has (w.has k.space)) 2
       (by exact congrArg (· + 19) stack) (by exact z)]

@@ -60,8 +60,7 @@ theorem Ready.preempt (h : Ready img b inv m) (p : Plan b) (w : Writes m m' pree
     Ready img b inv m' :=
   ⟨h.pages.lower p w (by decide +kernel) (by decide +kernel),
     (fun {_ _} ok => Boot.constantsAfter h.ro w (by decide +kernel) ok),
-    h.cell.imp fun _ cell =>
-      ⟨w.keep cell.armed (by decide +kernel),w.keep cell.mask (by decide +kernel)⟩⟩
+    h.cell.imp fun _ cell => cell.move fun c old => w.keep old c.counter⟩
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 

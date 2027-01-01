@@ -114,7 +114,7 @@ theorem Attached.resume (h : Attached img b s u t r a word) (p : Plan b)
   obtain ⟨ok,ptr,_⟩ := h.fields
   refine ⟨reg.cursor,ok,ptr,reg.tag,reg.levelMax,reg.one,?_,?_,?_⟩
   · have level := obj.level
-    rw [Cursor.Lock.byteLevel,Cursor.level,small] at level
+    simp only [Cursor.New.Pack.directGuard,Cursor.level,small,Bool.false_eq_true,ite_false] at level
     exact level
   · have tag := obj.tag 1 (by decide)
     rw [Cursor.New.Pack.active,Cursor.New.Pack.selected,small] at tag

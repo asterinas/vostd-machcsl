@@ -19,21 +19,13 @@ def pos (b : BootConfig) (i : Nat) : PAddr :=
   BitVec.ofNat 64 (count b * 2^30 + i * (tailPage b).width)
 def left (b : BootConfig) (i : Nat) := b.limit - pos b i
 
-def table (b : BootConfig) (word : PAddr) : Nat → Bytes
-  | 0 => fun _ => 0
-  | i+1 => Install.page (table b word i) i (pos b i) word
+def table (b : BootConfig) (word : PAddr) : Nat → Bytes :=
+  Install.pages (fun _ => 0) 0 (pos b) word
 
 theorem slot (b : BootConfig) (word : PAddr) (i k : Nat) :
     Table.Enter.selected (table b word i) k =
-      if k < i then PageEntry.value (pos b k) (Leaf.byte word) else 0 := by
-  induction i with
-  | zero => exact Table.Enter.selectedZero _
-  | succ i ih =>
-    rw [table,Install.page,PTE.Write.selected,ih]
-    by_cases eq : k = i
-    · subst k
-      rw [ite_eq_left rfl,ite_eq_left (Nat.lt_succ_self i)]
-    simp only [ite_eq_right eq,show k < i+1 ↔ k < i by omega]
+      if k < i then PageEntry.value (pos b k) (Leaf.byte word) else 0 :=
+  Install.prefixSlot (pos b) word i k
 
 theorem bound (b : BootConfig) : slots b < 512 := by
   unfold slots tailPage
@@ -99,6 +91,6 @@ theorem first (b : BootConfig) : pos b 1 = tailEnd b ∧ left b 1 = tailLeft b �
   constructor
   · rw [leftSucc b 0,left,zero,tailLeft,Linear.left]
   intro word
-  rw [table,table,zero,tailTable]
+  rw [table,Install.pages,Install.pages,zero,tailTable]
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

@@ -15,36 +15,38 @@ set_option maxHeartbeats 2500000
 
 variable {b : BootConfig} {s t u v w : State} {a child : PAddr} {d i : Nat} {r : Slice} {f : Bytes}
 
-variable {m n q : Memory} {k : Nat}
+variable {m n q : Memory} {k : Nat} {allow : PAddr → Prop}
 
-/-- Stack allocation and unlock stores are the only two kinds of edit. -/
-inductive Edits (b : BootConfig) (d : Nat) : Memory → Memory → Prop
+/-- The recursive caller records which descriptors can be unlocked.
+The same restriction applies at every nested return. -/
+inductive Edits (b : BootConfig) (d : Nat) (allow : PAddr → Prop) : Memory → Memory → Prop
   | push {m n : Memory} {addr : PAddr} (write : Writes m n addr 112)
-      (below : addr.toNat + 112 ≤ initStackPA.toNat + d) : Edits b d m n
+      (below : addr.toNat + 112 ≤ initStackPA.toNat + d) : Edits b d allow m n
   | unlock {m n : Memory} {a : PAddr} (frame : Slot.Frame b a)
-      (write : Writes m n (Unlock.flag b a) 1) : Edits b d m n
-  | seq {m n q : Memory} (first : Edits b d m n) (second : Edits b d n q) : Edits b d m q
+      (write : Writes m n (Unlock.flag b a) 1)
+      (clear : Report.Word n (Unlock.flag b a) 1 0) (ok : allow a) : Edits b d allow m n
+  | seq {m n q : Memory} (first : Edits b d allow m n) (second : Edits b d allow n q) : Edits b d allow m q
 
-theorem Edits.raise (edit : Edits b k m n) (le : k ≤ d) : Edits b d m n := by
+theorem Edits.raise (edit : Edits b k allow m n) (le : k ≤ d) : Edits b d allow m n := by
   induction edit with
   | push write below => exact .push write (by omega)
-  | unlock frame write => exact .unlock frame write
+  | unlock frame write clear ok => exact .unlock frame write clear ok
   | seq _ _ one two => exact .seq one two
 
-theorem Edits.has (edit : Edits b d m n) {addr : PAddr} (old : Has m addr k) : Has n addr k := by
+theorem Edits.has (edit : Edits b d allow m n) {addr : PAddr} (old : Has m addr k) : Has n addr k := by
   induction edit with
-  | push write _ | unlock _ write => exact write.has old
+  | push write _ | unlock _ write _ _ => exact write.has old
   | seq _ _ one two => exact two (one old)
 
-theorem Edits.keep (edit : Edits b d m n) (p : Plan b) {addr : PAddr} {value : BitVec (8*k)}
+theorem Edits.keep (edit : Edits b d allow m n) (p : Plan b) {addr : PAddr} {value : BitVec (8*k)}
     (old : Report.Word m addr k value) (low : initStackPA.toNat + d ≤ addr.toNat)
     (high : addr.toNat + k ≤ Input.Tail.apPA.toNat) : Report.Word n addr k value := by
   induction edit with
   | push write below => exact write.keep old (.inl (by omega))
-  | unlock frame write => exact write.keep old (.inr (Nat.le_trans high (Unlock.flag_high frame p)))
+  | unlock frame write _ _ => exact write.keep old (.inr (Nat.le_trans high (Unlock.flag_high frame p)))
   | seq _ _ one two => exact two (one old)
 
-theorem Edits.saved (edit : Edits b (d-112) m n) (p : Plan b) (room : Enter.Room d)
+theorem Edits.saved (edit : Edits b (d-112) allow m n) (p : Plan b) (room : Enter.Room d)
     (h : Callee.Frame.Saved Enter.bytes (Enter.sp d) s.regs m) :
     Callee.Frame.Saved Enter.bytes (Enter.sp d) s.regs n := by
   intro c hit
@@ -60,15 +62,16 @@ theorem Edits.saved (edit : Edits b (d-112) m n) (p : Plan b) (room : Enter.Room
   have := room.lower
   omega
 
-structure Returned (b : BootConfig) (s t : State) (a : PAddr) (d : Nat) : Prop extends
+structure Returned (b : BootConfig) (s t : State) (a : PAddr) (d : Nat)
+    (allow : PAddr → Prop := fun _ => True) : Prop extends
     Cursor.Dfs.Empty.Restored s t where
   unlocked : Report.Word t.mem (Unlock.flag b a) 1 0
-  edits : Edits b d s.mem t.mem
+  edits : Edits b d allow s.mem t.mem
 
 theorem ofLeaves (frame : Slot.Frame b a) (room : Enter.Room d)
-    (out : Release.Post b s t a d r) : Returned b s t a d := by
+    (out : Release.Post b s t a d r) (ok : allow a) : Returned b s t a d allow := by
   obtain ⟨_,push,unlock⟩ := out.writes
   exact ⟨out.restored,out.unlocked,
-    .seq (.push push (Nat.le_of_eq room.beginAt)) (.unlock frame unlock)⟩
+    .seq (.push push (Nat.le_of_eq room.beginAt)) (.unlock frame unlock out.unlocked ok)⟩
 
 end M0.Runtime.Kspace.Table.DirectMap.Release.Branch

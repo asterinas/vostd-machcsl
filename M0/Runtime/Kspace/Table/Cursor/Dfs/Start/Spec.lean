@@ -27,14 +27,18 @@ structure Room (d : Nat) : Prop where
   lower : 128 ≤ d
   upper : d ≤ initStackSize
 
-structure Ready (b : BootConfig) (s : State) (a : PAddr) (d : Nat) (r : Slice) : Prop where
+/-- Shared by the leaf early return and the nonleaf interval scan. -/
+structure InputFrame (b : BootConfig) (s : State) (a : PAddr) (d : Nat) (l : BitVec 8) : Prop where
   room : Room d
   stack : s.regs.get 2 = Stack.addr d
   space : Walk.StackSpace s.mem
   ptr : Read imageBank s.mem (s.regs.get 12) 8 (Slot.va a 0)
   above : initStackPA.toNat + d ≤ (physical (s.regs.get 12)).toNat
   frame : Slot.Frame b a
-  level : Word s.mem (Slot.pa b a 0 + 3) 1 r.depth.level
+  level : Word s.mem (Slot.pa b a 0 + 3) 1 l
+
+structure Ready (b : BootConfig) (s : State) (a : PAddr) (d : Nat) (r : Slice) :
+    Prop extends input : InputFrame b s a d r.depth.level where
   base : s.regs.get 13 = r.base
   low : s.regs.get 14 = r.low
   high : s.regs.get 15 = r.high

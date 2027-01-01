@@ -38,12 +38,6 @@ structure View (m : Memory) (root limit : PAddr) : Prop extends Upper m root lim
 structure Ready (s : State) (root limit : PAddr) : Prop extends IteratorFrame s where
   view : View s.mem root limit
 
-def zeroed (m : Memory) (i : Nat) : Memory := put (physical (tag d i)) 8 0 m
-def popped (s : State) : Memory := zeroed (zeroed (spilled s d).mem 1) 0
-
-theorem erase (m : Memory) (i : Nat) : Writes m (zeroed m i) (physical (tag d i)) 8 :=
-  Writes.store m _ 8 0
-
 theorem Upper.selected (h : Upper m root limit) : Cursor.New.Pack.selected limit = 2 := by
   rw [Cursor.New.Pack.selected,h.small]
   rfl
@@ -59,24 +53,6 @@ theorem Upper.copy (h : Upper m root limit)
     ⟨h.beginAt.1,keep h.beginAt.2 (by decide +kernel) (by decide +kernel)⟩,
     ⟨h.stop.1,keep h.stop.2 (by decide +kernel) (by decide +kernel)⟩,
     ⟨h.current.1,keep h.current.2 (by decide +kernel) (by decide +kernel)⟩⟩
-
-theorem Ready.afterPush (h : Ready s root limit) : View (spilled s d).mem root limit := by
-  have edit := spillWrites s d
-  refine ⟨h.view.toUpper.copy (fun old low _ =>
-    edit.keep old (.inl (Nat.le_trans (by decide +kernel) low))),?_⟩
-  intro i hi
-  obtain ⟨v,old⟩ := h.view.lower i hi
-  refine ⟨v,old.1,edit.keep old.2 (.inl ?_)⟩
-  rw [tagPosition cursorRoom (by omega)]
-  exact Nat.le_trans (by decide +kernel : (physical (Drop.saved d)).toNat + 8 ≤
-    initStackPA.toNat + (cursorDepth + 48)) (by omega)
-
-theorem Ready.afterClear (h : Ready s root limit) : Upper (popped s) root limit := by
-  have one := erase (spilled s d).mem 1
-  have two := erase (zeroed (spilled s d).mem 1) 0
-  exact h.afterPush.toUpper.copy fun old low _ =>
-    two.keep (one.keep old (.inl (Nat.le_trans (by decide +kernel) low)))
-      (.inl (Nat.le_trans (by decide +kernel) low))
 
 structure Post (s t : State) (root limit : PAddr) : Prop
     extends Drop.Args t d root limit Drop.returnPC where

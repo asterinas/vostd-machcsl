@@ -19,7 +19,7 @@ variable {i : Nat} {stop : Bool}
 def loaded (s : State) (root : PAddr) (i : Nat) (f : Bytes) :=
   (((located s root i).set 12 (Enter.selected f i)).set 13 1).set 27 3
 
-private theorem acquire {r : RegMap} {m : Memory} {pc npc : PAddr} {ops : List Instruction} :
+theorem acquire {r : RegMap} {m : Memory} {pc npc : PAddr} {ops : List Instruction} :
     Instruction.execute bank pc ⟨r,m⟩ (⟨pc,npc,.core (.fence 0 2 3 0 0)⟩::ops) =
       Instruction.execute bank npc ⟨r,m⟩ ops := by
   rw [Instruction.execute,ite_eq_left rfl]

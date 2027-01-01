@@ -68,8 +68,8 @@ Work from the first reachable call or uncovered branch. Move a row to the existi
 
 | Function or loop | Existing source or starting point | Scope to verify |
 | --- | --- | --- |
-| Descriptor mapping | `Boot.Linear.Fill.Selected.fields`, `Cursor.Find.nextPC` | Continue at `KA.cursorNew[70]` for a descriptor span of at least 1 GiB or `[154]` for the next lookup. Reuse the installed child and check its guards before mapping the descriptor pages. |
-| DTB caller and query composition | `SkipEnter.Function.fromBytes`, `SkipReturn.Search.query`, `FindTail.immediate` | Derive the live call from the enclosing search. Compose the returned cursor with the next comparison and remove entry-prefix replay when subsumed. Preserve both padded-child outcomes and test masked bytes and stack bounds. |
+| Permanent descriptor and image mappings | `Boot.KernelStart.Reached`, `Boot.Install.Series.Valid.resolveBase` | Continue a nonempty descriptor remainder at `KA.cursorMap`. For completed descriptors, distinguish the short cache at `AllocEntry.allocatePC` from the unlocked image at `KA.initKernelTable[485]`. Check the next flag load and root reference count before proving activation. |
+| DTB caller and query composition | `FindNext.Ordinary`, `SkipFeature`, `Regression.SkipISA` | Reuse the lookup parameters across siblings and the property contract across ISA probes. Derive the remaining call entries from their enclosing loops. Count ordinary steps separately from shared scans and test both padding outcomes, masked bytes and stack bounds. |
 | Later cache refills | `M0/Runtime/Kspace/Table/Replenish/Cycle`, `M0/Runtime/Kspace/Pool/Transfer` | Resume at the transfer selected by `Replenish.boundary`. Reuse completed batches, preserve the partial root and account for global allocation failure. |
 | `Formatter::pad_integral`, `LowerHex::fmt` | `M0/Runtime/PadIntegral`, `M0/Runtime/Format/Range.lean` | Extend signs, width and prefixes when another reachable caller needs them. |
 | `Formatter::pad`, `core::fmt::write` | `M0/Runtime/Format/{Pad,Fields,Inner}.lean` | Abstract the writer callback, slice and saved registers. Reuse at nested calls. |

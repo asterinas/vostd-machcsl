@@ -1,7 +1,8 @@
-import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Result
+import M0.Runtime.Kspace.Table.Boot.Linear.Fill.Reserve
 
-/-! Keep the published descriptor-tracking interval and the stack
-slot containing the root descriptor through the last descent. -/
+/-! Recover the remaining cache entries from the loop invariant.
+An aligned run leaves the initial stock intact. A partial GiB
+consumes one or two frames and unlocks only the installed tables. -/
 namespace M0.Runtime.Kspace.Table.Boot.Linear.Fill
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Iris Iris.BI Iris.ProofMode
@@ -13,59 +14,59 @@ set_option maxHeartbeats 2800000
 variable {b : BootConfig} {s t z w v y : State} {a word : PAddr}
     {img : Image} {r : FreeRAM}
 
-open Report (Word)
-open PadIntegral (Read)
-variable {u : State} {x : BitVec 32} {m n : Memory} {child : PAddr}
+variable {u : State} {x : BitVec 32}
 
-private theorem stackBounds {q : PAddr} {k : Nat} (h : Track.Published (Track.region b) m)
-    (edit : Writes m n q k) (low : q.toNat + k ≤ initRoPA.toNat) :
-    Track.Published (Track.region b) n :=
-  ⟨edit.keep h.beginAt (.inl (Nat.le_trans low (by decide +kernel))),
-   edit.keep h.endAt (.inl (Nat.le_trans low (by decide +kernel)))⟩
+abbrev Remaining (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
+    (a word : PAddr) : Prop :=
+  Stock img b m (reserve b r a).pending.reverse (reserve b r a).count word
 
-private theorem highBounds {q : PAddr} {k : Nat} (p : Plan b) (frame : Slot.Frame b child)
-    (h : Track.Published (Track.region b) m) (edit : Writes m n q k)
-    (lo : (Slot.pa b child 0).toNat ≤ q.toNat) : Track.Published (Track.region b) n := by
-  have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo
-  exact ⟨edit.keep h.beginAt (.inr (Nat.le_trans (by decide +kernel) high)),
-    edit.keep h.endAt (.inr (Nat.le_trans (by decide +kernel) high))⟩
+theorem Published.nested (h : Published img b s z r a word) (p : Plan b)
+    (entry : Reached img b w u r a x word) (small : Cursor.wide b.limit = false)
+    (more : residue b ≠ 0) : NestedInventory img b z.mem r a word := by
+  obtain ⟨_,_,_,_,_,live,hit,_,packed,input,store,_,back⟩ := h.trace
+  have med := medium more
+  have prior := live.state.stock
+  have debit := live.state.debit
+  rw [tailPending,tailBalance,ite_eq_left med,ite_eq_left med] at prior
+  rw [tailBalance,ite_eq_left med,ite_eq_left med] at debit
+  exact hit.nested p entry small prior debit input.valid packed store back
 
-theorem Published.tracked (h : Published img b s z r a word) (p : Plan b) :
-    Track.Published (Track.region b) z.mem := by
-  obtain ⟨_,_,t,_,_,_,hit,_,packed,input,store,_,back⟩ := h.trace
-  obtain ⟨_,_,_,_,_,served⟩ := hit.pick
-  have frame := served.input.frame
-  have keep : Track.Published (Track.region b) t.mem := by
-    obtain ⟨_,step,encoded⟩ := packed.trace
-    obtain ⟨_,_,claim,lock,_⟩ := step.trace
-    obtain ⟨_,one,two⟩ := claim.writes
-    obtain ⟨_,four,five⟩ := encoded.writes
-    exact AllocEntry.Success.preserveClaim (P := Track.Published (Track.region b))
-      p callRoom (by decide +kernel) frame one two lock.writes four five
-      served.rest.bounds (fun bounds edit low => stackBounds bounds edit low)
-      (fun bounds edit lo _ => highBounds p frame bounds edit lo)
-  obtain ⟨_,copy,inc⟩ := store.writes
-  rw [back.mem]
-  exact highBounds p input.valid (stackBounds keep copy (by decide +kernel)) inc (Nat.le_refl _)
-
-theorem Exit.tracked (h : Exit img b t r a word) (p : Plan b) :
-    Track.Published (Track.region b) t.mem ∧ RootSlot t.mem a := by
+theorem Exit.resources (h : Exit img b t r a word) (p : Plan b)
+    (cov : Descriptor.covered b) (entry : Reached img b w u r a x word)
+    (rest : b.limit.toNat % 2^30 ≠ 0) :
+    Remaining img b t.mem r a word ∧ RootSlot t.mem a := by
   obtain ⟨_,before,out⟩ := h.trace
   split at out
-  · subst t
-    exact ⟨before.state.stock.pages.bounds,before.cursor.rootSlot⟩
+  · rename_i done
+    subst t
+    refine ⟨?_,before.cursor.rootSlot⟩
+    have stock := before.state.stock
+    unfold Remaining
+    unfold tailPending tailBalance at stock
+    by_cases med : 2^21 ≤ b.limit.toNat % 2^30
+    · rw [residue,ite_eq_left med] at done
+      simp only [ite_eq_left med] at stock
+      rw [oneReserve r a rest done]
+      exact stock
+    simp only [ite_eq_right med] at stock
+    rw [twoReserve r a (by omega)]
+    exact stock
+  rename_i more
+  have base : b.limit.toNat % 2^21 ≠ 0 := by
+    rwa [residue,ite_eq_left (medium more)] at more
   obtain ⟨y,resume,ready⟩ := out.ready
   obtain ⟨_,_,_,pub,step,check,call⟩ := resume.trace
   obtain ⟨_,level,guard⟩ := step.writes
-  have keep : Track.Published (Track.region b) y.mem := by
-    rw [call.mem.trans check.mem]
-    exact stackBounds (stackBounds (pub.tracked p) level (by decide +kernel)) guard (by decide +kernel)
-  have hi := ready.descriptor.frame.afterDataAt p 0 (by decide)
+  have small := pub.cursor.small
   have slot : RootSlot y.mem a := by
     rw [call.mem.trans check.mem]
     exact (pub.cursor.rootSlot.after level).after guard
-  exact ⟨⟨ready.keeps.headers keep.beginAt (by decide +kernel) (.inr (Nat.le_trans (by decide +kernel) hi)),
-    ready.keeps.headers keep.endAt (by decide +kernel) (.inr (Nat.le_trans (by decide +kernel) hi))⟩,
+  have after : Remaining img b y.mem r a word := by
+    have stock := (pub.nested p entry small more).stock
+    rw [call.mem.trans check.mem,Remaining,twoReserve r a base]
+    exact (stock.stack p level (by decide +kernel)).stack p guard (by decide +kernel)
+  exact ⟨ready.keeps.stock p ready.descriptor.frame
+    (reserveAway entry p cov small rest _ (.inr (.inr ⟨base,rfl⟩))) after,
     ready.keeps.cursor slot (by decide +kernel)⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

@@ -26,23 +26,8 @@ theorem run [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS h
     (h : Ready s root limit) :
     ∃ t, Binary.path phys K cpu cfg Drop.entry (s.own cpu) Drop.rows Drop.exitPC (t.own cpu) ∧
       Post s t root limit := by
-  have enter : Ready (Drop.called s d) root limit := ⟨⟨h.stack,h.space⟩,h.view⟩
-  have callPath := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (callRun h.stack)
-  have first := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (prepare enter rfl)
-  have last := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (takeOriginal enter rfl)
-  have scale := Buddy.shiftAt cpu hc access Drop.shiftPC 11 15 11 Drop.shift
-    (s := readyToShift (Drop.called s d) root limit) (v := Cursor.Lock.alignedMask limit) rfl
-  have back := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (restoreCaller enter)
-  refine ⟨_,callPath.append ?_,post h⟩
-  apply Replay.Program.embedTransition ((first.append last).append (scale.append back))
-  intro row hit
-  have parts : code (before ++ visits 2) = code before ++ code (visits 2) := by simp [code]
-  simp only [parts,bodyRows,List.mem_append] at hit ⊢
-  rcases hit with ((h | h) | h) | h
-  · exact .inl (.inl (.inl h))
-  · exact .inl (.inl (.inr (clearSites _ h)))
-  · exact .inl (.inr h)
-  · exact .inr h
+  obtain ⟨t,path,out⟩ := Drop.runAt cpu hc image access h.toAt
+  exact ⟨t,path,Post.ofAt out⟩
 
 end Destructor
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

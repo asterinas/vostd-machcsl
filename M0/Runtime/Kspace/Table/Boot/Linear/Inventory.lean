@@ -39,6 +39,7 @@ structure Inventory (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM) (a
   child : Child b m (newPage b r a)
   childAway : newPage b r a ∉ (result b r a).cache.pending.tail.reverse
   distinct : newPage b r a ≠ a+4096
+  siblings : Siblings b m r a
 
 theorem Inventory.stack (h : Inventory img b m r a word n) (p : Plan b)
     (edit : Writes m t q k) (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
@@ -49,7 +50,8 @@ theorem Inventory.stack (h : Inventory img b m r a word n) (p : Plan b)
   exact ⟨h.toStock.stack p edit before,h.remaining,h.debit,h.root,
     edit.keep h.rootCount (.inl (above h.root)),h.parentHeld.keep p edit low,
     edit.keep h.parentCount (.inl (above h.parentHeld.frame)),h.parentAway,
-    h.child.stack p edit before,h.childAway,h.distinct⟩
+    h.child.stack p edit before,h.childAway,h.distinct,
+    h.siblings.below p edit (Nat.le_trans low Cursor.Dfs.Root.stackBelow)⟩
 
 theorem Inventory.increment (h : Inventory img b m r a word n) (p : Plan b)
     (edit : Writes m t (Slot.pa b (a+4096) 0) 2)
@@ -61,7 +63,8 @@ theorem Inventory.increment (h : Inventory img b m r a word n) (p : Plan b)
   have child := AllocEntry.Success.slotsApart p h.child.frame frame (Ne.symm h.distinct)
   refine ⟨h.toStock.descriptor p frame h.parentAway edit (Nat.le_refl _) (by omega),
     h.remaining,h.debit,h.root,edit.keep h.rootCount ?_,PTE.Count.keepLock p h.parentHeld edit,
-    stored,h.parentAway,h.child.keep p edit ?_,h.childAway,h.distinct⟩
+    stored,h.parentAway,h.child.keep p edit ?_,h.childAway,h.distinct,
+    h.siblings.after (fun diff node => node.descriptor p frame diff edit (Nat.le_refl _) (by omega))⟩
   all_goals unfold apart at root child ⊢; omega
 
 theorem Inventory.published (h : Inventory img b m r a word n) (p : Plan b)
@@ -69,6 +72,14 @@ theorem Inventory.published (h : Inventory img b m r a word n) (p : Plan b)
     (stored : Word t (Slot.pa b (a+4096) 0) 2 (n+1)) : Inventory img b t r a word (n+1) := by
   obtain ⟨_,copy,inc⟩ := edits
   exact (h.stack p copy (by decide +kernel)).increment p inc stored
+
+theorem Siblings.claim (h : Siblings b m r a) (p : Plan b)
+    (member : addr ∈ (result b r a).cache.pending)
+    (keep : ∀ {c}, Slot.Frame b c → addr ≠ c → AllocEntry.Success.Preserved b c callDepth m t) :
+    Siblings b t r a := by
+  apply h.pending p member
+  intro c frame ne loc width value old lo hi
+  exact (keep frame ne).keep old (.inr (.inl ⟨lo,by omega⟩))
 
 theorem Encoded.inventory (h : Encoded img b s u z r a word)
     (p : Plan b) (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
@@ -95,6 +106,9 @@ theorem Encoded.inventory (h : Encoded img b s u z r a word)
       (packed.preservedFromRequest p frame child neq callRoom (by decide +kernel))
   have root := preserve call.live.root fresh.1
   have parent := preserve call.live.held.frame diff
+  obtain ⟨_,first⟩ := reached.first
+  have siblings := ((first.install small).1.siblings p cov small).after call.live.siblings
+  have member : newPage b r a ∈ (result b r a).cache.pending := by rw [eq]; exact List.mem_cons_self
   have held : Cursor.Lock.Held b z.mem (a+4096) b.limit := by
     apply call.live.held.transfer p
     intro loc width value old lo hi
@@ -102,6 +116,7 @@ theorem Encoded.inventory (h : Encoded img b s u z r a word)
   exact ⟨⟨stock,by rw [tail,len],served.debit,call.live.root,
     root.keep call.live.parent (.inr (.inl ⟨Nat.le_refl _,by omega⟩)),held,
     parent.keep call.live.child (.inr (.inl ⟨Nat.le_refl _,by omega⟩)),parentAway,
-    ClaimedChild.ofPacked p child packed,away,diff⟩,(packed.keeps 3 (by decide)).trans ret.gp⟩
+    ClaimedChild.ofPacked p child packed,away,diff,siblings.claim p member preserve⟩,
+    (packed.keeps 3 (by decide)).trans ret.gp⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear

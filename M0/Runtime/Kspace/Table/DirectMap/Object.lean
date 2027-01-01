@@ -22,7 +22,9 @@ open Iris.BI Iris.ProofMode
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
-theorem Relocation.lastByte (h : Relocation s u v t d tag x y z) (i : Nat) (hi : i < 2)
+variable {c : Cursor.Copy.Call}
+
+theorem Relocation.lastByte (h : Relocation c s u v t d tag x y z) (i : Nat) (hi : i < 2)
     {l : BitVec 8} (src : Read imageBank s.mem (output d + BitVec.ofNat 64 (104 + i)) 1 l) :
     owns (GF := GF) t.mem ⊢
       ⌜Read imageBank t.mem (Stack.addr d + 48 + BitVec.ofNat 64 (104 + i)) 1 l⌝ := by
@@ -52,14 +54,13 @@ theorem Relocation.lastByte (h : Relocation s u v t d tag x y z) (i : Nat) (hi :
   rw [← eq]
   exact ⟨toPA.1,atDst⟩
 
-theorem Initialized.object (h : Initialized v t d tag x y z)
-    (src : Cursor.New.Return.Object s.mem a limit d)
-    (args : Cursor.Copy.Ready s d tag x y z) (stage : Cursor.Copy.Post s u d tag x y z)
+theorem Initialized.objectAt {source lo hi : PAddr} {g : Cursor.New.Pack.Guard}
+    (h : Initialized v t d tag x y z)
+    (src : Cursor.New.Return.ObjectAt s.mem a d source lo hi g)
+    (args : Cursor.Copy.Ready s d tag x y z) (stage : Cursor.Copy.PostAt c s u d tag x y z)
     (copy : WordCopy.Post u v (Stack.addr d + 80) (Stack.addr d + 240) 10) :
-    owns (GF := GF) t.mem ⊢ ⌜Cursor.New.Return.Object t.mem a limit d (Stack.addr d + 48)⌝ := by
-  have moved : Relocation s u v t d tag x y z := ⟨args,stage,copy,h⟩
-  have selected : Cursor.New.Pack.selected limit < 4 := by
-    unfold Cursor.New.Pack.selected; split <;> decide
+    owns (GF := GF) t.mem ⊢ ⌜Cursor.New.Return.ObjectAt t.mem a d source lo hi g (Stack.addr d + 48)⌝ := by
+  have moved : Relocation c s u v t d tag x y z := ⟨args,stage,copy,h⟩
   have pair (i : Nat) (hi : i < 4) {w : PAddr}
       (payload : Read imageBank s.mem (output d + BitVec.ofNat 64 (16 * i + 8)) 8 w) :
       Read imageBank t.mem (Stack.addr d + 48 + BitVec.ofNat 64 (16 * i + 8)) 8 w := by
@@ -71,16 +72,23 @@ theorem Initialized.object (h : Initialized v t d tag x y z)
   ihave %level := lev $$ H
   ihave %current := cur $$ H
   ipureintro
-  refine ⟨?_,?_,pair _ selected src.guard,
+  refine ⟨?_,?_,pair _ g.bound src.guard,
     moved.word 8 (by decide) src.token,moved.word 9 (by decide) src.location,
     moved.word 10 (by decide) src.start,moved.word 11 (by decide) src.position,
     moved.word 12 (by decide) src.stop,level,current⟩
   · intro i hi
-    have tag := src.tag i hi
+    have tag := src.tags i hi
     rw [show 16 * i = 8 * (2 * i) by omega] at tag ⊢
     exact moved.word _ (by omega) tag
   intro i hi
   obtain ⟨w,payload⟩ := src.payload i hi
   exact ⟨w,pair i hi payload⟩
+
+theorem Initialized.object (h : Initialized v t d tag x y z)
+    (src : Cursor.New.Return.Object s.mem a limit d)
+    (args : Cursor.Copy.Ready s d tag x y z) (stage : Cursor.Copy.Post s u d tag x y z)
+    (copy : WordCopy.Post u v (Stack.addr d + 80) (Stack.addr d + 240) 10) :
+    owns (GF := GF) t.mem ⊢ ⌜Cursor.New.Return.Object t.mem a limit d (Stack.addr d + 48)⌝ :=
+  h.objectAt src args stage copy
 
 end M0.Runtime.Kspace.Table.DirectMap

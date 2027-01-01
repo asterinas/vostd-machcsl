@@ -64,23 +64,13 @@ private def cursor (dt : File) (t : Model) (slot : Nat) : Option Nat := do
   guard (Fdt.word dt 8 ≤ k.toNat)
   return k.toNat - Fdt.word dt 8
 
-def propose (img : Image) (dt : File) (budget := proposalBudget dt.size)
-    (cached : Array Pattern.ChildShape := #[])
-    (lookups : Array Pattern.LookupShape := #[]) : Option Route := do
+/-- Reuse the ordinary iterator proposal when the entry call is
+already known from a structural lookup, without rerunning /cpus. -/
+def proposeChildren (img : Image) (dt : File) (parent start : Nat)
+    (budget := proposalBudget dt.size) (cached : Array Pattern.ChildShape := #[]) :
+    Option Schedule := do
   let tree ← Fdt.parse dt
   let ro := roBytes img
-  let p := Family.Queries.parent dt
-  let first := Family.Queries.firstChild dt
-  let (blocks,parent,start) ←
-    if Pattern.Search.count ≤ budget && Pattern.Search.fits img dt p first Pattern.Search.count then
-      some (Pattern.Search.count,p,first)
-    else if let some x := lookups.find? (fun x =>
-        x.blocks ≤ budget && x.cpus img dt p first x.blocks) then
-      some (x.blocks,p,first)
-    else do
-      let (n,t) ← untilReturn (Segments.names dt (Enter.data dt ro))
-        KA.cpus Buffer.startPC Enter.initial budget
-      pure (n,← cursor dt t 0x3d88,← cursor dt t 0x3d60)
   let mut pos := start
   let mut children := #[]
   let mut shapes := cached
@@ -110,7 +100,25 @@ def propose (img : Image) (dt : File) (budget := proposalBudget dt.size)
     if let some x := extra then shapes := shapes.push x
     children := children.push (Item.mk nextStep kind)
     pos := nextStep.stop
-  return ⟨blocks,⟨parent,start,children.toList⟩⟩
+  return ⟨parent,start,children.toList⟩
+
+def propose (img : Image) (dt : File) (budget := proposalBudget dt.size)
+    (cached : Array Pattern.ChildShape := #[])
+    (lookups : Array Pattern.LookupShape := #[]) : Option Route := do
+  let ro := roBytes img
+  let p := Family.Queries.parent dt
+  let first := Family.Queries.firstChild dt
+  let (blocks,parent,start) ←
+    if Pattern.Search.count ≤ budget && Pattern.Search.fits img dt p first Pattern.Search.count then
+      some (Pattern.Search.count,p,first)
+    else if let some x := lookups.find? (fun x =>
+        x.blocks ≤ budget && x.cpus img dt p first x.blocks) then
+      some (x.blocks,p,first)
+    else do
+      let (n,t) ← untilReturn (Segments.names dt (Enter.data dt ro))
+        KA.cpus Buffer.startPC Enter.initial budget
+      pure (n,← cursor dt t 0x3d88,← cursor dt t 0x3d60)
+  return ⟨blocks,← proposeChildren img dt parent start budget cached⟩
 
 end Child.Route
 

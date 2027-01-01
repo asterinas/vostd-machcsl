@@ -16,7 +16,7 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
-variable {s u : State} {d : Nat} {l : Page} {word pa : PAddr}
+variable {exec : Bool} {s u : State} {d : Nat} {l : Page} {word pa : PAddr}
 
 structure Spill (s : State) (d : Nat) : Prop where
   low : legal (Borrow.Encode.localSP s.regs) 8 imageBank = true
@@ -26,7 +26,7 @@ structure Spill (s : State) (d : Nat) : Prop where
   adjacent : (Borrow.Encode.link s.regs).toNat = (Borrow.Encode.slot s.regs).toNat + 8
   endAt : (Borrow.Encode.link s.regs).toNat + 8 = initStackPA.toNat + Setup.depth d
 
-theorem spill (room : Cursor.Room d) (lower : 320 ≤ d) (out : Item.Post u s d l pa) :
+theorem spill (room : Cursor.Room d) (lower : 320 ≤ d) (out : Item.Post u s d l pa exec) :
     Spill s d := by
   have upper := room.upper
   have al := room.aligned
@@ -52,11 +52,11 @@ theorem spill (room : Cursor.Room d) (lower : 320 ≤ d) (out : Item.Post u s d 
   rw [Borrow.Encode.link,link]
   exact (congrArg (· + 8) last.2).trans endAt
 
-theorem input (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l pa)
+theorem input (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l pa exec)
     (armed : Word s.mem (physical (KA.isaExtensions + 16)) 1 2)
     (mask : Word s.mem (physical (KA.isaExtensions + 11)) 1 (Leaf.byte word))
     (check : Borrow.Encode.guardMask &&& pa = 0 := by decide +kernel) :
-    PageEntry.Ready s pa (Leaf.byte word) := by
+    PageEntry.Ready s pa (Leaf.byte word) exec := by
   have frame := spill room lower post
   have localRoom := Setup.Layout.localRoom ⟨room,by omega⟩
   have edit := Writes.store s.mem (Borrow.Encode.link s.regs) 8 (s.regs.get 1)

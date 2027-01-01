@@ -48,8 +48,8 @@ def Encoded (b : BootConfig) (s t : State) (a pa word : PAddr) (i : Nat) (n : Bi
 def Post (b : BootConfig) (s t : State) (a pa word : PAddr) (i : Nat) (n : BitVec 16) :=
   ∃ u, Encoded b s u a pa word i n ∧ Address.Post u t a i
 
-def page (f : Bytes) (i : Nat) (pa word : PAddr) :=
-  Write.updated f i (PageEntry.value pa (Leaf.byte word))
+def page (f : Bytes) (i : Nat) (pa word : PAddr) (exec : Bool := false) :=
+  Write.updated f i (PageEntry.value pa (Leaf.byte word) exec)
 
 /- The callee of replace_cur_entry needs the live descriptor, the
 request bytes and the previously read PTE. It does not inspect the
@@ -59,34 +59,34 @@ namespace Insert
 def rows := ((Vacant.rows ++ Item.rows) ++ PageEntry.rows) ++ storeRows
 
 structure Ready (b : BootConfig) (s : State) (a : PAddr) (l : DirectMap.Page)
-    (pa word : PAddr) (i : Nat) (n : BitVec 16) : Prop where
-  vacant : Vacant.Ready b s a cursorDepth l 0 n pa i (direct pa)
+    (pa word : PAddr) (i : Nat) (n : BitVec 16) (va : PAddr := direct pa) (exec : Bool := false) : Prop where
+  vacant : Vacant.Ready b s a cursorDepth l 0 n pa i va exec
   isa : DirectMap.PTE.Encode.ISA s.mem word
   check : Borrow.Encode.guardMask &&& pa = 0
   region : Memset.Region b.ram a 4096
   bound : i < 512
 
 def Prepared (b : BootConfig) (s t : State) (a : PAddr) (l : DirectMap.Page)
-    (pa : PAddr) (i : Nat) (n : BitVec 16) :=
-  ∃ v, Vacant.Post b s v a cursorDepth l 0 n i ∧ Item.Post v t cursorDepth l pa
+    (pa : PAddr) (i : Nat) (n : BitVec 16) (exec : Bool := false) :=
+  ∃ v, Vacant.Post b s v a cursorDepth l 0 n i ∧ Item.Post v t cursorDepth l pa exec
 
 def Encoded (b : BootConfig) (s t : State) (a : PAddr) (l : DirectMap.Page)
-    (pa word : PAddr) (i : Nat) (n : BitVec 16) :=
-  ∃ u, Prepared b s u a l pa i n ∧ PageEntry.Post u t pa (Leaf.byte word)
+    (pa word : PAddr) (i : Nat) (n : BitVec 16) (exec : Bool := false) :=
+  ∃ u, Prepared b s u a l pa i n exec ∧ PageEntry.Post u t pa (Leaf.byte word) exec
 
 def Post (b : BootConfig) (s t : State) (a : PAddr) (l : DirectMap.Page)
-    (pa word : PAddr) (i : Nat) (n : BitVec 16) :=
-  ∃ u, Encoded b s u a l pa word i n ∧ Address.Post u t a i
+    (pa word : PAddr) (i : Nat) (n : BitVec 16) (exec : Bool := false) :=
+  ∃ u, Encoded b s u a l pa word i n exec ∧ Address.Post u t a i
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (b : BootConfig) (s : State) (a : PAddr) (l : DirectMap.Page)
-    (pa word : PAddr) (i : Nat) (n : BitVec 16) (f : Bytes) : Binary.Contract GF where
+    (pa word : PAddr) (i : Nat) (n : BitVec 16) (f : Bytes) (exec : Bool := false) : Binary.Contract GF where
   entry := KA.pteReplace
   exitPC := Write.exitPC
   code := rows
   pre := iprop(s.own cpu ∗ block a 4096 f)
-  post := iprop% ∃ t : State, ⌜Post b s t a l pa word i n⌝ ∗ t.own cpu ∗
-    block a 4096 (page f i pa word)
+  post := iprop% ∃ t : State, ⌜Post b s t a l pa word i n exec⌝ ∗ t.own cpu ∗
+    block a 4096 (page f i pa word exec)
 
 end Insert
 

@@ -2,7 +2,7 @@ import M0.Runtime.Kspace.Table.DirectMap.Drop.Memory
 import M0.Runtime.Metadata.Borrow.Segment.Steps
 
 /-! Clear each slot below the selected guard, in descending order.
-The cursor always contains the sole active guard at the lock level. -/
+Each store has a readable target, whatever tag the descendant left. -/
 namespace M0.Runtime.Kspace.Table.DirectMap.Drop
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Cursor.New
@@ -37,48 +37,50 @@ theorem clearTest (hi : i < 4) :
     omega
   exact not_congr eq
 
-variable {va : PAddr}
+def clearAt (s : State) (d i : Nat) : State :=
+  ⟨s.regs.set 13 (previous d i),put (physical (tag d i)) 8 0 s.mem⟩
 
-theorem clearStep (obj : Cursor.New.Return.Object s.mem a limit d (base d) va)
-    (pos : s.regs.get 13 = tag d i) (last : s.regs.get 14 = base d + (-16))
-    (hi : i < Pack.selected limit) :
+theorem clearStep (slot : ∃ v, Read imageBank s.mem (tag d i) 8 v)
+    (pos : s.regs.get 13 = tag d i) (last : s.regs.get 14 = base d + (-16)) (hi : i < 4) :
     Early.run clearPC s clear imageBank =
-      some ((if decide (i ≠ 0) then clearPC else checkPC),s.set 13 (previous d i)) := by
-  have small := Nat.lt_trans hi (selectedBound limit).2
-  have empty : Read imageBank s.mem (tag d i) 8 0 := by
-    have w := obj.tag i small
-    rw [Pack.active,ite_eq_right (Nat.ne_of_lt hi)] at w
-    exact w
+      some ((if decide (i ≠ 0) then clearPC else checkPC),clearAt s d i) := by
+  obtain ⟨_,old⟩ := slot
   have atTag : s.regs.get 13 + 0#64 = tag d i := by rw [pos,BitVec.add_zero]
   have test : bcond .BNE (previous d i) (s.regs.get 14) = decide (i ≠ 0) := by
     rw [last]
-    exact clearTest small
+    exact clearTest hi
   apply Instruction.link (ops := rv_ops% clear) (by kernel_rfl)
-  erw [Segment.store (op := .sd) (va := tag d i) empty.1 ⟨_,empty.2⟩ 0 (by exact atTag),
+  erw [Segment.store (op := .sd) (va := tag d i) old.1 ⟨_,old.2⟩ 0 (by exact atTag),
     Steps.addi (previous d i) (by exact congrArg (· + (-16)) pos),
     PadIntegral.branch (dest := clearPC) (decide (i ≠ 0)) (by decide +kernel)
-      (by exact test) (by kernel_rfl),putBack empty.2]
+      (by exact test) (by kernel_rfl)]
   rfl
 
-theorem clearRun (obj : Cursor.New.Return.Object s.mem a limit d (base d) va)
+def cleared (s : State) (d count : Nat) : State :=
+  ⟨s.regs.set 13 (base d + (-16)),erase d count s.mem⟩
+
+theorem clearRun (slots : ∀ j < i+1, ∃ v, Read imageBank s.mem (tag d j) 8 v)
     (pos : s.regs.get 13 = tag d i) (last : s.regs.get 14 = base d + (-16))
-    (hi : i < Pack.selected limit) :
+    (hi : i < 4) :
     Early.run clearPC s (visits (i+1)) imageBank =
-      some (checkPC,s.set 13 (base d + (-16))) := by
+      some (checkPC,cleared s d (i+1)) := by
   induction i generalizing s with
   | zero =>
-    have one := clearStep obj pos last hi
-    rw [previous_zero] at one
+    have one := clearStep (slots 0 (by decide)) pos last hi
+    rw [clearAt,previous_zero] at one
     rw [visits,visits,List.append_nil]
     exact one
   | succ i ih =>
-    have first := clearStep obj pos last hi
-    rw [previous_succ,ite_eq_left (by simp)] at first
-    have rest := ih (s := s.set 13 (tag d i)) obj rfl last (by omega)
+    have first := clearStep (slots (i+1) (by omega)) pos last hi
+    rw [ite_eq_left (by simp)] at first
+    have before : (clearAt s d (i+1)).regs.get 13 = tag d i := previous_succ d i
+    have rest := ih (s := clearAt s d (i+1))
+      (fun j hj => readAfter (Writes.store s.mem _ 8 0) (slots j (by omega))) before last (by omega)
     rw [visits]
     have path := Early.run_chain first rest
-    have final : (s.set 13 (tag d i)).set 13 (base d + (-16)) = s.set 13 (base d + (-16)) := by
-      simp only [State.set,RegMap.set_set_same]
+    have final : cleared (clearAt s d (i+1)) d (i+1) = cleared s d (i+1+1) := by
+      simp only [cleared,clearAt,RegMap.set_set_same]
+      rfl
     rw [final] at path
     exact path
 

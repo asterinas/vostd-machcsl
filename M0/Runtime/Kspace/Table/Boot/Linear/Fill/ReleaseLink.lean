@@ -52,7 +52,7 @@ theorem releaseTail (small : Cursor.wide b.limit = false) (rest : b.limit.toNat 
     ∃ v, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg KA.unlockCursor
       iprop(u.own cpu ∗ owned b real r a word)
       Release.Branch.program (jumpPc (u.regs.get 1)) iprop(v.own cpu ∗ owned b real r a word) ∧
-      Release.Branch.Returned b u v (a+4096) cursorDepth := by
+      Release.Branch.Returned b u v (a+4096) cursorDepth (released b r a) := by
   obtain ⟨v,path,done⟩ := releaseOuter (rsw := rsw) cpu hc image p cov ram small rest drop
   refine ⟨v,?_,done⟩
   apply (path.frame iprop((block (a+4096) 4096 (finalTable b r a word) ∗

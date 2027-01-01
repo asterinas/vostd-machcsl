@@ -32,14 +32,15 @@ theorem nameAdvance (frame : Frame d sp cur) (ok : Layout sp cur)
       SkipEnter.Parent t sp cur caller ∧
       t.regs.get 10 = .lit (addr (len-Fdt.align4 (size+1))) ∧
       SkipEnter.Position t.cells cur (j+Fdt.align4 (size+1)) (len-Fdt.align4 (size+1)) ∧
-      t.cells = saved s.cells cur (addr (j+Fdt.align4 (size+1))) (addr (len-Fdt.align4 (size+1))) := by
+      High s.regs t.regs ∧ t.cells = saved s.cells cur (addr (j+Fdt.align4 (size+1))) (addr (len-Fdt.align4 (size+1))) := by
   let u := Model.mk (sized s.regs size) s.cells
   have args : SkipEnter.Parent u sp cur caller := ⟨h.stack,h.cursor,h.arg⟩
   obtain ⟨v,spent,call,count,cells⟩ := consumeName (mask := mask) (j := j) (len := len)
     (k := Fdt.align4 (size+1)) args frame h.ptr h.left rfl room small
   have pos : SkipEnter.Position v.cells cur (j+Fdt.align4 (size+1)) (len-Fdt.align4 (size+1)) := by
     rw [cells]; exact savedPosition frame ok
-  refine ⟨v,?_,call,count,pos,cells⟩
+  refine ⟨v,?_,call,count,pos,High.trans (by constructor <;> rfl)
+    (High.step spent (by kernel_rfl)),cells⟩
   rw [show 3 = 2+1 by decide,run_split,nameSize h (by omega) small,Option.bind_some]
   change Family.run mask d spend u 1 = _
   rw [Family.run,spent,Option.bind_some,Family.run]

@@ -35,40 +35,52 @@ theorem Cell.ofNode {b : BootConfig} {m : Memory} {a limit : PAddr}
   obtain ⟨x,lock,clear⟩ := node.unlocked
   exact ⟨x,node.frame,lock,clear,node.stray,node.level⟩
 
-structure Ready (b : BootConfig) (s : State) (a limit : PAddr) (x : BitVec 32) (d : Nat) :
+/-- Arguments shared by both cursor creations. The frame holds the
+call site and the exclusive end of the virtual interval. -/
+structure ReadyAt (b : BootConfig) (s : State) (a limit : PAddr) (x : BitVec 32) (d : Nat)
+    (source lo hi : PAddr) :
     Prop extends Cell b s.mem a limit x where
   stack : s.regs.get 2 = New.sp d
   selected : s.regs.get 9 = a
-  start : s.regs.get 19 = direct 0
+  start : s.regs.get 19 = lo
   bias : s.regs.get 25 = Setup.metaBase
   room : Cursor.Room d
   depth : 240 ≤ d
   space : Walk.StackSpace s.mem
-  locals : New.Locals s.mem limit d
+  locals : New.FrameArgs s.mem d source hi
 
-structure Args (s : State) (a limit : PAddr) (d : Nat) : Prop where
+abbrev Ready (b : BootConfig) (s : State) (a limit : PAddr) (x : BitVec 32) (d : Nat) :=
+  ReadyAt b s a limit x d Cursor.location (direct 0) (direct limit)
+
+structure ArgsAt (s : State) (a : PAddr) (d : Nat) (source lo hi baseVA : PAddr) : Prop where
   stack : s.regs.get 2 = New.sp d
   token : s.regs.get 10 = Stack.addr d + 327
-  location : s.regs.get 11 = Cursor.location
+  location : s.regs.get 11 = source
   ptr : s.regs.get 12 = New.sp d + 128
-  beginAt : s.regs.get 13 = subtreeBase limit
-  start : s.regs.get 14 = direct 0
-  stop : s.regs.get 15 = direct limit
+  beginAt : s.regs.get 13 = baseVA
+  start : s.regs.get 14 = lo
+  stop : s.regs.get 15 = hi
   ra : s.regs.get 1 = returnPC
   saved : Read imageBank s.mem (New.sp d + 128) 8 (Slot.va a 0)
 
-structure Post (b : BootConfig) (s t : State) (a limit : PAddr) (x : BitVec 32) (d : Nat) : Prop
-    extends Args t a limit d where
+abbrev Args (s : State) (a limit : PAddr) (d : Nat) :=
+  ArgsAt s a d Cursor.location (direct 0) (direct limit) (subtreeBase limit)
+
+structure PostAt (b : BootConfig) (s t : State) (a limit : PAddr) (x : BitVec 32) (d : Nat)
+    (source lo hi baseVA : PAddr) : Prop extends ArgsAt t a d source lo hi baseVA where
   level : t.regs.get 8 = Cursor.level limit
-  ending : t.regs.get 9 = direct limit
-  origin : t.regs.get 19 = direct 0
+  ending : t.regs.get 9 = hi
+  origin : t.regs.get 19 = lo
   descriptor : t.regs.get 22 = Slot.va a 0
   gp : t.regs.get 3 = s.regs.get 3
   lock : Word t.mem (field b a) 4 (x ^^^ 1)
   edits : ∃ m, Writes s.mem m (field b a) 4 ∧
     Writes m t.mem (physical (New.sp d + 128)) 8
-  locals : New.Locals t.mem limit d
+  locals : New.FrameArgs t.mem d source hi
   space : Walk.StackSpace t.mem
+
+abbrev Post (b : BootConfig) (s t : State) (a limit : PAddr) (x : BitVec 32) (d : Nat) :=
+  PostAt b s t a limit x d Cursor.location (direct 0) (direct limit) (subtreeBase limit)
 
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (cpu : CPU) (b : BootConfig) (s : State) (a limit : PAddr) (x : BitVec 32) (d : Nat) :

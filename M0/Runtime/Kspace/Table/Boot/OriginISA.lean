@@ -1,11 +1,12 @@
-import M0.Runtime.Format.Allocator
+import M0.Runtime.Format.KernelFields.Allocator
 import M0.Runtime.Kspace.Table.Boot.Root
 import M0.Runtime.Kspace.Table.Unlock.Proof
 import M0.Runtime.Kspace.Table.DirectMap.PTE.Encode.ISA
 
 /-! Identify the extension word used for the boot descriptor leaves
 and carry it to the start of permanent root construction. The allocator,
-bounded logging, pool balance and root setup all preserve this word. -/
+bounded logging, pool balance and root setup all preserve this word and
+retain the later kernel mapping inputs. -/
 namespace M0.Runtime.Kspace.Table.Boot
 open MachCSL M0.Early Allocation Metadata Metadata.Borrow FrameAllocator
 open Report (Word)
@@ -25,18 +26,22 @@ def DescriptorPolicy (b : BootConfig) (r : FreeRAM) (tree : Tree.Model) (w : PAd
       (Mapping.complete b w (Mapping.remaining b)) z r tree q
 
 theorem allocatorISA (p : Plan b) (all : Input.mappedAll b)
-    (h : Input.allocatorPost img b s t r tree) :
+    (h : Input.allocatorPost img b s t r tree) (seed : KernelFields.Seed s) :
     ∃ w, DescriptorPolicy b r tree w ∧ ISA t.mem w := by
   obtain ⟨_,prior,path⟩ := h
   rw [ite_eq_left all] at path
   obtain ⟨_,_,_,_,_,used,init,_,call,charge,complete,_,_⟩ := path
   rw [Input.borrowPost,ite_eq_left all.1] at prior
-  obtain ⟨_,_,_,_,z,q,_,_,_,_,_,⟨w,policy,reached⟩,left⟩ := prior
+  obtain ⟨_,_,_,_,z,q,entry,walk,published,args,resumed,⟨w,policy,reached⟩,left⟩ := prior
   rw [Input.returnPost,ite_eq_left all.2] at left
   have last : Mapping.Policy q w := policy.keep reached.writes
-  exact ⟨w,⟨z,q,policy,reached⟩,
-    complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep last.armed))))),
-    complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep last.isa)))))⟩
+  have kernel := seed.prepare entry walk published args resumed
+  refine ⟨w,⟨z,q,policy,reached⟩,
+    ⟨complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep last.armed))))),
+    complete.keep (charge.keep (call.keep (init.keep (used.keep p (left.keep last.isa)))))⟩,kernel.move ?_⟩
+  intro addr len value cell old
+  cases cell <;> exact complete.keep (charge.keep
+    (call.keep (init.keep (used.keep p (left.keep (reached.writes.word old))))))
 
 theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursive b)
     (cell : ISA s.mem w) : ISA t.mem w := by
@@ -47,10 +52,13 @@ theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursiv
   have intact : Writes j.mem u.mem initStackPA initStackSize := balance.mem ▸ progress.stack
   obtain ⟨_,_,_,step,done⟩ := out.trace
   rw [dispatch.mem]
-  exact ⟨done.keep (step.shared (intact.keep (issue.keep (issue.search.keep cell.armed))
-      (by decide +kernel))),
-    done.keep (step.shared (intact.keep (issue.keep (issue.search.keep cell.mask))
-      (by decide +kernel)))⟩
+  apply cell.move
+  intro addr len value c old
+  cases c
+  case' field f => cases f
+  all_goals
+    exact done.keep (step.shared (intact.keep (issue.keep (issue.search.keep old))
+      (by decide +kernel)))
 
 theorem Opened.keep (opened : Opened b s t a Next.tableSP x) (p : Plan b)
     (h : Client b s a Next.tableSP x) {q : PAddr} {k} {val : BitVec (8*k)}
@@ -72,7 +80,6 @@ theorem Opened.keep (opened : Opened b s t a Next.tableSP x) (p : Plan b)
 
 theorem Opened.isa (opened : Opened b s t a Next.tableSP x) (p : Plan b)
     (h : Client b s a Next.tableSP x) (cell : ISA s.mem w) : ISA t.mem w :=
-  ⟨opened.keep p h cell.armed (by decide +kernel) (by decide +kernel) (by decide +kernel),
-   opened.keep p h cell.mask (by decide +kernel) (by decide +kernel) (by decide +kernel)⟩
+  cell.move fun c old => opened.keep p h old c.bounds.1 c.bounds.2 c.counter
 
 end M0.Runtime.Kspace.Table.Boot

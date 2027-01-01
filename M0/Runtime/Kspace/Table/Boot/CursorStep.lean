@@ -29,7 +29,7 @@ theorem keep {q : PAddr} {k : Nat} {value : BitVec (8*k)}
 
 theorem isa (post : Post s t d pa target remaining l) (room : Cursor.Room d)
     (cell : PTE.Encode.ISA s.mem word) : PTE.Encode.ISA t.mem word :=
-  ⟨post.keep room cell.armed (by decide +kernel),post.keep room cell.mask (by decide +kernel)⟩
+  cell.move fun c old => post.keep room old c.above
 
 theorem metadata (post : Post s t d pa target remaining l) (room : Cursor.Room d)
     (p : Plan b) (frame : Slot.Frame b root) (held : Cursor.Lock.Held b s.mem a limit)

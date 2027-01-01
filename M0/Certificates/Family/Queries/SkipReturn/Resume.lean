@@ -51,7 +51,8 @@ theorem again (src : Source d dt) (h : Returned d s sp cur j len)
   have ok : SkipEnter.Ready u sp cur caller :=
     ⟨⟨a,b,c.trans ready.arg⟩,tag,bound.trans ready.bound⟩
   obtain ⟨v,call,done⟩ := SkipEnter.recur (mask := mask) (d := d) ok
-  refine ⟨v,?_,⟨done.toEntry,done.saved,done.ret,done.cells.trans cells⟩⟩
+  refine ⟨v,?_,⟨done.toEntry,done.saved,done.ret,done.cells.trans cells,
+      (High.step step (by kernel_rfl)).trans done.high⟩⟩
   rw [Family.run,step,Option.bind_some]
   change Family.run mask d SkipEnter.again u 1 = _
   rw [Family.run,call,Option.bind_some,Family.run]
@@ -63,6 +64,7 @@ theorem siblingCall (src : Source d dt) (h : Output s sp cur (parent cur caller)
   obtain ⟨u,step,post,ready,cells⟩ := wake (mask := mask) (d := d) h room small
   obtain ⟨v,path,done⟩ := again src post ready word
   exact ⟨v,by rw [Family.run,step,Option.bind_some]; exact path,
-    ⟨done.toEntry,done.saved,done.ret,done.cells.trans cells⟩⟩
+    ⟨done.toEntry,done.saved,done.ret,done.cells.trans cells,
+      (High.step step (by kernel_rfl)).trans done.high⟩⟩
 
 end M0.Runtime.Reloc.Family.Queries.SkipReturn

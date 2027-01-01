@@ -75,7 +75,7 @@ theorem belowBoundary :
     let b := (input false).config
     Boot.Linear.count b = 511 ∧ Boot.Linear.Fill.descriptorLevel b = 3 ∧
     Boot.Linear.Fill.descriptorEnd b = 0xffffe00200000000 ∧
-    Boot.Linear.Fill.selectionPC b = Cursor.Find.exitPC ∧
+    (Boot.DescriptorMap.guard b).index = 2 ∧
     Boot.Linear.tailPage b = .large .second ∧ Boot.Linear.Fill.slots b = 511 ∧
     Boot.Linear.Fill.endAt b = 2^39 - 4096 ∧ Boot.Linear.Fill.childSlots b = 511 ∧
     ∀ word : PAddr, Enter.selected (Boot.Linear.table word (Boot.Linear.count b)) 511 = 0 := by
@@ -99,20 +99,28 @@ inductive Ending where
   | whole
   | base
   | manyBase
+  | tiny
   | medium
+  | lastSlot
+  | oneMore
   | mixed
 
 -- Place the DTB near the top of each bank so the low allocator has
 -- room for the descriptor array of the entire advertised bank.
 private def stub : Ending → Reset.Args
+  | .tiny => regression_stub 13 0x3e00
   | .medium => regression_stub 13 0x7e00
+  | .lastSlot | .oneMore => regression_stub 13 0x27e00
   | _ => regression_stub 13 0x3fe00
 
 private def visible : Ending → RamBank
   | .whole => ⟨0x80000000,2^30⟩
   | .base => ⟨0x80000000,2^30 + 4096⟩
   | .manyBase => ⟨0x80000000,2^30 + 511 * 4096⟩
+  | .tiny => ⟨0x80000000,64 * 2^20⟩
   | .medium => ⟨0x80000000,128 * 2^20⟩
+  | .lastSlot => ⟨0x80000000,640 * 2^20⟩
+  | .oneMore => ⟨0x80000000,640 * 2^20 + 4096⟩
   | .mixed => ⟨0x80000000,2^30 + 2^21 + 4096⟩
 
 private def small (e : Ending) : Family.Hardware := { hw false with ram := visible e }
@@ -136,15 +144,33 @@ theorem endpoints (e : Ending) :
     let bytes := Metadata.Descriptor.amount b
     let slots := Boot.Linear.Fill.slots b
     let mapped := Boot.Linear.Fill.endAt b
-    Boot.Linear.Fill.descriptorLevel b = 2 ∧ mapped = b.limit.toNat ∧
-    Boot.Linear.Fill.selectionPC b = Cursor.Find.nextPC false ∧
+    (Boot.DescriptorMap.guard b).index = (if e matches .tiny then 0 else 1) ∧
+    mapped = b.limit.toNat ∧ (Boot.DescriptorMap.width b).width = 4096 ∧
+    Boot.DescriptorMap.mappedLeaves b = (if e matches .tiny then 256 else 512) ∧
+    (Boot.DescriptorMap.following b).bytes.toNat =
+      (match e with
+       | .tiny | .medium | .lastSlot => 0
+       | .whole => 4 * 2^20
+       | .oneMore => 2^21 + 4096
+       | .base => 8 * 2^20 + 4096
+       | .manyBase => 8 * 2^20 + 8 * 4096
+       | .mixed => 8 * 2^20 + 9 * 4096) ∧
+    Boot.KernelStart.finalPC b =
+      (match e with
+       | .tiny | .medium => Boot.KernelMap.nextPC
+       | .lastSlot => AllocEntry.allocatePC
+       | _ => KA.cursorMap) ∧
+    Boot.KernelStart.prepared b = (match e with | .tiny | .medium => true | _ => false) ∧
     match e with
     | .whole => Boot.Linear.count b = 3 ∧ slots = 0 ∧ bytes = 16 * 2^20
     | .base | .manyBase => Boot.Linear.count b = 3 ∧
         (Boot.Linear.tailPage b).level = 1 ∧ slots = (if e matches .base then 1 else 511) ∧
         bytes = 16 * 2^20 + (if e matches .base then 4096 else 8 * 4096)
+    | .tiny => Boot.Linear.count b = 2 ∧ slots = 32 ∧ bytes = 2^20
     | .medium => Boot.Linear.count b = 2 ∧
         (Boot.Linear.tailPage b).level = 2 ∧ slots = 64 ∧ bytes = 2^21
+    | .lastSlot => slots = 320 ∧ bytes = 10 * 2^20 ∧ Boot.DescriptorMap.Chain.fuel b = 4
+    | .oneMore => slots = 320 ∧ bytes = 10 * 2^20 + 4096 ∧ Boot.DescriptorMap.Chain.fuel b = 3
     | .mixed => Boot.Linear.count b = 3 ∧
         (Boot.Linear.tailPage b).level = 2 ∧ slots = 1 ∧ bytes = 16 * 2^20 + 9 * 4096 ∧
         Boot.Linear.Fill.childSlots b = 1 := by

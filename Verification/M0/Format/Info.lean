@@ -1,6 +1,7 @@
 import Verification.M0.Request
 import M0.Runtime.Format.Info
 import M0.Code.TableCursorImage
+import M0.Code.TableDescriptorImage
 
 /-! The console ECALL, loop branches, return and remaining bytes of the
 level string are checked against the original, loaded ELF. -/
@@ -20,6 +21,7 @@ theorem table_symbols : image.checkSymbols KA.tableBindings = true := by decide 
 theorem table_guard_symbols : image.checkSymbols KA.tableGuardBindings = true := by decide +kernel
 theorem table_loop_symbols : image.checkSymbols KA.tableLoopBindings = true := by decide +kernel
 theorem table_cursor_symbols : image.checkSymbols KA.tableCursorBindings = true := by decide +kernel
+theorem table_descriptor_symbols : image.checkSymbols KA.tableDescriptorBindings = true := by decide +kernel
 theorem table_map_symbols : image.checkSymbols KA.tableMapBindings = true := by decide +kernel
 theorem table_entry_symbols : image.checkSymbols KA.tableEntryBindings = true := by decide +kernel
 theorem table_down_symbols : image.checkSymbols KA.tableDownBindings = true := by decide +kernel

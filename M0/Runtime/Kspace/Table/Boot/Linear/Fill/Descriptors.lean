@@ -17,22 +17,25 @@ variable {b : BootConfig} {s t u v z w y j : State} {a word : PAddr}
 
 open FrameMeta
 
-theorem initialLength (p : Plan b) (small : Cursor.wide b.limit = false)
+def physicalBounds (b : BootConfig) :=
+  ((Track.region b).base,Descriptor.amount b + (Track.region b).base)
+
+theorem initialBounds (p : Plan b) (small : Cursor.wide b.limit = false)
     (h : FirstMapping img b s t r a x word) :
-    DirectMap.Next.length t.regs = Descriptor.amount b := by
+    savedBounds t = physicalBounds b := by
   obtain ⟨_,src,_,mapped,_,finished⟩ := h.install small
   obtain ⟨_,_,sent⟩ := mapped.choose_spec.2.trace
   obtain ⟨_,_,_,kept,_⟩ := finished.fields sent.ra
   obtain ⟨q,⟨_,_,_,_,seg⟩,post⟩ := mapped
-  rw [savedLength (boundsRestored (s := src) kept),savedLength post.saved,
-    DirectMap.Next.length,seg.2,seg.1]
-  change (Descriptor.pages b <<< 12) + (Track.region b).base - (Track.region b).base = _
-  rw [BitVec.add_sub_cancel, (Descriptor.rounded p.valid).2]
+  rw [boundsRestored (s := src) kept,post.saved,savedBounds,seg.2,seg.1]
+  change ((Track.region b).base,(Descriptor.pages b <<< 12) + (Track.region b).base) = _
+  rw [(Descriptor.rounded p.valid).2]
+  rfl
 
-theorem Complete.next (h : Complete img b s z r a x word)
+theorem Complete.endpoints (h : Complete img b s z r a x word)
     (p : Plan b) (small : Cursor.wide b.limit = false) :
     ∃ t, DescriptorCall b t z a word (Cursor.Dfs.slice b.limit).stop ∧
-      DirectMap.Next.length t.regs = Descriptor.amount b := by
+      savedBounds t = physicalBounds b := by
   obtain ⟨v,out,finish⟩ := h.trace
   rw [(releaseBounds out.bounds small).2]
   by_cases zero : b.limit.toNat % 2^30 = 0
@@ -40,12 +43,21 @@ theorem Complete.next (h : Complete img b s z r a x word)
     rw [ite_eq_left zero] at finish
     subst z
     obtain ⟨_,t,reached,call⟩ := out.aligned zero
-    obtain ⟨_,first,eq⟩ := reached.length zero
-    exact ⟨t,call.toDescriptorCall,eq.trans (initialLength p small first)⟩
+    obtain ⟨_,first,eq⟩ := reached.physicalBounds zero
+    exact ⟨t,call.toDescriptorCall,eq.trans (initialBounds p small first)⟩
   rw [ite_eq_right zero]
   rw [ite_eq_right zero] at finish
-  obtain ⟨_,first,eq⟩ := out.length zero
-  exact ⟨v,finish.toDescriptorCall,eq.trans (initialLength p small first)⟩
+  obtain ⟨_,first,eq⟩ := out.physicalBounds zero
+  exact ⟨v,finish.toDescriptorCall,eq.trans (initialBounds p small first)⟩
+
+theorem Complete.next (h : Complete img b s z r a x word)
+    (p : Plan b) (small : Cursor.wide b.limit = false) :
+    ∃ t, DescriptorCall b t z a word (Cursor.Dfs.slice b.limit).stop ∧
+      DirectMap.Next.length t.regs = Descriptor.amount b := by
+  obtain ⟨t,call,eq⟩ := h.endpoints p small
+  refine ⟨t,call,?_⟩
+  change (savedBounds t).2 - (savedBounds t).1 = _
+  rw [eq,physicalBounds,BitVec.add_sub_cancel]
 
 def descriptorStart (b : BootConfig) := Slot.va (trackedStart b) 0
 

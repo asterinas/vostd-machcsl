@@ -1,5 +1,6 @@
 import M0.Runtime.Format.Range
 import M0.Runtime.Format.Descriptors
+import M0.Runtime.Format.KernelFields.Terminal
 import M0.Safety.Spill
 
 /-! The descriptor route reuses a single sequence of continuation steps.
@@ -61,7 +62,13 @@ theorem flowDescriptors (c : Reloc.Certificate img dt i.config.harts)
   have logged : i.Flow k img (i.loggedPoint (GF := GF) k img n) logConfig :=
     Flow.next i k range fun s fw => i.toLogged k (n := n) s code data (i.initial img fw)
   refine ⟨ap,fmt,hit,Flow.next i k logged ?_⟩
-  exact fun s fw => i.toDescriptors k (n := n) s code alloc fits geo clear (i.loaded img fw fits)
+  intro s fw
+  have offset : i.logOffset k img n s.regs := by
+    intro r xs m initial
+    have start := initial.reached
+    rw [entryRegisters.start i k s.entry s.registers img] at start
+    exact i.offsetAtLog k c geo (i.geometryFits geo code.linked.tailLayout fits) start
+  exact i.toDescriptors k (n := n) s offset code alloc fits geo clear (i.loaded img fw fits)
 
 def SupportedLayout (b : BootConfig) : Prop := Geometry.Suitable b ∨ Geometry.Crossing b
 

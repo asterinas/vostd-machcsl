@@ -12,7 +12,6 @@ set_option maxHeartbeats 128000000
 
 private inductive Method where
   | shared
-  | replay
   | dynamic
   | observed
 
@@ -25,8 +24,6 @@ private def methodFor (tree : File) : Method := Id.run do
   if Pattern.covered image tree r.children.items true && Pattern.Discovery.fits image tree &&
       Pattern.Search.fits image tree r.children.parent r.children.start r.lookupBlocks &&
       argsFit tree && reserveFit tree && initrdFit tree then return .shared
-  if Queries.arguments image tree && Queries.reservations image tree &&
-      Queries.initramfs image tree then return .replay
   return .dynamic
 
 private def follow (x : Ident) (tag : String) := mkIdent (x.getId.appendAfter tag)
@@ -66,15 +63,10 @@ private def checkActive (src file : Ident) (profile : Option Ident) : CommandEla
     if let some u := profile then
       elabCommand (← `(theorem $u : Uniform image $src :=
         .of_ready $ready (by kernel_rfl) (by kernel_rfl) (by kernel_rfl) (by decide +kernel)))
-  | .replay =>
-    logInfo "Replaying file-specific searches and CPU walk"
+  | .dynamic =>
+    logInfo "Checking the traversal, independent searches and both status branches"
     elabCommand (← `(replay_boot $src as $file))
     if let some u := profile then loopProfile src u cert file
-  | .dynamic =>
-    logInfo "Checking file-specific traversal lengths and both status branches"
-    elabCommand (← `(check_dynamic $src as $cert))
-    elabCommand (← `(theorem $file : BootFile $src := BootFile.of_searches $cert))
-    if let some u := profile then loopProfile src u cert cert
   | .observed =>
     if profile.isSome && positions.length != 1 then
       throwError "The ISA branches did not join. A reusable source needs a proof for every nonempty selection. The selected path can be checked with M0_TARGET_DTB."

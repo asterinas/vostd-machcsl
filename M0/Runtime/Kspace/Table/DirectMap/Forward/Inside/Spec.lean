@@ -11,12 +11,12 @@ open Cursor.Dfs.Start (Depth)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2400000
 
-variable {s t : State} {base sp start : PAddr} {l : Page} {g : Depth}
+variable {s t : State} {base sp start : PAddr} {l : Page} {g : Page}
 
 def index (l : Page) (start : PAddr) :=
   Check.shiftedLevel l (advanceAt start l) &&& 511
 
-structure Ready (s : State) (base sp start : PAddr) (l : Page) (g : Depth) : Prop
+structure Ready (s : State) (base sp start : PAddr) (l : Page) (g : Page) : Prop
     extends ReadyAt s base sp start l g where
   lower : bcond .BGEU l.tag g.tag = false
   inside : index l start ≠ 0

@@ -12,7 +12,7 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory} {exec : Bool}
 
 variable {old pa va : PAddr} {i : Nat} {q : PAddr} {k : Nat}
 open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
@@ -21,7 +21,7 @@ structure Layout (d : Nat) : Prop where
   room : Cursor.Room d
   lower : 304 ≤ d
 
-theorem Ready.layout (h : Ready b s a d l old pa i va) : Layout d := ⟨h.room,h.lower⟩
+theorem Ready.layout (h : Ready b s a d l old pa i va exec) : Layout d := ⟨h.room,h.lower⟩
 
 namespace Layout
 variable (r : Layout d)
@@ -102,8 +102,8 @@ theorem descriptor {m' : Memory}
     · exact keep 88 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
     · exact keep 104 (by decide) (by rw [Check.guardAt,BitVec.add_assoc,BitVec.add_assoc]; rfl)
 
-theorem request {m' : Memory} (h : Enter.RequestFor m d l pa)
-    (edit : Writes m m' (physical (sp d)) 48) : Enter.RequestFor m' d l pa := by
+theorem request {m' : Memory} (h : Enter.RequestFor m d l pa exec)
+    (edit : Writes m m' (physical (sp d)) 48) : Enter.RequestFor m' d l pa exec := by
   have keep (off : Nat) {n : Nat} {x : BitVec (8*n)}
       (w : Read imageBank m (Stack.addr d + BitVec.ofNat 64 off) n x)
       (small : off ≤ 216 := by decide) :
@@ -133,8 +133,8 @@ theorem held {limit : PAddr} (p : Plan b) (room : Cursor.Room d) (h : Cursor.Loc
     Cursor.Lock.Held b t.mem a limit :=
   h.keep p out.writes (Layout.high ⟨room,out.lower⟩)
 
-theorem request (room : Cursor.Room d) (h : Enter.RequestFor s.mem d l pa) :
-    Enter.RequestFor t.mem d l pa :=
+theorem request (room : Cursor.Room d) (h : Enter.RequestFor s.mem d l pa exec) :
+    Enter.RequestFor t.mem d l pa exec :=
   Layout.request ⟨room,out.lower⟩ h out.writes
 
 end Post

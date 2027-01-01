@@ -14,59 +14,85 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
+variable {exec : Bool}
 variable {s t u : State} {d : Nat} {a limit pa : PAddr} {l : Depth} {page live : Page} {guard : Depth} {m n : Memory}
 
-def stagedFor (s : State) (d : Nat) (limit pa : PAddr) (page : Page) (guard : Depth) : State :=
-  scaledAt (checkedAt (opened (pushed s d) d limit pa) page guard) page
+variable {va last : PAddr} {guardLevel : Page}
 
-def shiftedFor (s : State) (d : Nat) (limit pa : PAddr) (page : Page) (guard : Depth) :=
-  (stagedFor s d limit pa page guard).set 11 page.word
+def stagedCursor (s : State) (d : Nat) (va last : PAddr) (page : Page) (guardLevel : Page) : State :=
+  scaledAt (checkedCursor (openedCursor (pushed s d) d va last) page guardLevel) page
 
-def finalFor (s : State) (d : Nat) (limit pa : PAddr) (page live : Page) (guard : Depth) :=
-  resultFor (maskedAt (shiftedFor s d limit pa page guard) page) d limit pa live
+def shiftedCursor (s : State) (d : Nat) (va last : PAddr) (page : Page) (guardLevel : Page) :=
+  (stagedCursor s d va last page guardLevel).set 11 page.word
 
-theorem enterRunFor (h : ReadyFor s d limit pa page live guard) :
-    Early.run entry s prefixSites imageBank = some (shiftPC,stagedFor s d limit pa page guard) := by
+def finalCursor (s : State) (d : Nat) (va last : PAddr) (page live : Page) (guardLevel : Page) :=
+  cursorResult (maskedAt (shiftedCursor s d va last page guardLevel) page) d (last - va) live
+
+theorem enterCursor (h : CursorInput s d pa va last page live guardLevel exec) :
+    Early.run entry s prefixSites imageBank = some (shiftPC,stagedCursor s d va last page guardLevel) := by
   have obj := h.fieldsAfter h.pushFrameEdits
   have request := h.requestAfter h.pushFrameEdits
-  have bounds := boundsRunFor (s := pushed s d) h.forward obj request h.cursor h.arg
-  have level := levelRunFor (s := opened (pushed s d) d limit pa) obj request h.bound rfl rfl
-  have scale := factorRunAt (s := checkedAt (opened (pushed s d) d limit pa) page guard)
+  have bounds := boundsCursor (s := pushed s d) h.forward obj request h.cursor h.arg
+  have level := levelCursor (s := openedCursor (pushed s d) d va last) obj request h.bound rfl rfl
+  have scale := factorRunAt (s := checkedCursor (openedCursor (pushed s d) d va last) page guardLevel)
     (page := page) rfl
-  exact Early.run_chain (pushRunFor h) (Early.run_chain (Early.run_chain bounds level) scale)
+  exact Early.run_chain (pushCursor h) (Early.run_chain (Early.run_chain bounds level) scale)
 
-theorem finishRunFor (h : ReadyFor s d limit pa page live guard) :
-    Early.run maskPC (shiftedFor s d limit pa page guard) suffixSites imageBank =
-      some (targetFor live page,finalFor s d limit pa page live guard) := by
+theorem finishCursor (h : CursorInput s d pa va last page live guardLevel exec) :
+    Early.run maskPC (shiftedCursor s d va last page guardLevel) suffixSites imageBank =
+      some (targetFor live page,finalCursor s d va last page live guardLevel) := by
   have obj := h.fieldsAfter h.pushFrameEdits
   have space : Walk.StackSpace (pushed s d).mem := fun ok => h.pushEdits.has (h.space ok)
-  have aligned : (page.word + (-1)) &&& direct pa = 0 := by
-    have eq := page.low (direct pa)
+  have aligned : (page.word + (-1)) &&& va = 0 := by
+    have eq := page.low va
     rw [(Page.fits_iff.mp h.fit).2.2] at eq
     exact BitVec.eq_of_toNat_eq eq
-  have pick := maskRunAt (s := shiftedFor s d limit pa page guard) (page := page) rfl rfl aligned
-  have finish := checkRunFor (s := maskedAt (shiftedFor s d limit pa page guard) page) (page := page)
+  have pick := maskCursor (s := shiftedCursor s d va last page guardLevel) (page := page) rfl rfl aligned
+  have finish := checkCursor (s := maskedAt (shiftedCursor s d va last page guardLevel) page) (page := page)
     h.origin.1 space rfl obj rfl h.room h.fit.1 h.origin.2 rfl rfl rfl rfl rfl
   exact Early.run_chain pick finish
 
-theorem postFor (h : ReadyFor s d limit pa page live guard) :
-    PostFor s (finalFor s d limit pa page live guard) d limit pa page live guard := by
-  have last := Writes.store (pushed s d).mem (physical (sp d)) 8 0
-  have edits : Writes s.mem (finalFor s d limit pa page live guard).mem (physical (sp d)) 160 :=
-    h.pushFrameEdits.trans (last.widen (by omega) (by omega))
+theorem postCursor (h : CursorInput s d pa va last page live guardLevel exec) :
+    CursorPost s (finalCursor s d va last page live guardLevel) d pa va last page live guardLevel exec := by
+  have alignment := Writes.store (pushed s d).mem (physical (sp d)) 8 0
+  have edits : Writes s.mem (finalCursor s d va last page live guardLevel).mem (physical (sp d)) 160 :=
+    h.pushFrameEdits.trans (alignment.widen (by omega) (by omega))
   have slot := h.origin.1
-  have zero : Read imageBank (finalFor s d limit pa page live guard).mem (sp d) 8 0 :=
+  have zero : Read imageBank (finalCursor s d va last page live guardLevel).mem (sp d) 8 0 :=
     ⟨slot.1,same (h.pushEdits.has (h.space slot.2)) 0⟩
   refine ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,?_,h.fieldsAfter edits,
-    h.requestAfter edits,h.saved last,zero,fun ok => edits.has (h.space ok),
-    ⟨_,h.pushEdits,last⟩,edits⟩
+    h.requestAfter edits,h.saved alignment,zero,fun ok => edits.has (h.space ok),
+    ⟨_,h.pushEdits,alignment⟩,edits⟩
   intro k hk
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
   obtain ⟨k₂,k₈,k₉,k₁₀,k₁₁,k₁₂,k₁₃,k₁₄,k₂₀,k₂₁,k₂₂⟩ := hk
-  simp only [finalFor,resultFor,maskedAt,shiftedFor,stagedFor,scaledAt,checkedAt,opened,pushed,State.set,
+  simp only [finalCursor,cursorResult,maskedAt,shiftedCursor,stagedCursor,scaledAt,checkedCursor,
+    openedCursor,pushed,State.set,
     RegMap.get,RegMap.set,ite_eq_right k₂,ite_eq_right k₈,ite_eq_right k₉,ite_eq_right k₁₀,
     ite_eq_right k₁₁,ite_eq_right k₁₂,ite_eq_right k₁₃,ite_eq_right k₁₄,ite_eq_right k₂₀,
     ite_eq_right k₂₁,ite_eq_right k₂₂]
+
+abbrev stagedFor (s : State) (d : Nat) (limit pa : PAddr) (page : Page) (guard : Depth) :=
+  stagedCursor s d (direct pa) (direct limit) page (.large guard)
+
+abbrev shiftedFor (s : State) (d : Nat) (limit pa : PAddr) (page : Page) (guard : Depth) :=
+  shiftedCursor s d (direct pa) (direct limit) page (.large guard)
+
+abbrev finalFor (s : State) (d : Nat) (limit pa : PAddr) (page live : Page) (guard : Depth) :=
+  finalCursor s d (direct pa) (direct limit) page live (.large guard)
+
+theorem enterRunFor (h : ReadyFor s d limit pa page live guard) :
+    Early.run entry s prefixSites imageBank = some (shiftPC,stagedFor s d limit pa page guard) :=
+  enterCursor h.general
+
+theorem finishRunFor (h : ReadyFor s d limit pa page live guard) :
+    Early.run maskPC (shiftedFor s d limit pa page guard) suffixSites imageBank =
+      some (targetFor live page,finalFor s d limit pa page live guard) :=
+  finishCursor h.general
+
+theorem postFor (h : ReadyFor s d limit pa page live guard) :
+    PostFor s (finalFor s d limit pa page live guard) d limit pa page live guard :=
+  (postCursor h.general).linear
 
 abbrev staged (s : State) (d : Nat) (limit pa : PAddr) (page : Page := .large (first limit)) :=
   stagedFor s d limit pa page (first limit)

@@ -1,3 +1,5 @@
+import Verification.M0.Search.Children
+import Verification.M0.Search.Memory
 import M0.Certificates.Family.Traversal
 import M0.Certificates.Family.FromFile
 import M0.Certificates.Generation.Proposals
@@ -38,6 +40,14 @@ elab "iterator_cuts% " src:ident ", " index:num ", " parent:num ", " pos:num : t
 elab "traversal_route% " src:ident : term => do
   proposeRoute image (← embedded src) (← TraversalCache.children) (← TraversalCache.lookups)
 
+private def children (dt : File) (cached : Array Pattern.ChildShape) :=
+  Child.Route.proposeChildren image dt (Queries.parent dt) (Queries.firstChild dt) (cached := cached)
+
+elab "structural_children% " src:ident : term => do
+  let some schedule := children (← embedded src) (← TraversalCache.children)
+    | throwError "Could not reconstruct the children of /cpus"
+  return toExpr schedule
+
 /-- Each step discharges one guarded cut, using either the ordinary
 interpreter or the exact segment rule for this search. -/
 macro "check_traversal_steps " tacticStep:term : tactic =>
@@ -77,14 +87,16 @@ private def searchStep (src parts : Ident) (frame data fixed producer : Term) :
   let rule ← `(@Queries.Segments.names $frame $src $data rfl rfl $mask)
   checkedStep src frame mask data fixed rule code
 
-/-- The shared proof supplies its own exact length. Otherwise use the
-length of the checked cuts leading to the RAM decoder. -/
+/-- Use the shared length or the structural lookup before collecting
+any file-specific cuts leading to the RAM decoder. -/
 elab "check_memory " src:ident " as " steps:ident ", " proof:ident : command => do
   let tree ← liftTermElabM (embedded src)
   if Pattern.Discovery.fits image tree then
     elabCommand (← `(def $steps := Pattern.Discovery.count))
     elabCommand (← `(theorem $proof : Family.discover image $src $steps = true :=
       Pattern.Discovery.fits_ok (by kernel_rfl)))
+  else if let some candidate ← Structural.memory? src then
+    Structural.lookupMemory src steps proof candidate
   else if let some (code,n) ← TraversalCache.ram src proof tree then
     let count := Syntax.mkNumLit (toString n)
     elabCommand (← `(def $steps : Nat := $count))
@@ -150,13 +162,24 @@ theorem walkStep {dt : File} {x : Child.Item} {xs : List Child.Item} {first : Bo
 
 elab "check_route " src:ident " as " r:ident ", " entry:ident ", " walk:ident : command => do
   let tree ← liftTermElabM (embedded src)
-  let some q := Child.Route.propose image tree (cached := ← TraversalCache.children)
-      (lookups := ← TraversalCache.lookups)
-    | throwError "could not infer CPU cursors and child return points"
-  elabCommand (← `(def $r : Child.Route := traversal_route% $src))
-  enterProof src r entry tree q
+  let candidate ← Structural.processor? src
+  if let some processors := candidate then
+    if let some heads ← Structural.iterators? src then
+      return ← Structural.iteratorRoute src r entry walk processors heads
+  let schedule ← if let some candidate := candidate then do
+    let some steps := children tree (← TraversalCache.children)
+      | throwError "Could not reconstruct the children of /cpus"
+    Structural.entry src r entry candidate (← `(structural_children% $src))
+    pure steps
+  else do
+    let some q := Child.Route.propose image tree (cached := ← TraversalCache.children)
+        (lookups := ← TraversalCache.lookups)
+      | throwError "could not infer CPU cursors and child return points"
+    elabCommand (← `(def $r : Child.Route := traversal_route% $src))
+    enterProof src r entry tree q
+    pure q.children
   let mut heads := #[]
-  for x in q.children.items, i in [:q.children.items.length] do
+  for x in schedule.items, i in [:schedule.items.length] do
     let h := suffix walk s!"Step{i}"
     childProof src h tree i x.step
     heads := heads.push h
@@ -174,7 +197,7 @@ elab "check_traversal " src:ident " as " name:ident : command => do
   let walk := suffix name "Children"
   elabCommand (← `(check_memory $src as $blocks, $search))
   elabCommand (← `(check_route $src as $r, $entry, $walk))
-  elabCommand (← `(def $name : Family.Traversal image $src (harts $src) :=
-    ⟨$blocks,$r,$search,$entry,$walk,by kernel_rfl⟩))
+  Structural.certificate false name (← `(show Family.Traversal image $src (harts $src) from
+    ⟨$blocks,$r,$search,$entry,$walk,by kernel_rfl⟩)) [blocks,r]
 
 end M0.FileChecks

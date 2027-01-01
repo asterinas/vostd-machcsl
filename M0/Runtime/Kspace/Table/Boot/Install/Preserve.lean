@@ -102,8 +102,7 @@ theorem retained (h : Finished b src s t z a pa i) (post : Post b s t a pa word 
     Nat.le_trans Cursor.Dfs.Root.stackBelow (f.afterDataAt p 0 (by decide))
   exact ⟨lock.keep p saved (Nat.le_refl _),saved.keep top (.inl (high parent)),
     saved.keep sub (.inl (high held.frame)),
-    ⟨h.keep post p held.frame isa.armed (by decide +kernel) (by decide +kernel),
-      h.keep post p held.frame isa.mask (by decide +kernel) (by decide +kernel)⟩,
+    isa.move (fun c old => h.keep post p held.frame old c.above c.bounds.2),
     h.positioned post p held.frame cursor⟩
 
 theorem retainedFromEntry (h : Finished b src s t z a pa i) (post : Post b s t a pa word i n)

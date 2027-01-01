@@ -16,9 +16,12 @@ seven remaining cached pages. On the vacant path the
 to the physical limit, using 1 GiB, 2 MiB and 4 KiB pages as needed.
 It decodes the new Sv48 tables for every byte in this range and finds
 an empty entry for each higher address in the same root slot.
-For all three leaf sizes the proof releases the guards and reads root
-slot 448 for the descriptor array. The array size determines whether
-the cursor stops at the child lock or continues to a lower level.
+After releasing the direct-map guards, the proof follows root slot 448
+and maps the descriptor array. When that range finishes and two table
+frames remain in the cache, it follows root slot 511, installs the
+144 executable pages of this ELF and releases the kernel image cursor.
+[The checkpoint](M0/Runtime/Kspace/Table/Boot/KernelStart/Final.lean)
+also covers unfinished descriptor ranges and a short cache.
 If the physical end is at least 512 GiB and construction succeeds, the
 attempted 512 GiB mapping encounters an existing child and reaches `panic_fmt`.
 [Other outcomes and open obligations](docs/m0.md#proof-boundaries)

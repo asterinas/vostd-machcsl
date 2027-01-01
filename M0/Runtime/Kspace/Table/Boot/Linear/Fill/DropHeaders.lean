@@ -20,16 +20,21 @@ variable {u : State} {x : BitVec 32} {m n : Memory} {child : PAddr}
 
 structure Ancestors (b : BootConfig) (m : Memory) (r : FreeRAM) (a : PAddr) : Prop where
   parents : TailParents b m a
+  siblings : Siblings b m r a
   middle : ∃ size, TailMiddle b m (newPage b r a) size
 
 theorem Ancestors.transfer (h : Ancestors b m r a) (p : Plan b)
     (keep : ∀ {addr}, Slot.Frame b addr →
-      (addr = a ∨ addr = a+4096 ∨ addr = newPage b r a) → Retains b m n addr) :
+      (addr = a ∨ addr = a+4096 ∨ addr = newPage b r a ∨ addr ∉ (result b r a).cache.pending) →
+      Retains b m n addr) :
     Ancestors b n r a := by
   obtain ⟨size,mid⟩ := h.middle
-  refine ⟨h.parents.transfer p ?_,size,mid.transfer p (keep mid.frame (.inr (.inr rfl)))⟩
-  intro addr frame eq
-  exact keep frame (eq.imp_right Or.inl)
+  refine ⟨h.parents.transfer p ?_,?_,size,mid.transfer p (keep mid.frame (.inr (.inr (.inl rfl))))⟩
+  · intro addr frame eq
+    exact keep frame (eq.imp_right Or.inl)
+  intro c hit diff
+  obtain ⟨away,node⟩ := h.siblings c hit diff
+  exact ⟨away,node.transfer p (keep node.frame (.inr (.inr (.inr away))))⟩
 
 theorem Ancestors.stack (h : Ancestors b m r a) (p : Plan b)
     (edit : Writes m n initStackPA initStackSize) : Ancestors b n r a := by
@@ -40,11 +45,17 @@ theorem Ancestors.stack (h : Ancestors b m r a) (p : Plan b)
 
 theorem Ancestors.basePages (h : Ancestors b m r a) (p : Plan b)
     (edit : ChildKeeps b child m n) (frame : Slot.Frame b child)
+    (pending : child ∈ (result b r a).cache.pending)
     (root : child ≠ a) (parent : child ≠ a+4096) (distinct : child ≠ newPage b r a) :
     Ancestors b n r a := by
   apply h.transfer p
   intro addr outer eq q width val old low high
-  have neq : child ≠ addr := by rcases eq with rfl|rfl|rfl <;> assumption
+  have neq : child ≠ addr := by
+    rcases eq with rfl|rfl|rfl|away
+    · exact root
+    · exact parent
+    · exact distinct
+    exact fun eq => away (eq ▸ pending)
   have gap := AllocEntry.Success.slotsApart p outer frame neq
   exact edit.headers old (Nat.le_trans Cursor.Dfs.Root.stackBelow
     (Nat.le_trans (outer.afterDataAt p 0 (by decide)) low)) (by unfold apart at gap ⊢; omega)
@@ -82,33 +93,9 @@ theorem Published.ancestors (h : Published img b s z r a word) (p : Plan b)
       AllocEntry.Success.Preserved b addr callDepth (secondCall img w (newPage b r a)).mem y.mem :=
     (served.preserved p f cacheRoom.lower).trans
       (packed.preservedFromRequest p f served.input.frame neq callRoom (by decide +kernel))
-  obtain ⟨_,copy,inc⟩ := store.writes
+  obtain ⟨parents,header,siblings,level⟩ := publishNested p before.parents before.siblings frame old
+    root parent fresh.1 second diff preserve store.writes store.count
   rw [back.mem]
-  refine ⟨before.parents.transfer p ?_,_,⟨frame,store.count,?_⟩,?_,region⟩
-  · intro addr f eq
-    have own : nestedPage b r a ≠ addr := by
-      rcases eq with rfl|rfl
-      · exact fresh.1
-      exact second
-    have distinct : newPage b r a ≠ addr := by rcases eq with rfl|rfl <;> assumption
-    have sep := AllocEntry.Success.slotsApart p f frame distinct
-    intro loc width value prior lo hi
-    have kept := (preserve f own).keep prior (.inr (.inl ⟨lo,by omega⟩))
-    have high := Nat.le_trans (f.afterDataAt p 0 (by decide)) lo
-    exact inc.keep (copy.keep kept (.inl (Nat.le_trans (by decide +kernel) high)))
-      (by unfold apart at sep ⊢; omega)
-  · obtain ⟨val,free,lock⟩ := old
-    have flag := Table.Claim.flagPos p frame
-    have kept := (preserve frame diff).keep lock (.inr (.inl ⟨by omega,by omega⟩))
-    have high := frame.afterDataAt p 0 (by decide)
-    exact ⟨val,free,inc.keep (copy.keep kept (.inl (Nat.le_trans (by decide +kernel)
-      (Nat.le_trans high (by omega))))) (.inl (by omega))⟩
-  have pos : (Slot.pa b (newPage b r a) 0 + 3).toNat =
-      (Slot.pa b (newPage b r a) 0).toNat + 3 :=
-    Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
-  have kept := (preserve frame diff).keep lvl (.inr (.inl ⟨by omega,by omega⟩))
-  have high := frame.afterDataAt p 0 (by decide)
-  exact inc.keep (copy.keep kept (.inl (Nat.le_trans (by decide +kernel)
-    (Nat.le_trans high (by omega))))) (.inl (by omega))
+  exact ⟨parents,siblings,_,header,level lvl,region⟩
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

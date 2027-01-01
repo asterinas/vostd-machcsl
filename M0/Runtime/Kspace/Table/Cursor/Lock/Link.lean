@@ -23,20 +23,27 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     (p : Plan b) (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
 include hc bank p cov ram
 
-theorem run (h : Ready b s a limit x d) :
+theorem runAt {source lo hi baseVA : PAddr} (h : ReadyAt b s a limit x d source lo hi)
+    (aligned : alignedMask limit &&& lo = baseVA) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry
-      (s.own cpu) rows exitPC (t.own cpu) ∧ Post b s t a limit x d := by
+      (s.own cpu) rows exitPC (t.own cpu) ∧ PostAt b s t a limit x d source lo hi baseVA := by
   have access := Tree.access cpu hc b rsw
   have firstPath := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (enterRun h)
-  obtain ⟨t,exec,out⟩ := Table.Lock.runSlot (s := called s a d) (rsw := rsw)
+  obtain ⟨t,exec,out⟩ := Table.Lock.runSlot (s := called s a d source) (rsw := rsw)
     cpu hc bank p cov ram h.frame rfl h.lock h.clear
-  have address : jumpPc ((called s a d).regs.get 1) = resumePC := by
+  have address : jumpPc ((called s a d source).regs.get 1) = resumePC := by
     change jumpPc resumePC = _
     decide +kernel
   rw [address] at exec
   have reads := fieldPath (rsw := rsw) cpu hc bank p cov ram h out
-  have send := argsPath (s := identified t a limit d) cpu hc bank access rfl (ptr h out) (beginAt h out) (locals p h out)
+  have send := argsPathAt (s := identified t a limit d) cpu hc bank access rfl (legalShift limit).1
+    (ptr h out) (beginAt h out) (locals p h out) aligned
   exact ⟨_,(firstPath.append exec).append (reads.append send),post p h out⟩
+
+theorem run (h : Ready b s a limit x d) :
+    ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry
+      (s.own cpu) rows exitPC (t.own cpu) ∧ Post b s t a limit x d :=
+  runAt cpu hc bank p cov ram h (legalShift limit).2
 
 theorem valid (h : Ready b s a limit x d) :
     (contract (GF := GF) cpu b s a limit x d).Valid phys (Tree.token cpu b rsw) cpu cfg := by

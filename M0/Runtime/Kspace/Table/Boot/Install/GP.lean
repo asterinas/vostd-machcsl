@@ -8,10 +8,11 @@ open MachCSL M0.Early Allocation Metadata Metadata.Borrow FrameAllocator
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1800000
 
+variable {exec : Bool}
 variable {b : BootConfig} {src s t z : State} {a pa word : PAddr}
     {i : Nat} {n : BitVec 16}
 
-theorem Insert.Post.gp {l : DirectMap.Page} (post : Insert.Post b s t a l pa word i n) :
+theorem Insert.Post.gp {l : DirectMap.Page} (post : Insert.Post b s t a l pa word i n exec) :
     t.regs.get 3 = s.regs.get 3 := by
   obtain ⟨_,⟨_,⟨_,⟨_,setup,count⟩,item⟩,entry⟩,address⟩ := post
   rw [address.keeps 3 (by decide),entry.keep 3 (by decide),item.keeps 3 (by decide),

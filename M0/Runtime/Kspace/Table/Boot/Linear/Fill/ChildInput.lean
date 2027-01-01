@@ -46,8 +46,7 @@ private theorem isaAfterDescriptor {m n : Memory} {child q : PAddr} {k : Nat} (p
     (frame : Slot.Frame b child) (isa : PTE.Encode.ISA m word) (edit : Writes m n q k)
     (low : (Slot.pa b child 0).toNat ≤ q.toNat) : PTE.Encode.ISA n word := by
   have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) low
-  exact ⟨edit.keep isa.armed (.inr (Nat.le_trans (by decide +kernel) high)),
-    edit.keep isa.mask (.inr (Nat.le_trans (by decide +kernel) high))⟩
+  exact isa.high edit high
 
 theorem Published.descriptor (h : Published img b s z r a word) (p : Plan b) :
     ClaimedChild b z.mem (nestedPage b r a) 2 ∧ PTE.Encode.ISA z.mem word := by

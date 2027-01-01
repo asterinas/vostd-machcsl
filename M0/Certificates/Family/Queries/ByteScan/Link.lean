@@ -18,7 +18,8 @@ def Loop.limit (l : Loop) (r : Regs) : Option PAddr :=
   match l with
   | .property | .skip => (r.get 10).literal.map Neg.neg
   | .child pad => (r.get 23).literal.map (· - pad - 4)
-  | .stem | .split _ => (r.get 12).literal.map Neg.neg
+  | .head _ => (r.get 15).literal.map Neg.neg
+  | .stem | .split _ | .finishAligned _ => (r.get 12).literal.map Neg.neg
   | .indexed => (r.get 12).literal
   | .tail => (r.get 16).literal.map Neg.neg
 
@@ -36,6 +37,8 @@ def inferCursor (pc : PAddr) (s : Model) : Option Cursor := do
     else if pc == Loop.indexed.start then some Loop.indexed
     else if pc == Loop.tail.start then some Loop.tail
     else if pc == (Loop.split 0).start then (s.regs.get 19).literal.map Loop.split
+    else if pc == (Loop.head 0).start then (s.regs.get 10).literal.map Loop.head
+    else if pc == (Loop.finishAligned 0).start then (s.regs.get 10).literal.map Loop.finishAligned
     else none
   let (src,p) ← Storage.parse (s.regs.get l.cursor)
   let n ← (s.regs.get l.counter).literal
@@ -56,6 +59,8 @@ private def setupOK (l : Loop) (r : Regs) (total : Nat) : Bool :=
   | .tail => decide (r 16 = .lit (Node.Name.count total))
   | .indexed => decide (r 12 = .lit (BitVec.ofNat 64 total))
   | .stem => decide (r 12 = .lit (Node.Name.count total) ∧ r 13 = .lit 64)
+  | .head delim => decide (r 15 = .lit (Node.Name.count total) ∧ r 10 = .lit delim)
+  | .finishAligned delim => decide (r 12 = .lit (Node.Name.count total) ∧ r 10 = .lit delim)
   | .split delim => decide (r 12 = .lit (Node.Name.count total) ∧ r 19 = .lit delim)
 
 private theorem setup_eq {l : Loop} {r : Regs} {total : Nat}
@@ -67,6 +72,8 @@ private theorem setup_eq {l : Loop} {r : Regs} {total : Nat}
   · rw [preserve ok.1,preserve ok.2]
   · exact preserve ok
   · exact preserve ok
+  · rw [preserve ok.1,preserve ok.2]
+  · rw [preserve ok.1,preserve ok.2]
   · rw [preserve ok.1,preserve ok.2]
 
 /-- Refuse to search beyond the immutable span before evaluating a

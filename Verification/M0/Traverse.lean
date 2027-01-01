@@ -16,13 +16,15 @@ def fromRuns (dt : File) {na nr ni ne : Nat}
     (room : (Reserve.off dt).toNat < dt.size) :=
   t.certificate args ⟨room,res,rd⟩ (by kernel_rfl) (Family.FeatureProof.ofTrace probe)
 
-elab "join_runs " src:ident " using " a:ident ", " b:ident ", " c:ident ", " d:ident
-    " as " result:ident : command => do
+private def joinRuns (src a b c d result : Ident) (symbolic : Bool) : CommandElabM Unit := do
   let cert := mkIdent (result.getId.appendAfter "Certificate")
   let t := mkIdent (result.getId.appendAfter "Traversal")
   elabCommand (← `(check_traversal $src as $t))
-  elabCommand (← `(def $cert := fromRuns $src $t $a $b $c $d (by decide +kernel)))
+  Structural.certificate symbolic cert (← `(fromRuns $src $t $a $b $c $d (by decide +kernel))) [t]
   elabCommand (← `(theorem $result : BootFile $src := BootFile.of_searches $cert))
+
+elab "join_runs " src:ident " using " a:ident ", " b:ident ", " c:ident ", " d:ident
+    " as " result:ident : command => joinRuns src a b c d result false
 
 elab "trace_boot " src:ident " as " result:ident : command => do
   let decl := fun (suffix : String) => mkIdent (result.getId.appendAfter suffix)
@@ -30,8 +32,8 @@ elab "trace_boot " src:ident " as " result:ident : command => do
   let b := decl "Tables"
   let c := decl "Initrd"
   let d := decl "Extensions"
-  checkSearches src a b c
+  let symbolic ← checkSearches src a b c
   elabCommand (← `(check_run $src, extensions as $d))
-  elabCommand (← `(join_runs $src using $a, $b, $c, $d as $result))
+  joinRuns src a b c d result symbolic
 
 end M0.FileChecks

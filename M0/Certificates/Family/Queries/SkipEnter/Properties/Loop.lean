@@ -22,12 +22,12 @@ private theorem enter (src : Source d dt) (h : Parent s sp cur caller)
     (live : initial = false → Live s sp cur caller) (pos : Position s.cells cur j len)
     (tag : Word dt mask j 3) :
     ∃ n t, Family.run mask d (test initial) s n = some (call,t) ∧
-      Live t sp cur caller ∧ t.cells = s.cells := by
+      Live t sp cur caller ∧ High s.regs t.regs ∧ t.cells = s.cells := by
   cases initial with
   | true => exact ⟨2,first src h pos tag⟩
   | false =>
     obtain ⟨t,step,ready,_,same⟩ := repeatWord src (live rfl) pos tag (by decide)
-    refine ⟨1,t,?_,ready,same⟩
+    refine ⟨1,t,?_,ready,High.step step (by kernel_rfl),same⟩
     change Family.run mask d check s 1 = _
     rw [Family.run,step,ite_eq_left rfl,Option.bind_some,Family.run]
 
@@ -50,25 +50,28 @@ private theorem loop (items : Items dt mask limit enabled j stop) (src : Source 
     (pos : Position s.cells cur j (limit-j)) (left : s.regs.get 10 = .lit (addr (limit-j))) :
     ∃ n t, Family.run mask d (test initial) s n = some (inspect,t) ∧
       Parent t sp cur caller ∧ Position t.cells cur stop (limit-stop) ∧
-      t.regs.get 10 = .lit (addr (limit-stop)) ∧ Protected s.cells t.cells sp cur := by
+      t.regs.get 10 = .lit (addr (limit-stop)) ∧ High s.regs t.regs ∧ Protected s.cells t.cells sp cur := by
   induction items generalizing s initial with
   | done =>
     obtain ⟨t,step,ready,count,same⟩ := finish src h live pos tag kind
-    refine ⟨1,t,?_,ready,by rw [same];exact pos,count.trans left,?_⟩
+    refine ⟨1,t,?_,ready,by rw [same];exact pos,count.trans left,
+      High.step step (by cases initial <;> kernel_rfl),?_⟩
     · rw [Family.run,step,Option.bind_some,Family.run]
     rw [same]
     exact fun _ _ _ _ slot => slot
   | @more j mid stop key useProps item tail ih =>
-    obtain ⟨n,u,pre,ready,eq⟩ := enter src h live pos item.tag
+    obtain ⟨n,u,pre,ready,head,eq⟩ := enter src h live pos item.tag
     obtain ⟨v,step,args,eq'⟩ := invoke (mask := mask) (d := d) ready
     have same := eq'.trans eq
-    obtain ⟨m,w,parse,ret,cursor,kept⟩ := parser useProps item args (by rw [same];exact pos)
+    obtain ⟨m,w,parse,ret,cursor,body,kept⟩ := parser useProps item args (by rw [same];exact pos)
     have bound := tail.bound
     obtain ⟨x,reload,rest,count,unchanged⟩ := guard (mask := mask) (d := d)
       ret cursor (by omega) (by omega)
-    obtain ⟨l,t,post,done,last,out,protectedTail⟩ := ih room tag rest.toParent
+    obtain ⟨l,t,post,done,last,out,restored,protectedTail⟩ := ih room tag rest.toParent
       (initial := false) (fun _ => rest) (by rw [unchanged];exact cursor) count
-    refine ⟨n+(m+(l+1)+1),t,?_,done,last,out,?_⟩
+    have before := (head.trans (High.step step (by kernel_rfl))).trans body
+    have after := (High.step reload (by kernel_rfl)).trans restored
+    refine ⟨n+(m+(l+1)+1),t,?_,done,last,out,before.trans after,?_⟩
     · rw [run_split,pre,Option.bind_some,Family.run,step,Option.bind_some,run_split,
         parse,Option.bind_some,Family.run,reload,Option.bind_some]
       exact post
@@ -83,7 +86,7 @@ theorem Items.run (items : Items dt mask limit enabled j stop) (src : Source d d
     (left : s.regs.get 10 = .lit (addr (limit-j))) :
     ∃ n t, Family.run mask d SkipReturn.property s n = some (inspect,t) ∧
       Parent t sp cur caller ∧ Position t.cells cur stop (limit-stop) ∧
-      t.regs.get 10 = .lit (addr (limit-stop)) ∧ Protected s.cells t.cells sp cur :=
+      t.regs.get 10 = .lit (addr (limit-stop)) ∧ High s.regs t.regs ∧ Protected s.cells t.cells sp cur :=
   loop (initial := true) items src parser small room tag kind h (by intro bad;contradiction) pos left
 
 end M0.Runtime.Reloc.Family.Queries.SkipEnter.Properties

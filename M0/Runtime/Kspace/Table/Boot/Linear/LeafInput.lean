@@ -73,14 +73,14 @@ private theorem carried (visit : SlotCall b w y l) (p : Plan b)
   rw [← read.mem] at saved
   exact keep saved pass.writes (by decide +kernel)
 
-theorem vacantInput {v : State} {pa : PAddr} {i : Nat}
+theorem vacantInput {exec : Bool} {v : State} {pa va : PAddr} {i : Nat}
     (call : SlotBranch v w)
-    (input : Replace.Input w child callDepth l (Stack.addr cursorDepth + 48) (direct pa))
-    (visit : SlotVisit w y l pa i)
-    (item : DirectMap.Enter.RequestFor y.mem cursorDepth l pa) (frame : Slot.Frame b child)
+    (input : Replace.Input w child callDepth l (Stack.addr cursorDepth + 48) va)
+    (visit : Replace.Visit w y callDepth l (Stack.addr cursorDepth + 48) va 0 i)
+    (item : DirectMap.Enter.RequestFor y.mem cursorDepth l pa exec) (frame : Slot.Frame b child)
     (level : Report.Word y.mem (Slot.pa b child 0 + 3) 1 l.level)
     (num : Report.Word y.mem (Slot.pa b child 0) 2 n) :
-    PTE.Vacant.Ready b y child cursorDepth l 0 n pa i (direct pa) := by
+    PTE.Vacant.Ready b y child cursorDepth l 0 n pa i va exec := by
   obtain ⟨_,_,save,read,pass⟩ := visit.trace
   have desc := (input.read save).guard.descriptor
   rw [← read.mem] at desc

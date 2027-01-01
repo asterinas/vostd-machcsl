@@ -1,3 +1,6 @@
+import M0.Certificates.Generation.SkipFeature
+import M0.Certificates.Generation.SelectedParts
+import Verification.M0.Search.Extensions
 import Verification.M0.ScanCache
 import Verification.M0.Traverse
 
@@ -54,7 +57,8 @@ elab "check_mixed_loop " src:ident " as " p:ident ", " h:ident : command => do
 /-- Check the same traversal and RAM discovery obligations regardless
 of how the ISA scan was established. Keep each expensive query in a
 separate declaration so its proof can be checked independently. -/
-def certifyTraversal (src file root : Ident) (isa : Term) : CommandElabM Unit := do
+def certifyTraversal (src file root : Ident) (isa : Term)
+    (chosen : Bool := false) : CommandElabM Unit := do
   let decl := fun (suffix : String) => mkIdent (root.getId.appendAfter suffix)
   let t := decl "Traversal"
   let a := decl "Arguments"
@@ -62,23 +66,34 @@ def certifyTraversal (src file root : Ident) (isa : Term) : CommandElabM Unit :=
   let d := decl "Initrd"
   let c := decl "Certificate"
   elabCommand (← `(check_traversal $src as $t))
-  checkSearches src a b d
-  elabCommand (← `(def $c := Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
-    (by kernel_rfl) $isa))
+  let symbolic ← checkSearches src a b d
+  Structural.certificate (symbolic || chosen) c (← `(Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
+    (by kernel_rfl) $isa)) [t]
   elabCommand (← `(theorem $file : BootFile $src := BootFile.of_searches $c))
 
-private def selected (src : Ident) : Term.TermElabM Feature.Mixed.Selected := do
-  match Feature.Mixed.Selected.propose image (← embedded src) (← ScanCache.pool) with
+def proposeSelected (src : Ident) (limit : Option Nat := none) :
+    Term.TermElabM Feature.Mixed.Selected := do
+  let tree ← embedded src
+  let plan := Feature.Mixed.Selected.propose image tree (← ScanCache.pool)
+  let bounded := match limit with
+    | none => plan
+    | some n => plan.bind (fun p => p.partition image tree n)
+  match bounded with
   | .error msg => throwError "{msg}"
   | .ok p => return p
 
-elab "selected_loop% " src:ident : term => return toExpr (← selected src)
+def proposeResumed (src site : Ident) (limit : Option Nat := none) :
+    Term.TermElabM Queries.SkipFeature.Plan := do
+  let tree ← embedded src
+  let first ← Structural.proposedReturn tree (← resolveGlobalConstNoOverload site)
+  match Queries.SkipFeature.propose image tree (← ScanCache.pool) first limit with
+  | .error msg => throwError "{msg}"
+  | .ok p => return p
 
-/-- A standalone input needs just the selected branches and their
-actual mask intersection. Separate branch joins are checked only for
-an editable source. -/
-elab "check_selected_loop " src:ident " as " p:ident ", " h:ident : command => do
-  let plan ← liftTermElabM do selected src
+elab "selected_loop% " src:ident : term => return toExpr (← proposeSelected src)
+
+private def checkSelected (src p h : Ident) : CommandElabM Unit := do
+  let plan ← liftTermElabM do proposeSelected src
   let checked ← ScanCache.check plan.book
   logInfo m!"Checking {plan.visits.length} selected ISA probes from {plan.book.length} shared scans, resulting masks ({plan.masks.low}, {plan.masks.high})"
   elabCommand (← `(def $p : Feature.Mixed.Selected := selected_loop% $src))
@@ -89,11 +104,60 @@ elab "check_selected_loop " src:ident " as " p:ident ", " h:ident : command => d
       | exact Feature.Mixed.Selected.Chain.done (by check_isa_parts)))
   ScanCache.record h plan.book
 
+private def checkResumed (src site p h : Ident) : CommandElabM Unit := do
+  let plan ← liftTermElabM do proposeResumed src site (some 600)
+  -- Materialize the proposed cuts once. The kernel checks both the closed
+  -- data definition and the following execution theorem.
+  let name := (← getCurrNamespace) ++ p.getId
+  let value := toExpr plan
+  -- Check component expressions before the aggregate. In particular each
+  -- saved register and stack value must have the expected representation.
+  liftTermElabM do
+    for step in plan.steps do
+      if let .piece ops t := step then
+        for op in ops do Meta.check (toExpr op)
+        Meta.check (toExpr t.pc)
+        for reg in t.regs do Meta.check (toExpr reg)
+        for cell in t.cells do Meta.check (toExpr cell)
+        Meta.check (toExpr t.regs)
+        Meta.check (toExpr t.cells)
+        Meta.check (toExpr t)
+      Meta.check (toExpr step)
+    Meta.check value
+  liftCoreM <| addDecl (.defnDecl (mkDefinitionValEx name [] (mkConst ``Queries.SkipFeature.Plan)
+    value (.regular 1) .safe [name]))
+  let checked ← ScanCache.check plan.book
+  logInfo m!"Checking {plan.probes} selected ISA probes from {plan.book.length} shared scans with {plan.calls} subtrees and {plan.properties} property reads checked structurally ({plan.explicitBlocks} blocks outside these calls), resulting masks ({plan.masks.low}, {plan.masks.high})"
+  elabCommand (← `(theorem $h :
+      Queries.SkipFeature.Plan.valid $p image $src (Structural.Extensions.target $site $src) := by
+    refine ⟨$checked,?_⟩
+    repeat' first
+      | refine Queries.SkipFeature.Chain.piece (by as_aux_lemma => kernel_rfl) ?_
+      | refine Queries.SkipFeature.Chain.scan (by as_aux_lemma => kernel_rfl) ?_
+      | exact Queries.SkipFeature.Chain.done (by decide +kernel)))
+  ScanCache.record h plan.book
+
+elab "check_selected_loop " src:ident " as " p:ident ", " h:ident : command =>
+  checkSelected src p h
+
+def selectedProof (src p h : Ident) : CommandElabM (Term × Bool) := do
+  let some name ← Structural.extensions? src | do
+    checkSelected src p h
+    return (← `(Feature.Mixed.Selected.evidence $h),false)
+  let library := mkCIdent name
+  let rest := Structural.suffix h "Continuation"
+  logInfo m!"Checking the extension initializer's /cpus call structurally with {name}"
+  checkResumed src library p rest
+  elabCommand (← `(theorem $h : ∃ n, FeatureProof image $src n ($p).masks :=
+    Queries.SkipFeature.selected (p:=$p) Structural.maskCheck
+      (Structural.Extensions.trace $library (by kernel_rfl) (by kernel_rfl)) $rest))
+  return (← `(Classical.choose_spec $h),true)
+
 def selectedBoot (src file : Ident) : CommandElabM Unit := do
   let p := mkIdent (file.getId.appendAfter "ISA")
   let h := mkIdent (file.getId.appendAfter "Valid")
-  elabCommand (← `(check_selected_loop $src as $p, $h))
-  certifyTraversal src file file (← `(Feature.Mixed.Selected.evidence $h))
+  let (isa,structural) ← selectedProof src p h
+  certifyTraversal src file file isa structural
 
 def mixedBoot (src file : Ident) (profile : Option Ident := none) : CommandElabM Unit := do
   let root := profile.getD file

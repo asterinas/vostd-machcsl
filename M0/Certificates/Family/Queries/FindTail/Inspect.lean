@@ -42,7 +42,7 @@ private def decoded (r : Regs) (p v raw : PAddr) : Regs :=
   let b := ((a.set 12 (.lit 0)).set 13 (.lit 0)).set 14 (.lit raw)
   ((b.set 12 (.lit 0)).set 13 (.lit raw)).set 13 (.lit raw)
 
-private theorem choose (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 4)
+private theorem choose (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 2 ∨ v = 4)
     (test : r.get 21 = .lit 0x01000000) :
     Family.sites mask d branch ⟨decoded r p (addr v) (addr (v*2^24)),cs⟩ branchCode =
       some (if v = 1 then descend else check,⟨decoded r p (addr v) (addr (v*2^24)),cs⟩) := by
@@ -52,9 +52,9 @@ private theorem choose (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 4)
       (fun hit => (if hit then check else descend,t))).map
       (fun q => (q.1,Model.mk q.2 cs))).bind (fun q => some q) = _
   rw [flag]
-  rcases kind with rfl|rfl <;> rfl
+  rcases kind with rfl|rfl|rfl <;> rfl
 
-private theorem inspectAt (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 4)
+private theorem inspectAt (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 2 ∨ v = 4)
     (base : r.get 9 = .lit cur) (pos : fetch d cs .ld (.lit (cur+0)) = some (.ptr p))
     (test : r.get 21 = .lit 0x01000000) (h : BytesAt mask d cs p (addr v)) :
     Family.step mask d inspect ⟨r,cs⟩ =
@@ -64,12 +64,18 @@ private theorem inspectAt (r : Regs) {v : Nat} (kind : v = 1 ∨ v = 4)
   rw [pointer base pos,M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 12 1 (.lit 0) h.1,M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 13 2 (.lit 0) h.2.1,
     M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lb 14 3 (.lit (addr v)) h.2.2.1,M0.Runtime.Reloc.Family.Queries.Nop.byteStep .lbu 15 0 (.lit 0) h.2.2.2]
   have proof := choose (p := p) (cs := cs) (mask := mask) (d := d) r kind test
-  rcases kind with rfl|rfl <;> exact proof
+  rcases kind with rfl|rfl|rfl <;> exact proof
 
 theorem immediate (src : Source d dt) (h : Input d s cur out j limit) (tag : Word dt mask j 1) :
-    ∃ t, Family.step mask d inspect s = some (descend,t) ∧ t.cells = s.cells := by
-  exact ⟨_,inspectAt s.regs (v := 1) (.inl rfl) h.ptr h.pos h.test
-    (SkipTail.bytes src s.cells tag (.inl rfl)),rfl⟩
+    ∃ t, Family.step mask d inspect s = some (descend,t) ∧ t.cells = s.cells ∧
+      ∀ i : BitVec 5, i.toNat < 11 ∨ 15 < i.toNat → t.regs.get i = s.regs.get i := by
+  refine ⟨_,inspectAt s.regs (v := 1) (.inl rfl) h.ptr h.pos h.test
+    (SkipTail.bytes src s.cells tag (.inl rfl)),rfl,?_⟩
+  intro i outside
+  simp only [decoded,Regs.get,Regs.set]
+  simp only [ite_eq_right (show i ≠ 11 from by intro eq; subst i; revert outside; decide),ite_eq_right (show i ≠ 12 from by intro eq; subst i; revert outside; decide),
+    ite_eq_right (show i ≠ 13 from by intro eq; subst i; revert outside; decide),ite_eq_right (show i ≠ 14 from by intro eq; subst i; revert outside; decide),
+    ite_eq_right (show i ≠ 15 from by intro eq; subst i; revert outside; decide)]
 
 private def savedRegs (r : Regs) (p : PAddr) : Regs :=
   (decoded r p 4 Nop.mark).set 12 (.lit Nop.mark)
@@ -105,16 +111,32 @@ theorem start (src : Source d dt) (h : Input d s cur out j (limit-j))
     (tag : Word dt mask j 4) (room : j+8 ≤ limit) (signed : limit < 2^63) :
     ∃ t, Family.run mask d inspect s 3 =
         some (Nop.readToken,Nop.cursor t s.cells (addr (j+4)) (addr (limit-j))) ∧
-      t.get 9 = .lit cur ∧ t.get 8 = .lit out := by
-  have one := inspectAt (v := 4) s.regs (.inr rfl) h.ptr h.pos h.test
+      t.get 9 = .lit cur ∧ t.get 8 = .lit out ∧ t.get 2 = s.regs.get 2 := by
+  have one := inspectAt (v := 4) s.regs (.inr (.inr rfl)) h.ptr h.pos h.test
     (SkipTail.bytes src s.cells tag (by decide))
   have two : Family.step mask d check ⟨decoded s.regs (addr j) 4 Nop.mark,s.cells⟩ =
       some (first,⟨savedRegs s.regs (addr j),s.cells⟩) := by kernel_rfl
   have three := beginRun (d := d) (mask := mask) (cs := s.cells) (p := addr j) s.regs h.length
     (SkipTail.enough (by omega) (by omega))
   rw [add4] at three
-  refine ⟨savedRegs s.regs (addr j),?_,h.ptr,h.result⟩
+  refine ⟨savedRegs s.regs (addr j),?_,h.ptr,h.result,rfl⟩
   change Family.step mask d inspect s = some (check,⟨decoded s.regs (addr j) 4 Nop.mark,s.cells⟩) at one
   rw [Family.run,one,Option.bind_some,Family.run,two,Option.bind_some,Family.run,three,Option.bind_some,Family.run]
+
+/-- A direct END_NODE takes the branch straight to the cursor update.
+No NOP scanner or preliminary cursor write is executed. -/
+theorem direct (src : Source d dt) (h : Input d s cur out j (limit-j))
+    (tag : Word dt mask j 2) :
+    ∃ t, Family.run mask d inspect s 2 = some (decrement,⟨t,s.cells⟩) ∧
+      t.get 9 = .lit cur ∧ t.get 8 = .lit out ∧ t.get 2 = s.regs.get 2 ∧
+      t.get 10 = .lit (addr (limit-j)) ∧ t.get 11 = .ptr (addr j) ∧ t.get 14 = .lit 0x02000000 := by
+  have one := inspectAt (v := 2) s.regs (.inr (.inl rfl)) h.ptr h.pos h.test
+    (SkipTail.bytes src s.cells tag (by decide))
+  let r := decoded s.regs (addr j) 2 0x02000000
+  let t := r.set 12 (.lit Nop.mark)
+  have two : Family.step mask d check ⟨r,s.cells⟩ = some (decrement,⟨t,s.cells⟩) := by unfold t r; kernel_rfl
+  refine ⟨t,?_,h.ptr,h.result,rfl,h.length,rfl,rfl⟩
+  change Family.step mask d inspect s = some (check,⟨r,s.cells⟩) at one
+  rw [Family.run,one,Option.bind_some,Family.run,two,Option.bind_some,Family.run]
 
 end M0.Runtime.Reloc.Family.Queries.FindTail

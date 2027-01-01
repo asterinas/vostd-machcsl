@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.Linear.Fill.ChildReturn
+import M0.Runtime.Kspace.Table.Boot.Install.Leaf.Link
 
 /-! Re-enter map at the base level, check and replace the next
 vacant entry, then return through the common base-page epilogue.
@@ -16,24 +17,16 @@ variable {b : BootConfig} {s t z w v y : State} {a word : PAddr}
 
 variable {child : PAddr} {i : Nat} {origin : Memory}
 
-def childPages (b : BootConfig) (word : PAddr) : Nat → Bytes
-  | 0 => fun _ => 0
-  | i+1 => Install.page (childPages b word i) i (childPos b i) word
+def childPages (b : BootConfig) (word : PAddr) : Nat → Bytes :=
+  Install.pages (fun _ => 0) 0 (childPos b) word
 
 theorem childPageSlot (b : BootConfig) (word : PAddr) (i k : Nat) :
     Table.Enter.selected (childPages b word i) k =
-      if k < i then PageEntry.value (childPos b k) (Leaf.byte word) else 0 := by
-  induction i with
-  | zero => exact Table.Enter.selectedZero _
-  | succ i ih =>
-    rw [childPages,Install.page,PTE.Write.selected,ih]
-    by_cases eq : k = i
-    · subst k
-      rw [ite_eq_left rfl,ite_eq_left (Nat.lt_succ_self i)]
-    simp only [ite_eq_right eq,show k < i+1 ↔ k < i by omega]
+      if k < i then PageEntry.value (childPos b k) (Leaf.byte word) else 0 :=
+  Install.prefixSlot (childPos b) word i k
 
 theorem childFirst (b : BootConfig) (word : PAddr) : childPages b word 1 = childTable b word := by
-  rw [childPages,childPages,(childZero b).1,childTable]
+  rw [childPages,Install.pages,Install.pages,(childZero b).1,childTable]
 
 theorem childFits (base : Cursor.Range b.limit) (small : Cursor.wide b.limit = false)
     (hi : i ≤ childSlots b) : Borrow.Encode.Fits (childPos b i) := by
@@ -84,25 +77,18 @@ theorem visitChild (h : ChildReady b s child word i origin) (more : residue b �
   have size := Nat.lt_trans hi (childBound b)
   have empty : Table.Enter.selected (childPages b word i) i = 0 := by
     rw [childPageSlot,ite_eq_right (Nat.lt_irrefl i)]
-  obtain ⟨y,read,w,test,branch⟩ := inspectVacant cpu hc image access ram ready out.stack out.arg
-    cursor.active desc.frame desc.region idx size _ empty
-  have same := branch.mem.trans test.mem
-  have space : Walk.StackSpace z.mem := out.space
+  have args : Install.Leaf.Ready b z child .base (direct (childPos b i)) (childPos b i)
+      word i (BitVec.ofNat 16 i) :=
+    ⟨ready,out.stack,out.arg,cursor.active,cursor.fields.level,desc.frame,desc.region,idx,size,
+      out.space,out.request,desc.level,desc.count,desc.isa,(childFits base cursor.small le).guard⟩
+  obtain ⟨y,v,path,seen⟩ := Install.Leaf.locate (rsw := rsw) cpu hc image p ram args empty
   have saved := out.saved
-  have req := out.request
-  rw [← same] at cursor desc space saved req kept
-  have input := replaceInput branch cursor.active cursor.fields.level space desc.frame
-  obtain ⟨v,path,seen⟩ := Replace.atLevel cpu hc image access ram
-    input desc.region (childPages b word i) idx size
-  rw [empty] at seen
-  rw [Loop.targetPC,ite_eq_right ne]
-  have gp := branch.gp.trans ((test.keeps 3 (by decide)).trans ((out.keeps 3 (by decide)).trans h.gp))
-  have edit := PTE.Return.visitWrites cursorRoom (by decide +kernel) seen
-  have after := desc.keep p edit (by decide +kernel)
-  have pre := vacantInput branch input seen (requestKeep req edit (by decide +kernel))
-    after.frame after.level after.count
-  exact ⟨y,v,((beginPath.frame _).append read).append path,⟨u,request,sent⟩,cursor,saved,gp,
-    ⟨w,branch⟩,seen,⟨pre,after.isa,(childFits base cursor.small le).guard,after.region,size⟩,kept⟩
+  rw [← seen.mem] at cursor saved kept
+  obtain ⟨w,_,branch⟩ := seen.branch
+  have gp := seen.gp.trans ((out.keeps 3 (by decide)).trans h.gp)
+  rw [Loop.targetPC,ite_eq_right ne,callRows,List.append_assoc]
+  exact ⟨y,v,(beginPath.frame _).append path,⟨u,request,sent⟩,cursor,saved,gp,
+    ⟨w,branch⟩,seen.visit,seen.input,kept⟩
 
 theorem childStep (h : ChildReady b s child word i origin) (more : residue b ≠ 0) (hi : i < childSlots b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (Loop.targetPC (childLeft b i))

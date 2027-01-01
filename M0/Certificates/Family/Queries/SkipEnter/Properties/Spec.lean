@@ -38,6 +38,6 @@ def Parse (mask : Mask) (d : Data) (sp cur : PAddr) (caller : Value)
   ∀ {s : Model}, Input s sp cur caller → Position s.cells cur j (limit-j) →
     ∃ n t, Family.run mask d KA.nodeProperty s n = some (resume,t) ∧
       Live t sp cur caller ∧ Position t.cells cur k (limit-k) ∧
-      Protected s.cells t.cells sp cur
+      High s.regs t.regs ∧ Protected s.cells t.cells sp cur
 
 end M0.Runtime.Reloc.Family.Queries.SkipEnter.Properties

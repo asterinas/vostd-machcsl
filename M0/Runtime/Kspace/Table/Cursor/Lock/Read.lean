@@ -20,8 +20,10 @@ variable {b : BootConfig} {s t u v : State} {a root limit first : PAddr}
 
 open PadIntegral (core move literal)
 
-abbrev Acquired (b : BootConfig) (s t : State) (a : PAddr) (x : BitVec 32) (d : Nat) :=
-  Table.Lock.Post (called s a d) t (field b a) x
+variable {source lo hi baseVA : PAddr}
+
+abbrev Acquired (b : BootConfig) (s t : State) (a : PAddr) (x : BitVec 32) (d : Nat) (source : PAddr) :=
+  Table.Lock.Post (called s a d source) t (field b a) x
 
 def grabbed (t : State) (a : PAddr) := t.set 22 (Slot.va a 0)
 def checked (t : State) (a : PAddr) := (grabbed t a).set 10 0
@@ -30,13 +32,13 @@ def stored (t : State) (a : PAddr) (d : Nat) : State :=
 def identified (t : State) (a limit : PAddr) (d : Nat) :=
   (stored t a d).set 8 (Cursor.level limit)
 
-theorem adjustRun (out : Acquired b s t a x d) :
+theorem adjustRun (out : Acquired b s t a x d source) :
     Early.run resumePC t adjust imageBank = some (deletedPC,grabbed t a) := by
   apply Instruction.link (ops := rv_ops% adjust) (by kernel_rfl)
   erw [move (Slot.va a 0) (by exact out.frame)]
   rfl
 
-theorem saveRun (h : Ready b s a limit x d) (out : Acquired b s t a x d) :
+theorem saveRun (h : ReadyAt b s a limit x d source lo hi) (out : Acquired b s t a x d source) :
     Early.run branchPC (checked t a) (branch ++ save) imageBank = some (levelPC,stored t a d) := by
   have slot := h.layout.slot 128
   have ptr : t.regs.get 2 = New.sp d := (out.keeps 2 (by decide)).trans h.stack
@@ -50,13 +52,13 @@ theorem writes (t : State) (a limit : PAddr) (d : Nat) : Writes t.mem
     (identified t a limit d).mem (physical (New.sp d + 128)) 8 :=
   Writes.store t.mem _ _ _
 
-theorem alive (h : Ready b s a limit x d) (out : Acquired b s t a x d) (p : Plan b) :
+theorem alive (h : ReadyAt b s a limit x d source lo hi) (out : Acquired b s t a x d source) (p : Plan b) :
     Word (grabbed t a).mem (Slot.pa b a 0 + 2) 1 0 := by
   have pos : (Slot.pa b a 0 + 2).toNat = (Slot.pa b a 0).toNat + 2 :=
     Slot.fieldNat (i := 2) (h.frame.paAligned p 0 (by decide)) (by decide)
   exact out.writes.keep h.alive (.inr (by rw [fieldAt p h.frame,pos]; omega))
 
-theorem levelWord (h : Ready b s a limit x d) (out : Acquired b s t a x d) (p : Plan b) :
+theorem levelWord (h : ReadyAt b s a limit x d source lo hi) (out : Acquired b s t a x d source) (p : Plan b) :
     Word (stored t a d).mem (Slot.pa b a 0 + 3) 1 (byteLevel limit) := by
   have pos : (Slot.pa b a 0 + 3).toNat = (Slot.pa b a 0).toNat + 3 :=
     Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
@@ -70,7 +72,7 @@ theorem fieldPath [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
     (p : Plan b) (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
-    (h : Ready b s a limit x d) (out : Acquired b s t a x d) :
+    (h : ReadyAt b s a limit x d source lo hi) (out : Acquired b s t a x d source) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg resumePC (t.own cpu)
       fieldRows testPC ((identified t a limit d).own cpu) := by
   have access := Tree.access cpu hc b rsw

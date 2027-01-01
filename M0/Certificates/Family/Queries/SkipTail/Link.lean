@@ -24,12 +24,13 @@ theorem run (src : Source d dt) (frame : Frame d sp cur)
     (tail : Tail dt mask (j+4) stop kind) (room : stop+4 ≤ limit) (signed : limit < 2^63) :
     ∃ t, Family.run mask d afterChild s (blocks j stop) = some (kind.pc,t) ∧
       Result t sp cur stop (limit-stop-4) kind ∧
-      t.cells = written (saved s.cells cur (addr stop) (addr (limit-stop))) sp cur
+      High s.regs t.regs ∧ t.cells = written (saved s.cells cur (addr stop) (addr (limit-stop))) sp cur
         (addr (stop+4)) (addr (limit-stop-4)) (addr kind.tag) := by
   obtain ⟨u,read,ready,cells⟩ := inspect src h nop
-  obtain ⟨v,path,done,last⟩ := padded src frame ready tail room signed
+  obtain ⟨v,path,done,stable,last⟩ := padded src frame ready tail room signed
   rw [cells] at last
-  exact ⟨v,by rw [blocks,Family.run,read,Option.bind_some]; exact path,done,last⟩
+  exact ⟨v,by rw [blocks,Family.run,read,Option.bind_some]; exact path,
+    done,(High.step read (by kernel_rfl)).trans stable,last⟩
 
 theorem append {c t : Cut} {m : Nat} (pre : Cut.advance d c m = some t)
     (pc : t.pc = afterChild) (src : Source d dt) (frame : Frame d sp cur)

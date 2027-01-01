@@ -18,6 +18,8 @@ private def branchPC : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [5]
   | .tail => rv_pc% KA.fromUtf8 [64]
   | .split _ => rv_pc% KA.splitNext [41]
+  | .head _ => rv_pc% KA.memchrAligned [14]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [48]
 
 private def tests : Loop → List Site
   | .property => (Blocks.strAtOffset_at17.sites.getD []).drop 1
@@ -27,6 +29,8 @@ private def tests : Loop → List Site
   | .indexed => (Blocks.cstrNew_at3.sites.getD []).drop 2
   | .tail => (Blocks.fromUtf8_at63.sites.getD []).drop 1
   | .split _ => (Blocks.splitNext_at40.sites.getD []).drop 1
+  | .head _ => (Blocks.memchrAligned_at13.sites.getD []).drop 1
+  | .finishAligned _ => (Blocks.memchrAligned_at47.sites.getD []).drop 1
 
 def Storage.allows (src : Storage) (h : Mask) (a : PAddr) : Bool :=
   match src with
@@ -92,6 +96,8 @@ private def reads : Loop → List Site
   | .indexed => (Blocks.cstrNew_at3.sites.getD []).drop 1
   | .tail => Blocks.fromUtf8_at63.sites.getD []
   | .split _ => Blocks.splitNext_at40.sites.getD []
+  | .head _ => Blocks.memchrAligned_at13.sites.getD []
+  | .finishAligned _ => Blocks.memchrAligned_at47.sites.getD []
 
 private def located (l : Loop) (src : Storage) (j : Nat) (last : Value) :=
   match l with
@@ -107,6 +113,8 @@ private theorem locate (l : Loop) (src : Storage) (h : Mask) (d : Data)
   cases l
   case tail => kernel_rfl
   case split => kernel_rfl
+  case head => kernel_rfl
+  case finishAligned => kernel_rfl
   · kernel_rfl
   · kernel_rfl
   · kernel_rfl
@@ -166,6 +174,8 @@ private def increments : Loop → List Site
   | .indexed => Blocks.cstrNew_at6.sites.getD []
   | .tail => Blocks.fromUtf8_at65.sites.getD []
   | .split _ => Blocks.splitNext_at42.sites.getD []
+  | .head _ => Blocks.memchrAligned_at15.sites.getD []
+  | .finishAligned _ => Blocks.memchrAligned_at49.sites.getD []
 
 private def jumps : Loop → PAddr
   | .property => rv_pc% KA.strAtOffset [21]
@@ -175,6 +185,8 @@ private def jumps : Loop → PAddr
   | .indexed => rv_pc% KA.cstrNew [7]
   | .tail => rv_pc% KA.fromUtf8 [67]
   | .split _ => rv_pc% KA.splitNext [44]
+  | .head _ => rv_pc% KA.memchrAligned [17]
+  | .finishAligned _ => rv_pc% KA.memchrAligned [51]
 
 private def prefixLength : Loop → Nat
   | .child _ => 4

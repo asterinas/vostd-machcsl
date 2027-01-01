@@ -15,10 +15,12 @@ open PadIntegral (literal branch core)
 open Pool.Transfer.Caller (andi)
 variable {s : State} {a limit va : PAddr} {i d : Nat} {l : Depth}
 
-def initial (s : State) (d : Nat) :=
-  let t := (s.set 18 (Stack.addr d + 327)).set 19 Cursor.location
+def initialAt (s : State) (d : Nat) (source : PAddr) :=
+  let t := (s.set 18 (Stack.addr d + 327)).set 19 source
   let t := ((t.set 23 3).set 24 1).set 10 (BitVec.ofInt 64 (-1048576))
   ((t.set 26 (-1)).set 25 ppnMask).set 26 Borrow.Setup.metaBase
+
+abbrev initial (s : State) (d : Nat) := initialAt s d Cursor.location
 
 def compared (s : State) (l : Depth) := s.set 12 l.tag
 
@@ -41,10 +43,10 @@ def located (s : State) (a : PAddr) (i : Nat) :=
   let t := (t.set 14 ((Slot.va a 0 >>> 6) <<< 12)).set 14 (direct a)
   (t.set 12 (Table.Enter.offset i)).set 12 (wordAt (direct a) i)
 
-theorem initRunFor (cursor : s.regs.get 8 = Stack.addr d + 48)
+theorem initRunFor {source : PAddr} (cursor : s.regs.get 8 = Stack.addr d + 48)
     (token : PadIntegral.Read imageBank s.mem (Stack.addr d + 48 + 64) 8 (Stack.addr d + 327))
-    (location : PadIntegral.Read imageBank s.mem (Stack.addr d + 48 + 72) 8 Cursor.location) :
-    Early.run entry s init imageBank = some (comparePC,initial s d) := by
+    (location : PadIntegral.Read imageBank s.mem (Stack.addr d + 48 + 72) 8 source) :
+    Early.run entry s init imageBank = some (comparePC,initialAt s d source) := by
   apply Instruction.link (ops := rv_ops% init) (by kernel_rfl)
   erw [PadIntegral.load (op := .ld) token (by exact congrArg (· + 64) cursor),
     PadIntegral.load (op := .ld) location (by exact congrArg (· + 72) cursor),
@@ -186,7 +188,7 @@ theorem post (h : Ready s a d limit va i) :
   refine (done.keeps k hit).trans ?_
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
   obtain ⟨a,_,_,_,_,f,g,h,i,j,l⟩ := hk
-  simp only [initial,State.set,RegMap.get,RegMap.set,ite_eq_right a,ite_eq_right f,
+  simp only [initial,initialAt,State.set,RegMap.get,RegMap.set,ite_eq_right a,ite_eq_right f,
     ite_eq_right g,ite_eq_right h,ite_eq_right i,ite_eq_right j,ite_eq_right l]
 
 end M0.Runtime.Kspace.Table.DirectMap.Down

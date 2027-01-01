@@ -25,23 +25,24 @@ theorem opening {enabled : Bool} {atPos : Nat} (src : Source d dt) (ro : MaskLit
     (children : Forest dt mask limit atPos mid depth enabled) :
     ∃ n t, Family.run mask d KA.skipNode s n = some (inspect,t) ∧
       At t sp cur caller atPos (limit-atPos) true ∧
-      Saved t.cells sp c ∧ Protects s.cells t.cells sp cur := by
+      Saved t.cells sp c ∧ High s.regs t.regs ∧ Protects s.cells t.cells sp cur := by
   have room : body j key+4 ≤ limit := by have := children.bounds;have := props.bound;omega
   have spare : j+4 ≤ limit := by unfold body at room; omega
   rw [show limit-j = limit-(j+4)+4 by omega] at pos
-  obtain ⟨v,pre,live,slots,kept⟩ := Validate.startAt src tag (name.name room size)
+  obtain ⟨v,pre,live,slots,head,kept⟩ := Validate.startAt src tag (name.name room size)
     args regs frm order layout pos area
-  obtain ⟨n,w,check,input,above⟩ := Validate.validate live area (name.text src ro room size)
+  obtain ⟨n,w,check,input,valid,above⟩ := Validate.validate live area (name.text src ro room size)
   obtain ⟨k,word,kind⟩ := children.first
   have small := src.small
-  obtain ⟨u,advance,parent,count,stream,cells⟩ := SkipReturn.nameAdvance (mask := mask) frame layout
+  obtain ⟨u,advance,parent,count,stream,nameRegs,cells⟩ := SkipReturn.nameAdvance (mask := mask) frame layout
     input (by unfold body at room;omega) (by omega)
   have length : limit-(j+4)-Fdt.align4 (key.length+1) = limit-body j key := by
     unfold body;omega
   rw [length] at count stream
-  obtain ⟨m,t,last,done,cursor,left,retained⟩ := props.run src parse (by omega)
+  obtain ⟨m,t,last,done,cursor,left,tailRegs,retained⟩ := props.run src parse (by omega)
     (by have := children.bounds;omega) word kind parent stream count
-  refine ⟨(blocks key.length+n)+(3+m),t,?_,⟨done,cursor,left,fun h => by contradiction⟩,?_,?_⟩
+  have high := ((head.trans valid).trans nameRegs).trans tailRegs
+  refine ⟨(blocks key.length+n)+(3+m),t,?_,⟨done,cursor,left,fun h => by contradiction⟩,?_,high,?_⟩
   · rw [run_split,run_split,pre,Option.bind_some,check,Option.bind_some,run_split,
       advance,Option.bind_some]
     exact last

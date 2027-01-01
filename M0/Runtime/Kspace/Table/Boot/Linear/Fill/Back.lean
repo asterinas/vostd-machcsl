@@ -31,7 +31,7 @@ theorem back [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS 
       (∀ k ∈ DirectMap.Enter.slots.map Prod.fst, z.regs.get k = src.regs.get k) ∧
       z.regs.get 3 = w.regs.get 3 ∧
       Writes t.mem z.mem initStackPA initStackSize := by
-  obtain ⟨v,ret,j,done,tail,ready,space⟩ := exitAt (src := src) cpu hc image access p frame
+  obtain ⟨v,ret,j,done,tail,ready,space⟩ := exitAt (g := .large .third) (src := src) cpu hc image access p frame
     saved stack cursor.fields.level cursor.fields.current cursor.fields.start call visit out
   obtain ⟨z,forward,moved⟩ := moveInside (b := b) cpu hc image access (tail.ra.trans ra) ready inside
   obtain ⟨kept,room⟩ := insideFields (src := src) tail moved space

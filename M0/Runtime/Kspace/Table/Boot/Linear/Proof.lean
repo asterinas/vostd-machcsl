@@ -25,6 +25,7 @@ theorem Live.sent (h : Live origin b s.mem a word i) (p : Plan b)
   obtain ⟨held,parent,child⟩ := out.metadata cursorRoom p h.root h.held h.parent h.child
   exact ⟨h.root,h.rootSlot.after out.writes,h.region,h.cursor.afterInvoke cursorRoom out,
     held,parent,child,out.isa cursorRoom h.isa,
+    (fun diff node => (h.siblings diff node).below p out.writes),
     (fun away pages => (h.pages away pages).stack p out.writes (by decide +kernel)),
     fun ro => Next.keepReadOnly out.writes (h.constants ro)⟩
 
@@ -87,11 +88,15 @@ theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Curs
       (Nat.le_trans hi (by decide +kernel))
   have slot : RootSlot v.mem a := by rw [same]; exact h.rootSlot.after enter.writes
   refine ⟨preserved,⟨h.root,fin.rootSlot post p h.held.frame slot,h.region,?_,held,parent,?_,isa,
-    ?_,preserve⟩,?_⟩
+    ?_,?_,preserve⟩,?_⟩
   · rw [offset_succ]
     exact cursor
   · rw [BitVec.ofNat_add]
     exact child
+  · intro c diff node
+    apply fin.sibling post p h.held.frame diff
+    rw [same]
+    exact (h.siblings diff node).below p enter.writes
   · intro xs old away pages
     apply fin.localPages post p h.held.frame away
     rw [same]

@@ -16,18 +16,37 @@ variable [Stack.Window] {mask : Mask} {d : Data} {dt : File}
 
 def blocks (j stop : Nat) := 3 + (2*((stop-(j+4))/4)+1) + 5
 
-theorem run (src : Source d dt) (frm : Frame d cur out)
+theorem run {kind : SkipTail.Next} (src : Source d dt) (frm : Frame d cur out)
     (h : Input d s cur out j (limit-j)) (tag : Word dt mask j 4)
-    (tail : Tail dt mask (j+4) stop .child) (room : stop+4 ≤ limit) (signed : limit < 2^63) :
+    (tail : Tail dt mask (j+4) stop kind) (room : stop+4 ≤ limit) (signed : limit < 2^63) :
     ∃ t, Family.run mask d inspect s (blocks j stop) =
-      some (restore,t) ∧ Result s t cur out stop limit := by
+      some (restore,t) ∧ Result s t cur out stop limit kind := by
   have le := tail.ends.1
-  obtain ⟨t,prep,ptr,ret⟩ := start src h tag (by omega) signed
+  obtain ⟨t,prep,ptr,ret,stack⟩ := start src h tag (by omega) signed
   obtain ⟨u,body,kept⟩ := scan src tail room signed t s.cells
   rw [show limit-(j+4)+4 = limit-j by omega] at body
-  have same : Kept s.regs u :=
-    ⟨kept.1.trans (ret.trans h.result.symm),kept.2.1.trans (ptr.trans h.ptr.symm),kept.2.2⟩
+  have same : Kept s.regs u kind :=
+    ⟨kept.1.trans (ret.trans h.result.symm),kept.2.1.trans (ptr.trans h.ptr.symm),kept.2.2.1,kept.2.2.2.trans stack⟩
   rw [blocks,run_split,run_split,prep,Option.bind_some,body,Option.bind_some]
   exact finish frm h same room
+
+/-- Reaching the root close after the last sibling can take the direct
+END_NODE path or scan any positive number of padding tokens. -/
+theorem exhausted (src : Source d dt) (frm : Frame d cur out)
+    (h : Input d s cur out j (limit-j)) (tail : Tail dt mask j stop .endNode)
+    (room : stop+4 ≤ limit) (signed : limit < 2^63) :
+    ∃ n t padded, Family.run mask d inspect s n = some (restore,t) ∧
+      Result s t cur out stop limit .endNode padded := by
+  cases tail with
+  | last tag =>
+    obtain ⟨r,path,ptr,ret,stack,len,pos,word⟩ := direct src h tag
+    obtain ⟨u,rest,res⟩ := finishAt (mask := mask) (kind := .endNode) (padded := false)
+      (s := s) frm ptr ret stack word pos len room
+    refine ⟨2+4,u,false,?_,res⟩
+    rw [run_split,path,Option.bind_some]
+    exact rest
+  | pad token more =>
+    obtain ⟨t,path,res⟩ := run src frm h token more room signed
+    exact ⟨_,t,true,path,res⟩
 
 end M0.Runtime.Reloc.Family.Queries.FindTail

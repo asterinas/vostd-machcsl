@@ -84,6 +84,27 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 omit cov ram in
+theorem cacheHit {xs : List PAddr} {old : PAddr} {d : Nat} {l : BitVec 8}
+    (room : AllocEntry.Room d) (low : 48 ≤ d)
+    (gp : s.regs.get 3 = KA.cpuLocal) (stack : s.regs.get 2 = Stack.addr d)
+    (align : s.regs.get 11 = 4096) (size : s.regs.get 12 = 4096)
+    (ra : s.regs.get 1 = AllocEntry.allocReturn) (level : s.regs.get 21 = l.setWidth 64)
+    (space : Walk.StackSpace s.mem) (pages : Pages b s.mem (xs ++ [child]) old) :
+    ∃ v : State, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Kspace.Next.allocator
+      (s.own cpu) Cache.Request.rows AllocEntry.allocReturn (v.own cpu) ∧
+      v.regs.get 3 = KA.cpuLocal ∧ Served b s v d xs child old l := by
+  have slots : Cache.Request.Room d :=
+    ⟨room.aligned,low,Nat.le_trans (Nat.le_add_right d _) room.upper⟩
+  have req : Cache.Request.Ready s d (xs ++ [child]) old :=
+    ⟨by rw [align]; decide,size,stack,gp,slots,space,pages.stock⟩
+  obtain ⟨v,hit,out⟩ := Cache.Request.run cpu hc image (Tree.access cpu hc b rsw) req
+  rw [ra,show jumpPc AllocEntry.allocReturn = AllocEntry.allocReturn by decide +kernel] at hit
+  obtain ⟨rest,frame,cell⟩ := pages.pop p slots out
+  exact ⟨v,hit,(out.kept 3 (by decide)).trans gp,out,
+    ⟨(out.kept 2 (by decide)).trans stack,out.tag,out.payload,(out.kept 21 (by decide)).trans level,
+      fun ok => out.shape.has (space ok),frame,rest.bounds,.ofCell cell,room⟩,rest,pages.debit.1⟩
+
+omit cov ram in
 theorem secondHit {xs : List PAddr} {old : PAddr}
     (gp : s.regs.get 3 = KA.cpuLocal) (stack : s.regs.get 2 = Stack.addr callDepth)
     (align : s.regs.get 11 = 4096) (size : s.regs.get 12 = 4096)
@@ -91,15 +112,8 @@ theorem secondHit {xs : List PAddr} {old : PAddr}
     (space : Walk.StackSpace s.mem) (pages : Pages b s.mem (xs ++ [child]) old) :
     ∃ v : State, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Kspace.Next.allocator
       (s.own cpu) Cache.Request.rows AllocEntry.allocReturn (v.own cpu) ∧
-      v.regs.get 3 = KA.cpuLocal ∧ Served b s v callDepth xs child old 2 := by
-  have req : Cache.Request.Ready s callDepth (xs ++ [child]) old :=
-    ⟨by rw [align]; decide,size,stack,gp,cacheRoom,space,pages.stock⟩
-  obtain ⟨v,hit,out⟩ := Cache.Request.run cpu hc image (Tree.access cpu hc b rsw) req
-  rw [ra,show jumpPc AllocEntry.allocReturn = AllocEntry.allocReturn by decide +kernel] at hit
-  obtain ⟨rest,frame,cell⟩ := pages.pop p cacheRoom out
-  exact ⟨v,hit,(out.kept 3 (by decide)).trans gp,out,
-    ⟨(out.kept 2 (by decide)).trans stack,out.tag,out.payload,(out.kept 21 (by decide)).trans level,
-      fun ok => out.shape.has (space ok),frame,rest.bounds,.ofCell cell,callRoom⟩,rest,pages.debit.1⟩
+      v.regs.get 3 = KA.cpuLocal ∧ Served b s v callDepth xs child old 2 :=
+  cacheHit cpu hc image p callRoom cacheRoom.lower gp stack align size ra level space pages
 
 theorem second (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x word)
     (small : Cursor.wide b.limit = false) (h : Attached img b s u t r a word)

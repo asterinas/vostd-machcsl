@@ -59,15 +59,13 @@ structure ChildReturned (img : Image) (b : BootConfig) (s z : State) (r : FreeRA
   saved : savedBounds z = savedBounds s
   ready : ∃ y, ResumedChild img b s y r a word ∧ ChildReady b z (nestedPage b r a) word 1 y.mem
 
-theorem ChildCall.headers (call : ChildCall b s y v child word i origin)
-    (p : Plan b) (out : Install.Insert.Post b v t child .base (childPos b i) word i (BitVec.ofNat 16 i))
-    {q k val} (old : Report.Word origin q k val)
-    (high : initStackPA.toNat + initStackSize ≤ q.toNat) (sep : apart (Slot.pa b child 0) 2 q k) :
-    Report.Word t.mem q k val := by
+theorem ChildCall.edits (call : ChildCall b s y v child word i origin)
+    (p : Plan b) (out : Install.Insert.Post b v t child .base (childPos b i) word i (BitVec.ofNat 16 i)) :
+    ChildEdits b child origin t.mem := by
   obtain ⟨_,_,before,node,after,_⟩ := out.edits p call.pre.vacant.request.frame
   have prior := PTE.Return.visitWrites cursorRoom (by decide +kernel) call.visit
-  have start := prior.keep (call.keeps.headers old high sep) (.inl (Nat.le_trans (by decide +kernel) high))
-  exact after.keep (node.keep (before.keep start (.inl high)) sep) (.inl high)
+  have start := call.keeps.edits.stack prior (by decide +kernel)
+  exact ((start.stack before (Nat.le_refl _)).count node).stack after (Nat.le_refl _)
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -87,13 +85,13 @@ theorem childFinish (more : residue b ≠ 0) (hi : i < childSlots b)
   have cursor := call.cursor
   obtain ⟨_,branch⟩ := call.branch
   obtain ⟨_,request,sent⟩ := call.issued
-  obtain ⟨u,ret,j,done,tail,ready,space⟩ := exitAt (src := s) cpu hc image access p frame
+  obtain ⟨u,ret,j,done,tail,ready,space⟩ := exitAt (g := .large .third) (src := s) cpu hc image access p frame
     call.saved sent.stack cursor.fields.level cursor.fields.current cursor.fields.start branch call.visit out
   have step : Forward.Inside.Ready u (Stack.addr cursorDepth + 48) (Stack.addr cursorDepth)
-      (direct (childPos b i)) .base .third :=
+      (direct (childPos b i)) .base (.large .third) :=
     ⟨ready,by decide +kernel,childInside base more hi⟩
   obtain ⟨w,path,moved⟩ := Forward.Inside.run cpu hc image access step
-  rw [tail.ra.trans sent.ra,show jumpPc DirectMap.returnPC = DirectMap.returnPC by decide +kernel] at path
+  erw [tail.ra.trans sent.ra,show jumpPc DirectMap.returnPC = DirectMap.returnPC by decide +kernel] at path
   obtain ⟨kept,room⟩ := insideFields (src := s) tail moved space
   have saved := boundsRestored kept
   have test := loopAfterPage kept room moved.stack request sent
@@ -111,10 +109,8 @@ theorem childFinish (more : residue b ≠ 0) (hi : i < childSlots b)
   have live := cursor.update addr copy
   have kept : ChildKeeps b child origin w.mem := by
     refine ⟨fun old ok => copy (call.keeps.cursor old ok) ok,?_⟩
-    intro q k val old hi sep
-    have after := done.writes.keep (call.headers p out old hi sep) (.inl (Nat.le_trans (by decide +kernel) hi))
-    exact update.keep (spill.keep after (.inl (Nat.le_trans (by decide +kernel) hi)))
-      (.inl (Nat.le_trans (by decide +kernel) hi))
+    have after := (call.edits p out).stack done.writes (by decide +kernel)
+    exact (after.stack spill (by decide +kernel)).stack update (by decide +kernel)
   have state := (((childDescriptor p call.pre out).keep p done.writes (by decide +kernel)).keep
     p spill (by decide +kernel)).keep p update (by decide +kernel)
   have gp := (moved.keeps 3 (by decide)).trans ((done.gp call.visit out tail).trans call.gp)

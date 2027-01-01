@@ -23,8 +23,7 @@ def PreservesData (m n : Memory) : Prop :=
     apart preemptPA 4 q k → Word n q k val
 
 theorem PreservesData.isa (h : PreservesData m n) (cell : ISA m w) : ISA n w :=
-  ⟨h cell.armed (by decide +kernel) (by decide +kernel) (by decide +kernel),
-   h cell.mask (by decide +kernel) (by decide +kernel) (by decide +kernel)⟩
+  cell.move fun c old => h old c.above c.bounds.2 c.counter
 
 theorem Edits.data (e : Edits b a m n) (p : Plan b) (locked : Slot.Frame b a) :
     PreservesData m n := by
@@ -49,7 +48,6 @@ theorem FirstMapping.keep (h : FirstMapping img b s t r a x w) (p : Plan b)
 theorem FirstMapping.isa (h : FirstMapping img b s t r a x w) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
     (cell : ISA s.mem w) : ISA t.mem w :=
-  ⟨h.keep p cov small cell.armed (by decide +kernel) (by decide +kernel),
-   h.keep p cov small cell.mask (by decide +kernel) (by decide +kernel)⟩
+  cell.move fun c old => h.keep p cov small old c.above c.bounds.2
 
 end M0.Runtime.Kspace.Table.Boot

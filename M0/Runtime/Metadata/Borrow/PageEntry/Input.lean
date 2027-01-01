@@ -33,14 +33,14 @@ theorem inputDecoded : input.map Site.instruction = inputOps := by kernel_rfl
 theorem selectDecoded : select.map Site.instruction = Encode.ops.take 6 := by kernel_rfl
 
 def selected (r : RegMap) := ((r.set 2 (localSP r)).set 11 2).set 12 1
-def loaded (r : RegMap) (a : PAddr) :=
+def loaded (r : RegMap) (a : PAddr) (exec : Bool) :=
   let x := ((selected r).set 11 KA.isaExtensions).set 12 4
-  let y := ((x.set 14 3).set 13 2).set 10 a
+  let y := ((x.set 14 ((perms exec).setWidth 64)).set 13 2).set 10 a
   (y.set 15 2).set 16 2
 
-variable {s : State} {a : PAddr} {ext : BitVec 8}
+variable {s : State} {a : PAddr} {ext : BitVec 8} {exec : Bool}
 
-theorem dispatch (h : Ready s a ext) :
+theorem dispatch (h : Ready s a ext exec) :
     Early.run fromReprPC s select imageBank =
       some (start,⟨selected s.regs,Encode.saved s⟩) := by
   apply Instruction.link selectDecoded
@@ -53,18 +53,18 @@ theorem dispatch (h : Ready s a ext) :
     core 12 1,branch (dest := start) true (by decide +kernel) (by rfl) (by kernel_rfl)]
   rfl
 
-theorem readInputs (h : Ready s a ext) :
+theorem readInputs (h : Ready s a ext exec) :
     Early.run start ⟨selected s.regs,Encode.saved s⟩ input imageBank =
-      some (compute,⟨loaded s.regs a,Encode.saved s⟩) := by
+      some (compute,⟨loaded s.regs a exec,Encode.saved s⟩) := by
   apply Instruction.link inputDecoded
   unfold inputOps
   erw [core 11 (PcRel.upper start KA.isaExtensions),core 11 KA.isaExtensions,RegMap.set_set_same,
     PadIntegral.load (op := .lbu) (x := 4) h.cache,
-    PadIntegral.load (op := .lbu) (x := 3) h.perms,
+    PadIntegral.load (op := .lbu) (x := perms exec) h.perms,
     PadIntegral.load (op := .lbu) (x := 2) h.extra,
     PadIntegral.load (op := .ld) (x := a) h.page,
     PadIntegral.load (op := .lb) (x := 2) h.armed,core 16 2]
   rw [execute,ite_eq_left rfl]
-  rfl
+  cases exec <;> rfl
 
 end M0.Runtime.Metadata.Borrow.PageEntry

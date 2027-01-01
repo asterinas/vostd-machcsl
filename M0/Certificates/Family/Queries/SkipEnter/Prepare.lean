@@ -92,12 +92,15 @@ theorem prepare (h : Parent s sp cur caller) (x : s.regs.get 10 = .lit (addr (le
     (y : s.regs.get 18 = .ptr (addr j)) (pos : 0 < len) (small : len < 2^64) :
     ∃ u, Family.run mask d beforeName s 2 =
         some (Loop.skip.start,Loop.skip.frame .tree ⟨u,s.cells⟩ (j+4) 0 len (u.get 13)) ∧
-      Parent ⟨u,s.cells⟩ sp cur caller ∧ u.get 18 = .ptr (addr (j+4)) ∧ u.get 19 = .lit (addr len) := by
+      Parent ⟨u,s.cells⟩ sp cur caller ∧ u.get 18 = .ptr (addr (j+4)) ∧ u.get 19 = .lit (addr len) ∧
+      High s.regs u := by
   cases s with
   | mk r cs =>
     obtain ⟨u,step,a,b,c,e,f⟩ := start (mask := mask) (d := d) (cs := cs) (j := j)
       (len := len) (r.set 19 (.lit (addr len))) x y
-    refine ⟨u,?_,⟨a.trans h.stack,b.trans h.cursor,c.trans h.arg⟩,e,f⟩
+    have above : High r (r.set 19 (.lit (addr len))) := ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+    refine ⟨u,?_,⟨a.trans h.stack,b.trans h.cursor,c.trans h.arg⟩,e,f,
+      (above.trans (High.step step (by kernel_rfl))).trans (by constructor <;> rfl)⟩
     rw [Family.run,count r x pos small,Option.bind_some,Family.run,step,Option.bind_some,Family.run]
 
 end M0.Runtime.Reloc.Family.Queries.SkipEnter

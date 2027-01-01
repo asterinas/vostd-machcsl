@@ -59,7 +59,7 @@ theorem Tail.run (h : Tail dt mask j stop kind) (src : Source d dt)
     rw [ite_eq_left rfl,cancel4,add4] at step
     obtain ⟨v,run,kept⟩ := ih room u
     rw [show limit-(j+4)+4 = limit-j by omega] at run
-    refine ⟨v,?_,kept.1.trans keep.1,kept.2.trans keep.2⟩
+    refine ⟨v,?_,kept.1.trans keep.1,kept.2.1.trans keep.2.1,keep.2.2.trans kept.2.2⟩
     have ready := enough (len := limit-j) (by omega) (by omega)
     rw [show 2*((stop-j)/4)+1 = (2*((stop-(j+4))/4)+1)+1+1 by omega,
       Family.run,step,Option.bind_some,Family.run,repeatTest u ready,Option.bind_some]

@@ -55,20 +55,29 @@ theorem firstGuard (limit : PAddr) (d : Nat) : guardAt (.large (first limit)) d 
   unfold guardAt first guardVA offset Cursor.New.Pack.selected
   split <;> rfl
 
-theorem Guard.ofObject {m : Memory} {va : PAddr}
-    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va) :
-    Guard m a d (.large (first limit)) va := by
-  have below : Cursor.New.Pack.selected limit < 4 := by
-    unfold Cursor.New.Pack.selected; split <;> decide
-  have live := obj.tag _ below
-  rw [Cursor.New.Pack.active,ite_eq_left rfl] at live
+theorem slotAt {l : Page} {g : Cursor.New.Pack.Guard} (tag : l.tag = g.level) :
+    slotOffset l = BitVec.ofNat 64 (16 * g.index) := by
+  rw [slotOffset,tag]
+  rcases g.cases with rfl|rfl|rfl|rfl <;> rfl
+
+theorem Guard.ofObjectAt {m : Memory} {src lo hi va : PAddr} {g : Cursor.New.Pack.Guard} {l : Page}
+    (obj : Cursor.New.Return.ObjectAt m a d src lo hi g (Stack.addr d + 48) va)
+    (tag : l.tag = g.level) : Guard m a d l va := by
+  have live := obj.tags g.index g.bound
+  rw [Cursor.New.Pack.Guard.tag,ite_eq_left rfl] at live
   refine ⟨?_,?_,obj.start⟩
-  · change Read imageBank m (guardAt (.large (first limit)) d) 8 1
-    rw [firstGuard]; exact live
-  change Read imageBank m (guardAt (.large (first limit)) d + 8) 8 (Slot.va a 0)
-  rw [firstGuard,guardVA,offset,BitVec.add_assoc,show (8 : PAddr) = BitVec.ofNat 64 8 by rfl,
+  · rw [slotAt tag]; exact live
+  rw [slotAt tag,BitVec.add_assoc,show (8 : PAddr) = BitVec.ofNat 64 8 by rfl,
     ← BitVec.ofNat_add]
   exact obj.guard
+
+theorem Guard.ofObject {m : Memory} {va : PAddr}
+    (obj : Cursor.New.Return.Object m a limit d (Stack.addr d + 48) va) :
+    Guard m a d (.large (first limit)) va :=
+  ofObjectAt obj (by
+    change _ = Cursor.level limit
+    unfold first Cursor.level
+    split <;> rfl)
 
 structure ReadyFor (s : State) (l : Page) (d : Nat) : Prop where
   cursor : s.regs.get 8 = Stack.addr d + 48

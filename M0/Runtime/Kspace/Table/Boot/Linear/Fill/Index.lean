@@ -60,18 +60,25 @@ theorem AtLookup.shared (h : AtLookup img b s z r a x word)
   next yes => rw [decide_eq_true yes]; rfl
   next no => rw [decide_eq_false no]; split <;> rfl
 
-theorem AtLookup.slot (h : AtLookup img b s z r a x word)
+theorem AtLookup.rootPage (h : AtLookup img b s z r a x word)
     (small : Cursor.wide b.limit = false) :
-    ∃ child, (result b r a).children[192]? = some child ∧ child ≠ a+4096 ∧
-      Cursor.Find.Lookup b.ram a child (result b r a).page 448 := by
+    ∃ page : Replenish.Cycle.RootPage b a r (result b r a),
+      page.child 0 = a + 4096 ∧ Memset.Region b.ram a 4096 := by
   obtain ⟨_,final⟩ := h.mapping
   obtain ⟨_,advanced,_⟩ := final.trace
   obtain ⟨_,reached,_⟩ := advanced.trace
   obtain ⟨_,first⟩ := reached.first
   obtain ⟨seen,_⟩ := first.install small
   obtain ⟨_,⟨_,_,_,closed,installed,page⟩,_⟩ := seen.edits small
-  refine ⟨page.child 192,page.lookup 192,?_,Cursor.Find.Lookup.atSlot page closed.mapped 192⟩
-  rw [← neighbour installed page]
+  exact ⟨page,neighbour installed page,closed.mapped⟩
+
+theorem AtLookup.slot (h : AtLookup img b s z r a x word)
+    (small : Cursor.wide b.limit = false) :
+    ∃ child, (result b r a).children[192]? = some child ∧ child ≠ a+4096 ∧
+      Cursor.Find.Lookup b.ram a child (result b r a).page 448 := by
+  obtain ⟨page,head,mapped⟩ := h.rootPage small
+  refine ⟨page.child 192,page.lookup 192,?_,Cursor.Find.Lookup.atSlot page mapped 192⟩
+  rw [← head]
   exact fun eq => (by decide : (192 : Fin 256) ≠ 0) (page.unique eq)
 
 

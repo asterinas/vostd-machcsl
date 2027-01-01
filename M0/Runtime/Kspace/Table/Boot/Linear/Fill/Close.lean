@@ -21,7 +21,7 @@ def completeRows := allRows ++ Release.Branch.extra
 structure Complete (img : Image) (b : BootConfig) (s z : State) (r : FreeRAM)
     (a : PAddr) (x : BitVec 32) (word : PAddr) : Prop where
   trace : ∃ t, Final img b s t r a x word ∧
-    if b.limit.toNat % 2^30 = 0 then z = t else Resumed b t z a word
+    if b.limit.toNat % 2^30 = 0 then z = t else Resumed b t z a word (released b r a)
 
 theorem Complete.mapping (h : Complete img b s z r a x word) :
     ∃ t, Final img b s t r a x word := by

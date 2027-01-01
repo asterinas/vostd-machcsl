@@ -13,6 +13,7 @@ open private byte from M0.Runtime.Kspace.Pool.Transfer.Global.Layout
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2200000
 
+variable {exec : Bool}
 variable {b : BootConfig} {s t u v w z y j src : State}
     {a word limit old q pa va : PAddr} {d i k idx : Nat} {n : BitVec 16} {l : DirectMap.Page}
 
@@ -27,8 +28,8 @@ theorem aboveAfterReturn (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
     (frame : Slot.Frame b a)
     (prior : Writes s.mem u.mem (DirectMap.Replace.Pass.base (DirectMap.Replace.depth d)) 72)
     (vacant : Vacant.Post b u v a d l old n idx)
-    (item : Item.Post v w d l pa)
-    (done : PageEntry.Post w z pa (Leaf.byte word)) (address : Address.Post z y a i)
+    (item : Item.Post v w d l pa exec)
+    (done : PageEntry.Post w z pa (Leaf.byte word) exec) (address : Address.Post z y a i)
     (restored : t.mem = y.mem) (out : DirectMap.Replace.Return.Post t j s.regs d)
     {x : BitVec (8*k)} (oldWord : Word s.mem q k x)
     (lo : initStackPA.toNat + (d-160+32) ≤ q.toNat)
@@ -49,7 +50,7 @@ theorem aboveAfterReturn (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
 
 namespace Install.Insert.Post
 
-variable (h : Install.Insert.Post b u t a l pa word i n)
+variable (h : Install.Insert.Post b u t a l pa word i n exec)
     (p : Plan b) (frame : Slot.Frame b a)
     (edits : Writes s.mem u.mem (DirectMap.Replace.Pass.base (DirectMap.Replace.depth cursorDepth)) 72)
     (restored : v.mem = t.mem) (out : DirectMap.Replace.Return.Post v j s.regs cursorDepth)

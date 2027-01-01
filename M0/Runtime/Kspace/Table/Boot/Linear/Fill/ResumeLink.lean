@@ -14,6 +14,7 @@ variable {b : BootConfig} {s t z w v y : State} {a word : PAddr}
     {img : Image} {r : FreeRAM}
 
 open Report (Word)
+variable {allow : PAddr → Prop}
 open PadIntegral (Read)
 variable {u : State} {x : BitVec 32} {m n : Memory} {child : PAddr}
 
@@ -23,9 +24,9 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p
 
 theorem resume (drop : DroppedTail b t u r a word)
-    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth) :
+    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth allow) :
     ∃ z, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (jumpPc (u.regs.get 1))
-      (v.own cpu) cleanupRows KA.cursorNew (z.own cpu) ∧ Resumed b t z a word := by
+      (v.own cpu) cleanupRows KA.cursorNew (z.own cpu) ∧ Resumed b t z a word allow := by
   have access := Tree.access cpu hc b rsw
   obtain ⟨w,inspect,test⟩ := DirectMap.Empty.run cpu hc image access (drop.empty ret p)
   obtain ⟨z,path,out⟩ := DirectMap.Next.run cpu hc image access (drop.next ret p test).1

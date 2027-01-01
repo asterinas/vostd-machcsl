@@ -31,7 +31,7 @@ theorem Post.linear (post : Post s t d pa (direct pa) remaining l)
     | large k => cases k <;> decide +kernel
   obtain ⟨left,_,step⟩ := post.exactSize fits physical virtual
   refine ⟨?_,by omega,by omega,step,left⟩
-  rw [post.target,post.following,direct_add]
+  erw [post.target,post.following,direct_add]
 
 theorem Post.aligned (post : Post s t d pa (direct pa) remaining l)
     (range : Cursor.Range limit) (account : pa.toNat + remaining.toNat = limit.toNat)

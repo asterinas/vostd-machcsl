@@ -43,7 +43,7 @@ theorem leading (t : Text mask d j size) (h : Cursor r sp dst ra j size i) (hi :
   unfold readCode
   rw [writeReg 18 (.simple (.add 18 11 13)) (.ptr p)
       (by intros;rw [Regs.core,Regs.simple,h.ptr,h.pos];rfl),
-    byte .lb 18 0 (.lit v) (read t hi) (by rfl),
+    byte .lb 18 18 0 (.lit v) (read t hi) (by rfl),
     branch (r := b) .BLT 18 0 0x56 v 0 (rv_pc% KA.fromUtf8 [69]) Ascii.checkPC rfl rfl,test]
   rfl
 

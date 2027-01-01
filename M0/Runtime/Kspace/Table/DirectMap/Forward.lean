@@ -15,15 +15,15 @@ set_option maxHeartbeats 1800000
 
 variable {s t : State} {base sp start : PAddr} {l : Depth}
 
-theorem finish (h : Ready s base sp start l) :
-    ∃ t, Early.run alignPC (shifted s sp start (.large l) l) (align ++ write) imageBank =
-      some (jumpPc (s.regs.get 1),t) ∧ Post s t base sp start l := by
+theorem finish {l : Page} (h : ReadyAt s base sp start l l) :
+    ∃ t, Early.run alignPC (shifted s sp start l l) (align ++ write) imageBank =
+      some (jumpPc (s.regs.get 1),t) ∧ PostAt s t base sp start l := by
   have edit := edits s sp
-  obtain ⟨t,path,out⟩ := Return.run (aligned s sp start (.large l) l) base (advance start l) sp
+  obtain ⟨t,path,out⟩ := Return.run (aligned s sp start l l) base (advanceAt start l) sp
     (s.regs.get 1) h.cursor rfl rfl ⟨h.ok,same h.free _⟩ h.value.1
     (edit.has ⟨_,h.value.2⟩) (.inr h.below)
-  refine ⟨t,Early.run_chain (alignRun s sp start (.large l) l
-      (jump := true) (by cases l <;> decide +kernel)) path,
+  refine ⟨t,Early.run_chain (alignRun s sp start l l
+      (jump := true) (by simp [bcond,BitVec.ult])) path,
     out.stack,out.ra,out.read,?_,_,edit,out.writes⟩
   intro k hk
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hk
@@ -49,15 +49,20 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem run (h : Ready s base sp start l) :
+theorem runAt {l : Page} (h : ReadyAt s base sp start l l) :
     ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (jumpPc (s.regs.get 1)) (t.own cpu) ∧
-      Post s t base sp start l := by
+      PostAt s t base sp start l := by
   have initial := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (prepareRun h)
   have scale := Buddy.shiftAt cpu hc access shiftPC 11 16 11 shift
-    (s := prepared s sp start (.large l) l) (v := l.word) (strideAt (.large l))
+    (s := prepared s sp start l l) (v := l.word) (strideAt l)
   obtain ⟨t,last,out⟩ := finish h
   have final := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ last
   exact ⟨_,(initial.append scale).append final,out⟩
+
+theorem run (h : Ready s base sp start l) :
+    ∃ t, Binary.path phys K cpu cfg entry (s.own cpu) rows (jumpPc (s.regs.get 1)) (t.own cpu) ∧
+      Post s t base sp start l :=
+  runAt cpu hc image access h
 
 theorem valid (h : Ready s base sp start l) :
     (contract (GF := GF) cpu s base sp start l).Valid phys K cpu cfg := by

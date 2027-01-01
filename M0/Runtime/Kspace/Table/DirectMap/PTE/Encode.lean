@@ -13,12 +13,12 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1900000
 
-variable {s t u : State} {d : Nat} {l : Page} {word pa : PAddr}
+variable {exec : Bool} {s t u : State} {d : Nat} {l : Page} {word pa : PAddr}
 
 open Iris.BI Iris.ProofMode
 
 theorem preserves (room : Cursor.Room d) (lower : 320 ≤ d)
-    (post : Item.Post u s d l pa) (done : PageEntry.Post s t pa (Leaf.byte word))
+    (post : Item.Post u s d l pa exec) (done : PageEntry.Post s t pa (Leaf.byte word) exec)
     {q : PAddr} {n : Nat} {x : BitVec (8*n)} (w : Word s.mem q n x)
     (above : initStackPA.toNat + Setup.depth d ≤ q.toNat) : Word t.mem q n x := by
   have frame := spill room lower post
@@ -26,25 +26,25 @@ theorem preserves (room : Cursor.Room d) (lower : 320 ≤ d)
   have adjacent := frame.adjacent
   exact done.writes.keep w (.inl (by omega))
 
-theorem encodedAt (post : PageEntry.Post s t pa (Leaf.byte word)) :
+theorem encodedAt (post : PageEntry.Post s t pa (Leaf.byte word) exec) :
     t.regs.get 10 = Borrow.Encode.pageBits pa |||
-      (if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27) :=
+      PageEntry.bits (PageEntry.enabled (Leaf.byte word)) exec :=
   post.out
 
 theorem encoded (post : PageEntry.Post s t 0 (Leaf.byte word)) :
     t.regs.get 10 = if PageEntry.enabled (Leaf.byte word) then 0xe7 else 0x27 := by
   rw [encodedAt post]
-  split <;> rfl
+  cases h : PageEntry.enabled (Leaf.byte word) <;> rfl
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {K : IProp GF} (cpu : CPU) (hc : Config (GF := GF) cfg)
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l pa)
-    (isa : ISA s.mem word) (check : Borrow.Encode.guardMask &&& pa = 0 := by decide +kernel) :
+theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l pa exec)
+    (isa : ExtensionBits s.mem word) (check : Borrow.Encode.guardMask &&& pa = 0 := by decide +kernel) :
     Binary.path phys K cpu cfg Item.exitPC (s.own cpu) PageEntry.rows Item.returnPC
-      iprop(∃ t : State, ⌜PageEntry.Post s t pa (Leaf.byte word)⌝ ∗ t.own cpu) := by
+      iprop(∃ t : State, ⌜PageEntry.Post s t pa (Leaf.byte word) exec⌝ ∗ t.own cpu) := by
   have ret : jumpPc (s.regs.get 1) = Item.returnPC := by rw [post.ra]; decide +kernel
   intro code valid
   unfold Binary.resumeAt State.own
@@ -58,9 +58,9 @@ theorem run (room : Cursor.Room d) (lower : 320 ≤ d) (post : Item.Post u s d l
   unfold Binary.Contract.Valid at call
   dsimp only [PageEntry.contract] at call
   rw [show Update.fromReprPC = Item.exitPC by rfl,ret] at call
-  have exec := call code valid
-  unfold Binary.resumeAt State.own at exec
-  iapply exec
+  have path := call code valid
+  unfold Binary.resumeAt State.own at path
+  iapply path
   iframe Hw Hc Hclk Hp HT Hr Hm HΦ
 
 end M0.Runtime.Kspace.Table.DirectMap.PTE.Encode

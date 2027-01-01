@@ -51,7 +51,8 @@ theorem child (src : Source d dt) (h : Parent s sp cur caller)
     ∃ t, Family.run mask d inspect s 3 = some (KA.skipNode,t) ∧ Call s t sp cur caller := by
   obtain ⟨u,step,ready,cmp,_,_,_,same⟩ := test src h read word (.inl rfl)
   obtain ⟨t,body,done⟩ := descend (mask := mask) (d := d) ready cmp
-  refine ⟨t,?_,done.toEntry,done.saved,done.ret,done.cells.trans same⟩
+  refine ⟨t,?_,done.toEntry,done.saved,done.ret,done.cells.trans same,
+    (High.step step (by kernel_rfl)).trans done.high⟩
   rw [Family.run,step,Option.bind_some]
   exact body
 

@@ -30,7 +30,7 @@ def Saved (d : Nat) (r : RegMap) (m : Memory) : Prop :=
 
 structure Ready (b : BootConfig) (s : State) (a : PAddr) (d : Nat)
     (l : Page) (old : PAddr) (pa : PAddr)
-    (i : Nat) (va : PAddr) : Prop where
+    (i : Nat) (va : PAddr) (exec : Bool := false) : Prop where
   room : Cursor.Room d
   lower : 304 ≤ d
   stack : s.regs.get 2 = parent d
@@ -41,7 +41,7 @@ structure Ready (b : BootConfig) (s : State) (a : PAddr) (d : Nat)
   record : Replace.Pass.Record s.mem (Replace.depth d) (Check.guardAt l d) old
     (Table.Enter.ord i)
   descriptor : Read imageBank s.mem (Check.guardAt l d + 8) 8 (Slot.va a 0)
-  request : Enter.RequestFor s.mem d l pa
+  request : Enter.RequestFor s.mem d l pa exec
   frame : Slot.Frame b a
   level : Word s.mem (Slot.pa b a 0 + 3) 1 (l.level)
 

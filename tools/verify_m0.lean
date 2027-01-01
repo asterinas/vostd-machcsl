@@ -1,6 +1,7 @@
 import Verification.M0.ObservedSource
 import Verification.M0
 import Verification.M0.Automatic
+import Verification.M0.Search.Virtual
 
 /-! Run `lake lean tools/verify_m0.lean` from the repository root.
 Lake builds the imported proofs. Set M0_OBSERVED_DTB to cache the selected
@@ -75,7 +76,7 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.Linear.Fill.selectionPC b else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.KernelStart.finalPC b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
@@ -84,9 +85,19 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
         let size := if rest >= 2^21 then "2 MiB" else "4 KiB"
         let tail := if rest == 0 then "" else s!" and {slots} × {size}" ++
           (if base == 0 then "" else s!" and {base} × 4 KiB")
-        let checkpoint := if Kspace.Table.Boot.Linear.Fill.stopAtChild b then
-          "at the descriptor child lock" else "at the next descriptor lookup"
-        s!"{checkpoint} after reading root slot 448. The direct map covers {leaves} × 1 GiB{tail} through the physical limit"
+        let level := (Kspace.Table.Boot.DescriptorMap.guard b).index + 1
+        let bytes := (Kspace.Table.Boot.DescriptorMap.width b).width
+        let left := (Kspace.Table.Boot.DescriptorMap.following b).bytes.toNat
+        let count := ((Kspace.Table.Boot.DescriptorMap.length b).toNat - left) / bytes
+        let stage := if left != 0 then
+            s!"with {left} descriptor bytes left at the next mapping call"
+          else if Kspace.Table.Boot.KernelStart.prepared b then
+            s!"and {Kspace.Table.Boot.DescriptorMap.Regions.kernelLength.toNat / 4096} × 4 KiB kernel image pages, with both cursors released"
+          else
+            "and releasing the descriptor cursor, at the kernel subtable allocation request"
+        s!"after installing {count} × {bytes}-byte descriptor mappings under a level-{level} lock " ++
+          stage ++ ". " ++
+          s!"The direct map covers {leaves} × 1 GiB{tail} through the physical limit"
       else if n < total then "before the first inaccessible store" else boundaryText b pc
     s!"{mode} can use hart {s.hid} with DTB at {hex s.pa.toNat}. " ++
       s!"The proof covers initialization of {n} of {total} frame descriptors " ++

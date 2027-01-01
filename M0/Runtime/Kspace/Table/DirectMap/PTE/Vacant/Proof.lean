@@ -12,9 +12,9 @@ open Iris Iris.BI Iris.ProofMode
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2400000
 
-variable {s t u : State} {b : BootConfig} {d i : Nat} {l : Page} {a old pa va : PAddr} {n : BitVec 16}
+variable {s t u : State} {b : BootConfig} {d i : Nat} {l : Page} {a old pa va : PAddr} {n : BitVec 16} {exec : Bool}
 
-theorem Ready.count (h : Ready b s a d l old n pa i va) (p : Plan b)
+theorem Ready.count (h : Ready b s a d l old n pa i va exec) (p : Plan b)
     (out : Setup.Post s u a d l old i) :
     Count.Ready b u a (Setup.parent d + 24) (Setup.parent d + 8) old n := by
   have frame := h.request.frame

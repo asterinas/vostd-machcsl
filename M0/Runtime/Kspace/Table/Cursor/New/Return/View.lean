@@ -12,15 +12,15 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2100000
 
-variable {s t u : State} {r q : RegMap} {d : Nat} {limit : PAddr} {m n : Memory}
+variable {s t u : State} {r q : RegMap} {d : Nat} {source lo hi rank : PAddr} {m n : Memory}
 
 private theorem offsets : ∀ i : Fin 8,
     (BitVec.ofNat 5 (10 + i.val),BitVec.ofNat 12 (8 * i.val)) ∈ locks ∧
     (BitVec.ofNat 12 (8 * i.val)).signExtend 64 = BitVec.ofNat 64 (8 * i.val) := by
   decide +kernel
 
-namespace Post
-variable (post : Post s t r d limit)
+namespace PostAt
+variable (post : PostAt s t r d source lo hi rank)
 include post
 
 theorem slot (i : Nat) (hi : i < 8) :
@@ -36,18 +36,18 @@ theorem slot (i : Nat) (hi : i < 8) :
 theorem token : Read imageBank t.mem (output d + 64) 8 (Stack.addr d + 327) :=
   post.fields (output d + 64,Stack.addr d + 327) (List.mem_append_right _ (by simp [last]))
 
-theorem location : Read imageBank t.mem (output d + 72) 8 (Cursor.location) :=
-  post.fields (output d + 72,Cursor.location) (List.mem_append_right _ (by simp [last]))
+theorem location : Read imageBank t.mem (output d + 72) 8 source :=
+  post.fields (output d + 72,source) (List.mem_append_right _ (by simp [last]))
 
-theorem start : Read imageBank t.mem (output d + 80) 8 (direct 0) :=
-  post.fields (output d + 80,direct 0) (List.mem_append_right _ (by simp [last]))
+theorem start : Read imageBank t.mem (output d + 80) 8 lo :=
+  post.fields (output d + 80,lo) (List.mem_append_right _ (by simp [last]))
 
-theorem position : Read imageBank t.mem (output d + 88) 8 (direct 0) :=
-  post.fields (output d + 88,direct 0) (List.mem_append_right _ (by simp [last]))
+theorem position : Read imageBank t.mem (output d + 88) 8 lo :=
+  post.fields (output d + 88,lo) (List.mem_append_right _ (by simp [last]))
 
-theorem stop : Read imageBank t.mem (output d + 96) 8 (direct limit) :=
-  post.fields (output d + 96,direct limit) (List.mem_append_right _ (by simp [last]))
+theorem stop : Read imageBank t.mem (output d + 96) 8 hi :=
+  post.fields (output d + 96,hi) (List.mem_append_right _ (by simp [last]))
 
-end Post
+end PostAt
 
 end M0.Runtime.Kspace.Table.Cursor.New.Return

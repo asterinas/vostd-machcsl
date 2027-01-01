@@ -1,6 +1,8 @@
 import Verification.M0.Output
 import Verification.M0.Replace
 import M0.Runtime.Kspace.Table.Boot.Fetch
+import M0.Runtime.Kspace.Table.Boot.KernelStart.Descriptors
+import M0.Runtime.Kspace.Table.DirectMap.Forward.Boundary.Double.Link
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
 /-! Continue the kernel-space checkpoint through the whole-GiB prefix
@@ -44,20 +46,22 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 /-- Transfer the first installed leaf to the induction invariant and execute
 all remaining full 1 GiB requests. An aligned end reaches the next cursor call.
-A partial tail fills one or two additional levels before cursor destruction. -/
+After the descriptor loop releases its locks, the next cursor probes the kernel
+subtree. With two cached pages it maps the kernel image and releases the lock. -/
 theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (p : Plan b) (ram : b.ram.Within machine.ram) (yes : Boot.active b)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
-    (post : Input.kspacePost image b s t r tree) (small : b.limit.toNat < 2^39) :
+    (post : Input.kspacePost image b s t r tree) (small : b.limit.toNat < 2^39)
+    (backed : Boot.DescriptorMap.Backed b) :
     let a := Kspace.Refill.block b
     ∃ (x : BitVec 32) (word : PAddr), DirectMap.PTE.Encode.ISA t.mem word ∧
       (windows image Runtime.Format.Console.program.rows ∗
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.Linear.Fill.selectionPC b)
-        iprop(∃ u : State, ⌜Boot.Linear.Fill.Selected image b t u r a x word⌝ ∗
-          u.own cpu ∗ Boot.Linear.Fill.owned b real r a word) ⊢ wpLoop (GF := GF) cpu) := by
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.KernelStart.finalPC b)
+        iprop(∃ parent : PAddr, ∃ u : State, ⌜Boot.KernelStart.Reached image b t u r a x word parent⌝ ∗
+          u.own cpu ∗ Boot.KernelStart.outputPages b real r a word parent) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
   have narrow : Cursor.wide b.limit = false := by simp [Cursor.wide,Nat.not_le.mpr small]
   refine ⟨x,word,isa,?_⟩
@@ -69,8 +73,8 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
   iintro Hc Hclk Hp HT ⟨%u,%mapped,Hrest⟩
   have token : Tree.token (GF := GF) cpu b Pointer.bothDone.atLevel =
         Input.metadataToken b cpu := (ite_eq_left yes.1).symm
-  have nextStep := Boot.Linear.Fill.toChild (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
-    Runtime.Format.Console.imageWithin p yes.1.1 ram kspaceImage.table mapped narrow isa image
+  have nextStep := Boot.KernelStart.mapImage (rsw := Pointer.bothDone.atLevel) (real := real) cpu hc
+    Runtime.Format.Console.imageWithin p yes.1.1 ram kspaceImage.table mapped narrow isa backed image
     (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ h => Boot.allSites h))
   rw [token] at nextStep
   unfold Binary.resumeAt at nextStep
@@ -80,6 +84,28 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
+      ``Boot.KernelStart.mapImage,``Boot.KernelStart.decoded,``Boot.KernelStart.entryValue,
+      ``Boot.Install.Series.Valid.decode,``Boot.Install.Series.Valid.resolveBase,
+      ``Boot.KernelStart.Reached.descriptorLookup,``Boot.KernelStart.Reached.pointers,``Boot.KernelStart.Reached.resolve,
+      ``Boot.KernelStart.Reached.done,``Boot.KernelStart.Reached.more,``Boot.KernelStart.Reached.short,
+      ``Boot.KernelMap.unlock,``Boot.KernelMap.enterBatch,``Boot.KernelMap.batchSize,
+      ``Boot.KernelStart.invoke,``Boot.KernelStart.Invoked.kernel,``Boot.KernelStart.Checked.request,
+      ``Boot.KernelMap.build,``Boot.KernelMap.Mapping.args,``Boot.KernelMap.first,
+      ``Boot.DescriptorMap.run,``Boot.DescriptorMap.mapBatch,``Boot.DescriptorMap.Applied.position,
+      ``Boot.DescriptorMap.Applied.resources,``Boot.DescriptorMap.Applied.again,
+      ``Boot.DescriptorMap.verify,``Boot.DescriptorMap.Drop.cleanup,``Boot.DescriptorMap.Drop.release,
+      ``Boot.DescriptorMap.Result.more,``Boot.DescriptorMap.Result.done,``Boot.DescriptorMap.Drop.Cleaned.facts,
+      ``Boot.DescriptorMap.Chain.verify,``Boot.DescriptorMap.Chain.run,``Boot.DescriptorMap.Chain.step,
+      ``Boot.DescriptorMap.Chain.Eligible.geometry,``Boot.DescriptorMap.Chain.Eligible.why,
+      ``Boot.DescriptorMap.Chain.Finished.done,``Boot.DescriptorMap.Chain.release,
+      ``Boot.DescriptorMap.Regions.runTable,``Boot.DescriptorMap.Regions.runKernel,
+      ``Boot.DescriptorMap.Regions.kernelLevel,``DirectMap.Forward.Boundary.Double.valid,
+      ``DirectMap.Release.Branch.Many.runAll,``Boot.DescriptorMap.contents,``Boot.DescriptorMap.progress,
+      ``Boot.Install.Series.valid,``Boot.Install.Series.slotValue,``Boot.DescriptorMap.Descend.run,
+      ``Boot.Install.Leaf.valid,``Boot.Install.Leaf.restore,``Boot.Install.Leaf.Post.count,
+      ``DirectMap.Forward.Advance.valid,``DirectMap.Forward.Boundary.valid,
+      ``Boot.DescriptorMap.Request.progress,``Boot.DescriptorMap.Allocate.finish,
+      ``Cursor.New.Locked.valid,``Cursor.Dfs.Clear.valid,``Largest.valid,``Largest.Next.valid,
       ``Boot.boundarySize,``Boot.allSites,``Boot.Linear.advance,``Boot.Linear.follow,``Boot.Linear.request,
       ``Boot.Linear.Fill.toChild,``Boot.Linear.Fill.Selected.fields,``Boot.Linear.Fill.Selected.mapping,
       ``Boot.Linear.Fill.descriptorIndices,``Cursor.Find.shared,``Cursor.Find.Lookup.atSlot,

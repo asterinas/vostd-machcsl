@@ -14,12 +14,12 @@ open PadIntegral (Read)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 1950000
 
-variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory}
+variable {s t u v : State} {b : BootConfig} {d n : Nat} {l : Page} {a guard pte idx : PAddr} {m : Memory} {exec : Bool}
 
 variable {old pa va : PAddr} {i : Nat}
 
-theorem Flags.pushedBytes (bytes : Flags s.mem d) (h : Ready b s a d l old pa i va) :
-    Flags (current s d l pa).mem d := by
+theorem Flags.pushedBytes (bytes : Flags s.mem d exec) (h : Ready b s a d l old pa i va exec) :
+    Flags (current s d l pa).mem d exec := by
   have r := h.layout
   have keep (i : Nat) {x : BitVec 8}
       (w : Read imageBank s.mem (Stack.addr d + BitVec.ofNat 64 i) 1 x)
@@ -38,17 +38,17 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image
 
 theorem beginPath {K : IProp GF} (access : Mapped.Access cpu cfg K)
-    (h : Ready b s a d l old pa i va) :
+    (h : Ready b s a d l old pa i va exec) :
     Binary.path phys K cpu cfg entry (s.own cpu) (code prepare) levelPC
-      ((located (staged s d l pa) a).own cpu) := by
+      ((located (staged s d l pa exec) a).own cpu) := by
   have facts := parts (GF := GF) h.room h.space h.request
   intro code valid
   unfold Binary.resumeAt State.own
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨Hr,Hm⟩,HΦ⟩
   ihave %bytes := facts $$ Hm
-  have exec := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
+  have head := Early.run_pathWith image cpu cfg hc access _ _ _ _ _
     (prepareRun h (bytes.pushedBytes h))
-  have step := exec code valid
+  have step := head code valid
   unfold Binary.resumeAt State.own at step
   iapply step
   iframe Hw Hc Hclk Hp HT Hr Hm HΦ
@@ -56,17 +56,17 @@ theorem beginPath {K : IProp GF} (access : Mapped.Access cpu cfg K)
 variable (p : Plan b) (cov : Descriptor.covered b) (ram : b.ram.Within machine.ram)
 include p cov ram
 
-theorem run (h : Ready b s a d l old pa i va) :
+theorem run (h : Ready b s a d l old pa i va exec) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg entry (s.own cpu)
       rows exitPC (t.own cpu) ∧ Post s t a d l old i := by
   have access := Tree.access cpu hc b rsw
   have head := beginPath cpu hc image access h
-  have field := AllocEntry.loadLevel (s := located (staged s d l pa) a) (rsw := rsw)
+  have field := AllocEntry.loadLevel (s := located (staged s d l pa exec) a) (rsw := rsw)
     cpu hc p cov ram h.frame levelPC level 15 17 rfl (descriptorLevel h p)
   have tail := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (confirmRun h)
   exact ⟨_,(head.append field).append tail,post h⟩
 
-theorem valid (h : Ready b s a d l old pa i va) :
+theorem valid (h : Ready b s a d l old pa i va exec) :
     (contract (GF := GF) cpu s a d l old i).Valid phys (Tree.token cpu b rsw) cpu cfg := by
   obtain ⟨t,path,out⟩ := run (rsw := rsw) cpu hc image p cov ram h
   unfold Binary.Contract.Valid

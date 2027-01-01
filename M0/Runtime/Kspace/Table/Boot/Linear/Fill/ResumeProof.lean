@@ -16,11 +16,12 @@ variable {b : BootConfig} {s t z w v y : State} {a word : PAddr}
     {img : Image} {r : FreeRAM}
 
 open Report (Word)
+variable {allow : PAddr → Prop}
 open PadIntegral (Read)
 variable {u : State} {x : BitVec 32} {m n : Memory} {child : PAddr}
 
 theorem DroppedTail.empty (drop : DroppedTail b t u r a word)
-    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth) (p : Plan b) :
+    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth allow) (p : Plan b) :
     DirectMap.Empty.Ready v cursorDepth := by
   refine ⟨(ret.regs 2 (by decide)).trans drop.args.stack,?_⟩
   intro i hi
@@ -33,7 +34,7 @@ theorem DroppedTail.empty (drop : DroppedTail b t u r a word)
   omega
 
 theorem DroppedTail.next (drop : DroppedTail b t u r a word)
-    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth) (p : Plan b)
+    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth allow) (p : Plan b)
     (test : DirectMap.Empty.Post v w) :
     DirectMap.Next.Ready w cursorDepth (FrameMeta.trackedStart b) ∧
       Track.Published (Track.region b) w.mem := by
@@ -46,10 +47,10 @@ theorem DroppedTail.next (drop : DroppedTail b t u r a word)
   exact ⟨⟨cursorRoom,stack,space,bounds.beginAt⟩,bounds⟩
 
 theorem DroppedTail.resumed (drop : DroppedTail b t u r a word)
-    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth) (p : Plan b)
+    (ret : DirectMap.Release.Branch.Returned b u v (a+4096) cursorDepth allow) (p : Plan b)
     (test : DirectMap.Empty.Post v w)
     (post : DirectMap.Next.Post w z cursorDepth (FrameMeta.trackedStart b)) :
-    Resumed b t z a word := by
+    Resumed b t z a word allow := by
   have parent := preserveCount ret.edits p drop.parents.root drop.parents.rootCount
   have frame := drop.parents.parentHeld.frame
   have child := preserveCount ret.edits p frame drop.parents.parentCount
@@ -61,11 +62,18 @@ theorem DroppedTail.resumed (drop : DroppedTail b t u r a word)
     rw [test.mem]
     exact ret.edits.keep p drop.rootSlot (by decide +kernel) (by decide +kernel)
   rw [← test.mem] at locked parent child isa empty
-  have size : DirectMap.Next.length w.regs = DirectMap.Next.length t.regs := by
-    rw [DirectMap.Next.length,DirectMap.Next.length,test.keeps 18 (by decide),test.keeps 9 (by decide),
+  have saved : savedBounds w = savedBounds t := by
+    rw [savedBounds,savedBounds,test.keeps 18 (by decide),test.keeps 9 (by decide),
       ret.regs 18 (by decide),ret.regs 9 (by decide),drop.keeps 18 (by decide),drop.keeps 9 (by decide)]
   have gp := (test.keeps 3 (by decide)).trans (ret.gp.trans drop.gp)
-  exact ⟨DescriptorCall.ofPost p drop.parents.root frame post slot gp isa locked parent child bounds empty size,
-    v,w,test,post,size⟩
+  have siblings : PreservesSiblings b t.mem w.mem a := by
+    rw [test.mem]
+    exact fun _ old => preserveIdle ret.edits p (old.below p drop.writes)
+  refine ⟨DescriptorCall.ofPost p drop.parents.root frame post slot gp isa locked parent child bounds
+    empty siblings saved,?_,v,w,test,post,saved⟩
+  intro image xs balance away old
+  have stock := preserveStock ret.edits p away (old.stack p drop.writes (by decide +kernel))
+  rw [← test.mem] at stock
+  exact stock.stack p post.writes (by decide +kernel)
 
 end M0.Runtime.Kspace.Table.Boot.Linear.Fill

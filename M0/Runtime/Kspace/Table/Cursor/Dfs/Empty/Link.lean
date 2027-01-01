@@ -27,7 +27,7 @@ theorem run (h : Start.Ready b s a d r) (out : Start.Post b s u a d r)
     ∃ t, Binary.path phys K cpu cfg entry iprop(u.own cpu ∗ block a 4096 (fun _ => 0))
       rows (exitPC s) iprop(t.own cpu ∗ block a 4096 (fun _ => 0)) ∧ Post s u t := by
   obtain ⟨v,loop,_,same⟩ := scan cpu hc image access ram (Step.Ready.start h out) region
-  obtain ⟨w,tail,done⟩ := finish cpu hc image access h (u := v)
+  obtain ⟨w,tail,done⟩ := finish cpu hc image access h.input (u := v)
     (by rw [same.mem]; exact out.saved) (same.stack.trans out.stack)
     (same.gp.trans out.gp) (same.tp.trans out.tp)
   exact ⟨w,loop.append (tail.frame _),done.toRestored,done.mem.trans same.mem⟩

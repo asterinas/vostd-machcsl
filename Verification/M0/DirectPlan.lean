@@ -60,36 +60,33 @@ def DirectAt (tree : File) (fw : Nat) (s : Handoff) (reset : Bool) (pc : PAddr) 
       t.input.kernelTo t.index image (directPoint (GF := GF) t.input t.index n)
         Input.logConfig (directResume t.input t.index)
 
-/-- A reported placement reaches the boundary computed from the decoded
-resources when the board covers them and the mapping allocation succeeds. -/
+/-- A reported placement finishes the first run of descriptor mappings on a covered board with sufficient allocator capacity. -/
 theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : Option Nat}
     {p : Proposal} {s : Handoff} (file : BootFile tree)
     (plan : propose tree wanted reserve = some p) (host : p.resources.Covered machine)
     (reset : Bool) (picked : (if reset then p.reset else p.supervisor) = some s)
     (ready : DirectReady (p.resources.config tree s.pa p.fw)) :
     acceptsId wanted s.hid ∧
-      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.Fill.selectionPC (p.resources.config tree s.pa p.fw)) := by
+      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.finalPC (p.resources.config tree s.pa p.fw)) := by
   obtain ⟨r,read,rfl⟩ := Option.map_eq_some_iff.mp plan
   let fw := reserve.getD (Geometry.imageStart - r.ram.base)
   have chosen : choose r.required image tree r fw wanted reset = some s := by
     cases reset <;> exact picked
   obtain ⟨ok,id,small,low,_⟩ := choose_ok read chosen
   obtain ⟨supervisor,stub⟩ := (file.log (GF := GF)).directAtChoice read host chosen ready
-  have boundary {pa : PAddr} {hid : Nat} (t : Selection machine tree pa fw hid)
-      (n : Nat) (same : pa = s.pa) :
-      (directPoint (GF := GF) t.input t.index n).pc =
-        Boot.Linear.Fill.selectionPC (r.config tree s.pa fw) := by
-    change Boot.Linear.Fill.selectionPC (t.input.resources.config tree pa fw) = _
-    rw [Option.some.inj (t.input.decoded.symm.trans read),same]
+  have same {pa : PAddr} (i : Input machine tree pa fw) (eq : pa = s.pa) :
+      Boot.KernelStart.finalPC i.config = Boot.KernelStart.finalPC (r.config tree s.pa fw) := by
+    unfold Input.config
+    rw [Option.some.inj (i.decoded.symm.trans read),eq]
   refine ⟨id,?_⟩
   cases reset with
   | false =>
     obtain ⟨t,n,run⟩ := supervisor
-    exact ⟨t,n,boundary t n rfl,run⟩
+    exact ⟨t,n,same t.input rfl,run⟩
   | true =>
     obtain ⟨_,hid,pa⟩ := encode ok (small rfl) (low rfl)
     obtain ⟨t,n,run⟩ := stub rfl
-    exact ⟨hid,pa,t,n,boundary t n pa,run⟩
+    exact ⟨hid,pa,t,n,same t.input pa,run⟩
 
 /-- Pair the general planner result with the exact PC reported for each
 eligible direct-map continuation. An unsuccessful plan or an ineligible
@@ -100,7 +97,7 @@ structure CheckedPlan [Reset.StubWindow] (tree : File) (wanted reserve : Option 
   direct : ∀ {p : Proposal}, plan = some p → p.resources.Covered machine →
     ∀ (reset : Bool) {s : Handoff}, (if reset then p.reset else p.supervisor) = some s →
       DirectReady (p.resources.config tree s.pa p.fw) →
-      DirectAt (GF := GF) tree p.fw s reset (Boot.Linear.Fill.selectionPC (p.resources.config tree s.pa p.fw))
+      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.finalPC (p.resources.config tree s.pa p.fw))
 
 theorem BootFile.report [Reset.StubWindow] {tree : File} {initial : Option Proposal}
     (file : BootFile tree) (checked : propose tree = initial) (wanted reserve : Option Nat) :

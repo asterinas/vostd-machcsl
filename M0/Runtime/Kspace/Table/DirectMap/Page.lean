@@ -42,5 +42,16 @@ theorem allowed (l : Page) : l.count.ult 52 = true := by
   | base => decide +kernel
   | large d => cases d <;> decide +kernel
 
+theorem tag_injective {page q : Page} (eq : page.tag = q.tag) : page = q := by
+  cases page with
+  | base =>
+    cases q with
+    | base => rfl
+    | large j => cases j <;> contradiction
+  | large i =>
+    cases q with
+    | base => cases i <;> contradiction
+    | large j => cases i <;> cases j <;> first | rfl | contradiction
+
 end Page
 end M0.Runtime.Kspace.Table.DirectMap

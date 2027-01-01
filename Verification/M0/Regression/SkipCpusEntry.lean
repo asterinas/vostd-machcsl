@@ -1,43 +1,41 @@
-import Verification.M0.Regression.SkipEnter
-import M0.Certificates.Family.Queries.SkipProperty.Args
-import M0.Certificates.Family.Queries.SkipProperty.Link
+import Verification.M0.Regression.SkipComparison
+import M0.Certificates.Family.Queries.FindNext.Read
 
-/-! The argument reader reaches skip_current_node on the cpus subtree
-after the nested bus. Share the existing prefix and stop before parsing
-the first property of cpus. -/
+/-! Derive the call on the CPU subtree from the header and the DTB.
+An extra child moves the call to a different offset. Both trees use
+the same comparison proofs and the same root path. -/
 namespace M0.SkipCpusEntry
-open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family Family.Queries
+open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family Family.Queries FindNext M0.SkipComparison
+open M0.Artifact (image)
 open M0.RelocatedSuffix (long)
-open M0.SkipEnterCheck (data)
 
 local instance : Stack.Window := .whole
 set_option maxHeartbeats 64000000
 set_option maxRecDepth 65536
 
-elab "skip_cpus_sample%" : term => do
-  let some q := Cut.advance data SkipEnterCheck.sample 222
-    | throwError "expected the next skip_current_node invocation"
-  return toExpr q
+def shifted : File := extra_child% long
 
-def sample : Cut := skip_cpus_sample%
+theorem resources : Runtime.discover shifted = some ⟨⟨0x80000000,0x08000000⟩,[3,0]⟩ := by kernel_rfl
+theorem acceptedShifted : accepted shifted = true := by kernel_rfl
+theorem routeShifted : scan shifted = some (284,1036,1) := by kernel_rfl
 
-theorem entry : Cut.advance data (Reloc.Args.start long) 981 = some sample :=
-  Cut.combine (b := 222) SkipEnterCheck.entry (by kernel_rfl)
+theorem fits : Fits site image long (Opening.limit long) := by
+  constructor <;> first | decide +kernel | unfold SkipReturn.MaskLiteral;kernel_rfl
 
-theorem pc : sample.pc = KA.skipNode := by kernel_rfl
+theorem fitsShifted : Fits site image shifted (Opening.limit shifted) := by
+  constructor <;> first | decide +kernel | unfold SkipReturn.MaskLiteral;kernel_rfl
 
-theorem args : SkipEnter.Function.Input sample.model (Stack.addr 0xcb20) (Stack.addr 0xce50)
-    (rv_pc% KA.nodeFind [236]) 268 1228 := by
-  refine ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl,?_⟩
-  constructor <;> constructor <;> kernel_rfl
-
-theorem arg : sample.model.regs.get 11 = .lit KA.deviceTree := by kernel_rfl
+theorem entry :
+    ∃ n sample, At site image long 1228 268 (opening.blocks+n) sample ∧
+      Node site image long (scanMask long) 1228 268 1020 1 :=
+  (Library.entry checked acceptedLong routeLong fits).2.2
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``SkipProperty.Valid.parse,``SkipProperty.argsDescriptor,``entry,``pc,``args,``arg] do
+  for name in [``SkipProperty.Valid.parse,``SkipProperty.argsDescriptor,``FindNext.Extends.run,
+      ``FindNext.Called.sibling,``Ordinary.Prologue.reject,``Opening.enter,``Library.sound,
+      ``Chain.enter,``Library.entry,``resources,``routeShifted,``entry] do
     let deps ← Lean.collectAxioms name
     let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
-
 end M0.SkipCpusEntry

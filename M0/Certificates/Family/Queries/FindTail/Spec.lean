@@ -38,17 +38,25 @@ structure Input (d : Data) (s : Model) (cur out : PAddr) (j len : Nat) : Prop wh
   test : s.regs.get 21 = .lit 0x01000000
   pos : fetch d s.cells .ld (.lit (cur+0)) = some (.ptr (addr j))
 
-def written (cs : Cells) (cur out : PAddr) (stop limit : Nat) : Cells :=
-  let before := saved cs cur (addr stop) (addr (limit-stop))
+def before (cs : Cells) (cur : PAddr) (stop limit : Nat) (padded : Bool) : Cells :=
+  if padded then saved cs cur (addr stop) (addr (limit-stop)) else cs
+
+def written (cs : Cells) (cur out : PAddr) (stop limit : Nat) (padded : Bool := true) : Cells :=
+  let before := before cs cur stop limit padded
   let after := saved before cur (addr (stop+4)) (addr (limit-(stop+4)))
   (Cell.mk (offset (out+0)) 8 (.lit 0)).put after
 
-structure Result (s t : Model) (cur out : PAddr) (stop limit : Nat) : Prop where
+structure Result (s t : Model) (cur out : PAddr) (stop limit : Nat)
+    (kind : SkipTail.Next := .child) (padded : Bool := true) : Prop where
   ptr : t.regs.get 9 = .lit cur
   result : t.regs.get 8 = .lit out
   left : t.regs.get 10 = .lit (addr (limit-(stop+4)))
   pos : t.regs.get 11 = .ptr (addr (stop+4))
-  child : t.regs.get 14 = .lit 0x01000000
-  cells : t.cells = written s.cells cur out stop limit
+  raw : t.regs.get 14 = .lit kind.raw
+  cells : t.cells = written s.cells cur out stop limit padded
+  stack : t.regs.get 2 = s.regs.get 2
+
+theorem Result.child {t : Model} (h : Result s t cur out stop limit) :
+    t.regs.get 14 = .lit 0x01000000 := h.raw
 
 end M0.Runtime.Reloc.Family.Queries.FindTail

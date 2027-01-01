@@ -13,6 +13,13 @@ set_option maxHeartbeats 3200000
 variable {img : Image} {b : BootConfig} {s u t z : State} {a word old child : PAddr}
     {xs : List PAddr} {r : FreeRAM} {x : BitVec 32}
 
+theorem pendingLength (b : BootConfig) (r : FreeRAM) (a : PAddr) :
+    (result b r a).cache.pending.length = 7 := by
+  have sum := (Replenish.Cycle.totals (i := 263) (by decide) (linked a)
+    (inventory b r a) (Refill.view b) (Refill.History.first b)).1
+  change (result b r a).cache.pending.length + 249 = 256 at sum
+  omega
+
 /-- Use the root constructor's actual remaining inventory. Its nonempty
 prefix is independent of the CPU count, RAM size and the last block address. -/
 theorem Reached.pending (h : Reached img b s u r a x word)
@@ -22,9 +29,7 @@ theorem Reached.pending (h : Reached img b s u r a x word)
   obtain ⟨_,first⟩ := h.first
   obtain ⟨seen,_⟩ := first.install small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
-  have sum := (Replenish.Cycle.totals (i := 263) (by decide) (linked a)
-    (inventory b r a) (Refill.view b) (Refill.History.first b)).1
-  change (result b r a).cache.pending.length + 249 = 256 at sum
+  have sum := pendingLength b r a
   cases eq : (result b r a).cache.pending with
   | nil => rw [eq,List.length_nil] at sum; omega
   | cons child xs =>

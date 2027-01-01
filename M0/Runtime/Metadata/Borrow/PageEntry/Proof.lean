@@ -34,17 +34,17 @@ def finishOps : List Instruction :=
 
 theorem finishDecoded : finish.map Site.instruction = finishOps := by kernel_rfl
 
-def result (r : RegMap) (a : PAddr) (ext : BitVec 8) :=
-  let u := (combined r a ext (enabled ext)).set 11 0
+def result (r : RegMap) (a : PAddr) (ext : BitVec 8) (exec : Bool) :=
+  let u := (combined r a ext (enabled ext) exec).set 11 0
   let v := ((u.set 11 0xffffffffffc00000).set 10 (a >>> 2)).set 11 addressMask
-  let w := (v.set 10 (pageBits a)).set 10 (value a ext)
+  let w := (v.set 10 (pageBits a)).set 10 (value a ext exec)
   (w.set 1 (r.get 1)).set 2 (r.get 2)
 
-variable {s t : State} {a : PAddr} {ext : BitVec 8}
+variable {s t : State} {a : PAddr} {ext : BitVec 8} {exec : Bool}
 
-theorem encode (h : Ready s a ext) :
-    Early.run check ⟨combined s.regs a ext (enabled ext),Encode.saved s⟩ finish imageBank =
-      some (jumpPc (s.regs.get 1),⟨result s.regs a ext,scratch s⟩) := by
+theorem encode (h : Ready s a ext exec) :
+    Early.run check ⟨combined s.regs a ext (enabled ext) exec,Encode.saved s⟩ finish imageBank =
+      some (jumpPc (s.regs.get 1),⟨result s.regs a ext exec,scratch s⟩) := by
   have temp : Has (Encode.saved s) (slot s.regs) 8 := h.localSlot.put _ _ _
   have ret : PadIntegral.Read imageBank (scratch s) (savedRA s.regs) 8 (s.regs.get 1) :=
     ⟨h.hi,other (same h.linkSlot _) (.inl (Nat.le_of_eq h.contiguous.symm)) _⟩
@@ -56,7 +56,7 @@ theorem encode (h : Ready s a ext) :
       (by change localSP s.regs + 0 = _; exact BitVec.add_zero _),
     branch (dest := (rv_next% check [27])) false (by decide +kernel) (by rfl) (by kernel_rfl),
     core 11 0xffffffffffc00000,Segment.shr (a >>> 2),core 11 addressMask,
-    Segment.mask (pageBits a),core 10 (value a ext)
+    Segment.mask (pageBits a),core 10 (value a ext exec)
       (by simp only [Action.compute,checkedWrite,applyWord_eq]; rfl),
     PadIntegral.load (op := .ld) ret,
     adjust (s.regs.get 2) (by
@@ -65,8 +65,8 @@ theorem encode (h : Ready s a ext) :
     PadIntegral.jump (dest := jumpPc (s.regs.get 1)) (by rfl)]
   rfl
 
-theorem postOf (h : Ready s a ext) :
-    Post s ⟨result s.regs a ext,scratch s⟩ a ext := by
+theorem postOf (h : Ready s a ext exec) :
+    Post s ⟨result s.regs a ext exec,scratch s⟩ a ext exec := by
   refine ⟨rfl,rfl,rfl,rfl,?_,?_⟩
   · have hi := Writes.store s.mem (link s.regs) 8 (s.regs.get 1)
     have lo := Writes.store (Encode.saved s) (slot s.regs) 8 0
@@ -84,13 +84,13 @@ theorem postOf (h : Ready s a ext) :
     ite_eq_right x12,ite_eq_right x13,ite_eq_right x14,ite_eq_right x15,ite_eq_right x16,
     ite_eq_right x17]
 
-theorem run (h : Ready s a ext) :
+theorem run (h : Ready s a ext exec) :
     ∃ t, Early.run fromReprPC s (sites (enabled ext)) imageBank =
-      some (jumpPc (s.regs.get 1),t) ∧ Post s t a ext := by
+      some (jumpPc (s.regs.get 1),t) ∧ Post s t a ext exec := by
   have input := Early.run_chain (dispatch h) (readInputs h)
   have tested := Early.run_chain input (testAD h)
   have selected := Early.run_chain tested (chooseAD _ _ _)
-  have flags := Early.run_chain selected (combine _ _ _ _ _)
+  have flags := Early.run_chain selected (combine _ _ _ _ _ exec)
   exact ⟨_,Early.run_chain flags (encode h),postOf h⟩
 
 end M0.Runtime.Metadata.Borrow.PageEntry

@@ -4,8 +4,8 @@ import M0.Runtime.Metadata.Borrow.Segment.Arithmetic
 import M0.Runtime.Metadata.Steps
 
 /-! The constructor computes a mask from the locked table's level.
-For both possible levels the direct-map start is already aligned to
-the full subtree span, and the dynamic shift passes the bounds test. -/
+The caller supplies the computed subtree origin. The interval itself
+may start at any address within that subtree. -/
 namespace M0.Runtime.Kspace.Table.Cursor.Lock
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Report (Word)
@@ -21,68 +21,81 @@ variable {b : BootConfig} {s t u v : State} {a root limit first : PAddr}
 
 open PadIntegral (core move literal)
 
-def count (limit : PAddr) := Cursor.level limit + 1
-def timesNine (limit : PAddr) := count limit + (count limit <<< 3)
-def amount (limit : PAddr) := (timesNine limit + 55) &&& 63
-def alignedMask (limit : PAddr) :=
-  (-4096 : PAddr) <<< Sail.BitVec.extractLsb (amount limit) 5 0
+def countAt (rank : PAddr) := rank + 1
+def timesNineAt (rank : PAddr) := countAt rank + (countAt rank <<< 3)
+def amountAt (rank : PAddr) := (timesNineAt rank + 55) &&& 63
+def alignedMaskAt (rank : PAddr) :=
+  (-4096 : PAddr) <<< Sail.BitVec.extractLsb (amountAt rank) 5 0
+
+abbrev count (limit : PAddr) := countAt (Cursor.level limit)
+abbrev timesNine (limit : PAddr) := timesNineAt (Cursor.level limit)
+abbrev amount (limit : PAddr) := amountAt (Cursor.level limit)
+abbrev alignedMask (limit : PAddr) := alignedMaskAt (Cursor.level limit)
 
 theorem legalShift (limit : PAddr) :
     bcond .BGEU (amount limit) 52 = false ∧ alignedMask limit &&& direct 0 = subtreeBase limit := by
-  unfold alignedMask amount timesNine count Cursor.level subtreeBase
+  unfold alignedMask amount alignedMaskAt amountAt timesNineAt countAt Cursor.level subtreeBase
   split <;> decide +kernel
 
-def tested (s : State) (limit : PAddr) :=
-  let t := ((s.set 10 (count limit)).set 11 (count limit <<< 3)).set 10 (timesNine limit)
-  let t := (t.set 10 (timesNine limit + 55)).set 10 (amount limit)
+def testedAt (s : State) (rank : PAddr) :=
+  let t := ((s.set 10 (countAt rank)).set 11 (countAt rank <<< 3)).set 10 (timesNineAt rank)
+  let t := (t.set 10 (timesNineAt rank + 55)).set 10 (amountAt rank)
   (t.set 11 52).set 11 (-4096)
 
-def shifted (s : State) (limit : PAddr) := (tested s limit).set 10 (alignedMask limit)
+def shiftedAt (s : State) (rank : PAddr) := (testedAt s rank).set 10 (alignedMaskAt rank)
 
-def result (s : State) (limit : PAddr) (d : Nat) :=
-  let t := (shifted s limit).set 13 (subtreeBase limit)
-  let t := ((t.set 12 (New.sp d + 128)).set 10 (Stack.addr d + 327)).set 11 Cursor.location
-  let t := ((t.set 14 (direct 0)).set 9 (direct limit)).set 15 (direct limit)
+variable {source lo hi baseVA : PAddr}
+
+def resultAt (s : State) (rank : PAddr) (d : Nat) (source lo hi baseVA : PAddr) :=
+  let t := (shiftedAt s rank).set 13 baseVA
+  let t := ((t.set 12 (New.sp d + 128)).set 10 (Stack.addr d + 327)).set 11 source
+  let t := ((t.set 14 lo).set 9 hi).set 15 hi
   (t.set 1 (PcRel.upper dfsPC KA.cursorDfs)).set 1 returnPC
 
-theorem testRun (level : s.regs.get 8 = Cursor.level limit) :
-    Early.run testPC s test imageBank = some (shiftPC,tested s limit) := by
+abbrev result (s : State) (limit : PAddr) := resultAt s (Cursor.level limit)
+
+variable {rank : PAddr}
+
+theorem testRun (level : s.regs.get 8 = rank)
+    (legal : bcond .BGEU (amountAt rank) 52 = false) :
+    Early.run testPC s test imageBank = some (shiftPC,testedAt s rank) := by
   apply Instruction.link (ops := rv_ops% test) (by kernel_rfl)
-  erw [Steps.addi (count limit) (by exact congrArg (· + 1) level),
-    Segment.shl (count limit <<< 3),Segment.add (timesNine limit),
-    Steps.addi (timesNine limit + 55),Pool.Transfer.Caller.andi (amount limit) (by rfl),literal 52,
+  erw [Steps.addi (countAt rank) (by exact congrArg (· + 1) level),
+    Segment.shl (countAt rank <<< 3),Segment.add (timesNineAt rank),
+    Steps.addi (timesNineAt rank + 55),Pool.Transfer.Caller.andi (amountAt rank) (by rfl),literal 52,
     PadIntegral.branch (dest := rv_pc% KA.cursorNew [306]) false (by decide +kernel)
-      (by exact (legalShift limit).1) (by kernel_rfl),core 11 (-4096)]
+      (by exact legal) (by kernel_rfl),core 11 (-4096)]
   rfl
 
-theorem setupRun (stack : s.regs.get 2 = New.sp d) (start : s.regs.get 19 = direct 0)
-    (locals : New.Locals s.mem limit d) :
-    Early.run setupPC (shifted s limit) setup imageBank = some (exitPC,result s limit d) := by
-  have keep : alignedMask limit &&& s.regs.get 19 = subtreeBase limit := by
+theorem setupRun (stack : s.regs.get 2 = New.sp d) (start : s.regs.get 19 = lo)
+    (locals : New.FrameArgs s.mem d source hi) (aligned : alignedMaskAt rank &&& lo = baseVA) :
+    Early.run setupPC (shiftedAt s rank) setup imageBank = some (exitPC,resultAt s rank d source lo hi baseVA) := by
+  have keep : alignedMaskAt rank &&& s.regs.get 19 = baseVA := by
     rw [start]
-    exact (legalShift limit).2
+    exact aligned
   apply Instruction.link (ops := rv_ops% setup) (by kernel_rfl)
-  erw [Segment.mask (subtreeBase limit) (by exact keep),Steps.addi (New.sp d + 128)
+  erw [Segment.mask baseVA (by exact keep),Steps.addi (New.sp d + 128)
       (by exact congrArg (· + 128) stack),
     PadIntegral.load (op := .ld) (x := Stack.addr d + 327) locals.token
       (by exact congrArg (· + 48) stack),
-    PadIntegral.load (op := .ld) (x := Cursor.location) locals.location
+    PadIntegral.load (op := .ld) (x := source) locals.location
       (by exact congrArg (· + 56) stack),
-    move (direct 0) (by exact start),PadIntegral.load (op := .ld) (x := direct limit) locals.ending
-      (by exact congrArg (· + 16) stack),move (direct limit),core 1 (PcRel.upper dfsPC KA.cursorDfs)]
+    move lo (by exact start),PadIntegral.load (op := .ld) (x := hi) locals.ending
+      (by exact congrArg (· + 16) stack),move hi,core 1 (PcRel.upper dfsPC KA.cursorDfs)]
   kernel_rfl
 
-theorem argsPath [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
+theorem argsPathAt [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors}
     [MachGS hlc GF] [CurCtx] {cfg : MConf} {K : IProp GF}
     (cpu : CPU) (hc : Config (GF := GF) cfg) (bank : imageBank.Within machine.ram)
-    (access : Mapped.Access cpu cfg K) (level : s.regs.get 8 = Cursor.level limit)
-    (stack : s.regs.get 2 = New.sp d) (start : s.regs.get 19 = direct 0)
-    (locals : New.Locals s.mem limit d) :
-    Binary.path phys K cpu cfg testPC (s.own cpu) argsRows exitPC ((result s limit d).own cpu) := by
-  have test := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (testRun level)
-  have mask := Buddy.shiftAt cpu hc access shiftPC 10 11 10 shift (s := tested s limit)
-    (v := alignedMask limit) rfl
-  have setup := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (setupRun stack start locals)
+    (access : Mapped.Access cpu cfg K) (level : s.regs.get 8 = rank)
+    (legal : bcond .BGEU (amountAt rank) 52 = false)
+    (stack : s.regs.get 2 = New.sp d) (start : s.regs.get 19 = lo)
+    (locals : New.FrameArgs s.mem d source hi) (aligned : alignedMaskAt rank &&& lo = baseVA) :
+    Binary.path phys K cpu cfg testPC (s.own cpu) argsRows exitPC ((resultAt s rank d source lo hi baseVA).own cpu) := by
+  have test := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (testRun level legal)
+  have mask := Buddy.shiftAt cpu hc access shiftPC 10 11 10 shift (s := testedAt s rank)
+    (v := alignedMaskAt rank) rfl
+  have setup := Early.run_pathWith bank cpu cfg hc access _ _ _ _ _ (setupRun stack start locals aligned)
   exact (test.append mask).append setup
 
 end M0.Runtime.Kspace.Table.Cursor.Lock

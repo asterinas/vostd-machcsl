@@ -1,5 +1,4 @@
-import M0.Runtime.Kspace.Table.DirectMap.Loop.Spec
-import M0.Runtime.Kspace.Table.DirectMap.Enter.Spec
+import M0.Runtime.Kspace.Table.DirectMap.Loop.Iterator
 import M0.Runtime.Kspace.Table.Cursor.Entry
 
 /-! Recover the direct-map iterator from the request sent to the last
@@ -19,15 +18,9 @@ theorem loopAfterPage {d : Nat} {l : Page}
     (ready : Invoke.Next.Ready u d pa (direct pa) n l)
     (sent : Invoke.Next.Post u z d pa (direct pa) n l) :
     Loop.Ready t d (pa + l.word) (n - l.word) := by
-  refine ⟨ready.room,space,stack,?_,?_,?_,?_,?_,?_,?_⟩
-  · exact (kept 25 (by decide +kernel)).trans sent.following
-  · exact (kept 19 (by decide +kernel)).trans sent.size
-  · rw [direct_add]
-    exact (kept 20 (by decide +kernel)).trans sent.target
-  · exact (kept 21 (by decide +kernel)).trans ((sent.keeps 21 (by decide)).trans ready.stride)
-  · exact (kept 22 (by decide +kernel)).trans ((sent.keeps 22 (by decide)).trans ready.flags)
-  · exact (kept 23 (by decide +kernel)).trans ((sent.keeps 23 (by decide)).trans ready.kind)
-  exact (kept 24 (by decide +kernel)).trans ((sent.keeps 24 (by decide)).trans ready.present)
+  unfold Loop.Ready
+  rw [direct_add]
+  exact Loop.afterPageAt kept space stack ready sent
 
 theorem loopAfter
     (kept : ∀ k ∈ DirectMap.Enter.slots.map Prod.fst, t.regs.get k = z.regs.get k)

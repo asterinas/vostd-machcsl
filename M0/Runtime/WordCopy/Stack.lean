@@ -66,7 +66,7 @@ namespace Kspace.Table.Cursor.Copy
 
 variable {s t : State} {d : Nat} {v w x y : PAddr}
 
-theorem Post.memcpy (h : Post s t d v w x y) (room : Room d) :
+theorem PostAt.memcpy {c : Call} (h : PostAt c s t d v w x y) (room : Room d) :
     WordCopy.Ready t (Stack.addr d + 80) (Stack.addr d + 240) 10 := by
   have := room.aligned
   have := room.upper
@@ -75,6 +75,10 @@ theorem Post.memcpy (h : Post s t d v w x y) (room : Room d) :
   rw [dest,src]
   exact WordCopy.stack h.space (h.dest.trans dest) (h.src.trans src) h.size
     (by decide) (by omega) (by omega) (by omega) (by omega) (by omega)
+
+theorem Post.memcpy (h : Post s t d v w x y) (room : Room d) :
+    WordCopy.Ready t (Stack.addr d + 80) (Stack.addr d + 240) 10 :=
+  PostAt.memcpy h room
 
 end Kspace.Table.Cursor.Copy
 end M0.Runtime

@@ -13,8 +13,6 @@ open Pool.Transfer
 open PadIntegral (Read core move literal branch)
 variable {b : BootConfig} {s t u : State} {a : PAddr} {d : Nat}
     {m : Memory} {l : BitVec 8}
-variable {r : Slice}
-
 def pushed (s : State) (d : Nat) := Callee.Frame.pushed bytes (sp d) s
 
 def loaded (s : State) (d : Nat) (a : PAddr) :=
@@ -59,14 +57,14 @@ theorem pushEdit (s : State) : Writes s.mem (pushed s d).mem (physical (sp d)) 1
 
 end Room
 
-theorem pushRun (h : Ready b s a d r) :
+theorem pushRun (h : InputFrame b s a d l) :
     Early.run entry s prologue imageBank = some (savePC,pushed s d) := by
   have adjust : s.regs.get 2 + (-bytes).signExtend 64 = sp d := by
     rw [h.stack,show (-bytes).signExtend 64 = -BitVec.ofNat 64 128 by decide +kernel]
     exact Stack.minus h.room.lower
   exact Callee.Frame.run (by kernel_rfl) adjust h.space h.room.layout
 
-theorem beforeRun (h : Ready b s a d r) :
+theorem beforeRun (h : InputFrame b s a d l) :
     Early.run entry s before imageBank = some (levelPC,loaded s d a) := by
   refine Early.run_chain (pushRun h) ?_
   have ptr : Read imageBank (pushed s d).mem (s.regs.get 12) 8 (Slot.va a 0) :=
@@ -75,8 +73,8 @@ theorem beforeRun (h : Ready b s a d r) :
   erw [move (s.regs.get 11),Segment.deref ptr]
   rfl
 
-theorem keepLevel (h : Ready b s a d r) (p : Plan b) (edits : Writes s.mem t.mem (physical (sp d)) 128) :
-    Word t.mem (Slot.pa b a 0 + 3) 1 r.depth.level := by
+theorem keepLevel (h : InputFrame b s a d l) (p : Plan b) (edits : Writes s.mem t.mem (physical (sp d)) 128) :
+    Word t.mem (Slot.pa b a 0 + 3) 1 l := by
   apply edits.keep h.level
   have := h.room.upper
   have := h.room.beginAt

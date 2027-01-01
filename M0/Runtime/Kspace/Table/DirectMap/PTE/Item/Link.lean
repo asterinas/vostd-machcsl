@@ -13,7 +13,7 @@ set_option maxHeartbeats 1800000
 
 open PadIntegral (Read)
 
-variable {s : State} {d : Nat} {l : Page} {pa : PAddr}
+variable {exec : Bool} {s : State} {d : Nat} {l : Page} {pa : PAddr}
 
 open Iris.BI Iris.ProofMode
 
@@ -23,55 +23,55 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (image : imageBank.Within machine.ram) (access : Mapped.Access cpu cfg K)
 include hc image access
 
-theorem decodePath (h : Ready s d l pa) :
+theorem decodePath (h : Ready s d l pa exec) :
     Binary.path phys K cpu cfg entry (s.own cpu) (code decode) stagePC
-      ((decoded s d l pa).own cpu) := by
+      ((decoded s d l pa exec).own cpu) := by
   have parts := Setup.parts (GF := GF) h.layout.room h.space h.request
   intro code valid
   unfold Binary.resumeAt State.own
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨Hr,Hm⟩,HΦ⟩
   ihave %flags := parts $$ Hm
-  have exec := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (decodeRun h flags)
-  have step := exec code valid
+  have path := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (decodeRun h flags)
+  have step := path code valid
   unfold Binary.resumeAt State.own at step
   iapply step
   iframe Hw Hc Hclk Hp HT Hr Hm HΦ
 
-theorem unpackPath (h : Ready s d l pa) :
-    Binary.path phys K cpu cfg stagePC ((decoded s d l pa).own cpu) (code unpack) pagePC
-      ((current s d l pa).own cpu) := by
-  have parts : owns (GF := GF) (decoded s d l pa).mem ⊢
-      ⌜BytesReady (scratch s.mem d l) d l⌝ := readable h.layout h.space h.request
+theorem unpackPath (h : Ready s d l pa exec) :
+    Binary.path phys K cpu cfg stagePC ((decoded s d l pa exec).own cpu) (code unpack) pagePC
+      ((current s d l pa exec).own cpu) := by
+  have parts : owns (GF := GF) (decoded s d l pa exec).mem ⊢
+      ⌜BytesReady (scratch s.mem d l exec) d l exec⌝ := readable h.layout h.space h.request
   intro code valid
   unfold Binary.resumeAt State.own
   iintro ⟨Hw,Hc,Hclk,Hp,HT,⟨Hr,Hm⟩,HΦ⟩
   ihave %flags := parts $$ Hm
-  have exec := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (unpackRun h flags)
-  have step := exec code valid
+  have path := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (unpackRun h flags)
+  have step := path code valid
   unfold Binary.resumeAt State.own at step
   iapply step
   iframe Hw Hc Hclk Hp HT Hr Hm HΦ
 
-theorem resultPath (h : Ready s d l pa) :
-    Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC ((result s d l pa).own cpu) := by
+theorem resultPath (h : Ready s d l pa exec) :
+    Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC ((result s d l pa exec).own cpu) := by
   have start := decodePath cpu hc image access h
   have mid := unpackPath cpu hc image access h
   have last := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (finishRun h)
   rw [rows,sites,code,List.map_append,List.map_append]
   exact (start.append mid).append last
 
-theorem run (h : Ready s d l pa) :
+theorem run (h : Ready s d l pa exec) :
     Binary.path phys K cpu cfg entry (s.own cpu) rows exitPC
-      iprop(∃ t : State, ⌜Post s t d l pa⌝ ∗ t.own cpu) := by
+      iprop(∃ t : State, ⌜Post s t d l pa exec⌝ ∗ t.own cpu) := by
   apply (resultPath cpu hc image access h).consequence .rfl
   iintro H
-  iexists result s d l pa
+  iexists result s d l pa exec
   iframe H
   ipureintro
   exact post h
 
-theorem valid (h : Ready s d l pa) :
-    (contract (GF := GF) cpu s d l pa).Valid phys K cpu cfg :=
+theorem valid (h : Ready s d l pa exec) :
+    (contract (GF := GF) cpu s d l pa exec).Valid phys K cpu cfg :=
   run cpu hc image access h
 
 end M0.Runtime.Kspace.Table.DirectMap.PTE.Item

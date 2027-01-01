@@ -28,6 +28,7 @@ theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
   have slot := fin.rootSlot post p held.frame (seen.rootSlot p small held.frame)
   refine ⟨(fin.gp post).trans seen.gp,
     ⟨closed.frame,slot,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
+      (fun diff node => fin.sibling post p held.frame diff node),
       fun away pages => fin.localPages post p (seen.firstFrame p cov small) away pages,?_⟩,
     h.loopReady small⟩
   intro elf ro q k hit

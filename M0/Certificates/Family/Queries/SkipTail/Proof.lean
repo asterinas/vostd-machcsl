@@ -25,7 +25,7 @@ private theorem beginRun (r : Regs) (cs : Cells) (guard : bcond .BGE 7 n = false
   let u := (a.set 11 (.ptr (p+4))).set 13 (.lit 7)
   have eq : Nop.cursor u cs (p+4) n = ⟨u,cs⟩ :=
     M0.Runtime.Reloc.Family.Queries.Nop.cursor_eq (Model.mk u cs) rfl rfl rfl rfl
-  refine ⟨u,?_,rfl,rfl⟩
+  refine ⟨u,?_,rfl,rfl,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩⟩
   have firstBranch : Family.step mask d check (initial r cs p n) =
       some (first,⟨a,cs⟩) := by rfl
   have secondBranch : Family.step mask d first ⟨a,cs⟩ = some (scan,⟨u,cs⟩) := by
@@ -62,20 +62,22 @@ theorem padded (src : Source d dt) (frame : Frame d sp cur)
     (room : stop+4 ≤ limit) (signed : limit < 2^63) :
     ∃ t, Family.run mask d check s (2*((stop-(j+4))/4)+5) = some (kind.pc,t) ∧
       Result t sp cur stop (limit-stop-4) kind ∧
-      t.cells = written (saved s.cells cur (addr stop) (addr (limit-stop))) sp cur
+      High s.regs t.regs ∧ t.cells = written (saved s.cells cur (addr stop) (addr (limit-stop))) sp cur
         (addr (stop+4)) (addr (limit-stop-4)) (addr kind.tag) := by
   obtain ⟨bound,last⟩ := tail.ends
   obtain ⟨u,start,one⟩ := enter (mask := mask) (d := d) h (enough (by omega) (by omega))
   obtain ⟨v,loop,two⟩ := tail.run src room signed u s.cells
   rw [show limit-(j+4)+4 = limit-j by omega] at loop
-  have cursor : v.get 8 = .lit cur := two.2.trans (one.2.trans h.cursor)
+  have cursor : v.get 8 = .lit cur := two.2.1.trans (one.2.1.trans h.cursor)
   have stack : v.get 2 = .lit sp := two.1.trans (one.1.trans h.stack)
   have write := remember (mask := mask) (cs := s.cells) (p := addr stop) (n := addr (limit-stop))
     v frame cursor
   let rest := saved s.cells cur (addr stop) (addr (limit-stop))
   obtain ⟨t,done,post,mem⟩ := finish (len := limit-stop) kind v frame stack cursor (by omega)
     (bytes src rest last (by cases kind <;> decide))
-  refine ⟨t,?_,post,mem⟩
+  have lastStep := High.step done (by kernel_rfl)
+  have tailKept : High v t.regs := High.trans (by constructor <;> rfl) lastStep
+  refine ⟨t,?_,post,(one.2.2.trans two.2.2).trans tailKept,mem⟩
   rw [show 2*((stop-(j+4))/4)+5 = 2+((2*((stop-(j+4))/4)+1)+2) by omega,
     run_split,start,Option.bind_some,run_split,loop,Option.bind_some,
     Family.run,write,Option.bind_some,Family.run,done,Option.bind_some,Family.run]

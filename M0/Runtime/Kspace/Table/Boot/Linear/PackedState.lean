@@ -46,8 +46,9 @@ theorem ClaimedChild.stack (h : ClaimedChild b m addr l) (p : Plan b) (edit : Wr
   h.keep p edit (.inl (Nat.le_trans low (Nat.le_trans (by decide +kernel)
     (h.frame.afterDataAt p 0 (by decide)))))
 
-theorem ClaimedChild.ofPacked (p : Plan b) (frame : Slot.Frame b addr)
-    (packed : Packed b v z addr callDepth l) : ClaimedChild b z.mem addr l := by
+theorem ClaimedChild.ofPackedAt {d : Nat} (p : Plan b) (room : AllocEntry.Room d)
+    (low : 16 ≤ d) (frame : Slot.Frame b addr)
+    (packed : Packed b v z addr d l) : ClaimedChild b z.mem addr l := by
   obtain ⟨w,fresh,enc⟩ := packed.trace
   obtain ⟨_,y,claim,lock,free⟩ := fresh.trace
   have flag := Table.Claim.flagPos p frame
@@ -59,7 +60,14 @@ theorem ClaimedChild.ofPacked (p : Plan b) (frame : Slot.Frame b addr)
       lock.writes.keep claim.count (.inl (by omega)),lock.writes.keep claim.table (.inl (by omega)),
       lock.writes.keep claim.unlinked (.inl (by omega))⟩
   obtain ⟨_,args,save⟩ := enc.writes
-  exact (held.stack p args (by decide +kernel)).stack p save (by decide +kernel)
+  have high := room.below
+  have top := AllocEntry.Success.scratch room
+  have bottom := AllocEntry.Success.encoder room low
+  exact (held.stack p args (by omega)).stack p save (by omega)
+
+theorem ClaimedChild.ofPacked (p : Plan b) (frame : Slot.Frame b addr)
+    (packed : Packed b v z addr callDepth l) : ClaimedChild b z.mem addr l :=
+  ofPackedAt p callRoom (by decide +kernel) frame packed
 
 structure Stock (img : Image) (b : BootConfig) (m : Memory) (pending : List PAddr)
     (balance word : PAddr) : Prop where
@@ -79,19 +87,48 @@ theorem Stock.descriptor (h : Stock img b m pending balance word) (p : Plan b)
   have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) lo
   exact ⟨h.pages.descriptor p frame away edit lo hi,
     fun {_ _} inside => constantsAfter h.constants edit (.inr (Nat.le_trans (by decide +kernel) high)) inside,
-    edit.keep h.isa.armed (.inr (Nat.le_trans (by decide +kernel) high)),
-    edit.keep h.isa.mask (.inr (Nat.le_trans (by decide +kernel) high))⟩
+    h.isa.high edit high⟩
 
-theorem Stock.pack (stock : Stock img b v.mem pending balance word) (p : Plan b)
-    (child : Slot.Frame b addr) (away : addr ∉ pending)
-    (packed : Packed b v z addr callDepth l) : Stock img b z.mem pending balance word := by
+theorem Stock.packAt {d : Nat} (stock : Stock img b v.mem pending balance word) (p : Plan b)
+    (room : AllocEntry.Room d) (low : 16 ≤ d) (child : Slot.Frame b addr) (away : addr ∉ pending)
+    (packed : Packed b v z addr d l) : Stock img b z.mem pending balance word := by
   obtain ⟨_,step,encoded⟩ := packed.trace
   obtain ⟨_,_,claim,lock,_⟩ := step.trace
   obtain ⟨_,one,two⟩ := claim.writes
   obtain ⟨_,four,five⟩ := encoded.writes
   exact AllocEntry.Success.preserveClaim (P := fun mem => Stock img b mem pending balance word)
-    p callRoom (by decide +kernel) child one two lock.writes four five stock
+    p room low child one two lock.writes four five stock
     (fun old edit low => old.stack p edit low)
     (fun old edit lo hi => old.descriptor p child away edit lo hi)
+
+theorem Stock.pack (stock : Stock img b v.mem pending balance word) (p : Plan b)
+    (child : Slot.Frame b addr) (away : addr ∉ pending)
+    (packed : Packed b v z addr callDepth l) : Stock img b z.mem pending balance word :=
+  stock.packAt p callRoom (by decide +kernel) child away packed
+
+/-- A successful callback preserves the remainder of the cache and
+the descriptor of the claimed child across the parent's count update. -/
+theorem cacheContents {d : Nat} {root arg ref pte : PAddr} {n : BitVec 16}
+    {source out : State} (p : Plan b) (low : 48 ≤ d)
+    (hit : Served b source v d pending addr balance l)
+    (packed : Packed b v z addr d l)
+    (store : AllocEntry.Install.PostAt b z out root arg ref pte n)
+    (constants : ReadOnly img source.mem) (isa : PTE.Encode.ISA source.mem word)
+    (parent : Slot.Frame b root) (diff : addr ≠ root)
+    (absent : root ∉ pending) (spent : addr ∉ pending)
+    (high : (physical (arg+8)).toNat + 8 ≤ initRoPA.toNat) :
+    ClaimedChild b out.mem addr l ∧ Stock img b out.mem pending (balance-4096) word := by
+  have initial : Stock img b v.mem pending (balance-4096) word :=
+    ⟨hit.rest,hit.ro low constants,hit.isa low isa⟩
+  have room := hit.input.room
+  have frame := hit.input.frame
+  have bank := initial.packAt p room (by omega) frame spent packed
+  have child := ClaimedChild.ofPackedAt p room (by omega) frame packed
+  obtain ⟨_,copy,inc⟩ := store.writes
+  refine ⟨(child.stack p copy high).keep p inc ?_,
+    (bank.stack p copy high).descriptor p parent absent inc (Nat.le_refl _) (by omega)⟩
+  have gap := AllocEntry.Success.slotsApart p frame parent (Ne.symm diff)
+  unfold apart at gap ⊢
+  omega
 
 end M0.Runtime.Kspace.Table.Boot.Linear

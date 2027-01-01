@@ -11,6 +11,7 @@ open DirectMap.PTE
 set_option maxRecDepth 65536
 set_option maxHeartbeats 3200000
 
+variable {exec : Bool}
 variable {b : BootConfig} {s t u v : State} {a pa word : PAddr}
     {i : Nat} {n : BitVec 16} {f : Bytes}
 
@@ -28,13 +29,12 @@ theorem Ready.vacant (h : Ready b s a pa word i n f) (p : Plan b)
 theorem Ready.insert (h : Ready b s a pa word i n f) (p : Plan b)
     (prior : DirectMap.Replace.Post s u a cursorDepth b.limit 0 (direct pa) i) :
     Insert.Ready b u a (.large (DirectMap.first b.limit)) pa word i n :=
-  ⟨h.vacant p prior,⟨prior.keep cursorRoom h.isa.armed (by decide +kernel),
-    prior.keep cursorRoom h.isa.mask (by decide +kernel)⟩,h.check,h.region,h.bound⟩
+  ⟨h.vacant p prior,h.isa.move (fun c old => prior.keep cursorRoom old (Nat.le_trans (by decide +kernel) c.above)),h.check,h.region,h.bound⟩
 
 namespace Insert
 variable {l : DirectMap.Page}
 
-theorem Prepared.keep (h : Prepared b s t a l pa i n) (p : Plan b) (frame : Slot.Frame b a)
+theorem Prepared.keep (h : Prepared b s t a l pa i n exec) (p : Plan b) (frame : Slot.Frame b a)
     {q : PAddr} {k : Nat} {value : BitVec (8*k)} (word : Report.Word s.mem q k value)
     (lo : initStackPA.toNat + initStackSize ≤ q.toNat)
     (hi : q.toNat + k ≤ Input.Tail.apPA.toNat) : Report.Word t.mem q k value := by
@@ -44,14 +44,13 @@ theorem Prepared.keep (h : Prepared b s t a l pa i n) (p : Plan b) (frame : Slot
     (.inr (Nat.le_trans hi (frame.afterDataAt p 0 (by decide))))
   exact item.writes.keep marked (.inl (Nat.le_trans (by decide +kernel) lo))
 
-theorem Prepared.isa (h : Prepared b s t a l pa i n) (p : Plan b)
+theorem Prepared.isa (h : Prepared b s t a l pa i n exec) (p : Plan b)
     (frame : Slot.Frame b a) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
     DirectMap.PTE.Encode.ISA t.mem word :=
-  ⟨h.keep p frame isa.armed (by decide +kernel) (by decide +kernel),
-   h.keep p frame isa.mask (by decide +kernel) (by decide +kernel)⟩
+  isa.move fun c old => h.keep p frame old c.above c.bounds.2
 
-theorem Encoded.destination (h : Encoded b s t a l pa word i n) (p : Plan b)
-    (input : Ready b s a l pa word i n) : Address.Ready t a i := by
+theorem Encoded.destination {va : PAddr} (h : Encoded b s t a l pa word i n exec) (p : Plan b)
+    (input : Ready b s a l pa word i n va exec) : Address.Ready t a i := by
   have frame := input.vacant.request.frame
   obtain ⟨w,⟨v,vacant,item⟩,done⟩ := h
   have record := vacant.record p cursorRoom frame

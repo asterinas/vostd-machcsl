@@ -14,14 +14,15 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 2200000
 
+variable {exec : Bool}
 variable {b : BootConfig} {s t u v w z y : State} {a word limit old pa va : PAddr}
     {d i j : Nat} {n : BitVec 16} {l : DirectMap.Page}
 
 theorem aboveAfterWrite (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
     (frame : Slot.Frame b a)
     (vacant : Vacant.Post b u v a d l old n j)
-    (item : Item.Post v w d l pa)
-    (done : PageEntry.Post w z pa (Leaf.byte word)) (address : Address.Post z y a i)
+    (item : Item.Post v w d l pa exec)
+    (done : PageEntry.Post w z pa (Leaf.byte word) exec) (address : Address.Post z y a i)
     {q : PAddr} {k : Nat} {x : BitVec (8*k)} (oldWord : Word u.mem q k x)
     (lo : initStackPA.toNat + (DirectMap.Replace.depth d + 48) ≤ q.toNat)
     (hi : q.toNat + k ≤ initStackPA.toNat + initStackSize) : Word y.mem q k x := by
@@ -43,8 +44,8 @@ theorem aboveAfterWrite (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
 theorem savedAfterWrite {r : RegMap} (p : Plan b) (room : Cursor.Room d) (lower : 320 ≤ d)
     (frame : Slot.Frame b a) (prior : DirectMap.Replace.Prologue.Saved (DirectMap.Replace.depth d) r u.mem)
     (vacant : Vacant.Post b u v a d l old n j)
-    (item : Item.Post v w d l pa)
-    (done : PageEntry.Post w z pa (Leaf.byte word)) (address : Address.Post z y a i) :
+    (item : Item.Post v w d l pa exec)
+    (done : PageEntry.Post w z pa (Leaf.byte word) exec) (address : Address.Post z y a i) :
     DirectMap.Replace.Prologue.Saved (DirectMap.Replace.depth d) r y.mem := by
   have area := DirectMap.Replace.Prologue.area (DirectMap.Replace.layout room (by omega))
   have start : (physical (Setup.parent d + 48)).toNat =
@@ -70,7 +71,7 @@ theorem Post.splitCall (h : Post b s t a pa word i n) :
   obtain ⟨x,⟨w,⟨u,v,prior,vacant,item⟩,done⟩,address⟩ := h
   exact ⟨u,prior,x,⟨w,⟨v,vacant,item⟩,done⟩,address⟩
 
-theorem Insert.Post.entryReady (h : Insert.Post b u t a l pa word i n)
+theorem Insert.Post.entryReady (h : Insert.Post b u t a l pa word i n exec)
     (p : Plan b) (frame : Slot.Frame b a) (caller : Return.Caller s u cursorDepth) :
     Return.Ready t u.regs cursorDepth ∧
       Word t.mem (physical (Setup.parent cursorDepth + 8)) 1 4 := by
@@ -88,7 +89,7 @@ theorem Post.entryReady (h : Post b s t a pa word i n) (p : Plan b) (frame : Slo
 
 /-- The stored frame comes from the actual write trace. The registers
 of the return may also be provided by an independently unpacked call. -/
-private theorem Insert.Post.replaceReady (h : Insert.Post b u t a l pa word i n)
+private theorem Insert.Post.replaceReady (h : Insert.Post b u t a l pa word i n exec)
     (p : Plan b) (frame : Slot.Frame b a) (stack : s.regs.get 2 = DirectMap.Enter.sp cursorDepth)
     (caller : Return.Caller s u cursorDepth) (source : Return.Caller s z cursorDepth)
     (back : Return.Post t v z.regs) :
@@ -128,7 +129,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image access
 
 theorem Insert.returns (p : Plan b) (frame : Slot.Frame b a)
-    (caller : Return.Caller s u cursorDepth) (post : Insert.Post b u t a l pa word i n)
+    (caller : Return.Caller s u cursorDepth) (post : Insert.Post b u t a l pa word i n exec)
     (stack : s.regs.get 2 = DirectMap.Enter.sp cursorDepth)
     (link : jumpPc (s.regs.get 1) = DirectMap.Branch.replaceReturn) :
     ∃ j, Binary.path phys K cpu cfg Write.exitPC (t.own cpu) returnRows

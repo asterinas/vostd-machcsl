@@ -11,6 +11,7 @@ open Iris Iris.BI Iris.ProofMode
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2500000
 
+variable {allow : PAddr → Prop}
 variable {b : BootConfig} {s t u v w : State} {a child : PAddr} {d i : Nat} {r : Slice} {f : Bytes}
 
 theorem Call.returnPC (out : Call b s t a child d r i) :
@@ -20,7 +21,7 @@ theorem Call.returnPC (out : Call b s t a child d r i) :
   decide +kernel
 
 theorem Call.args (out : Call b s t a child d r i) (last : r.stop = i+1)
-    (ret : Returned b t u child (d-112)) : Scan.Args u a (i+1) r.first := by
+    (ret : Returned b t u child (d-112) allow) : Scan.Args u a (i+1) r.first := by
   obtain ⟨v,pre,sent⟩ := out.trace
   have args : Scan.Args v a (i+1) r.first := last ▸ pre.args
   exact ⟨(ret.regs 21 (by decide)).trans ((sent.keeps 21 (by decide)).trans args.count),
@@ -30,7 +31,7 @@ theorem Call.args (out : Call b s t a child d r i) (last : r.stop = i+1)
 
 theorem Call.finish (out : Call b s t a child d r i) (p : Plan b)
     (h : Enter.Ready b s a d r) (flag : Has s.mem (Unlock.flag b a) 1)
-    (ret : Returned b t u child (d-112)) (scan : Scan.Post u w r.first) :
+    (ret : Returned b t u child (d-112) allow) (scan : Scan.Post u w r.first) :
     Finish.Ready b s w a d := by
   obtain ⟨v,pre,sent⟩ := out.trace
   refine ⟨⟨h.frame,?_,?_⟩,h.room.layout,?_,?_,?_,?_,?_⟩
@@ -56,13 +57,13 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem unwind (h : Enter.Ready b s a d r) (region : Memset.Region b.ram a 4096)
+theorem unwind (ok : allow a) (h : Enter.Ready b s a d r) (region : Memset.Region b.ram a 4096)
     (flag : Has s.mem (Unlock.flag b a) 1) (last : r.stop = i+1)
-    (out : Call b s t a child d r i) (ret : Returned b t u child (d-112))
+    (out : Call b s t a child d r i) (ret : Returned b t u child (d-112) allow)
     (leaves : ∀ j, r.first ≤ j → j < i → Scan.Leaf (Table.Enter.selected f j)) :
     ∃ z, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg stepPC
        iprop(u.own cpu ∗ block a 4096 f) (Release.rows ++ extra) (jumpPc (s.regs.get 1))
-       iprop(z.own cpu ∗ block a 4096 f) ∧ Returned b s z a d := by
+       iprop(z.own cpu ∗ block a 4096 f) ∧ Returned b s z a d allow := by
   have idx := Slice.indices h.valid
   obtain ⟨w,steps,scan⟩ := back (rsw := rsw) cpu hc image ram region (out.args last ret)
     (by omega) (by omega) leaves
@@ -71,7 +72,7 @@ theorem unwind (h : Enter.Ready b s a d r) (region : Memset.Region b.ram a 4096)
   rw [scan.mem] at unlock
   refine ⟨z,Replay.Program.embedTransition (steps.append (fence.frame _)) ?_,
     done.toRestored,done.unlocked,.seq (.push out.stack.2.2 (Nat.le_of_eq h.room.beginAt))
-      (.seq (ret.edits.raise (by omega)) (.unlock h.frame unlock))⟩
+      (.seq (ret.edits.raise (by omega)) (.unlock h.frame unlock done.unlocked ok))⟩
   intro row hit
   simp only [Release.rows,List.mem_append] at hit ⊢
   grind only

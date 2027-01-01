@@ -63,10 +63,10 @@ theorem Medium.input (h : Medium b z w child)
       (direct (offset (count b))) :=
   CheckedSlot.input h post rfl frame
 
-theorem requestKeep {m m' : Memory} {page : Page} {pa q : PAddr} {k : Nat}
-    (req : DirectMap.Enter.RequestFor m cursorDepth page pa) (edit : Writes m m' q k)
+theorem requestKeep {exec : Bool} {m m' : Memory} {page : Page} {pa q : PAddr} {k : Nat}
+    (req : DirectMap.Enter.RequestFor m cursorDepth page pa exec) (edit : Writes m m' q k)
     (low : q.toNat + k ≤ (physical (Stack.addr cursorDepth + 208)).toNat) :
-    DirectMap.Enter.RequestFor m' cursorDepth page pa := by
+    DirectMap.Enter.RequestFor m' cursorDepth page pa exec := by
   have transfer {va : PAddr} {i : Nat} {v : BitVec (8 * i)}
       (cell : PadIntegral.Read imageBank m va i v)
       (atOrAbove : (physical (Stack.addr cursorDepth + 208)).toNat ≤ (physical va).toNat :=

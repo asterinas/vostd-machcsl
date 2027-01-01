@@ -23,10 +23,10 @@ elab "verify_input " src:ident " using_traversal " profile:ident " as " name:ide
   let cert := decl "Certificate"
   elabCommand (← `(def $t := (($profile).derive image $src
     (FromFile.harts $src)).get (by kernel_rfl)))
-  elabCommand (← `(check_selected_loop $src as $p, $h))
-  checkSearches src a b c
-  elabCommand (← `(def $cert := Traversal.certificate $t $a ⟨by decide +kernel,$b,$c⟩
-    (by kernel_rfl) (Feature.Mixed.Selected.evidence $h)))
+  let (isa,chosen) ← selectedProof src p h
+  let symbolic ← checkSearches src a b c
+  Structural.certificate (symbolic || chosen) cert (← `(Traversal.certificate $t $a ⟨by decide +kernel,$b,$c⟩
+    (by kernel_rfl) $isa))
   emitCachedInput src name (← `(BootFile.of_searches $cert))
 
 end M0.FileChecks

@@ -43,12 +43,14 @@ theorem direct (src : Source d dt) (frame : Frame d sp cur)
     (h : EndInput s sp cur j len) (word : Word dt mask j 2) (room : 4 ≤ len) :
     ∃ t, Family.run mask d check s 3 = some (jumpPc c.ra,t) ∧
       Output t sp cur c (j+4) (len-4) ∧
-      t.cells = written s.cells sp cur (addr (j+4)) (addr (len-4)) 2 := by
+      High s.regs t.regs ∧ t.cells = written s.cells sp cur (addr (j+4)) (addr (len-4)) 2 := by
   obtain ⟨u,read,endToken,commit⟩ := finishAt (j := j) (len := len) .endNode
     (s.regs.set 12 (.lit Nop.mark)) frame h.stack h.cursor h.left h.ptr room
     (SkipTail.bytes src s.cells word (by decide))
   obtain ⟨v,back,result,same⟩ := leave (mask := mask) frame layout slots endToken.stack commit
-  refine ⟨v,?_,result,same.trans commit⟩
+  have high : High s.regs u.regs := High.trans (by constructor <;> rfl)
+    (High.step read (by kernel_rfl))
+  refine ⟨v,?_,result,high.trans (High.step back (by kernel_rfl)),same.trans commit⟩
   rw [Family.run,bypass h,Option.bind_some,Family.run,read,Option.bind_some]
   change Family.run mask d restore u 1 = _
   rw [Family.run,back,Option.bind_some,Family.run]
@@ -66,25 +68,25 @@ theorem exit (src : Source d dt) (frame : Frame d sp cur)
     (room : stop+4 ≤ limit) (signed : limit < 2^63) :
     ∃ t, Family.run mask d afterChild s (cost j stop) = some (jumpPc c.ra,t) ∧
       Output t sp cur c (stop+4) (limit-stop-4) ∧
-      t.cells = written (previous s.cells cur j stop limit) sp cur
+      High s.regs t.regs ∧ t.cells = written (previous s.cells cur j stop limit) sp cur
         (addr (stop+4)) (addr (limit-stop-4)) 2 := by
   cases tail with
   | last word =>
     obtain ⟨u,step,a,b,_,e,f,g,_,_,cells⟩ := inspectTag src h word (by decide)
     have ready : EndInput u sp cur j (limit-j) := ⟨a,b,e,f,g⟩
-    obtain ⟨v,path,post,last⟩ := direct src frame layout
+    obtain ⟨v,path,post,high,last⟩ := direct src frame layout
       (show Saved u.cells sp c by rw [cells]; exact slots) ready word (by omega)
-    refine ⟨v,?_,post,?_⟩
+    refine ⟨v,?_,post,(High.step step (by kernel_rfl)).trans high,?_⟩
     · rw [cost,ite_eq_left rfl,Family.run,step,Option.bind_some]
       exact path
     rw [previous,ite_eq_left rfl,last,cells]
   | pad word tail =>
     have neq : j ≠ stop := by have := tail.ends.1; omega
-    obtain ⟨u,path,post,commit⟩ := SkipTail.run src frame h word tail room signed
+    obtain ⟨u,path,post,high,commit⟩ := SkipTail.run src frame h word tail room signed
     have first : Saved (saved s.cells cur (addr stop) (addr (limit-stop))) sp c :=
       slots.save layout
     obtain ⟨v,back,result,same⟩ := leave (mask := mask) frame layout first post.stack commit
-    refine ⟨v,?_,result,?_⟩
+    refine ⟨v,?_,result,high.trans (High.step back (by kernel_rfl)),?_⟩
     · rw [cost,ite_eq_right neq,run_split,path,Option.bind_some]
       change Family.run mask d restore u 1 = _
       rw [Family.run,back,Option.bind_some,Family.run]

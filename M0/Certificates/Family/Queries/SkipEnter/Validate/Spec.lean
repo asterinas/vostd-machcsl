@@ -42,9 +42,19 @@ structure Success (s t : Model) (sp dst high : PAddr) (j size : Nat) : Prop wher
   s1 : t.regs.get 9 = s.regs.get 9
   s2 : t.regs.get 18 = s.regs.get 18
   s3 : t.regs.get 19 = s.regs.get 19
+  s4 : t.regs.get 20 = s.regs.get 20
+  s5 : t.regs.get 21 = s.regs.get 21
+  s6 : t.regs.get 22 = s.regs.get 22
+  s7 : t.regs.get 23 = s.regs.get 23
+  s8 : t.regs.get 24 = s.regs.get 24
+  s9 : t.regs.get 25 = s.regs.get 25
+  s10 : t.regs.get 26 = s.regs.get 26
+  s11 : t.regs.get 27 = s.regs.get 27
   tag : Slot t.cells dst (.lit 0)
   ptr : Slot t.cells (dst+8) (.ptr (addr j))
   sizeSlot : Slot t.cells (dst+16) (.lit (addr size))
+  between : ∀ a v, offset (base sp)+96 ≤ offset a → offset a+8 ≤ offset dst →
+    Slot s.cells a v → Slot t.cells a v
   above : ∀ a v, offset high ≤ offset a → Slot s.cells a v → Slot t.cells a v
 
 structure Area (d : Data) (sp : PAddr) : Prop where

@@ -44,8 +44,8 @@ theorem decode (src : Source d dt) (tag : Word dt mask j 1) (frm : Frame d sp)
     rw [code_eq]
     unfold code
     rw [move 9 11 caller arg,load (r := r.set 9 caller) 18 8 0 (.ptr (addr j)) cursor ptr,
-      byte .lbu 11 2 (.lit 0) two,byte .lb 12 3 (.lit 1) three,
-      byte .lbu 13 1 (.lit 0) one,byte .lbu 14 0 (.lit 0) zero]
+      byte .lbu 11 18 2 (.lit 0) two,byte .lb 12 18 3 (.lit 1) three,
+      byte .lbu 13 18 1 (.lit 0) one,byte .lbu 14 18 0 (.lit 0) zero]
     rw [M0.Runtime.Reloc.Family.Queries.SkipTail.update 15 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 16 0x01000000,M0.Runtime.Reloc.Family.Queries.SkipTail.update 15 0x01000000,
       M0.Runtime.Reloc.Family.Queries.SkipTail.update 16 65536,M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 16 65280,
       M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0,M0.Runtime.Reloc.Family.Queries.SkipTail.update 12 1,M0.Runtime.Reloc.Family.Queries.SkipTail.update 13 0x01000000,

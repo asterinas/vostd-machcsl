@@ -24,16 +24,18 @@ theorem nameCall (src : Source d dt) (tag : Word dt mask j 1)
     (entry : Entry s (sp+80) cur caller) (frm : Frame d sp)
     (ok : SkipReturn.Layout sp cur) (pos : Position s.cells cur j (len+4)) :
     ∃ t, Family.run mask d KA.skipNode s (blocks key.length) = some (KA.fromUtf8,t) ∧
-      Utf8 t sp cur caller (j+4) len key.length ∧ t.cells = tagged (saved s.cells sp s.regs) sp := by
+      Utf8 t sp cur caller (j+4) len key.length ∧ High s.regs t.regs ∧ t.cells = tagged (saved s.cells sp s.regs) sp := by
   have stream := stream (d := d) (r := s.regs) pos ok
   have inside := name.within
   have small := src.small
   obtain ⟨u,one,stack,cursor,left,arg,same⟩ := push (mask := mask) frm entry stream.left
     (by omega) (by omega)
   obtain ⟨v,two,parent,cnt,ptr,cells⟩ := decode src tag frm stack cursor arg (by rw [same];exact stream.ptr)
-  obtain ⟨w,body,done,eq⟩ := scan src parent (cnt.trans left) ptr name
+  obtain ⟨w,body,done,high,eq⟩ := scan src parent (cnt.trans left) ptr name
   obtain ⟨t,last,out,kept⟩ := invoke (mask := mask) (d := d) done
-  refine ⟨t,?_,out,by rw [kept,eq,cells,same]⟩
+  have first := (High.step one (by kernel_rfl)).trans (High.step two (by kernel_rfl))
+  refine ⟨t,?_,out,(first.trans high).trans (High.step last (by kernel_rfl)),
+    by rw [kept,eq,cells,same]⟩
   rw [blocks,run_split,run_split,Family.run,one,Option.bind_some,Family.run,two,Option.bind_some,
     Family.run,Option.bind_some,body,Option.bind_some,Family.run,last,Option.bind_some,Family.run]
 
@@ -45,7 +47,7 @@ theorem enter (src : Source d dt) (tag : Word dt mask j 1)
       Utf8 t sp cur caller (j+4) len key.length ∧
       SkipReturn.Saved t.cells sp (SkipReturn.parent cur caller) := by
   obtain ⟨u,pre,call⟩ := child src h pos.ptr.load tag
-  obtain ⟨t,body,out,cells⟩ := nameCall src tag name call.toEntry frm ok (by rw [call.cells];exact pos)
+  obtain ⟨t,body,out,_,cells⟩ := nameCall src tag name call.toEntry frm ok (by rw [call.cells];exact pos)
   refine ⟨t,?_,out,by rw [cells]; exact savedParent call frm ord ok⟩
   rw [run_split,pre,Option.bind_some]
   exact body

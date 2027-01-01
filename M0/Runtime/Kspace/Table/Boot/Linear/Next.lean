@@ -17,6 +17,20 @@ variable {b : BootConfig} {s t u z : State} {a word : PAddr}
 
 def nextRows := emptyRows ++ DirectMap.Next.rows
 
+theorem savedLength (h : DirectMap.savedBounds t = DirectMap.savedBounds s) :
+    DirectMap.Next.length t.regs = DirectMap.Next.length s.regs :=
+  congrArg (fun pair => pair.2 - pair.1) h
+
+/-- An unlock is harmless even when the flag already reads zero. -/
+theorem IdleChild.unlock {m n : Memory} {addr c : PAddr} (h : IdleChild b m c)
+    (p : Plan b) (frame : Slot.Frame b addr) (write : Writes m n (Unlock.flag b addr) 1)
+    (clear : Report.Word n (Unlock.flag b addr) 1 0) : IdleChild b n c := by
+  have pos := Unlock.flag_nat frame p
+  by_cases eq : c = addr
+  · subst addr
+    exact ⟨h.frame,write.keep h.data (.inr (by omega)),write.has h.space,clear,h.mapped⟩
+  exact h.descriptor p frame eq write (by omega) (by omega)
+
 /-- The descriptor cursor call receives the same register and stack
 arguments after either kind of release. Only the occupied child count
 differs between a whole-GiB prefix and a nonempty suffix. -/
@@ -29,8 +43,9 @@ structure DescriptorCall (b : BootConfig) (s z : State) (a word : PAddr) (n : Na
   child : Report.Word z.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 n)
   bounds : Track.Published (Track.region b) z.mem
   empty : ∀ i < 4, PadIntegral.Read imageBank z.mem (DirectMap.Drop.tag cursorDepth i) 8 0
+  siblings : PreservesSiblings b s.mem z.mem a
   setup : ∃ u, DirectMap.Next.Post u z cursorDepth (FrameMeta.trackedStart b) ∧
-    DirectMap.Next.length u.regs = DirectMap.Next.length s.regs
+    DirectMap.savedBounds u = DirectMap.savedBounds s
 
 theorem DescriptorCall.ofPost {n : Nat} (p : Plan b)
     (root : Slot.Frame b a) (frame : Slot.Frame b (a+4096))
@@ -42,7 +57,8 @@ theorem DescriptorCall.ofPost {n : Nat} (p : Plan b)
     (child : Report.Word u.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 n))
     (bounds : Track.Published (Track.region b) u.mem)
     (empty : ∀ i < 4, PadIntegral.Read imageBank u.mem (DirectMap.Drop.tag cursorDepth i) 8 0)
-    (size : DirectMap.Next.length u.regs = DirectMap.Next.length s.regs) :
+    (siblings : PreservesSiblings b s.mem u.mem a)
+    (saved : DirectMap.savedBounds u = DirectMap.savedBounds s) :
     DescriptorCall b s z a word n := by
   have low := cursorRoom.geometry.2.2
   have high : (Cursor.lo cursorDepth).toNat + 16 ≤ Input.Tail.apPA.toNat :=
@@ -52,7 +68,8 @@ theorem DescriptorCall.ofPost {n : Nat} (p : Plan b)
     post.writes.keep parent (.inl (Nat.le_trans high (root.afterDataAt p 0 (by decide)))),
     post.writes.keep child (.inl (Nat.le_trans high (frame.afterDataAt p 0 (by decide)))),
     ⟨post.writes.keep bounds.beginAt (.inl (Nat.le_trans low (by decide +kernel))),
-     post.writes.keep bounds.endAt (.inl (Nat.le_trans low (by decide +kernel)))⟩,?_,u,post,size⟩
+     post.writes.keep bounds.endAt (.inl (Nat.le_trans low (by decide +kernel)))⟩,?_,
+    (fun diff node => (siblings diff node).below p post.writes high),u,post,saved⟩
   intro i hi
   have read := empty i hi
   refine ⟨read.1,post.writes.keep read.2 (.inl ?_)⟩
@@ -85,11 +102,17 @@ theorem Cleaned.rootSlot (out : Cleaned b t u a word) (p : Plan b)
 theorem Cleaned.next (out : Cleaned b t u a word) (p : Plan b) (slot : RootSlot t.mem a)
     (post : DirectMap.Next.Post u z cursorDepth (FrameMeta.trackedStart b)) :
     ReadyNext b t z a word := by
-  have size : DirectMap.Next.length u.regs = DirectMap.Next.length t.regs := by
-    rw [DirectMap.Next.length,out.keeps 18 (by decide),out.keeps 9 (by decide)]
-    rfl
+  have saved : DirectMap.savedBounds u = DirectMap.savedBounds t :=
+    Prod.ext (out.keeps 9 (by decide)) (out.keeps 18 (by decide))
+  have siblings : PreservesSiblings b t.mem u.mem a := by
+    obtain ⟨_,returned,test⟩ := out.trace
+    obtain ⟨_,drop,_,back⟩ := returned.trace
+    obtain ⟨_,push,unlock⟩ := back.writes
+    rw [test.mem]
+    intro c _ node
+    exact ((node.below p drop.writes).below p push).unlock p out.frame unlock back.unlocked
   exact ⟨DescriptorCall.ofPost p out.root out.frame post (out.rootSlot p slot) out.gp out.isa out.unlocked
-    out.parent out.child out.bounds out.empty size,u,out,post⟩
+    out.parent out.child out.bounds out.empty siblings saved,u,out,post⟩
 
 theorem descriptorBase (p : Plan b) :
     DirectMap.Next.base (FrameMeta.trackedStart b) = Slot.va (FrameMeta.trackedStart b) 0 := by
@@ -121,10 +144,10 @@ abbrev DescriptorFields (b : BootConfig) (s z : State) : Prop :=
 
 theorem DescriptorCall.fields {n : Nat} (out : DescriptorCall b s z a word n)
     (p : Plan b) : DescriptorFields b s z := by
-  obtain ⟨_,post,size⟩ := out.setup
+  obtain ⟨_,post,saved⟩ := out.setup
   unfold DescriptorFields
   dsimp only
-  rw [← descriptorBase p,← size]
+  rw [← descriptorBase p,← savedLength saved]
   exact ⟨post.stack,post.result,post.table,post.token,post.source,post.interval,post.level,
     post.ra,post.beginAt,post.size,post.first,post.last,post.space⟩
 
