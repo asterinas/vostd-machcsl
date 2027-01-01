@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.Shifted
 import Verification.M0.Rebuild
 
@@ -19,23 +20,19 @@ theorem valid : table.Valid := by decide +kernel
 
 theorem exactly (other : File) :
     Raw.compatible target other = true ↔
-      ∃ hw : Hardware, hw.encodable ∧
+      ∃ hw : Hardware, hw.encodable (Fdt.memoryWidths target) ∧
         ∃ xs : List (Payloads.Update target), SameBytes (table.patched hw xs) other :=
   table.compatible_iff_generated profile valid (by decide +kernel)
 
 theorem reconfigured [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (hw : Hardware) (fits : hw.encodable) (xs : List (Payloads.Update target))
+    (hw : Hardware) (fits : hw.encodable (Fdt.memoryWidths target))
+    (xs : List (Payloads.Update target))
     (wanted reserve : Option Nat) :
     Result (GF := GF) (table.patched hw xs) wanted reserve
       (some (planFor target (hw.resources table.rows.length) wanted reserve)) :=
   hardware_result table profile valid (by kernel_rfl) hw fits xs
 
-run_cmd do
-  for name in [``exactly,``reconfigured] do
-    let deps ← Lean.collectAxioms name
-    let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``exactly,``reconfigured]
 
 end M0.Shifted

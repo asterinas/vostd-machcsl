@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipComparison
 
 /-! Use exactly the external target dispatcher. The strings table moved,
@@ -50,7 +51,6 @@ run_cmd do
       throwError "Expected the guarded sibling and matched-call proof for {result}"
     if (← getEnv).contains cuts then
       throwError "Unexpected replay for {result}"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  unless ← Archive.permitted allowed ``launch do throwError "Unexpected launch dependencies"
+  M0.Regression.audit [``launch]
 
 end M0.RelocatedLaunch

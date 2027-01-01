@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.TraversalProfile
 import Verification.M0.Regression.AugmentedRoute
 
@@ -16,9 +17,6 @@ example : bootPlan.map (·.resources) = Runtime.discover tree := by kernel_rfl
 example : bootPlan.map (·.resources.ids) = some [0] := by kernel_rfl
 example : bootPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``boot).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Additional axioms {extra}"
+run_cmd M0.Regression.audit [``boot]
 
 end M0.ProfileLaunch

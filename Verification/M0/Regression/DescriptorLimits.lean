@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0
 import Verification.M0.Regression.Board
 
@@ -71,10 +72,6 @@ theorem supervisor {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc G
     (by cases k <;> decide +kernel) (by cases k <;> decide +kernel)
     (by cases k <;> decide +kernel)
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``exhausted,``outside,``supervisor] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``exhausted,``outside,``supervisor]
 
 end M0.Regression.DescriptorLimits

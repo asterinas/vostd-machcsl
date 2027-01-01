@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.RejectedSibling
 import M0.Certificates.Family.Queries.SkipTail.Link
 import M0.Certificates.Family.Queries.Boundary
@@ -83,11 +84,6 @@ private theorem reachesRestore :
   obtain ⟨t,run,post,_⟩ := path
   exact ⟨t,run,post⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``Fdt.walk_token,``Fdt.walk_unpad,``SkipTail.ofBytes,``SkipTail.query,
-      ``reachesSibling,``discovered,``reachesRestore] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``Fdt.walk_token,``Fdt.walk_unpad,``SkipTail.ofBytes,``SkipTail.query,
+      ``reachesSibling,``discovered,``reachesRestore]
 end M0.SkipTailChecks

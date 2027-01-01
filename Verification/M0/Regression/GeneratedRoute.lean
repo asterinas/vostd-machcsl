@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Library
 import Verification.M0.Regression.ChildTarget
 
@@ -26,10 +27,6 @@ example : traversal.route.children.items.length = 12 := by kernel_rfl
 example : (profile.derive image tree 9).isSome = false := by kernel_rfl
 example : (profile.derive image IndependentSource.tree 1).isSome = true := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Family.advance
-  for name in [``Traversal.Profile.derive,``traversal] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "Additional axioms in {name}: {extra}"
+run_cmd M0.Regression.audit [``Traversal.Profile.derive,``traversal] ``Family.advance
 
 end M0.GeneratedRoute

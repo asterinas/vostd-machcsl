@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.QuerySuffix
 
@@ -35,9 +36,7 @@ run_cmd do
     let some body := (← getConstInfo name).value? (allowOpaque := true)
       | throwError "Missing generated proof {name}"
     unless body.getUsedConstants.contains proof do throwError "{name} missed {proof}"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for proof in [``regions,``mixed] do
-    unless ← Archive.permitted allowed proof do throwError "{proof} added proof dependencies"
+  M0.Regression.audit [``regions,``mixed]
 
 example : mixedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
 

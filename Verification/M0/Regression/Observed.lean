@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.ObservedCache
 import Verification.M0.Regression.DefaultCells
 import Verification.M0.Regression.Single
@@ -66,10 +67,6 @@ run_cmd do
       | throwError "Missing observed proof body"
     unless body.getUsedConstants.contains source do
       throwError "{name} did not use {source}"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selected,``traced,``hit,``replay,``miss] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+  M0.Regression.audit [``selected,``traced,``hit,``replay,``miss]
 
 end M0.ObservedChecks

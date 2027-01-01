@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.RejectedRootNop
 import M0.Certificates.Family.Queries.FindTail.Link
 import M0.Certificates.Family.Queries.Boundary
@@ -47,9 +48,6 @@ theorem returned [Board] {pa : PAddr} {fw : Nat} {high : Bool}
   exact ⟨n,q.model.regs.eval e,st,t,pre,by rw [Regs.eval_get,miss.state.left];rfl,
     by rw [Regs.eval_get,miss.state.child];rfl,result,path,zero⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``reaches,``returned,``FindTail.immediate,``FindTail.append,``FindTail.query] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``reaches,``returned,``FindTail.immediate,``FindTail.append,``FindTail.query]
 
 end M0.FindTailCheck

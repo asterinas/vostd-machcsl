@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
 
@@ -46,19 +47,15 @@ example : Fdt.cstr embeddedNul 700 5 = some (Fdt.ascii "ok") := by kernel_rfl
 example : status? image embeddedNul 580 = some false := by kernel_rfl
 example : Runtime.discover embeddedNul = some ⟨⟨0x80000000,2^26⟩,[]⟩ := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
+check_selected_loop padded as selectedFileISA, selectedFileValid
 
-verify_input padded using [] empty as selected
+theorem isa : FeatureProof image padded selectedFileISA.blocks selectedFileISA.masks :=
+  Feature.Mixed.Selected.evidence selectedFileValid
 
-example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
+example : (propose padded).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 example : selectedFileISA.visits.length = 1 := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile,``selected] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``isa]
 
 end M0.PropertyTextChecks

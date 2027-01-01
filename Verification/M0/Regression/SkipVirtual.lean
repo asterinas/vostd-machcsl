@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Search.Virtual
 import Verification.M0.Regression.Bytes
 
@@ -50,8 +51,6 @@ run_cmd do
     throwError "Expected the checked processor search library"
   if (← getEnv).contains `M0.VirtualQueries.enteredEnterCuts then
     throwError "Unexpected /cpus entry replay"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``queries, ``qemu, ``entered] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+  M0.Regression.audit [``queries, ``qemu, ``entered]
 
 end M0.VirtualQueries

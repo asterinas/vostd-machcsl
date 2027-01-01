@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipEnter
 import M0.Certificates.Generation.SkipForest
 import M0.Certificates.Family.Queries.SkipReturn.Walk
@@ -41,11 +42,6 @@ theorem reachesNext [Board] {pa : PAddr} {fw : Nat} {high : Bool}
     show SkipTail.addr (devicesSegment.limit-devicesSegment.stop-4) = 960 by kernel_rfl] at path
   exact path
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``SkipReturn.Forest.ofBytes,``SkipReturn.Forest.walk,``SkipReturn.Forest.query,
-      ``SkipReturn.Checked.append,``SkipReturn.Checked.search,``devices,``reachesNext] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``SkipReturn.Forest.ofBytes,``SkipReturn.Forest.walk,``SkipReturn.Forest.query,
+      ``SkipReturn.Checked.append,``SkipReturn.Checked.search,``devices,``reachesNext]
 end M0.SkipReturnChecks

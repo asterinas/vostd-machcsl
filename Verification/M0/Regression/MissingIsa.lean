@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import Verification.M0.Fixtures
 
@@ -21,22 +22,18 @@ example : (Fdt.parse missing).map (fun t => (t.children.filter (·.named "cpu"))
 
 example : Runtime.discover missing = some ⟨⟨0x80000000,2^27⟩,[0]⟩ := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
+check_selected_loop missing as selectedFileISA, selectedFileValid
 
-verify_input missing using [] empty as selected
+theorem isa : FeatureProof image missing selectedFileISA.blocks selectedFileISA.masks :=
+  Feature.Mixed.Selected.evidence selectedFileValid
 
-example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
+example : (propose missing).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 
 example : selectedFileISA.visits.length = 0 := by kernel_rfl
-example : selectedFileCertificate.forSource.masks = Feature.Masks.initial := by kernel_rfl
-example : selectedFileCertificate.forSource.masks ≠ ⟨0,0⟩ := by decide +kernel
+example : selectedFileISA.masks = Feature.Masks.initial := by kernel_rfl
+example : selectedFileISA.masks ≠ ⟨0,0⟩ := by decide +kernel
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile,``selected] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``isa]
 
 end M0.MissingIsaChecks

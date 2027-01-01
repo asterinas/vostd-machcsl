@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.DeviceTree.Format.Fill
 import M0.DeviceTree.Format.Retarget
 import M0.DeviceTree.Format.Canonical
@@ -132,15 +133,10 @@ theorem resourceViews :
   exact ⟨doc,endAt.valid,Library.resources_visited (targetName := "chosen")
     endAt.valid SkipCpusEntry.resources cover⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``nodeAt_iff,``shapeAt_iff,``Valid.scan_decode,``Valid.probe_shape,``Valid.tree,
+run_cmd M0.Regression.audit [``nodeAt_iff,``shapeAt_iff,``Valid.scan_decode,``Valid.probe_shape,``Valid.tree,
       ``Valid.constructor_checks,``Valid.skip_query,``Library.chosen_run,
       ``prefixLaunch,
       ``Library.cpus_agree,``Library.resources_agree,``Library.resources_visited,``counts,``resourceViews,
-      ``ignored,``launch,``root,``control,``sibling,``zeroFill,``returned] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+      ``ignored,``launch,``root,``control,``sibling,``zeroFill,``returned]
 
 end M0.TreeLibraryChecks

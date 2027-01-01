@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.InferredSearch
 
 /-! Reuse both independent /chosen results, check the new reservation
@@ -20,7 +21,6 @@ run_cmd do
     let some body := (← getConstInfo result).value? (allowOpaque := true)
       | throwError "Missing generated query {result}"
     unless body.getUsedConstants.contains used do throwError "{result} missed {used}"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  unless ← Archive.permitted allowed ``launch do throwError "Unexpected target dependencies"
+  M0.Regression.audit [``launch]
 
 end M0.InferredSearch

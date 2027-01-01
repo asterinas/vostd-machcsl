@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Derive
 import Verification.M0.Plan
 import Verification.M0.Regression.Bytes
@@ -34,10 +35,6 @@ theorem launch [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     Result (GF := GF) tree wanted reserve (propose tree wanted reserve) :=
   (BootFile.of_profile profile ok).result
 
-run_cmd do
-  let deps ← Lean.collectAxioms ``launch
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "First-child proof added dependencies {extra}"
+run_cmd M0.Regression.audit [``launch]
 
 end M0.TopologyFirst

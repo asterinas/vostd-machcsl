@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import Verification.M0.Output
 import Verification.M0.Regression.Relocated
@@ -49,12 +50,6 @@ theorem logForTarget [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] : LogSafety (GF := GF) other :=
   BootFile.log selectedFile
 
-run_cmd do
-  let deps ← Lean.collectAxioms ``launch
-  let deps := deps ++ (← Lean.collectAxioms ``selected)
-  let deps := deps ++ (← Lean.collectAxioms ``logForLayouts) ++ (← Lean.collectAxioms ``logForTarget)
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Mixed layouts added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``launch,``selected,``logForLayouts,``logForTarget]
 
 end M0.Mixed

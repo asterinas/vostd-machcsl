@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.ISAArchive
 import Verification.M0.Regression.BoundedLaunch
 
@@ -35,9 +36,7 @@ theorem file : BootFile tree :=
 
 open M0.BoundedLaunch in
 run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``file,``Traversal.derive,``Cache.derive,``Cache.retarget,``migrated,``cache] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+  M0.Regression.audit [``file,``Traversal.derive,``Cache.derive,``Cache.retarget,``migrated,``cache]
   let some body := (← getConstInfo ``migrated).value? (allowOpaque := true)
     | throwError "Missing traversal proof"
   unless body.getUsedConstants.contains ``cache do

@@ -1,6 +1,6 @@
 # M0 boot cases for OSTD review
 
-These eight cases apply to the [linked build](m0-migration-6764cd887.md)
+These eight cases apply to the [linked build](archive/m0-migration-6764cd887.md)
 of Asterinas [`6764cd887`](https://github.com/asterinas/asterinas/tree/6764cd88768b6d57afb58385e2199c367bb7c1a4/ostd)
 with OSDK 0.19.0. The SHA-256 of `.lake/m0/m0.elf` is
 `e9881bdc0a567b7708310b0240b35af3783401c3f94a4cf78203437ae5a76c0c`.

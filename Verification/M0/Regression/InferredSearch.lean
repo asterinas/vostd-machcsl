@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.QueryReads
 import Verification.M0.Regression.QuerySuffix
 
@@ -37,8 +38,6 @@ run_cmd do
       throwError "A change to a queried node must miss the cache"
   if (← Archive.findQuery (mkCIdent ``target) ``Queries.Search.reservations).isSome then
     throwError "The reservation search must visit the new subtree"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for proof in [``indexed,``indexedArgumentsSaved,``indexedInitrdSaved,``indexedReservationsSaved] do
-    unless ← Archive.permitted allowed proof do throwError "Unexpected dependencies in {proof}"
+  M0.Regression.audit [``indexed,``indexedArgumentsSaved,``indexedInitrdSaved,``indexedReservationsSaved]
 
 end M0.InferredSearch

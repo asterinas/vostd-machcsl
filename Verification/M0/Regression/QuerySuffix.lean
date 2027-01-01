@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.GuardedQueries
 import Verification.M0.Regression.ChildSource
 
@@ -44,9 +45,6 @@ theorem reuse {dt : File} (ok : accepts source dt [suffix] = true) :
     argumentRun dt args.blocks ∧ initrdRun dt rd.blocks :=
   ⟨args.reuse ok,rd.reuse ok⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for proof in [``args,``rd,``reuse,``Queries.Saved.reuse] do
-    unless ← Archive.permitted allowed proof do throwError "{proof} added proof dependencies"
+run_cmd M0.Regression.audit [``args,``rd,``reuse,``Queries.Saved.reuse]
 
 end M0.QuerySuffix

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.DeviceTree.Format.Aliases
 import M0.DeviceTree.Format.Canonical
 import M0.Safety.Launch
@@ -114,15 +115,10 @@ theorem absolute :
     (decode hasAliases).map (fun doc => Library.absolute doc (Fdt.ascii "target")) =
       some (.found 96) := by constructor <;> kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``check_iff,``root_strip_iff,``project_strip,``MapAt.disjoint,``Valid.parse,
+run_cmd M0.Regression.audit [``check_iff,``root_strip_iff,``project_strip,``MapAt.disjoint,``Valid.parse,
       ``bootResources_eq,``Library.skip_iff,``Library.seek_child,``Library.query_total,
       ``Library.compatible,``Library.absolute_eq,``absolute,
       ``Library.Inventory.complete_iff,``Library.properties_strip,``iterated,
-      ``independent,``placement,``reservations,``names,``direct] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+      ``independent,``placement,``reservations,``names,``direct]
 
 end M0.TreeFormatChecks

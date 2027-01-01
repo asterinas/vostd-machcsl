@@ -34,10 +34,6 @@ end
 section
 open M0.Runtime Family.FromFile
 
--- Reconstructing a certificate for the original DTB has no layout premise.
-example {img : Image} {dt : File} (ok : Ready img dt) :
-    Reloc.Certificate img dt (harts dt) := ok.certificate.forSource
-
 -- Where transport is available, it produces exactly the same witness.
 example {img : Image} {dt : File} (ok : Ready img dt) (reuse : Reusable dt) :
     (ok.template reuse).instantiate (ok.template reuse).self = ok.certificate.forSource := rfl

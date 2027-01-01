@@ -1,8 +1,7 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Plan
 import Verification.M0.Traverse
-import Verification.M0.Regression.NoMap.Arguments
-import Verification.M0.Regression.NoMap.Reservations
-import Verification.M0.Regression.NoMap.Initrd
+import Verification.M0.Regression.NoMap.Queries
 import Verification.M0.Regression.NoMap.Extensions
 
 /-! Without a cpu-map the probe's two branches need not meet at a
@@ -36,11 +35,6 @@ theorem edited (ram : RamBank) (xs : List (Setting target))
     Result (GF := GF) dt wanted reserve (propose dt wanted reserve) :=
   BootFile.result (cached.edits (by decide +kernel) (by decide +kernel) ram xs ys)
 
-run_cmd do
-  for name in [``launch,``edited] do
-    let deps ← Lean.collectAxioms name
-    let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``launch,``edited]
 
 end M0.NoMap

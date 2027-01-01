@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipCpusEntry
 
 /-! The search begins at the argument reader's real entry. Comparison
@@ -47,11 +48,6 @@ theorem moved [Board] {pa : PAddr} {fw : Nat} {high : Bool}
     FindNext.Library.query checked acceptedShifted routeShifted fitsShifted i geom ok mapped
   exact ⟨walk,agree,_,q.model,e,st,path,pos,left⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``SkipEnter.Properties.Items.run,``SkipEnter.Properties.run,``SkipEnter.Function.Tree.walk,
-      ``SkipEnter.Function.fromBytes,``FindNext.Called.fromBytes,``FindNext.Library.query,``returned,``moved] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``SkipEnter.Properties.Items.run,``SkipEnter.Properties.run,``SkipEnter.Function.Tree.walk,
+      ``SkipEnter.Function.fromBytes,``FindNext.Called.fromBytes,``FindNext.Library.query,``returned,``moved]
 end M0.SkipCpusCheck

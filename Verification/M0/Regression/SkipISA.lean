@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Search.Virtual
 import Verification.M0.SelectedParts
 import Verification.M0.Fixtures
@@ -38,9 +39,7 @@ run_cmd do
       body.getUsedConstants.contains ``Structural.Extensions.trace &&
       body.getUsedConstants.contains ``extensions do
     throwError "Expected the virtual machine's structural extension search"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``Queries.SkipFeature.resumed,``Queries.SkipFeature.Chain.completes,
-      ``Queries.SkipFeature.property_verified,``parsed,``skipped,``probesReturn] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+  M0.Regression.audit [``Queries.SkipFeature.resumed,``Queries.SkipFeature.Chain.completes,
+      ``Queries.SkipFeature.property_verified,``parsed,``skipped,``probesReturn]
 
 end M0.VirtualQueries

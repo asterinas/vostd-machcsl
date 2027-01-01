@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipComparison
 import M0.Certificates.Family.Queries.FindNext.Read
 
@@ -30,12 +31,7 @@ theorem entry :
       Node site image long (scanMask long) 1228 268 1020 1 :=
   (Library.entry checked acceptedLong routeLong fits).2.2
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``SkipProperty.Valid.parse,``SkipProperty.argsDescriptor,``FindNext.Extends.run,
+run_cmd M0.Regression.audit [``SkipProperty.Valid.parse,``SkipProperty.argsDescriptor,``FindNext.Extends.run,
       ``FindNext.Called.sibling,``Ordinary.Prologue.reject,``Opening.enter,``Library.sound,
-      ``Chain.enter,``Library.entry,``resources,``routeShifted,``entry] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+      ``Chain.enter,``Library.entry,``resources,``routeShifted,``entry]
 end M0.SkipCpusEntry

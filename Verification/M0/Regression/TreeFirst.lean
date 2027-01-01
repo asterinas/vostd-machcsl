@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipComparison
 
 /-! Rotate a complete existing /chosen record to the first child slot.
@@ -45,10 +46,7 @@ theorem startsAtChosen : (Fdt.Format.decode target).map
 theorem returns : ∃ n, argumentRun target n :=
   direct.trace (by kernel_rfl) (by kernel_rfl)
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``direct,``startsAtChosen,``returns,``Success.MatchPath.trace,
-      ``Fdt.Format.Library.success_trace] do
-    unless ← FileChecks.Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``direct,``startsAtChosen,``returns,``Success.MatchPath.trace,
+      ``Fdt.Format.Library.success_trace]
 
 end M0.TreeFirst

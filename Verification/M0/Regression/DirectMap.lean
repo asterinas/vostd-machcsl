@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0
 import Verification.M0.Regression.Board
 
@@ -184,10 +185,6 @@ theorem resetPrefix (e : Ending) :
     (by cases e <;> constructor <;> decide +kernel) (by cases e <;> decide +kernel)
     (by cases e <;> decide +kernel) (by cases e <;> constructor <;> decide +kernel)
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``supervisor,``belowBoundary,``linearPrefix,``endpoints,``resetPrefix] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added dependencies {extra}"
+run_cmd M0.Regression.audit [``supervisor,``belowBoundary,``linearPrefix,``endpoints,``resetPrefix]
 
 end M0.Regression.DirectMap

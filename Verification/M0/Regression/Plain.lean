@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Derive
 import Verification.M0.Rebuild
 import Verification.M0.Regression.Bytes
@@ -52,10 +53,6 @@ theorem selections [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
       (some (planFor target (hw.resources table.rows.length) wanted reserve)) :=
   hardware_result table profile valid (by kernel_rfl) hw fits xs
 
-run_cmd do
-  let deps ← Lean.collectAxioms ``selections
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "CPU selection proof added dependencies {extra}"
+run_cmd M0.Regression.audit [``selections]
 
 end M0.PlainCPUs

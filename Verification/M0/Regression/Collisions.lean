@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import M0.Runtime.Metadata.Borrow.Leaf.Spec
 import Verification.M0.Regression.Bytes
@@ -49,16 +50,17 @@ example : Runtime.discover (Edit.put tree 755 1) = none := by kernel_rfl
 example : withId (Edit.put tree 755 1) 0 13 = none := by kernel_rfl
 example : agrees (scanMask tree) tree (Edit.put tree 755 1) = false := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
+check_selected_loop tree as selectedFileISA, selectedFileValid
 
-verify_input tree using [] empty as selected
+theorem isa : FeatureProof image tree selectedFileISA.blocks selectedFileISA.masks :=
+  Feature.Mixed.Selected.evidence selectedFileValid
 
-example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
+example : (propose tree).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 
 example : selectedFileISA.book.map (·.size) = [129,121] := by kernel_rfl
 
-def masks := selectedFileCertificate.forSource.masks
+def masks := selectedFileISA.masks
 
 example : masks = ⟨0x27e5c80011ad,0x10250010⟩ := by kernel_rfl
 
@@ -76,11 +78,6 @@ private def matchesScan (file : File) : Bool :=
 example : matchesScan tree = true := by kernel_rfl
 example : matchesScan (Edit.put tree 824 0) = false := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile, ``selected] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``isa]
 
 end M0.CollisionChecks

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Inspection
 import Verification.M0.Rebuild
 import Verification.M0.Fixtures
@@ -73,11 +74,6 @@ run_cmd do
   if let .ok _ := Feature.proposePlan image (Edit.put dt2 1252 98) then
     throwError "unexpected plan for changed extension masks"
 
-run_cmd do
-  for name in [``boot,``reset,``exactly,``reconfigured] do
-    let deps ← Lean.collectAxioms name
-    let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``boot,``reset,``exactly,``reconfigured]
 
 end M0.ExtensionChecks

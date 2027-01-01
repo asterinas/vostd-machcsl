@@ -2,7 +2,7 @@
 
 The proof baseline is `68b7239d585e92897a3da62367df6afe012cdb21`.
 This report compares the clean OSTD revisions used to build the two ELF files.
-The [proof guide](m0.md) describes the safety theorem and its boundaries.
+The [proof guide](../m0.md) describes the safety theorem and its boundaries.
 
 ## Build and timing
 
@@ -72,7 +72,7 @@ reordering still affect the diff. Comparing only mnemonic sequences gives
 
 ### Instructions in the verified prefix
 
-The [coverage exporter](../tools/m0_coverage.lean) provides a second
+The [coverage exporter](../../tools/m0_coverage.lean) provides a second
 comparison that is less sensitive to function order. It needs only the
 proof through `M0.Memory.FrameMeta`. On the one-hart path through the
 first formatting call, the two exports have the same 30 phases.
@@ -173,7 +173,7 @@ proof or imply coverage of every branch.
 | 2, 4 or 8 | 4,557 | 4,598 |
 | 3 (sparse IDs) | 4,562 | 4,603 |
 
-The separate [descriptor regression](../Tests/M0/Descriptors.lean)
+The separate [descriptor regression](../../Tests/M0/Descriptors.lean)
 counts an additional 625 distinct PCs across logging, allocation,
 descriptor initialization and the boot page-table walk. This raises its
 one-hart total from 5,016 to 5,057. The regression covers selected paths. The project does not
@@ -181,9 +181,9 @@ report a union of all instructions reached by all theorems.
 
 The default build and test suite passed, along with `Verification.M0`
 and the `Handoff`, `Property`, `Configs` and `Pools` regressions. The
-[artifact audit](../Verification/M0/Audit.lean) checked 603 declarations.
+[artifact audit](../../Verification/M0/Audit.lean) checked 603 declarations.
 Its largest Sail dependency set still has 67 externs. The main launch
-theorems pass the [dependency check](../Verification/M0.lean) against
+theorems pass the [dependency check](../../Verification/M0.lean) against
 `Runtime.fromCertifiedStub`. They add no new client axioms or `sorryAx`.
 A separate `Lean.collectAxioms` run reported 3 standard axioms, 67
 Sail declarations and 18 inherited MachCSL native bit-vector results for
@@ -205,5 +205,5 @@ and DTB address `0x84147000`. The proof covers initialization of all 32,768 fram
 descriptors and reaches `pools::alloc` at `0xffffffff802536ce` with a
 32 KiB refill request for the kernel page-table cache. The allocator's
 response, entry into the client loop, and concurrent execution of other
-harts remain outside this result. The [proof guide](m0.md#proof-boundaries)
+harts remain outside this result. The [proof guide](../m0.md#proof-boundaries)
 lists earlier stopping points for other configurations.

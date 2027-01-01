@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.Certificates.Family.PayloadProfile
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
@@ -50,9 +51,7 @@ example : (acceptsCpu image short 980,rejectsCpu image short 980) = (false,true)
 example : (acceptsCpu image invalid 980,rejectsCpu image invalid 980) = (false,false) := by kernel_rfl
 example : Runtime.discover invalid = none := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
-
-verify_input board using [] empty as selected
+verify_input board using [] VerifiedLayouts.nil as selected
 
 example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
@@ -79,11 +78,6 @@ theorem arbitraryEnd (n : Fin (256^3)) :
     Fdt.be ((endValue n).apply board) 2816 3 = n ∧ BootFile ((endValue n).apply board) :=
   ⟨(endValue n).read (by unfold Edit.packed; decide +kernel) rfl,(patched [endValue n]).2⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile,``selected,``patched,``arbitraryEnd] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``selectedFile,``selected,``patched,``arbitraryEnd]
 
 end M0.IgnoredChecks

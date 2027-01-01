@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.Certificates.Family.Traversal.Fields.Bounds
 import Verification.M0.Regression.ISAArchive
 
@@ -80,9 +81,6 @@ theorem suffix :
       tail.start < h.stop ∧ tail.start + tail.size = h.stop :=
   bounds.suffix (by kernel_rfl)
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``cache,``migrated,``bounds,``suffix] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``cache,``migrated,``bounds,``suffix]
 
 end M0.StructureSuffix

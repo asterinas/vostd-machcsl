@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.TreeEndpoint
 import M0.Certificates.Rejected
 
@@ -172,10 +173,7 @@ theorem initrdCall :
   rw [last.1]
   exact ⟨by simp only [Model.atFrame,Regs.eval_get,last.2,Value.eval],_,call,mem⟩
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``route,``rejected,``reaches,``noReservationTrace,``initrdCall,``Failure.linked,
-      ``Failure.checked,``Failure.toHandler,``Failure.message] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``route,``rejected,``reaches,``noReservationTrace,``initrdCall,``Failure.linked,
+      ``Failure.checked,``Failure.toHandler,``Failure.message]
 
 end M0.RejectedRootNop

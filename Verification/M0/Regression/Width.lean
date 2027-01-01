@@ -1,8 +1,7 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Direct
 import Verification.M0.Plan
-import Verification.M0.Regression.Width.Arguments
-import Verification.M0.Regression.Width.Reservations
-import Verification.M0.Regression.Width.Initrd
+import Verification.M0.Regression.Width.Queries
 import Verification.M0.Regression.Width.Probe
 
 /-! Changing the width of a CPU property moves the following nodes.
@@ -54,11 +53,6 @@ theorem reset (ram : RamBank)
     ResetSafety (GF := GF) image (withBank target ram) fw a :=
   fromFamilyStub template (template.layout ram) code.onBoard fits
 
-run_cmd do
-  for name in [``checked,``external,``boot,``reset] do
-    let deps ← Lean.collectAxioms name
-    let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``checked,``external,``boot,``reset]
 
 end M0.WidthProbe

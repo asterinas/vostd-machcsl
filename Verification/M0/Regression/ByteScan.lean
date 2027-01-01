@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Image
 import M0.Certificates.Family.Queries.Segments.Link
 import Verification.M0.Fixtures
@@ -144,11 +145,7 @@ example : prefixScan 0 4 0 = some (1,ByteLead.nonAscii,.lit 0,.lit (-48)) := by 
 example : (prefixScan 628 6 2 ⟨⟨632,1⟩,[]⟩).isSome = false := by kernel_rfl
 example : (prefixScan 628 6 2 ⟨⟨633,1⟩,[]⟩).isSome = true := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Family.advance
-  for name in [``ByteScan.run,``ByteScan.sound,``ByteCompare.run,``ByteCompare.sound,
-      ``ISARecords.run,``ISARecords.sound,``ByteLead.run,``ByteLead.sound,``Segments.advance_eq] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``ByteScan.run,``ByteScan.sound,``ByteCompare.run,``ByteCompare.sound,
+      ``ISARecords.run,``ISARecords.sound,``ByteLead.run,``ByteLead.sound,``Segments.advance_eq] ``Family.advance
 
 end M0.ByteScanChecks

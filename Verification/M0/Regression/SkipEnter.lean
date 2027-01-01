@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.RelocatedSuffix
 import M0.Certificates.Family.Queries.SkipEnter.Link
 import M0.Certificates.Family.Queries.SkipEnter.Function.Link
@@ -109,10 +110,7 @@ theorem returned : ∃ n t, Family.run (scanMask dt) mem KA.skipNode call n =
 
 end Wide
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``bus,``ready,``SkipEnter.empty,``SkipEnter.padding,``SkipEnter.query,
-      ``Wide.resources,``Wide.returned,``SkipEnter.Function.query] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``bus,``ready,``SkipEnter.empty,``SkipEnter.padding,``SkipEnter.query,
+      ``Wide.resources,``Wide.returned,``SkipEnter.Function.query]
 
 end M0.SkipEnterCheck

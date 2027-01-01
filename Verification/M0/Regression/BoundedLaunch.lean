@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.Reordered
 
@@ -30,8 +31,6 @@ run_cmd do
     | throwError "Missing target traversal"
   unless body.getUsedConstants.contains ``M0.Reordered.traversal do
     throwError "Expected the earlier completed traversal"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``launch).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Additional axioms {extra}"
+  M0.Regression.audit [``launch]
 
 end M0.BoundedLaunch

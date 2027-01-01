@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.DirectPlan
 import Verification.M0.Regression.RelocatedLaunch
 import Verification.M0.Regression.RejectedRootNop
@@ -110,10 +111,7 @@ example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
   start (by decide +kernel) none (by decide) reset
 end
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``BootFile.directPlan,``kernel,``start,``removed,``endpoint,``relocated,
-      ``queryBoundary,``configured,``forBank] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``BootFile.directPlan,``kernel,``start,``removed,``endpoint,``relocated,
+      ``queryBoundary,``configured,``forBank]
 
 end M0.RelocatedLaunch

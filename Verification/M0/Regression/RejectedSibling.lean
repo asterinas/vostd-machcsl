@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
 import M0.Certificates.Rejected
@@ -56,10 +57,5 @@ theorem reaches [platform : Board] {pa : PAddr} {fw : Nat}
         t.regs.get 13 = 0x02000000 ∧ t.regs.get 14 = 0x01000000 :=
   route.reaches i geom ok mapped
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``route,``rejected,``reaches] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``route,``rejected,``reaches]
 end M0.RejectedSiblingChecks

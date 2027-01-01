@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.Platforms
 import Verification.M0.Rebuild
 import Verification.M0.External
@@ -56,11 +57,6 @@ theorem selected (wanted reserve : Option Nat) :
     Result (GF := GF) candidate wanted reserve (replan candidate foundPlan wanted reserve) :=
   foundFile.request foundPlan_eq wanted reserve
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``reproduced,``found,``arbitrary_payloads,``selected] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``reproduced,``found,``arbitrary_payloads,``selected]
 
 end M0.RecoveryChecks

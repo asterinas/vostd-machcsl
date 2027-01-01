@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Traversal
 import Verification.M0.Regression.Independent
 
@@ -21,10 +22,6 @@ check_memory tree as count, memoryProof
 example : memoryProofCutsGroup.2.length = 1 := by kernel_rfl
 example : Runtime.discover tree = some ⟨⟨0x80000000,0x08000000⟩,[1,2,3,0]⟩ := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Family.advance
-  for name in [``Pattern.SkipShape.applyAt_ok,``Pattern.SkipShape.find_ok,``memoryProof] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "Additional axioms in {name}: {extra}"
+run_cmd M0.Regression.audit [``Pattern.SkipShape.applyAt_ok,``Pattern.SkipShape.find_ok,``memoryProof] ``Family.advance
 
 end M0.SiblingSearch

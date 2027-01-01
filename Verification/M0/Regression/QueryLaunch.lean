@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.QuerySuffix
 
@@ -34,7 +35,6 @@ run_cmd do
     let some body := (← getConstInfo name).value? (allowOpaque := true)
       | throwError "Missing generated proof {name}"
     unless body.getUsedConstants.contains proof do throwError "{name} missed {proof}"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  unless ← Archive.permitted allowed ``launch do throwError "Unexpected launch dependencies"
+  M0.Regression.audit [``launch]
 
 end M0.QuerySuffix

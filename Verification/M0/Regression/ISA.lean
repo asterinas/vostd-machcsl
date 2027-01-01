@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.Certificates.Generation.ISA
 import M0.Certificates.Family.Statuses
 import Verification.M0.Image
@@ -44,10 +45,7 @@ theorem arbitrary (on : Nat → Bool) (active : ∃ r ∈ plan.rounds, on r.pos 
     (by unfold Family.Edit.packed; decide +kernel) slots active
 
 run_cmd do
-  let deps ← Lean.collectAxioms ``arbitrary
-  let permitted ← Lean.collectAxioms ``Feature.Plan.forAllStatuses
-  let extra := deps.filter fun n => n == ``sorryAx || !permitted.contains n
-  unless extra.isEmpty do throwError "extra ISA proof axioms {extra}"
+  M0.Regression.audit [``arbitrary] ``Feature.Plan.forAllStatuses
   Lean.logInfo m!"ISA loop checked for every nonempty subset of {plan.rounds.length} CPU slots"
 
 end M0.IsaChecks

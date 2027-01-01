@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.SkipVirtual
 
 /-! The same headers cover both caller PCs, both possible alignments
@@ -29,15 +30,13 @@ example : (match Queries.Iterator.children dt1 with
   kernel_rfl
 
 run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``enteredChildren,``wideWalk,``eightWalk] do
     let some body := (← getConstInfo name).value? (allowOpaque := true)
       | throwError "Missing iterator proof {name}"
     unless body.getUsedConstants.contains ``Structural.Iterators.walk &&
         body.getUsedConstants.contains ``iterators do
       throwError "{name} did not use the structural iterator proof"
-  for name in [``Queries.Iterator.execute,``Queries.Iterator.accepted,``Structural.Iterators.filled,
-      ``wideEntry,``wideWalk,``eightWalk,``counted] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+  M0.Regression.audit [``Queries.Iterator.execute,``Queries.Iterator.accepted,``Structural.Iterators.filled,
+      ``wideEntry,``wideWalk,``eightWalk,``counted]
 
 end M0.VirtualQueries

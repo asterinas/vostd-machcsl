@@ -5,28 +5,16 @@ This project uses Lean 4 and Iris to verify memory safety properties of
 RISC-V kernel. Sail defines instruction execution. MachCSL supplies the
 concurrent machine model and the rules for proving properties of its code.
 
-[**M0**](docs/m0.md) starts at the ELF's supervisor entry `_start`.
-[`checkedKernelSafety`](Verification/M0.lean) follows one boot hart through
-Sv48 setup, device tree parsing, early allocation and frame metadata
-initialization. A separate test firmware proof covers machine-mode startup.
-On the ordinary path the proof populates the buddy allocator and constructs
-the permanent Sv48 root. It accounts for the root, 256 child tables and
-seven remaining cached pages. On the vacant path the
-[direct-map proof](Verification/M0/DirectMap.lean) installs all leaves up
-to the physical limit, using 1 GiB, 2 MiB and 4 KiB pages as needed.
-It decodes the new Sv48 tables for every byte in this range and finds
-an empty entry for each higher address in the same root slot.
-After releasing the direct-map guards, the proof follows root slot 448
-and maps the descriptor array. When that range finishes and two table
-frames remain in the cache, it follows root slot 511, installs the
-144 executable pages of this ELF and releases the kernel image cursor.
-[The checkpoint](M0/Runtime/Kspace/Table/Boot/KernelStart/Final.lean)
-also covers unfinished descriptor ranges and a short cache.
-If the physical end is at least 512 GiB and construction succeeds, the
-attempted 512 GiB mapping encounters an existing child and reaches `panic_fmt`.
-[Other outcomes and open obligations](docs/m0.md#proof-boundaries)
-include partial descriptor coverage and AP allocation across 4 GiB.
-Whole-kernel safety remains a [longer-term goal](docs/ostd-roadmap.md).
+[M0](docs/m0.md) follows a single boot hart from the ELF entry through
+Sv48 setup, device tree parsing, early allocation and construction of
+the permanent kernel page table. On the reference 128 MiB input the
+[linked proof](Verification/M0/DirectMap.lean) reaches the release
+of the kernel image cursor. It stops before table activation.
+
+Other inputs can stop earlier, including at a failed allocation or the
+[occupied root slot](docs/m0-audit.md#occupied-root-entry-on-the-first-512-gib-mapping)
+on the 512 GiB path. See [proof boundaries](docs/m0.md#proof-boundaries)
+and the [roadmap](docs/ostd-roadmap.md) for the remaining work.
 
 ## Build and test
 
@@ -57,9 +45,9 @@ device tree it checks the ELF alone.
 | --- | --- |
 | Build M0, generate a DTB and check a launch | [M0 setup](docs/m0.md#reproduce-the-checks) |
 | Change RAM, CPU IDs, enabled CPUs or firmware reservation | [Launch inputs](docs/m0.md#checking-a-target-and-selecting-a-launch) |
-| Find the top-level theorem and coverage numbers | [Proof boundaries](docs/m0.md#proof-boundaries) and [regressions](docs/m0.md#multi-hart-and-ram-checks) |
+| Run local, integration or extended checks | [Test tiers](docs/m0.md#choosing-a-test) and [fixtures](docs/m0.md#multi-hart-and-ram-checks) |
 | Inspect instruction bytes or update proofs after relinking | [ELF and function contracts](docs/binary.md) |
-| Plan the next OSTD proof | [Milestones](docs/ostd-roadmap.md) |
+| Check DTB support and known boundary cases | [Parser profiles](docs/m0-dtb.md) and [audit cases](docs/m0-audit.md) |
 
 ## How Sail connects to MachCSL
 

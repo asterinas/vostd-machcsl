@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.DeviceTree.Format.Stopped
 import Verification.M0.Regression.SkipCpusEntry
 
@@ -56,15 +57,10 @@ theorem padded_branch [Board] {pa : PAddr} {fw : Nat} {high : Bool}
       some (FindNext.failure,t) ∧ t.regs.get 10 = 0 :=
   Library.missing_branch (lib := library) (fill := .zero) saved three i geom ok mapped
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``Library.observed,``Library.Completed.tree,``Library.Completed.comparison,
+run_cmd M0.Regression.audit [``Library.observed,``Library.Completed.tree,``Library.Completed.comparison,
       ``FindNext.Ordinary.accepts_of_tree,``Library.endpoint_sound,``Library.After.found,
       ``Library.Saved.evaluated,``Library.stopped,``Library.no_arguments,
       ``Library.missing_branch,``siteOK,``saved,``root,``shifted,``three,
-      ``shifted_rejected,``padded_branch] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+      ``shifted_rejected,``padded_branch]
 
 end M0.TreeEndpoint

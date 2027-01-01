@@ -26,6 +26,14 @@ Before treating a generalization as complete, find every older specialized proof
 - Share board, firmware and fixture construction. Keep independent expected results, failing inputs, relocation checks, ELF validation and distinct machine branches. Drop examples that merely restate the theorem with no additional check.
 - Rebuild the affected generic, reference and regression targets. Compare coverage and trust dependencies. If a specialization still proves a distinct case, record that case and the exact remaining gap in the queue.
 
+## Regression scope and documentation
+
+After every generalization, check the old specialized proofs, tests and documentation together. Remove any example or implementation whose only result follows from the new theorem with no independently checked condition. Preserve negative cases, historical failures, expected outputs, branch selection checks and stricter trust boundaries. Document the independent property of each new regression in its module.
+
+- Prefer a local contract check for a local change. Put synthetic inputs under Tests/M0 and checks requiring the real ELF under Verification/M0/Regression. Share fixtures and reuse earlier proofs across callers. Use M0.Regression.audit with the appropriate reference for proof dependencies.
+- Keep the three scopes separate. Run lake test without local artifacts. Use lake build +Verification.M0.Integration for the linked image. Use lake build +Verification.M0.Extended for cross-layout changes and affected boundary cases. Also run any changed standalone modules and respect their fixture requirements.
+- Update the proof boundary, prerequisites and commands in docs/m0.md. Keep detailed contracts in Lean, DTB acceptance in docs/m0-dtb.md, live source questions in docs/m0-audit.md and historical migration reports in docs/archive. Remove superseded descriptions and check links when files move.
+
 ## Existing contracts
 
 | Scope | Reusable theorem and files | Limit |

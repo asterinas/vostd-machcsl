@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import M0.Safety.Reconstruct
 import Verification.M0.Output
@@ -54,9 +55,7 @@ theorem parsed (ram : RamBank) (base : ram.base < 2^32) (size : ram.size < 2^32)
     (by unfold Edit.packed; decide +kernel) (by kernel_rfl) (by kernel_rfl) original
     (by rw [w]; exact base) (by rw [w]; exact size)
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
-
-verify_input small using [] empty as selected
+verify_input small using [] VerifiedLayouts.nil as selected
 
 example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
@@ -114,12 +113,7 @@ theorem reconstruct (target : File) :
         ∃ xs : List (Payloads.Update small), SameBytes (table.patched hw xs) target :=
   table.compatible_iff_generated profile valid (by decide +kernel)
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile, ``selected, ``parsed, ``resized, ``log,
-      ``readback, ``configured, ``reconstruct] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``selectedFile, ``selected, ``parsed, ``resized, ``log,
+      ``readback, ``configured, ``reconstruct]
 
 end M0.NarrowChecks

@@ -18,9 +18,7 @@ def tree : File := default_cells_fdt%
 example : Fdt.memoryWidths tree = ⟨.two,.one⟩ := by kernel_rfl
 example : Runtime.discover tree = some ⟨⟨0x80000000,0x08000000⟩,[0]⟩ := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
-
-verify_input tree using [] empty as independent
+verify_input tree using [] VerifiedLayouts.nil as independent
 
 example : independentPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl

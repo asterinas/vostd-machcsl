@@ -256,7 +256,7 @@ instruction windows against the local ELF and instantiates the
    range order is stable, compare widths and fetch windows by `snapshot`,
    `range_index` and `range_offset`. A compressed fetch includes the next
    halfword. For a comparison by phase that accounts for this, see the
-   [M0 migration report](m0-migration-6764cd887.md#instructions-in-the-verified-prefix).
+   [M0 migration report](archive/m0-migration-6764cd887.md#instructions-in-the-verified-prefix).
 
 To deliberately rewrite the generated inputs, build just the generator
 dependencies first. This also works while client proofs are out of date.
@@ -286,7 +286,7 @@ Review the resulting diff, rebuild the proofs and rerun the checks above.
 
 ### Relinking experiment
 
-For the [6764cd887 migration](m0-migration-6764cd887.md), the same object
+For the [6764cd887 migration](archive/m0-migration-6764cd887.md), the same object
 files were linked with two separate changes to the linker script.
 One placed `start_kernel` early in `.text`, moving it from
 `0xffffffff802677fe` to `0xffffffff80246010`. The other placed

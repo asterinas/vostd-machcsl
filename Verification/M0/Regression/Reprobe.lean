@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.StatusSource
 
@@ -44,8 +45,6 @@ run_cmd do
     | throwError "Missing target proof"
   unless body.getUsedConstants.contains ``refreshedObserved && body.getUsedConstants.contains ``refreshedFileValid do
     throwError "Expected the source traversal with the target ISA proof"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``refreshed).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Extra proof dependencies {extra}"
+  M0.Regression.audit [``refreshed]
 
 end M0.ReprobeChecks

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import M0.Certificates.Family.Traversal.Relocation
 import Verification.M0.Regression.StructureSuffix
 
@@ -43,9 +44,6 @@ example : (M0.Reordered.traversal.route.lookupBlocks,shifted.route.lookupBlocks)
 example : extended.val.route.lookupBlocks = shifted.route.lookupBlocks := by kernel_rfl
 example : Runtime.discover long = some ⟨⟨0x80000000,0x08000000⟩,[3,0]⟩ := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``shifted,``extended,``shortened,``Traversal.Library.relocate] do
-    unless ← Archive.permitted allowed name do throwError "{name} added proof dependencies"
+run_cmd M0.Regression.audit [``shifted,``extended,``shortened,``Traversal.Library.relocate]
 
 end M0.RelocatedSuffix

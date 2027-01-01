@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.StatusSource
 import Verification.M0.Output
 
@@ -75,11 +76,7 @@ run_cmd do
     | throwError "Missing single-CPU proof body"
   unless body.getUsedConstants.contains ``sourceProfileValid do
     throwError "The relocated scan did not use the imported proof"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``sourceProfile, ``sourceFile, ``selectedFile, ``selected, ``log, ``reuse,
-      ``shortLog, ``singleValid, ``singleRun] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+  M0.Regression.audit [``sourceProfile, ``sourceFile, ``selectedFile, ``selected, ``log, ``reuse,
+      ``shortLog, ``singleValid, ``singleRun]
 
 end M0.StatusChecks

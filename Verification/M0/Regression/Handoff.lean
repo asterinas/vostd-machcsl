@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0
 
 /-! A supervisor-only board. Both the old reset PC and its trap vector fall
@@ -101,9 +102,6 @@ theorem supervisor :
   intro memory
   exact finish (handoff GF) program σ owns memory
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``supervisor).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Relocated handoff added dependencies {extra}"
+run_cmd M0.Regression.audit [``supervisor]
 
 end M0.Regression.Handoff

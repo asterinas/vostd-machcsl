@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.QueryLaunch
 import M0.Certificates.Family.Queries.Independence
 import M0.Certificates.Family.Queries.NopRun
@@ -115,9 +116,7 @@ run_cmd do
     | throwError "Missing reservation query"
   unless body.getUsedConstants.contains ``Segments.subtrees do
     throwError "The padded launch did not use the automatic segment rules"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for proof in [``Nop.rule,``Nop.checkedSlice,``Nop.Run.checked,``allBytes,``full,``loop,``padded] do
-    unless ← Archive.permitted allowed proof do throwError "{proof} added proof dependencies"
+  M0.Regression.audit [``Nop.rule,``Nop.checkedSlice,``Nop.Run.checked,``allBytes,``full,``loop,``padded]
 
 end Repeat
 end M0.QuerySuffix

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.ChildSource
 
 /-! Insert two CPU records, relocate both tables and rename the peripheral
@@ -23,11 +24,8 @@ example : metadata image tree route.children 3 = true := by kernel_rfl
 example : Runtime.discover tree = some ⟨⟨0x80000000,0x08000000⟩,[1,2,0]⟩ := by kernel_rfl
 
 run_cmd do
-  let allowed ← Lean.collectAxioms ``Family.advance
-  for name in [``Pattern.LookupShape.trace,``Pattern.ChildShape.instantiate,
-               ``enterProof,``memoryProof,``walkProof] do
-    let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "Additional axioms in {name}: {extra}"
+  M0.Regression.audit [``Pattern.LookupShape.trace,``Pattern.ChildShape.instantiate,
+               ``enterProof,``memoryProof,``walkProof] ``Family.advance
   for (proofName,old) in [(``enterProof,``M0.IndependentSource.enterProofChecked),
                      (``memoryProof,``M0.IndependentSource.memoryProofChecked),
                      (``walkProofStep2,``M0.IndependentSource.walkProofStep0Checked),

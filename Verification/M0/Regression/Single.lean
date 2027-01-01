@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Regression.NoMap
 
 /-! Reuse the one-slot proof without a status assumption. A disabled
@@ -30,10 +31,6 @@ example : BootFile inactive := allStatuses (by kernel_rfl)
 example : (propose inactive).map (fun p => (p.resources.ids,p.supervisor,p.reset)) =
     some ([],none,none) := by kernel_rfl
 
-run_cmd do
-  let deps ← Lean.collectAxioms ``external
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Status transfer added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``external]
 
 end M0.NoMap

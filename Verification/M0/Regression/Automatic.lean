@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.BoundedLaunch
 
@@ -34,9 +35,7 @@ run_cmd do
     | throwError "Missing target proof"
   unless body.getUsedConstants.contains ``BootFile.of_no_harts do
     throwError "Expected the proof of empty selection"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``inactive).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Additional axioms {extra}"
+  M0.Regression.audit [``inactive]
 
 end M0.DisabledTarget
 
@@ -62,8 +61,6 @@ run_cmd do
     | throwError "Missing target proof"
   unless proof.getUsedConstants.contains ``reusedObserved do
     throwError "The selected input should reuse the earlier path"
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  let extra := (← Lean.collectAxioms ``reused).filter fun n => n == ``sorryAx || !allowed.contains n
-  unless extra.isEmpty do throwError "Additional axioms {extra}"
+  M0.Regression.audit [``reused]
 
 end M0.AutomaticTarget

@@ -1,3 +1,4 @@
+import Verification.M0.Regression.Audit
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
 
@@ -47,16 +48,17 @@ example : (Fdt.parse board).map (fun t => t.children.filterMap fun n =>
 
 example : Runtime.discover board = some ⟨⟨0x80000000,2^26⟩,[0,1]⟩ := by kernel_rfl
 
-private theorem empty : VerifiedLayouts image [] := by simp [VerifiedLayouts]
+check_selected_loop board as selectedFileISA, selectedFileValid
 
-verify_input board using [] empty as selected
+theorem isa : FeatureProof image board selectedFileISA.blocks selectedFileISA.masks :=
+  Feature.Mixed.Selected.evidence selectedFileValid
 
-example : selectedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
+example : (propose board).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 
 example : selectedFileISA.book.map (fun s => (s.isList,s.size)) = [(true,44)] := by kernel_rfl
 example : selectedFileISA.visits.map (·.scan.index) = [0,0] := by kernel_rfl
-example : selectedFileCertificate.forSource.masks =
+example : selectedFileISA.masks =
     ⟨0x3000000112d,0x10000000⟩ := by kernel_rfl
 
 -- The two uses have different addresses but share only a proof. Each
@@ -70,11 +72,6 @@ example : matchesScan board 0 && matchesScan board 1 := by kernel_rfl
 example : matchesScan (Edit.put board 768 0) 0 = false := by kernel_rfl
 example : matchesScan (Edit.put board 1224 0) 1 = false := by kernel_rfl
 
-run_cmd do
-  let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``selectedFile,``selected] do
-    let deps ← Lean.collectAxioms name
-    let extra := deps.filter fun n => n == ``sorryAx || !allowed.contains n
-    unless extra.isEmpty do throwError "{name} added proof dependencies {extra}"
+run_cmd M0.Regression.audit [``isa]
 
 end M0.ExtensionListChecks

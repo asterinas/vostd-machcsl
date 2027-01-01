@@ -18,10 +18,7 @@ import Tests.M0.APFallback
 import Tests.M0.Pipeline
 import Tests.M0.Borrow
 import Tests.M0.BorrowCapture
-import Tests.M0.BorrowAllocate
-import Tests.M0.BorrowInstall
-import Tests.M0.BorrowFollow
-import Tests.M0.BorrowLeaf
+import Tests.M0.BorrowPages
 import Tests.M0.BorrowLeave
 import Tests.M0.Track
 import Tests.M0.Scan
