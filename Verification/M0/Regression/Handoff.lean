@@ -77,7 +77,7 @@ private theorem endpoint :
     (Kspace.Table.Boot.DescriptorMap.bytesLeft i.config).toNat = 16384 ∧
     (Kspace.Table.Boot.DescriptorMap.following i.config).bytes = 0 ∧
     Kspace.Table.Boot.KernelStart.prepared i.config = true ∧
-    Kspace.Table.Boot.KernelStart.resumePC i.config = Kspace.Table.Boot.KernelResume.backPC := by
+    M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint i.config = M0.KA.monitorResize := by
   decide +kernel
 
 /-- Consume the actual service and handoff at the strongest ordinary endpoint. -/
@@ -89,7 +89,7 @@ theorem supervisor :
       memCells (MachGS.era (hlc := hlc) (GF := GF)) σ.mem ∗
         regCellsNoPins (regName (GF := GF) cpu) f ∗ ctxTok cpu curCtx ∗
         directResume cpu (directConfig i.config f)
-          (Kspace.Table.Boot.KernelStart.resumePC i.config) ((directPoint i k n).state f real
+          (M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint i.config) ((directPoint i k n).state f real
             iprop(Sbi.fallbackAt vec ∗ unusedRegs cpu f))
         ⊢ wpLoop (GF := GF) cpu := by
   have geo : Geometry.Suitable i.config := by decide +kernel

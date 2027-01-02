@@ -95,4 +95,22 @@ theorem invoked {a : Call} (ro : SkipReturn.MaskLiteral (Feature.data img src))
   exact ⟨_,args,room,First.seen _ _ _ (Nat.lt_of_lt_of_le (by decide) room.2.2.1),
     bound.1,rfl,post,sequence_sound (step := Op.next img src) (Op.sound ro) path⟩
 
+open SkipTail (addr)
+
+def classify (img : Image) (src : File) :=
+  classifyWith (probeMask src) (Feature.data img src) (invoke img src)
+
+theorem classified {b : Branch} (ro : SkipReturn.MaskLiteral (Feature.data img src))
+    (ok : classify img src c = some (b,t)) :
+    (∃ j size q, c.model.regs.get 18 = .ptr (addr j) ∧ c.model.regs.get 19 = .lit (addr size) ∧
+      First 64 (Feature.data img src).text j size q ∧ b = branch (Feature.data img src) (addr j) (addr (length size q)) (matched q)) ∧
+    b.post c t ∧ ∃ n, SkipFeature.Segment img src c t n := by
+  refine classifiedWith (path := fun u v => ∃ n, SkipFeature.Segment img src u v n) ?_ ?_ ok
+  · intro u v a hit part
+    obtain ⟨q,_,_,first,_,eq,post,body⟩ := invoked ro part
+    exact ⟨q,first,eq,post,body⟩
+  intro u v k head mid tail
+  obtain ⟨n,body⟩ := mid
+  exact ⟨_,Segment.trans (Segment.trans (Segment.advance head) body) (Segment.advance tail)⟩
+
 end M0.Runtime.Reloc.Family.Queries.SkipFeature.Delimiter.Wide

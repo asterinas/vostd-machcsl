@@ -24,7 +24,7 @@ theorem Inspected.childLock (h : Inspected img b s r a x) (p : Plan b)
 
 theorem Inspected.install (h : Inspected img b s r a x) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
-    (isa : DirectMap.PTE.Encode.ISA s.mem word)
+    (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts)
     (count : Report.Word s.mem (Slot.pa b (a+4096) 0) 2 0) :
     Install.Ready b s (a+4096) 0 word 0 0 (fun _ => 0) := by
   obtain ⟨ready,region,_⟩ := h.vacant p cov small

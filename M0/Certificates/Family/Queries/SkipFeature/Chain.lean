@@ -1,5 +1,6 @@
 import M0.Certificates.Family.Queries.SkipFeature.Usable.Select
 import M0.Certificates.Family.Queries.SkipFeature.Walk.Edge
+import M0.Certificates.Family.Queries.SkipFeature.Delimiter.Wide
 
 /-! Compose the direct parser contracts and the entire usableHarts
 call. A phase records no intermediate machine states. -/
@@ -15,6 +16,7 @@ inductive Phase where
   | op (action : Op)
   | usable (route : Usable.Route)
   | resume (edge : Walk.Edge)
+  | wide (route : Delimiter.Branch)
 
 /-- Expand only for cost reporting. Verification reconstructs the
 profile from the actual CPU object and the FDT fields at its cursor. -/
@@ -22,12 +24,20 @@ def Phase.ops : Phase → List Op
   | .op a => [a]
   | .usable p => p.ops
   | .resume b => [.blocks b.blocks]
+  | .wide b => [.child b]
 
-def Phase.ordinaryBlocks (step : Phase) := (step.ops.map Op.ordinaryBlocks).sum
+/-- A wide name reconstructs its own aligned and byte loops. Count
+that call separately from the fixed scalar adapters. -/
+def Phase.ordinaryBlocks : Phase → Nat
+  | .wide _ => 0
+  | step => (step.ops.map Op.ordinaryBlocks).sum
 
 def Phase.next (img : Image) (src : File) (c : Cut) : Phase → Option Cut
   | .op action => action.next img src c
   | .resume b => b.run img src c
+  | .wide expected => do
+    let (route,t) ← Delimiter.Wide.classify img src c
+    if route = expected then some t else none
   | .usable expected => do
     let (route,t) ← Usable.dispatch img src c
     if route = expected then some t else none
@@ -40,6 +50,13 @@ theorem Phase.sound {img : Image} {src : File} {c t : Cut} {phase : Phase}
   | resume b =>
     obtain ⟨_,path⟩ := Walk.Edge.verified (k:=b) hit
     exact ⟨_,Segment.advance path⟩
+  | wide expected =>
+    dsimp only [Phase.next] at hit
+    obtain ⟨⟨_,_⟩,call,ok⟩ := Option.bind_eq_some_iff.mp hit
+    dsimp only at ok
+    split at ok <;> try contradiction
+    cases ok
+    exact (Delimiter.Wide.classified ro call).2.2
   | usable expected =>
     dsimp only [Phase.next] at hit
     obtain ⟨⟨_,_⟩,body,ok⟩ := Option.bind_eq_some_iff.mp hit
@@ -80,6 +97,7 @@ def Plan.fallbackBlocks (p : Plan) := (p.phases.map fun
   | .op (.blocks n) => n
   | _ => 0).sum
 
+def Plan.wideCalls (p : Plan) := p.phases.countP (fun | .wide _ => true | _ => false)
 def Plan.walks (p : Plan) := p.ops.countP (fun | .walk => true | _ => false)
 def Plan.children (p : Plan) := p.ops.filterMap (fun | .child route => some route | _ => none)
 def Plan.byteLoops (p : Plan) :=

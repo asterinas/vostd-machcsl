@@ -43,7 +43,7 @@ include hc image p cov ram
 theorem proceed (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit : Refill.granted b)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (segment : CapturedSegment b s) (eq : a = Refill.block b)
     (h : Client b s a Next.tableSP x) (ro : ReadOnly img s.mem)
-    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask b.harts)
     (claim : Claim.Post b s u a (Next.tableSP+8)) (args : Clear.Prepared b.ram u a Next.tableSP)
     (fund : Captured.Supply b (Mapping.remaining b) r) (valid : Writable a)
     (free : available r.free a 4096) :
@@ -76,7 +76,7 @@ theorem proceed (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (h
 theorem run (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit : Refill.granted b)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (segment : CapturedSegment b s) (eq : a = Refill.block b)
     (h : Client b s a Next.tableSP x) (ro : ReadOnly img s.mem)
-    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask b.harts)
     (supply : Captured.Supply b (Mapping.remaining b) r)
     (candidate : Clear.Candidate b (Mapping.remaining b) a) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Claim.entry

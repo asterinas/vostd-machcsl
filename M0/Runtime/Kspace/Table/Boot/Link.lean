@@ -78,7 +78,7 @@ theorem complete (yes : active b) (elf : Kspace.ImageOK img)
   have src := Refill.source p yes.1 history
   obtain ⟨mask,_,isa⟩ := allocatorISA p yes.1 history seed
   apply (run (rsw := rsw) (real := real) cpu hc image p cov ram elf yes.2.1 yes.2.2
-    src prev (captureSegment p yes.1 yes.2.1 history prev) rfl ready ro ⟨mask,refillISA prev yes.2.1 isa⟩ supply page).consequence .rfl
+    src prev (captureSegment p yes.1 yes.2.1 history prev) rfl ready ro ⟨mask,refillISA src prev yes.2.1 isa⟩ supply page).consequence .rfl
   iintro ⟨%z,%result,Hz⟩
   iexists z
   iframe Hz

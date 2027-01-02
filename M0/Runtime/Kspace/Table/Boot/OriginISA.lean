@@ -45,21 +45,21 @@ theorem allocatorISA (p : Plan b) (all : Input.mappedAll b)
 
 /-- Only after the kernel table call do the five top spill words
 have their precise values. Initialize this part of the invariant once. -/
-theorem firstISA (h : Refill.Post img b s t) (cell : DirectMap.PTE.Encode.Initial s.mem w) :
-    ISA t.mem w := by
+theorem firstISA (src : Refill.Source img b s) (h : Refill.Post img b s t) (cell : DirectMap.PTE.Encode.Initial s.mem w) :
+    ISA t.mem w b.harts := by
   obtain ⟨_,miss,global⟩ := h.trace
   obtain ⟨_,_,_,done,step,_,refill,pool⟩ := miss.trace
   have upper := Record.Upper.ofSaved done.saved
   have shape := ((step.writes.toShape.trans refill.writes.toShape).trans pool.shape).trans global.shape
-  refine ⟨⟨⟨h.keep cell.armed,h.keep cell.mask⟩,cell.kernel.move ?_⟩,?_,
+  refine ⟨⟨⟨h.keep cell.armed,h.keep cell.mask⟩,cell.kernel.move ?_⟩,h.cpu src,?_,
     shape.has upper.fp,shape.has upper.s1,shape.has upper.s2,shape.has upper.s3⟩
   · intro a k v f old
     cases f <;> exact h.keep old
   exact global.keep (pool.keep (refill.writes.keep (step.writes.keep upper.ra
     (by decide +kernel)) (by decide +kernel)) (by decide +kernel) (by decide +kernel))
 
-theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursive b)
-    (cell : DirectMap.PTE.Encode.Initial s.mem w) : ISA t.mem w := by
+theorem refillISA (src : Refill.Source img b s) (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursive b)
+    (cell : DirectMap.PTE.Encode.Initial s.mem w) : ISA t.mem w b.harts := by
   obtain ⟨u,trace,post⟩ := h
   rw [Refill.Outcome,ite_eq_right ordinary] at post
   obtain ⟨_,_,out,_,dispatch⟩ := post
@@ -67,7 +67,7 @@ theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursiv
   have intact : Writes j.mem u.mem initStackPA initStackSize := balance.mem ▸ progress.stack
   obtain ⟨_,_,_,step,done⟩ := out.trace
   rw [dispatch.mem]
-  apply (firstISA issue.search cell).move
+  apply (firstISA src issue.search cell).move
   intro addr len value c old
   cases c
   case' field f => cases f
@@ -94,7 +94,7 @@ theorem Opened.keep (opened : Opened b s t a Next.tableSP x) (p : Plan b)
   exact (Enter.setupWrites z a Next.tableSP).keep lockedWord (.inl (Nat.le_trans (by decide +kernel) lo))
 
 theorem Opened.isa (opened : Opened b s t a Next.tableSP x) (p : Plan b)
-    (h : Client b s a Next.tableSP x) (cell : ISA s.mem w) : ISA t.mem w :=
+    (h : Client b s a Next.tableSP x) (cell : ISA s.mem w b.harts) : ISA t.mem w b.harts :=
   cell.move fun c old => opened.keep p h old c.bounds.1 c.bounds.2 c.counter
 
 end M0.Runtime.Kspace.Table.Boot

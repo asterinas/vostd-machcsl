@@ -45,8 +45,8 @@ theorem Prepared.keep (h : Prepared b s t a l pa i n exec) (p : Plan b) (frame :
   exact item.writes.keep marked (.inl (Nat.le_trans (by decide +kernel) lo))
 
 theorem Prepared.isa (h : Prepared b s t a l pa i n exec) (p : Plan b)
-    (frame : Slot.Frame b a) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
-    DirectMap.PTE.Encode.ISA t.mem word :=
+    (frame : Slot.Frame b a) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts) :
+    DirectMap.PTE.Encode.ISA t.mem word b.harts :=
   isa.move fun c old => h.keep p frame old c.above c.bounds.2
 
 theorem Encoded.destination {va : PAddr} (h : Encoded b s t a l pa word i n exec) (p : Plan b)

@@ -30,7 +30,7 @@ theorem reload (elf : Kspace.ImageOK img) (ordinary : ¬ Refill.recursive b) (hi
     (fund : Captured.Supply b (Mapping.remaining b) r)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (segment : CapturedSegment b s)
     (h : Client b s (Refill.block b) Next.tableSP x) (ro : ReadOnly img s.mem)
-    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask b.harts)
     (region : Memset.Region b.ram (Refill.block b) 4096) (ok : Writable (Refill.block b))
     (out : Opened b s u (Refill.block b) Next.tableSP x) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Enter.loopPC

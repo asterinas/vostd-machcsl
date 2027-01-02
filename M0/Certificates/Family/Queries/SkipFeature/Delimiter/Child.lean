@@ -68,10 +68,10 @@ instance (b : Branch) (c t : Cut) : Decidable (b.post c t) := by
   unfold Branch.post Iterator.word
   infer_instance
 
-def classify (h : Mask) (d : Data) (c : Cut) : Option (Branch × Cut) := do
+def classifyWith (h : Mask) (d : Data) (call : Cut → Option (Call × Bool × Cut)) (c : Cut) : Option (Branch × Cut) := do
   guard (c.pc = Walk.resume)
   let u ← Family.advance h d c 1
-  let (a,hit,v) ← invoke h d u
+  let (a,hit,v) ← call u
   guard (a.key = 64 ∧ c.model.regs.get 18 = .ptr (addr a.pos) ∧
     c.model.regs.get 19 = .lit (addr a.width))
   let b ← choose d v hit
@@ -79,11 +79,20 @@ def classify (h : Mask) (d : Data) (c : Cut) : Option (Branch × Cut) := do
   if b.post c t then return (b,t)
   else none
 
-theorem classified {b : Branch} (ok : classify h d c = some (b,t)) :
+/-- The scalar loop and aligned memchr return the same component to
+the CPU test. Each supplies its own proof of the intervening path. -/
+theorem classifiedWith {b : Branch} {call : Cut → Option (Call × Bool × Cut)}
+    {path : Cut → Cut → Prop}
+    (run : ∀ {u v a hit}, call u = some (a,hit,v) →
+      ∃ q, First a.key d.text a.pos a.width q ∧ hit = matched q ∧
+        a.post d u v hit (length a.width q) ∧ path u v)
+    (join : ∀ {u v k}, Family.advance h d c 1 = some u → path u v →
+      Family.advance h d v k = some t → path c t)
+    (ok : classifyWith h d call c = some (b,t)) :
     (∃ j size q, c.model.regs.get 18 = .ptr (addr j) ∧ c.model.regs.get 19 = .lit (addr size) ∧
       First 64 d.text j size q ∧ b = branch d (addr j) (addr (length size q)) (matched q)) ∧
-    b.post c t ∧ ∃ n, Family.advance h d c n = some t := by
-  unfold classify at ok
+    b.post c t ∧ path c t := by
+  unfold classifyWith at ok
   obtain ⟨_,_,ok⟩ := Option.bind_eq_some_iff.mp ok
   obtain ⟨u,head,ok⟩ := Option.bind_eq_some_iff.mp ok
   obtain ⟨⟨a,hit,v⟩,part,ok⟩ := Option.bind_eq_some_iff.mp ok
@@ -96,15 +105,29 @@ theorem classified {b : Branch} (ok : classify h d c = some (b,t)) :
   split at ok <;> try contradiction
   rename_i done
   cases ok
-  obtain ⟨q,_,first,rfl,post,body⟩ := invoked part
+  obtain ⟨q,first,rfl,post,body⟩ := run part
   rw [source.1] at first
   refine ⟨⟨a.pos,a.width,q,source.2.1,source.2.2,first,?_⟩,done,?_⟩
   · unfold choose at label
     rw [post.2.1,post.2.2.1] at label
     exact (Option.some.inj label).symm
   obtain ⟨k,path⟩ := Branch.follow tail
-  refine ⟨1+(enterBlocks + q.blocks a.width + exitBlocks (matched q))+k,?_⟩
+  exact join head body path
+
+def classify (h : Mask) (d : Data) := classifyWith h d (invoke h d)
+
+theorem classified {b : Branch} (ok : classify h d c = some (b,t)) :
+    (∃ j size q, c.model.regs.get 18 = .ptr (addr j) ∧ c.model.regs.get 19 = .lit (addr size) ∧
+      First 64 d.text j size q ∧ b = branch d (addr j) (addr (length size q)) (matched q)) ∧
+    b.post c t ∧ ∃ n, Family.advance h d c n = some t := by
+  refine classifiedWith (path := fun u v => ∃ n, Family.advance h d u n = some v) ?_ ?_ ok
+  · intro u v a hit part
+    obtain ⟨q,_,first,eq,post,body⟩ := invoked part
+    exact ⟨q,first,eq,post,_,body⟩
+  intro u v k head mid tail
+  obtain ⟨n,body⟩ := mid
+  refine ⟨1+n+k,?_⟩
   rw [advance_split,advance_split,head,Option.bind_some,body,Option.bind_some]
-  exact path
+  exact tail
 
 end M0.Runtime.Reloc.Family.Queries.SkipFeature.Delimiter

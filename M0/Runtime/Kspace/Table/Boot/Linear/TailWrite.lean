@@ -77,7 +77,7 @@ include hc image p cov ram
 
 theorem writeTail (small : Cursor.wide b.limit = false) (region : Memset.Region b.ram child 4096)
     (input : owns (GF := GF) s.mem ⊢ ⌜PTE.Vacant.Ready b s child cursorDepth
-      l 0 0 (offset (count b)) 0 (direct (offset (count b))) ∧ PTE.Encode.ISA s.mem word⌝) :
+      l 0 0 (offset (count b)) 0 (direct (offset (count b))) ∧ PTE.Encode.ISA s.mem word b.harts⌝) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg KA.pteReplace
       iprop(s.own cpu ∗ block child 4096 (fun _ => 0)) Install.Insert.rows PTE.Write.exitPC
       iprop(∃ t : State, ⌜TailWrite b s t child word l⌝ ∗ t.own cpu ∗ block child 4096 (tailTable b word)) := by

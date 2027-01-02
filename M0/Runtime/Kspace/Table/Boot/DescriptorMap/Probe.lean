@@ -57,7 +57,7 @@ theorem probe (small : Cursor.wide b.limit = false) (h : Selected img b s t r a 
 
 include cov in
 theorem toProbe (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) probeRows (lockPC b)
       iprop(∃ z : State, ⌜Probed img b s z r a x word⌝ ∗ z.own cpu ∗ owned b real r a word) :=

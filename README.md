@@ -9,8 +9,9 @@ concurrent machine model and the rules for proving properties of its code.
 Sv48 setup, device tree parsing, early allocation and construction of
 the permanent kernel page table. On the reference 128 MiB input the
 [linked proof](Verification/M0/DirectMap.lean) follows the write of
-the new root to `satp`, both `sfence.vma` instructions and the return
-to `ostd::init` using the permanent page table.
+the new root to `satp` and both `sfence.vma` instructions. Back in
+`ostd::init`, the hart claims RCU initialization and enters
+`SmallVec::resize` to initialize the inline CPU mask.
 
 Other inputs can stop earlier, including at a failed allocation or the
 [occupied root slot](docs/m0-audit.md#occupied-root-entry-on-the-first-512-gib-mapping)

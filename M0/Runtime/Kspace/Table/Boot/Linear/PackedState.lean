@@ -74,7 +74,7 @@ structure Stock (img : Image) (b : BootConfig) (m : Memory) (pending : List PAdd
     (balance word owner : PAddr) : Prop where
   pages : Pages b m pending balance
   constants : ReadOnly img m
-  isa : PTE.Encode.ISA m word
+  isa : PTE.Encode.ISA m word b.harts
   guardWord : Has m preemptPA 4
   slotRef : RootRef b m owner
 
@@ -125,7 +125,7 @@ theorem cacheContents {d : Nat} {root arg ref pte : PAddr} {n : BitVec 16}
     (hit : Served b source v d pending addr balance l)
     (packed : Packed b v z addr d l)
     (store : AllocEntry.Install.PostAt b z out root arg ref pte n)
-    (constants : ReadOnly img source.mem) (isa : PTE.Encode.ISA source.mem word)
+    (constants : ReadOnly img source.mem) (isa : PTE.Encode.ISA source.mem word b.harts)
     (counter : Has source.mem preemptPA 4) (slotRef : RootRef b source.mem owner)
     (parent : Slot.Frame b root) (diff : addr ≠ root)
     (absent : root ∉ pending) (spent : addr ∉ pending)

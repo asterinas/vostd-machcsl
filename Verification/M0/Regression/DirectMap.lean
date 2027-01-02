@@ -13,6 +13,19 @@ open Iris
 set_option maxRecDepth 65536
 set_option maxHeartbeats 64000000
 
+/-- These are layout checks on an 8 MiB bank. They exercise both sides
+of the RCU threshold without requiring a large DTB in the test suite. -/
+private def maskConfig (large : Bool) : BootConfig :=
+  ⟨⟨0x80000000,8 * 2^20⟩,if large then 129 else 128,0x200000,0x200000,0x20000⟩
+
+theorem maskThreshold (large : Bool) :
+    let b := maskConfig large
+    Geometry.Suitable b ∧ image.fits b = true ∧ DirectReady b ∧
+    Kspace.Table.Boot.KernelStart.prepared b = true ∧
+    Runtime.Late.Rcu.Monitor.Resize.checkpoint b =
+      (if large then KA.monitorGrow else KA.monitorResize) := by
+  cases large <;> dsimp only <;> decide +kernel
+
 private def board := machineAt 16 (512 * 1024)
 regression_board board
 
@@ -156,9 +169,9 @@ theorem endpoints (e : Ending) :
        | .base => 8 * 2^20 + 4096
        | .manyBase => 8 * 2^20 + 8 * 4096
        | .mixed => 8 * 2^20 + 9 * 4096) ∧
-    Boot.KernelStart.resumePC b =
+    M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint b =
       (match e with
-       | .tiny | .medium => Boot.KernelResume.backPC
+       | .tiny | .medium => M0.KA.monitorResize
        | .lastSlot => AllocEntry.allocatePC
        | _ => KA.cursorMap) ∧
     Boot.KernelStart.prepared b = (match e with | .tiny | .medium => true | _ => false) ∧

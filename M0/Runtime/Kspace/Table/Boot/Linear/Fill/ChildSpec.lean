@@ -60,7 +60,7 @@ theorem ResumedChild.cursor (h : ResumedChild img b s y r a word) :
 structure ChildDescriptor (b : BootConfig) (m : Memory) (child word : PAddr) (i : Nat) : Prop where
   frame : Slot.Frame b child
   region : Memset.Region b.ram child 4096
-  isa : PTE.Encode.ISA m word
+  isa : PTE.Encode.ISA m word b.harts
   level : Word m (Slot.pa b child 0 + 3) 1 Page.base.level
   count : Word m (Slot.pa b child 0) 2 (BitVec.ofNat 16 i)
 

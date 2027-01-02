@@ -15,7 +15,7 @@ variable {img : Image} {b : BootConfig} {s t u : State}
     {root old word : PAddr} {d : Nat} {y : View}
 
 theorem Prior.isa {r q} (h : Prior img b s t root d old y r q)
-    (cell : ISA s.mem word) : ISA t.mem word := by
+    (cell : ISA s.mem word b.harts) : ISA t.mem word b.harts := by
   obtain ⟨_,enter,scan⟩ := h.post.trace
   rw [scan.mem]
   apply cell.move
@@ -27,9 +27,9 @@ theorem Prior.isa {r q} (h : Prior img b s t root d old y r q)
 
 private theorem relockISA {cpus dir} (room : Cache.Refill.Room d)
     (got : Pool.Balance.Reacquire.Post s t (localBalance y d cpus) dir)
-    (cell : ISA s.mem word) : ISA t.mem word := by
+    (cell : ISA s.mem word cpus) : ISA t.mem word cpus := by
   obtain ⟨_,_,lock,guard,tag⟩ := got.writes
-  have locked := show ISA _ word from
+  have locked := show ISA _ word cpus from
     cell.move fun c old => lock.keep old (by
       cases c
       case' field f => cases f
@@ -46,13 +46,13 @@ private theorem relockISA {cpus dir} (room : Cache.Refill.Room d)
   exact ISA.stack (ISA.stack locked guard low) tag last
 
 theorem Balanced.isa (out : Balanced img b s u root d old y)
-    (cell : ISA s.mem word) : ISA u.mem word := by
+    (cell : ISA s.mem word b.harts) : ISA u.mem word b.harts := by
   obtain ⟨t,v,r,q,h,branch⟩ := out
   have saved := h.isa cell
   by_cases hit : order y < 18
   · rw [ite_eq_left hit] at branch
     obtain ⟨⟨_,_,_,ready,done,call⟩,exit⟩ := branch
-    have found : ISA v.mem word := by
+    have found : ISA v.mem word b.harts := by
       rw [call.mem]
       apply saved.move
       intro addr len value c old
@@ -65,7 +65,7 @@ theorem Balanced.isa (out : Balanced img b s u root d old y)
   rw [ite_eq_right hit] at branch
   obtain ⟨fallback,exit⟩ := branch
   have memory := Locked.memory h fallback
-  have found : ISA v.mem word := by
+  have found : ISA v.mem word b.harts := by
     apply saved.move
     intro addr len value c old
     cases c
@@ -88,7 +88,7 @@ theorem Balanced.isa (out : Balanced img b s u root d old y)
     all_goals exact drop.keep old
 
 theorem Response.isa (out : Response img b s u root d old y)
-    (cell : ISA s.mem word) : ISA u.mem word := by
+    (cell : ISA s.mem word b.harts) : ISA u.mem word b.harts := by
   obtain ⟨v,prior,resume⟩ := out
   have before := prior.isa cell
   cases move : (balance y d b.harts).move with

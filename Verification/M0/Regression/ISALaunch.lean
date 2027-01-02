@@ -10,7 +10,8 @@ open Lean Elab Command M0.Runtime M0.FileChecks
 
 elab "link_isa_fixture " src:ident " with " proof:ident " as " name:ident : command =>
   verifyInput src #[] (mkCIdent ``VerifiedLayouts.nil) name fun file =>
-    certifyTraversal src file file proof
+    -- The count may come from an existential structural execution proof.
+    certifyTraversal src file file proof (chosen := true)
 
 end M0.Regression
 
@@ -41,7 +42,10 @@ end M0.MissingIsaChecks
 namespace M0.PropertyTextChecks
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
+-- The strings block moved. Require structural lookups without any
+-- fixture-specific declarations. A compatible earlier proof may be reused.
 link_isa_fixture padded with isa as selected
 example : selectedFileCertificate.forSource.masks = selectedFileISA.masks := by kernel_rfl
-run_cmd M0.Regression.audit [``selectedFile,``selected]
+run_cmd M0.Regression.audit [``selectedFile,``selected,``selectedFileTraversalEnterExists,
+  ``selectedFileArgumentsExists,``selectedFileReservationsExists,``selectedFileInitrdExists]
 end M0.PropertyTextChecks

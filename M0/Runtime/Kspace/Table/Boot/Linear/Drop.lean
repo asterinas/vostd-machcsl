@@ -20,7 +20,7 @@ structure Dropped (b : BootConfig) (t : State) (a word : PAddr) : Prop where
   held : Cursor.Lock.Held b t.mem (a+4096) b.limit
   parent : Report.Word t.mem (Slot.pa b a 0) 2 256
   child : Report.Word t.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 (count b))
-  isa : PTE.Encode.ISA t.mem word
+  isa : PTE.Encode.ISA t.mem word b.harts
   args : Drop.Args t cursorDepth (a+4096) b.limit Drop.returnPC
 
 theorem Reached.drop (h : Reached img b src s r a x word) (zero : b.limit.toNat % 2^30 = 0) :

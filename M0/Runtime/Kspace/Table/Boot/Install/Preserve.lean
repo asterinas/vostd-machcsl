@@ -34,9 +34,9 @@ private theorem enterProtected (p : Plan b)
     (enter : DirectMap.Enter.Post src u a cursorDepth b.limit pa)
     (before : s.mem = u.mem) (held : Cursor.Lock.Held b src.mem a b.limit)
     (frame : Slot.Frame b root) (header : Word src.mem (Slot.pa b root 0) 2 m)
-    (isa : PTE.Encode.ISA src.mem word) :
+    (isa : PTE.Encode.ISA src.mem word b.harts) :
     Cursor.Lock.Held b s.mem a b.limit ∧ Word s.mem (Slot.pa b root 0) 2 m ∧
-      PTE.Encode.ISA s.mem word := by
+      PTE.Encode.ISA s.mem word b.harts := by
   have pushed := enter.writes
   rw [← before] at pushed
   have low : (physical (DirectMap.Enter.sp cursorDepth)).toNat + 160 ≤
@@ -47,9 +47,9 @@ private theorem enterProtected (p : Plan b)
 
 theorem enterFields (p : Plan b) (enter : DirectMap.Enter.Post src u a cursorDepth b.limit pa)
     (before : s.mem = u.mem) (held : Cursor.Lock.Held b src.mem a b.limit)
-    (child : Word src.mem (Slot.pa b a 0) 2 n) (isa : PTE.Encode.ISA src.mem word) :
+    (child : Word src.mem (Slot.pa b a 0) 2 n) (isa : PTE.Encode.ISA src.mem word b.harts) :
     Cursor.Lock.Held b s.mem a b.limit ∧ Word s.mem (Slot.pa b a 0) 2 n ∧
-      PTE.Encode.ISA s.mem word :=
+      PTE.Encode.ISA s.mem word b.harts :=
   enterProtected p enter before held held.frame child isa
 
 namespace Finished
@@ -90,10 +90,10 @@ theorem retained (h : Finished b src s t z a pa i) (post : Post b s t a pa word 
     (p : Plan b) (held : Cursor.Lock.Held b s.mem a b.limit)
     (parent : Slot.Frame b root) (diff : root ≠ a)
     (header : Word s.mem (Slot.pa b root 0) 2 m)
-    (isa : PTE.Encode.ISA s.mem word)
+    (isa : PTE.Encode.ISA s.mem word b.harts)
     (cursor : Positioned s.mem a b.limit cursorDepth (Stack.addr cursorDepth + 48) (direct pa)) :
     Cursor.Lock.Held b z.mem a b.limit ∧ Word z.mem (Slot.pa b root 0) 2 m ∧
-      Word z.mem (Slot.pa b a 0) 2 (n+1) ∧ PTE.Encode.ISA z.mem word ∧
+      Word z.mem (Slot.pa b a 0) 2 (n+1) ∧ PTE.Encode.ISA z.mem word b.harts ∧
       Positioned z.mem a b.limit cursorDepth (Stack.addr cursorDepth + 48)
         (Forward.advance (direct pa) .third) := by
   obtain ⟨lock,top,sub⟩ := post.headers p held parent diff header
@@ -110,10 +110,10 @@ theorem retainedFromEntry (h : Finished b src s t z a pa i) (post : Post b s t a
     (before : s.mem = u.mem) (held : Cursor.Lock.Held b src.mem a b.limit)
     (parent : Slot.Frame b root) (diff : root ≠ a)
     (header : Word src.mem (Slot.pa b root 0) 2 m)
-    (isa : PTE.Encode.ISA src.mem word)
+    (isa : PTE.Encode.ISA src.mem word b.harts)
     (cursor : Positioned src.mem a b.limit cursorDepth (Stack.addr cursorDepth + 48) (direct pa)) :
     Cursor.Lock.Held b z.mem a b.limit ∧ Word z.mem (Slot.pa b root 0) 2 m ∧
-      Word z.mem (Slot.pa b a 0) 2 (n+1) ∧ PTE.Encode.ISA z.mem word ∧
+      Word z.mem (Slot.pa b a 0) 2 (n+1) ∧ PTE.Encode.ISA z.mem word b.harts ∧
       Positioned z.mem a b.limit cursorDepth (Stack.addr cursorDepth + 48)
         (Forward.advance (direct pa) .third) := by
   have pushed := enter.writes

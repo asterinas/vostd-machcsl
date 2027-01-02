@@ -37,7 +37,7 @@ differs between a whole-GiB prefix and a nonempty suffix. -/
 structure DescriptorCall (b : BootConfig) (s z : State) (a word : PAddr) (n : Nat) : Prop where
   root : Report.Word z.mem (physical (Stack.addr cursorDepth)) 8 (Slot.va a 0)
   gp : z.regs.get 3 = KA.cpuLocal
-  isa : DirectMap.PTE.Encode.ISA z.mem word
+  isa : DirectMap.PTE.Encode.ISA z.mem word b.harts
   unlocked : Report.Word z.mem (Unlock.flag b (a+4096)) 1 0
   parent : Report.Word z.mem (Slot.pa b a 0) 2 256
   child : Report.Word z.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 n)
@@ -51,7 +51,7 @@ theorem DescriptorCall.ofPost {n : Nat} (p : Plan b)
     (root : Slot.Frame b a) (frame : Slot.Frame b (a+4096))
     (post : DirectMap.Next.Post u z cursorDepth (FrameMeta.trackedStart b))
     (slot : RootSlot u.mem a)
-    (gp : u.regs.get 3 = KA.cpuLocal) (isa : DirectMap.PTE.Encode.ISA u.mem word)
+    (gp : u.regs.get 3 = KA.cpuLocal) (isa : DirectMap.PTE.Encode.ISA u.mem word b.harts)
     (unlocked : Report.Word u.mem (Unlock.flag b (a+4096)) 1 0)
     (parent : Report.Word u.mem (Slot.pa b a 0) 2 256)
     (child : Report.Word u.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 n))

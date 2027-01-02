@@ -21,14 +21,16 @@ theorem ExtensionBits.ofExtensions (h : Captured.Extensions m) :
 structure Initial (m : Memory) (word : PAddr) : Prop extends ExtensionBits m word where
   kernel : KernelFields m
 
-structure ISA (m : Memory) (word : PAddr) : Prop extends Initial m word where
+structure ISA (m : Memory) (word : PAddr) (harts : Nat) : Prop extends Initial m word where
+  cpus : Word m (KA.highPA KA.numCpus) 4 (BitVec.ofNat 32 harts)
   caller : Record.Upper m
 
 namespace ISA
 
-variable {m n : Memory} {word a : PAddr} {k : Nat}
+variable {harts : Nat} {m n : Memory} {word a : PAddr} {k : Nat}
 
 inductive Cell : PAddr → Nat → Prop where
+  | cpus : Cell (KA.highPA KA.numCpus) 4
   | armed : Cell (KA.highPA KA.isaExtensions + 16) 4
   | ra : Cell (Caller.addr (1,344)) 8
   | fp : Cell (Caller.addr (8,336)) 8
@@ -52,20 +54,20 @@ theorem Cell.counter (c : Cell a k) : apart preemptPA 4 a k := by
   | field h => cases h <;> decide +kernel
   | _ => decide +kernel
 
-theorem move (h : ISA m word)
-    (keep : ∀ {a k v}, Cell a k → Word m a k v → Word n a k v) : ISA n word :=
+theorem move (h : ISA m word harts)
+    (keep : ∀ {a k v}, Cell a k → Word m a k v → Word n a k v) : ISA n word harts :=
   ⟨⟨⟨keep .armed h.armed,keep .mask h.mask⟩,h.kernel.move fun f old => keep (.field f) old⟩,
-    keep .ra h.caller.ra,h.caller.fp.imp fun _ => keep .fp,
+    keep .cpus h.cpus,keep .ra h.caller.ra,h.caller.fp.imp fun _ => keep .fp,
     h.caller.s1.imp fun _ => keep .s1,h.caller.s2.imp fun _ => keep .s2,
     h.caller.s3.imp fun _ => keep .s3⟩
 
-theorem preserve (h : ISA m word)
+theorem preserve (h : ISA m word harts)
     (keep : ∀ {a k v}, Word m a k v → initStackPA.toNat + initStackSize ≤ a.toNat →
-      a.toNat + k ≤ Input.Tail.apPA.toNat → Word n a k v) : ISA n word :=
+      a.toNat + k ≤ Input.Tail.apPA.toNat → Word n a k v) : ISA n word harts :=
   h.move fun c old => keep old c.bounds.1 c.bounds.2
 
-theorem high (h : ISA m word) (w : Writes m n a k)
-    (above : Input.Tail.apPA.toNat ≤ a.toNat) : ISA n word :=
+theorem high (h : ISA m word harts) (w : Writes m n a k)
+    (above : Input.Tail.apPA.toNat ≤ a.toNat) : ISA n word harts :=
   h.preserve fun old _ hi => w.keep old (.inr (Nat.le_trans hi above))
 
 end ISA

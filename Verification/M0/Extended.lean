@@ -14,6 +14,8 @@ import Verification.M0.Regression.TreeLibrary
 import Verification.M0.Regression.SkipChildren
 import Verification.M0.Regression.SkipCpus
 import Verification.M0.Regression.SkipISA
+import Verification.M0.Regression.WideNames
+import Verification.M0.Regression.ISADistinct
 import Verification.M0.Regression.ISALaunch
 
 /-! Cross-layout and DTB regressions for changes to the parser, model or ELF.

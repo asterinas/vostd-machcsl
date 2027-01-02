@@ -43,7 +43,7 @@ theorem complete (elf : Next.ImageOK img) (low : 48 ≤ d)
     (batch : Refilled b root r a old y) (inner : l ≠ 1)
     (small : n.toNat ≤ i) (hi : i < 512) (last : 512 ≤ i+8) (clear : Loop.Cleared f i)
     (real : BootImage) (used : List PAddr) (archive : Archive b root y used (a :: pending a) m)
-    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word) :
+    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Advance.entry
       iprop((v.own cpu ∗ block root 4096 (Loop.insert f i a)) ∗ assets real (received r a old used))
       finalRows (Leave.exitPC regs)

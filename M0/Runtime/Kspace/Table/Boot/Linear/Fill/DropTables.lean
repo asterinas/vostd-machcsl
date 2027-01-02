@@ -35,7 +35,7 @@ structure Tables (b : BootConfig) (s : State) (r : FreeRAM) (a word : PAddr) : P
   upper : Ancestors b s.mem r a
   bottom : b.limit.toNat % 2^21 ≠ 0 → Bottom b s.mem (nestedPage b r a)
   gp : s.regs.get 3 = KA.cpuLocal
-  isa : PTE.Encode.ISA s.mem word
+  isa : PTE.Encode.ISA s.mem word b.harts
 
 theorem plainTables (h : Ready img b s r a word (slots b)) (done : residue b = 0) :
     Tables b s r a word := by

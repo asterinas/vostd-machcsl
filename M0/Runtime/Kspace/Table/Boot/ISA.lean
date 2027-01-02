@@ -22,7 +22,7 @@ def PreservesData (m n : Memory) : Prop :=
     q.toNat + k ≤ Input.Tail.apPA.toNat →
     apart preemptPA 4 q k → Word n q k val
 
-theorem PreservesData.isa (h : PreservesData m n) (cell : ISA m w) : ISA n w :=
+theorem PreservesData.isa {harts : Nat} (h : PreservesData m n) (cell : ISA m w harts) : ISA n w harts :=
   cell.move fun c old => h old c.above c.bounds.2 c.counter
 
 theorem Edits.data (e : Edits b a m n) (p : Plan b) (locked : Slot.Frame b a) :
@@ -32,7 +32,7 @@ theorem Edits.data (e : Edits b a m n) (p : Plan b) (locked : Slot.Frame b a) :
 
 theorem Inspected.isa (h : Inspected img b t r a x) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
-    ∃ mask, ISA t.mem mask := by
+    ∃ mask, ISA t.mem mask b.harts := by
   obtain ⟨u,⟨_,_,_,closed,_⟩,edits⟩ := h.edits small
   obtain ⟨mask,cell⟩ := closed.ready.cell
   exact ⟨mask,PreservesData.isa (edits.data p (h.firstFrame p cov small)) cell⟩
@@ -47,7 +47,7 @@ theorem FirstMapping.keep (h : FirstMapping img b s t r a x w) (p : Plan b)
 
 theorem FirstMapping.isa (h : FirstMapping img b s t r a x w) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
-    (cell : ISA s.mem w) : ISA t.mem w :=
+    (cell : ISA s.mem w b.harts) : ISA t.mem w b.harts :=
   cell.move fun c old => h.keep p cov small old c.above c.bounds.2
 
 end M0.Runtime.Kspace.Table.Boot

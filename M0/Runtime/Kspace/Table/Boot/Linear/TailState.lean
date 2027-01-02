@@ -67,7 +67,7 @@ theorem TailState.first (h : TailState img b m r a word) : TailHeader b m (newPa
   · simpa only [tailFrame,ite_eq_left yes] using h.toTailHeader
   exact (h.middle yes).toTailHeader
 
-theorem TailState.isa (h : TailState img b m r a word n) : PTE.Encode.ISA m word :=
+theorem TailState.isa (h : TailState img b m r a word n) : PTE.Encode.ISA m word b.harts :=
   h.stock.isa
 
 theorem TailHeader.transfer (h : TailHeader b m a n) (p : Plan b)

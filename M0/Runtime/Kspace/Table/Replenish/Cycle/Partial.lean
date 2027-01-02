@@ -36,7 +36,7 @@ def Interrupted (img : Image) (b : BootConfig) (regs : RegMap) (t : State) (root
 is interrupted. The failure call changes registers only. -/
 theorem Interrupted.isa {t : State} {out : Output}
     (h : Interrupted img b regs t root d i x l n f inv y k out) :
-    ∃ word, DirectMap.PTE.Encode.ISA t.mem word := by
+    ∃ word, DirectMap.PTE.Encode.ISA t.mem word b.harts := by
   obtain ⟨_,_,_,_,ex,_,response,last⟩ := h
   have cell := ex.cell.imp fun _ prior => response.isa prior
   split at last

@@ -25,7 +25,7 @@ theorem BaseCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc
     (after : AfterSecond b j y (nestedPage b r a)) :
     owns (GF := GF) v.mem ⊢ ⌜PTE.Vacant.Ready b v (nestedPage b r a) cursorDepth
       .base 0 0 (offset (count b)) 0 (direct (offset (count b))) ∧
-      PTE.Encode.ISA v.mem word⌝ := by
+      PTE.Encode.ISA v.mem word b.harts⌝ := by
   obtain ⟨req,frame,data,cell⟩ := attached.facts p cov h entry small rest base post deep
   obtain ⟨_,step,args⟩ := after.trace
   exact SlotCall.input visit p step args rfl req frame data cell

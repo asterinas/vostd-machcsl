@@ -12,12 +12,11 @@ it releases the boot page table borrow, initializes both allocation
 pools and constructs the permanent root and its 256 child tables.
 
 1. Continue the [direct-map proof](../Verification/M0/DirectMap.lean)
-   at the [current endpoints](../M0/Runtime/Kspace/Table/Boot/KernelStart/Returned.lean).
+   at the [current endpoints](../M0/Runtime/Late/Rcu/Monitor/Resize/Installed.lean).
    Extend the descriptor loop across changes of leaf size and guard.
-   Prove cache refills for descriptor and kernel tables. Carry the
-   status words and instruction windows into the [post-activation
-   checks](../Verification/M0/Late.lean). Continue after the RCU claim at
-   `rcuSlow[15]` through monitor construction and publication. Track the
+   Prove cache refills for descriptor and kernel tables.
+   Follow `SmallVec::resize` and `try_grow`
+   through monitor construction and publication. Track the
    [occupied root slot](m0-audit.md) separately on the 512 GiB path.
 2. Extend the logging and descriptor proofs to AP allocations across
    4 GiB. Account for descriptor stores beyond the bootstrap mapping.

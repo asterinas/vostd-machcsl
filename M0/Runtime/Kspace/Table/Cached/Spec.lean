@@ -34,7 +34,7 @@ inductive Take (b : BootConfig) (root : PAddr) : Inventory → PAddr → Invento
 structure Ready (img : Image) (b : BootConfig) (inv : Inventory) (m : Memory) : Prop where
   pages : Pages b m inv.pending.reverse inv.count
   ro : ReadOnly img m
-  cell : ∃ word, DirectMap.PTE.Encode.ISA m word
+  cell : ∃ word, DirectMap.PTE.Encode.ISA m word b.harts
 
 structure Acquired (img : Image) (b : BootConfig) (inv : Inventory) (a : PAddr) (m : Memory) : Prop
     extends Ready img b inv m where

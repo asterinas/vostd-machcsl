@@ -43,7 +43,7 @@ structure Live (origin : Memory) (b : BootConfig) (m : Memory) (a word : PAddr) 
   held : Cursor.Lock.Held b m (a+4096) b.limit
   parent : Report.Word m (Slot.pa b a 0) 2 256
   child : Report.Word m (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 i)
-  isa : PTE.Encode.ISA m word
+  isa : PTE.Encode.ISA m word b.harts
   siblings : PreservesSiblings b origin m a
   pages : ∀ {xs old}, (a+4096) ∉ xs → Pages b origin xs old → Pages b m xs old
   constants : ∀ {img : Image}, ReadOnly img origin → ReadOnly img m

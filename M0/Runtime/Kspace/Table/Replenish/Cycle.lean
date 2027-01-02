@@ -27,7 +27,7 @@ def Issued (img : Image) (b : BootConfig) (regs : RegMap) (t : State) (root : PA
     AllocEntry.Success.Effect b root (selected y) d m t.mem ∧
     Cached.Refilled b root inv.pool (selected y) inv.count (after y) ∧
     Cached.Archive b root (after y) inv.used (selected y :: Cached.pending (selected y)) m ∧
-    ∃ word, DirectMap.PTE.Encode.ISA m word
+    ∃ word, DirectMap.PTE.Encode.ISA m word b.harts
 
 def Step [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
     (img : Image) (b : BootConfig) (cpu : CPU) (cfg : MConf) (rsw : Nat → BitVec 2)

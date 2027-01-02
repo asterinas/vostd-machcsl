@@ -54,7 +54,7 @@ structure Released (b : BootConfig) (t : State) (a word : PAddr) : Prop where
   unlocked : Report.Word t.mem (Unlock.flag b (a+4096)) 1 0
   parent : Report.Word t.mem (Slot.pa b a 0) 2 256
   child : Report.Word t.mem (Slot.pa b (a+4096) 0) 2 (BitVec.ofNat 16 (count b))
-  isa : PTE.Encode.ISA t.mem word
+  isa : PTE.Encode.ISA t.mem word b.harts
   stack : t.regs.get 2 = Stack.addr cursorDepth
   link : t.regs.get 1 = Drop.returnPC
   space : Walk.StackSpace t.mem

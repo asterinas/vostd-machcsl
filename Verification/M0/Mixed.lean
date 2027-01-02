@@ -1,4 +1,4 @@
-import M0.Certificates.Generation.SkipFeature
+import Verification.M0.AdaptiveISA
 import M0.Certificates.Generation.SelectedParts
 import Verification.M0.Search.Extensions
 import Verification.M0.ScanCache
@@ -65,6 +65,7 @@ def certifyTraversal (src file root : Ident) (isa : Term)
   let b := decl "Reservations"
   let d := decl "Initrd"
   let c := decl "Certificate"
+  AdaptiveISA.prepareTraversal src root
   elabCommand (← `(check_traversal $src as $t))
   let symbolic ← checkSearches src a b d
   Structural.certificate (symbolic || chosen) c (← `(Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
@@ -82,13 +83,21 @@ def proposeSelected (src : Ident) (limit : Option Nat := none) :
   | .error msg => throwError "{msg}"
   | .ok p => return p
 
-def proposeResumed (src site : Ident) (limit : Option Nat := none) :
-    Term.TermElabM Queries.SkipFeature.Plan := do
+private def resumedInput (src site : Ident) : Term.TermElabM (File × Cut) := do
   let tree ← embedded src
   let first ← Structural.proposedReturn tree (← resolveGlobalConstNoOverload site)
-  match Queries.SkipFeature.propose image tree (← ScanCache.pool) first limit with
+  return (tree,first)
+
+private def resumedPlan (tree : File) (first : Cut) (pool : Array Feature.Mixed.Scan)
+    (limit : Option Nat) : Term.TermElabM Queries.SkipFeature.Plan := do
+  match Queries.SkipFeature.propose image tree pool first limit with
   | .error msg => throwError "{msg}"
   | .ok p => return p
+
+def proposeResumed (src site : Ident) (limit : Option Nat := none) :
+    Term.TermElabM Queries.SkipFeature.Plan := do
+  let (tree,first) ← resumedInput src site
+  resumedPlan tree first (← ScanCache.pool) limit
 
 elab "selected_loop% " src:ident : term => return toExpr (← proposeSelected src)
 
@@ -104,8 +113,8 @@ private def checkSelected (src p h : Ident) : CommandElabM Unit := do
       | exact Feature.Mixed.Selected.Chain.done (by check_isa_parts)))
   ScanCache.record h plan.book
 
-private def checkResumed (src site p h : Ident) : CommandElabM Unit := do
-  let plan ← liftTermElabM do proposeResumed src site (some 600)
+private def checkResumed (src site p h : Ident) (plan : Queries.SkipFeature.Plan) :
+    CommandElabM Unit := do
   -- Materialize the proposed cuts once. The kernel checks both the closed
   -- data definition and the following execution theorem.
   let name := (← getCurrNamespace) ++ p.getId
@@ -140,14 +149,23 @@ private def checkResumed (src site p h : Ident) : CommandElabM Unit := do
 elab "check_selected_loop " src:ident " as " p:ident ", " h:ident : command =>
   checkSelected src p h
 
+/-- Prefer direct ISA property contracts after a checked /cpus lookup.
+The original plan remains available when its outer phases do not
+compose with the direct parser, including non-ASCII strings. -/
 def selectedProof (src p h : Ident) : CommandElabM (Term × Bool) := do
-  let some name ← Structural.extensions? src | do
+  let some name ← AdaptiveISA.search? src p | do
     checkSelected src p h
     return (← `(Feature.Mixed.Selected.evidence $h),false)
   let library := mkCIdent name
-  let rest := Structural.suffix h "Continuation"
   logInfo m!"Checking the extension initializer's /cpus call structurally with {name}"
-  checkResumed src library p rest
+  let (tree,start) ← liftTermElabM do resumedInput src library
+  let pool ← ScanCache.pool
+  let limit := some 600
+  if let some (schedule,cost) := Queries.SkipFeature.Direct.choose image tree start pool limit then
+    return (← AdaptiveISA.checked src library p h schedule cost,true)
+  let plan ← liftTermElabM do resumedPlan tree start pool limit
+  let rest := Structural.suffix h "Continuation"
+  checkResumed src library p rest plan
   elabCommand (← `(theorem $h : ∃ n, FeatureProof image $src n ($p).masks :=
     Queries.SkipFeature.selected (p:=$p) Structural.maskCheck
       (Structural.Extensions.trace $library (by kernel_rfl) (by kernel_rfl)) $rest))

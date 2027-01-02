@@ -436,6 +436,15 @@ private def lateNames : List (String × Selector) :=
 private def lateSpans : List Window :=
   [window "ostdInit" 79 92, window "ostdInit" 135 138]
 private def rcuSpans : List Window := [window "rcuSlow" 0 14]
+private def monitorNames : List (String × Selector) :=
+  [("monitorNew", .rust ["4ostd4sync3rcu7monitor","10RcuMonitor3new"]),
+   ("monitorGrow", .rust ["8smallvec","8SmallVecAyj2_E8try_grow"])]
+private def monitorSpans : List Window :=
+  [window "rcuSlow" 15 16, window "rcuSlow" 35 37, window "monitorNew" 0 16]
+private def resizeNames : List (String × Selector) :=
+  [("monitorResize", .rust ["8smallvec","8SmallVecAyj2_E6resize"])]
+private def resizeSpans : List Window := [window "monitorNew" 19 31]
+private def resizeBodySpans : List Window := [window "monitorResize" 0 14]
 private def tableCopySpans : List Window := [window "initKernelTable" 77 90]
 private def tableDescriptorNames : List (String × Selector) :=
   [("largestPages", .rust ["4ostd2mm10page_table13largest_pages","6kspace14KernelPtConfig"])]
@@ -622,7 +631,7 @@ def main (args : List String) : IO Unit := do
     poolReturnNames ++ poolBalanceNames ++ poolFinishNames ++ poolTransferNames ++ tableNames ++
     tableGuardNames ++ tableLoopNames ++ tableCursorNames ++ tableMapNames ++ tableEntryNames ++
     tableReplaceNames ++ tableMapTailNames ++ tableDownNames ++ tableDescriptorNames ++
-    tableOnceNames ++ tableActivateNames ++ lateNames
+    tableOnceNames ++ tableActivateNames ++ lateNames ++ monitorNames ++ resizeNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -679,6 +688,15 @@ def main (args : List String) : IO Unit := do
   outputFile args "M0/Code/LateImage.lean" lateImage
   let rcuImage ← generate img tables bindings [] rcuSpans "rcuBindings" "rcuSnapshot"
   outputFile args "M0/Code/RcuImage.lean" rcuImage
+  let monitorImage ← generate img tables bindings monitorNames monitorSpans
+    "monitorBindings" "monitorSnapshot"
+  outputFile args "M0/Code/MonitorImage.lean" monitorImage
+  let resizeImage ← generate img tables bindings resizeNames resizeSpans
+    "resizeBindings" "resizeSnapshot"
+  outputFile args "M0/Code/ResizeImage.lean" resizeImage
+  let resizeBody ← generate img tables bindings [] resizeBodySpans
+    "resizeBodyBindings" "resizeBodySnapshot"
+  outputFile args "M0/Code/ResizeBodyImage.lean" resizeBody
   let mapImage ← generate img tables bindings tableMapNames tableMapSpans
     "tableMapBindings" "tableMapSnapshot"
   outputFile args "M0/Code/TableMapImage.lean" mapImage
@@ -731,8 +749,8 @@ def main (args : List String) : IO Unit := do
     tableSpans.length + tableGuardSpans.length + tableLockSpans.length + tableLoopSpans.length +
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
     tableDescriptorSpans.length + tableKernelSpans.length + tableOnceSpans.length +
-    tableActivateSpans.length + lateSpans.length + rcuSpans.length +
-    tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
+    tableActivateSpans.length + lateSpans.length + rcuSpans.length + monitorSpans.length + resizeSpans.length +
+    resizeBodySpans.length + tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
     tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length +
     tableRecursiveSpans.length + tableResumeSpans.length

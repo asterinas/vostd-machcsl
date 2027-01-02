@@ -1,7 +1,7 @@
-import Verification.M0.Regression.Audit
-import Verification.M0.Search.Virtual
+import Verification.M0.Regression.ISAString
+import Verification.M0.Regression.Bytes
 import Verification.M0.SelectedParts
-import Verification.M0.Fixtures
+import M0.Certificates.Family.Traversal.Fields.Spec
 import M0.Certificates.Family.Queries.SkipFeature.Delimiter.Wide
 
 /-! Exercise the actual extension initializer, including the return
@@ -13,16 +13,35 @@ open M0.Artifact (image)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
+-- Keep the CPU and property layout, but replace the last two bytes
+-- of the final extension name by a valid UTF-8 character. This input
+-- is outside the direct ASCII contract and changes the high mask.
+elab "utf8_isa%" : term => do
+  let some h := (Traversal.Fields.isa dt1)[0]? | throwError "Missing ISA property"
+  unless h.size > 3 && dt1.byte (h.start+h.size-1) == 0 do throwError "No final NUL"
+  return M0.Regression.fileExpr (Edit.write dt1 (h.start+h.size-3) 2 0xC3A9)
+
+def utf8Tree : File := utf8_isa%
+
+theorem rejected : ISAString.one.measure image utf8Tree (proposalBudget utf8Tree.size)
+    (extensions.target utf8Tree) = none := by kernel_rfl
+
 elab "check_extension_return " src:ident " as " p:ident ", " h:ident : command => do
   let (_,used) ← selectedProof src p h
-  unless used do throwError "The /cpus lookup for ISA initialization fell back to replay"
+  let info ← getConstInfo (← resolveGlobalConstNoOverload p)
+  unless used && info.type.isConstOf ``Queries.SkipFeature.Plan do
+    throwError "Expected the structural /cpus search and a checked scan fallback"
 
 open scoped BoundedISA in
-check_extension_return dt1 as probes, verified
+check_extension_return utf8Tree as probes, verified
+
+theorem changedMask : probes.masks.low = ISAString.one.masks.low ∧
+    probes.masks.high ≠ ISAString.one.masks.high :=
+  ⟨by kernel_rfl,by decide +kernel⟩
 
 /-- One step per child, including cpu-map, plus the final END_NODE.
 None of the skip calls needs an individually checked entry. -/
-theorem skipped : probes.walks = (Queries.Iterator.children dt1).length + 1 ∧
+theorem skipped : probes.walks = (Queries.Iterator.children utf8Tree).length + 1 ∧
     probes.singleSkips = 0 := ⟨by kernel_rfl,by kernel_rfl⟩
 
 /-- Only cpu@0 reaches the status check. The cpu-map sibling has no
@@ -97,7 +116,7 @@ private theorem wide_execution {pos size : Nat} {hit : Bool} {len : PAddr}
 theorem wideBoundaries : WideExecution 24 20 true 3 ∧ WideExecution 44 16 false 16 :=
   ⟨wide_execution (by kernel_rfl),wide_execution (by kernel_rfl)⟩
 
-theorem probesReturn : ∃ n, Feature.Verified image dt1 n probes.masks := by
+theorem probesReturn : ∃ n, Feature.Verified image utf8Tree n probes.masks := by
   obtain ⟨n,h⟩ := verified
   exact ⟨n,h (Agreement.refl _ _)⟩
 
@@ -115,6 +134,6 @@ run_cmd do
       ``Queries.SkipFeature.Delimiter.Wide.invoked,``Queries.SkipFeature.Delimiter.Wide.stem,
       ``wideBoundaries,
       ``Queries.SkipFeature.Usable.dispatched,``Queries.SkipFeature.PropertyText.verified,
-      ``parsed,``skipped,``classified,``boundaries,``contracted,``probesReturn]
+      ``rejected,``changedMask,``parsed,``skipped,``classified,``boundaries,``contracted,``probesReturn]
 
 end M0.VirtualQueries

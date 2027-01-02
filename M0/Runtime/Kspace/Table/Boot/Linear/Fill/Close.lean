@@ -59,7 +59,7 @@ theorem finishCursor (small : Cursor.wide b.limit = false) (h : Final img b s t 
   grind only
 
 theorem toDescriptors (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : PTE.Encode.ISA s.mem word) :
+    (small : Cursor.wide b.limit = false) (isa : PTE.Encode.ISA s.mem word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) completeRows KA.cursorNew
       iprop(∃ z : State, ⌜Complete img b s z r a x word⌝ ∗ z.own cpu ∗ owned b real r a word) := by

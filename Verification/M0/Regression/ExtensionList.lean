@@ -1,10 +1,11 @@
-import Verification.M0.Regression.Audit
+import Verification.M0.Regression.ISAString
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
 
 /-! Exercise the ELF's modern per-hart extension-list branch. -/
 namespace M0.ExtensionListChecks
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family M0.ConfigChecks M0.FileChecks
+open M0.VirtualQueries
 open M0.Artifact (image)
 open M0.Regression (rawBytes fileExpr word)
 
@@ -48,30 +49,42 @@ example : (Fdt.parse board).map (fun t => t.children.filterMap fun n =>
 
 example : Runtime.discover board = some ⟨⟨0x80000000,2^26⟩,[0,1]⟩ := by kernel_rfl
 
-check_selected_loop board as selectedFileISA, selectedFileValid
+-- A single list needs no cached proof. The same property on two
+-- CPUs can use one checked scan at two different load addresses.
+elab "single_list%" : term => do
+  let some tree := withList dt1 0 names false | throwError "Missing CPU or ISA property"
+  return fileExpr tree
 
-theorem isa : FeatureProof image board selectedFileISA.blocks selectedFileISA.masks :=
-  Feature.Mixed.Selected.evidence selectedFileValid
+def single : File := single_list%
+check_isa_properties single as directList, directValid
+check_isa_properties board as selectedFileISA, selectedFileValid
+
+theorem isa : FeatureProof image board (Classical.choose selectedFileValid) selectedFileISA.masks :=
+  Classical.choose_spec selectedFileValid
+
+example : directList.direct = 1 ∧ directList.book = [] ∧ directList.masks = selectedFileISA.masks :=
+  ⟨by kernel_rfl,by kernel_rfl,by decide +kernel⟩
 
 example : (propose board).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 
 example : selectedFileISA.book.map (fun s => (s.isList,s.size)) = [(true,44)] := by kernel_rfl
-example : selectedFileISA.visits.map (·.scan.index) = [0,0] := by kernel_rfl
+example : selectedFileISA.cached = 2 := by kernel_rfl
 example : selectedFileISA.masks =
     ⟨0x3000000112d,0x10000000⟩ := by kernel_rfl
 
 -- The two uses have different addresses but share only a proof. Each
 -- property must still satisfy the byte checks at its own address.
-private def matchesScan (dt : File) (index : Nat) : Bool :=
-  selectedFileISA.visits[index]?.any fun v =>
-    v.before.getLast?.any fun (_,entry) =>
-      v.scan.check selectedFileISA.book image dt (probeMask board) entry
+example : let dt := Edit.put board 768 0
+    selectedFileISA.measure image dt (proposalBudget dt.size) (extensions.target dt) = none := by
+  dsimp only
+  kernel_rfl
 
-example : matchesScan board 0 && matchesScan board 1 := by kernel_rfl
-example : matchesScan (Edit.put board 768 0) 0 = false := by kernel_rfl
-example : matchesScan (Edit.put board 1224 0) 1 = false := by kernel_rfl
+example : let dt := Edit.put board 1224 0
+    selectedFileISA.measure image dt (proposalBudget dt.size) (extensions.target dt) = none := by
+  dsimp only
+  kernel_rfl
 
-run_cmd M0.Regression.audit [``isa]
+run_cmd M0.Regression.audit [``isa,``directValid]
 
 end M0.ExtensionListChecks

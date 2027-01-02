@@ -76,7 +76,7 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.KernelStart.resumePC b else Input.kspacePC b
+    let pc := if advanced then M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
@@ -93,7 +93,9 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
             s!"with {left} descriptor bytes left at the next mapping call"
           else if Kspace.Table.Boot.KernelStart.prepared b then
             s!"and {Kspace.Table.Boot.DescriptorMap.Regions.kernelLength.toNat / 4096} × 4 KiB kernel image pages, " ++
-            "returning to ostd::init on the permanent Sv48 table after both sfence.vma instructions"
+            "activating the permanent Sv48 table and acquiring the RCU Once, " ++
+            (if b.harts ≤ 128 then "at SmallVec::resize for the inline RCU mask"
+             else "entering SmallVec::try_grow for the RCU mask")
           else
             "and releasing the descriptor cursor, at the kernel subtable allocation request"
         s!"after installing {count} × {bytes}-byte descriptor mappings under a level-{level} lock " ++

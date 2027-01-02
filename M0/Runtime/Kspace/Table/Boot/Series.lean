@@ -29,7 +29,7 @@ structure Called (img : Image) (b : BootConfig) (s t : State) (a : PAddr) (x : B
     Reserve b v.mem a (Refill.view b) ∧ Pages b v.mem [] (Refill.inputs b).total ∧ ReadOnly img v.mem ∧
     Loop.Requested b v t a depth 263 (linked a) 4
   archive : Cached.Archive b a (Refill.view b) (Cached.pending a).reverse [] t.mem
-  cell : ∃ mask, DirectMap.PTE.Encode.ISA t.mem mask
+  cell : ∃ mask, DirectMap.PTE.Encode.ISA t.mem mask b.harts
 
 theorem balance (receipt : Refill.Receipt b u) (hit : Refill.granted b) (src : Refill.Source img b z) :
     Cached.charge (Refill.freeAfter b) 7 = (Refill.inputs b).total := by
@@ -67,7 +67,7 @@ theorem series (elf : Next.ImageOK img) (ordinary : ¬ Refill.recursive b) (hit 
     (fund : Captured.Supply b (Mapping.remaining b) r)
     (src : Refill.Source img b z) (prior : Refill.Complete img b z s) (segment : CapturedSegment b s)
     (h : Client b s (Refill.block b) Next.tableSP x) (ro : ReadOnly img s.mem)
-    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask)
+    (cell : ∃ mask, DirectMap.PTE.Encode.ISA s.mem mask b.harts)
     (region : Memset.Region b.ram (Refill.block b) 4096) (ok : Writable (Refill.block b))
     (out : Opened b s u (Refill.block b) Next.tableSP x) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Enter.loopPC

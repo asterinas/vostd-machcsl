@@ -19,7 +19,7 @@ variable {img : Image} {b : BootConfig} {s t u : State} {r : FreeRAM}
 
 theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
-    (isa : DirectMap.PTE.Encode.ISA s.mem word) :
+    (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts) :
     Linear.Ready s.mem b t a word 1 KA.cpuLocal := by
   obtain ⟨seen,_,_,_,post,fin⟩ := h.install small
   obtain ⟨_,region,_⟩ := seen.vacant p cov small
@@ -67,7 +67,7 @@ def Linear.pages (b : BootConfig) (real : BootImage) (r : FreeRAM) (a word : PAd
 include hc image p cov ram
 
 theorem Linear.complete (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) Linear.rows (Linear.terminal b)
       iprop(∃ t : State, ⌜Linear.Result img b s t r a x word⌝ ∗

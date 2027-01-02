@@ -37,7 +37,7 @@ structure Ready (b : BootConfig) (s : State) (a : PAddr) (l : DirectMap.Page)
   request : DirectMap.Enter.RequestFor s.mem cursorDepth l pa exec
   rank : Word s.mem (Slot.pa b a 0 + 3) 1 l.level
   count : Word s.mem (Slot.pa b a 0) 2 n
-  isa : PTE.Encode.ISA s.mem word
+  isa : PTE.Encode.ISA s.mem word b.harts
   address : Borrow.Encode.guardMask &&& pa = 0
 
 abbrev Visit (w y : State) (l : DirectMap.Page) (va : PAddr) (i : Nat) :=

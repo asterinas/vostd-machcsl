@@ -36,7 +36,7 @@ structure DroppedTail (b : BootConfig) (t u : State) (r : FreeRAM) (a word : PAd
   lastRegion : b.limit.toNat % 2^21 ≠ 0 → Memset.Region b.ram (nestedPage b r a) 4096
   lastFlag : b.limit.toNat % 2^21 ≠ 0 → Has u.mem (Unlock.flag b (nestedPage b r a)) 1
   gp : u.regs.get 3 = KA.cpuLocal
-  isa : PTE.Encode.ISA u.mem word
+  isa : PTE.Encode.ISA u.mem word b.harts
   bounds : Track.Published (Track.region b) u.mem
   rootSlot : RootSlot u.mem a
   keeps : ∀ k : BitVec 5, k ∉ [1,2,6,10,11,12,13,14,15] → u.regs.get k = t.regs.get k

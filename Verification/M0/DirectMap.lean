@@ -1,5 +1,6 @@
 import Verification.M0.FirstLeaf
 import M0.Runtime.Kspace.Table.Boot.KernelStart.Continue
+import M0.Runtime.Late.Rcu.Monitor.Resize.Installed
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
 store, then the 2 MiB and 4 KiB stores required to reach the limit.
@@ -28,17 +29,18 @@ variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
 /-- The direct map covers the physical interval. A pending descriptor
 request keeps its cursor. Once that range is complete we reach either a
-kernel table allocation request or the return to ostd::init after both fences. -/
+kernel table allocation request or the RCU mask's resize or growth call. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.KernelStart.resumePC i.config
+  pc := Runtime.Late.Rcu.Monitor.Resize.checkpoint i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
-    iprop(∃ out t pool tree x word parent u, ⌜i.descriptorHistory k image n f real out ∧
-      Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.KernelStart.Returned image b t u pool a x word parent⌝ ∗
-      u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.KernelStart.resources b real pool a word parent (i.hart k) Pointer.bothDone.atLevel ∗
+    iprop(∃ out t pool tree x word parent u v, ⌜i.descriptorHistory k image n f real out ∧
+      Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word b.harts ∧
+      Boot.KernelStart.Returned image b t u pool a x word parent ∧
+      Runtime.Late.Rcu.Monitor.Resize.Boundary b u v⌝ ∗
+      v.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
+      Runtime.Late.Rcu.finalToken b real pool a word parent (i.hart k) Pointer.bothDone.atLevel ∗
       windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
@@ -117,11 +119,48 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   iapply last
   iframe Hcode Hc Hclk Hp HT Hz Hpages
   iintro Hc Hclk Hp Hresources ⟨%result,%returned,Hresult⟩
+  have claim := Runtime.Late.Rcu.advance (rsw := Pointer.bothDone.atLevel)
+    (real := i.initial image firmware) (i.hart k) cfg (i.plan geo) i.supported.bank
+    returned small image (Early.codeOK_subset image consoleCode.programCode.instructions
+      (fun _ hit => Runtime.Late.Rcu.reserved hit))
+  unfold Binary.resumeAt at claim
+  have sites : windows (GF := GF) image Runtime.Format.Console.program.rows ⊢
+      windows image Runtime.Late.Rcu.claimRows :=
+    Replay.Program.subsetWindows image (fun _ hit => Runtime.Late.Rcu.reserved hit)
+  ihave Hclaim := sites $$ Hw
+  iapply claim
+  iframe Hclaim Hc Hclk Hp Hresources Hresult
+  iintro Hc Hclk Hp Hresources Hresult
+  have run := Runtime.Late.Rcu.Monitor.advance (rsw := Pointer.bothDone.atLevel)
+    (real := i.initial image firmware) (i.hart k) cfg (i.plan geo) i.supported.bank
+    returned small image (Early.codeOK_subset image consoleCode.programCode.instructions
+      (fun _ hit => Runtime.Late.Rcu.Monitor.reserved _ hit))
+  unfold Binary.resumeAt at run
+  have monitor : windows (GF := GF) image Runtime.Format.Console.program.rows ⊢
+      windows image (Runtime.Late.Rcu.Monitor.rows (Runtime.Late.Rcu.cpuCount i.config)) :=
+    Replay.Program.subsetWindows image (fun _ hit => Runtime.Late.Rcu.Monitor.reserved _ hit)
+  ihave Hmonitor := monitor $$ Hw
+  iapply run
+  iframe Hmonitor Hc Hclk Hp Hresources Hresult
+  iintro Hc Hclk Hp Hresources Hresult
+  obtain ⟨exit,boundary,step⟩ := Runtime.Late.Rcu.Monitor.Resize.advance
+    (rsw := Pointer.bothDone.atLevel) (real := i.initial image firmware)
+    (i.hart k) cfg (i.plan geo) i.supported.bank returned small
+  have call := step image (Early.codeOK_subset image consoleCode.programCode.instructions
+    (fun _ hit => Runtime.Late.Rcu.Monitor.Resize.reserved hit))
+  unfold Binary.resumeAt at call
+  have inlineSites : windows (GF := GF) image Runtime.Format.Console.program.rows ⊢
+      windows image Runtime.Late.Rcu.Monitor.Resize.rows :=
+    Replay.Program.subsetWindows image (fun _ hit => Runtime.Late.Rcu.Monitor.Resize.reserved hit)
+  ihave Hresize := inlineSites $$ Hw
+  iapply call
+  iframe Hresize Hc Hclk Hp Hresources Hresult
+  iintro Hc Hclk Hp Hresources Hresult
   iapply HΦ $$ Hc Hclk Hp
-  iexists out,t,pool,tree,x,word,parent,result
+  iexists out,t,pool,tree,x,word,parent,result,exit
   isplit
   · ipureintro
-    exact ⟨history,post,isa,returned⟩
+    exact ⟨history,post,isa,returned,boundary⟩
   iframe Hresult Hslot Hresources Hw Htail
 
 end

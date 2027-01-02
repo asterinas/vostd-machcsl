@@ -35,7 +35,7 @@ structure Ready (b : BootConfig) (s : State) (a pa word : PAddr) (i : Nat) (n : 
   index : DirectMap.Check.shiftedAt b.limit (direct pa) &&& 511 = Enter.ord i
   bound : i < 512
   empty : Enter.selected f i = 0
-  isa : DirectMap.PTE.Encode.ISA s.mem word
+  isa : DirectMap.PTE.Encode.ISA s.mem word b.harts
   check : Borrow.Encode.guardMask &&& pa = 0
 
 def Prepared (b : BootConfig) (s t : State) (a pa : PAddr) (i : Nat) (n : BitVec 16) :=
@@ -61,7 +61,7 @@ def rows := ((Vacant.rows ++ Item.rows) ++ PageEntry.rows) ++ storeRows
 structure Ready (b : BootConfig) (s : State) (a : PAddr) (l : DirectMap.Page)
     (pa word : PAddr) (i : Nat) (n : BitVec 16) (va : PAddr := direct pa) (exec : Bool := false) : Prop where
   vacant : Vacant.Ready b s a cursorDepth l 0 n pa i va exec
-  isa : DirectMap.PTE.Encode.ISA s.mem word
+  isa : DirectMap.PTE.Encode.ISA s.mem word b.harts
   check : Borrow.Encode.guardMask &&& pa = 0
   region : Memset.Region b.ram a 4096
   bound : i < 512

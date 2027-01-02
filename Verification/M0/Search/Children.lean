@@ -55,15 +55,47 @@ elab "iterator_header% " off:num ", " len:num : term => do
   | .ok x => return toExpr x
   | .error e => throwError "{e}"
 
-elab "derive_iterators " lengths:num,+ " as " name:ident : command => do
+private def emitHeaders (name : Ident) (shapes : Array (Nat × Term)) : CommandElabM Unit := do
   let mut entries := #[]
+  for (width,shape) in shapes do
+    let item := suffix name s!"Shape{entries.size}"
+    let len := Syntax.mkNumLit (toString width)
+    elabCommand (← `(private def $item : Pattern.ChildShape := $shape))
+    entries := entries.push (← `((⟨$len,$item,by kernel_rfl⟩ : Queries.Iterator.Header)))
+  elabCommand (← `(def $name : Iterators := ⟨[$entries,*]⟩))
+
+elab "derive_iterators " lengths:num,+ " as " name:ident : command => do
+  let mut shapes := #[]
   for len in lengths.getElems do
     for k in [0,4] do
-      let item := suffix name s!"Len{len.getNat}At{k}"
       let off := Syntax.mkNumLit (toString k)
-      elabCommand (← `(private def $item : Pattern.ChildShape := iterator_header% $off, $len))
-      entries := entries.push (← `((⟨$len,$item,by kernel_rfl⟩ : Queries.Iterator.Header)))
-  elabCommand (← `(def $name : Iterators := ⟨[$entries,*]⟩))
+      shapes := shapes.push (len.getNat,← `(iterator_header% $off, $len))
+  emitHeaders name shapes
+
+elab "iterator_sample% " src:ident ", " start:num ", " len:num : term => do
+  let dt ← embedded src
+  let pos := start.getNat
+  let bytes := (List.range len.getNat).map fun i => dt.byte (pos + 4 + i)
+  match Queries.Iterator.header (pos%8) len.getNat bytes (M0.Early.roBytes image) with
+  | .ok x => return toExpr x
+  | .error e => throwError "{e}"
+
+/-- Keep distinct long names at the same alignment. Their wide loads
+need not agree. Short ASCII names can share a single symbolic header. -/
+def deriveHeaders (src name : Ident) (dt : File) : CommandElabM Unit := do
+  let some tree := Fdt.parse dt | return
+  let mut seen := #[]
+  let mut shapes := #[]
+  for item in Queries.Iterator.children dt, node in tree.children do
+    let pos := Queries.Iterator.stream dt item.step
+    let width := item.step.length
+    let key := (pos%8,width,if width < 16 then [] else node.name)
+    if seen.contains key then continue
+    seen := seen.push key
+    let start := Syntax.mkNumLit (toString pos)
+    let len := Syntax.mkNumLit (toString width)
+    shapes := shapes.push (width,← `(iterator_sample% $src, $start, $len))
+  emitHeaders name shapes
 
 def iterators? (src : Ident) := find src ``Iterators ``Iterators.accepts
 

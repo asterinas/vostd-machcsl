@@ -51,7 +51,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 theorem publish (h : Inspected img b s r a x) (yes : enough b = true)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word) :
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (boundaryPC b)
       iprop(s.own cpu ∗ remaining b real r a) publishRows DirectMap.Replace.returnPC
       iprop(∃ t : State, ⌜Published img b s t r a x word⌝ ∗ t.own cpu ∗ mappedPage b real r a word) := by

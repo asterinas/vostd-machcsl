@@ -1,4 +1,4 @@
-import Verification.M0.Regression.Audit
+import Verification.M0.Regression.ISAString
 import Verification.M0.External
 import Verification.M0.Fixtures
 
@@ -22,15 +22,16 @@ example : (Fdt.parse missing).map (fun t => (t.children.filter (·.named "cpu"))
 
 example : Runtime.discover missing = some ⟨⟨0x80000000,2^27⟩,[0]⟩ := by kernel_rfl
 
-check_selected_loop missing as selectedFileISA, selectedFileValid
+check_isa_properties missing as selectedFileISA, selectedFileValid
 
-theorem isa : FeatureProof image missing selectedFileISA.blocks selectedFileISA.masks :=
-  Feature.Mixed.Selected.evidence selectedFileValid
+theorem isa : FeatureProof image missing (Classical.choose selectedFileValid) selectedFileISA.masks :=
+  Classical.choose_spec selectedFileValid
 
 example : (propose missing).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
 
-example : selectedFileISA.visits.length = 0 := by kernel_rfl
+example : selectedFileISA.direct = 0 ∧ selectedFileISA.cached = 0 ∧ selectedFileISA.book = [] :=
+  ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl⟩
 example : selectedFileISA.masks = Feature.Masks.initial := by kernel_rfl
 example : selectedFileISA.masks ≠ ⟨0,0⟩ := by decide +kernel
 

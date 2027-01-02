@@ -25,7 +25,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 theorem run (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word)
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts)
     (region : Backed b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) rows KA.cursorMap

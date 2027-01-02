@@ -45,7 +45,7 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
 include hc image p cov ram
 
 theorem toLookup (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : PTE.Encode.ISA s.mem word) :
+    (small : Cursor.wide b.limit = false) (isa : PTE.Encode.ISA s.mem word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) lookupRows Cursor.Find.entry
       iprop(∃ z : State, ⌜AtLookup img b s z r a x word⌝ ∗ z.own cpu ∗ owned b real r a word) := by

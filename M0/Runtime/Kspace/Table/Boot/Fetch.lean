@@ -284,7 +284,9 @@ theorem restoreSites : Early.code KernelStart.restore ⊆ Console.program.rows :
 
 theorem finishSites : KernelExit.finishRows ⊆ Console.program.rows := by
   refine List.append_subset.mpr ⟨?_,List.append_subset.mpr ⟨?_,?_⟩⟩
-  · exact fun _ hit => descriptorSites (List.mem_append_left _ (List.mem_append_right _ hit))
+  · intro row hit
+    apply descriptorSites
+    simp only [descriptorRows,List.mem_append,hit,or_true,true_or]
   · exact fun _ hit => guardSites (List.mem_append_right _ hit)
   have sub : KernelExit.pop ⊆ KernelStart.restore := (List.take_sublist ..).subset
   exact (List.map_subset (fun i : Early.Site => (i.pc,i.row)) sub).trans restoreSites
@@ -295,7 +297,9 @@ theorem completeSites : KernelExit.completeRows ⊆ Console.program.rows := by
     rw [same]
     exact (List.map_subset (fun i : Early.Site => (i.pc,i.row))
       (List.drop_sublist ..).subset).trans restoreSites
-  exact fun _ hit => descriptorSites (List.mem_append_right _ hit)
+  intro row hit
+  apply descriptorSites
+  simp only [descriptorRows,List.mem_append,hit,or_true,true_or]
 
 theorem allSites : KernelStart.finalRows ⊆ Console.program.rows :=
   List.append_subset.mpr ⟨invokeSites,List.append_subset.mpr ⟨storeSites,

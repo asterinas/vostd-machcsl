@@ -70,7 +70,15 @@ run_cmd do
       ``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice,``LogSafety.directAtChoice,
       ``BootFile.directPlan,``BootFile.report,``Late.symbols,``Late.checks,``Late.coldRcu,
       ``Late.coldClaim,``Runtime.Late.Rcu.claimedWord,``Runtime.Late.Rcu.Claim.writtenEq,
-      ``Runtime.Kspace.Table.Boot.KernelStart.imageAtomic,
+      ``Runtime.Late.Rcu.live,``Runtime.Late.Rcu.acquired,``Runtime.Late.Rcu.advance,
+      ``Late.monitorSymbols,``Late.resizeSymbols,``Late.resizeBodyCode,
+      ``Runtime.Late.Rcu.Monitor.Resize.Body.afterEntry,``Runtime.Late.Rcu.Monitor.Resize.Body.Ready.post,
+      ``Runtime.Late.Rcu.Monitor.Resize.advance,``Runtime.Late.Rcu.Monitor.Resize.destinationOf,
+      ``Runtime.Late.Rcu.Monitor.Resize.Boundary.arguments,
+      ``Runtime.Late.Rcu.Monitor.Resize.afterInline,``Runtime.Late.Rcu.Monitor.inlineFits,
+      ``Runtime.Late.Rcu.Monitor.advance,``Runtime.Late.Rcu.Monitor.capacityOf,
+      ``Runtime.Late.Rcu.Monitor.destinationOf,
+      ``Runtime.Late.Rcu.Monitor.capacityAtExit,``Runtime.Kspace.Table.Boot.KernelStart.imageAtomic,
       ``Input.probeFlagsAtExtension,``Runtime.Late.Probe.arguments] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"

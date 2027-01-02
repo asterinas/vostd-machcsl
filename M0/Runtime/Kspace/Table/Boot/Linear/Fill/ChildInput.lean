@@ -43,23 +43,23 @@ theorem Published.request (h : Published img b s z r a word) :
   exact send (enter.saved c hit) (bounds c hit).1 (bounds c hit).2
 
 private theorem isaAfterDescriptor {m n : Memory} {child q : PAddr} {k : Nat} (p : Plan b)
-    (frame : Slot.Frame b child) (isa : PTE.Encode.ISA m word) (edit : Writes m n q k)
-    (low : (Slot.pa b child 0).toNat ≤ q.toNat) : PTE.Encode.ISA n word := by
+    (frame : Slot.Frame b child) (isa : PTE.Encode.ISA m word b.harts) (edit : Writes m n q k)
+    (low : (Slot.pa b child 0).toNat ≤ q.toNat) : PTE.Encode.ISA n word b.harts := by
   have high := Nat.le_trans (frame.afterDataAt p 0 (by decide)) low
   exact isa.high edit high
 
 theorem Published.descriptor (h : Published img b s z r a word) (p : Plan b) :
-    ClaimedChild b z.mem (nestedPage b r a) 2 ∧ PTE.Encode.ISA z.mem word := by
+    ClaimedChild b z.mem (nestedPage b r a) 2 ∧ PTE.Encode.ISA z.mem word b.harts := by
   obtain ⟨_,_,t,_,_,live,hit,_,packed,input,store,_,back⟩ := h.trace
   obtain ⟨_,_,_,_,diff,served⟩ := hit.pick
   have frame := served.input.frame
   have fresh := ClaimedChild.ofPacked p frame packed
-  have keep : PTE.Encode.ISA t.mem word := by
+  have keep : PTE.Encode.ISA t.mem word b.harts := by
     obtain ⟨_,step,encoded⟩ := packed.trace
     obtain ⟨_,_,claim,lock,_⟩ := step.trace
     obtain ⟨_,one,two⟩ := claim.writes
     obtain ⟨_,four,five⟩ := encoded.writes
-    exact AllocEntry.Success.preserveClaim (P := fun m => PTE.Encode.ISA m word)
+    exact AllocEntry.Success.preserveClaim (P := fun m => PTE.Encode.ISA m word b.harts)
       p callRoom (by decide +kernel) frame one two lock.writes four five
       (served.isa cacheRoom.lower live.state.isa) (fun isa edit low => isa.stack edit low)
       (fun isa edit lo _ => isaAfterDescriptor p frame isa edit lo)
@@ -72,7 +72,7 @@ theorem Published.descriptor (h : Published img b s z r a word) (p : Plan b) :
   omega
 
 theorem ResumedChild.facts (h : ResumedChild img b s y r a word) (p : Plan b) :
-    ClaimedChild b y.mem (nestedPage b r a) 2 ∧ PTE.Encode.ISA y.mem word ∧
+    ClaimedChild b y.mem (nestedPage b r a) 2 ∧ PTE.Encode.ISA y.mem word b.harts ∧
     DirectMap.Enter.RequestFor y.mem cursorDepth .base (pos b (slots b)) ∧
     DirectMap.Enter.Saved cursorDepth s.regs y.mem ∧ y.regs.get 3 = KA.cpuLocal := by
   obtain ⟨z,v,_,pub,step,check,call⟩ := h.trace

@@ -67,7 +67,7 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
     (reset : Bool) (picked : (if reset then p.reset else p.supervisor) = some s)
     (ready : DirectReady (p.resources.config tree s.pa p.fw)) :
     acceptsId wanted s.hid ∧
-      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.resumePC (p.resources.config tree s.pa p.fw)) := by
+      DirectAt (GF := GF) tree p.fw s reset (M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint (p.resources.config tree s.pa p.fw)) := by
   obtain ⟨r,read,rfl⟩ := Option.map_eq_some_iff.mp plan
   let fw := reserve.getD (Geometry.imageStart - r.ram.base)
   have chosen : choose r.required image tree r fw wanted reset = some s := by
@@ -75,7 +75,7 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
   obtain ⟨ok,id,small,low,_⟩ := choose_ok read chosen
   obtain ⟨supervisor,stub⟩ := (file.log (GF := GF)).directAtChoice read host chosen ready
   have same {pa : PAddr} (i : Input machine tree pa fw) (eq : pa = s.pa) :
-      Boot.KernelStart.resumePC i.config = Boot.KernelStart.resumePC (r.config tree s.pa fw) := by
+      M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint i.config = M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint (r.config tree s.pa fw) := by
     unfold Input.config
     rw [Option.some.inj (i.decoded.symm.trans read),eq]
   refine ⟨id,?_⟩
@@ -97,7 +97,7 @@ structure CheckedPlan [Reset.StubWindow] (tree : File) (wanted reserve : Option 
   direct : ∀ {p : Proposal}, plan = some p → p.resources.Covered machine →
     ∀ (reset : Bool) {s : Handoff}, (if reset then p.reset else p.supervisor) = some s →
       DirectReady (p.resources.config tree s.pa p.fw) →
-      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.resumePC (p.resources.config tree s.pa p.fw))
+      DirectAt (GF := GF) tree p.fw s reset (M0.Runtime.Late.Rcu.Monitor.Resize.checkpoint (p.resources.config tree s.pa p.fw))
 
 theorem BootFile.report [Reset.StubWindow] {tree : File} {initial : Option Proposal}
     (file : BootFile tree) (checked : propose tree = initial) (wanted reserve : Option Nat) :

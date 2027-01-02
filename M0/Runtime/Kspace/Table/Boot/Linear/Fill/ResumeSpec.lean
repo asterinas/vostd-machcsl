@@ -71,8 +71,8 @@ theorem preserveCount {value : BitVec 16} (edit : DirectMap.Release.Branch.Edits
   | seq _ _ first last => exact last (first old)
 
 theorem preserveISA (edit : DirectMap.Release.Branch.Edits b cursorDepth allow m n)
-    (p : Plan b) (old : PTE.Encode.ISA m word) :
-    PTE.Encode.ISA n word := by
+    (p : Plan b) (old : PTE.Encode.ISA m word b.harts) :
+    PTE.Encode.ISA n word b.harts := by
   induction edit with
   | push write below => exact old.stack write (Nat.le_trans below (by decide +kernel))
   | unlock frame write _ _ => exact old.release p frame write

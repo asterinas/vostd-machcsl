@@ -144,7 +144,7 @@ theorem continueBatch (elf : Kspace.Next.ImageOK img) (first : BatchMapped img b
   exact ⟨v,first,by rw [ite_eq_right go,ite_eq_right last]⟩
 
 theorem verify (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word)
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts)
     (region : Backed b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) program (checkpoint b)

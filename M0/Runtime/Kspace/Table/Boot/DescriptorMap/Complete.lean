@@ -58,7 +58,7 @@ theorem returnFirst (elf : Kspace.Next.ImageOK img) (small : Cursor.wide b.limit
   exact ⟨t,h,out⟩
 
 theorem mapBatch (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a x word)
-    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word)
+    (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word b.harts)
     (region : Backed b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
       iprop(u.own cpu ∗ mappedPage b real r a word) completeRows (endPC b)

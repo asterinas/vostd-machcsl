@@ -32,6 +32,8 @@ structure Unlocked (b : BootConfig) (z : State) (inv : Cached.Inventory) (a : PA
   space : Walk.StackSpace z.mem
   tableEmpty : Word z.mem KernelFields.tablePA 8 0
   tableFlag : Word z.mem (KernelFields.tablePA+8) 4 0
+  rcu : Word z.mem KernelFields.rcuPA 4 0
+  cpus : Word z.mem (KA.highPA KA.numCpus) 4 (BitVec.ofNat 32 b.harts)
   guardWord : Has z.mem preemptPA 4
   caller : Record.Upper z.mem
   refs : Word z.mem (Slot.pa b a 5) 8 1
@@ -78,7 +80,7 @@ theorem released (live : Live img b u.mem a word inv) (out : Finished b u t word
   refine ⟨(test.keeps 2 (by decide)).trans ready.stack,
     (test.keeps 3 (by decide)).trans (back.gp.trans ((drop.keeps 3 (by decide)).trans out.after.gp)),
     (test.keeps 8 (by decide)).trans ((back.regs 8 (by decide)).trans ((drop.keeps 8 (by decide)).trans root)),
-    ?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    ?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · rw [test.mem]
     have count := out.after.count
     rw [(batchSize inv word).2.1] at count
@@ -92,6 +94,12 @@ theorem released (live : Live img b u.mem a word inv) (out : Finished b u t word
       (by decide +kernel) (by decide +kernel)
   · rw [test.mem]
     exact back.edits.keep p (drop.writes.keep old.tableFlag (.inl (by decide +kernel)))
+      (by decide +kernel) (by decide +kernel)
+  · rw [test.mem]
+    exact back.edits.keep p (drop.writes.keep old.rcu (.inl (by decide +kernel)))
+      (by decide +kernel) (by decide +kernel)
+  · rw [test.mem]
+    exact back.edits.keep p (drop.writes.keep fields.cpus (.inl (by decide +kernel)))
       (by decide +kernel) (by decide +kernel)
   · rw [test.mem]
     exact back.edits.has (drop.writes.has (out.frame.has live.stock.guardWord))

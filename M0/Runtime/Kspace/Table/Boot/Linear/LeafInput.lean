@@ -56,12 +56,12 @@ private theorem carried (visit : SlotCall b w y l) (p : Plan b)
     (post : DirectMap.Resume.Post t z (Stack.addr cursorDepth + 48) (Slot.va child 0) step)
     (args : CheckedSlot b z w child l) (frame : Slot.Frame b child)
     (data : Report.Word t.mem (Slot.pa b child 0) 4 (header l))
-    (cell : PTE.Encode.ISA t.mem word) :
-    Report.Word y.mem (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA y.mem word := by
+    (cell : PTE.Encode.ISA t.mem word b.harts) :
+    Report.Word y.mem (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA y.mem word b.harts := by
   have keep {m m' : Memory} {q : PAddr} {k : Nat}
-      (h : Report.Word m (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m word)
+      (h : Report.Word m (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m word b.harts)
       (edit : Writes m m' q k) (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
-      Report.Word m' (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m' word :=
+      Report.Word m' (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m' word b.harts :=
     ⟨edit.keep h.1 (.inl (Nat.le_trans low
       (Nat.le_trans (by decide +kernel) (frame.afterDataAt p 0 (by decide))))),h.2.stack edit low⟩
   obtain ⟨_,level,guard⟩ := post.writes
@@ -100,9 +100,9 @@ theorem SlotCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc
     (args : CheckedSlot b z w child l) (matching : step.next.truncate 8 = l.level)
     (req : DirectMap.Enter.RequestFor t.mem cursorDepth l (offset (count b)))
     (frame : Slot.Frame b child) (data : Report.Word t.mem (Slot.pa b child 0) 4 (header l))
-    (cell : PTE.Encode.ISA t.mem word) :
+    (cell : PTE.Encode.ISA t.mem word b.harts) :
     owns (GF := GF) y.mem ⊢ ⌜PTE.Vacant.Ready b y child cursorDepth l
-      0 0 (offset (count b)) 0 (direct (offset (count b))) ∧ PTE.Encode.ISA y.mem word⌝ := by
+      0 0 (offset (count b)) 0 (direct (offset (count b))) ∧ PTE.Encode.ISA y.mem word b.harts⌝ := by
   have item := visit.request post args req
   obtain ⟨packed,isa⟩ := carried visit p post args frame data cell
   have byte := Segment.subword (GF := GF) (i := 3) packed
@@ -125,7 +125,7 @@ theorem LeafCall.input [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc
     (args : Medium b z w (newPage b r a)) :
     owns (GF := GF) y.mem ⊢ ⌜PTE.Vacant.Ready b y (newPage b r a) cursorDepth
       (.large .second) 0 0 (offset (count b)) 0 (direct (offset (count b))) ∧
-      PTE.Encode.ISA y.mem word⌝ := by
+      PTE.Encode.ISA y.mem word b.harts⌝ := by
   have req := (h.request p entry small rest).1
   rw [large] at req
   have hold := h.inventory p cov entry small

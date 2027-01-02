@@ -27,8 +27,8 @@ theorem keep {q : PAddr} {k : Nat} {value : BitVec (8*k)}
     (above : initStackPA.toNat + initStackSize ≤ q.toNat) : Report.Word t.mem q k value :=
   post.writes.keep prev (.inl (Nat.le_trans (stackEnd room) above))
 
-theorem isa (post : Post s t d pa target remaining l) (room : Cursor.Room d)
-    (cell : PTE.Encode.ISA s.mem word) : PTE.Encode.ISA t.mem word :=
+theorem isa {harts : Nat} (post : Post s t d pa target remaining l) (room : Cursor.Room d)
+    (cell : PTE.Encode.ISA s.mem word harts) : PTE.Encode.ISA t.mem word harts :=
   cell.move fun c old => post.keep room old c.above
 
 theorem metadata (post : Post s t d pa target remaining l) (room : Cursor.Room d)

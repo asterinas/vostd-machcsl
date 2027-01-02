@@ -98,7 +98,10 @@ private def between (img : Image) (src : File) (limit : Option Nat) (structural 
       else if atCall.pc == Walk.resume then
         match Delimiter.classify (probeMask src) (Feature.data img src) atCall with
         | some (route,t) => some (Phase.op (.child route),t)
-        | none => fallback ()
+        | none =>
+          match Delimiter.Wide.classify img src atCall with
+          | some (route,t) => some (Phase.wide route,t)
+          | none => fallback ()
       else if byteSite atCall.pc then
         match Op.bytes.next img src atCall with
         | some t => some (Phase.op .bytes,t)

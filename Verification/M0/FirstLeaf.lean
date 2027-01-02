@@ -28,7 +28,7 @@ theorem firstLeaf (cpu : CPU) (hc : Config (GF := GF) cfg)
     (write : Boot.Writable (Kspace.Refill.block b)) (enough : Boot.enough b = true)
     (post : Input.kspacePost image b s t r tree) (small : b.limit.toNat < 2^39) :
     let a := Kspace.Refill.block b
-    ∃ (x : BitVec 32) (word : PAddr), DirectMap.PTE.Encode.ISA t.mem word ∧
+    ∃ (x : BitVec 32) (word : PAddr), DirectMap.PTE.Encode.ISA t.mem word b.harts ∧
       (windows image Boot.mappingRows ∗ confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
@@ -55,7 +55,7 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
     (post : Input.kspacePost image b s t r tree) (small : b.limit.toNat < 2^39)
     (backed : Boot.DescriptorMap.Backed b) :
     let a := Kspace.Refill.block b
-    ∃ (x : BitVec 32) (word : PAddr), DirectMap.PTE.Encode.ISA t.mem word ∧
+    ∃ (x : BitVec 32) (word : PAddr), DirectMap.PTE.Encode.ISA t.mem word b.harts ∧
       (windows image Runtime.Format.Console.program.rows ∗
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗

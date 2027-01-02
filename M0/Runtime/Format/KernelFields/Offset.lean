@@ -1,7 +1,7 @@
 import M0.Runtime.Format.Boot
 import M0.Runtime.Format.KernelFields.Static
 
-/-! Recover the offset and the BSS words of the kernel page table. The
+/-! Recover the offset and the BSS words of the page table and RCU monitor. The
 selection frame is restored with exactly the same span layout so the
 offset remains visible even though it is not part of the CPU query. -/
 namespace M0.Runtime.Input
@@ -12,18 +12,36 @@ set_option maxRecDepth 65536
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-theorem fieldsAtExtension (c : Certificate img dt i.config.harts)
-    (h : Suitable i.config) (ok : i.tailOK img = true)
-    {s : State} (old : i.AtExtension img c.regionCount s) :
-    KernelFields.Initial s.mem := by
+private theorem wordAtExtension {allowHigh : Bool} (c : Certificate img dt i.config.harts)
+    (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
+    {s : State} (old : i.AtExtension img c.regionCount s)
+    {a : PAddr} {n : Nat} {v : BitVec (8*n)}
+    (source : ∀ st, Word (Args.memory i img st) a n v) (safe : Globals.Safe a n) :
+    Word s.mem a n v := by
   obtain ⟨t,st,d,_,keep⟩ := i.extensionFrame h ok (i.mappedOfSuitable h) c.chosen c.ram c.tables
   have eq : s = t := (Prod.mk.inj (Option.some.inj (old.reached.symm.trans d.reached))).2
   subst s
+  exact keep (source st) safe
+
+theorem zeroAtExtension {allowHigh : Bool} (c : Certificate img dt i.config.harts)
+    (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
+    {s : State} (old : i.AtExtension img c.regionCount s) {a : PAddr} {n : Nat}
+    (gap : Allocation.inGap ⟨a.toNat,n⟩) (safe : Globals.Safe a n) :
+    Word s.mem a n 0 :=
+  i.wordAtExtension c h ok old
+    (fun st => Args.zeroField (Args.sep i img h st) (Args.gapSpan i img) gap) safe
+
+theorem fieldsAtExtension {allowHigh : Bool} (c : Certificate img dt i.config.harts)
+    (h : Suitable i.config allowHigh) (ok : i.tailOK img = true)
+    {s : State} (old : i.AtExtension img c.regionCount s) :
+    KernelFields.Initial s.mem := by
   intro a n v field
   cases field with
-  | loaded => exact keep (Args.source i img h st).loaded (by decide +kernel)
-  | tableEmpty | tableFlag =>
-    exact keep (Args.zeroField (Args.sep i img h st) (Args.gapSpan i img)) (by decide +kernel)
+  | loaded =>
+    exact i.wordAtExtension c h ok old (fun st => (Args.source i img h st).loaded)
+      (by decide +kernel)
+  | tableEmpty | tableFlag | rcu =>
+    exact i.zeroAtExtension c h ok old (by decide +kernel) (by decide +kernel)
 
 private theorem cpuView {s t : State}
     (old : View.separated s.mem) (pub : Discover.Published img pa dt s.mem)

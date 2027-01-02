@@ -1,4 +1,4 @@
-import Verification.M0.Regression.Audit
+import Verification.M0.Regression.ISAString
 import Verification.M0.External
 import Verification.M0.Regression.Bytes
 
@@ -47,14 +47,18 @@ example : Fdt.cstr embeddedNul 700 5 = some (Fdt.ascii "ok") := by kernel_rfl
 example : status? image embeddedNul 580 = some false := by kernel_rfl
 example : Runtime.discover embeddedNul = some ⟨⟨0x80000000,2^26⟩,[]⟩ := by kernel_rfl
 
-check_selected_loop padded as selectedFileISA, selectedFileValid
+check_isa_properties padded as selectedFileISA, selectedFileValid
 
-theorem isa : FeatureProof image padded selectedFileISA.blocks selectedFileISA.masks :=
-  Feature.Mixed.Selected.evidence selectedFileValid
+theorem isa : FeatureProof image padded (Classical.choose selectedFileValid) selectedFileISA.masks :=
+  Classical.choose_spec selectedFileValid
 
 example : (propose padded).any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by
   kernel_rfl
-example : selectedFileISA.visits.length = 1 := by kernel_rfl
+-- The padded layout needs a fresh structural /cpus return. Only the
+-- enabled hart reaches its ISA property.
+example : selectedFileISA.direct = 1 ∧ selectedFileISA.book = [] ∧
+    selectedFileISA.masks = Feature.Masks.reference :=
+  ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl⟩
 
 run_cmd M0.Regression.audit [``isa]
 

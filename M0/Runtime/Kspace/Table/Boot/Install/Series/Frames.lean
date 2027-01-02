@@ -68,7 +68,7 @@ theorem Preserved.has (h : Preserved b q o m) (old : Has o a k) : Has m a k := b
   | stack _ write _ ih | count _ write ih => exact write.has ih
 
 theorem Preserved.isa (h : Preserved b q o m) (p : Plan b) (frame : Slot.Frame b q.node)
-    (before : PTE.Encode.ISA o q.word) : PTE.Encode.ISA m q.word := by
+    (before : PTE.Encode.ISA o q.word b.harts) : PTE.Encode.ISA m q.word b.harts := by
   have high := frame.afterDataAt p 0 (by decide)
   have effects := h.edits
   clear h

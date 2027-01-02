@@ -1,11 +1,10 @@
 import Verification.M0.Image
-import M0.Runtime.Late.Rcu.Installed
+import M0.Runtime.Late.Rcu.Monitor.Resize.Body.Installed
 import M0.Runtime.Late.Probe.Initial
 
-/-! Local post-activation continuations for the checked ELF. These use
-the installed table, but still need the corresponding code resources
-and live status bytes at the return to ostd::init. The RCU claim
-returns a page table invariant permitting dirty stack and data pages. -/
+/-! Local post-activation continuations for arbitrary live status bytes.
+The linked launch in DirectMap specializes the RCU claim to the zero
+word carried through kernel page-table construction. -/
 namespace M0.FileChecks.Late
 open MachCSL M0.Early M0.Mapped M0.Runtime M0.Artifact M0.Runtime.Late.Probe
 open M0.Runtime.Allocation Metadata Metadata.Borrow Kspace.Table Boot.KernelStart
@@ -15,6 +14,14 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 2800000
 
 theorem symbols : image.checkSymbols KA.lateBindings = true := by decide +kernel
+
+theorem monitorSymbols : image.checkSymbols KA.monitorBindings = true := by decide +kernel
+
+theorem resizeSymbols : image.checkSymbols KA.resizeBindings = true := by decide +kernel
+
+theorem resizeBodyCode :
+    Binary.codeOK phys image Runtime.Late.Rcu.Monitor.Resize.Body.rows = true := by
+  decide +kernel
 
 theorem probeCode : Binary.codeOK phys image allRows = true := by decide +kernel
 

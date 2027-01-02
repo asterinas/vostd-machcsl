@@ -84,7 +84,7 @@ theorem Reattached.facts (attached : Reattached img b w j r a word) (p : Plan b)
     DirectMap.Enter.RequestFor j.mem cursorDepth .base (offset (count b)) ∧
     Slot.Frame b (nestedPage b r a) ∧
     Report.Word j.mem (Slot.pa b (nestedPage b r a) 0) 4 0x01000000 ∧
-    PTE.Encode.ISA j.mem word := by
+    PTE.Encode.ISA j.mem word b.harts := by
   have req := requestAfterResume post (h.request p entry small rest).1
   rw [base] at req
   have stock := attached.nested p entry small

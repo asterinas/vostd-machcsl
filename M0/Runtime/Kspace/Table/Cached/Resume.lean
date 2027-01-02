@@ -32,7 +32,7 @@ structure Exhausted (img : Image) (b : BootConfig) (regs : RegMap) (t : State)
   paid : inv.count.toNat = y.g.amount.toNat + y.l.amount.toNat
   free : Available b inv.pool y
   archive : Archive b root y inv.used [] t.mem
-  cell : ∃ word, DirectMap.PTE.Encode.ISA t.mem word
+  cell : ∃ word, DirectMap.PTE.Encode.ISA t.mem word b.harts
 
 theorem filled_clear (h : Loop.Cleared f i) (a : PAddr) :
     Loop.Cleared (filled f i a) (i+8) := by
@@ -55,7 +55,7 @@ theorem resume (elf : Next.ImageOK img) (low : 48 ≤ d)
     (batch : Refilled b root r a old y) (inner : l ≠ 1)
     (small : n.toNat ≤ i) (hi : i + 8 < 512) (clear : Loop.Cleared f i)
     (real : BootImage) (used : List PAddr) (archive : Archive b root y used (a :: pending a) m)
-    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word) :
+    (cell : ∃ word, DirectMap.PTE.Encode.ISA m word b.harts) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Advance.entry
       iprop((v.own cpu ∗ block root 4096 (Loop.insert f i a)) ∗ assets real (received r a old used))
       resumeRows Next.allocator
