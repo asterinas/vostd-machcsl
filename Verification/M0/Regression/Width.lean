@@ -1,12 +1,12 @@
 import Verification.M0.Regression.Audit
 import Verification.M0.Direct
 import Verification.M0.Plan
-import Verification.M0.Regression.Width.Queries
-import Verification.M0.Regression.Width.Probe
+import Verification.M0.Search.Virtual
+import Verification.M0.Regression.Width.File
 
 /-! Changing the width of a CPU property moves the following nodes.
-The shared search and CPU patterns miss. Full replay still yields a
-certificate that can be instantiated on independently supplied DTBs. -/
+The fixed patterns miss. Use the ordinary branch proof and structural
+root searches, then reuse the resulting profile for independent inputs. -/
 namespace M0.WidthProbe
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family FromFile M0.FileChecks
 open M0.Artifact (image code)
@@ -14,19 +14,16 @@ open M0.Artifact (image code)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
-def certificate := fromSearches target loopPlan traversal arguments_ok reservations_ok initramfs_ok
-  (by decide +kernel) loopOK stable
+run_cmd branchBoot (mkIdent `target) (mkIdent `file)
 
-theorem file : BootFile target := BootFile.of_searches certificate
-
-theorem compatible : Cached certificate ⟨loopPlan,loopOK⟩ :=
+theorem compatible : Cached fileCertificate ⟨fileISA,fileISA_valid⟩ :=
   ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl,by kernel_rfl,by decide +kernel⟩
 
 theorem profile : Uniform image target :=
-  .loop (c := certificate) (p := ⟨loopPlan,loopOK⟩) compatible stable
+  .loop (c := fileCertificate) (p := ⟨fileISA,fileISA_valid⟩) compatible (by kernel_rfl)
 
-def template : Family.Template image target (harts target) :=
-  ⟨certificate,by change FromFile.Reusable target; constructor <;> decide +kernel⟩
+noncomputable def template : Family.Template image target (harts target) :=
+  ⟨fileCertificate,⟨by kernel_rfl,by kernel_rfl,by decide +kernel,by decide +kernel⟩⟩
 
 example : BootFile (withBank target ⟨0x80000000,2^40⟩) :=
   compatible.file (by kernel_rfl)
@@ -53,6 +50,7 @@ theorem reset (ram : RamBank)
     ResetSafety (GF := GF) image (withBank target ram) fw a :=
   fromFamilyStub template (template.layout ram) code.onBoard fits
 
-run_cmd M0.Regression.audit [``checked,``external,``boot,``reset]
+run_cmd M0.Regression.audit [``checked,``external,``boot,``reset,``fileArgumentsExists,
+  ``fileReservationsExists,``fileInitrdExists]
 
 end M0.WidthProbe

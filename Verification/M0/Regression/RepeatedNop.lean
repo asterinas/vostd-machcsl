@@ -43,7 +43,7 @@ private def data := Discover.data image source
 private def search := Segments.subtrees Pattern.Sweep.deep source data
 
 -- Use a loop state proposed by the linked reader only as a test input.
--- The file proof below obtains and checks its own complete trace.
+-- The launch below checks the structural lookup independently.
 elab "nop_sample%" : term =>
   proposeCuts (scanMask source) data (Reserve.start source) Nop.restart search
 
@@ -112,10 +112,11 @@ example : paddedPlan.map (·.resources) = some ⟨⟨0x80000000,0x08000000⟩,[0
 example : paddedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
 
 run_cmd do
-  let some body := (← getConstInfo ``paddedReservations).value? (allowOpaque := true)
+  let some body := (← getConstInfo ``paddedReservationsExists).value? (allowOpaque := true)
     | throwError "Missing reservation query"
-  unless body.getUsedConstants.contains ``Segments.subtrees do
-    throwError "The padded launch did not use the automatic segment rules"
+  unless body.getUsedConstants.contains ``Structural.Tables.trace &&
+      body.getUsedConstants.contains ``launchTableSearch do
+    throwError "Expected reuse of the structural reservation lookup across the NOP suffix"
   M0.Regression.audit [``Nop.rule,``Nop.checkedSlice,``Nop.Run.checked,``allBytes,``full,``loop,``padded]
 
 end Repeat

@@ -1,7 +1,8 @@
 import M0.Certificates.Generation.DirectISA
 import Verification.M0.Search.Extensions
 import Verification.M0.ScanCache
-import Verification.M0.Traverse
+import Verification.M0.Inspection
+import Verification.M0.Search.Saved
 
 /-! Build the checked continuation after a structural /cpus search.
 A direct parse has no scan book entry. Repeated properties use the
@@ -51,15 +52,20 @@ def prepareTraversal (src root : Ident) : CommandElabM Unit := do
   if cpu.isSome then
     discard <| reuseOrDerive (Structural.iterators? src)
       (Structural.deriveHeaders src (site "IteratorSearch") dt)
-  unless argsFit dt do
+
+/-- A supplied CPU traversal still needs the three independent root searches. -/
+def prepareQueries (src root : Ident) : CommandElabM Unit := do
+  let dt ← liftTermElabM (embedded src)
+  let site := Structural.suffix root
+  unless argsFit dt || (← Archive.findQuery src ``Queries.Search.arguments).isSome do
     discard <| reuseOrDerive (Structural.find src ``Structural.Search ``Structural.Search.accepts) do
       let name := site "ChosenSearch"
       elabCommand (← `(derive_chosen $src as $name))
-  unless reserveFit dt do
+  unless reserveFit dt || (← Archive.findQuery src ``Queries.Search.reservations).isSome do
     discard <| reuseOrDerive (Structural.find src ``Structural.Tables ``Structural.Tables.accepts) do
       let name := site "TableSearch"
       elabCommand (← `(derive_reservations $src as $name))
-  unless initrdFit dt do
+  unless initrdFit dt || (← Archive.findQuery src ``Queries.Search.initramfs).isSome do
     discard <| reuseOrDerive (Structural.find src ``Structural.Collection ``Structural.Collection.accepts) do
       let name := site "InitrdSearch"
       elabCommand (← `(derive_initrd $src as $name))

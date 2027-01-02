@@ -50,15 +50,11 @@ elab "structural_children% " src:ident : term => do
 
 /-- Each step discharges one guarded cut, using either the ordinary
 interpreter or the exact segment rule for this search. -/
-macro "check_traversal_steps " tacticStep:term : tactic =>
-  `(tactic| (
-    repeat' refine $tacticStep (by as_aux_lemma => kernel_rfl) ?_
-    exact ⟨by kernel_rfl,by decide +kernel⟩))
-
 macro "prove_traversal " parts:ident " using " tacticStep:term : tactic =>
   `(tactic| (
     refine ⟨$parts,by kernel_rfl,?_⟩
-    check_traversal_steps $tacticStep))
+    repeat' refine $tacticStep (by as_aux_lemma => kernel_rfl) ?_
+    exact ⟨by kernel_rfl,by decide +kernel⟩))
 
 private def suffix (result : Ident) (s : String) := mkIdent (result.getId.appendAfter s)
 
@@ -72,13 +68,10 @@ def checkPieces (parts : Ident) (frame producer : Term) : CommandElabM Ident := 
   TraversalCache.proveSkips group code frame
   return code
 
-/-- Scheduled proofs can pass their existing rule directly. -/
 def checkedStep (src : Ident) (frame mask data fixed rule : Term)
-    (pieces : Option Ident := none) : CommandElabM Term := do
-  match pieces with
-  | none => `(@Queries.Segments.push $frame _ _ $rule)
-  | some code => `(@Queries.Segments.push $frame _ _
-      (@Pattern.SkipShape.rule $frame _ $code $src $mask $data $fixed $rule))
+    (code : Ident) : CommandElabM Term :=
+  `(@Queries.Segments.push $frame _ _
+    (@Pattern.SkipShape.rule $frame _ $code $src $mask $data $fixed $rule))
 
 private def searchStep (src parts : Ident) (frame data fixed producer : Term) :
     CommandElabM Term := do

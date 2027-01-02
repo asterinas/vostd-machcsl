@@ -1,4 +1,4 @@
-import Verification.M0.Replay
+import Verification.M0.Inspection
 import Verification.M0.Regression.Bytes
 namespace M0.WidthProbe
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family Family.Queries Pattern.Sweep M0.FileChecks M0.ConfigChecks

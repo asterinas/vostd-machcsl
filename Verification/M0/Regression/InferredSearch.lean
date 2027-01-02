@@ -24,10 +24,18 @@ def source : File := inferred_tree% 0
 def target : File := inferred_tree% 1
 def earlier : File := inferred_tree% 2
 
-open scoped M0.FileChecks.QueryReads in
-verify_input source as indexed
+-- Request the stronger unread-byte guards explicitly. An ordinary launch
+-- can now derive the searches without producing any reusable read ranges.
+section
+open scoped M0.FileChecks.QueryReads
+check_run source, arguments as indexedArguments
+check_run source, reservations as indexedReservations
+check_run source, initramfs as indexedInitrd
+end
 
-example : indexedPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
+verify_input source as original
+
+example : originalPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true := by kernel_rfl
 
 run_cmd do
   for (kind,prior) in [(``Queries.Search.arguments,``indexedArgumentsSaved),
@@ -38,6 +46,6 @@ run_cmd do
       throwError "A change to a queried node must miss the cache"
   if (← Archive.findQuery (mkCIdent ``target) ``Queries.Search.reservations).isSome then
     throwError "The reservation search must visit the new subtree"
-  M0.Regression.audit [``indexed,``indexedArgumentsSaved,``indexedInitrdSaved,``indexedReservationsSaved]
+  M0.Regression.audit [``original,``indexedArgumentsSaved,``indexedInitrdSaved,``indexedReservationsSaved]
 
 end M0.InferredSearch

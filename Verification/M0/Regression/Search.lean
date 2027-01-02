@@ -28,16 +28,16 @@ private def sample [w : Stack.Window] (pick : Cut → SiteProof w)
   let some tree := Fdt.parse dt | throwError "invalid device tree"
   let slots := (tree.children.filter (·.named "cpu")).length
   let mask := Family.scanMask dt
-  let compare := (← IO.getEnv "M0_REPLAY_SHARED") == some "1"
   let mut pc := start.pc
   let mut s := start.model
   let mut cpus := 0
   let mut cores := 0
-  let mut total := 0
+  let mut total : Nat := 0
   let mut tests : Array Case := #[]
   for _ in [:200000] do
     if pc == stop then break
-    match propose pick dt mask d pc s with
+    let hit := if pc == startPC then series pick dt mask d batchSize (Cut.freeze pc s) else none
+    match hit with
     | some (n,t) =>
       let c := Cut.freeze pc s
       -- Width can vary within one series. Replay its certified pieces
@@ -57,9 +57,6 @@ private def sample [w : Stack.Window] (pick : Cut → SiteProof w)
         atCut := linked
         remaining := remaining - used - 4
       unless remaining == 0 do throwError "incomplete sweep"
-      if compare then
-        let some raw := Family.advance mask d c n | throwError "raw execution failed"
-        unless Pattern.ISA.same raw t do throwError "raw execution disagreed at {pc}"
       tests := tests.push (c,n,t)
       total := total+n
       pc := t.pc

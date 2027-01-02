@@ -1,8 +1,8 @@
 import Verification.M0.Regression.Audit
 import Verification.M0.Plan
-import Verification.M0.Traverse
-import Verification.M0.Regression.NoMap.Queries
-import Verification.M0.Regression.NoMap.Extensions
+import Verification.M0.Derive
+import Verification.M0.Search.Virtual
+import Verification.M0.Regression.NoMap.File
 
 /-! Without a cpu-map the probe's two branches need not meet at a
 common symbolic state. Check the executed branch and transfer that
@@ -14,11 +14,7 @@ open M0.Artifact (image)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
-join_runs target using arguments_ok, reservations_ok, initramfs_ok, extensions_ok as verified
-
-theorem cached : FixedStatuses verifiedCertificate :=
-  ⟨⟨by kernel_rfl,by kernel_rfl,Feature.Canonical.positions_rounds target _,
-    by kernel_rfl,by decide +kernel⟩,by decide +kernel⟩
+verify_source target as verified, profile
 
 variable [Board] [Reset.StubWindow] {hlc : Iris.HasLC}
     {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -33,8 +29,9 @@ theorem edited (ram : RamBank) (xs : List (Setting target))
     (ys : List (Payloads.Update target)) (wanted reserve : Option Nat) :
     let dt := Payloads.patch (Setting.applyAll ram xs) ys
     Result (GF := GF) dt wanted reserve (propose dt wanted reserve) :=
-  BootFile.result (cached.edits (by decide +kernel) (by decide +kernel) ram xs ys)
+  BootFile.result (profileFixed.edits (by decide +kernel) (by decide +kernel) ram xs ys)
 
-run_cmd M0.Regression.audit [``launch,``edited]
+run_cmd M0.Regression.audit [``launch,``edited,``profile,``verifiedArgumentsExists,
+  ``verifiedReservationsExists,``verifiedInitrdExists,``verifiedValid]
 
 end M0.NoMap

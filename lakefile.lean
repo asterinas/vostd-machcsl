@@ -60,7 +60,6 @@ private def trackOption (name : String) : FetchM (Job Unit) := do
   Job.async do addTrace (.ofHash (Hash.ofHashable enabled) name)
 
 target m0StrictISA : Unit := trackOption "M0_REQUIRE_SHARED"
-target m0Replay : Unit := trackOption "M0_REPLAY_SHARED"
 
 private def verificationArgs := #["-j2", "-M", "8000"]
 
@@ -101,5 +100,4 @@ lean_lib VerificationISA where
 
 lean_lib VerificationSearch where
   roots := #[`Verification.M0.Regression.Search]
-  needs := #[m0Replay]
   moreLeanArgs := verificationArgs

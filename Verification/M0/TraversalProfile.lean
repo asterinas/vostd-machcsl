@@ -15,18 +15,13 @@ elab "verify_input " src:ident " using_traversal " profile:ident " as " name:ide
     command => do
   let decl := fun (suffix : String) => mkIdent (name.getId.appendAfter suffix)
   let t := decl "Traversal"
-  let a := decl "Arguments"
-  let b := decl "Reservations"
-  let c := decl "Initrd"
   let p := decl "ISA"
   let h := decl "Valid"
   let cert := decl "Certificate"
   elabCommand (← `(def $t := (($profile).derive image $src
     (FromFile.harts $src)).get (by kernel_rfl)))
   let (isa,chosen) ← selectedProof src p h
-  let symbolic ← checkSearches src a b c
-  Structural.certificate (symbolic || chosen) cert (← `(Traversal.certificate $t $a ⟨by decide +kernel,$b,$c⟩
-    (by kernel_rfl) $isa))
+  certifyQueries src name t cert isa chosen
   emitCachedInput src name (← `(BootFile.of_searches $cert))
 
 end M0.FileChecks

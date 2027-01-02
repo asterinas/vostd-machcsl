@@ -49,8 +49,6 @@ def propose (src : File) : Queries.Search → Option (List Hole)
   | .initramfs => @trace Stack.Window.deep (Reserve.initData image src)
       Reserve.initStart Geometry.CollectEnd.pc
 
-open private M0.FileChecks.queryKind from Verification.M0.GuardedQueries
-
 /-- When building a reusable source, extend only the fresh searches.
 Previously checked hits, scheduled queries and ISA checks are unchanged. -/
 scoped elab_rules : command

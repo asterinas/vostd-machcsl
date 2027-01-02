@@ -2,7 +2,7 @@ import M0.Certificates.Generation.ISA
 import M0.Certificates.Family.Choices.Launch
 import Verification.M0.Image
 import Verification.M0.DeviceTree
-import Verification.M0.Observed
+import Verification.M0.Branches
 
 /-! Prove the launch-to-format path from a linked ELF and a DTB.
 The guards exclude RAM, hart IDs and the timebase. The ISA loop
@@ -17,12 +17,11 @@ set_option maxHeartbeats 24000000
 open M0.Artifact (image code)
 def dt : File := required_tree%
 
-check_run dt, arguments as certificate
-check_run dt, reservations as reserve
-check_run dt, initramfs as initrd
-
-abbrev blocks := certificateBlocks
-abbrev lookupBlocks := reserveBlocks
+-- These intermediate checkpoints expose executable block counts. Reuse
+-- each matching schedule and measure only the queries outside its pattern.
+run_cmd do
+  discard <| M0.FileChecks.checkSearches (mkIdent `dt) (mkIdent `certificate)
+    (mkIdent `reserve) (mkIdent `initrd)
 
 elab "feature_offsets%" : term => return toExpr (Feature.Canonical.offsets dt)
 
@@ -43,27 +42,9 @@ theorem features : featureProof.Valid image dt := by
     | exact ⟨by check_isa_plan,by kernel_rfl⟩
     | check_isa_parts
 
-open Reloc.Child
+check_route dt as route, cpuSearch, children
 
-elab "cpu_route%" : term => proposeRoute image dt
-
-def route : Route := cpu_route%
 def harts := (route.children.items.map (fun x => x.kind.delta)).sum
-
-private theorem cons_ok {x : Item} {xs : List Item} {first : Bool}
-    (head : Pattern.guarded image dt first x.step = true)
-    (tail : Family.walk image dt xs false = true) :
-    Family.walk image dt (x::xs) first = true := by
-  rw [Pattern.guarded_eq] at head
-  exact Bool.and_eq_true_iff.mpr ⟨head,tail⟩
-
-theorem children : Family.walk image dt route.children.items true = true := by
-  repeat' refine cons_ok (by as_aux_lemma => kernel_rfl) ?_
-  kernel_rfl
-
-theorem cpuSearch : Family.enter image dt route = true := by
-  rw [← Pattern.Search.guarded_eq]
-  kernel_rfl
 
 theorem cpuFile : Family.metadata image dt route.children harts = true := by kernel_rfl
 
@@ -75,12 +56,17 @@ theorem resources : hartCountOK dt harts = true := by kernel_rfl
 
 theorem globals : Reloc.Globals.imageOK image = true := by kernel_rfl
 
-def total := Runtime.Input.regionBlocks dt blocks Pattern.Discovery.count lookupBlocks initrdBlocks
+private def traversal : Family.Traversal image dt harts :=
+  ⟨Pattern.Discovery.count,route,memorySearch,cpuSearch,children,cpuFile⟩
 
 def family : Family.Certificate image dt harts :=
-  ⟨blocks,Pattern.Discovery.count,lookupBlocks,initrdBlocks,featureBlocks,route,
-    certificate,memorySearch,⟨by decide +kernel,reserve,initrd⟩,
-    globals,Feature.Evidence.sound features,cpuSearch,children,cpuFile⟩
+  traversal.certificate certificate ⟨by decide +kernel,reserve,initrd⟩ globals
+    (Feature.Evidence.sound features)
+
+abbrev blocks := family.args
+abbrev lookupBlocks := family.reserved
+abbrev initrdBlocks := family.initrd
+def total := Runtime.Input.regionBlocks dt blocks Pattern.Discovery.count lookupBlocks initrdBlocks
 
 /-- A checked loop supports the same selection API as the file-driven
 proof. A single trace only establishes its original status choices. -/

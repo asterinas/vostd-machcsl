@@ -11,10 +11,10 @@ open M0.Artifact (image)
 set_option maxRecDepth 65536
 set_option maxHeartbeats 128000000
 
-/-- Export an existing selected or traced certificate without running the
-interpreter again. A checked traversal with both ISA branches works too. -/
+/-- Structural traversal proofs can choose their block counts existentially.
+The planner reads the raw file and never evaluates these counts. -/
 macro "verify_observed_source " src:ident " using " cert:term " as " profile:ident : command =>
-  `(def $profile : Observed.Profile image $src :=
+  `(noncomputable def $profile : Observed.Profile image $src :=
     Observed.Profile.of_certificate (c := $cert)
       ⟨by kernel_rfl,by kernel_rfl,by kernel_rfl,by decide +kernel,by kernel_rfl⟩)
 

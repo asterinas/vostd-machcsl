@@ -65,13 +65,15 @@ private def checkActive (src file : Ident) (profile : Option Ident) : CommandEla
         .of_ready $ready (by kernel_rfl) (by kernel_rfl) (by kernel_rfl) (by decide +kernel)))
   | .dynamic =>
     logInfo "Checking the traversal, independent searches and both status branches"
-    elabCommand (← `(replay_boot $src as $file))
+    branchBoot src file
     if let some u := profile then loopProfile src u cert file
   | .observed =>
     if profile.isSome && positions.length != 1 then
       throwError "The ISA branches did not join. A reusable source needs a proof for every nonempty selection. The selected path can be checked with M0_TARGET_DTB."
     logInfo "Checking the actual status branches and query lengths"
-    elabCommand (← `(trace_boot $src as $file))
+    let ext := follow file "Extensions"
+    elabCommand (← `(check_run $src, extensions as $ext))
+    certifyTraversal src file file (← `(Family.FeatureProof.ofTrace $ext))
     if let some u := profile then singleProfile src u cert
 
 elab "sample_active% " src:ident ", " pos:num ", " len:num : term => do

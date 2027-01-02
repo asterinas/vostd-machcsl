@@ -1,4 +1,4 @@
-import Verification.M0.Branches
+import Verification.M0.Direct
 import Verification.M0.Regression.Bytes
 
 /-! A four-digit CPU unit address has a longer padded name. Moving
@@ -25,7 +25,12 @@ example : Runtime.discover target = some ⟨⟨0x80000000,128 * 2^20⟩,[4096]�
 example : (Queries.names target).isSome = false := by kernel_rfl
 example : Pattern.Discovery.fits image target = false := by kernel_rfl
 
-check_dynamic target as evidence
+-- Keep the measured traversal for the three independent block-count checks.
+check_traversal target as traversal
+check_branches target as evidenceISA, evidenceISA_valid
+run_cmd do
+  certifyQueries (mkIdent `target) (mkIdent `evidence) (mkIdent `traversal)
+    (mkIdent `evidence) (← `(Feature.Plan.evidence evidenceISA_valid (by kernel_rfl)))
 
 example : evidence.memoryBlocks = 2504 := by kernel_rfl
 example : evidence.route.lookupBlocks = 2523 := by kernel_rfl

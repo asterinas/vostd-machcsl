@@ -1,8 +1,7 @@
-import Verification.M0.AdaptiveISA
+import Verification.M0.Direct
 import M0.Certificates.Generation.SelectedParts
 import Verification.M0.Search.Extensions
 import Verification.M0.ScanCache
-import Verification.M0.Traverse
 
 /-! Verify a mixed-width status script. The terms name exact cuts from
 the ELF. The generator neither certifies a path nor chooses the count
@@ -53,24 +52,6 @@ elab "check_mixed_loop " src:ident " as " p:ident ", " h:ident : command => do
   elabCommand (← `(theorem $h : Feature.Mixed.Script.valid image $src $p :=
     ⟨$checked,by check_isa_parts,$proof⟩))
   ScanCache.record h plan.book
-
-/-- Check the same traversal and RAM discovery obligations regardless
-of how the ISA scan was established. Keep each expensive query in a
-separate declaration so its proof can be checked independently. -/
-def certifyTraversal (src file root : Ident) (isa : Term)
-    (chosen : Bool := false) : CommandElabM Unit := do
-  let decl := fun (suffix : String) => mkIdent (root.getId.appendAfter suffix)
-  let t := decl "Traversal"
-  let a := decl "Arguments"
-  let b := decl "Reservations"
-  let d := decl "Initrd"
-  let c := decl "Certificate"
-  AdaptiveISA.prepareTraversal src root
-  elabCommand (← `(check_traversal $src as $t))
-  let symbolic ← checkSearches src a b d
-  Structural.certificate (symbolic || chosen) c (← `(Traversal.certificate $t $a ⟨by decide +kernel,$b,$d⟩
-    (by kernel_rfl) $isa)) [t]
-  elabCommand (← `(theorem $file : BootFile $src := BootFile.of_searches $c))
 
 def proposeSelected (src : Ident) (limit : Option Nat := none) :
     Term.TermElabM Feature.Mixed.Selected := do

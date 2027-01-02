@@ -27,8 +27,7 @@ elab "inspect_boot " src:ident " as " result:ident : command => do
     elabCommand (← `(derive_boot $src as $ch, $tab, $rd, $result))
   else
     logInfo m!"Checking individual ISA branches for {src.getId}"
-    elabCommand (← `(def $p : Feature.Plan := extension_plan% $src))
-    elabCommand (← `(theorem $h : Feature.Plan.valid image $src $p := by check_isa_plan))
+    elabCommand (← `(check_branches $src as $p, $h))
     elabCommand (← `(derive_boot_with $src using $p, $h as $ch, $tab, $rd, $result))
 
 end M0.FileChecks

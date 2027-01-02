@@ -43,13 +43,11 @@ elab "observed_cuts% " src:ident ", " path:ident : term => do
       (Queries.Segments.names dt (Feature.data image dt) (mask := probeMask dt))
   | _ => throwError "unknown traversal"
 
-/-- Both scheduled and dynamically sized cuts use the same verified
-segment rule. The extension probe has a different status mask. -/
-def traversalStep (src path : Ident) (parts : Option Ident := none) :
+/-- Each fallback checks its own cut points and shared subtree proofs. -/
+private def traversalStep (src path parts : Ident) :
     CommandElabM (Term × Term) := do
   let assemble (post frame mask data fixed rule : Term) : CommandElabM (Term × Term) := do
-    let code ← parts.mapM (fun name => do
-      checkPieces name frame (← `(observed_cuts% $src, $path)))
+    let code ← checkPieces parts frame (← `(observed_cuts% $src, $path))
     pure (post,← checkedStep src frame mask data fixed rule code)
   let search (post frame pick data fixed : Term) : CommandElabM (Term × Term) := do
     let rule ← `(@Queries.Segments.subtrees $frame $pick $src $data rfl rfl)

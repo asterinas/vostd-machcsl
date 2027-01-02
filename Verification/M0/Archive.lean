@@ -53,13 +53,6 @@ def sources (env : Environment) : Array Source := Id.run do
   return out.qsort fun a b =>
     if a.kind == b.kind then Name.quickLt a.proof b.proof else compare a.kind b.kind == .lt
 
-/-- Kernel reduction here is just a dispatch hint. On a miss the
-ordinary proof generator remains available. The generated theorem
-must check the same test without trusting this routine. -/
-def reduces [Monad m] [MonadEnv m] (e : Lean.Expr) (ctor : Name) : m Bool := do
-  let .ok v := Kernel.whnf (← getEnv) {} e | return false
-  return v.isAppOf ctor
-
 /-- Deriving a uniform proof from a checked layout needs the same four
 conditions as an explicitly declared profile. A layout can still serve
 its own target when one of these conditions fails. -/
@@ -176,7 +169,8 @@ def emit (c : Source) (src name : Ident) : CommandElabM Unit := do
   | .observed | .certificate =>
     let profile ← if c.kind == .certificate then do
       let p := mkIdent (name.getId.appendAfter "Observed")
-      elabCommand (← `(private def $p := (Observed.Profile.extract $proof).get (by kernel_rfl)))
+      elabCommand (← `(private noncomputable def $p :=
+        (Observed.Profile.extract $proof).get (by kernel_rfl)))
       pure p
     else pure proof
     elabCommand (← `(open scoped M0.FileChecks.BoundedISA in

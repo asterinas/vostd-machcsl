@@ -17,7 +17,7 @@ example : launchPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true
 
 run_cmd do
   for (result,used) in [(``launchArguments,``indexedArgumentsSaved),
-      (``launchInitrd,``indexedInitrdSaved),(``launchReservations,``Queries.Segments.subtrees)] do
+      (``launchInitrd,``indexedInitrdSaved),(``launchReservationsExists,``Structural.Tables.trace)] do
     let some body := (← getConstInfo result).value? (allowOpaque := true)
       | throwError "Missing generated query {result}"
     unless body.getUsedConstants.contains used do throwError "{result} missed {used}"

@@ -2,9 +2,9 @@ import Verification.M0.Regression.Audit
 import Verification.M0.Automatic
 import Verification.M0.Regression.Reordered
 
-/-! Verify the entire launch with reordered siblings and three CPU
-visits. The proof finds the imported code and checks both shared ISA scans, the
-selected masks and every block of each independent query. -/
+/-! Reordered siblings require three CPU visits. Two share one checked
+scan and the third parses directly. Bound every residual block run and
+require structural root queries after importing the traversal. -/
 namespace M0.BoundedLaunch
 open Lean MachCSL M0.Runtime M0.Runtime.Reloc Family M0.FileChecks
 open M0.Reordered (tree)
@@ -17,12 +17,13 @@ example : launchPlan.map (·.resources) = some ⟨⟨0x80000000,0x08000000⟩,[4
   by kernel_rfl
 example : launchPlan.any (fun p => p.supervisor.isSome && p.reset.isSome) = true :=
   by kernel_rfl
-example : launchISA.visits.length = 3 := by kernel_rfl
-example : launchISA.book.length = 2 := by kernel_rfl
-example : launchISA.visits.all (fun v => v.before.all (fun x => x.1 ≤ BoundedISA.cutLimit)) = true :=
-  by kernel_rfl
-example : launchISA.tail.all (fun x => x.1 ≤ BoundedISA.cutLimit) = true := by kernel_rfl
-example : launchArgumentsCuts.all (fun x => x.1 ≤ BoundedISA.cutLimit) = true := by kernel_rfl
+example : launchISA.direct = 1 ∧ launchISA.cached = 2 ∧ launchISA.book.length = 1 := by
+  decide +kernel
+example : launchISA.actions.all (fun
+    | .batch phases => phases.all fun
+      | .op (.blocks n) => n ≤ BoundedISA.cutLimit
+      | _ => true
+    | _ => true) = true := by kernel_rfl
 example : launchISA.masks.low = 0x000027e5c80011ad ∧ launchISA.masks.high = 0x20250090 := by
   decide +kernel
 
@@ -31,6 +32,7 @@ run_cmd do
     | throwError "Missing target traversal"
   unless body.getUsedConstants.contains ``M0.Reordered.traversal do
     throwError "Expected the earlier completed traversal"
-  M0.Regression.audit [``launch]
+  M0.Regression.audit [``launch,``launchArgumentsExists,``launchReservationsExists,
+    ``launchInitrdExists]
 
 end M0.BoundedLaunch

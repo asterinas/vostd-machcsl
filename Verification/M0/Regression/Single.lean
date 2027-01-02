@@ -11,9 +11,6 @@ set_option maxHeartbeats 32000000
 
 private def pos := (Canonical.offsets target).headD 0
 
-theorem profile : Uniform M0.Artifact.image target :=
-  .single (c := verifiedCertificate) (i := pos) cached (by kernel_rfl) (by kernel_rfl)
-
 theorem allStatuses {dt : File} (ok : Raw.compatible target dt = true) : BootFile dt :=
   profile.instantiate ok
 
