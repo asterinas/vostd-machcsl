@@ -27,7 +27,7 @@ def DescriptorPolicy (b : BootConfig) (r : FreeRAM) (tree : Tree.Model) (w : PAd
 
 theorem allocatorISA (p : Plan b) (all : Input.mappedAll b)
     (h : Input.allocatorPost img b s t r tree) (seed : KernelFields.Seed s) :
-    ∃ w, DescriptorPolicy b r tree w ∧ ISA t.mem w := by
+    ∃ w, DescriptorPolicy b r tree w ∧ DirectMap.PTE.Encode.Initial t.mem w := by
   obtain ⟨_,prior,path⟩ := h
   rw [ite_eq_left all] at path
   obtain ⟨_,_,_,_,_,used,init,_,call,charge,complete,_,_⟩ := path
@@ -43,8 +43,23 @@ theorem allocatorISA (p : Plan b) (all : Input.mappedAll b)
   cases cell <;> exact complete.keep (charge.keep
     (call.keep (init.keep (used.keep p (left.keep (reached.writes.word old))))))
 
+/-- Only after the kernel table call do the five top spill words
+have their precise values. Initialize this part of the invariant once. -/
+theorem firstISA (h : Refill.Post img b s t) (cell : DirectMap.PTE.Encode.Initial s.mem w) :
+    ISA t.mem w := by
+  obtain ⟨_,miss,global⟩ := h.trace
+  obtain ⟨_,_,_,done,step,_,refill,pool⟩ := miss.trace
+  have upper := Record.Upper.ofSaved done.saved
+  have shape := ((step.writes.toShape.trans refill.writes.toShape).trans pool.shape).trans global.shape
+  refine ⟨⟨⟨h.keep cell.armed,h.keep cell.mask⟩,cell.kernel.move ?_⟩,?_,
+    shape.has upper.fp,shape.has upper.s1,shape.has upper.s2,shape.has upper.s3⟩
+  · intro a k v f old
+    cases f <;> exact h.keep old
+  exact global.keep (pool.keep (refill.writes.keep (step.writes.keep upper.ra
+    (by decide +kernel)) (by decide +kernel)) (by decide +kernel) (by decide +kernel))
+
 theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursive b)
-    (cell : ISA s.mem w) : ISA t.mem w := by
+    (cell : DirectMap.PTE.Encode.Initial s.mem w) : ISA t.mem w := by
   obtain ⟨u,trace,post⟩ := h
   rw [Refill.Outcome,ite_eq_right ordinary] at post
   obtain ⟨_,_,out,_,dispatch⟩ := post
@@ -52,18 +67,18 @@ theorem refillISA (h : Refill.Complete img b s t) (ordinary : ¬ Refill.recursiv
   have intact : Writes j.mem u.mem initStackPA initStackSize := balance.mem ▸ progress.stack
   obtain ⟨_,_,_,step,done⟩ := out.trace
   rw [dispatch.mem]
-  apply cell.move
+  apply (firstISA issue.search cell).move
   intro addr len value c old
   cases c
   case' field f => cases f
   all_goals
-    exact done.keep (step.shared (intact.keep (issue.keep (issue.search.keep old))
+    exact done.keep (step.shared (intact.keep (issue.keep old)
       (by decide +kernel)))
 
 theorem Opened.keep (opened : Opened b s t a Next.tableSP x) (p : Plan b)
     (h : Client b s a Next.tableSP x) {q : PAddr} {k} {val : BitVec (8*k)}
     (word : Word s.mem q k val)
-    (lo : initRoPA.toNat ≤ q.toNat) (hi : q.toNat + k ≤ Input.Tail.apPA.toNat)
+    (lo : initStackPA.toNat + initStackSize ≤ q.toNat) (hi : q.toNat + k ≤ Input.Tail.apPA.toNat)
     (outside : apart preemptPA 4 q k) : Word t.mem q k val := by
   obtain ⟨_,_,claim,clear,held⟩ := opened.trace
   obtain ⟨_,z,_,guard,locked,_,rfl,_⟩ := held.trace

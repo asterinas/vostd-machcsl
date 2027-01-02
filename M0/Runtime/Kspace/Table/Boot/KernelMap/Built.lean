@@ -32,7 +32,7 @@ theorem Active.stack {m n : Memory} {q : PAddr} {k : Nat} (h : Active img b m a 
     (p : Plan b) (edit : Writes m n q k) (high : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
     Active img b n a word inv := by
   have below := Nat.le_trans high Cursor.Dfs.Root.stackBelow
-  exact ⟨⟨h.stock.stack p edit (Nat.le_trans high (by decide +kernel)),h.usable,h.away,h.mapped⟩,
+  exact ⟨⟨h.stock.stack p edit high,h.usable,h.away,h.mapped⟩,
     h.held.keep p edit high,edit.keep h.count (.inl (Nat.le_trans below
       (h.held.frame.afterDataAt p 0 (by decide))))⟩
 

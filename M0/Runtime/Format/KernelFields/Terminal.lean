@@ -23,11 +23,10 @@ private theorem terminalBound {bank : RamBank} {entry : PAddr} {s u v : State} {
   rw [Replay.Program.run,Replay.Program.step,terminal] at two
   contradiction
 
-theorem offsetAtLog (c : Certificate img dt i.config.harts)
-    (h : Suitable i.config) (ok : i.tailOK img = true) {t : State} {n : Nat}
+theorem fieldsAtLog (fields : i.apFields img) (h : Suitable i.config) {t : State} {n : Nat}
     (run : program.run i.config.ram KA.nodeFind (i.tailStart k img (i.handoffFile k)) n =
-      some (KA.fmtWrite,t)) : Word t.mem CollectStart.offsetPA 8 KA.linked.offset := by
-  obtain ⟨ap,u,exec,args,loaded⟩ := i.offsetAtAP c h ok
+      some (KA.fmtWrite,t)) : KernelFields.Initial t.mem := by
+  obtain ⟨ap,u,exec,args,initial⟩ := fields
   let p := i.plan h
   let R := Simulation.suffix Rust.hartPA 4 [hartSpan (i.hart k).val]
   have start : R.holds (i.commonStart img) (i.tailStart k img (i.handoffFile k)) := by
@@ -47,6 +46,8 @@ theorem offsetAtLog (c : Certificate img dt i.config.harts)
   rw [eq] at run
   have same := (Prod.mk.inj (Option.some.inj (run.symm.trans actual))).2
   subst t
-  exact keep (R.word rel.2 loaded) (by decide +kernel) (by decide +kernel)
+  intro a k value field
+  exact keep (R.word rel.2 (initial field)) (by cases field <;> decide +kernel)
+    (by cases field <;> decide +kernel)
 
 end M0.Runtime.Input

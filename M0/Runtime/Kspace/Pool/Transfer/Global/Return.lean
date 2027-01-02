@@ -60,7 +60,7 @@ theorem returned (h : Ready b m d req s) (p : Plan b) (hit : granted m req)
     exact Insertion.Released.ofHead node effect.toShape done.unused unlinked
   · intro q len x word shared
     rw [back.mem]
-    exact edit.keep (early prepared.scan.writes word shared.1) (h.layout.above shared)
+    exact edit.keep (early prepared.scan.writes word shared.1) (h.outside shared)
   · intro y frame outside guard
     rw [back.mem]
     rw [Serve.current,ite_eq_left hit] at guard

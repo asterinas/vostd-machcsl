@@ -40,17 +40,18 @@ theorem descriptor (f : Slot.Frame b a) (diff : lo ≠ a) (away : a ∉ l.heads 
   exact Splice.slotApart p frame f (fun eq => away (eq ▸ mem)) 1 j (by decide) ok
 
 theorem data {q len x} (w : Word s.mem q len x)
-    (low : initRoPA.toNat ≤ q.toNat) (hi : q.toNat + len ≤ Input.Tail.apPA.toNat)
+    (low : (first sp).toNat + 104 ≤ q.toNat) (hi : q.toNat + len ≤ Input.Tail.apPA.toNat)
     (counter : apart ListId.counter 8 q len) (head : apart (header base k) 32 q len)
     (sum : apart (totalPA base 18) 8 q len) : Word n q len x := by
-  refine e.keep w (.inl (Nat.le_trans h.stack.below low)) (.inl (Nat.le_trans h.stack.scratch low))
+  have start := h.stack.start
+  refine e.keep w (.inl low) (.inl (by omega))
     counter head sum (.inr (Nat.le_trans hi (h.frame.afterDataAt p 0 (by decide)))) ?_
   intro y hit
   exact .inr (Nat.le_trans hi ((h.oldHead hit).2.afterDataAt p 1 (by decide)))
 
 theorem external {q len x} (w : Word s.mem q len x)
     (other : apart (physical base) (Insertion.bytes 18) q len)
-    (low : initRoPA.toNat ≤ q.toNat := by decide +kernel)
+    (low : (first sp).toNat + 104 ≤ q.toNat := by exact Nat.le_trans h.stack.below (by decide +kernel))
     (hi : q.toNat + len ≤ Input.Tail.apPA.toNat := by decide +kernel)
     (counter : apart ListId.counter 8 q len := by decide +kernel) : Word n q len x := by
   have bound := h.headBounds
@@ -64,7 +65,8 @@ theorem global {q x} (w : Word s.mem q 8 x)
   have sep := h.separate
   unfold apart at sep
   have between : ListId.counter.toNat+8 ≤ buddyListsPA.toNat := by decide +kernel
-  exact e.external p h w (by unfold apart; omega) (Nat.le_trans (by decide +kernel) bound.1)
+  exact e.external p h w (by unfold apart; omega) (Nat.le_trans h.stack.below
+    (Nat.le_trans (by decide +kernel) bound.1))
     (Nat.le_trans bound.2 (by decide +kernel)) (.inl (Nat.le_trans between bound.1))
 
 theorem pub : Track.Published (Track.region b) n := by
@@ -81,7 +83,7 @@ theorem other {j : Nat} (small : j < 18) (diff : k ≠ j) :
     have bound := h.table.bounds small off ok
     have sep := h.table.counter
     unfold apart Insertion.bytes at sep
-    refine e.data p h w (Nat.le_trans h.table.above bound.1)
+    refine e.data p h w (Nat.le_trans h.stack.below (Nat.le_trans h.table.above bound.1))
       (Nat.le_trans bound.2 (Nat.le_trans (Nat.le_add_right _ 8) h.endBound)) ?_
       (h.table.different h.small small diff off ok) (.inr bound.2)
     rw [h.table.last] at bound

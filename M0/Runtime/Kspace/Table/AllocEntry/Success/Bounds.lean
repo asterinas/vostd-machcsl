@@ -39,12 +39,14 @@ theorem encoder (r : Room d) (lo : 16 ≤ d) :
   rw [EncodeChild.start,(Slots.slot (d-16) (by omega) (by omega)).2,r.base]
   omega
 
-theorem copy (r : Room d) :
-    (Install.copyAt d).toNat + 8 ≤ initRoPA.toNat := by
+theorem copyStack (r : Room d) :
+    (Install.copyAt d).toNat + 8 ≤ initStackPA.toNat + initStackSize := by
   rw [Install.copyAt,r.frame.second]
   have := stackBound r
-  have := between.1
   omega
+
+theorem copy (r : Room d) : (Install.copyAt d).toNat + 8 ≤ initRoPA.toNat :=
+  Nat.le_trans (copyStack r) between.1
 
 theorem Preserved.trans (x : Preserved b root d m t) (y : Preserved b root d t z) :
     Preserved b root d m z :=

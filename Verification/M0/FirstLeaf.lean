@@ -2,6 +2,7 @@ import Verification.M0.Output
 import Verification.M0.Replace
 import M0.Runtime.Kspace.Table.Boot.Fetch
 import M0.Runtime.Kspace.Table.Boot.KernelStart.Descriptors
+import M0.Runtime.Kspace.Table.Boot.KernelStart.Activate
 import M0.Runtime.Kspace.Table.DirectMap.Forward.Boundary.Double.Link
 import M0.Runtime.Kspace.Pool.Transfer.Empty.Link
 
@@ -59,7 +60,7 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
       confCells cpu (DFrac.own 1) .Supervisor cfg ∗
       clockCells cpu ∗ pcIs cpu (Input.kspacePC b) ∗ Input.metadataToken b cpu ∗
       (t.own cpu ∗ Boot.remaining b real r a) ∗
-      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.KernelStart.finalPC b)
+      Binary.resumeAt (Input.metadataToken b cpu) cpu cfg (Boot.KernelStart.referencePC b)
         iprop(∃ parent : PAddr, ∃ u : State, ⌜Boot.KernelStart.Reached image b t u r a x word parent⌝ ∗
           u.own cpu ∗ Boot.KernelStart.outputPages b real r a word parent) ⊢ wpLoop (GF := GF) cpu) := by
   obtain ⟨x,word,isa,first⟩ := firstLeaf (real := real) cpu hc p ram yes write enough post small
@@ -83,11 +84,14 @@ theorem linearMap (cpu : CPU) (hc : Config (GF := GF) cfg)
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
-  for name in [``firstLeaf,``linearMap,``loop_instructions,``Boot.additionalSize,
+  for name in [``firstLeaf,``linearMap,``Boot.KernelStart.Reached.prepareSatp,``loop_instructions,``Boot.additionalSize,
       ``Boot.KernelStart.mapImage,``Boot.KernelStart.decoded,``Boot.KernelStart.entryValue,
       ``Boot.Install.Series.Valid.decode,``Boot.Install.Series.Valid.resolveBase,
       ``Boot.KernelStart.Reached.descriptorLookup,``Boot.KernelStart.Reached.pointers,``Boot.KernelStart.Reached.resolve,
       ``Boot.KernelStart.Reached.done,``Boot.KernelStart.Reached.more,``Boot.KernelStart.Reached.short,
+      ``Boot.KernelStart.Reached.refLookup,``Boot.KernelStart.Reached.refReady,
+      ``Boot.KernelStart.SatpReady.refs,``Boot.KernelStart.Reached.published,``Boot.KernelExit.complete,``Boot.KernelExit.Released.returnAddress,
+      ``Boot.KernelExit.Released.count,``Boot.KernelOnce.valid,``Boot.KernelResume.valid,
       ``Boot.KernelMap.unlock,``Boot.KernelMap.enterBatch,``Boot.KernelMap.batchSize,
       ``Boot.KernelStart.invoke,``Boot.KernelStart.Invoked.kernel,``Boot.KernelStart.Checked.request,
       ``Boot.KernelMap.build,``Boot.KernelMap.Mapping.args,``Boot.KernelMap.first,

@@ -127,7 +127,7 @@ private def checkResumed (src site p h : Ident) : CommandElabM Unit := do
   liftCoreM <| addDecl (.defnDecl (mkDefinitionValEx name [] (mkConst ``Queries.SkipFeature.Plan)
     value (.regular 1) .safe [name]))
   let checked ← ScanCache.check plan.book
-  logInfo m!"Checking {plan.probes} selected ISA probes from {plan.book.length} shared scans with {plan.calls} subtrees and {plan.properties} property reads checked structurally ({plan.explicitBlocks} blocks outside these calls), resulting masks ({plan.masks.low}, {plan.masks.high})"
+  logInfo m!"Checking {plan.probes} selected ISA probes from {plan.book.length} shared scans with {plan.walks} iterator steps, {plan.children.length} name checks, {plan.usableCalls} usableHarts calls, {plan.singleSkips} individual skips, {plan.searches.length} CPU property searches, {plan.properties} property reads, {plan.strings} value strings and {plan.byteLoops} byte loops ({plan.ordinaryBlocks} ordinary blocks including {plan.fallbackBlocks} fallback blocks, {plan.sharedBlocks} shared scan blocks), resulting masks ({plan.masks.low}, {plan.masks.high})"
   elabCommand (← `(theorem $h :
       Queries.SkipFeature.Plan.valid $p image $src (Structural.Extensions.target $site $src) := by
     refine ⟨$checked,?_⟩

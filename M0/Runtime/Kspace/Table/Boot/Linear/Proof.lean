@@ -23,11 +23,12 @@ theorem Live.sent (h : Live origin b s.mem a word i) (p : Plan b)
   obtain ⟨_,_,same,_,out⟩ := sent
   rw [←same] at h
   obtain ⟨held,parent,child⟩ := out.metadata cursorRoom p h.root h.held h.parent h.child
-  exact ⟨h.root,h.rootSlot.after out.writes,h.region,h.cursor.afterInvoke cursorRoom out,
+  exact ⟨h.rootSlot.after out.writes,h.region,h.cursor.afterInvoke cursorRoom out,
     held,parent,child,out.isa cursorRoom h.isa,
     (fun diff node => (h.siblings diff node).below p out.writes),
     (fun away pages => (h.pages away pages).stack p out.writes (by decide +kernel)),
-    fun ro => Next.keepReadOnly out.writes (h.constants ro)⟩
+    fun ro => Next.keepReadOnly out.writes (h.constants ro),out.writes.has h.guardWord,
+    h.slotRef.below p out.writes⟩
 
 theorem Live.enter (h : Live origin b src.mem a word i) (base : Cursor.Range b.limit)
     (small : Cursor.wide b.limit = false) (hi : i < count b)
@@ -87,8 +88,12 @@ theorem Live.next (h : Live origin b src.mem a word i) (p : Plan b) (base : Curs
     exact fin.keep post p h.held.frame (before hit) (Nat.le_trans (by decide +kernel) lo)
       (Nat.le_trans hi (by decide +kernel))
   have slot : RootSlot v.mem a := by rw [same]; exact h.rootSlot.after enter.writes
-  refine ⟨preserved,⟨h.root,fin.rootSlot post p h.held.frame slot,h.region,?_,held,parent,?_,isa,
-    ?_,?_,preserve⟩,?_⟩
+  have counter : Has v.mem preemptPA 4 := by rw [same]; exact enter.writes.has h.guardWord
+  have slotRef : RootRef b v.mem a := by rw [same]; exact h.slotRef.below p enter.writes
+  obtain ⟨value,current⟩ := counter
+  refine ⟨preserved,⟨fin.rootSlot post p h.held.frame slot,h.region,?_,held,parent,?_,isa,
+    ?_,?_,preserve,⟨value,fin.keep post p h.held.frame current (by decide +kernel) (by decide +kernel)⟩,
+    slotRef.install p h.held.frame post fin⟩,?_⟩
   · rw [offset_succ]
     exact cursor
   · rw [BitVec.ofNat_add]

@@ -63,9 +63,10 @@ include hc image p
 theorem enterBatch (h : Mapping img b s a word inv) :
     ∃ t, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg KA.cursorMap
       (s.own cpu) DirectMap.Enter.rows Check.entry (t.own cpu) ∧
-      Install.Series.Prepared b (batch inv word) t 0 ∧ Live img b t.mem a word inv := by
+      Install.Series.Prepared b (batch inv word) t 0 ∧ Live img b t.mem a word inv ∧
+      DirectMap.Enter.Saved cursorDepth s.regs t.mem := by
   obtain ⟨t,path,out⟩ := enterLeaf (rsw := rsw) cpu hc image h
   have live := h.retain p out
-  exact ⟨t,path,h.prepared out live,live⟩
+  exact ⟨t,path,h.prepared out live,live,out.saved⟩
 
 end M0.Runtime.Kspace.Table.Boot.KernelMap

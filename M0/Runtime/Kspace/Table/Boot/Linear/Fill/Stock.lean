@@ -22,8 +22,9 @@ theorem wholeStock (entry : Reached img b s t r a x word) (call : ReadyNext b t 
   obtain ⟨_,first⟩ := entry.first
   obtain ⟨away,_⟩ := (first.install small).1.localPages p cov small
   have prior : Stock img b t.mem (result b r a).cache.pending.reverse
-      (result b r a).cache.count word :=
-    ⟨entry.localPages p cov small,entry.live.constants (entry.constants p cov small),entry.live.isa⟩
+      (result b r a).cache.count word a :=
+    ⟨entry.localPages p cov small,entry.live.constants (entry.constants p cov small),
+      entry.live.isa,entry.live.guardWord,entry.live.slotRef⟩
   obtain ⟨_,out,post⟩ := call.trace
   obtain ⟨_,returned,test⟩ := out.trace
   obtain ⟨_,drop,_,back⟩ := returned.trace
@@ -52,7 +53,7 @@ theorem Complete.stock (h : Complete img b s z r a x word) (p : Plan b)
 
 theorem Selected.stock (h : Selected img b s z r a x word) (p : Plan b)
     (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false) :
-    Stock img b z.mem (reserve b r a).pending.reverse (reserve b r a).count word := by
+    Stock img b z.mem (reserve b r a).pending.reverse (reserve b r a).count word a := by
   obtain ⟨t,_,⟨_,done,lookup⟩,_,_,_,rfl⟩ := h.trace
   exact (done.stock p cov small).stack p lookup.writes (by decide +kernel)
 

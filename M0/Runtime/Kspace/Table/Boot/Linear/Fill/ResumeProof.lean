@@ -63,7 +63,8 @@ theorem DroppedTail.resumed (drop : DroppedTail b t u r a word)
     exact ret.edits.keep p drop.rootSlot (by decide +kernel) (by decide +kernel)
   rw [← test.mem] at locked parent child isa empty
   have saved : savedBounds w = savedBounds t := by
-    rw [savedBounds,savedBounds,test.keeps 18 (by decide),test.keeps 9 (by decide),
+    rw [savedBounds,savedBounds,test.keeps 8 (by decide),test.keeps 18 (by decide),test.keeps 9 (by decide),
+      ret.regs 8 (by decide),drop.keeps 8 (by decide),
       ret.regs 18 (by decide),ret.regs 9 (by decide),drop.keeps 18 (by decide),drop.keeps 9 (by decide)]
   have gp := (test.keeps 3 (by decide)).trans (ret.gp.trans drop.gp)
   have siblings : PreservesSiblings b t.mem w.mem a := by
@@ -71,7 +72,7 @@ theorem DroppedTail.resumed (drop : DroppedTail b t u r a word)
     exact fun _ old => preserveIdle ret.edits p (old.below p drop.writes)
   refine ⟨DescriptorCall.ofPost p drop.parents.root frame post slot gp isa locked parent child bounds
     empty siblings saved,?_,v,w,test,post,saved⟩
-  intro image xs balance away old
+  intro image xs balance owner away old
   have stock := preserveStock ret.edits p away (old.stack p drop.writes (by decide +kernel))
   rw [← test.mem] at stock
   exact stock.stack p post.writes (by decide +kernel)

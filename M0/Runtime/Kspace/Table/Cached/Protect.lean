@@ -71,7 +71,7 @@ theorem acquire (h : Archive b root y used (a :: xs) m) (p : Plan b)
     exact (h.children a mem).2.2.1 List.mem_cons_self
   have kept := effect.preserveWith (P := fun t => Archive b root y used (a :: xs) t)
     p room low h.frame child h
-    (fun prior writes lo => prior.stack p writes lo)
+    (fun prior writes lo => prior.stack p writes (Nat.le_trans lo (by decide +kernel)))
     (fun prior frame touched writes lo hi => prior.descriptor p frame writes lo hi
       (touched.elim (fun e => .inr (.inl e)) (fun eq => .inl (eq.symm ▸ fresh))))
   refine ⟨kept.frame,kept.separate,kept.stray,kept.space,?_⟩

@@ -105,6 +105,8 @@ import MachCSL.SmodeDevDefs
 import MachCSL.SmodeMemFacts
 import MachCSL.StackOwnBounds
 import MachCSL.Superpage
+import MachCSL.Supervisor.BootFetch.Asid
+import MachCSL.Supervisor.BootFetch.Resident
 import MachCSL.Tactic.Address
 import MachCSL.Tactic.Code
 import MachCSL.Tactic.Elf

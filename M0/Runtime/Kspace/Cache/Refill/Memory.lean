@@ -44,12 +44,10 @@ theorem keepAt (word : Word s.mem q k z)
     exact taken
   exact .inl (show (localFirst d).toNat + 104 ≤ q.toNat by omega)
 
-theorem keep (word : Word s.mem q k z) (lo : initRoPA.toNat ≤ q.toNat)
+theorem keep (word : Word s.mem q k z) (lo : initStackPA.toNat + initStackSize ≤ q.toNat)
     (cache : apart Enter.borrowPA 8 q k) (pool : apart Pool.borrowPA 8 q k) :
     Word t.mem q k z := by
-  apply post.keepAt h word _ cache pool
-  rw [← h.room.endAt]
-  exact Nat.le_trans h.room.below lo
+  exact post.keepAt h word (Nat.le_trans (Nat.add_le_add_left h.room.upper _) lo) cache pool
 
 theorem held : Word t.mem Enter.borrowPA 8 (-1) ∧ Word t.mem Pool.borrowPA 8 (-1) := by
   obtain ⟨_,_,_,_,_,_,claim,save,borrow,order,_,frame⟩ := post.steps

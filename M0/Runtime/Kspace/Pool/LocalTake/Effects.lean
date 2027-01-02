@@ -62,10 +62,10 @@ theorem safe : Finish.At.Safe base 18 :=
   ⟨totalSep h.detach.table h.separate.destructor,totalSep h.detach.table h.separate.callback⟩
 
 theorem outside {q : PAddr} {len : Nat} (sep : apart (physical base) (Insertion.bytes 18) q len)
-    (fixed : initRoPA.toNat ≤ q.toNat ∧ apart ListId.counter 8 q len ∧
-      q.toNat+len ≤ Input.Tail.apPA.toNat := by decide +kernel) : Outside base d q len :=
-  ⟨.inl (Nat.le_trans h.drop.below fixed.1),.inl (Nat.le_trans h.split.below fixed.1),
-    fixed.2.1,sep,fixed.2.2⟩
+    (fixed : initStackPA.toNat + initStackSize ≤ q.toNat ∧ apart ListId.counter 8 q len ∧
+      q.toNat+len ≤ Input.Tail.apPA.toNat := by decide +kernel) : Outside base d q len := by
+  obtain ⟨drop,spill⟩ := Transfer.Global.beforeShared (len := len) h.aligned h.enough h.below fixed.1
+  exact ⟨drop,spill,fixed.2.1,sep,fixed.2.2⟩
 
 theorem dispatchAfter (e : Effect base d s.mem n) : Finish.Dispatch n :=
   ⟨e.keep h.dispatch.destructor (h.outside h.separate.destructor),

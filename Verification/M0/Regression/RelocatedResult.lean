@@ -72,7 +72,7 @@ theorem endpoint : Boot.Linear.count config = 2 ∧ (Boot.Linear.tailPage config
     (Boot.DescriptorMap.guard config).index = 1 ∧
     (Boot.DescriptorMap.width config).width = 4096 ∧
     Boot.DescriptorMap.mappedLeaves config = 512 ∧ Boot.DescriptorMap.bytesLeft config = 0 ∧
-    Boot.KernelStart.prepared config = true ∧ Boot.KernelStart.finalPC config = Boot.KernelMap.nextPC := by decide +kernel
+    Boot.KernelStart.prepared config = true ∧ Boot.KernelStart.resumePC config = Boot.KernelResume.backPC := by decide +kernel
 
 section
 variable [Board] {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx]
@@ -82,7 +82,7 @@ theorem kernel [BootWindow] : KernelSafety (GF := GF) tree :=
 
 theorem start [Reset.StubWindow] (host : resources.Covered machine)
     (wanted : Option Nat) (ok : wanted.getD 3 ∈ resources.ids) (reset : Bool) :
-    DirectAt (GF := GF) tree 0x200000 (placement (wanted.getD 3)) reset Boot.KernelMap.nextPC := by
+    DirectAt (GF := GF) tree 0x200000 (placement (wanted.getD 3)) reset Boot.KernelResume.backPC := by
   let hid := wanted.getD 3
   have picked : (if reset then (planned hid).reset else (planned hid).supervisor) =
       some (placement hid) := by cases reset <;> rfl
@@ -107,7 +107,7 @@ example (m : MachineConfig) (fw : Nat) : ¬ ∃ pa, LaunchConditions m image tre
 section
 regression_board (M0.Regression.machineAt 4 128)
 example {hlc : Iris.HasLC} {GF : Iris.BundledGFunctors} [MachGS hlc GF] [CurCtx] (reset : Bool) :
-    DirectAt (GF := GF) tree 0x200000 (placement 3) reset Boot.KernelMap.nextPC :=
+    DirectAt (GF := GF) tree 0x200000 (placement 3) reset Boot.KernelResume.backPC :=
   start (by decide +kernel) none (by decide) reset
 end
 

@@ -46,9 +46,16 @@ derive_cpus sample as processors
 def site := Success.arguments
 def sp := site.stack
 def cur := site.cursor
-def opening := search.opening
+-- The standalone diagnostic checks inspect an actual child cursor.
+-- Production argument proofs stop earlier and derive that cursor.
+elab "inspect_opening%" : term => do
+  match FindNext.proposeOpening image sample site (min 512 (Fdt.word sample 36)) with
+  | .ok x => return toExpr x
+  | .error msg => throwError "{msg}"
+
+def opening : Opening := inspect_opening%
 def library := search.args
-theorem checked : opening.checked = true := search.start
+theorem checked : opening.checked = true := by kernel_rfl
 
 def selected (dt : File) (j : Nat) :=
   Fdt.cstr dt (j+4) (Opening.limit dt-(j+4)) == some (Fdt.ascii "cpus")

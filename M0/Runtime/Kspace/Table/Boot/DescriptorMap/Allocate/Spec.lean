@@ -17,6 +17,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
@@ -30,16 +31,16 @@ def installed (i : Nat) (fresh : PAddr) :=
 
 /-- Resource facts at a call boundary. A cache hit consumes the
 last slot, leaving xs intact. -/
-structure Inputs (img : Image) (b : BootConfig) (s : State)
+structure Inputs (img : Image) (b : BootConfig) (owner : PAddr) (s : State)
     (a fresh old word : PAddr) (xs : List PAddr) : Prop where
   gp : s.regs.get 3 = KA.cpuLocal
   parent : Memset.Region b.ram a 4096
   region : Memset.Region b.ram fresh 4096
-  stock : Stock img b s.mem (xs ++ [fresh]) old word
+  stock : Stock img b s.mem (xs ++ [fresh]) old word owner
   away : a ∉ xs ++ [fresh]
   spent : fresh ∉ xs
 
-theorem Inputs.distinct (h : Inputs img b s a fresh old word xs) : fresh ≠ a := by
+theorem Inputs.distinct (h : Inputs img b owner s a fresh old word xs) : fresh ≠ a := by
   intro eq
   exact h.away (List.mem_append_right _ (by rw [eq]; exact .head _))
 
@@ -69,10 +70,10 @@ theorem Request.frame (h : Request b s u a l rank d source hi i) : Slot.Frame b 
 /-- A callback can be issued from Cursor::new or CursorMut::map.
 The caller supplies a copied entry followed by the guard reference,
 which can be at a noncontiguous address in the caller's frame. -/
-structure Invocation (img : Image) (b : BootConfig) (c : State)
+structure Invocation (img : Image) (b : BootConfig) (owner : PAddr) (c : State)
     (a fresh old word : PAddr) (l : BitVec 8) (n : BitVec 16)
     (d : Nat) (sp ref : PAddr) (i : Nat) (xs : List PAddr) : Prop
-    extends Inputs img b c a fresh old word xs where
+    extends Inputs img b owner c a fresh old word xs where
   site : CallbackSite d sp
   call : AllocEntry.Indirect b c a d sp ref 0 l
   held : Cursor.Lock.HeldAt b c.mem a l
@@ -103,7 +104,7 @@ structure Preserved (b : BootConfig) (m n : Memory) (a fresh : PAddr) (d : Nat) 
     q.toNat + k ≤ initStackPA.toNat + initStackSize → Word n q k val
   idle : KeepsIdle b m n a fresh
 
-structure Completion (img : Image) (b : BootConfig) (c z : State)
+structure Completion (img : Image) (b : BootConfig) (owner : PAddr) (c z : State)
     (a fresh old word : PAddr) (l : BitVec 8) (n : BitVec 16)
     (d : Nat) (sp ref : PAddr) (xs : List PAddr) : Prop where
   trace : ∃ y, CallbackReturnAt c y fresh d sp ∧ z = AllocEntry.returned c.regs y
@@ -111,14 +112,14 @@ structure Completion (img : Image) (b : BootConfig) (c z : State)
   parent : Cursor.Lock.HeldAt b z.mem a l
   count : Word z.mem (Slot.pa b a 0) 2 (n+1)
   claim : ClaimedChild b z.mem fresh l
-  stock : Stock img b z.mem xs (old-4096) word
+  stock : Stock img b z.mem xs (old-4096) word owner
   debit : (old-4096).toNat + 4096 = old.toNat
   locks : KeepsLocks b c.mem z.mem fresh
   idle : KeepsIdle b c.mem z.mem a fresh
 
 /-- The callee publishes one pointer and returns the new guard
 while the parent guard remains in the caller's frame. -/
-structure Returned (img : Image) (b : BootConfig) (s z : State)
+structure Returned (img : Image) (b : BootConfig) (owner : PAddr) (s z : State)
     (a fresh old word : PAddr) (l : BitVec 8) (rank : PAddr) (d : Nat) (source hi : PAddr) (xs : List PAddr) : Prop where
   stack : z.regs.get 2 = Cursor.New.sp d
   ra : z.regs.get 1 = Cursor.Child.afterPC
@@ -130,7 +131,7 @@ structure Returned (img : Image) (b : BootConfig) (s z : State)
   parent : Cursor.Lock.HeldAt b z.mem a l
   count : Word z.mem (Slot.pa b a 0) 2 1
   claim : ClaimedChild b z.mem fresh l
-  stock : Stock img b z.mem xs (old-4096) word
+  stock : Stock img b z.mem xs (old-4096) word owner
   debit : (old-4096).toNat + 4096 = old.toNat
   space : Walk.StackSpace z.mem
   locals : Cursor.New.FrameArgs z.mem d source hi
@@ -142,14 +143,14 @@ structure Returned (img : Image) (b : BootConfig) (s z : State)
 /-- The caller owns both the blank parent table and a pool containing
 the cached frame. The callee returns both tables and the depleted pool. -/
 def contract [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
-    (cpu : CPU) (real : BootImage) (pool : FreeRAM) (img : Image) (b : BootConfig) (s u : State)
+    (cpu : CPU) (real : BootImage) (pool : FreeRAM) (img : Image) (b : BootConfig) (owner : PAddr) (s u : State)
     (a fresh old word : PAddr) (l : BitVec 8) (rank : PAddr) (d i : Nat) (source hi : PAddr)
     (xs : List PAddr) : Binary.Contract GF where
   entry := AllocEntry.allocatePC
   exitPC := Cursor.Child.afterPC
   code := rows
   pre := iprop(u.own cpu ∗ block a 4096 (fun _ => 0) ∗ real.pool pool.free)
-  post := iprop% ∃ z : State, ⌜Returned img b s z a fresh old word l rank d source hi xs⌝ ∗
+  post := iprop% ∃ z : State, ⌜Returned img b owner s z a fresh old word l rank d source hi xs⌝ ∗
     z.own cpu ∗ block a 4096 (installed i fresh) ∗ block fresh 4096 (fun _ => 0) ∗
     real.pool (pool.takeRange fresh 4096).free
 

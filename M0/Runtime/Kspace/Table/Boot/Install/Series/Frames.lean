@@ -21,6 +21,12 @@ variable {q : Request}
 
 variable {f : Memory} {x : PAddr}
 
+theorem Preserved.rootRef (h : Preserved b q o m) (p : Plan b) (frame : Slot.Frame b q.node)
+    (old : RootRef b o a) : RootRef b m a := by
+  have high := Nat.le_trans Cursor.Dfs.Root.stackBelow (old.frame.afterData p)
+  exact ⟨old.frame,h.edits.headers old.count high
+    (old.separate p frame (Nat.le_refl _) (by omega))⟩
+
 theorem Preserved.refl (b : BootConfig) (q : Request) (m : Memory) : Preserved b q m m :=
   ⟨.refl,fun old _ _ _ _ => old⟩
 
@@ -53,6 +59,13 @@ theorem Preserved.rank (h : Preserved b q o m) (p : Plan b) (frame : Slot.Frame 
   have three : (Slot.pa b q.node 0 + 3).toNat = (Slot.pa b q.node 0).toNat + 3 :=
     Slot.fieldNat (i := 3) (frame.paAligned p 0 (by decide)) (by decide)
   exact h.edits.headers before (by omega) (.inl (by omega))
+
+theorem Preserved.has (h : Preserved b q o m) (old : Has o a k) : Has m a k := by
+  have edits := h.edits
+  clear h
+  induction edits with
+  | refl => exact old
+  | stack _ write _ ih | count _ write ih => exact write.has ih
 
 theorem Preserved.isa (h : Preserved b q o m) (p : Plan b) (frame : Slot.Frame b q.node)
     (before : PTE.Encode.ISA o q.word) : PTE.Encode.ISA m q.word := by

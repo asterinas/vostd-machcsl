@@ -14,6 +14,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
@@ -41,13 +42,13 @@ variable {sp ref : PAddr} {n : BitVec 16}
 /-- A successful cache hit publishes a child in the specified slot.
 All other bytes of the parent page are preserved. -/
 theorem callback (elf : Kspace.Next.ImageOK img)
-    (h : Invocation img b c a fresh old word l n d sp ref i xs)
+    (h : Invocation img b owner c a fresh old word l n d sp ref i xs)
     (one : Cached.Fresh b root pool fresh)
     (dest : PAddr) (ra : jumpPc (c.regs.get 1) = dest) (f : Bytes) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.allocatePC
       iprop((AllocEntry.tested c d a l 0 sp ref).own cpu ∗ block a 4096 f ∗ real.pool pool.free)
       rows dest
-      iprop(∃ z : State, ⌜Completion img b c z a fresh old word l n d sp ref xs⌝ ∗
+      iprop(∃ z : State, ⌜Completion img b owner c z a fresh old word l n d sp ref xs⌝ ∗
         z.own cpu ∗ block a 4096 (AllocEntry.Install.updated f i (Encode.encoded fresh 0)) ∗
         block fresh 4096 (fun _ => 0) ∗ real.pool (pool.takeRange fresh 4096).free) := by
   let parent := block (GF := GF) a 4096 f
@@ -77,10 +78,10 @@ theorem callback (elf : Kspace.Next.ImageOK img)
   exact out
 
 theorem valid (elf : Kspace.Next.ImageOK img)
-    (h : Inputs img b s a fresh old word xs)
+    (h : Inputs img b owner s a fresh old word xs)
     (request : Request b s u a l rank d source hi i)
     (deep : 384 ≤ d) (one : Cached.Fresh b root pool fresh) :
-    (contract (GF := GF) cpu real pool img b s u a fresh old word l rank d i source hi xs).Valid
+    (contract (GF := GF) cpu real pool img b owner s u a fresh old word l rank d i source hi xs).Valid
       phys (Tree.token cpu b rsw) cpu cfg := by
   obtain ⟨c,sent,call,rfl⟩ := request.trace
   have ready := h.invocation p request sent call deep

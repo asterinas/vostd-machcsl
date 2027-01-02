@@ -1,4 +1,5 @@
 import M0.Certificates.Generation.FindNext
+import M0.DeviceTree.Format.RootFields
 import M0.Certificates.Family.Queries.FindNext.Success.Sites
 import M0.Certificates.Family.Queries.FindNext.Success.Call
 
@@ -16,21 +17,24 @@ deriving instance Lean.ToExpr for Span
 deriving instance Lean.ToExpr for Word
 deriving instance Lean.ToExpr for Stage
 deriving instance Lean.ToExpr for MatchPath
+deriving instance Lean.ToExpr for Piece
 deriving instance Lean.ToExpr for Call
 
-def Span.params (span : Span) (dt : File) (j : Nat) : Option Params :=
-  Opening.descriptorParams dt j span.alignment span.room
+def Span.params (span : Span) (dt : File) (j parent : Nat) : Option Params :=
+  Pattern.parameters dt (j-span.alignment) ((Fdt.word dt 12-512)/8*8)
+    (Opening.limit dt-j-span.room) 0 0 0 0 0 parent (Opening.limit dt-parent-span.room)
 
-def MatchPath.params (path : MatchPath) := path.span.params
+def MatchPath.params (path : MatchPath) (dt : File) (j : Nat) :=
+  Opening.descriptorParams dt j path.span.alignment path.span.room
 
 private def placeholder (names : Regs) : Value → Value
   | .reg i =>
     .reg ((placeholders.find? fun r => decide (names.get r = .reg i)).getD i)
   | x => x
 
-private def firstShelf (a : SiteInfo) (c : Cut) : Shelf :=
+private def firstShelf (a : SiteInfo) (cells : Cells) : Shelf :=
   (List.ofFn fun i : Fin 13 =>
-    Word.mk (slot (a.stack+336) i) (Arg.const (placeholder labels (value c.cells (a.stack+336) i)))) ++
+    Word.mk (slot (a.stack+336) i) (Arg.const (placeholder labels (value cells (a.stack+336) i)))) ++
     [⟨a.cursor+16,.literal KA.earlyInfo⟩,⟨a.cursor+24,.literal Chosen.returnPC⟩]
 
 /-- Keep the find_node spill slots and the words restored by the
@@ -51,33 +55,30 @@ def callerShelf [Stack.Window] (outer : PAddr) (b : SiteInfo) (p : Params) (q : 
     else none
 
 /-- Collect the opening and matched suffix, omitting the entire walk
-between them. The caller selects the live words at the first child. -/
+between them. The caller selects the live words before the structural root traversal. -/
 def proposeCall [Stack.Window] (d : Data) (dt : File) (j : Nat) (site : SiteInfo)
     (start : Cut) (stop : PAddr) (saved : Params → Pattern.ISA.Snapshot → Shelf)
     (budget : Nat := 4096) : Except String Call := do
   let span : Span := ⟨j%8,min 512 (Opening.limit dt-j)⟩
-  let some p := span.params dt j | throw "invalid component offsets"
+  let some doc := Fdt.Format.decode dt .opaque | throw "invalid structure"
+  let some p := span.params dt j (Fdt.Format.Library.fieldsAt doc.tokens) | throw "invalid component offsets"
   let entry : Pattern.ISA.Snapshot := ⟨start.pc,start.regs.map Arg.const,
     start.cells.map fun c => ⟨c.pos,c.width,Arg.const c.value⟩⟩
   let (n,book,t) ← Pattern.Observation.collect d p d.writable entry budget
-    (fun _ pc => pc == FindTail.descend) (project p)
-  let some (.ptr first) := lookup (offset (site.cursor+0)) 8 (t.state.eval p).cells
-    | throw "missing first sibling cursor"
-  let pos := Fdt.word dt 8
-  let root : Opening := ⟨entry,n,book,t,pos%8,min 512 (Fdt.word dt 36),first.toNat-pos⟩
+    (fun _ pc => pc == RootFields.Padding.enter) (project p)
   let shelf := saved p t
-  let (k,reads,u) ← Pattern.Observation.collect d p d.writable (rooted t (span.window site) shelf)
+  let (k,reads,u) ← Pattern.Observation.collect d p d.writable (rooted span.parent (span.window site) shelf)
     budget (fun _ pc => pc == stop) (project p)
-  return ⟨root,span,⟨shelf,k,reads,u⟩⟩
+  return ⟨⟨entry,t,book,none⟩,n,span,⟨shelf,k,reads,u⟩⟩
 
-def proposeMatch (img : Image) (dt : File) (a b : SiteInfo) (x : Opening) (j : Nat)
+def proposeMatch (img : Image) (dt : File) (a b : SiteInfo) (saved : Cells) (j : Nat)
     (budget : Nat := 4096) : Except String MatchPath := do
   let d := Reloc.Args.data img dt
   let span : Span := ⟨j%8,min 512 (Opening.limit dt-j)⟩
-  let some p := span.params dt j | throw "invalid matched node offsets"
-  let first := firstShelf a (x.boundary a dt)
+  let some p := Opening.descriptorParams dt j span.alignment span.room | throw "invalid matched node offsets"
+  let first := firstShelf a saved
   let (n,book,mid) ← Pattern.Observation.collect d p d.writable
-    (enter (span.window a) first) budget (fun i pc => i>1 && pc == FindTail.descend) (project p)
+    (enter (span.window a) first) budget (fun i pc => i>1 && pc == RootFields.Padding.enter) (project p)
   let second := callerShelf a.cursor b p mid
   let (k,rest,last) ← Pattern.Observation.collect d p d.writable
     (enter (span.window b) second) budget (fun _ pc => pc == M0.Args.returnPC) (project p)

@@ -47,8 +47,13 @@ theorem IteratedAt.again (h : IteratedAt c z u d pa va n) (more : n ≠ 0) :
     Largest.Next.PostAt c z u d pa va n := by
   have out := h.post
   rw [Loop.PostAt,ite_eq_right more] at out
-  obtain ⟨v,ready,same,⟨gp,_⟩,sent⟩ := out
-  exact ⟨v,ready,sent,same,gp⟩
+  obtain ⟨v,ready,same,⟨gp,bounds⟩,sent⟩ := out
+  exact ⟨⟨v,ready,sent,same,gp⟩,rootKept sent bounds⟩
+
+theorem IteratedAt.root (h : IteratedAt c z u d pa va n) : u.regs.get 8 = z.regs.get 8 := by
+  by_cases empty : n = 0
+  · rw [h.done empty]; rfl
+  exact (h.again empty).root
 
 theorem IteratedAt.progress (h : IteratedAt c z u d pa va n) (more : n ≠ 0) :
     Loop.RangeAt (u.regs.get (Mapper.ahead c)) (u.regs.get (Mapper.virt c)) (u.regs.get (Mapper.len c)) ∧

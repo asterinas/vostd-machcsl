@@ -30,17 +30,17 @@ include hc image p cov ram
 theorem complete (h : Invoked img b s v r a x word parent) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (invokePC b)
       iprop(v.own cpu ∗ assets b real r a word parent)
-      (storeRows ++ KernelMap.unlockRows) (finalPC b)
+      (storeRows ++ closeRows) (referencePC b)
       iprop(∃ q : PAddr, ∃ z : State, ⌜Reached img b s z r a x word q⌝ ∗
         z.own cpu ∗ outputPages b real r a word q) := by
   have fill := write (rsw := rsw) (real := real) cpu hc image p cov ram h
   refine fill.bind (own := fun t : State => iprop(t.own cpu ∗ outputPages b real r a word parent)) ?_
   intro t done
-  obtain ⟨z,path,reach⟩ := finish (rsw := rsw) cpu hc image p cov ram done
+  have path := finish (rsw := rsw) cpu hc image p cov ram done
   apply (path.frame _).consequence .rfl
-  iintro H
+  iintro ⟨⟨%z,%reach,Hz⟩,Hp⟩
   iexists parent,z
-  iframe H
+  iframe Hz Hp
   ipureintro
   exact reach
 
@@ -48,7 +48,7 @@ theorem mapImage (elf : Kspace.Next.ImageOK img) (h : FirstMapping img b s u r a
     (small : Cursor.wide b.limit = false) (isa : DirectMap.PTE.Encode.ISA s.mem word)
     (region : Backed b) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DirectMap.returnPC
-      iprop(u.own cpu ∗ mappedPage b real r a word) finalRows (finalPC b)
+      iprop(u.own cpu ∗ mappedPage b real r a word) finalRows (referencePC b)
       iprop(∃ parent : PAddr, ∃ z : State, ⌜Reached img b s z r a x word parent⌝ ∗
         z.own cpu ∗ outputPages b real r a word parent) := by
   have first := invoke (rsw := rsw) (real := real) cpu hc image p cov ram elf h small isa region

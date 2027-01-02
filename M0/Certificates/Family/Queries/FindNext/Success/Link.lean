@@ -1,6 +1,6 @@
 import M0.Certificates.Family.Queries.FindNext.Success.Proof
 
-/-! Complete the argument parser from two structural sibling traversals and the matched-call contracts. -/
+/-! The two matched argument calls share the same structural sibling traversal. -/
 namespace M0.Runtime.Reloc.Family.Queries.FindNext.Success
 open MachCSL LeanRV64D M0.Early M0.Bare M0.Mapped
 open SkipEnter.Function (Tree Agrees)
@@ -13,8 +13,7 @@ variable {img : Image} {dt : File} {mask : Mask} {j k mid limit depth stop m fue
   {s : Model} {t : Cut}
 
 open Pattern (Params)
-variable {a b : SiteInfo} {p : Params} {path : MatchPath} {x : Opening}
-  {first : Nat}
+variable {a : SiteInfo} {first : Nat}
 
 /-- A caller can be at the target child already, or it has to skip a
 nonempty chain of earlier children and inspect its successor. The
@@ -35,27 +34,5 @@ theorem Prefix.follow
   cases before with
   | here => exact ⟨m,t,pre,Keeps.refl⟩
   | skipped route fit tag room => exact pre.through route fit tag room
-
-/-- Both lookups reach the same candidate, which may be the first child.
-They need not spend the same number of blocks. The result includes
-the original zero discriminant in the initrd slot. -/
-theorem MatchPath.trace
-    (root : x.checked = true)
-    (start : x.accepts a img dt mask = true)
-    (args : Prefix a img dt mask (Opening.limit dt) (x.first dt) j)
-    (initrd : Prefix b img dt mask (Opening.limit dt) (x.first dt) j)
-    (code : path.checked a b = true)
-    (accept : path.accepts a b p mask img dt x j = true) :
-    ∃ n, Family.Trace mask (Reloc.Args.data img dt) Reloc.Args.Final (Reloc.Args.start dt) n := by
-  obtain ⟨firstCode,secondCode⟩ := Bool.and_eq_true_iff.mp code
-  simp only [MatchPath.accepts,Bool.and_eq_true,decide_eq_true_eq] at accept
-  obtain ⟨⟨⟨⟨⟨⟨⟨ptr,ptr'⟩,stored⟩,observe⟩,resume⟩,stored'⟩,observe'⟩,exit⟩ := accept
-  obtain ⟨n,t,entry,remains⟩ := args.follow (Entry.first root start)
-  obtain ⟨u,pre,pc,ext⟩ := Stage.transfer firstCode entry ptr
-    ((Available.first stored).keep remains) observe
-  have again : Entry b img dt mask (Opening.limit dt) (x.first dt) (n+path.args.blocks) u :=
-    ⟨pre,pc.trans resume.1,path.args.resume resume ext⟩
-  obtain ⟨m,v,chosen,kept⟩ := initrd.follow again
-  exact ⟨_,Stage.verify secondCode chosen ptr' ((Available.later stored' ext).keep kept) observe' exit⟩
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Success

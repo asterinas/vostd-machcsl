@@ -46,7 +46,7 @@ theorem readonly : ReadOnly img u.mem := by
     unfold apart at *
     omega
   exact fixed ready done (h.post.held.ro inside) gap
-    ⟨lo,gap,Nat.le_trans hi (by decide +kernel)⟩
+    ⟨Nat.le_trans (by decide +kernel) lo,gap,Nat.le_trans hi (by decide +kernel)⟩
 
 theorem collect (room : AllocEntry.Room d)
     (h : Prior img b s t root d old y r₀ q) (f : Taken b t v d y q)

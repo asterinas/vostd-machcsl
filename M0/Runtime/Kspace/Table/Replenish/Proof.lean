@@ -36,7 +36,8 @@ structure Held (img : Image) (b : BootConfig) (m : Memory) (root old : PAddr) (y
 
 theorem held (p : Plan b) (h : Input img b s root d old y) (post : Cache.Refill.Post s t d) :
     Held img b t.mem root old y := by
-  have keep : Reserve.BorrowWrites s.mem t.mem := fun word => post.keep h.ready word
+  have keep : Reserve.BorrowWrites s.mem t.mem := fun word lo =>
+    post.keep h.ready word (Nat.le_trans (by decide +kernel) lo)
   have transfer {q k v} (word : Word s.mem q k v) (lo : initRoPA.toNat ≤ q.toNat := by decide +kernel)
       (cache : apart Cache.Enter.borrowPA 8 q k := by decide +kernel)
       (pool : apart Pool.borrowPA 8 q k := by decide +kernel) : Word t.mem q k v :=

@@ -17,25 +17,25 @@ variable {b : BootConfig} {s t u v z w y j : State} {a word : PAddr}
 
 open FrameMeta
 
-def physicalBounds (b : BootConfig) :=
-  ((Track.region b).base,Descriptor.amount b + (Track.region b).base)
+def physicalBounds (b : BootConfig) (a : PAddr) :=
+  ((Track.region b).base,Descriptor.amount b + (Track.region b).base,Slot.va a 0)
 
 theorem initialBounds (p : Plan b) (small : Cursor.wide b.limit = false)
     (h : FirstMapping img b s t r a x word) :
-    savedBounds t = physicalBounds b := by
+    savedBounds t = physicalBounds b a := by
   obtain ⟨_,src,_,mapped,_,finished⟩ := h.install small
   obtain ⟨_,_,sent⟩ := mapped.choose_spec.2.trace
   obtain ⟨_,_,_,kept,_⟩ := finished.fields sent.ra
-  obtain ⟨q,⟨_,_,_,_,seg⟩,post⟩ := mapped
-  rw [boundsRestored (s := src) kept,post.saved,savedBounds,seg.2,seg.1]
-  change ((Track.region b).base,(Descriptor.pages b <<< 12) + (Track.region b).base) = _
+  obtain ⟨q,⟨_,_,_,_,seg,root⟩,post⟩ := mapped
+  rw [boundsRestored (s := src) kept,post.saved,savedBounds,seg.2,seg.1,root]
+  change ((Track.region b).base,(Descriptor.pages b <<< 12) + (Track.region b).base,Slot.va a 0) = _
   rw [(Descriptor.rounded p.valid).2]
   rfl
 
 theorem Complete.endpoints (h : Complete img b s z r a x word)
     (p : Plan b) (small : Cursor.wide b.limit = false) :
     ∃ t, DescriptorCall b t z a word (Cursor.Dfs.slice b.limit).stop ∧
-      savedBounds t = physicalBounds b := by
+      savedBounds t = physicalBounds b a := by
   obtain ⟨v,out,finish⟩ := h.trace
   rw [(releaseBounds out.bounds small).2]
   by_cases zero : b.limit.toNat % 2^30 = 0
@@ -56,7 +56,7 @@ theorem Complete.next (h : Complete img b s z r a x word)
       DirectMap.Next.length t.regs = Descriptor.amount b := by
   obtain ⟨t,call,eq⟩ := h.endpoints p small
   refine ⟨t,call,?_⟩
-  change (savedBounds t).2 - (savedBounds t).1 = _
+  change (savedBounds t).2.1 - (savedBounds t).1 = _
   rw [eq,physicalBounds,BitVec.add_sub_cancel]
 
 def descriptorStart (b : BootConfig) := Slot.va (trackedStart b) 0

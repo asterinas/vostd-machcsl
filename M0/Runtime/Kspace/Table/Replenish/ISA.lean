@@ -34,14 +34,15 @@ private theorem relockISA {cpus dir} (room : Cache.Refill.Room d)
       cases c
       case' field f => cases f
       all_goals decide +kernel)
-  obtain ⟨lo,mid,hi⟩ := room.bound
+  have lower := room.low
+  have upper := room.upper
+  have stamp := room.tag.2.2
   have first := (Pool.Transfer.Slots.slot (d-192) (by have := room.align; omega)
     (by have := room.low; have := room.upper; omega)).2
-  have low : (physical (Cache.Refill.poolSP d)).toNat + 8 ≤ initRoPA.toNat := by
-    have := room.tag.2.2
+  have low : (physical (Cache.Refill.poolSP d)).toNat + 8 ≤ initStackPA.toNat + initStackSize := by
     change (physical (Cache.Refill.poolSP d)).toNat = _ at first
     omega
-  have last : (Cache.Refill.stamp d).toNat + 1 ≤ initRoPA.toNat := by omega
+  have last : (Cache.Refill.stamp d).toNat + 1 ≤ initStackPA.toNat + initStackSize := by omega
   exact ISA.stack (ISA.stack locked guard low) tag last
 
 theorem Balanced.isa (out : Balanced img b s u root d old y)

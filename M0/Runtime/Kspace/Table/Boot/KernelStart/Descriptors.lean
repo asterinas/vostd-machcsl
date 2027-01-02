@@ -1,4 +1,5 @@
 import M0.Runtime.Kspace.Table.Boot.KernelStart.Walk
+import M0.Runtime.Metadata.Borrow.Slot.Interval
 import M0.Runtime.Kspace.Table.Boot.DescriptorMap.Chain.Lookup
 
 /-! Project descriptor translations from every kernel cursor endpoint, including a nonempty request still waiting for more tables. -/
@@ -84,5 +85,19 @@ theorem Reached.descriptorLookup (h : Reached img b s z r a x word parent)
   dsimp only
   rw [tbl]
   exact valid.resolveBase (va := va) size (j := mappedLeaves b) (Nat.le_refl _) lo hi
+
+/-- Translate a word of any tracked descriptor in the newly built base-page
+mapping. This identifies the exact physical offset used by the boot mapping. -/
+theorem Reached.descriptorCell (h : Reached img b s z r a x word parent)
+    (yes : prepared b = true) (p : Plan b) (small : b.limit.toNat < 2^39) (region : Backed b)
+    (size : DescriptorMap.width b = .base) (f : Slot.Frame b child) (hj : i < 8) :
+    DescriptorLookup b r a word (Slot.va child i) ∧
+    (base b).toNat + ((Slot.va child i).toNat - (descriptorStart b).toNat) =
+      (Slot.pa b child i).toNat := by
+  obtain ⟨lo,hi,addr⟩ := f.interval p small hj
+  have last : (following b).bytes = 0 := of_decide_eq_true (Bool.and_eq_true_iff.mp yes).1
+  refine ⟨h.descriptorLookup p (by simp [Cursor.wide,Nat.not_le.mpr small]) region size lo ?_,addr⟩
+  rw [last,show (0 : PAddr).toNat = 0 from rfl,Nat.sub_zero]
+  exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 8)) hi
 
 end M0.Runtime.Kspace.Table.Boot.KernelStart

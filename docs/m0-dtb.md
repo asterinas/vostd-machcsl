@@ -12,7 +12,7 @@ They live in `M0.Runtime.Fdt.Format` unless indicated otherwise.
 | Do resource queries agree with M0? | [`Library.views_agree`](../M0/DeviceTree/Format/Cpus.lean) | Successful direct node and field iterators, with a successful projection |
 | Can the linked ELF skip a particular subtree? | [`nodeAt`](../M0/DeviceTree/Format/Subtree.lean), [`Valid.skip_query`](../M0/DeviceTree/Format/Link.lean) | A reached call with the required register, memory and stack conditions |
 | Where can a root NOP stop the argument reader? | [`Library.endpoint`](../M0/DeviceTree/Format/Endpoint.lean), [`Library.stopped`](../M0/DeviceTree/Format/Stopped.lean) | A direct search with at least one completed skip and supported comparisons |
-| Can the linked argument parser return? | [`Library.success_trace`](../M0/DeviceTree/Format/Success.lean) | One structure report, both searches and the matching code paths |
+| Can the linked argument parser return? | [`Library.rootSearch_trace`](../M0/DeviceTree/Format/RootSearch.lean) | One structure report, both searches and the matching code paths |
 | Can the kernel use this input? | M0's boot contracts and `BootFile` | Multiple calls, resource constraints and machine execution |
 
 These checks can disagree. For example, `check dt` can accept a
@@ -207,15 +207,23 @@ evidence. The proof recovers both ends of an arbitrary nonempty NOP run.
 the current interpreter. An unsupported comparison or a lookup with no
 completed skip falls outside this checker.
 
-For a hit, [`Library.success_trace`](../M0/DeviceTree/Format/Success.lean)
-uses the same sibling list twice, including an empty list when the
-first child matches. [TreeFirst](../Verification/M0/Regression/TreeFirst.lean)
-checks this case using no comparison templates in either search. The linked argument and initrd lookups
-have separate stack layouts and comparison evidence. The matching paths
-must also pass their observation checks. The resulting guarded
-`Family.Trace` can be reused across allowed payload edits.
-`Library.success_verified` derives the single-file `Reloc.Args.Verified`
-contract. Other callers discharge separate postconditions.
+For the first `/chosen` lookup, [`BeforeRoot.openRoot`](../M0/Certificates/Family/Queries/FindNext/Opening/BeforeRoot/Link.lean)
+uses a [fixed ELF check](../Verification/M0/Search/Root.lean) and the
+[decoded root](../M0/DeviceTree/Format/RootProbe.lean) to handle any
+number of NOPs before the root and its empty name. The default dispatcher
+still includes the second root scan in its first matched path. The optional
+[`Search.retryTrace`](../Verification/M0/Search/Retry.lean) uses
+`retry_match%` to stop earlier and applies the NOP proof to both scans.
+The matched paths still require their observed loads and the expected
+`/chosen` offset modulo eight.
+
+Both lookups share the [root property loop](../M0/DeviceTree/Format/RootFields.lean).
+It skips leading NOPs after the root name and consumes any contiguous
+property list. [TreeFirst](../Verification/M0/Regression/TreeFirst.lean)
+checks both lookups after adding NOPs and properties before the first
+child, `/chosen`. Adding four more NOPs before the root requires the shorter
+path. Moving a NOP between properties blocks this search. Both proofs
+check skipped siblings and yield a guarded `Family.Trace`.
 
 - [Memory](../M0/Certificates/Family/Queries/FindNext/Memory/Link.lean)
   preserves the root property slice across skipped siblings. The returned

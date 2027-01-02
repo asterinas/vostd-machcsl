@@ -82,17 +82,15 @@ structure EndAt (lib : FindNext.Library) (x : FindNext.Opening) (a : FindNext.Si
     (· == v.pos) = some (v.pos,v.stop,v.depth)
   contact : After doc (ascii "chosen") v o
 
-theorem scan_last [Stack.Window] {lib : FindNext.Library} {name : String} (valid : Valid dt doc fill) (hit : Runtime.discover dt = some rs)
+theorem scan_last [Stack.Window] {start : Nat} {lib : FindNext.Library} {name : String} (valid : Valid dt doc fill) (hit : Runtime.discover dt = some rs)
     (last : (report doc name).calls.getLast? = some v)
-    (first : (report doc name).calls.head?.map Visit.pos = some (x.first dt))
+    (first : (report doc name).calls.head?.map Visit.pos = some start)
     (paths : supports lib a img dt (ascii name) doc.hdr.stop (report doc name).calls = true) :
-    lib.scan a img dt (scanMask dt) (FindNext.Opening.limit dt) (x.first dt)
+    lib.scan a img dt (scanMask dt) (FindNext.Opening.limit dt) start
       (· == v.pos) = some (v.pos,v.stop,v.depth) := by
-  apply route_scan (name := name) valid hit
   obtain ⟨code,room⟩ := Bool.and_eq_true_iff.mp paths
   have admitted := ((sequence valid (ascii name)).admits_last valid hit room last).1
-  simp only [route,first,beq_self_eq_true,code,Bool.and_self,guard,ite_true,pure,bind,Option.bind_some]
-  exact admitted
+  exact admitted_scan (name:=name) valid hit first code admitted
 
 theorem checkpoint_sound (valid : Valid dt doc fill) (hit : Runtime.discover dt = some rs)
     (ok : checkpoint lib x a img dt doc.hdr.stop (report doc "chosen").calls = some v) :

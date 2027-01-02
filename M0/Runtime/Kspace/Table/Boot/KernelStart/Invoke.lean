@@ -54,7 +54,7 @@ theorem afterBuild (h : Checked img b s v r a x word parent) :
     have last := of_decide_eq_true done
     obtain ⟨t,ready,built⟩ := h.constructed last enough
     obtain ⟨_,called⟩ := ready.call
-    have path := KernelMap.first (rsw := rsw) cpu hc image p ram called built
+    have path := KernelMap.first (rsw := rsw) cpu hc image p ram called built ready.rootValue
     rw [invokePC,ite_eq_left yes,endpoint,ite_eq_left last,ite_eq_left enough]
     apply (path.frame _).consequence .rfl
     iintro ⟨⟨%z,%out,Hown⟩,Hassets⟩

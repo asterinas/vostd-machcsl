@@ -12,7 +12,7 @@ local instance activeVisit : Stack.Window := .whole
 variable {img : Image} {dt : File} {mask : Mask} {j k mid limit depth stop m fuel : Nat}
   {s : Model} {t : Cut}
 
-variable {a : SiteInfo} {x : Opening} {lib : Library} {select : Nat → Bool}
+variable {a : SiteInfo}
 
 /-- Execution at the recursive child call. Its incoming path may already
 contain writes in the caller's own frame, for example bootargs. -/
@@ -20,11 +20,6 @@ structure Entry (a : SiteInfo) (img : Image) (dt : File) (mask : Mask) (limit j 
   path : Family.advance mask (Reloc.Args.data img dt) (Reloc.Args.start dt) m = some t
   pc : t.pc = FindTail.descend
   args : Ready t.model a.stack a.cursor a.out a.key j limit
-
-theorem Entry.first (checked : x.checked = true) (start : x.accepts a img dt mask = true) :
-    Entry a img dt mask (Opening.limit dt) (x.first dt) x.blocks (x.boundary a dt) := by
-  obtain ⟨path,pc,args⟩ := Opening.enter checked start
-  exact ⟨Lower.masked path,pc,args⟩
 
 section
 variable [Stack.Window] {reserve : Bool}

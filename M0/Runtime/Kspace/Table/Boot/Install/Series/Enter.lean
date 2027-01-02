@@ -77,11 +77,12 @@ theorem enter (before : Prepared b q s k) (h : After b q t i)
     (some : 0 < i) (more : i < q.steps) :
     ∃ u, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (q.pc i)
       (t.own cpu) DirectMap.Enter.rows Check.entry (u.own cpu) ∧
-      Prepared b q u i ∧ Preserved b q t.mem u.mem := by
+      Prepared b q u i ∧ Preserved b q t.mem u.mem ∧
+      DirectMap.Enter.Saved cursorDepth t.regs u.mem := by
   obtain ⟨u,path,out⟩ := DirectMap.Enter.runCursor cpu hc image (Tree.access cpu hc b rsw)
     (h.input ok some more)
   rw [(ok.more more).2]
   rw [DirectMap.Enter.targetFor_same] at path
-  exact ⟨u,path,entered before h carried p ok some more out,retain b out⟩
+  exact ⟨u,path,entered before h carried p ok some more out,retain b out,out.saved⟩
 
 end M0.Runtime.Kspace.Table.Boot.Install.Series

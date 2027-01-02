@@ -53,7 +53,7 @@ theorem stampWord : Word u.mem (stamp d) 1 2 := by
 include ready done in
 theorem fixed {addr : PAddr} {len : Nat} {value : BitVec (8*len)} (word : Word t.mem addr len value)
     (gap : apart (physical Local.primary) (Insertion.bytes 18) addr len := by decide +kernel)
-    (ok : initRoPA.toNat ≤ addr.toNat ∧ apart ListId.counter 8 addr len ∧
+    (ok : initStackPA.toNat + initStackSize ≤ addr.toNat ∧ apart ListId.counter 8 addr len ∧
       addr.toNat+len ≤ Input.Tail.apPA.toNat := by decide +kernel) :
     Word u.mem addr len value :=
   done.effect.keep word (ready.outside gap ok)

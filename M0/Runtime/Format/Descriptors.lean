@@ -39,13 +39,13 @@ private theorem postWindows (img : Image) {rows : Switch.Code}
     windows (GF := GF) img Console.program.rows ⊢ windows img rows :=
   Replay.Program.subsetWindows img (fun _ h => Console.postRows (sub h))
 
-/-- The only extra fact about the log entry needed to map the image.
-The early caller supplies it for the same frame that reaches the formatter. -/
-def logOffset (img : Image) (n : Nat) (f : RegFile) : Prop :=
+/-- The early caller supplies the load offset and the still empty kernel
+page table Once for the very frame that reaches the formatter. -/
+def logFields (img : Image) (n : Nat) (f : RegFile) : Prop :=
   ∀ {r xs m}, Origin img i.config (i.tailStart k img f) n r xs m →
-    Report.Word (frame r xs m).mem KernelFields.offsetPA 8 KA.linked.offset
+    KernelFields.Initial (frame r xs m).mem
 
-theorem toDescriptors (s : i.Firmware k GF) (offset : i.logOffset k img n s.regs)
+theorem toDescriptors (s : i.Firmware k GF) (fields : i.logFields k img n s.regs)
     (code : Console.Linked img) (alloc : Kspace.ImageOK img)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config)
     (clear : tablesClear img = true)
@@ -109,7 +109,7 @@ theorem toDescriptors (s : i.Firmware k GF) (offset : i.logOffset k img n s.regs
     have run := done
     unfold descriptorPost at run
     rw [(i.descriptorAll geo).mpr all.1] at run
-    exact KernelFields.Seed.fromLog (i.plan geo) (offset initial) released ready run
+    exact KernelFields.Seed.fromLog (i.plan geo) (fields initial) released ready run
   have account := i.toKspace (i.logSession k s code) alloc (i.plan geo) submitted real cache kernel
   unfold Binary.resumeAt at account
   icases Hrest with ⟨HF,Hextra⟩

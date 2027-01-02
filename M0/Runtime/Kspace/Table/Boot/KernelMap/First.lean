@@ -35,6 +35,7 @@ theorem width : largest KA.linked.physBase KA.kernelBase kernelLength = .base :=
 structure Mapping (img : Image) (b : BootConfig) (u : State) (a word : PAddr)
     (inv : Cached.Inventory) : Prop extends Live img b u.mem a word inv where
   gp : u.regs.get 3 = KA.cpuLocal
+  rootValue : u.regs.get 8 = Slot.va a 0
   call : ∃ v, Largest.Next.PostAt .kernel v u cursorDepth KA.linked.physBase KA.kernelBase kernelLength
 
 theorem Mapping.sent (h : Mapping img b u a word inv) :
@@ -73,7 +74,7 @@ theorem Copied.request (h : Copied img b t a word inv) (p : Plan b)
   obtain ⟨_,_,sent,_,gp⟩ := call.trace
   exact ⟨two.keep p call.edits (by decide +kernel) (by decide +kernel),
     (sent.keeps 3 (by decide +kernel)).trans (gp.trans ((iter.kept 3 (by decide)).trans h.gp)),
-    v,call⟩
+    call.root.trans ((iter.kept 8 (by decide)).trans h.rootValue),v,call⟩
 
 variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
     [CurCtx] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : Config (GF := GF) cfg)
@@ -81,11 +82,12 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p ram
 
-theorem first (called : Called s t) (h : Built img b t z a child word f inv) :
+theorem first (called : Called s t) (h : Built img b t z a child word f inv)
+    (root : t.regs.get 8 = Slot.va a 0) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DescriptorMap.Regions.returnPC
       (z.own cpu) firstRows KA.cursorMap
       iprop(∃ u : State, ⌜Mapping img b u a word inv⌝ ∗ u.own cpu) := by
-  have before := copy (rsw := rsw) cpu hc image p ram called h
+  have before := copy (rsw := rsw) cpu hc image p ram called h root
   refine before.bind (own := fun q : State => q.own cpu) ?_
   intro q post
   have access := Tree.access cpu hc b rsw

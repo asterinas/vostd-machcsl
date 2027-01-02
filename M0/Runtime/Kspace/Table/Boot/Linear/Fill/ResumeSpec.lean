@@ -24,8 +24,8 @@ def cleanupRows := DirectMap.Empty.rows ++ DirectMap.Next.rows
 
 structure Resumed (b : BootConfig) (t z : State) (a word : PAddr) (allow : PAddr → Prop) : Prop
     extends DescriptorCall b t z a word (count b + 1) where
-  retains : ∀ {img xs balance}, (∀ c, allow c → c ∉ xs) →
-    Stock img b t.mem xs balance word → Stock img b z.mem xs balance word
+  retains : ∀ {img xs balance owner}, (∀ c, allow c → c ∉ xs) →
+    Stock img b t.mem xs balance word owner → Stock img b z.mem xs balance word owner
   trace : ∃ v w, DirectMap.Empty.Post v w ∧
     DirectMap.Next.Post w z cursorDepth (FrameMeta.trackedStart b) ∧
     savedBounds w = savedBounds t
@@ -40,10 +40,10 @@ theorem preserveIdle (edit : DirectMap.Release.Branch.Edits b cursorDepth allow 
   | unlock frame write clear _ => exact old.unlock p frame write clear
   | seq _ _ first last => exact last (first old)
 
-theorem preserveStock {xs : List PAddr} {balance : PAddr}
+theorem preserveStock {owner : PAddr} {xs : List PAddr} {balance : PAddr}
     (edit : DirectMap.Release.Branch.Edits b cursorDepth allow m n) (p : Plan b)
-    (apart : ∀ c, allow c → c ∉ xs) (old : Stock img b m xs balance word) :
-    Stock img b n xs balance word := by
+    (apart : ∀ c, allow c → c ∉ xs) (old : Stock img b m xs balance word owner) :
+    Stock img b n xs balance word owner := by
   induction edit with
   | push write below => exact old.stack p write (Nat.le_trans below (by decide +kernel))
   | unlock frame write _ ok =>

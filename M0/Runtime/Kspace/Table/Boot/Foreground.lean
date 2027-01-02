@@ -88,7 +88,7 @@ theorem foreground [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
   ipureintro
   rw [lockByte free] at lock
   refine ⟨⟨h.ready.frame,region,room,by decide +kernel,?_,parent,root.gp,?_,
-    root.counter,level,lock⟩,?_,count⟩
+    root.counter,level,lock,root.count⟩,?_,count⟩
   · rw [← stack]
     change Next.tableSP + 112 = Next.sp
     decide +kernel

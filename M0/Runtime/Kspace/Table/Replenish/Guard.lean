@@ -32,12 +32,11 @@ structure Guarded (s t : State) (d : Nat) (q : RegMap) : Prop where
 
 theorem place (room : Cache.Refill.Room d) :
     (physical (poolSP d)).toNat = initStackPA.toNat + (d-192) ∧
-    (physical (poolSP d)).toNat + 9 ≤ initRoPA.toNat := by
+    (physical (poolSP d)).toNat + 9 ≤ initStackPA.toNat + initStackSize := by
   have al := room.align
   have lo := room.low
   have hi := room.upper
   have base := (Transfer.Slots.slot (d-192) (by omega) (by omega)).2
-  have endAt : initStackPA.toNat + initStackSize ≤ initRoPA.toNat := by decide +kernel
   exact ⟨base,by rw [poolSP,base]; omega⟩
 
 theorem guardArgs (h : Prior img b s t root d old y r₀ q)

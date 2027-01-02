@@ -43,9 +43,9 @@ theorem Published.registers (h : Published img b s z r a x word child g inv) (p 
   obtain ⟨_,_,q,done,_,ret⟩ := h.trace
   obtain ⟨v,call,previous⟩ := done.endpoints p small
   obtain ⟨u,out,bounds⟩ := call.setup
-  have both : DirectMap.savedBounds u = physicalBounds b := bounds.trans previous
+  have both : DirectMap.savedBounds u = physicalBounds b a := bounds.trans previous
   have left : u.regs.get 9 = base b := congrArg Prod.fst both
-  have right : u.regs.get 18 = length b + base b := congrArg Prod.snd both
+  have right : u.regs.get 18 = length b + base b := congrArg (fun p => p.2.1) both
   have amount : DirectMap.Next.length u.regs = length b := by
     rw [DirectMap.Next.length,left,right,BitVec.add_sub_cancel]
   exact ⟨(ret.regs 2 (by decide)).trans out.stack,
@@ -53,6 +53,14 @@ theorem Published.registers (h : Published img b s z r a x word child g inv) (p 
     (ret.regs 18 (by decide)).trans ((out.keeps 18 (by decide)).trans right),
     (ret.regs 19 (by decide)).trans (out.beginAt.trans (descriptorBase p)),
     (ret.regs 20 (by decide)).trans (out.size.trans amount)⟩
+
+theorem Published.rootValue (h : Published img b s z r a x word child g inv) (p : Plan b)
+    (small : Cursor.wide b.limit = false) : z.regs.get 8 = Slot.va a 0 := by
+  obtain ⟨_,_,_,done,_,ret⟩ := h.trace
+  obtain ⟨_,call,previous⟩ := done.endpoints p small
+  obtain ⟨_,out,bounds⟩ := call.setup
+  exact (ret.regs 8 (by decide)).trans ((out.keeps 8 (by decide)).trans
+    (congrArg (fun v => v.2.2) (bounds.trans previous)))
 
 theorem Published.ready (h : Published img b s z r a x word child g inv) (p : Plan b)
     (small : Cursor.wide b.limit = false) :

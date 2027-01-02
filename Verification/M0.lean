@@ -1,6 +1,7 @@
 import Verification.M0.Artifact
 import Verification.M0.Statuses
 import Verification.M0.DirectPlan
+import Verification.M0.Late
 
 /-! The M0 artifact checks and both launch contracts for all valid
 selections of enabled harts, including the parameterized memory bounds.
@@ -67,7 +68,10 @@ run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``checkedKernelSafety,``hardwareKernelSafety,``checkedResetSafety,
       ``hardwareLog,``selectedLog,``checkedLog,``LogSafety.atChoice,``LogSafety.directAtChoice,
-      ``BootFile.directPlan,``BootFile.report] do
+      ``BootFile.directPlan,``BootFile.report,``Late.symbols,``Late.checks,``Late.coldRcu,
+      ``Late.coldClaim,``Runtime.Late.Rcu.claimedWord,``Runtime.Late.Rcu.Claim.writtenEq,
+      ``Runtime.Kspace.Table.Boot.KernelStart.imageAtomic,
+      ``Input.probeFlagsAtExtension,``Runtime.Late.Probe.arguments] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n
     unless extra.isEmpty do throwError "{name} added dependencies {extra}"
 

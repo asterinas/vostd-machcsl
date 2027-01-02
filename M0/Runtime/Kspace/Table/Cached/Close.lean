@@ -55,6 +55,7 @@ structure Closed (img : Image) (b : BootConfig) (regs : RegMap) (t : State)
   frame : Slot.Frame b root
   mapped : Memset.Region b.ram root 4096
   archive : Archive b root y inv.used inv.pending t.mem
+  refs : Word t.mem (Slot.pa b root 5) 8 1
 
 theorem Ready.preempt (h : Ready img b inv m) (p : Plan b) (w : Writes m m' preemptPA 4) :
     Ready img b inv m' :=
@@ -79,9 +80,13 @@ theorem close (p : Plan b)
   have saved : Acquired img b inv root s.mem := ⟨live,iter.slot,absent⟩
   have savedNodes := (archive.unlock p iter.slot unlock (.inl rfl)).below p enabled
     (by decide +kernel)
+  have refs := unlock.keep iter.refs (.inl (by
+    rw [Unlock.flag_nat iter.slot p,Claim.position p iter.slot 5]
+    omega))
   exact ⟨⟨s,done⟩,counter,count,level,(saved.release p unlock).preempt p enabled,
     (reserve.release p iter.slot reserve.separate unlock).preempt p enabled,
     away,usable,funded,free,(done.keeps 3 (by decide)).trans iter.gp,
-    fun hit => enabled.has (unlock.has (iter.live.space hit)),iter.slot,iter.region,savedNodes⟩
+    fun hit => enabled.has (unlock.has (iter.live.space hit)),iter.slot,iter.region,savedNodes,
+    enabled.keep refs (.inl (Nat.le_trans (by decide +kernel) (iter.slot.afterData p)))⟩
 
 end M0.Runtime.Kspace.Table.Cached

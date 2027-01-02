@@ -1,7 +1,8 @@
 import M0.Runtime.Kspace.Table.Boot.KernelStart.Write
-import M0.Runtime.Kspace.Table.Boot.KernelMap.Install.Unlock
+import M0.Runtime.Kspace.Table.Boot.KernelExit.Resume
 
-/-! End after the image mapping and release, or at the earlier request that still needs a table. -/
+/-! On a funded path, publish the root and enter the activation routine.
+Earlier exits retain the request that still needs another page table. -/
 namespace M0.Runtime.Kspace.Table.Boot.KernelStart
 open MachCSL LeanRV64D M0.Early M0.Mapped Allocation Metadata Metadata.Borrow FrameAllocator
 open Iris Iris.BI Iris.ProofMode
@@ -22,17 +23,19 @@ open DescriptorMap
 open Cursor.Dfs.Start (Depth)
 variable {parent : PAddr} {l : Depth} {page : Page}
 
-def finalPC (b : BootConfig) := if prepared b then KernelMap.nextPC else invokePC b
-def finalRows := invokeRows ++ (storeRows ++ KernelMap.unlockRows)
+def referencePC (b : BootConfig) := if prepared b then KernelResume.refPC else invokePC b
+def closeRows := KernelMap.unlockRows ++ KernelExit.completeRows
+def finalRows := invokeRows ++ (storeRows ++ closeRows)
 
 structure Reached (img : Image) (b : BootConfig) (s z : State) (r : FreeRAM)
     (a : PAddr) (x : BitVec 32) (word parent : PAddr) : Prop where
   trace : if prepared b then
-    ∃ t, Filled img b s t r a x word parent ∧ KernelMap.Unlocked b z (leftover b r a)
+    ∃ t, Filled img b s t r a x word parent ∧
+      ∃ y, KernelMap.Unlocked b y (leftover b r a) a ∧ KernelExit.Resumed y z a
     else Checked img b s z r a x word parent
 
 theorem Reached.done (h : Reached img b s z r a x word parent) (yes : prepared b = true) :
-    KernelMap.Unlocked b z (leftover b r a) ∧
+    (∃ y, KernelMap.Unlocked b y (leftover b r a) a ∧ KernelExit.Resumed y z a) ∧
       ∃ v t, Invoked img b s v r a x word parent ∧ Stored img b t a word (leftover b r a) := by
   have tr := h.trace
   rw [ite_eq_left yes] at tr
@@ -41,6 +44,14 @@ theorem Reached.done (h : Reached img b s z r a x word parent) (yes : prepared b
   rw [ite_eq_left yes] at run
   obtain ⟨v,asked,stored⟩ := run
   exact ⟨unlocked,v,t,asked,stored⟩
+
+theorem Reached.published (h : Reached img b s z r a x word parent) (yes : prepared b = true) :
+    Word z.mem KernelFields.tablePA 8 (Slot.va a 0) ∧
+    Word z.mem (KernelFields.tablePA + 8) 1 2 ∧
+    z.regs.get 10 = Slot.va a 0 ∧ z.regs.get 11 = 1 ∧ z.regs.get 12 = Slot.va a 0 + 40 := by
+  obtain ⟨_,_,resumed⟩ := (h.done yes).1
+  obtain ⟨_,_,post⟩ := resumed.trace
+  exact ⟨post.data,post.flag,post.root,post.inc,post.ref⟩
 
 theorem Reached.more (h : Reached img b s z r a x word parent)
     (live : (following b).bytes ≠ 0) : Chain.Sent z (following b) := by
@@ -64,22 +75,39 @@ variable [BootWindow] {cfg : MConf} {rsw : Nat → BitVec 2} (cpu : CPU) (hc : C
 include hc image p cov ram
 
 theorem finish (h : Filled img b s t r a x word parent) :
-    ∃ z, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (filledPC b)
-      (t.own cpu) KernelMap.unlockRows (finalPC b) (z.own cpu) ∧
-      Reached img b s z r a x word parent := by
+    Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (filledPC b)
+      (t.own cpu) closeRows (referencePC b)
+      iprop(∃ z : State, ⌜Reached img b s z r a x word parent⌝ ∗ z.own cpu) := by
   have tr := h.trace
   by_cases yes : prepared b = true
   · rw [ite_eq_left yes] at tr
     obtain ⟨_,_,stored⟩ := tr
     obtain ⟨_,live,out⟩ := stored.trace
-    obtain ⟨z,path,unlocked⟩ := KernelMap.unlock (rsw := rsw) cpu hc image p cov ram live out
-    rw [filledPC,ite_eq_left yes,finalPC,ite_eq_left yes]
-    exact ⟨z,path,by constructor; rw [ite_eq_left yes]; exact ⟨t,h,unlocked⟩⟩
+    obtain ⟨y,path,unlocked⟩ := KernelMap.unlock (rsw := rsw) cpu hc image p cov ram live out stored.root
+    have after := KernelExit.complete cpu hc image (Tree.access cpu hc b rsw) unlocked
+    rw [filledPC,ite_eq_left yes,referencePC,ite_eq_left yes]
+    apply (path.append after).consequence .rfl
+    iintro ⟨%z,%released,Hz⟩
+    iexists z
+    iframe Hz
+    ipureintro
+    constructor
+    rw [ite_eq_left yes]
+    exact ⟨t,h,y,unlocked,released⟩
   rw [ite_eq_right yes] at tr
   have prior := tr.trace
   rw [ite_eq_right yes] at prior
-  rw [filledPC,ite_eq_right yes,finalPC,ite_eq_right yes]
-  exact ⟨t,Replay.Program.embedTransition (Binary.done cpu cfg _ _) (List.nil_subset _),
-    by constructor; rw [ite_eq_right yes]; exact prior⟩
+  rw [filledPC,ite_eq_right yes,referencePC,ite_eq_right yes]
+  have skip : Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (invokePC b)
+      (t.own cpu) closeRows (invokePC b) (t.own cpu) :=
+    Replay.Program.embedTransition (Binary.done cpu cfg _ _) (List.nil_subset _)
+  apply skip.consequence .rfl
+  iintro Ht
+  iexists t
+  iframe Ht
+  ipureintro
+  constructor
+  rw [ite_eq_right yes]
+  exact prior
 
 end M0.Runtime.Kspace.Table.Boot.KernelStart

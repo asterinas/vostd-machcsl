@@ -36,10 +36,6 @@ theorem Fields.ofKernel (h : KernelFields m) : Fields m := by
   · exact ⟨1,⟨by decide +kernel,h.first⟩,by decide⟩
   exact ⟨8,⟨by decide +kernel,h.second⟩,by decide⟩
 
-theorem Fields.ofTable (table : Mark.Table (layoutFor b).regions m)
-    (offset : Word m offsetPA 8 KA.linked.offset) : Fields m :=
-  .ofKernel (.ofTable table offset)
-
 def field (a : PAddr) (k : Nat) : Prop := Mark.field a k ∨ (a = offsetPA ∧ k = 8)
 
 instance (a : PAddr) (k : Nat) : Decidable (field a k) := by unfold field; infer_instance

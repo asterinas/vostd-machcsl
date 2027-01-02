@@ -13,6 +13,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
@@ -55,7 +56,7 @@ theorem saved {r} (pre : Request b s u a l rank d source hi i)
 
 variable {sp ref : PAddr} {n : BitVec 16}
 
-theorem idleKept (h : Invocation img b c a fresh old word l n d sp ref i xs) (p : Plan b)
+theorem idleKept (h : Invocation img b owner c a fresh old word l n d sp ref i xs) (p : Plan b)
     (prepared : Prepared img b c t a fresh old l n d sp ref i xs)
     (store : AllocEntry.Install.PostAt b t y a sp ref (Encode.encoded fresh 0) n) :
     KeepsIdle b c.mem y.mem a fresh := by
@@ -107,22 +108,22 @@ theorem inheritedAt (p : Plan b) (pre : Request b s u a l rank d source hi i)
   have low := Cursor.Dfs.Root.stackBelow
   exact post ne diff ((retained.below p save (by omega)).below p record (by omega))
 
-theorem retained (h : Invocation img b c a fresh old word l n d sp ref i xs) (p : Plan b)
+theorem retained (h : Invocation img b owner c a fresh old word l n d sp ref i xs) (p : Plan b)
     (prepared : Prepared img b c t a fresh old l n d sp ref i xs)
     (store : AllocEntry.Install.PostAt b t y a sp ref (Encode.encoded fresh 0) n) :
     KeepsLocks b c.mem y.mem fresh ∧
     ClaimedChild b y.mem fresh l ∧
-    Stock img b y.mem xs (old-4096) word := by
+    Stock img b y.mem xs (old-4096) word owner := by
   have high : (physical (sp + 8)).toNat + 8 ≤ initStackPA.toNat + initStackSize := by
     rw [h.site.layout.first]
     have := h.low
     have := h.high
     omega
-  have stock := h.stock.stack p (h.call.room.writes c) h.call.room.below
+  have stock := h.stock.stack p (h.call.room.writes c) h.call.room.endBound
   obtain ⟨v,hit,packed⟩ := prepared.trace
-  refine ⟨?_,cacheContents p h.site.lower hit packed store stock.constants stock.isa h.call.frame
+  refine ⟨?_,cacheContents p h.site.lower hit packed store stock.constants stock.isa stock.guardWord stock.slotRef h.call.frame
     h.toInputs.distinct (fun mem => h.away (List.mem_append_left _ mem)) h.spent
-    (Nat.le_trans high AllocEntry.Success.between.1)⟩
+    high⟩
   intro addr level diff lock
   have prior := lock.keep p (h.call.room.writes c) h.call.room.endBound
   have keep := callbackKeepAt p h.site.lower hit packed lock.frame diff

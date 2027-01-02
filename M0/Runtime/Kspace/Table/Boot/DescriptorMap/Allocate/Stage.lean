@@ -11,6 +11,7 @@ open Iris Iris.BI Iris.ProofMode
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u : State} {a fresh word old root source lo hi : PAddr}
     {img : Image} {i d : Nat} {xs : List PAddr} {l : BitVec 8} {rank order : PAddr}
     {pool : FreeRAM} {real : BootImage}
@@ -28,14 +29,14 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem stage (elf : Kspace.Next.ImageOK img) (initial : Inputs img b t a fresh old word xs)
+theorem stage (elf : Kspace.Next.ImageOK img) (initial : Inputs img b owner t a fresh old word xs)
     (request : Request b t u a l rank d source hi i)
     (range : Interval t order lo hi) (ranks : rank = 1 ∨ rank = 2)
     (deep : 384 ≤ d) (one : Cached.Fresh b root pool fresh) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.allocatePC
       iprop(u.own cpu ∗ block a 4096 (fun _ => 0) ∗ real.pool pool.free)
       stageRows (Cursor.Child.Advance.target (Cursor.Child.Advance.descend rank order lo hi))
-      iprop(∃ z : State, ⌜Survey img b t z a fresh (old-4096) word (l-1) order d source lo hi xs
+      iprop(∃ z : State, ⌜Survey img b owner t z a fresh (old-4096) word (l-1) order d source lo hi xs
         (Cursor.Child.Advance.descend rank order lo hi)⌝ ∗ z.own cpu ∗
         block fresh 4096 (fun _ => 0) ∗ block a 4096 (installed i fresh) ∗
         real.pool (pool.takeRange fresh 4096).free) := by
@@ -59,13 +60,13 @@ theorem stage (elf : Kspace.Next.ImageOK img) (initial : Inputs img b t a fresh 
   exact done
 
 theorem inheritedStage {parent : PAddr} {pending : List PAddr}
-    (elf : Kspace.Next.ImageOK img) (initial : Inputs img b t a fresh old word xs)
-    (first : Survey img b s t parent a old word 2 order d source lo hi pending true)
+    (elf : Kspace.Next.ImageOK img) (initial : Inputs img b owner t a fresh old word xs)
+    (first : Survey img b owner s t parent a old word 2 order d source lo hi pending true)
     (layout : Cursor.New.Layout d) (deep : 384 ≤ d) (one : Cached.Fresh b root pool fresh) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Cursor.Child.savePC
       iprop(t.own cpu ∗ block a 4096 (fun _ => 0) ∗ real.pool pool.free)
       secondRows Cursor.Lock.savePC
-      iprop(∃ z : State, ⌜Survey img b t z a fresh (old-4096) word 1 order d source lo hi xs false⌝ ∗
+      iprop(∃ z : State, ⌜Survey img b owner t z a fresh (old-4096) word 1 order d source lo hi xs false⌝ ∗
         z.own cpu ∗ block fresh 4096 (fun _ => 0) ∗
         block a 4096 (installed (Cursor.Child.slotAt 21 lo) fresh) ∗
         real.pool (pool.takeRange fresh 4096).free) := by

@@ -31,9 +31,10 @@ def project (p : Pattern.Params) (a : Pattern.Arg) (v : Value) : Pattern.Arg :=
   | _ => Pattern.Arg.const v
 
 /-- Collect the root path once. Parameterize the two cursor words in the
-actual entry frame, copying the remaining constants verbatim. -/
+actual entry frame, copying the remaining constants verbatim. A direct
+caller stops before root traversal. Diagnostics may request the child. -/
 def proposeOpening (img : Image) (dt : File) (a : SiteInfo)
-    (room : Nat := 96) (budget : Nat := 2048) : Except String Opening := do
+    (room : Nat := 96) (budget : Nat := 2048) (stop : PAddr := FindTail.descend) : Except String Opening := do
   let pos := Fdt.word dt 8
   let w : Window := ⟨a.stack,a.cursor,a.out,a.key,some (pos%8),room⟩
   let some p := Opening.descriptorParams dt pos (pos%8) w.room | throw "invalid root offsets"
@@ -43,9 +44,9 @@ def proposeOpening (img : Image) (dt : File) (a : SiteInfo)
       else if c.pos = offset (a.cursor+8) then w.left else Pattern.Arg.const c.value⟩
   let input : Pattern.ISA.Snapshot := ⟨q.pc,q.regs.map Pattern.Arg.const,cells⟩
   let (n,buckets,final) ← Pattern.Observation.collect (Reloc.Args.data img dt)
-    p Reloc.Args.writable input budget (fun _ pc => pc == FindTail.descend) (project p)
+    p Reloc.Args.writable input budget (fun _ pc => pc == stop) (project p)
   let some (.ptr j) := lookup (offset (a.cursor+0)) 8 (final.state.eval p).cells
-    | throw "missing first child offset"
+    | throw "missing root cursor offset"
   return ⟨input,n,buckets,final,pos%8,w.room,j.toNat-pos⟩
 
 /-- Check every word of the suspended caller frame once per call site. -/

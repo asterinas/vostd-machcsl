@@ -2,10 +2,9 @@ import M0.Runtime.Kspace.Table.Loop.Spec
 import M0.Runtime.Kspace.Table.Leave.Link
 import M0.Runtime.Kspace.Table.AllocEntry.Result
 
-/-! State shared across successful child allocations. The root count
-is the sole changing root field. The level, lock, preemption count and
-saved caller words survive writing the entry argument, calling the
-allocator and releasing the new child. -/
+/-! State shared across successful child allocations. The child count
+changes at each insertion. The root reference count, level, lock,
+preemption count and saved caller words survive the allocation. -/
 namespace M0.Runtime.Kspace.Table.Loop
 open MachCSL M0.Early M0.Mapped Allocation Metadata Metadata.Borrow
 open Report (Word)
@@ -33,6 +32,7 @@ structure Context (b : BootConfig) (r : RegMap) (s : State) (root : PAddr) (d : 
   guard : Word s.mem (physical KA.preemptInfo) 4 (x+1)
   level : Word s.mem (Slot.pa b root 0 + 3) 1 l
   locked : Word s.mem (Unlock.flag b root) 1 1
+  refs : Word s.mem (Slot.pa b root 5) 8 1
 
 structure Iteration (b : BootConfig) (r : RegMap) (s : State) (root : PAddr) (d i : Nat)
     (x : BitVec 32) (l : BitVec 8) (n : BitVec 16) : Prop extends Context b r s root d x l where
@@ -68,11 +68,14 @@ theorem Context.keep (h : Context b r s root d x l) (p : Plan b)
     (same : Preserves b root d s.mem t.mem) : Context b r t root d x l := by
   refine ⟨h.slot,h.region,h.room,h.fits,h.oldSP,parent.trans h.parent,gp.trans h.gp,
     fun c hit => ⟨(h.saved c hit).1,same (h.saved c hit).2 (h.slotRange hit)⟩,
-    same h.guard (.inr (.inr ⟨rfl,rfl⟩)),same h.level (.inr (.inl ?_)),same h.locked (.inr (.inl ?_))⟩
+    same h.guard (.inr (.inr ⟨rfl,rfl⟩)),same h.level (.inr (.inl ?_)),same h.locked (.inr (.inl ?_)),
+    same h.refs (.inr (.inl ?_))⟩
   · rw [show (Slot.pa b root 0 + 3).toNat = (Slot.pa b root 0).toNat + 3 from
       Slot.fieldNat (i := 3) (h.slot.paAligned p 0 (by decide)) (by decide)]
     omega
-  rw [Unlock.flag_nat h.slot p]
+  · rw [Unlock.flag_nat h.slot p]
+    omega
+  rw [h.slot.pa_eq p 5 (by decide),h.slot.pa_eq p 0 (by decide)]
   omega
 
 theorem Iteration.enter (h : Iteration b r s root d i x l n) (p : Plan b) {value : PAddr}

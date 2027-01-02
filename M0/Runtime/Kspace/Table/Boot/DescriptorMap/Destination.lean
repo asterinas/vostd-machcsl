@@ -54,7 +54,7 @@ structure Destination (img : Image) (b : BootConfig) (t u : State) (r : FreeRAM)
   range : CursorRange b u.mem
   gp : u.regs.get 3 = KA.cpuLocal
   held : Cursor.Lock.HeldAt b u.mem (destination b r a parent) (width b).level
-  stock : Stock img b u.mem (balance b r a).pending.reverse (balance b r a).count word
+  stock : Stock img b u.mem (balance b r a).pending.reverse (balance b r a).count word a
   usable : Cached.Usable b a (balance b r a)
   away : destination b r a parent ∉ (balance b r a).pending.reverse
   enough : 3 ≤ (balance b r a).pending.length

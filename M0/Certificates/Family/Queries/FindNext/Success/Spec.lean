@@ -54,24 +54,12 @@ instance (span : Span) (a : SiteInfo) (p : Params) (j limit : Nat) :
 end
 
 /-- One interval starts at the candidate /chosen node and ends immediately
-before the first root child of the initrd lookup. The other begins at the
+before scanning root fields during the initrd lookup. The other begins at the
 same /chosen node on that lookup and ends at the argument parser's return. -/
 structure MatchPath where
   span : Span
   args : Stage
   initrd : Stage
-
-open private M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi
-  from M0.Certificates.Family.Queries.FindNext.Opening
-
-def Stage.ready (stage : Stage) (b : SiteInfo) (p : Params) (first limit : Nat) : Prop :=
-  stage.final.pc = FindTail.descend ∧
-  M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi b (stage.final.state.eval p) first limit
-
-instance (stage : Stage) (b : SiteInfo) (p : Params) (first limit : Nat) :
-    Decidable (stage.ready b p first limit) := by
-  unfold Stage.ready
-  infer_instance
 
 /-- The callee-saved s3 word uses the stack-register placeholder in the
 sparse model. It denotes the original incoming s3 after substitution. -/
@@ -90,18 +78,5 @@ instance (stage : Stage) (p : Params) : Decidable (stage.returns p) := by
 
 def MatchPath.checked (path : MatchPath) (a b : SiteInfo) :=
   path.args.checked path.span a && path.initrd.checked path.span b
-
-/-- The two stages share the marker's byte position and the remaining
-length. Both streams and both caller frames are checked independently. -/
-def MatchPath.accepts (path : MatchPath) (a b : SiteInfo) (p : Params)
-    (mask : Mask) (img : Image) (dt : File) (x : Opening) (j : Nat) : Bool :=
-  let limit := Opening.limit dt
-  decide (path.span.points a p j limit ∧ path.span.points b p j limit) &&
-    holds path.args.shelf a p (x.boundary a dt).model.cells true &&
-    path.args.accepts path.span a p mask img dt &&
-    decide (path.args.ready b p (x.first dt) limit) &&
-    holds path.initrd.shelf b p (path.args.final.state.eval p).cells false &&
-    path.initrd.accepts path.span b p mask img dt &&
-    decide (path.initrd.returns p)
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Success

@@ -33,7 +33,7 @@ theorem readOnly (h : Refill.Result img b s u) {y}
     omega
   have first := lookup.keep (miss.service.ro inside) (gap) (gap) (gap)
   have body := issue.keep first ⟨gap,gap,gap,gap,bound⟩
-  have copied := step.shared (intact.keep body gap) ⟨lo,gap,gap,bound,gap⟩
+  have copied := step.shared (intact.keep body gap) ⟨Nat.le_trans (by decide +kernel) lo,gap,gap,bound,gap⟩
   exact done.keep copied gap gap gap ⟨gap,gap⟩
 
 theorem constantsAfter {m n : Memory} {q : PAddr} {k} (old : ReadOnly img m)

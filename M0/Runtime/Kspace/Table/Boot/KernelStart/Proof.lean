@@ -41,7 +41,7 @@ theorem start (elf : Kspace.Next.ImageOK img) (small : Cursor.wide b.limit = fal
     simp only [DescriptorMap.Regions.endpoint,endpoint,assets,ite_eq_left last]
     by_cases yes : funded b = true
     · have path := KernelMap.build (real := real) (rsw := rsw) cpu hc image p cov ram elf call
-        h.root h.layout.root h.layout.lookup small h.idle h.gp h.budget (h.credit.mp yes)
+        h.root h.layout.rootFrame.aligned h.layout.lookup small h.idle h.gp h.budget (h.credit.mp yes)
       simp only [ite_eq_left yes]
       apply (path.frame (retained b r a word parent)).consequence
       · iintro ⟨Hown,Hout⟩
@@ -53,7 +53,7 @@ theorem start (elf : Kspace.Next.ImageOK img) (small : Cursor.wide b.limit = fal
       ipureintro
       exact ⟨by rw [ite_eq_left last]; exact ⟨t,h,by rw [ite_eq_left yes]; exact out⟩⟩
     have path := KernelMap.enter (rsw := rsw) cpu hc image p cov ram call
-      h.root h.layout.root h.layout.lookup small h.idle
+      h.root h.layout.rootFrame.aligned h.layout.lookup small h.idle
     simp only [ite_eq_right yes]
     refine Replay.Program.embedTransition ?_ requestIncluded
     apply (path.frame iprop(real.pool (leftover b r a).pool.free ∗ retained b r a word parent)).consequence

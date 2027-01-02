@@ -50,13 +50,14 @@ theorem Live.belowCursor {m n : Memory} {q : PAddr} {k : Nat}
     Nat.le_trans low (by decide +kernel)
   have after {r} (frame : Slot.Frame b r) :=
     Nat.le_trans stack (Nat.le_trans Cursor.Dfs.Root.stackBelow (frame.afterDataAt p 0 (by decide)))
-  refine ⟨h.root,h.rootSlot.after edit (.inl (Nat.le_trans low (by decide +kernel))),
+  refine ⟨h.rootSlot.after edit (.inl (Nat.le_trans low (by decide +kernel))),
     h.region,?_,h.held.keep p edit stack,
     edit.keep h.parent (.inl (after h.root)),edit.keep h.child (.inl (after h.held.frame)),
     h.isa.stack edit (Nat.le_trans low (by decide +kernel)),
     (fun diff node => (h.siblings diff node).below p edit (Nat.le_trans stack Cursor.Dfs.Root.stackBelow)),
     (fun away pages => (h.pages away pages).stack p edit (Nat.le_trans stack (by decide +kernel))),
-    fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel))⟩
+    fun ro => Next.keepReadOnly edit (h.constants ro) (Nat.le_trans stack (by decide +kernel)),
+    edit.has h.guardWord,h.slotRef.below p edit stack⟩
   apply h.cursor.keep cursorRoom
   intro addr sz x old lo _
   exact edit.keep old (.inl (Nat.le_trans low (by omega)))

@@ -15,18 +15,22 @@ variable {img : Image} {b : BootConfig} {s t u v : State} {m n : Memory} {f : By
     {root a old word : PAddr} {d i : Nat} {l : BitVec 8} {xs : List PAddr}
 
 theorem DirectMap.PTE.Encode.ISA.stack {q k} (cell : ISA m word) (edit : Writes m n q k)
-    (low : q.toNat + k ≤ initRoPA.toNat) : ISA n word :=
+    (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) : ISA n word :=
   cell.preserve fun old lower _ => edit.keep old (.inl (Nat.le_trans low lower))
 
 theorem Loop.Requested.isa (out : Requested b s t root d i f l)
     (cell : ISA s.mem word) : ISA t.mem word := by
   obtain ⟨_,enter,ready,call⟩ := out.trace
-  exact ISA.stack (ISA.stack cell enter.writes (Boot.rootBelow ready.room.frame))
-    call.writes ready.room.below
+  exact ISA.stack (ISA.stack cell enter.writes (AllocEntry.Success.stackBound ready.room))
+    call.writes ready.room.endBound
 
 theorem Served.isa (out : Served b s t d xs a old l) (lo : 48 ≤ d)
     (cell : ISA s.mem word) : ISA t.mem word :=
-  cell.move fun c old => out.post.keep old ⟨.inl (Nat.le_trans (out.enough lo).below c.bounds.1),
+  cell.move fun c old => out.post.keep old ⟨.inl (Nat.le_trans (by
+    have room := out.enough lo
+    rw [room.endAt]
+    have := room.upper
+    omega) c.bounds.1),
     by
       cases c with
       | field h => cases h <;> unfold Cache.Hit.Outside <;> decide +kernel

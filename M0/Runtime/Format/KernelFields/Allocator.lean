@@ -23,14 +23,17 @@ structure Seed (s : State) : Prop where
   stack : s.regs.get 2 = FrameMeta.metaSP
   gp : bootGP s.regs
 
-theorem Seed.fromLog (p : Plan b) (offset : Word (frame regs xs m).mem offsetPA 8 KA.linked.offset)
+theorem Seed.fromLog (p : Plan b) (initial : Initial (frame regs xs m).mem)
     (release : Format.Console.Unlock.Post b ys m q rest)
     (ready : Format.Console.DescriptorReady b (frame q ys rest))
     (done : Descriptor.Done b (frame q ys rest) data s) : Seed s := by
-  have loaded : Word (frame q ys rest).mem offsetPA 8 KA.linked.offset :=
-    release.writes.keep (M0.Runtime.Format.Console.offStack offset) (by decide +kernel)
+  have retained : Initial (frame q ys rest).mem := by
+    intro a k value cell
+    have old := initial cell
+    cases cell <;>
+      exact release.writes.keep (M0.Runtime.Format.Console.offStack old) (by decide +kernel)
   refine ⟨?_,done.stack,done.gp.trans ready.gp⟩
-  apply (ofTable ready.early loaded).move
+  apply (ofTable ready.early retained).move
   intro a k value cell old
   exact Borrow.preserved p done old (by cases cell <;> decide +kernel)
 

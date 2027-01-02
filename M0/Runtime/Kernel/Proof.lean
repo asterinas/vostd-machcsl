@@ -51,6 +51,7 @@ theorem flowDescriptors (c : Reloc.Certificate img dt i.config.harts)
     (dots : Console.Dots img) (data : Console.EndBytes img) (clear : tablesClear img = true)
     (fits : img.fits i.config = true) (geo : Geometry.Suitable i.config) :
     i.descriptorsAt (GF := GF) k img (fun pt post resume => i.Flow k img pt post resume) := by
+  have staticFields := i.fieldsAtAP c geo (i.geometryFits geo code.linked.tailLayout fits)
   obtain ⟨ap,fmt,hit,info⟩ := i.flowInfo (GF := GF) k c code fits geo
   let n := ap + Metadata.suffixBlocks i.config
   have nested : i.Flow k img (i.nestedPoint (GF := GF) k img n) logConfig :=
@@ -63,12 +64,13 @@ theorem flowDescriptors (c : Reloc.Certificate img dt i.config.harts)
     Flow.next i k range fun s fw => i.toLogged k (n := n) s code data (i.initial img fw)
   refine ⟨ap,fmt,hit,Flow.next i k logged ?_⟩
   intro s fw
-  have offset : i.logOffset k img n s.regs := by
+  have fields : i.logFields k img n s.regs := by
     intro r xs m initial
     have start := initial.reached
     rw [entryRegisters.start i k s.entry s.registers img] at start
-    exact i.offsetAtLog k c geo (i.geometryFits geo code.linked.tailLayout fits) start
-  exact i.toDescriptors k (n := n) s offset code alloc fits geo clear (i.loaded img fw fits)
+    intro a len value field
+    exact i.fieldsAtLog k staticFields geo start field
+  exact i.toDescriptors k (n := n) s fields code alloc fits geo clear (i.loaded img fw fits)
 
 def SupportedLayout (b : BootConfig) : Prop := Geometry.Suitable b ∨ Geometry.Crossing b
 

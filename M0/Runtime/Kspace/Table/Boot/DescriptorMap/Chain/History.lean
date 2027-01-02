@@ -98,6 +98,7 @@ variable {hist : History}
 structure Looping (img : Image) (b : BootConfig) (s : State) (a root word : PAddr)
     (hist : History) (c : Chunk) : Prop where
   valid : Chunk.Valid b c
+  rootValue : s.regs.get 8 = Slot.va a 0
   head : Boundary img b s a root word hist.inv c.advance hist.size
   pages : hist.Prefix b s.mem (c.index+1)
   last : Word s.mem (Slot.pa b (hist.leaves.headD (0,c)).1 0) 2 (BitVec.ofNat 16 c.count)

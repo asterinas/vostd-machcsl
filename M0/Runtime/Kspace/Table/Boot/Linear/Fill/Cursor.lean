@@ -26,15 +26,15 @@ theorem descriptorOrder (p : Plan b) (small : Cursor.wide b.limit = false) :
   rw [descriptorLevel,DirectMap.Next.order_eq,ite_eq_right (by omega),
     (Descriptor.sizes p.valid).2.2.2.1]
 
-theorem Complete.rootAligned (h : Complete img b s z r a x word)
-    (small : Cursor.wide b.limit = false) : a.toNat % 4096 = 0 := by
+theorem Complete.rootFrame (h : Complete img b s z r a x word)
+    (small : Cursor.wide b.limit = false) : Slot.Frame b a := by
   obtain ⟨_,final⟩ := h.mapping
   obtain ⟨_,advanced,_⟩ := final.trace
   obtain ⟨_,reached,_⟩ := advanced.trace
   obtain ⟨_,first⟩ := reached.first
   obtain ⟨seen,_⟩ := first.install small
   obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
-  exact closed.frame.aligned
+  exact closed.frame
 
 theorem Complete.request (h : Complete img b s z r a x word)
     (p : Plan b) (small : Cursor.wide b.limit = false) :
@@ -48,7 +48,7 @@ theorem Complete.request (h : Complete img b s z r a x word)
   rw [size,← show descriptorStart b = Slot.va (trackedStart b) 0 from rfl,full] at fields
   obtain ⟨stack,out,table,token,loc,interval,rank,_,_,_,low,high,space⟩ := fields
   refine ⟨⟨⟨cursorRoom,by decide +kernel⟩,space,stack,loc,token,rank,interval,low,high,
-    ?_,?_,?_,?_⟩,out,table,call.root,h.rootAligned small⟩
+    ?_,?_,?_,?_⟩,out,table,call.root,(h.rootFrame small).aligned⟩
   · rw [descriptorOrder p small]
     split
     · exact .inr (.inr (.inl rfl))

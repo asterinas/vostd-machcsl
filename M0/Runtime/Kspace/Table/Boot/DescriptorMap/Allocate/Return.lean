@@ -12,16 +12,17 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
 variable {sp ref : PAddr} {n : BitVec 16}
 
-theorem returned (h : Invocation img b c a fresh old word l n d sp ref i xs) (p : Plan b)
+theorem returned (h : Invocation img b owner c a fresh old word l n d sp ref i xs) (p : Plan b)
     (prepared : Prepared img b c t a fresh old l n d sp ref i xs)
     (store : AllocEntry.Install.PostAt b t y a sp ref (Encode.encoded fresh 0) n) :
     AllocEntry.Restorable c.regs y d ∧
-      Completion img b c (AllocEntry.returned c.regs y) a fresh old word l n d sp ref xs := by
+      Completion img b owner c (AllocEntry.returned c.regs y) a fresh old word l n d sp ref xs := by
   obtain ⟨locks,claimed,stock⟩ := retained h p prepared store
   obtain ⟨v,hit,packed⟩ := prepared.trace
   have back := callbackReturnAt (img := img) (c := c) (ref := ref) p h.site h.call.stack h.call.space
@@ -30,10 +31,10 @@ theorem returned (h : Invocation img b c a fresh old word l n d sp ref i xs) (p 
     store.count,claimed,stock,hit.debit,locks,idleKept h p prepared store⟩
 
 theorem Completion.cursor
-    (h : Completion img b c z a fresh old word l 0 (Cursor.Child.depth d) (arg d) (refPtr d) xs)
+    (h : Completion img b owner c z a fresh old word l 0 (Cursor.Child.depth d) (arg d) (refPtr d) xs)
     (p : Plan b) (pre : Request b s u a l rank d source hi i)
     (sent : Cursor.Child.SentAt b s c a l rank d source hi i) (deep : 384 ≤ d) :
-    Returned img b s z a fresh old word l rank d source hi xs := by
+    Returned img b owner s z a fresh old word l rank d source hi xs := by
   obtain ⟨y,back,rfl⟩ := h.trace
   obtain ⟨stack,ra,_,_,_,desc,tag,kept⟩ := sent.registers
   obtain ⟨_,_,args,_⟩ := sent.locked p
@@ -54,13 +55,13 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem publish (h : Invocation img b c a fresh old word l n d sp ref i xs)
+theorem publish (h : Invocation img b owner c a fresh old word l n d sp ref i xs)
     (prepared : Prepared img b c t a fresh old l n d sp ref i xs)
     (dest : PAddr) (ra : jumpPc (c.regs.get 1) = dest) (f : Bytes) :
     ∃ z, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.reprReturn
       iprop(t.own cpu ∗ block a 4096 f) publishRows dest
       iprop(z.own cpu ∗ block a 4096 (AllocEntry.Install.updated f i (Encode.encoded fresh 0))) ∧
-      Completion img b c z a fresh old word l n d sp ref xs := by
+      Completion img b owner c z a fresh old word l n d sp ref xs := by
   obtain ⟨y,path,store⟩ := AllocEntry.Install.runAt (rsw := rsw) cpu hc image p cov ram
     prepared.input f
   obtain ⟨ready,out⟩ := returned h p prepared store

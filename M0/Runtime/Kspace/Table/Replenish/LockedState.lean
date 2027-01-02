@@ -78,7 +78,7 @@ theorem memory (h : Prior img b s t root d old y r q) (f : Fallback b t w d y q)
   change (physical (poolSP d + 8)).toNat + 1 ≤ _ at start
   have endAt : initStackPA.toNat + initStackSize ≤ initRoPA.toNat := by decide +kernel
   have edit : Writes t.mem k.mem buddyLockPA 4 := by rw [← ret.mem]; exact lock.writes
-  have before : initRoPA.toNat ≤ buddyLockPA.toNat := by decide +kernel
+  have before : initStackPA.toNat + initStackSize ≤ buddyLockPA.toNat := by decide +kernel
   constructor <;> rw [call.mem]
   · exact (edit.toShape.trans push.writes.toShape).trans done.effect.toShape
   · intro a k x word ext away

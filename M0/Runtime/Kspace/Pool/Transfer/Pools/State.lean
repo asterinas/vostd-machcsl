@@ -12,7 +12,7 @@ open FrameAllocator.Lists (Model)
 open Report (Word)
 
 abbrev Shared (q : PAddr) (n : Nat) :=
-  initRoPA.toNat ≤ q.toNat ∧ apart ListId.counter 8 q n ∧
+  initStackPA.toNat + initStackSize ≤ q.toNat ∧ apart ListId.counter 8 q n ∧
   apart buddyListsPA buddyListBytes q n ∧ q.toNat + n ≤ Input.Tail.apPA.toNat ∧
   apart (physical Local.primary) (Insertion.bytes 18) q n
 

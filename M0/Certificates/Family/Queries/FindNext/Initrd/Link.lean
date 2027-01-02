@@ -11,10 +11,10 @@ local instance activeLink : Stack.Window := .whole
 
 /-- Return the same masked trace required by existing family certificates
 and the ordinary reservation-to-normalization proof. -/
-theorem Path.trace {img : Image} {dt : File} {mask : Mask} {first j : Nat}
+theorem Path.trace {img : Image} {dt : File} {mask : Mask} {body fields j : Nat}
     {s : Path} {p : Pattern.Params}
-    (before : Prefix site img dt mask (Opening.limit dt) first j)
-    (code : s.checked = true) (ok : s.accepts img dt mask p first j = true) :
+    (before : Origin site img dt mask (Opening.limit dt) body fields j)
+    (code : s.checked = true) (ok : s.accepts img dt mask p body fields j = true) :
     ∃ n, @Family.Trace Stack.Window.deep mask (Reserve.initData img dt)
       (fun t => Reserve.noInitrd t = true) Reserve.initStart n := by
   obtain ⟨n,u,hit,post⟩ := execute before code ok

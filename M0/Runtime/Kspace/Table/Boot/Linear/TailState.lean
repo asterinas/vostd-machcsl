@@ -50,7 +50,7 @@ structure TailState (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
   parents : TailParents b m a
   siblings : Siblings b m r a
   middle : ¬ 2^21 ≤ b.limit.toNat % 2^30 → TailMiddle b m (newPage b r a)
-  stock : Stock img b m (tailPending b r a) (tailBalance b r a) word
+  stock : Stock img b m (tailPending b r a) (tailBalance b r a) word a
   remaining : (tailPending b r a).length = if 2^21 ≤ b.limit.toNat % 2^30 then 6 else 5
   debit : (tailBalance b r a).toNat + (if 2^21 ≤ b.limit.toNat % 2^30 then 4096 else 8192) =
     (result b r a).cache.count.toNat
@@ -100,8 +100,7 @@ theorem TailState.keep (h : TailState img b m r a word n) (p : Plan b) (edit : W
     Slot.fieldNat (i := 3) (h.frame.paAligned p 0 (by decide)) (by decide)
   exact ⟨h.toTailHeader.transfer p (keep h.frame),h.parents.transfer p (fun frame _ => keep frame),
     h.siblings.below p edit (Nat.le_trans low Cursor.Dfs.Root.stackBelow),
-    (fun short => (h.middle short).transfer p (keep (h.middle short).frame)),h.stock.stack p edit
-      (Nat.le_trans low AllocEntry.Success.between.1),h.remaining,h.debit,
+    (fun short => (h.middle short).transfer p (keep (h.middle short).frame)),h.stock.stack p edit low,h.remaining,h.debit,
     keep h.frame h.level (by omega) (by omega),h.rootAway,h.parentAway,h.middleAway,h.away⟩
 
 /-- Single non-stack edit from the cursor update through the PTE
@@ -148,13 +147,13 @@ private theorem Increment.active (edit : Increment b m m' child n) (p : Plan b)
   exact ⟨edit.frame,edit.count,y,free,after.keep
     (inc.keep (before.keep old (.inl (by omega))) (.inl (by omega))) (.inl (by omega))⟩
 
-private theorem Increment.stock {xs balance} (edit : Increment b m m' child n) (p : Plan b)
-    (stock : Stock img b m xs balance word) (away : child ∉ xs) :
-    Stock img b m' xs balance word := by
+private theorem Increment.stock {xs balance owner} (edit : Increment b m m' child n) (p : Plan b)
+    (stock : Stock img b m xs balance word owner) (away : child ∉ xs) :
+    Stock img b m' xs balance word owner := by
   obtain ⟨_,_,before,inc,after⟩ := edit.edits
-  have prior := stock.stack p before AllocEntry.Success.between.1
+  have prior := stock.stack p before (Nat.le_refl _)
   have nextStock := prior.descriptor p edit.frame away inc (Nat.le_refl _) (by omega)
-  exact nextStock.stack p after AllocEntry.Success.between.1
+  exact nextStock.stack p after (Nat.le_refl _)
 
 private theorem freshFromRefs {xs balance} (pages : Pages b m xs balance)
     (refs : Word m (Slot.pa b child 5) 8 1) : child ∉ xs := by
@@ -301,7 +300,7 @@ theorem Resumed.state (h : Resumed img b s u w r a word) (p : Plan b) (cov : Des
       before.siblings.pending p (pendingPair b r a).1 (fun frame diff => edit.retain p frame diff),
       fun no => (no enough).elim,?_,?_,?_,?_,?_,?_,?_,?_⟩
     · simp only [tailPending,tailBalance,ite_eq_left enough]
-      exact edit.stock p ⟨before.pages,before.constants,before.isa⟩ away
+      exact edit.stock p before.toStock away
     · simpa only [tailPending,ite_eq_left enough,List.length_reverse] using before.remaining
     · simpa only [tailBalance,ite_eq_left enough,afterFirst] using before.debit
     · simpa only [tailFrame,tailPage,ite_eq_left enough] using write.level

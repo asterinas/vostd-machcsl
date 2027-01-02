@@ -89,4 +89,15 @@ theorem dropLayout (d : Nat) (al : d % 8 = 0) (hi : d ≤ initStackSize) (lo : 4
   · rw [Finish.Drop.places,Finish.Drop.base,pos]; exact stack.bounds
   rw [Finish.Drop.places,pos]; exact stack.apart
 
+/-- Push and split touch only the actual allocator stack. This also
+covers values above the stack but below the read-only section. -/
+theorem beforeShared {d : Nat} (al : d % 8 = 0) (lo : 48 ≤ d)
+    (hi : d + 192 ≤ initStackSize) {q : PAddr} {len : Nat}
+    (start : initStackPA.toNat + initStackSize ≤ q.toNat) :
+    apart (Finish.Drop.base (Stack.addr d)) 40 q len ∧
+      apart (Split.spill (Stack.addr d)) 24 q len := by
+  have push := (dropLayout d al (by omega) lo).2
+  have spill := (splitLayout d al hi).2
+  exact ⟨.inl (by omega),.inl (by omega)⟩
+
 end M0.Runtime.Kspace.Pool.Transfer.Global

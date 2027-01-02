@@ -22,7 +22,7 @@ variable {v w : State} {img : Image} {word : PAddr} {inv : Cached.Inventory} {re
 
 structure Budget (img : Image) (b : BootConfig) (m : Memory) (a child word : PAddr)
     (inv : Cached.Inventory) : Prop where
-  stock : Stock img b m inv.pending.reverse inv.count word
+  stock : Stock img b m inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   away : child ∉ inv.pending.reverse
   mapped : Memset.Region b.ram child 4096
@@ -33,7 +33,7 @@ theorem Budget.atProbe (h : Budget img b t.mem a child word inv) (p : Plan b)
 
 theorem Budget.input (h : Budget img b t.mem a child word inv)
     (gp : t.regs.get 3 = KA.cpuLocal) (enough : 1 ≤ inv.pending.length) :
-    Allocate.Inputs img b t child (fresh inv) inv.count word (spent inv).pending.reverse := by
+    Allocate.Inputs img b a t child (fresh inv) inv.count word (spent inv).pending.reverse := by
   obtain ⟨one,away⟩ := Attach.freshAt h.usable enough
   have stock := h.stock
   have outside := h.away
@@ -42,7 +42,7 @@ theorem Budget.input (h : Budget img b t.mem a child word inv)
 
 theorem Budget.rest (h : Budget img b t.mem a child word inv)
     (enough : 1 ≤ inv.pending.length)
-    (stock : Stock img b z.mem (spent inv).pending.reverse (inv.count-4096) word) :
+    (stock : Stock img b z.mem (spent inv).pending.reverse (inv.count-4096) word a) :
     Budget img b z.mem a (fresh inv) word (spent inv) := by
   obtain ⟨one,outside⟩ := Attach.freshAt h.usable enough
   exact ⟨by rw [(Attach.split enough).2.2]; exact stock,h.usable.spend 1,outside,one.2.1⟩
@@ -56,19 +56,19 @@ def middlePage (inv : Cached.Inventory) := Allocate.installed 1 (fresh (spent in
 def leaf (inv : Cached.Inventory) := fresh (spent inv)
 def remaining (inv : Cached.Inventory) := spent (spent inv)
 
-abbrev First (img : Image) (b : BootConfig) (z v : State) (child word : PAddr)
+abbrev First (img : Image) (b : BootConfig) (owner : PAddr) (z v : State) (child word : PAddr)
     (inv : Cached.Inventory) :=
-  Allocate.Survey img b z v child (fresh inv) (inv.count-4096) word 2 1 cursorDepth
+  Allocate.Survey img b owner z v child (fresh inv) (inv.count-4096) word 2 1 cursorDepth
     location KA.kernelBase stop (spent inv).pending.reverse true
 
-abbrev Last (img : Image) (b : BootConfig) (v w : State) (word : PAddr)
+abbrev Last (img : Image) (b : BootConfig) (owner : PAddr) (v w : State) (word : PAddr)
     (inv : Cached.Inventory) :=
-  Allocate.Survey img b v w (fresh inv) (leaf inv) ((spent inv).count-4096) word 1 1 cursorDepth
+  Allocate.Survey img b owner v w (fresh inv) (leaf inv) ((spent inv).count-4096) word 1 1 cursorDepth
     location KA.kernelBase stop (remaining inv).pending.reverse false
 
 structure Locked (img : Image) (b : BootConfig) (t w : State) (a child word : PAddr)
     (f : Bytes) (inv : Cached.Inventory) : Prop where
-  trace : ∃ z v, Probed t z a child f ∧ First img b z v child word inv ∧ Last img b v w word inv
+  trace : ∃ z v, Probed t z a child f ∧ First img b a z v child word inv ∧ Last img b a v w word inv
   rest : Budget img b w.mem a (leaf inv) word (remaining inv)
 
 theorem Locked.gp (h : Locked img b t w a child word f inv) : w.regs.get 3 = t.regs.get 3 := by

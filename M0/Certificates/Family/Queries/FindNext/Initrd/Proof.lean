@@ -9,7 +9,7 @@ set_option maxHeartbeats 3400000
 
 local instance activeProof : Stack.Window := .whole
 
-variable {img : Image} {dt : File} {mask : Mask} {m n first j : Nat}
+variable {img : Image} {dt : File} {mask : Mask} {m n body fields j : Nat}
   {s : Path} {p : Pattern.Params} {t u : Cut}
 
 open private M0.Runtime.Reloc.Family.Substitution.lookup from M0.Certificates.Family.Substitution
@@ -34,15 +34,15 @@ theorem answer {q : Pattern.ISA.Snapshot} {r : Regs}
 /-- Both the root and the matched site are checked under the complete
 reservation write policy. Recursive calls use the lower scratch area. -/
 theorem execute
-    (before : Prefix site img dt mask (Opening.limit dt) first j)
-    (code : s.checked = true) (ok : s.accepts img dt mask p first j = true) :
+    (before : Origin site img dt mask (Opening.limit dt) body fields j)
+    (code : s.checked = true) (ok : s.accepts img dt mask p body fields j = true) :
     ∃ n u, Family.advance mask (Reserve.initData img dt) Reserve.initStart n = some u ∧
       Reserve.noInitrd u = true := by
   have env : Policy site img dt (Reserve.initData img dt) 0x6d10 false :=
     ⟨scope,rfl,fun _ ok => Bool.or_eq_true_iff.mpr (.inl ok),arguments_independent img dt⟩
   obtain ⟨seen,post⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨n,u,_,trace,final,gp,ext⟩ :=
-    s.toCall.execute (start:=Reserve.initStart) env before List.Pairwise.nil (by kernel_rfl) code seen
+    s.toCall.execute (start:=Reserve.initStart) env (space img dt) before List.Pairwise.nil (by kernel_rfl) code seen
   exact ⟨n,u,trace,answer post final gp ext⟩
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Initrd

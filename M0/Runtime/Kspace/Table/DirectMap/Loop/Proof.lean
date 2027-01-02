@@ -21,7 +21,7 @@ theorem Sent.gp (h : Sent s t d pa n) : t.regs.get 3 = s.regs.get 3 :=
 
 theorem Sent.saved (h : Sent s t d pa n) : savedBounds t = savedBounds s := by
   obtain ⟨_,_,_,⟨_,bounds⟩,out⟩ := h
-  exact (Prod.ext (out.keeps 9 (by decide)) (out.keeps 18 (by decide))).trans bounds
+  exact (Prod.ext (out.keeps 9 (by decide)) (Prod.ext (out.keeps 18 (by decide)) (out.keeps 8 (by decide)))).trans bounds
 
 theorem post_saved (h : Post s t d pa n) : savedBounds t = savedBounds s := by
   unfold Post at h

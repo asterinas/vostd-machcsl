@@ -19,7 +19,7 @@ def propose (img : Image) (dt : File) (j : Nat) (budget : Nat := 4096) : Except 
 def output (span : Success.Span) (result : Pattern.ISA.Snapshot) (dt : File) : Option Cut := do
   let doc ← Fdt.Format.decode dt .opaque
   let .found j := (Fdt.Format.Library.report doc "cpus").outcome | none
-  let p ← span.params dt j
+  let p ← span.params dt j (Fdt.Format.Library.fieldsAt doc.tokens)
   return result.cut p
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Cpus.ISA

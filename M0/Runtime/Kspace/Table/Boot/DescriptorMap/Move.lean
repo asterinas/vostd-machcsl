@@ -44,7 +44,7 @@ theorem contents (b : BootConfig) (word : PAddr) (k : Nat) :
 
 theorem Applied.resources (h : Applied img b t v r a word parent) (p : Plan b) :
     Cursor.Lock.HeldAt b v.mem (destination b r a parent) (width b).level ∧
-    Stock img b v.mem (balance b r a).pending.reverse (balance b r a).count word ∧
+    Stock img b v.mem (balance b r a).pending.reverse (balance b r a).count word a ∧
     Cached.Usable b a (balance b r a) ∧ 3 ≤ (balance b r a).pending.length ∧
     Word v.mem (Slot.pa b (destination b r a parent) 0) 2 (BitVec.ofNat 16 (mappedLeaves b)) := by
   obtain ⟨_,dest,done⟩ := h.trace

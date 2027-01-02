@@ -416,7 +416,26 @@ private def tableCursorSpans : List Window :=
 
 private def tableDfsSpans : List Window := [window "cursorDfs" 0 126]
 private def tableKernelSpans : List Window :=
-  [window "initKernelTable" 379 447, window "initKernelTable" 462 484]
+  [window "initKernelTable" 379 447, window "initKernelTable" 462 484,
+   window "initKernelTable" 531 543]
+private def tableOnceNames : List (String × Selector) :=
+  [("kernelPageTable", .rust ["4ostd2mm6kspace17KERNEL_PAGE_TABLE"]),
+   ("kernelTableSlow", .rust ["14KernelPtConfig","18try_call_once_slow","22init_kernel_page_table"])]
+private def tableOnceSpans : List Window :=
+  [window "initKernelTable" 485 489, window "initKernelTable" 570 575,
+   window "kernelTableSlow" 0 24, window "kernelTableSlow" 97 103,
+   window "initKernelTable" 529 530]
+private def tableActivateNames : List (String × Selector) :=
+  [("activateKernelTable", .rust ["4ostd2mm6kspace26activate_kernel_page_table"])]
+private def tableActivateSpans : List Window :=
+  [window "ostdInit" 77 78, window "activateKernelTable" 0 30]
+private def lateNames : List (String × Selector) :=
+  [("rcuMonitor", .rust ["4ostd4sync3rcu11RCU_MONITOR"]),
+   ("bootInfo", .rust ["4ostd4boot4INFO"]),
+   ("rcuSlow", .rust ["10RcuMonitor","18try_call_once_slow"])]
+private def lateSpans : List Window :=
+  [window "ostdInit" 79 92, window "ostdInit" 135 138]
+private def rcuSpans : List Window := [window "rcuSlow" 0 14]
 private def tableCopySpans : List Window := [window "initKernelTable" 77 90]
 private def tableDescriptorNames : List (String × Selector) :=
   [("largestPages", .rust ["4ostd2mm10page_table13largest_pages","6kspace14KernelPtConfig"])]
@@ -602,7 +621,8 @@ def main (args : List String) : IO Unit := do
   let keys := names ++ initNames ++ blockNames ++ formatNames ++ poolNames ++ poolGlobalNames ++
     poolReturnNames ++ poolBalanceNames ++ poolFinishNames ++ poolTransferNames ++ tableNames ++
     tableGuardNames ++ tableLoopNames ++ tableCursorNames ++ tableMapNames ++ tableEntryNames ++
-    tableReplaceNames ++ tableMapTailNames ++ tableDownNames ++ tableDescriptorNames
+    tableReplaceNames ++ tableMapTailNames ++ tableDownNames ++ tableDescriptorNames ++
+    tableOnceNames ++ tableActivateNames ++ lateNames
   let ids := keys.map Prod.fst
   unless ids.eraseDups.length == ids.length do
     throw (IO.userError "duplicate snapshot binding identifier")
@@ -649,6 +669,16 @@ def main (args : List String) : IO Unit := do
   let descImage ← generate img tables bindings tableDescriptorNames tableDescriptorSpans
     "tableDescriptorBindings" "tableDescriptorSnapshot"
   outputFile args "M0/Code/TableDescriptorImage.lean" descImage
+  let onceImage ← generate img tables bindings tableOnceNames tableOnceSpans
+    "tableOnceBindings" "tableOnceSnapshot"
+  outputFile args "M0/Code/TableOnceImage.lean" onceImage
+  let activateImage ← generate img tables bindings tableActivateNames tableActivateSpans
+    "tableActivateBindings" "tableActivateSnapshot"
+  outputFile args "M0/Code/TableActivateImage.lean" activateImage
+  let lateImage ← generate img tables bindings lateNames lateSpans "lateBindings" "lateSnapshot"
+  outputFile args "M0/Code/LateImage.lean" lateImage
+  let rcuImage ← generate img tables bindings [] rcuSpans "rcuBindings" "rcuSnapshot"
+  outputFile args "M0/Code/RcuImage.lean" rcuImage
   let mapImage ← generate img tables bindings tableMapNames tableMapSpans
     "tableMapBindings" "tableMapSnapshot"
   outputFile args "M0/Code/TableMapImage.lean" mapImage
@@ -700,7 +730,8 @@ def main (args : List String) : IO Unit := do
     poolLocalSuccessSpans.length + poolLocalTakeSpans.length + poolSelectSpans.length + poolLocalSpans.length + poolZeroSpans.length + poolCacheSpans.length + poolHitSpans.length +
     tableSpans.length + tableGuardSpans.length + tableLockSpans.length + tableLoopSpans.length +
     tableAllocEntrySpans.length + tableAllocFailureSpans.length + tableCursorSpans.length +
-    tableDescriptorSpans.length + tableKernelSpans.length +
+    tableDescriptorSpans.length + tableKernelSpans.length + tableOnceSpans.length +
+    tableActivateSpans.length + lateSpans.length + rcuSpans.length +
     tableDfsSpans.length + tableCopySpans.length + tableMapSpans.length + tableEntrySpans.length +
     tableReplaceSpans.length + tableInstallSpans.length + tableReplacedSpans.length +
     tableAdvanceSpans.length + tableMapTailSpans.length + tableDownSpans.length + tableUnlockSpans.length +

@@ -24,15 +24,15 @@ private theorem answer (ok : Discover.Answer dt t) (gp : r.get 3 = .reg 3)
   simp only [Bool.and_eq_true,decide_eq_true_eq] at h ⊢
   exact ⟨h.1,ext.get h.2⟩
 
-theorem Path.trace
-    (before : Prefix site img dt (scanMask dt) (Opening.limit dt) (s.opening.first dt) j)
-    (code : s.checked = true) (ok : s.accepts img dt p j = true) :
+theorem Path.trace {body fields : Nat}
+    (before : Origin site img dt (scanMask dt) (Opening.limit dt) body fields j)
+    (code : s.checked = true) (ok : s.accepts img dt p body fields j = true) :
     ∃ n, Family.discover img dt n = true := by
   obtain ⟨observed,done⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨pc,result⟩ := of_decide_eq_true done
   have separated : Separate start.cells := by simp [Separate,start,Cut.freeze,Discover.start]
   obtain ⟨n,q,_,path,exit,gp,larger⟩ :=
-    s.toCall.execute (start:=start) (policy img dt) before separated (by kernel_rfl)
+    s.toCall.execute (start:=start) (policy img dt) (space img dt) before separated (by kernel_rfl)
       code observed
   have low : ∀ x ∈ start.cells, x.pos+x.width ≤ Stack.Window.deep.size := by
     intro x h

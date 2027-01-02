@@ -27,10 +27,12 @@ theorem stackPair (p : Plan b) (table : Table base 18)
     (old : Local.Stored b m base g l) (edit : Writes m n initStackPA initStackSize) :
     Local.Stored b n base g l := by
   refine old.transport (stackBuckets p (buckets old) edit)
-    (early edit old.localAmount (by rw [table.last]; have := table.above; omega)) ?_
+    (early edit old.localAmount (Nat.le_trans (by decide +kernel : initStackPA.toNat + initStackSize ≤ initRoPA.toNat)
+      (by rw [table.last]; have := table.above; omega))) ?_
     (fun f => Lists.Copy.via p f edit)
   intro j small off x word ok
-  exact early edit word (Nat.le_trans table.above (table.bounds small _ ok).1)
+  exact early edit word (Nat.le_trans (by decide +kernel)
+    (Nat.le_trans table.above (table.bounds small _ ok).1))
 
 theorem Post.pair (post : Post b g d req s t) (h : Ready b g d req s)
     (table : Table base 18) (sep : apart (physical base) (bytes 18) buddyListsPA buddyListBytes)
@@ -44,6 +46,7 @@ theorem Post.pair (post : Post b g d req s t) (h : Ready b g d req s)
     have counter := table.counter
     have below := table.below
     have above := table.above
+    have gap : initStackPA.toNat + initStackSize ≤ initRoPA.toNat := by decide +kernel
     unfold apart bytes at sep counter
     unfold bytes at below
     unfold Shared apart

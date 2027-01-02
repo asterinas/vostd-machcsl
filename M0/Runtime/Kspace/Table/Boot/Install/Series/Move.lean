@@ -75,6 +75,10 @@ theorem finish (ok : Valid q) (more : i < q.steps) (pre : Prepared b q s i)
   have n : q.bytes i - q.page.word = q.bytes (i+1) := (succ q.page q.amount i).2.symm
   rw [ok.selected more,pa,va,n] at iter
   rw [ok.selected more,n] at loop
-  exact ⟨u,(ret.append path).append loop,result p ok more pre out back moved iter⟩
+  refine ⟨u,(ret.append path).append loop,result p ok more pre out back moved iter ?_⟩
+  intro r other
+  have slot : ((8,144) : BitVec 5 × BitVec 12) ∈ DirectMap.Enter.slots := by decide +kernel
+  have eq := (saved _ slot).2.symm.trans (other _ slot).2
+  exact iter.root.trans ((kept 8 (by decide +kernel)).trans (congrArg Prod.fst (Option.some.inj eq)))
 
 end M0.Runtime.Kspace.Table.Boot.Install.Series

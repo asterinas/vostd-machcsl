@@ -19,7 +19,7 @@ def result (m : Model) (req : Nat) := if granted m req then some (block m req) e
 abbrev Outside := Success.Unlisted
 
 def Shared (q : PAddr) (n : Nat) :=
-  initRoPA.toNat ≤ q.toNat ∧ apart ListId.counter 8 q n ∧
+  initStackPA.toNat + initStackSize ≤ q.toNat ∧ apart ListId.counter 8 q n ∧
   apart buddyListsPA buddyListBytes q n ∧ q.toNat + n ≤ Input.Tail.apPA.toNat
 
 structure Ready (b : BootConfig) (m : Model) (d req : Nat) (s : State) : Prop

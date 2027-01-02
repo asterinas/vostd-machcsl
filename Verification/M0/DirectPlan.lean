@@ -28,11 +28,11 @@ theorem LogSafety.directAtChoice [Reset.StubWindow] {tree : File} (log : LogSafe
     (ready : DirectReady (r.config tree s.pa fw)) :
     (∃ (t : Selection machine tree s.pa fw s.hid) (n : Nat),
       t.input.kernelTo t.index image (directPoint (GF := GF) t.input t.index n)
-        Input.logConfig (directResume t.input t.index)) ∧
+        (directConfig t.input.config) directResume) ∧
     (resetMode = true →
       ∃ (t : Selection machine tree s.firmware.blob fw s.firmware.hid.toNat) (n : Nat),
         t.input.resetEntry t.index s.firmware image (directPoint (GF := GF) t.input t.index n)
-          Input.logConfig (directResume t.input t.index)) := by
+          (directConfig t.input.config) directResume) := by
   obtain ⟨ok,_,small,low,_⟩ := DtbPlacement.choose_ok read chosen
   have launch := (Resources.launch_on read).mpr ⟨host,ok⟩
   have same {pa : PAddr} (i : Input machine tree pa fw) (eq : pa = s.pa) :
@@ -53,12 +53,12 @@ def DirectAt (tree : File) (fw : Nat) (s : Handoff) (reset : Bool) (pc : PAddr) 
     ∃ (t : Selection machine tree s.firmware.blob fw s.firmware.hid.toNat) (n : Nat),
       (directPoint (GF := GF) t.input t.index n).pc = pc ∧
       t.input.resetEntry t.index s.firmware image (directPoint (GF := GF) t.input t.index n)
-        Input.logConfig (directResume t.input t.index)
+        (directConfig t.input.config) directResume
   else
     ∃ (t : Selection machine tree s.pa fw s.hid) (n : Nat),
       (directPoint (GF := GF) t.input t.index n).pc = pc ∧
       t.input.kernelTo t.index image (directPoint (GF := GF) t.input t.index n)
-        Input.logConfig (directResume t.input t.index)
+        (directConfig t.input.config) directResume
 
 /-- A reported placement finishes the first run of descriptor mappings on a covered board with sufficient allocator capacity. -/
 theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : Option Nat}
@@ -67,7 +67,7 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
     (reset : Bool) (picked : (if reset then p.reset else p.supervisor) = some s)
     (ready : DirectReady (p.resources.config tree s.pa p.fw)) :
     acceptsId wanted s.hid ∧
-      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.finalPC (p.resources.config tree s.pa p.fw)) := by
+      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.resumePC (p.resources.config tree s.pa p.fw)) := by
   obtain ⟨r,read,rfl⟩ := Option.map_eq_some_iff.mp plan
   let fw := reserve.getD (Geometry.imageStart - r.ram.base)
   have chosen : choose r.required image tree r fw wanted reset = some s := by
@@ -75,7 +75,7 @@ theorem BootFile.directPlan [Reset.StubWindow] {tree : File} {wanted reserve : O
   obtain ⟨ok,id,small,low,_⟩ := choose_ok read chosen
   obtain ⟨supervisor,stub⟩ := (file.log (GF := GF)).directAtChoice read host chosen ready
   have same {pa : PAddr} (i : Input machine tree pa fw) (eq : pa = s.pa) :
-      Boot.KernelStart.finalPC i.config = Boot.KernelStart.finalPC (r.config tree s.pa fw) := by
+      Boot.KernelStart.resumePC i.config = Boot.KernelStart.resumePC (r.config tree s.pa fw) := by
     unfold Input.config
     rw [Option.some.inj (i.decoded.symm.trans read),eq]
   refine ⟨id,?_⟩
@@ -97,7 +97,7 @@ structure CheckedPlan [Reset.StubWindow] (tree : File) (wanted reserve : Option 
   direct : ∀ {p : Proposal}, plan = some p → p.resources.Covered machine →
     ∀ (reset : Bool) {s : Handoff}, (if reset then p.reset else p.supervisor) = some s →
       DirectReady (p.resources.config tree s.pa p.fw) →
-      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.finalPC (p.resources.config tree s.pa p.fw))
+      DirectAt (GF := GF) tree p.fw s reset (Boot.KernelStart.resumePC (p.resources.config tree s.pa p.fw))
 
 theorem BootFile.report [Reset.StubWindow] {tree : File} {initial : Option Proposal}
     (file : BootFile tree) (checked : propose tree = initial) (wanted reserve : Option Nat) :

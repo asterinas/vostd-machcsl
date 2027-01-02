@@ -64,7 +64,8 @@ theorem Post.caller (out : Post b s t base (Stack.addr (d-192)) lo k g l)
 theorem Post.shared (out : Post b s t primary sp lo k g l) (p : Plan b)
     (h : Ready b s primary sp lo k g l) {q len x} (w : Word s.mem q len x)
     (table : apart (physical primary) (Insertion.bytes 18) q len := by decide +kernel)
-    (low : initRoPA.toNat ≤ q.toNat := by decide +kernel)
+    (low : (Insertion.first sp).toNat + 104 ≤ q.toNat :=
+      by exact Nat.le_trans h.stack.below (by decide +kernel))
     (hi : q.toNat + len ≤ Input.Tail.apPA.toNat := by decide +kernel)
     (counter : apart ListId.counter 8 q len := by decide +kernel) : Word t.mem q len x :=
   out.effect.external p h w table low hi counter

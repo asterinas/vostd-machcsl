@@ -1,35 +1,56 @@
-import M0.Certificates.Family.Queries.SkipFeature.Link
-import M0.Certificates.Family.Queries.SkipFeature.Parse
+import M0.Certificates.Family.Queries.SkipFeature.Usable.Select
+import M0.Certificates.Family.Queries.SkipFeature.Walk.Edge
 
-/-! Compose ordinary checked blocks, whole subtree calls, property reads
-and shared ISA scans. Only batch boundaries carry a cut. Neither kind
-of parser call needs a recorded instruction count or internal trace. -/
+/-! Compose the direct parser contracts and the entire usableHarts
+call. A phase records no intermediate machine states. -/
 namespace M0.Runtime.Reloc.Family.Queries.SkipFeature
 open MachCSL LeanRV64D M0.Early M0.Bare M0.Mapped
-open SkipTail (addr)
-open SkipEnter.Function (Result Tree)
 
 set_option maxHeartbeats 4800000
 set_option maxRecDepth 65536
 
 open Feature Feature.Mixed
 
-inductive Op where
-  | blocks (n : Nat)
-  | skip
-  | parse
+inductive Phase where
+  | op (action : Op)
+  | usable (route : Usable.Route)
+  | resume (edge : Walk.Edge)
 
-def Op.next (img : Image) (src : File) (c : Cut) : Op → Option Cut
-  | .blocks n => Family.advance (probeMask src) (Feature.data img src) c n
-  | .skip => extension.resume src c
-  | .parse => property src c
+/-- Expand only for cost reporting. Verification reconstructs the
+profile from the actual CPU object and the FDT fields at its cursor. -/
+def Phase.ops : Phase → List Op
+  | .op a => [a]
+  | .usable p => p.ops
+  | .resume b => [.blocks b.blocks]
 
-def batch (img : Image) (src : File) (c : Cut) : List Op → Option Cut
-  | [] => some c
-  | op::xs => do batch img src (← op.next img src c) xs
+def Phase.ordinaryBlocks (step : Phase) := (step.ops.map Op.ordinaryBlocks).sum
+
+def Phase.next (img : Image) (src : File) (c : Cut) : Phase → Option Cut
+  | .op action => action.next img src c
+  | .resume b => b.run img src c
+  | .usable expected => do
+    let (route,t) ← Usable.dispatch img src c
+    if route = expected then some t else none
+
+theorem Phase.sound {img : Image} {src : File} {c t : Cut} {phase : Phase}
+    (ro : SkipReturn.MaskLiteral (Feature.data img src))
+    (hit : phase.next img src c = some t) : ∃ n, Segment img src c t n := by
+  cases phase with
+  | op action => exact Op.sound (op:=action) ro hit
+  | resume b =>
+    obtain ⟨_,path⟩ := Walk.Edge.verified (k:=b) hit
+    exact ⟨_,Segment.advance path⟩
+  | usable expected =>
+    dsimp only [Phase.next] at hit
+    obtain ⟨⟨_,_⟩,body,ok⟩ := Option.bind_eq_some_iff.mp hit
+    dsimp only at ok
+    split at ok <;> try contradiction
+    cases ok
+    obtain ⟨_,n,path⟩ := Usable.dispatched ro body
+    exact ⟨n,path⟩
 
 inductive Step where
-  | piece (ops : List Op) (target : Cut)
+  | piece (ops : List Phase) (target : Cut)
   | scan (ref : ScanRef)
 
 structure Plan where
@@ -40,7 +61,7 @@ structure Plan where
 inductive Chain (img : Image) (src : File) (book : List Scan) (ms : Masks) :
     Cut → List Step → Prop where
   | done {c} (post : FinalFor ms c) : Chain img src book ms c []
-  | piece {c t ops xs} (hit : batch img src c ops = some t)
+  | piece {c t ops xs} (hit : sequence (Phase.next img src) c ops = some t)
       (rest : Chain img src book ms t xs) : Chain img src book ms c (.piece ops t::xs)
   | scan {c r xs} (hit : ScanRef.check book img src (probeMask src) c r = true)
       (rest : Chain img src book ms r.out xs) : Chain img src book ms c (.scan r::xs)
@@ -48,18 +69,31 @@ inductive Chain (img : Image) (src : File) (book : List Scan) (ms : Masks) :
 def Plan.valid (p : Plan) (img : Image) (src : File) (c : Cut) : Prop :=
   p.book.all Scan.checked = true ∧ Chain img src p.book p.masks c p.steps
 
-def Plan.ops (p : Plan) := p.steps.flatMap fun
+def Plan.phases (p : Plan) := p.steps.flatMap fun
   | .piece xs _ => xs
   | .scan _ => []
 
-def Plan.calls (p : Plan) := p.ops.countP (fun | .skip => true | _ => false)
-def Plan.properties (p : Plan) := p.ops.countP (fun | .parse => true | _ => false)
+def Plan.ops (p : Plan) := p.phases.flatMap Phase.ops
+def Plan.usableCalls (p : Plan) := p.phases.countP (fun | .usable _ => true | _ => false)
+/-- Ordinary blocks without a fixed call or branch contract. -/
+def Plan.fallbackBlocks (p : Plan) := (p.phases.map fun
+  | .op (.blocks n) => n
+  | _ => 0).sum
+
+def Plan.walks (p : Plan) := p.ops.countP (fun | .walk => true | _ => false)
+def Plan.children (p : Plan) := p.ops.filterMap (fun | .child route => some route | _ => none)
+def Plan.byteLoops (p : Plan) :=
+  p.ops.countP (fun | .bytes => true | .child b => b.compared | _ => false)
+def Plan.strings (p : Plan) := p.ops.countP (fun | .readText => true | _ => false)
+def Plan.singleSkips (p : Plan) := p.ops.countP (fun | .skip => true | _ => false)
+def Plan.searches (p : Plan) := p.ops.filterMap (fun | .query n => some n | _ => none)
+def Plan.singleReads (p : Plan) := p.ops.countP (fun | .parse => true | _ => false)
+def Plan.properties (p : Plan) := p.searches.sum + p.singleReads
 def Plan.probes (p : Plan) := p.steps.countP (fun | .scan _ => true | _ => false)
 
-/-- Length outside the structural parser calls. -/
-def Plan.explicitBlocks (p : Plan) := (p.steps.map fun
-  | .piece xs _ => (xs.map fun | Op.blocks n => n | _ => 0).sum
-  | .scan r => r.count).sum
+def Plan.ordinaryBlocks (p : Plan) := (p.phases.map Phase.ordinaryBlocks).sum
+def Plan.sharedBlocks (p : Plan) :=
+  (p.steps.map fun | .scan r => r.count | _ => 0).sum
 
 variable {img : Image} {src dt : File} {c t : Cut} {ms : Masks} {book : List Scan}
   {xs : List Step} {n : Nat} {p : Plan}
@@ -75,37 +109,15 @@ theorem Segment.prepend (first : Segment img src c t n) (rest : Completes img sr
   intro dt agree
   exact FindNext.Cpus.ISA.Segment.follow first agree (tail agree)
 
-private theorem prepend {ops : List Op}
-    (ro : SkipReturn.MaskLiteral (Feature.data img src))
-    (ok : batch img src c ops = some t) (rest : Completes img src t ms) :
-    Completes img src c ms := by
-  induction ops generalizing c with
-  | nil => cases ok; exact rest
-  | cons op ops ih =>
-    rw [batch] at ok
-    obtain ⟨u,hit,later⟩ := Option.bind_eq_some_iff.mp ok
-    have tail := ih later
-    cases op with
-    | blocks n =>
-      obtain ⟨m,finish⟩ := tail
-      refine ⟨n+m,?_⟩
-      intro dt agree
-      obtain ⟨_,body,post⟩ := finish agree
-      exact ⟨_,Path.trans (Path.ofAdvance ((agree.features img).advance_ok hit)) body,post⟩
-    | skip =>
-      obtain ⟨_,first⟩ := resumed ro hit
-      exact Segment.prepend first tail
-    | parse =>
-      obtain ⟨_,first⟩ := property_verified ro hit
-      exact Segment.prepend first tail
-
 theorem Chain.completes (ro : SkipReturn.MaskLiteral (Feature.data img src))
     (code : book.all Scan.checked = true) (chain : Chain img src book ms c xs) :
     Completes img src c ms := by
   induction chain with
   | @done c post =>
     exact ⟨0,fun _ => ⟨c,Path.weaken rfl rfl (fun _ h => h),post⟩⟩
-  | piece hit _ ih => exact prepend ro hit ih
+  | piece hit _ ih =>
+    obtain ⟨_,path⟩ := sequence_sound (Phase.sound ro) hit
+    exact Segment.prepend path ih
   | @scan c r xs hit _ ih =>
     obtain ⟨m,tail⟩ := ih
     refine ⟨r.count+m,?_⟩

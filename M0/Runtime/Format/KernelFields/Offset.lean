@@ -1,6 +1,7 @@
 import M0.Runtime.Format.Boot
+import M0.Runtime.Format.KernelFields.Static
 
-/-! Recover the offset first written by the boot assembler. The
+/-! Recover the offset and the BSS words of the kernel page table. The
 selection frame is restored with exactly the same span layout so the
 offset remains visible even though it is not part of the CPU query. -/
 namespace M0.Runtime.Input
@@ -11,14 +12,18 @@ set_option maxRecDepth 65536
 variable [platform : Board] {dt : File} {pa : PAddr} {fw : Nat} {img : Image}
     (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
-theorem offsetAtExtension (c : Certificate img dt i.config.harts)
+theorem fieldsAtExtension (c : Certificate img dt i.config.harts)
     (h : Suitable i.config) (ok : i.tailOK img = true)
     {s : State} (old : i.AtExtension img c.regionCount s) :
-    Word s.mem CollectStart.offsetPA 8 KA.linked.offset := by
+    KernelFields.Initial s.mem := by
   obtain ⟨t,st,d,_,keep⟩ := i.extensionFrame h ok (i.mappedOfSuitable h) c.chosen c.ram c.tables
   have eq : s = t := (Prod.mk.inj (Option.some.inj (old.reached.symm.trans d.reached))).2
   subst s
-  exact keep (Args.source i img h st).loaded (by decide +kernel)
+  intro a n v field
+  cases field with
+  | loaded => exact keep (Args.source i img h st).loaded (by decide +kernel)
+  | tableEmpty | tableFlag =>
+    exact keep (Args.zeroField (Args.sep i img h st) (Args.gapSpan i img)) (by decide +kernel)
 
 private theorem cpuView {s t : State}
     (old : View.separated s.mem) (pub : Discover.Published img pa dt s.mem)
@@ -45,35 +50,42 @@ private theorem cpuView {s t : State}
   have held := live.data.keep shape (fun word _ => View.simulation.word rev word)
   exact ⟨xs,tail,⟨live.stack,live.gp,live.link,live.src,live.out,live.tree,held⟩,rel,rev⟩
 
-theorem offsetAtAP (c : Certificate img dt i.config.harts)
-    (h : Suitable i.config) (ok : i.tailOK img = true) :
-    ∃ ap t, program.run i.config.ram KA.nodeFind (i.commonStart img) ap =
-      some (Allocation.invoke,t) ∧ Arguments i.config t ∧
-      Word t.mem CollectStart.offsetPA 8 KA.linked.offset := by
+/-- The prefix supplies the live static data at AP allocation. Later
+consumers use these facts without reopening the parser certificate. -/
+def apFields (img : Image) : Prop :=
+  ∃ ap t, program.run i.config.ram KA.nodeFind (i.commonStart img) ap =
+    some (Allocation.invoke,t) ∧ Arguments i.config t ∧ KernelFields.Initial t.mem
+
+theorem fieldsAtAP (c : Certificate img dt i.config.harts)
+    (h : Suitable i.config) (ok : i.tailOK img = true) : i.apFields img := by
   have mapped := i.mappedOfSuitable h
   obtain ⟨s,_,_,old,pub,init,run,beginning,loop,src⟩ := Feature.ready i c h ok mapped
   obtain ⟨v,last,done⟩ := IsaExit.run (i.plan h) src
   have path := Replay.Program.chain run last
   have keep : Feature.Preserved s.mem v.mem := Feature.preserved beginning loop done
-  have first := keep (i.offsetAtExtension c h ok old) (by decide +kernel)
+  have first : KernelFields.Initial v.mem := by
+    intro a n val field
+    exact keep (i.fieldsAtExtension c h ok old field) (by cases field <;> decide +kernel)
   have ready := Feature.beforeLog (v := v) keep old.report init done.space done.sp done.gp done.flag
   obtain ⟨u,head,live,kept⟩ := Processors.fromSelectionKeep (i.plan h) h.prefer ready
   have shape := (runShape path).trans (runShape old.reached)
   obtain ⟨xs,tail,entry,view,rev⟩ := i.cpuView (s := v) done.space.sep
     (keep.published pub old.space.sep (Reserve.top ok)) shape live kept (Reserve.top ok)
-  have loaded := View.simulation.word rev
-    (kept.keep first (by decide +kernel) (by decide +kernel) (by decide +kernel))
   have published : Node.PublishedFrom pa dt (Snapshot.data pa dt img tail) img := ⟨tail,rfl⟩
   obtain ⟨_,t,exec,args,ys,mem⟩ := c.route.run (i.plan h) ok mapped published entry c.cpus
-  have offset : Word t.mem CollectStart.offsetPA 8 KA.linked.offset := by
-    have miss : (Span.mk initStackPA initStackSize (fun _ => 0)).covers
-        CollectStart.offsetPA 8 ≠ true := by decide +kernel
-    rw [mem]
-    exact (cons_word (s := ⟨initStackPA,initStackSize,ys⟩) miss).mpr
-      ((cons_word (s := ⟨initStackPA,initStackSize,xs⟩) miss).mp loaded)
   have localView : View.simulation.holds ⟨u.regs,Select.mem xs pa dt img tail⟩ u := ⟨rfl,view⟩
   obtain ⟨_,body,rel⟩ := View.simulation.run localView exec
-  exact ⟨_,_,Replay.Program.chain old.reached (Replay.Program.chain path
-      (Replay.Program.chain head body)),args.simulate View.simulation rel,View.simulation.word rel.2 offset⟩
+  refine ⟨_,_,Replay.Program.chain old.reached (Replay.Program.chain path
+      (Replay.Program.chain head body)),args.simulate View.simulation rel,?_⟩
+  intro a n val field
+  have loaded := View.simulation.word rev (kept.keep (first field)
+    (by cases field <;> decide +kernel) (by cases field <;> decide +kernel)
+    (by cases field <;> decide +kernel))
+  have miss : (Span.mk initStackPA initStackSize (fun _ => 0)).covers a n ≠ true :=
+    by cases field <;> decide +kernel
+  apply View.simulation.word rel.2
+  rw [mem]
+  exact (cons_word (s := ⟨initStackPA,initStackSize,ys⟩) miss).mpr
+    ((cons_word (s := ⟨initStackPA,initStackSize,xs⟩) miss).mp loaded)
 
 end M0.Runtime.Input

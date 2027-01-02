@@ -33,7 +33,7 @@ abbrev pendingTail (b : BootConfig) (r : FreeRAM) (a : PAddr) :=
   (reserve b r a).pending.tail.reverse
 
 structure Allocated (img : Image) (b : BootConfig) (t v : State) (r : FreeRAM) (a word : PAddr) : Prop
-    extends Returned img b t v (t.regs.get 9) (child b r a) (reserve b r a).count word
+    extends Returned img b a t v (t.regs.get 9) (child b r a) (reserve b r a).count word
       (Cursor.Lock.byteLevel b.limit) 2 cursorDepth DirectMap.Next.location (descriptorEnd b) (pendingTail b r a) where
   origin : ∃ y, Cursor.Child.Missing b t (t.regs.get 9) b.limit y cursorDepth
     DirectMap.Next.location (descriptorStart b) (descriptorEnd b) (index b)
@@ -41,7 +41,7 @@ structure Allocated (img : Image) (b : BootConfig) (t v : State) (r : FreeRAM) (
 
 theorem inputs (p : Plan b) (cov : Descriptor.covered b) (small : Cursor.wide b.limit = false)
     (h : Probed img b s t r a x word) :
-    Inputs img b t (t.regs.get 9) (child b r a) (reserve b r a).count word (pendingTail b r a) ∧
+    Inputs img b a t (t.regs.get 9) (child b r a) (reserve b r a).count word (pendingTail b r a) ∧
       ∃ second xs, Pair b r a (t.regs.get 9) (child b r a) second xs := by
   obtain ⟨stock,gp,away,first,second,xs,pair⟩ := h.resources p cov small
   have eq : child b r a = first := by rw [child,pair.order]; rfl

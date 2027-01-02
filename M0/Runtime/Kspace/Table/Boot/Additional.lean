@@ -1,4 +1,5 @@
-import M0.Runtime.Kspace.Table.Boot.KernelStart.Code
+import M0.Runtime.Kspace.Table.Boot.KernelOnce.Code
+import M0.Runtime.Kspace.Table.Boot.KernelResume.Activate.Code
 import M0.Runtime.Kspace.Table.Boot.DescriptorMap.Drop.Code
 import M0.Runtime.Kspace.Table.DirectMap.Forward.Code
 import M0.Runtime.Kspace.Table.DirectMap.Loop.Code
@@ -37,12 +38,12 @@ def descriptorTest := Early.code (DirectMap.Loop.testAt .descriptors)
 def descriptorRows := Cursor.Child.extra ++ Cursor.Child.Advance.extra ++
   Cursor.Copy.Call.descriptors.rows ++ Largest.Caller.rows ++ Largest.rows ++ Largest.Next.rows ++
   DirectMap.Forward.Boundary.extra ++ descriptorTest ++ DescriptorMap.Drop.extra ++
-  KernelStart.extra
+  KernelResume.Activate.reserve ++ KernelStart.extra ++ KernelOnce.rows ++ KernelResume.rows
 def boundaryRows := directBoundary ++ descriptorRows
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 2800000 in
-theorem boundarySize : boundaryRows.length = 577 ∧ (boundaryRows.map Prod.fst).Nodup := by
+theorem boundarySize : boundaryRows.length = 668 ∧ (boundaryRows.map Prod.fst).Nodup := by
   decide +kernel
 
 end M0.Runtime.Kspace.Table.Boot

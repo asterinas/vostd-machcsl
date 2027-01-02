@@ -23,7 +23,8 @@ private def suspended (a : SiteInfo) (p : Pattern.Params) (q : Pattern.ISA.Snaps
       | true,.reg i =>
         Arg.const (M0.Runtime.Reloc.Family.Queries.FindNext.Success.placeholder (subst Regs.init) (.reg i))
       | _,arg => arg
-    if c.width = 8 ∧ stable (v.eval p) ∧ Safe a.stack a.cursor a.out addr then
+    if c.width = 8 ∧ stable (v.eval p) ∧ Safe a.stack a.cursor a.out addr ∧
+        RootFields.clear a [⟨addr,v⟩] then
       some ⟨addr,v⟩
     else none
 
@@ -35,13 +36,13 @@ def propose (img : Image) (dt : File) (budget : Nat := 4096) : Except String Pat
   let entry : Pattern.ISA.Snapshot := ⟨q.pc,q.regs.map Arg.const,
     [⟨0x9de8,8,.ptr ⟨.body,0⟩⟩,⟨0x9df0,8,.lit ⟨.remaining,SkipTail.addr room⟩⟩]⟩
   let (n,book,t) ← Pattern.Observation.collect d p d.writable entry budget
-    (fun _ pc => pc == FindTail.descend) (project p)
+    (fun _ pc => pc == RootFields.Padding.enter) (project p)
   let some (.ptr j) := lookup (offset (direct.cursor+0)) 8 (t.state.eval p).cells
     | throw "missing reservation search cursor"
   let x : Opening := ⟨entry,n,book,t,0,room,j.toNat-Fdt.word dt 8⟩
   let first := suspended direct p t true
   let (k,reads,u) ← Pattern.Observation.collect d p d.writable (resume direct first)
-    budget (fun _ pc => pc == FindTail.descend) (project p)
+    budget (fun _ pc => pc == RootFields.Padding.enter) (project p)
   let second := suspended aliases p u false
   let (m,last,v) ← Pattern.Observation.collect d p d.writable (resume aliases second)
     budget (fun _ pc => pc == Geometry.CollectStart.pc) (project p)

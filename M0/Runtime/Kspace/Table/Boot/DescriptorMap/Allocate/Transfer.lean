@@ -12,6 +12,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {i d : Nat} {xs : List PAddr}
 
@@ -25,14 +26,14 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem transfer (out : Returned img b s v a fresh old word l rank d source hi xs)
+theorem transfer (out : Returned img b owner s v a fresh old word l rank d source hi xs)
     (range : Interval s order lo hi) (layout : Cursor.New.Layout d)
     (ranks : rank = 1 ∨ rank = 2) (away : a ∉ xs) (diff : fresh ≠ a)
     (mapped : Memset.Region b.ram fresh 4096) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Cursor.Child.afterPC
       iprop(v.own cpu ∗ block fresh 4096 (fun _ => 0)) transferRows
       (Cursor.Child.Advance.target (Cursor.Child.Advance.descend rank order lo hi))
-      iprop(∃ z : State, ⌜Survey img b s z a fresh (old-4096) word (l-1) order d source lo hi xs
+      iprop(∃ z : State, ⌜Survey img b owner s z a fresh (old-4096) word (l-1) order d source lo hi xs
         (Cursor.Child.Advance.descend rank order lo hi)⌝ ∗
         z.own cpu ∗ block fresh 4096 (fun _ => 0)) := by
   have ready := out.ready ranks
@@ -42,7 +43,7 @@ theorem transfer (out : Returned img b s v a fresh old word l rank d source hi x
   have first : Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Cursor.Child.afterPC
       iprop(v.own cpu ∗ page) Cursor.Child.Advance.releaseRows Cursor.Find.entry
       iprop(∃ z : State, ⌜Cursor.Child.Advance.Post b v z a fresh ∧
-        Live img b s z a fresh (old-4096) word (l-1) order d source lo hi xs⌝ ∗ z.own cpu ∗ page) := by
+        Live img b owner s z a fresh (old-4096) word (l-1) order d source lo hi xs⌝ ∗ z.own cpu ∗ page) := by
     apply (release.frame page).consequence .rfl
     unfold State.own
     iintro ⟨⟨Hr,Hm⟩,Hp⟩

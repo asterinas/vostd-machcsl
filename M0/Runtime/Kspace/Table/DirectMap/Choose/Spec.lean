@@ -80,8 +80,8 @@ theorem largest_maximal (ok : l.Fits pa va n) : l.width ≤ (largest pa va n).wi
   | large level =>
     cases level <;> simp only [ite_eq_left ok] <;> repeat' first | decide +kernel | split
 
-/-- The descriptor interval stays in s1 and s2 while the iterator maps RAM. -/
-def savedBounds (s : State) := (s.regs.get 9, s.regs.get 18)
+/-- The iterator preserves the descriptor interval in s1/s2 and the root in s0. -/
+def savedBounds (s : State) := (s.regs.get 9, s.regs.get 18, s.regs.get 8)
 
 namespace Choose
 

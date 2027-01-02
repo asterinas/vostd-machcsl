@@ -277,8 +277,29 @@ theorem unlockSites : KernelMap.unlockRows ⊆ Console.program.rows := by
     List.mem_append]
   grind only
 
+theorem restoreSites : Early.code KernelStart.restore ⊆ Console.program.rows := by
+  intro i hit
+  apply descriptorSites
+  simp only [descriptorRows,KernelStart.extra,List.mem_append,hit,or_true,true_or]
+
+theorem finishSites : KernelExit.finishRows ⊆ Console.program.rows := by
+  refine List.append_subset.mpr ⟨?_,List.append_subset.mpr ⟨?_,?_⟩⟩
+  · exact fun _ hit => descriptorSites (List.mem_append_left _ (List.mem_append_right _ hit))
+  · exact fun _ hit => guardSites (List.mem_append_right _ hit)
+  have sub : KernelExit.pop ⊆ KernelStart.restore := (List.take_sublist ..).subset
+  exact (List.map_subset (fun i : Early.Site => (i.pc,i.row)) sub).trans restoreSites
+
+theorem completeSites : KernelExit.completeRows ⊆ Console.program.rows := by
+  refine List.append_subset.mpr ⟨finishSites,List.append_subset.mpr ⟨?_,?_⟩⟩
+  · have same : KernelResume.ret = KernelStart.restore.drop 12 := by kernel_rfl
+    rw [same]
+    exact (List.map_subset (fun i : Early.Site => (i.pc,i.row))
+      (List.drop_sublist ..).subset).trans restoreSites
+  exact fun _ hit => descriptorSites (List.mem_append_right _ hit)
+
 theorem allSites : KernelStart.finalRows ⊆ Console.program.rows :=
-  List.append_subset.mpr ⟨invokeSites,List.append_subset.mpr ⟨storeSites,unlockSites⟩⟩
+  List.append_subset.mpr ⟨invokeSites,List.append_subset.mpr ⟨storeSites,
+    List.append_subset.mpr ⟨unlockSites,completeSites⟩⟩⟩
 
 variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF]
 

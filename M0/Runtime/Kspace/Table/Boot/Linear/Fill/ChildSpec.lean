@@ -109,9 +109,9 @@ theorem ChildEdits.headers (h : ChildEdits b child origin m) {val}
   | stack _ write low ih => exact write.keep ih (.inl (Nat.le_trans low high))
   | count _ write ih => exact write.keep ih sep
 
-theorem ChildEdits.stock (h : ChildEdits b child origin m) (p : Plan b)
+theorem ChildEdits.stock {owner : PAddr} (h : ChildEdits b child origin m) (p : Plan b)
     {xs : List PAddr} {balance : PAddr} (frame : Slot.Frame b child) (away : child ∉ xs)
-    (old : Stock img b origin xs balance word) : Stock img b m xs balance word := by
+    (old : Stock img b origin xs balance word owner) : Stock img b m xs balance word owner := by
   induction h with
   | refl => exact old
   | stack _ write low ih => exact ih.stack p write (Nat.le_trans low (by decide +kernel))
@@ -122,9 +122,9 @@ theorem ChildKeeps.headers (h : ChildKeeps b child origin m) {val}
     (sep : apart (Slot.pa b child 0) 2 q k) : Word m q k val :=
   h.edits.headers old high sep
 
-theorem ChildKeeps.stock (h : ChildKeeps b child origin m) (p : Plan b)
+theorem ChildKeeps.stock {owner : PAddr} (h : ChildKeeps b child origin m) (p : Plan b)
     {xs : List PAddr} {balance : PAddr} (frame : Slot.Frame b child) (away : child ∉ xs)
-    (old : Stock img b origin xs balance word) : Stock img b m xs balance word :=
+    (old : Stock img b origin xs balance word owner) : Stock img b m xs balance word owner :=
   h.edits.stock p frame away old
 
 theorem ChildKeeps.refl (b : BootConfig) (child : PAddr) (origin : Memory) :

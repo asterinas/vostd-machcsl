@@ -67,7 +67,8 @@ theorem Queue.credit (q : Queue b s.mem ⟨a,k,n+1⟩)
 theorem Live.insert (old : Live b g before x s.mem) (plan : Plan b)
     (h : LocalInsert.Ready b s Local.primary sp a k x.g x.l)
     (post : LocalInsert.Post b s t Local.primary sp a k x.g x.l)
-    (pending : x.pending = some ⟨a,k,n+1⟩) :
+    (pending : x.pending = some ⟨a,k,n+1⟩)
+    (fits : (Insertion.first sp).toNat + 104 ≤ initStackPA.toNat + initStackSize) :
     Live b g before (credit x a k) t.mem := by
   have queue := old.pending pending
   have origin : Success.Covered g a.toNat ∧ ¬Success.Covered x.g a.toNat :=
@@ -103,7 +104,7 @@ theorem Live.insert (old : Live b g before x s.mem) (plan : Plan b)
       exact (old.partition.removed _ inflight).2 ⟨⟨y,i⟩,prior,Nat.le_of_lt lo,hi⟩
     exact post.cell plan h frame diff (held.free frame lo hi)
   · intro q len v word ok
-    exact post.shared plan h (old.keep word ok) ok.2.2.2.2 ok.1 ok.2.2.2.1 ok.2.1
+    exact post.shared plan h (old.keep word ok) ok.2.2.2.2 (Nat.le_trans fits ok.1) ok.2.2.2.1 ok.2.1
   intro y frame outside j v word hj
   have diff : a ≠ y := fun eq => outside (eq ▸ origin.1)
   exact post.effect.descriptor plan h frame diff (fun hit => outside (old.localFrom k h.small y hit))

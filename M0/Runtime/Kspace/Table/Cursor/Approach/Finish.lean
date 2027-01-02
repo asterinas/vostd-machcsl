@@ -34,7 +34,7 @@ theorem finish (h : Ready b.ram s a limit child x d f)
     (locked : Locked b s t a limit child x d) (out : Dfs.Restored t u (d-240)) :
     ∃ v, Binary.path phys K cpu cfg Lock.returnPC (u.own cpu) finishRows Copy.exitPC (v.own cpu) ∧
       ∃ q, Finished u q v (Find.chosen a limit child) limit d ∧
-        v.regs.get 9 = s.regs.get 9 ∧ v.regs.get 18 = s.regs.get 18 := by
+        v.regs.get 9 = s.regs.get 9 ∧ v.regs.get 18 = s.regs.get 18 ∧ v.regs.get 8 = Slot.va a 0 := by
   obtain ⟨w,_,⟨z,_,start,frame,walk⟩,cell,lock⟩ := locked
   have ready := Lock.fromCaller p h.toReady start frame walk cell h.depth
   have saved : Callee.Frame.Saved New.sizeBytes (New.sp d) z.regs w.mem := by
@@ -53,6 +53,7 @@ theorem finish (h : Ready b.ram s a limit child x d f)
     ⟨_,packed.writes,returned.writes⟩,
     (entered.keeps 3 (by decide)).trans (returned.gp.trans (packed.keeps 3 (by decide)))⟩,
     (entered.keeps 9 (by decide)).trans ((returned.regs 9 (by decide)).trans (start.keeps 9 (by decide))),
-    (entered.keeps 18 (by decide)).trans ((returned.regs 18 (by decide)).trans (start.keeps 18 (by decide)))⟩
+    (entered.keeps 18 (by decide)).trans ((returned.regs 18 (by decide)).trans (start.keeps 18 (by decide))),
+    (entered.keeps 8 (by decide)).trans ((returned.regs 8 (by decide)).trans start.savedRoot)⟩
 
 end M0.Runtime.Kspace.Table.Cursor.Approach

@@ -60,7 +60,7 @@ private theorem carried (visit : SlotCall b w y l) (p : Plan b)
     Report.Word y.mem (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA y.mem word := by
   have keep {m m' : Memory} {q : PAddr} {k : Nat}
       (h : Report.Word m (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m word)
-      (edit : Writes m m' q k) (low : q.toNat + k ≤ initRoPA.toNat) :
+      (edit : Writes m m' q k) (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
       Report.Word m' (Slot.pa b child 0) 4 (header l) ∧ PTE.Encode.ISA m' word :=
     ⟨edit.keep h.1 (.inl (Nat.le_trans low
       (Nat.le_trans (by decide +kernel) (frame.afterDataAt p 0 (by decide))))),h.2.stack edit low⟩

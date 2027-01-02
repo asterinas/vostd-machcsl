@@ -12,6 +12,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
@@ -48,27 +49,27 @@ theorem Request.saved (h : Request b s u a l rank d source hi i) :
   have := h.layout.depth
   omega
 
-theorem Inputs.invocation (h : Inputs img b s a fresh old word xs) (p : Plan b)
+theorem Inputs.invocation (h : Inputs img b owner s a fresh old word xs) (p : Plan b)
     (request : Request b s u a l rank d source hi i)
     (sent : Cursor.Child.SentAt b s c a l rank d source hi i)
     (call : AllocEntry.Indirect b c a (Cursor.Child.depth d) (arg d) (refPtr d) 0 l)
     (deep : 384 ≤ d) :
-    Invocation img b c a fresh old word l 0 (Cursor.Child.depth d) (arg d) (refPtr d) i xs := by
+    Invocation img b owner c a fresh old word l 0 (Cursor.Child.depth d) (arg d) (refPtr d) i xs := by
   obtain ⟨lockNow,count,_,_,_,entry⟩ := sent.locked p
   obtain ⟨m,_,lock,save,record⟩ := sent.edits
   obtain ⟨_,_,_,_,_,_,_,kept⟩ := sent.registers
   have pos := Cursor.Lock.fieldAt p request.frame
-  have first : Stock img b m (xs ++ [fresh]) old word := by
+  have first : Stock img b m (xs ++ [fresh]) old word owner := by
     rcases lock with rfl|edit
     · exact h.stock
     exact h.stock.descriptor p request.frame h.away edit (by omega) (by omega)
   have saved := first.stack p save
-    (Nat.le_trans request.saved AllocEntry.Success.between.1)
+    request.saved
   have layout := request.layout
-  have stored := saved.stack p record (Nat.le_trans (by
+  have stored := saved.stack p record (by
     rw [argAt layout]
     have := layout.room.upper
-    omega) AllocEntry.Success.between.1)
+    omega)
   refine ⟨⟨(kept 3 (by decide)).trans h.gp,h.parent,h.region,stored,h.away,h.spent⟩,
     site layout deep,call,lockNow,count,?_,request.bound,?_,request.saved⟩
   · rw [arg,BitVec.add_assoc,show (64 : PAddr) + 16 = 80 by rfl]

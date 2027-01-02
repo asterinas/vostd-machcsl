@@ -1,43 +1,65 @@
-import M0.Certificates.Family.Queries.FindNext.Success.Link
+import M0.Certificates.Family.Queries.FindNext.Opening.Link
+import M0.Certificates.Family.Queries.SkipProperty.Args
 
-/-! A single direct-component search in its caller's own stack window.
-The two finite pieces cover opening the root and reading the match.
-All skipped children are discharged by the structural prefix proof. -/
+/-! A direct query checks its static prologue and matched suffix.
+The root's padding, properties, and earlier children are covered by
+the same structural contract at each independent call site. -/
 namespace M0.Runtime.Reloc.Family.Queries.FindNext.Success
 open MachCSL LeanRV64D M0.Early M0.Bare M0.Mapped
-set_option maxHeartbeats 5200000
+open RootFields (Space)
+set_option maxHeartbeats 6400000
 set_option maxRecDepth 65536
 
 variable [Stack.Window]
 
+/-- The concrete parent slice comes from the first non-NOP after
+the root name. Its length is at least the matched child's remaining
+length, so both offsets may use the same lower bound. -/
+def Span.parent (span : Span) : Pattern.ISA.Snapshot :=
+  ⟨FindTail.descend,List.ofFn fun i : Fin 32 =>
+    if i = 19 then .ptr ⟨.origin,0⟩
+    else if i = 26 then .lit ⟨.originalLen,SkipTail.addr span.room⟩ else .literal 0,[]⟩
+
+def Span.inherits (span : Span) (p : Pattern.Params) (fieldsAt limit : Nat) :=
+  parentSlice (span.parent.state.eval p).regs =
+    (.ptr (SkipTail.addr fieldsAt),.lit (SkipTail.addr (limit-fieldsAt)))
+
+instance (span : Span) (p : Pattern.Params) (fieldsAt limit : Nat) :
+    Decidable (span.inherits p fieldsAt limit) := by unfold Span.inherits; infer_instance
+
+structure Origin (a : SiteInfo) (img : Image) (dt : File) (mask : Mask)
+    (limit body fieldsAt j : Nat) : Prop where
+  fit : Fits a img dt limit
+  pads : RootFields.Padding.Pads dt mask body fieldsAt
+  route : ∃ first, RootFields.Fields dt mask limit fieldsAt first ∧
+    Prefix a img dt mask limit first j
+
 structure Call where
-  opening : Opening
+  opening : Piece
+  blocks : Nat
   span : Span
   matched : Stage
 
 def Call.input (s : Call) (a : SiteInfo) :=
-  rooted s.opening.final (s.span.window a) s.matched.shelf
+  rooted s.span.parent (s.span.window a) s.matched.shelf
 
 def Call.finish (s : Call) (a : SiteInfo) := s.matched.fromSeed (s.input a)
 
 def Call.valid (s : Call) (a : SiteInfo) (writes : Nat → Bool) :=
-  s.opening.piece.checked writes s.opening.blocks && decide (0 < s.matched.blocks) && (s.finish a).checked writes s.matched.blocks
-
-open private M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi
-  M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready
-  from M0.Certificates.Family.Queries.FindNext.Opening
+  s.opening.checked writes s.blocks && RootFields.clear a s.matched.shelf &&
+    decide (0 < s.matched.blocks) && (s.finish a).checked writes s.matched.blocks
 
 def Call.observed (s : Call) (a : SiteInfo) (names : Regs) (d : Data) (start : Cut)
-    (mask : Mask) (p : Pattern.Params) (first j limit : Nat) : Bool :=
-  Pattern.ISA.same start (s.opening.start.cut p) && s.opening.piece.accepts p mask d &&
-    decide (s.opening.final.pc = FindTail.descend ∧
-      M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi a (s.opening.final.state.eval p) first limit) &&
-    decide (s.span.points a p j limit) &&
-    holds s.matched.shelf a p (s.opening.final.state.eval p).cells true names &&
+    (mask : Mask) (p : Pattern.Params) (body fieldsAt j limit : Nat) : Bool :=
+  Pattern.ISA.same start (s.opening.initial.cut p) && s.opening.accepts p mask d &&
+    (decide (s.opening.final.pc = RootFields.Padding.enter) &&
+      RootFields.Padding.fits (s.opening.final.state.eval p) a body limit) &&
+    decide (s.span.points a p j limit ∧ s.span.inherits p fieldsAt limit) &&
+    Success.holds s.matched.shelf a p (s.opening.final.state.eval p).cells true names &&
     (s.finish a).accepts p mask d
 
 variable {a : SiteInfo} {img : Image} {dt : File} {mask : Mask} {d : Data} {start t u : Cut}
-  {m n first j limit high : Nat} {reserve : Bool} {names : Regs}
+  {m n first body fieldsAt j limit high : Nat} {reserve : Bool} {names : Regs}
   {s : Call} {p : Pattern.Params}
 
 /-- The effective policy during recursion may be narrower than the
@@ -74,30 +96,48 @@ theorem Prefix.resume (env : Policy a img dt d high reserve)
       throughAt env.bounds (sep.advance pre) pc live route fit tag room
     exact ⟨_,u,maskCombine pre (env.widen hit),resume,ready,kept,parent⟩
 
+private theorem Policy.descriptor (env : Policy a img dt d high reserve) :
+    SkipProperty.Descriptor d dt := by
+  have known := SkipProperty.argsDescriptor img dt
+  have desc : SkipProperty.Descriptor (limited img dt high reserve) dt := by
+    cases reserve <;> exact ⟨known.text,known.size,known.beginAt,known.bytes⟩
+  rw [←env.same] at desc
+  exact ⟨desc.text,desc.size,desc.beginAt,desc.bytes⟩
+
 theorem Call.execute (env : Policy a img dt d high reserve)
-    (before : Prefix a img dt mask limit first j)
+    (space : Space d a) (origin : Origin a img dt mask limit body fieldsAt j)
     (sep : Separate start.cells) (global : start.model.regs.get 3 = .reg 3)
     (code : s.valid a d.writable = true)
-    (ok : s.observed a names d start mask p first j limit = true) :
+    (ok : s.observed a names d start mask p body fieldsAt j limit = true) :
     ∃ n u r, Family.advance mask d start n = some u ∧
       u.pc = s.matched.final.pc ∧ (bind r names).get 3 = .reg 3 ∧
       Extends (Substitution.model (bind r names) (s.matched.final.state.eval p)) u.model := by
-  obtain ⟨opening,matchCode⟩ := Bool.and_eq_true_iff.mp code
-  obtain ⟨opening,positive⟩ := Bool.and_eq_true_iff.mp opening
+  simp only [Call.valid,Bool.and_eq_true,decide_eq_true_eq] at code
+  obtain ⟨⟨⟨opening,clear⟩,positive⟩,matchCode⟩ := code
   simp only [Call.observed,Bool.and_eq_true,decide_eq_true_eq] at ok
-  obtain ⟨⟨⟨⟨⟨initial,obs⟩,⟨pc,live⟩⟩,points⟩,held⟩,reads⟩ := ok
-  have pre : Family.advance mask d start s.opening.blocks = some (s.opening.final.cut p) := by
+  obtain ⟨⟨⟨⟨⟨initial,obs⟩,⟨pc,live⟩⟩,⟨points,inheritance⟩⟩,held⟩,reads⟩ := ok
+  have pre : Family.advance mask d start s.blocks = some (s.opening.final.cut p) := by
     rw [Pattern.ISA.same_eq initial]
-    exact Piece.correct (s:=s.opening.piece) (d:=d) opening obs
-  have entry := M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready live
+    exact Piece.correct (s:=s.opening) (d:=d) opening obs
   have thaw : (s.opening.final.cut p).model = s.opening.final.state.eval p := Cut.thaw _ _
-  rw [←thaw] at entry held
-  obtain ⟨_,t,hit,resume,ready,kept,parent⟩ := before.resume env sep pre pc entry
-  rw [thaw] at parent
+  rw [←thaw] at live held
+  obtain ⟨_,_,entry⟩ := RootFields.Padding.entry live
+  obtain ⟨fit,pads,_,fields,before⟩ := origin
+  have text := congrArg Data.text env.same
+  have size := congrArg Data.size env.same
+  have source : SkipTail.Source d dt := ⟨text,size,fit.small⟩
+  have ro : SkipReturn.MaskLiteral d := by
+    unfold SkipReturn.MaskLiteral
+    have same := congrArg Data.ro env.same
+    rw [show d.ro = (searchData img dt).ro from same]
+    exact fit.ro
+  obtain ⟨_,v,walk,atFirst,child,base,safe⟩ :=
+    fields.walk pads source ro env.descriptor space fit.signed pre pc entry
+  obtain ⟨_,t,hit,resume,ready,kept,parent⟩ := before.resume env sep walk atFirst child
   obtain ⟨u,tail,final,ext⟩ := Stage.runAt (d:=d) (stage:=s.matched)
-    env.fixed (s.input a) rfl (rooted_eq _ _ names parent)
-    (of_decide_eq_true positive) matchCode resume ready (sep.advance hit) points
-    ((Available.first held).keep kept) reads
+    env.fixed (s.input a) rfl (rooted_eq _ _ names (parent.trans (base.trans inheritance.symm)))
+    positive matchCode resume ready (sep.advance hit) points
+    ((safe.available clear (Available.first held)).keep kept) reads
   exact ⟨_,u,t.model.regs,maskCombine hit tail,final,
     (Registers.preservesGP (unmask hit)).trans global,ext⟩
 

@@ -17,9 +17,9 @@ variable {root : PAddr} {real : BootImage} {l : BitVec 8} {used : List PAddr} {i
 variable {inv : Inventory}
 
 theorem Ready.stack (h : Ready img b inv m) (p : Plan b)
-    {q : PAddr} {k} (w : Writes m n q k) (low : q.toNat + k ≤ initRoPA.toNat) :
+    {q : PAddr} {k} (w : Writes m n q k) (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
     Ready img b inv n :=
-  ⟨h.pages.stack p w low,(fun {_ _} ok => Boot.constantsAfter h.ro w (.inl low) ok),
+  ⟨h.pages.stack p w (Nat.le_trans low (by decide +kernel)),(fun {_ _} ok => Boot.constantsAfter h.ro w (.inl (Nat.le_trans low (by decide +kernel))) ok),
     h.cell.imp fun _ cell => cell.stack w low⟩
 
 theorem Ready.descriptor (h : Ready img b inv m) (p : Plan b)

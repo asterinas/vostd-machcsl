@@ -1,6 +1,8 @@
 import M0.Certificates.Generation.FindReserve
 import M0.DeviceTree.Format.Reservations
+import M0.DeviceTree.Format.RootSearch
 import Verification.M0.Search.Comparisons
+import Verification.M0.Search.Root
 import Verification.M0.Observed
 import M0.Certificates.Generation.FindInitrd
 import M0.Certificates.Family.Queries.FindNext.Initrd.Read
@@ -19,15 +21,13 @@ set_option maxHeartbeats 64000000
 structure Search where
   args : Library
   initrd : Library
-  opening : Opening
   path : Success.MatchPath
-  start : opening.checked = true
-  code : path.checked Success.arguments Success.initrd = true
+  code : RootFields.checked path Success.arguments Success.initrd = true
 
 /-- Firmware may leave arbitrary bytes between aligned tokens. The wire
 format checker still validates every boundary and all observed loads. -/
 def Search.accepts (s : Search) (dt : File) :=
-  Fdt.Format.Library.success s.args s.initrd s.opening Success.arguments Success.initrd
+  Fdt.Format.Library.rootSearch s.args s.initrd Success.initrd
     image dt s.path s.path.params .opaque
 
 private theorem first : Fdt.Format.Library.Site Success.arguments image :=
@@ -42,20 +42,13 @@ theorem Search.trace (s : Search) {dt : File}
     (decoded : (Runtime.discover dt).isSome = true) (ok : s.accepts dt = true) :
     ∃ n, argumentRun dt n := by
   obtain ⟨rs,read⟩ := Option.isSome_iff_exists.mp decoded
-  exact Fdt.Format.Library.success_trace first second s.start s.code read ok
-
-private def root (dt : File) :=
-  FindNext.proposeOpening image dt Success.arguments (min 512 (Fdt.word dt 36))
-
-elab "search_opening% " src:ident : term => do
-  match root (← embedded src) with
-  | .error msg => throwError "{msg}"
-  | .ok x => return toExpr x
+  exact Fdt.Format.Library.rootSearch_trace first second
+    (RootFields.argumentsSpace image dt) (RootFields.initrdSpace image dt)
+    RootFields.BeforeRoot.linked s.code read ok
 
 elab "search_match% " src:ident ", " j:num : term => do
   let dt ← embedded src
-  let .ok x := root dt | throwError "Missing the first child path"
-  match Success.proposeMatch image dt Success.arguments Success.initrd x j.getNat with
+  match Success.proposeMatch image dt Success.arguments Success.initrd RootFields.BeforeRoot.saved j.getNat with
   | .error msg => throwError "{msg}"
   | .ok path => return toExpr path
 
@@ -64,18 +57,14 @@ No execution of a skipped node is needed to build this library. -/
 elab "derive_chosen " src:ident " as " name:ident : command => do
   let (j,calls) ← visits src
   let pos := Syntax.mkNumLit (toString j)
-  let opening := suffix name "Opening"
-  let start := suffix name "Start"
   let path := suffix name "Match"
   let code := suffix name "Code"
-  elabCommand (← `(def $opening : Opening := search_opening% $src))
-  elabCommand (← `(theorem $start : Opening.checked $opening = true := by kernel_rfl))
   let left ← comparisons src name `arguments calls
   let right ← comparisons src name `initrd calls
   elabCommand (← `(def $path : Success.MatchPath := search_match% $src, $pos))
   elabCommand (← `(theorem $code :
-    Success.MatchPath.checked $path Success.arguments Success.initrd = true := by kernel_rfl))
-  elabCommand (← `(def $name : Search := ⟨$left,$right,$opening,$path,$start,$code⟩))
+    RootFields.checked $path Success.arguments Success.initrd = true := by kernel_rfl))
+  elabCommand (← `(def $name : Search := ⟨$left,$right,$path,$code⟩))
 
 structure Collection where
   library : Library

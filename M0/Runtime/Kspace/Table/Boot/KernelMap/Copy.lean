@@ -41,6 +41,7 @@ theorem Live.keep {m n : Memory} {q : PAddr} {k : Nat}
 structure Copied (img : Image) (b : BootConfig) (u : State) (a word : PAddr)
     (inv : Cached.Inventory) : Prop extends Live img b u.mem a word inv where
   gp : u.regs.get 3 = KA.cpuLocal
+  rootValue : u.regs.get 8 = Slot.va a 0
   ready : Largest.Ready u cursorDepth (cursorDepth+184) KA.linked.physBase KA.kernelBase kernelLength
   ra : u.regs.get 1 = Args.returnPC
 
@@ -55,7 +56,8 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p ram
 
-theorem copy (h : Called s t) (built : Built img b t z a child word f inv) :
+theorem copy (h : Called s t) (built : Built img b t z a child word f inv)
+    (root : t.regs.get 8 = Slot.va a 0) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg DescriptorMap.Regions.returnPC
       (z.own cpu) copyRows Largest.entry
       iprop(∃ u : State, ⌜Copied img b u a word inv⌝ ∗ u.own cpu) := by
@@ -80,9 +82,11 @@ theorem copy (h : Called s t) (built : Built img b t z a child word f inv) :
   iframe Hr Hm
   ipureintro
   have gp := call.gp.trans ((done.keeps 3 (by decide)).trans ((stage.keeps 3 (by decide)).trans built.gp))
+  have value := call.root.trans ((done.keeps 8 (by decide)).trans
+    ((stage.keeps 8 (by decide)).trans ((out.regs 8 (by decide)).trans root)))
   have live := built.toActive.stack p stage.writes (by decide +kernel)
   have fresh := live.stack p done.writes (by decide +kernel)
-  exact ⟨⟨fresh.stack p call.writes (by decide +kernel),obj⟩,gp,
+  exact ⟨⟨fresh.stack p call.writes (by decide +kernel),obj⟩,gp,value,
     call.arguments cursorRoom (by decide +kernel) validRange,call.ra⟩
 
 end M0.Runtime.Kspace.Table.Boot.KernelMap

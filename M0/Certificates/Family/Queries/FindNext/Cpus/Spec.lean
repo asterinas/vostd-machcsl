@@ -19,14 +19,17 @@ def start := Cut.freeze KA.cpus Enter.initial
 remaining unknown s1, s2 and s6 words of the suspended caller. -/
 def savedNames := labels.set 10 (.reg 9) |>.set 11 (.reg 18) |>.set 12 (.reg 22)
 
+theorem space (img : Image) (dt : File) : RootFields.Space (Enter.data dt (roBytes img)) site := by
+  check_root_space (simp only [Enter.data])
+
 structure Path extends Success.Call
 
 def Path.checked (s : Path) := s.valid site Pattern.Search.room
 
 def Path.accepts (s : Path) (img : Image) (dt : File) (p : Pattern.Params)
-    (j parent pos : Nat) : Bool :=
+    (body fields j parent pos : Nat) : Bool :=
   s.observed site savedNames (Enter.data dt (roBytes img)) start (scanMask dt) p
-    (s.opening.first dt) j (Opening.limit dt) &&
+    body fields j (Opening.limit dt) &&
   decide (s.matched.final.pc = Buffer.startPC ∧
     Enter.Answer dt parent pos (s.matched.final.state.eval p))
 

@@ -92,6 +92,7 @@ structure After (b : BootConfig) (q : Request) (t : State) (i : Nat) : Prop wher
 structure Result (b : BootConfig) (q : Request) (s t : State) (i : Nat) : Prop where
   after : After b q t i
   frame : Preserved b q s.mem t.mem
+  savedRoot : ∀ {r : RegMap}, DirectMap.Enter.Saved cursorDepth r s.mem → t.regs.get 8 = r.get 8
 
 def finishRowsAt (c : Mapper) := (Linear.exitRows ++ Forward.Boundary.rows) ++ Loop.rowsAt c
 def oneRowsAt (c : Mapper) := Leaf.rows ++ finishRowsAt c

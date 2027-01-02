@@ -24,14 +24,13 @@ theorem Child.count [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF
   Table.Lock.half h.data
 
 abbrev CacheState (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM) (a word : PAddr) :=
-  Stock img b m (result b r a).cache.pending.tail.reverse ((result b r a).cache.count-4096) word
+  Stock img b m (result b r a).cache.pending.tail.reverse ((result b r a).cache.count-4096) word a
 
 structure Inventory (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM) (a word : PAddr)
     (n : BitVec 16 := BitVec.ofNat 16 (count b)) : Prop extends
-    Stock img b m (result b r a).cache.pending.tail.reverse ((result b r a).cache.count-4096) word where
+    Stock img b m (result b r a).cache.pending.tail.reverse ((result b r a).cache.count-4096) word a where
   remaining : (result b r a).cache.pending.tail.length = 6
   debit : ((result b r a).cache.count-4096).toNat + 4096 = (result b r a).cache.count.toNat
-  root : Slot.Frame b a
   rootCount : Word m (Slot.pa b a 0) 2 256
   parentHeld : Cursor.Lock.Held b m (a+4096) b.limit
   parentCount : Word m (Slot.pa b (a+4096) 0) 2 n
@@ -41,13 +40,16 @@ structure Inventory (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM) (a
   distinct : newPage b r a ≠ a+4096
   siblings : Siblings b m r a
 
+theorem Inventory.root (h : Inventory img b m r a word n) : Slot.Frame b a :=
+  h.slotRef.frame
+
 theorem Inventory.stack (h : Inventory img b m r a word n) (p : Plan b)
     (edit : Writes m t q k) (low : q.toNat + k ≤ initStackPA.toNat + initStackSize) :
     Inventory img b t r a word n := by
   have before := Nat.le_trans low AllocEntry.Success.between.1
   have above {pa} (f : Slot.Frame b pa) := Nat.le_trans low
     (Nat.le_trans Cursor.Dfs.Root.stackBelow (f.afterDataAt p 0 (by decide)))
-  exact ⟨h.toStock.stack p edit before,h.remaining,h.debit,h.root,
+  exact ⟨h.toStock.stack p edit low,h.remaining,h.debit,
     edit.keep h.rootCount (.inl (above h.root)),h.parentHeld.keep p edit low,
     edit.keep h.parentCount (.inl (above h.parentHeld.frame)),h.parentAway,
     h.child.stack p edit before,h.childAway,h.distinct,
@@ -62,7 +64,7 @@ theorem Inventory.increment (h : Inventory img b m r a word n) (p : Plan b)
   have root := AllocEntry.Success.slotsApart p h.root frame diff
   have child := AllocEntry.Success.slotsApart p h.child.frame frame (Ne.symm h.distinct)
   refine ⟨h.toStock.descriptor p frame h.parentAway edit (Nat.le_refl _) (by omega),
-    h.remaining,h.debit,h.root,edit.keep h.rootCount ?_,PTE.Count.keepLock p h.parentHeld edit,
+    h.remaining,h.debit,edit.keep h.rootCount ?_,PTE.Count.keepLock p h.parentHeld edit,
     stored,h.parentAway,h.child.keep p edit ?_,h.childAway,h.distinct,
     h.siblings.after (fun diff node => node.descriptor p frame diff edit (Nat.le_refl _) (by omega))⟩
   all_goals unfold apart at root child ⊢; omega
@@ -99,8 +101,10 @@ theorem Encoded.inventory (h : Encoded img b s u z r a word)
     exact fun mem => absent (List.mem_cons_of_mem _ mem)
   have child := served.input.frame
   have cache : CacheState img b v.mem r a word :=
-    ⟨by rw [tail]; exact served.rest,ret.constants,served.isa cacheRoom.lower call.live.isa⟩
-  have stock := cache.pack p child away packed
+    ⟨by rw [tail]; exact served.rest,ret.constants,served.isa cacheRoom.lower call.live.isa,
+      served.post.shape.has call.live.guardWord,
+      call.live.slotRef.preserved p (served.preserved p call.live.root cacheRoom.lower)⟩
+  have stock := cache.pack p child away fresh.1 packed
   have preserve {q : PAddr} (frame : Slot.Frame b q) (neq : newPage b r a ≠ q) :=
     (served.preserved p frame cacheRoom.lower).trans
       (packed.preservedFromRequest p frame child neq callRoom (by decide +kernel))
@@ -113,7 +117,7 @@ theorem Encoded.inventory (h : Encoded img b s u z r a word)
     apply call.live.held.transfer p
     intro loc width value old lo hi
     exact parent.keep old (.inr (.inl ⟨lo,by omega⟩))
-  exact ⟨⟨stock,by rw [tail,len],served.debit,call.live.root,
+  exact ⟨⟨stock,by rw [tail,len],served.debit,
     root.keep call.live.parent (.inr (.inl ⟨Nat.le_refl _,by omega⟩)),held,
     parent.keep call.live.child (.inr (.inl ⟨Nat.le_refl _,by omega⟩)),parentAway,
     ClaimedChild.ofPacked p child packed,away,diff,siblings.claim p member preserve⟩,

@@ -22,13 +22,16 @@ theorem scope : Scope site 0x6d10 := by
 /-- Here the caller still owns the original s2 rather than s4. -/
 def savedNames : Regs := labels.set 8 (.reg 18)
 
+theorem space (img : Image) (dt : File) : RootFields.Space (Reserve.initData img dt) site := by
+  check_root_space (simp only [Reserve.initData,Discover.data])
+
 structure Path extends Success.Call
 
 def Path.checked (s : Path) := s.valid site deepWrite
 
 def Path.accepts (s : Path) (img : Image) (dt : File) (mask : Mask)
-    (p : Pattern.Params) (first j : Nat) : Bool :=
-  s.observed site savedNames (Reserve.initData img dt) Reserve.initStart mask p first j
+    (p : Pattern.Params) (body fields j : Nat) : Bool :=
+  s.observed site savedNames (Reserve.initData img dt) Reserve.initStart mask p body fields j
     (Opening.limit dt) && Reserve.noInitrd (s.matched.final.cut p)
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Initrd

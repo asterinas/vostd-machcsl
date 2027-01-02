@@ -48,14 +48,15 @@ theorem step (ok : Valid q) (initial : Prepared b q s 0) (h : Result b q s t i)
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (q.pc i)
       iprop(t.own cpu ∗ block q.node 4096 (q.table i)) (rowsAt q.mapper) (q.pc (i+1))
       iprop(∃ u : State, ⌜Result b q s u (i+1)⌝ ∗ u.own cpu ∗ block q.node 4096 (q.table (i+1))) := by
-  obtain ⟨v,call,ready,frame⟩ := enter (rsw := rsw) cpu hc image p initial h.after h.frame ok some more
+  obtain ⟨v,call,ready,frame,saved⟩ := enter (rsw := rsw) cpu hc image p initial h.after h.frame ok some more
   have body := one (rsw := rsw) cpu hc image p cov ram ok ready more
   apply ((call.frame _).append body).consequence .rfl
   iintro ⟨%u,%out,Hu,Htable⟩
   iexists u
   iframe Hu Htable
   ipureintro
-  exact ⟨out.after,(h.frame.trans frame).trans out.frame⟩
+  exact ⟨out.after,(h.frame.trans frame).trans out.frame,
+    fun old => (out.savedRoot saved).trans (h.savedRoot old)⟩
 
 theorem repeatFrom (ok : Valid q) (initial : Prepared b q s 0) (h : Result b q s t i)
     (some : 0 < i) (le : i ≤ q.steps) :

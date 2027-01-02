@@ -38,7 +38,7 @@ theorem firstStage (elf : Kspace.Next.ImageOK img)
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.allocatePC
       iprop(u.own cpu ∗ block child 4096 (fun _ => 0) ∗ real.pool inv.pool.free)
       Allocate.stageRows Cursor.Child.savePC
-      iprop(∃ v : State, ⌜First img b z v child word inv⌝ ∗ v.own cpu ∗
+      iprop(∃ v : State, ⌜First img b a z v child word inv⌝ ∗ v.own cpu ∗
         block (fresh inv) 4096 (fun _ => 0) ∗ block child 4096 (parentPage inv) ∗
         real.pool (spent inv).pool.free) := by
   obtain ⟨_,sent⟩ := req
@@ -53,13 +53,13 @@ theorem firstStage (elf : Kspace.Next.ImageOK img)
   exact path
 
 theorem secondStage (elf : Kspace.Next.ImageOK img)
-    (one : First img b z v child word inv) (gp : z.regs.get 3 = KA.cpuLocal)
+    (one : First img b a z v child word inv) (gp : z.regs.get 3 = KA.cpuLocal)
     (h : Budget img b v.mem a (fresh inv) word (spent inv))
     (enough : 2 ≤ inv.pending.length) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg Cursor.Child.savePC
       iprop(v.own cpu ∗ block (fresh inv) 4096 (fun _ => 0) ∗ real.pool (spent inv).pool.free)
       Allocate.secondRows Cursor.Lock.savePC
-      iprop(∃ w : State, ⌜Last img b v w word inv⌝ ∗ w.own cpu ∗
+      iprop(∃ w : State, ⌜Last img b a v w word inv⌝ ∗ w.own cpu ∗
         block (leaf inv) 4096 (fun _ => 0) ∗ block (fresh inv) 4096 (middlePage inv) ∗
         real.pool (remaining inv).pool.free) := by
   have more := enoughAfter enough

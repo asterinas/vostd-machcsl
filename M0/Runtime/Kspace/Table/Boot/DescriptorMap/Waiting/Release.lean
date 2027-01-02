@@ -26,7 +26,7 @@ variable {n m o : Memory} {addr q fresh : PAddr} {j k : Nat} {xs : List PAddr}
 
 structure Carry (img : Image) (b : BootConfig) (m : Memory) (a word : PAddr)
     (inv : Cached.Inventory) : Prop where
-  stock : Stock img b m inv.pending.reverse inv.count word
+  stock : Stock img b m inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   waiting : ∃ previous, Waiting b m a previous inv
 

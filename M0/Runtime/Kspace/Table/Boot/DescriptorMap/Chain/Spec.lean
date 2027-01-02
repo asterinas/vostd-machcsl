@@ -42,7 +42,7 @@ structure Boundary (img : Image) (b : BootConfig) (v : State) (a root word : PAd
   anchor : Anchor b v.mem root
   range : CursorRange b v.mem
   count : Word v.mem (Slot.pa b root 0) 2 (BitVec.ofNat 16 k)
-  stock : Stock img b v.mem inv.pending.reverse inv.count word
+  stock : Stock img b v.mem inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   away : root ∉ inv.pending.reverse
   waiting : Waiting b v.mem a root inv
@@ -76,7 +76,8 @@ theorem Boundary.nextCall (h : Boundary img b s a root word inv c k) (ok : Chunk
 theorem Boundary.enter (h : Boundary img b s a root word inv c k) (ok : Chunk.Valid b c) :
     DirectMap.Enter.CursorInput s cursorDepth c.pa c.va (descriptorEnd b)
       .base (.large .second) (livePage b) := by
-  obtain ⟨_,_,ready,sent,_⟩ := h.nextCall ok
+  obtain ⟨_,call⟩ := h.nextCall ok
+  obtain ⟨_,_,sent,_⟩ := call.trace
   rw [ok.span.first] at sent
   refine ⟨cursorRoom,by decide +kernel,sent.space,sent.stack,sent.cursor,sent.arg,
     ⟨sent.present,sent.level,sent.flags,sent.kind,sent.address⟩,

@@ -36,7 +36,7 @@ structure Filling (img : Image) (b : BootConfig) (u : State) (a root child word 
   range : CursorRange b u.mem
   count : Word u.mem (Slot.pa b root 0) 2 (BitVec.ofNat 16 k)
   leaf : Header b u.mem child 1
-  stock : Stock img b u.mem inv.pending.reverse inv.count word
+  stock : Stock img b u.mem inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   away : root ∉ inv.pending.reverse
   distinct : child ∉ inv.pending.reverse

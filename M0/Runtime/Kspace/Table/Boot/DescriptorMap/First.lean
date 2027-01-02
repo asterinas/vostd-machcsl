@@ -43,6 +43,7 @@ structure Request (img : Image) (b : BootConfig) (t : State) (a child word : PAd
   object : cursor b t.mem child g
   supply : Supply img b t.mem a child word g inv
   gp : t.regs.get 3 = KA.cpuLocal
+  root : t.regs.get 8 = Slot.va a 0
   call : ∃ s, Largest.Next.Post s t cursorDepth (base b) (descriptorStart b) (length b)
 
 theorem Request.progress (h : Request img b t a child word g inv)
@@ -60,10 +61,12 @@ theorem Iterating.request (h : Iterating img b s t a child word g inv) (p : Plan
     Request img b z a child word g inv := by
   obtain ⟨obj,supply,gp,_⟩ := h.live p
   obtain ⟨v,_,sent,same,kept⟩ := out.trace
+  obtain ⟨_,copy,iter⟩ := h.trace
   rw [← same] at obj supply
   exact ⟨DirectMap.objectKeepAt cursorRoom obj sent.writes (by decide +kernel),
     supply.stack p sent.writes (by decide +kernel),
-    (sent.keeps 3 (by decide +kernel)).trans (kept.trans gp),t,out⟩
+    (sent.keeps 3 (by decide +kernel)).trans (kept.trans gp),
+    out.root.trans ((iter.kept 8 (by decide)).trans copy.root),t,out⟩
 
 def firstRows := iteratorRows ++ Largest.Next.rows
 

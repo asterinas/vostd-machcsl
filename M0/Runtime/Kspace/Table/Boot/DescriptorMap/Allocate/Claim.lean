@@ -13,12 +13,13 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {l : BitVec 8} {rank : PAddr} {i d : Nat} {xs : List PAddr}
 
 variable {sp ref : PAddr} {n : BitVec 16}
 
-theorem prepare (h : Invocation img b c a fresh old word l n d sp ref i xs) (p : Plan b)
+theorem prepare (h : Invocation img b owner c a fresh old word l n d sp ref i xs) (p : Plan b)
     (hit : Hit img b c v a fresh old l d sp ref xs)
     (packed : AllocEntry.Success.Packed b v t fresh d l) :
     Prepared img b c t a fresh old l n d sp ref i xs := by
@@ -39,12 +40,12 @@ include hc image p cov ram
 
 omit cov ram in
 theorem serve (elf : Kspace.Next.ImageOK img)
-    (h : Invocation img b c a fresh old word l n d sp ref i xs) :
+    (h : Invocation img b owner c a fresh old word l n d sp ref i xs) :
     ∃ v, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.allocatePC
       ((AllocEntry.tested c d a l 0 sp ref).own cpu) serveRows AllocEntry.allocReturn (v.own cpu) ∧
       Hit img b c v a fresh old l d sp ref xs := by
   let u := AllocEntry.tested c d a l 0 sp ref
-  have stock := h.stock.stack p (h.call.room.writes c) h.call.room.below
+  have stock := h.stock.stack p (h.call.room.writes c) h.call.room.endBound
   have space : Walk.StackSpace u.mem := fun hit => (h.call.room.writes c).has (h.call.space hit)
   have start := Early.run_pathWith image cpu cfg hc (Tree.access cpu hc b rsw) _ _ _ _ _
     (AllocEntry.dispatchRun (s := u) stock.constants elf)
@@ -53,7 +54,7 @@ theorem serve (elf : Kspace.Next.ImageOK img)
   exact ⟨v,start.append call,hit⟩
 
 theorem claim {P Q : IProp GF} (elf : Kspace.Next.ImageOK img)
-    (h : Invocation img b c a fresh old word l n d sp ref i xs)
+    (h : Invocation img b owner c a fresh old word l n d sp ref i xs)
     (g : Bytes) (take : P ⊢ block fresh 4096 g ∗ Q) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg AllocEntry.allocatePC
       iprop((AllocEntry.tested c d a l 0 sp ref).own cpu ∗ P) claimRows AllocEntry.reprReturn

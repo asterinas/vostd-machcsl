@@ -65,7 +65,7 @@ theorem KernelSlot.address (slot : KernelSlot (result b r a).cache q) : kernelPa
   rfl
 
 structure Linked (b : BootConfig) (r : FreeRAM) (a parent : PAddr) : Prop where
-  root : a.toNat % 4096 = 0
+  rootFrame : Slot.Frame b a
   lookup : Cursor.Find.Lookup b.ram a (kernelPage b r a) (result b r a).page 511
   inRest : kernelPage b r a ∈ (otherChildren b r a).erase parent
   slot : KernelSlot (leftover b r a) (kernelPage b r a)
@@ -77,7 +77,7 @@ theorem Mapping.linked (h : Mapping img b s t r a x word parent)
   obtain ⟨_,selected,_⟩ := before.trace
   obtain ⟨_,_,init,_⟩ := selected.trace
   obtain ⟨_,done,_⟩ := init.trace
-  refine ⟨done.rootAligned small,?_,?_,?_⟩
+  refine ⟨done.rootFrame small,?_,?_,?_⟩
   · rw [slot.address]; exact lookup
   · rw [slot.address]
     exact (List.mem_erase_of_ne (Ne.symm ne)).mpr ((List.mem_erase_of_ne apart).mpr

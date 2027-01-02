@@ -32,6 +32,10 @@ structure Cleaned (b : BootConfig) (s v : State) (child : PAddr) (active : PAddr
     Release.Branch.Returned b t u child cursorDepth active ∧
       Empty.Post u v
 
+theorem Cleaned.root (h : Cleaned b s v child active) : v.regs.get 8 = s.regs.get 8 := by
+  obtain ⟨_,_,drop,back,test⟩ := h.trace
+  exact (test.keeps 8 (by decide)).trans ((back.regs 8 (by decide)).trans (drop.keeps 8 (by decide)))
+
 theorem Cleaned.facts (h : Cleaned b s v child active) (p : Plan b) :
     v.regs.get 2 = Stack.addr cursorDepth ∧ v.regs.get 3 = s.regs.get 3 ∧
     Word v.mem (Unlock.flag b child) 1 0 ∧

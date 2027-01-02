@@ -24,9 +24,9 @@ theorem runAt {site : Site} (h : ReadyAt site s d pa va n) :
     ∃ t, Binary.path phys K cpu cfg (entryAt site) (s.own cpu) (rowsAt site) exitPC (t.own cpu) ∧
       PostAt site.mapper s t d pa va n := by
   have read := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (initialAt h)
-  obtain ⟨u,test,ready,same,gp,_⟩ := Choose.runAt cpu hc image access (prepareAt h) h.nonzero h.fit
+  obtain ⟨u,test,ready,same,gp,bounds⟩ := Choose.runAt cpu hc image access (prepareAt h) h.nonzero h.fit
   obtain ⟨t,call,post⟩ := Invoke.Next.runAt cpu hc image access ready
-  exact ⟨t,read.append (test.append call),u,ready,post,same,gp⟩
+  exact ⟨t,read.append (test.append call),⟨u,ready,post,same,gp⟩,rootKept (s := loadedAt site s pa va n) post bounds⟩
 
 theorem validAt {site : Site} (h : ReadyAt site s d pa va n) :
     (contractAt (GF := GF) cpu site s d pa va n).Valid phys K cpu cfg := by

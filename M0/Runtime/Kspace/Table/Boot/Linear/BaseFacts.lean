@@ -20,7 +20,7 @@ def afterSecondCount (b : BootConfig) (r : FreeRAM) (a : PAddr) := afterFirst b 
 structure NestedInventory (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
     (a word : PAddr) : Prop where
   child : ClaimedChild b m (nestedPage b r a) 2
-  stock : Stock img b m (result b r a).cache.pending.tail.tail.reverse (afterSecondCount b r a) word
+  stock : Stock img b m (result b r a).cache.pending.tail.tail.reverse (afterSecondCount b r a) word a
   remaining : (result b r a).cache.pending.tail.tail.length = 5
   debit : (afterSecondCount b r a).toNat + 8192 = (result b r a).cache.count.toNat
 
@@ -61,7 +61,7 @@ theorem SecondTrace.nested {v q : State} {n : BitVec 16} (hit : SecondTrace img 
     unfold apart at gap
     omega
   obtain ⟨fresh,bank⟩ := cacheContents p cacheRoom.lower served packed store
-    prior.constants prior.isa parent diff away.1 away.2 (by decide +kernel)
+    prior.constants prior.isa prior.guardWord prior.slotRef parent diff away.1 away.2 (by decide +kernel)
   rw [back.mem]
   refine ⟨fresh,by rw [eq]; exact bank,by rw [eq]; exact len,?_⟩
   have debit := served.debit

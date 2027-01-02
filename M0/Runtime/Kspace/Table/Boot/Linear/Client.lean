@@ -23,13 +23,26 @@ theorem FirstMapping.linear (h : FirstMapping img b s t r a x word) (p : Plan b)
     Linear.Ready s.mem b t a word 1 KA.cpuLocal := by
   obtain ⟨seen,_,_,_,post,fin⟩ := h.install small
   obtain ⟨_,region,_⟩ := seen.vacant p cov small
-  obtain ⟨_,⟨_,_,_,closed,_⟩,_⟩ := seen.edits small
+  obtain ⟨_,⟨_,_,_,closed,_⟩,_,_,_,_,root,inc,save,lock,spill⟩ := seen.edits small
+  have ref : Linear.RootRef b _ a := ⟨closed.frame,closed.refs⟩
+  have first := seen.firstFrame p cov small
+  have saved := (ref.below p root (Nat.le_refl _)).keep inc
+    (.inl (Nat.le_trans (by decide +kernel) (closed.frame.afterData p)))
+  have before := saved.below p save (Nat.le_refl _)
+  have pos := Cursor.Lock.fieldAt p first
+  have heldRef := before.descriptor p first lock (by omega) (by omega)
+  have current := heldRef.below p spill (Nat.le_refl _)
+  have counter := spill.has (lock.has (save.has (inc.has (root.has
+    (show Has _ preemptPA 4 from ⟨_,closed.guard⟩)))))
+  obtain ⟨value,wordAtEntry⟩ := counter
   obtain ⟨held,parent,child,_⟩ := h.fields p cov small
   have slot := fin.rootSlot post p held.frame (seen.rootSlot p small held.frame)
   refine ⟨(fin.gp post).trans seen.gp,
-    ⟨closed.frame,slot,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
+    ⟨slot,region,h.cursor p cov small,held,parent,child,h.isa p cov small isa,
       (fun diff node => fin.sibling post p held.frame diff node),
-      fun away pages => fin.localPages post p (seen.firstFrame p cov small) away pages,?_⟩,
+      fun away pages => fin.localPages post p (seen.firstFrame p cov small) away pages,?_,
+      ⟨value,h.keep p cov small wordAtEntry (by decide +kernel) (by decide +kernel)⟩,
+      current.install p first post fin⟩,
     h.loopReady small⟩
   intro elf ro q k hit
   obtain ⟨lo,hi⟩ : initRoPA.toNat ≤ q.toNat ∧ q.toNat+k ≤ initRoPA.toNat + initRoSize :=

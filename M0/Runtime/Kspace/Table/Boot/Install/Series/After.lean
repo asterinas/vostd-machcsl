@@ -68,7 +68,9 @@ theorem nextVA (ok : Valid q) (more : i < q.steps) :
 
 theorem result (p : Plan b) (ok : Valid q) (more : i < q.steps) (ready : Prepared b q s i)
     (out : Written b q s v i) (back : Back b q src s v z i)
-    (moved : Move q z w i) (iter : Iterated q w u (i+1)) : Result b q s u (i+1) := by
+    (moved : Move q z w i) (iter : Iterated q w u (i+1))
+    (root : ∀ {r : RegMap}, DirectMap.Enter.Saved cursorDepth r s.mem → u.regs.get 8 = r.get 8) :
+    Result b q s u (i+1) := by
   have effect := afterStep p ready out back moved iter
   have keep {x k v} (old : Read imageBank w.mem x k v)
       (below : (physical x).toNat + k ≤ (physical (Stack.addr cursorDepth + 208)).toNat :=
@@ -86,7 +88,7 @@ theorem result (p : Plan b) (ok : Valid q) (more : i < q.steps) (ready : Prepare
   refine ⟨⟨⟨w,iter⟩,⟨keep value,?_,keep level,keep guard⟩,
     keep tag (Nat.le_trans hi (by decide +kernel)),?_,
     iter.writes.keep count (.inl (Nat.le_trans (by decide +kernel) high)),
-    iter.gp.trans ((kept 3 (by decide)).trans (back.gp.trans ready.gp))⟩,effect⟩
+    iter.gp.trans ((kept 3 (by decide)).trans (back.gp.trans ready.gp))⟩,effect,root⟩
   · exact effect.keep ready.stop (by decide +kernel) (by decide +kernel)
       (.inl (by decide +kernel)) (.inl (Nat.le_trans hi (by decide +kernel)))
   have base : (physical (Stack.addr cursorDepth)).toNat ≤ (physical cursorBase).toNat := by decide +kernel

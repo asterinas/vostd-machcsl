@@ -8,8 +8,9 @@ concurrent machine model and the rules for proving properties of its code.
 [M0](docs/m0.md) follows a single boot hart from the ELF entry through
 Sv48 setup, device tree parsing, early allocation and construction of
 the permanent kernel page table. On the reference 128 MiB input the
-[linked proof](Verification/M0/DirectMap.lean) reaches the release
-of the kernel image cursor. It stops before table activation.
+[linked proof](Verification/M0/DirectMap.lean) follows the write of
+the new root to `satp`, both `sfence.vma` instructions and the return
+to `ostd::init` using the permanent page table.
 
 Other inputs can stop earlier, including at a failed allocation or the
 [occupied root slot](docs/m0-audit.md#occupied-root-entry-on-the-first-512-gib-mapping)

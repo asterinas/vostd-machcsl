@@ -1,4 +1,5 @@
 import Verification.M0.FirstLeaf
+import M0.Runtime.Kspace.Table.Boot.KernelStart.Continue
 
 /-! Extend the ordinary startup route through every full 1 GiB direct-map
 store, then the 2 MiB and 4 KiB stores required to reach the limit.
@@ -27,33 +28,45 @@ variable (i : Input machine dt pa fw) (k : Fin i.config.harts)
 
 /-- The direct map covers the physical interval. A pending descriptor
 request keeps its cursor. Once that range is complete we reach either a
-kernel table allocation request or the release of the image cursor. -/
+kernel table allocation request or the return to ostd::init after both fences. -/
 def directPoint (n : Nat) : Checkpoint GF where
-  pc := Boot.KernelStart.finalPC i.config
+  pc := Boot.KernelStart.resumePC i.config
   state f real rest :=
     let b := i.config
     let a := Kspace.Refill.block b
     iprop(∃ out t pool tree x word parent u, ⌜i.descriptorHistory k image n f real out ∧
       Input.kspacePost image b out t pool tree ∧ DirectMap.PTE.Encode.ISA t.mem word ∧
-      Boot.KernelStart.Reached image b t u pool a x word parent⌝ ∗
+      Boot.KernelStart.Returned image b t u pool a x word parent⌝ ∗
       u.own (i.hart k) ∗ bytesPointsTo (KA.bootL3+0xff8) 8 (DFrac.own 1) 0 ∗
-      Boot.KernelStart.outputPages b real pool a word parent ∗ windows image Runtime.Format.Console.program.rows ∗
+      Boot.KernelStart.resources b real pool a word parent (i.hart k) Pointer.bothDone.atLevel ∗
+      windows image Runtime.Format.Console.program.rows ∗
       i.tailFrame k image f rest)
 
-abbrev directResume : Input.KernelResume GF :=
-  Binary.resumeAt (Input.metadataToken i.config (i.hart k))
+def directConfig (b : BootConfig) (f : RegFile) :=
+  Boot.KernelStart.finalConfig b (Kspace.Refill.block b) (Input.logConfig f)
+
+omit [Board] [CurCtx] in
+theorem activationSites : Boot.KernelResume.Activate.reserve ⊆ Runtime.Format.Console.program.rows := by
+  intro row hit
+  apply Boot.descriptorSites
+  simp only [Boot.descriptorRows,List.mem_append,hit,or_true,true_or]
+
+/-- The checkpoint owns either the boot translations or the installed
+table. Carry that ownership inside the existential over allocated pages. -/
+def directResume : Input.KernelResume GF := fun cpu cfg pc Q =>
+  iprop(confCells cpu (DFrac.own 1) .Supervisor cfg -∗ clockCells cpu -∗ pcIs cpu pc -∗ Q -∗ wpLoop cpu)
 
 theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
     (ready : DirectReady i.config)
     (prev : i.Flow k image (i.descriptorPoint k image n) Input.logConfig
-      (directResume (GF := GF) i k)) :
-    i.Flow k image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) := by
+      (Binary.resumeAt (Input.metadataToken (GF := GF) i.config (i.hart k)))) :
+    i.Flow k image (directPoint (GF := GF) i k n) (directConfig i.config) directResume := by
   intro s firmware extra
   have cfg : Config (GF := GF) (Input.logConfig s.regs) :=
     Sbi.post_config (Input.Firmware.config i k s) (s.ready.postReady _) _
   have before := prev s firmware extra
-  dsimp only [directPoint,Input.descriptorPoint,directResume] at before ⊢
-  unfold Binary.resumeAt at before ⊢
+  dsimp only [directPoint,Input.descriptorPoint,directResume,directConfig] at before ⊢
+  unfold Binary.resumeAt at before
   iintro HΦ
   iapply before
   iintro Hc Hclk Hp HT ⟨%out,%t,%pool,%tree,%facts,Ht,Hpool,#Hw,Htail⟩
@@ -71,20 +84,53 @@ theorem continueDirect [BootWindow] {n : Nat} (geo : Geometry.Suitable i.config)
   iapply call
   iframe Hw Hc Hclk Hp HT Ht Hrest
   iintro Hc Hclk Hp HT ⟨%parent,%u,%mapped,Hu,Hpages⟩
-  iapply HΦ $$ Hc Hclk Hp HT
-  iexists out,t,pool,tree,x,word,parent,u
+  have token : Tree.token (GF := GF) (i.hart k) i.config Pointer.bothDone.atLevel =
+      Input.metadataToken i.config (i.hart k) := (ite_eq_left ready.active.1).symm
+  have switchSites : Boot.KernelStart.activationRows ⊆ Runtime.Format.Console.program.rows :=
+    List.Subset.trans Boot.KernelResume.Switch.included activationSites
+  have returnSites : Boot.KernelStart.resumeRows ⊆ Runtime.Format.Console.program.rows :=
+    List.Subset.trans Boot.KernelStart.resumeIncluded activationSites
+  have switch := Boot.KernelStart.activate (rsw := Pointer.bothDone.atLevel) (i.hart k) cfg
+    Runtime.Format.Console.imageWithin (i.plan geo) ready.active.1.1 i.supported.bank mapped image
+    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ hit => switchSites hit))
+  rw [token] at switch
+  unfold Binary.resumeAt at switch
+  have fetch : windows (GF := GF) image Runtime.Format.Console.program.rows ⊢
+      windows image Boot.KernelStart.activationRows :=
+    Replay.Program.subsetWindows image (fun _ hit => switchSites hit)
+  ihave Hfetch := fetch $$ Hw
+  iapply switch
+  iframe Hfetch Hc Hclk Hp HT Hu
+  iintro Hc Hclk Hp HT ⟨%z,%installed,Hz⟩
+  have small : Cursor.wide i.config.limit = false :=
+    decide_eq_false (Nat.not_le_of_lt ready.small)
+  have last := Boot.KernelStart.resumeCaller (b := i.config) (rsw := Pointer.bothDone.atLevel)
+    (real := i.initial image firmware) (i.hart k) cfg Runtime.Format.Console.imageWithin
+    i.supported.bank installed small image
+    (Early.codeOK_subset image consoleCode.programCode.instructions (fun _ hit => returnSites hit))
+  rw [token] at last
+  unfold Binary.resumeAt at last
+  have tail : windows (GF := GF) image Runtime.Format.Console.program.rows ⊢
+      windows image Boot.KernelStart.resumeRows :=
+    Replay.Program.subsetWindows image (fun _ hit => returnSites hit)
+  ihave Hcode := tail $$ Hw
+  iapply last
+  iframe Hcode Hc Hclk Hp HT Hz Hpages
+  iintro Hc Hclk Hp Hresources ⟨%result,%returned,Hresult⟩
+  iapply HΦ $$ Hc Hclk Hp
+  iexists out,t,pool,tree,x,word,parent,result
   isplit
   · ipureintro
-    exact ⟨history,post,isa,mapped⟩
-  iframe Hu Hslot Hpages Hw Htail
+    exact ⟨history,post,isa,returned⟩
+  iframe Hresult Hslot Hresources Hw Htail
 
 end
 
 theorem LogSafety.directFlow [BootWindow] (log : LogSafety (GF := GF) dt)
     (s : Selection machine dt pa fw hid) (fits : image.fits s.input.config = true)
     (geo : Geometry.Suitable s.input.config) (ready : DirectReady s.input.config) :
-    ∃ n, s.input.Flow s.index image (directPoint (GF := GF) s.input s.index n) Input.logConfig
-      (directResume s.input s.index) := by
+    ∃ n, s.input.Flow s.index image (directPoint (GF := GF) s.input s.index n) (directConfig s.input.config)
+      directResume := by
   have result := log.run s fits (.inl geo)
   rw [Input.boundary,ite_eq_left (geo.room s.input.supported.valid)] at result
   obtain ⟨ap,_,_,last⟩ := result
@@ -94,7 +140,7 @@ theorem LogSafety.directKernel [BootWindow] (log : LogSafety (GF := GF) dt)
     (s : Selection machine dt pa fw hid) (fits : image.fits s.input.config = true)
     (geo : Geometry.Suitable s.input.config) (ready : DirectReady s.input.config) :
     ∃ n, s.input.kernelTo s.index image (directPoint (GF := GF) s.input s.index n)
-      Input.logConfig (directResume s.input s.index) := by
+      (directConfig s.input.config) directResume := by
   obtain ⟨n,run⟩ := log.directFlow s fits geo ready
   exact ⟨n,s.input.fromEntry s.index M0.Artifact.code.onBoard.toFindCode fits
     (s.input.headerMapped (.inl geo)) run⟩
@@ -104,14 +150,18 @@ theorem LogSafety.directReset [Reset.StubWindow] (log : LogSafety (GF := GF) dt)
     (args : s.input.Stub s.index a) (fits : image.fits s.input.config = true)
     (geo : Geometry.Suitable s.input.config) (ready : DirectReady s.input.config) :
     ∃ n, s.input.resetEntry s.index a image (directPoint (GF := GF) s.input s.index n)
-      Input.logConfig (directResume s.input s.index) := by
+      (directConfig s.input.config) directResume := by
   obtain ⟨n,run⟩ := log.directFlow s fits geo ready
   exact ⟨n,s.input.resetOfFlow s.index a args M0.Artifact.code.onBoard.toFindCode fits run⟩
 
 run_cmd do
   let allowed ← Lean.collectAxioms ``Runtime.fromCertifiedStub
   for name in [``LogSafety.directKernel,``LogSafety.directReset,``LogSafety.directFlow,
-      ``continueDirect,``Input.resetOfFlow,``DirectMap.Check.pageRunAt,``DirectMap.Branch.validAt,
+      ``continueDirect,``activationSites,``Boot.KernelStart.Completed.installed,
+      ``Boot.KernelStart.Completed.pending,``Boot.KernelStart.activate,
+      ``Boot.KernelStart.Returned.installed,``Boot.KernelStart.Returned.pending,
+      ``Boot.KernelStart.resumeCaller,``Boot.KernelResume.Return.valid,``Boot.KernelStart.flush,
+      ``Boot.KernelResume.Switch.valid,``Boot.KernelResume.Switch.configured,``Input.resetOfFlow,``DirectMap.Check.pageRunAt,``DirectMap.Branch.validAt,
       ``DirectMap.Replace.validAt,``Boot.Install.finish,``Boot.Install.Finished.retainedFromEntry,
       ``DirectMap.Enter.runAt,``DirectMap.Enter.valid,``DirectMap.Enter.fromRequest] do
     let extra := (← Lean.collectAxioms name).filter fun n => n == ``sorryAx || !allowed.contains n

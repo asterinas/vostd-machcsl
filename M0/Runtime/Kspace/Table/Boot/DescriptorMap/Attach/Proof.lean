@@ -52,7 +52,7 @@ theorem Ready.picked (h : Ready img b v a child word l inv i n) :
   Attach.picked h.usable h.enough h.away
 
 theorem Ready.invocation (h : Ready img b v a child word l inv i n) :
-    Allocate.Invocation img b v child (fresh inv) inv.count word l.level n
+    Allocate.Invocation img b a v child (fresh inv) inv.count word l.level n
       callDepth entrySP (refPtr l) i (spent inv).pending.reverse := by
   have stock := h.stock
   have away := h.away
@@ -60,13 +60,13 @@ theorem Ready.invocation (h : Ready img b v a child word l inv i n) :
   refine ⟨⟨h.gp,h.mapped,h.picked.1.2.1,stock,away,h.picked.2.1⟩,
     directSite,h.call,h.held,h.count,h.index,h.bound,?_,?_⟩ <;> cases l <;> decide +kernel
 
-abbrev Result (img : Image) (b : BootConfig) (v z : State) (child word : PAddr)
+abbrev Result (img : Image) (b : BootConfig) (v z : State) (a child word : PAddr)
     (l : Depth) (inv : Cached.Inventory) (n : BitVec 16) :=
-  Allocate.Completion img b v z child (fresh inv) inv.count word l.level n
+  Allocate.Completion img b a v z child (fresh inv) inv.count word l.level n
     callDepth entrySP (refPtr l) (spent inv).pending.reverse
 
 theorem Ready.attached (h : Ready img b v a child word l inv i n)
-    (out : Result img b v z child word l inv n)
+    (out : Result img b v z a child word l inv n)
     (held : Cursor.Lock.HeldAt b z.mem (fresh inv) (l.level-1))
     (zero : Word z.mem (Slot.pa b (fresh inv) 0) 2 0) :
     Attached img b v z a child word l inv n := by

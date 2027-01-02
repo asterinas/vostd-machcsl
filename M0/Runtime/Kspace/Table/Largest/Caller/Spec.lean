@@ -39,6 +39,7 @@ structure Post (s t : State) (d : Nat) (pa va n tag w x y : PAddr) : Prop where
   bytes : t.regs.get 13 = amount (s.regs.get 18) n
   ra : t.regs.get 1 = returnPC
   gp : t.regs.get 3 = s.regs.get 3
+  root : t.regs.get 8 = s.regs.get 8
   init : DirectMap.Initialized s t d tag w x y
   writes : Writes s.mem t.mem (physical (Stack.addr d + 48)) 32
 

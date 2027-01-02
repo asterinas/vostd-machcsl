@@ -49,30 +49,40 @@ theorem Walk.run (walk : Walk a img dt mask limit j) (frame : Frame a img dt)
   simp only [q,Cut.thaw]
   exact ext
 
-open private M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready
-  from M0.Certificates.Family.Queries.FindNext.Opening
-
-theorem Path.execute
-    (left : Walk direct img dt mask (Opening.limit dt) (path.opening.first dt))
-    (right : Walk aliases img dt mask (Opening.limit dt) (path.opening.first dt))
-    (code : path.checked = true) (ok : path.accepts img dt mask p = true) :
+theorem Path.execute {body fields first : Nat}
+    (pads : RootFields.Padding.Pads dt mask body fields)
+    (items : RootFields.Fields dt mask (Opening.limit dt) fields first)
+    (left : Walk direct img dt mask (Opening.limit dt) first)
+    (right : Walk aliases img dt mask (Opening.limit dt) first)
+    (code : path.checked = true) (ok : path.accepts img dt mask p body = true) :
     ∃ n u, Family.advance mask (Discover.data img dt) (Reserve.start dt) n = some u ∧
       Reserve.empty u = true := by
   simp only [Path.checked,Path.accepts,Bool.and_eq_true,decide_eq_true_eq] at code ok
-  obtain ⟨⟨opening,first⟩,second⟩ := code
+  obtain ⟨⟨⟨⟨safe,safe'⟩,opening⟩,firstCode⟩,second⟩ := code
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨initial,obs⟩,⟨pc,live⟩⟩,held⟩,known⟩,read⟩,ready⟩,slots⟩,fixed⟩,final⟩,post⟩ := ok
   have pre : Family.advance mask (Discover.data img dt) (Reserve.start dt) path.opening.blocks =
       some (path.opening.final.cut p) := by
     rw [Pattern.ISA.same_eq initial]
     exact Piece.correct (s:=path.opening.piece) (d:=Discover.data img dt) opening obs
-  have entry := M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready live
   have thaw : (path.opening.final.cut p).model = path.opening.final.state.eval p := Cut.thaw _ _
-  rw [←thaw] at entry held
+  rw [←thaw] at live held
+  have knownDesc := SkipProperty.argsDescriptor img dt
+  have desc : SkipProperty.Descriptor (Discover.data img dt) dt :=
+    ⟨knownDesc.text,knownDesc.size,knownDesc.beginAt,knownDesc.bytes⟩
+  have src : SkipTail.Source (Discover.data img dt) dt := ⟨rfl,rfl,left.fits.small⟩
+  obtain ⟨_,_,entry⟩ := RootFields.Padding.entry live
+  obtain ⟨_,_,head,child,found,_,saved⟩ :=
+    items.walk pads src left.fits.ro desc directSpace left.fits.signed pre pc entry
   obtain ⟨_,u,_,step,atPC,_,ext⟩ :=
-    left.run directFrame first pre pc entry (Available.first held) known read
+    left.run directFrame firstCode head child found
+      (saved.available safe (Available.first held)) known read
+  obtain ⟨_,_,again⟩ := RootFields.Padding.entry ready.2
+  obtain ⟨_,_,tail,retry,visited,_,retained⟩ :=
+    items.walk pads src right.fits.ro desc aliasSpace right.fits.signed
+      step (atPC.trans ready.1) (again.extend ext)
   obtain ⟨_,v,_,run,exit,gp,more⟩ :=
-    right.run aliasesFrame second step (atPC.trans ready.1)
-      (path.retry.resume ready ext) (nextShelf slots fixed ext) fixed final
+    right.run aliasesFrame second tail retry visited
+      (retained.available safe' (nextShelf slots fixed ext)) fixed final
   exact ⟨_,v,run,Initrd.answer post exit gp more⟩
 
 end M0.Runtime.Reloc.Family.Queries.FindNext.Reservations

@@ -54,7 +54,7 @@ theorem area : Balance.Reacquire.Area v.mem (localBalance y d b.harts) := by
   obtain ⟨ptr,addr⟩ := Transfer.Slots.slot (d-192) (by omega) (by omega)
   have pos := room.tag.2.2
   have bound := (place room).2
-  have below : initRoPA.toNat ≤ buddyLockPA.toNat := by decide +kernel
+  have below : initStackPA.toNat + initStackSize ≤ buddyLockPA.toNat := by decide +kernel
   rw [show v.mem = u.mem from call.mem]
   refine ⟨by dsimp only [localBalance]; decide +kernel,fixed ready done h.post.held.unlocked,
     ptr.1,room.tag.1,done.effect.has (h.space ptr.2),stampWord h ready done,?_,?_,?_⟩

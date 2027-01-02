@@ -54,7 +54,8 @@ theorem Eligible.looping (e : Eligible b) (h : BatchMapped img b s v r a x word 
   have run := e.result done
   have first := e.valid p small region
   have leaf := run.frame.header p ready.leaf.held.frame ready.leaf.held
-  refine ⟨first,ready.after run p small first mapping.request.supply.waiting rfl,
+  refine ⟨first,(done.savedRoot dest.saved).trans mapping.request.root,
+    ready.after run p small first mapping.request.supply.waiting rfl,
     ?_,run.after.count⟩
   exact (History.empty (inventory b r a) b v.mem).push (e.enough r a) leaf ready.distinct
     (fun _ _ _ _ _ lock => lock)
@@ -65,7 +66,7 @@ theorem Looping.continueAt (h : Looping img b s a root word hist c)
     Looping img b v a root word (hist.push c.advance) c.advance := by
   have prior := h.pages
   rw [← (h.valid.climb go.positive).1] at prior
-  exact ⟨go,out.boundary,prior.push credit out.leaf out.distinct
+  exact ⟨go,out.rootKept.trans h.rootValue,out.boundary,prior.push credit out.leaf out.distinct
     (fun _ _ _ _ ne held => out.keeps ne held),out.count⟩
 
 theorem Looping.empty (h : Looping img b s a root word hist c) (go : Chunk.Valid b c.advance) :

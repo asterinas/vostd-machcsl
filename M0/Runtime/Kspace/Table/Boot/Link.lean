@@ -15,21 +15,22 @@ variable {img : Image} {b : BootConfig} {s t u v w : State} {r : FreeRAM} {tree 
     {a sp : PAddr} {x : BitVec 32}
 open Format Iris.BI Iris.ProofMode
 
+theorem guardSites : Borrow.Guard.rows ++ Encode.rows ++ Borrow.Guard.releaseRows ⊆ Console.program.rows := by
+  rw [Console.program,Replay.Program.rows_reserve]
+  intro i h
+  simp only [Console.reservedCode,Console.borrowCode,Console.borrowEntry,
+    Writeback.allRows,Traversal.throughConversion,Borrow.Leave.rows,List.mem_append] at h ⊢
+  grind only
+
 theorem windows : rows ⊆ Console.program.rows := by
   have zero : Memset.rows ⊆ Console.program.rows := by
     rw [Console.program,Replay.Program.rows_reserve]
     exact fun _ hi => List.mem_append_left _ (Console.fillRows hi)
-  have guard : Borrow.Guard.rows ++ Encode.rows ++ Borrow.Guard.releaseRows ⊆ Console.program.rows := by
-    rw [Console.program,Replay.Program.rows_reserve]
-    intro i h
-    simp only [Console.reservedCode,Console.borrowCode,Console.borrowEntry,
-      Writeback.allRows,Traversal.throughConversion,Borrow.Leave.rows,List.mem_append] at h ⊢
-    grind only
   refine List.Subset.trans (l₂ := (Console.tableCode ++ WordCopy.rows) ++
       (Memset.rows ++ ((Borrow.Guard.rows ++ Encode.rows ++ Borrow.Guard.releaseRows) ++
         (Cache.Request.rows ++ Replenish.boundaryRows)))) ?_
     (List.append_subset.mpr ⟨List.append_subset.mpr ⟨Refill.tableRows,WordCopy.windows⟩,List.append_subset.mpr
-      ⟨zero,List.append_subset.mpr ⟨guard,List.append_subset.mpr ⟨requestWindows,responseWindows⟩⟩⟩⟩)
+      ⟨zero,List.append_subset.mpr ⟨guardSites,List.append_subset.mpr ⟨requestWindows,responseWindows⟩⟩⟩⟩)
   intro i hi
   simp only [rows,afterClaim,protectedRows,reloadRows,seriesRows,followRows,directRows,
     Cursor.Dfs.Root.rows,Cursor.Dfs.Descend.rows,Cursor.Dfs.Descend.extra,Cursor.Approach.finishRows,

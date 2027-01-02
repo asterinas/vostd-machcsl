@@ -39,7 +39,7 @@ structure Ready (img : Image) (b : BootConfig) (v : State) (a child word : PAddr
   held : Cursor.Lock.HeldAt b v.mem child l.level
   count : Word v.mem (Slot.pa b child 0) 2 n
   mapped : Memset.Region b.ram child 4096
-  stock : Stock img b v.mem inv.pending.reverse inv.count word
+  stock : Stock img b v.mem inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   away : child ∉ inv.pending.reverse
   enough : 1 ≤ inv.pending.length
@@ -71,7 +71,7 @@ structure Attached (img : Image) (b : BootConfig) (v z : State) (a child word : 
   held : Cursor.Lock.HeldAt b z.mem (fresh inv) (l.level-1)
   zero : Word z.mem (Slot.pa b (fresh inv) 0) 2 0
   mapped : Memset.Region b.ram (fresh inv) 4096
-  stock : Stock img b z.mem (spent inv).pending.reverse (spent inv).count word
+  stock : Stock img b z.mem (spent inv).pending.reverse (spent inv).count word a
   usable : Cached.Usable b a (spent inv)
   away : fresh inv ∉ (spent inv).pending.reverse
   parentAway : child ∉ (spent inv).pending.reverse

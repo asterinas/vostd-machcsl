@@ -33,24 +33,22 @@ def parameters (dt : File) (room : Nat) :=
   Pattern.parameters dt pos ((Fdt.word dt 12-512)/8*8) (dt.size-pos-room) 0 0 0 0 0
 
 def Path.checked (path : Path) :=
-  path.opening.piece.checked deepWrite path.opening.blocks &&
+  RootFields.clear direct path.retry.shelf && RootFields.clear aliases path.finish.shelf &&
+    path.opening.piece.checked deepWrite path.opening.blocks &&
     (resumed path.retry direct).checked deepWrite path.retry.blocks &&
     (resumed path.finish aliases).checked deepWrite path.finish.blocks
 
-open private M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi
-  from M0.Certificates.Family.Queries.FindNext.Opening
-
-def Path.accepts (path : Path) (img : Image) (dt : File) (mask : Mask) (p : Params) : Bool :=
+def Path.accepts (path : Path) (img : Image) (dt : File) (mask : Mask) (p : Params) (body : Nat) : Bool :=
   let d := Discover.data img dt
   let x := path.opening
-  let first := x.first dt
   let limit := Opening.limit dt
   Pattern.ISA.same (Reserve.start dt) (x.start.cut p) && x.piece.accepts p mask d &&
-    decide (x.final.pc = FindTail.descend ∧
-      M0.Runtime.Reloc.Family.Queries.FindNext.Opening.abi direct (x.final.state.eval p) first limit) &&
+    (decide (x.final.pc = RootFields.Padding.enter) &&
+      RootFields.Padding.fits (x.final.state.eval p) direct body limit) &&
     Success.holds path.retry.shelf direct p (x.final.state.eval p).cells true (subst Regs.init) &&
     usable path.retry.shelf p && (resumed path.retry direct).accepts p mask d &&
-    decide (path.retry.ready aliases p first limit) &&
+    (decide (path.retry.final.pc = RootFields.Padding.enter) &&
+      RootFields.Padding.fits (path.retry.final.state.eval p) aliases body limit) &&
     Success.holds path.finish.shelf aliases p (path.retry.final.state.eval p).cells false &&
     usable path.finish.shelf p && (resumed path.finish aliases).accepts p mask d &&
     Reserve.empty (path.finish.final.cut p)
@@ -62,6 +60,12 @@ structure Walk (a : SiteInfo) (img : Image) (dt : File) (mask : Mask) (limit fir
   room : 8 ≤ limit
   ends : ∃ k stop depth, Chain a img dt mask limit first k stop depth ∧
     SkipTail.Tail dt mask (stop+4) (limit-8) .endNode
+
+theorem directSpace : RootFields.Space (Discover.data img dt) direct := by
+  check_root_space (simp only [Discover.data])
+
+theorem aliasSpace : RootFields.Space (Discover.data img dt) aliases := by
+  check_root_space (simp only [Discover.data])
 
 theorem directFrame : Frame direct img dt := by
   refine ⟨?_,?_⟩

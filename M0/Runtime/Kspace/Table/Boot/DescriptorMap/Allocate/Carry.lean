@@ -14,6 +14,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {i d : Nat} {xs : List PAddr}
 
@@ -26,7 +27,7 @@ structure Interval (s : State) (order lo hi : PAddr) : Prop where
   orders : order = 1 ∨ order = 2 ∨ order = 3
   base : s.regs.get 26 = direct 0
 
-structure Live (img : Image) (b : BootConfig) (s z : State) (a fresh balance word : PAddr)
+structure Live (img : Image) (b : BootConfig) (owner : PAddr) (s z : State) (a fresh balance word : PAddr)
     (l : BitVec 8) (order : PAddr) (d : Nat) (source lo hi : PAddr) (xs : List PAddr) : Prop where
   stack : z.regs.get 2 = Cursor.New.sp d
   gp : z.regs.get 3 = s.regs.get 3
@@ -38,17 +39,17 @@ structure Live (img : Image) (b : BootConfig) (s z : State) (a fresh balance wor
   locals : Cursor.New.FrameArgs z.mem d source hi
   saved : ∀ {r}, Callee.Frame.Saved Cursor.New.sizeBytes (Cursor.New.sp d) r s.mem →
     Callee.Frame.Saved Cursor.New.sizeBytes (Cursor.New.sp d) r z.mem
-  stock : Stock img b z.mem xs balance word
+  stock : Stock img b z.mem xs balance word owner
   keep : Preserved b s.mem z.mem a fresh d
 
-structure Survey (img : Image) (b : BootConfig) (s z : State) (a fresh balance word : PAddr)
+structure Survey (img : Image) (b : BootConfig) (owner : PAddr) (s z : State) (a fresh balance word : PAddr)
     (l : BitVec 8) (order : PAddr) (d : Nat) (source lo hi : PAddr) (xs : List PAddr)
-    (more : Bool) : Prop extends Live img b s z a fresh balance word l order d source lo hi xs where
+    (more : Bool) : Prop extends Live img b owner s z a fresh balance word l order d source lo hi xs where
   missing : more = true → z.regs.get 18 = Table.Enter.ord (Cursor.Child.slotAt 21 lo) ∧ z.regs.get 20 = 1
 
-theorem Live.checked (h : Live img b s v a fresh old word l order d source lo hi xs)
+theorem Live.checked (h : Live img b owner s v a fresh old word l order d source lo hi xs)
     (out : Cursor.Child.Advance.Checked v z lo more) :
-    Survey img b s z a fresh old word l order d source lo hi xs more := by
+    Survey img b owner s z a fresh old word l order d source lo hi xs more := by
   refine ⟨⟨(out.kept 2 (by decide)).trans h.stack,(out.kept 3 (by decide)).trans h.gp,
     ⟨(out.kept 19 (by decide)).trans h.interval.start,(out.kept 24 (by decide)).trans h.interval.last,
     (out.kept 21 (by decide)).trans h.interval.orderReg,h.interval.orders,
@@ -63,7 +64,7 @@ theorem Live.checked (h : Live img b s v a fresh old word l order d source lo hi
   · exact h.stock
   exact h.keep
 
-variable (out : Returned img b s v a fresh old word l rank d source hi xs)
+variable (out : Returned img b owner s v a fresh old word l rank d source hi xs)
     (moved : Cursor.Child.Advance.Post b v z a fresh)
 include out
 
@@ -94,7 +95,7 @@ theorem Returned.claimed (p : Plan b) (diff : fresh ≠ a) : ClaimedChild b z.me
 theorem Returned.retains (p : Plan b) (layout : Cursor.New.Layout d) (away : a ∉ xs)
     (range : Interval s order lo hi) (low : rank = 1 ∨ rank = 2)
     (held : Cursor.Lock.HeldAt b z.mem fresh (l-1)) (zero : Word z.mem (Slot.pa b fresh 0) 2 0) :
-    Live img b s z a fresh (old-4096) word (l-1) order d source lo hi xs := by
+    Live img b owner s z a fresh (old-4096) word (l-1) order d source lo hi xs := by
   have chk := out.check moved low range
   have high := Unlock.flag_high out.parent.frame p
   have upper := layout.room.upper
@@ -123,7 +124,7 @@ variable [Board] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc GF] [CurCtx]
 
 theorem Returned.live (p : Plan b) (layout : Cursor.New.Layout d) (away : a ∉ xs)
     (diff : fresh ≠ a) (range : Interval s order lo hi) (low : rank = 1 ∨ rank = 2) :
-    owns (GF := GF) z.mem ⊢ ⌜Live img b s z a fresh (old-4096) word (l-1) order d source lo hi xs⌝ := by
+    owns (GF := GF) z.mem ⊢ ⌜Live img b owner s z a fresh (old-4096) word (l-1) order d source lo hi xs⌝ := by
   have child := out.claimed moved p diff
   iintro Hm
   ihave %fields := claimedHeader p child $$ Hm

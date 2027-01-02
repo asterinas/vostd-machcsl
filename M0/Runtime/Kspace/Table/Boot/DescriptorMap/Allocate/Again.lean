@@ -25,7 +25,7 @@ theorem layout : Cursor.New.Layout cursorDepth := ⟨cursorRoom,by decide +kerne
 theorem secondInputs (first : First img b t u r a word)
     (pair : Pair b r a (t.regs.get 9) (child b r a) (grandchild b r a) xs)
     (gp : t.regs.get 3 = KA.cpuLocal) :
-    Inputs img b u (child b r a) (grandchild b r a) ((reserve b r a).count-4096) word
+    Inputs img b a u (child b r a) (grandchild b r a) ((reserve b r a).count-4096) word
       (reserve b r a).pending.tail.tail.reverse := by
   have stock := first.stock
   rw [pendingTail,pair.order,List.tail_cons,List.reverse_cons] at stock

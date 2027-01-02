@@ -22,12 +22,19 @@ abbrev Dropped (t v : State) (inv : Cached.Inventory) :=
 abbrev Back (b : BootConfig) (v w : State) (inv : Cached.Inventory) :=
   Release.Branch.Returned b v w (leaf inv) cursorDepth (fun a => a = leaf inv)
 
-structure Unlocked (b : BootConfig) (z : State) (inv : Cached.Inventory) : Prop where
+structure Unlocked (b : BootConfig) (z : State) (inv : Cached.Inventory) (a : PAddr) : Prop where
   stack : z.regs.get 2 = Stack.addr cursorDepth
   gp : z.regs.get 3 = KA.cpuLocal
+  root : z.regs.get 8 = Slot.va a 0
   count : Word z.mem (Slot.pa b (leaf inv) 0) 2 144
   flag : Word z.mem (Unlock.flag b (leaf inv)) 1 0
   tags : ∀ i < 4, PadIntegral.Read imageBank z.mem (Drop.tag cursorDepth i) 8 0
+  space : Walk.StackSpace z.mem
+  tableEmpty : Word z.mem KernelFields.tablePA 8 0
+  tableFlag : Word z.mem (KernelFields.tablePA+8) 4 0
+  guardWord : Has z.mem preemptPA 4
+  caller : Record.Upper z.mem
+  refs : Word z.mem (Slot.pa b a 5) 8 1
 
 variable {v w z : State}
 
@@ -38,17 +45,16 @@ theorem releaseInput (live : Live img b u.mem a word inv) (out : Finished b u t 
   exact ⟨DescriptorMap.Drop.room,drop.stack,drop.space,held.frame,drop.descriptor,
     held.level,DescriptorMap.Drop.flag held⟩
 
-theorem countAfter {m n : Memory} {x : BitVec 16} (p : Plan b) (frame : Slot.Frame b a)
-    (edit : Release.Branch.Edits b cursorDepth (fun q => q = a) m n)
-    (old : Word m (Slot.pa b a 0) 2 x) : Word n (Slot.pa b a 0) 2 x := by
+/-- Releasing the guard may change descriptor locks, including the lock
+in the root descriptor. The root reference lives in a separate word. -/
+theorem refsAfter {m n : Memory} {allow : PAddr → Prop} (p : Plan b)
+    (edit : Release.Branch.Edits b cursorDepth allow m n)
+    (old : RootRef b m a) : RootRef b n a := by
   induction edit with
-  | push write below =>
-    exact write.keep old (.inl (Nat.le_trans below (Nat.le_trans (by decide +kernel)
-      (frame.afterDataAt p 0 (by decide)))))
-  | unlock f write _ eq =>
-    change _ = a at eq
-    subst a
-    exact write.keep old (.inr (by rw [Unlock.flag_nat frame p]; omega))
+  | push write below => exact old.below p write (Nat.le_trans below (by decide +kernel))
+  | unlock frame write _ _ =>
+    have pos := Unlock.flag_nat frame p
+    exact old.descriptor p frame write (by omega) (by omega)
   | seq _ _ first second => exact second (first old)
 
 theorem backEmpty (p : Plan b) (drop : Dropped t v inv) (back : Back b v w inv) :
@@ -64,18 +70,39 @@ theorem backEmpty (p : Plan b) (drop : Dropped t v inv) (back : Back b v w inv) 
   omega
 
 theorem released (live : Live img b u.mem a word inv) (out : Finished b u t word inv)
-    (p : Plan b) (drop : Dropped t v inv) (back : Back b v w inv) (test : Empty.Post w z) :
-    Unlocked b z inv := by
+    (p : Plan b) (drop : Dropped t v inv) (back : Back b v w inv) (test : Empty.Post w z)
+    (root : t.regs.get 8 = Slot.va a 0) : Unlocked b z inv a := by
   have ready := backEmpty p drop back
+  have fields := out.frame.isa p live.held.frame live.stock.isa
+  have old := fields.kernel
   refine ⟨(test.keeps 2 (by decide)).trans ready.stack,
     (test.keeps 3 (by decide)).trans (back.gp.trans ((drop.keeps 3 (by decide)).trans out.after.gp)),
-    ?_,?_,?_⟩
+    (test.keeps 8 (by decide)).trans ((back.regs 8 (by decide)).trans ((drop.keeps 8 (by decide)).trans root)),
+    ?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · rw [test.mem]
     have count := out.after.count
     rw [(batchSize inv word).2.1] at count
-    exact countAfter p live.held.frame back.edits (drop.writes.keep count
+    exact preserveCount back.edits p live.held.frame (drop.writes.keep count
       (.inl (Nat.le_trans Cursor.Dfs.Root.stackBelow (live.held.frame.afterDataAt p 0 (by decide)))))
   · rw [test.mem]; exact back.unlocked
-  rw [test.mem]; exact ready.empty
+  · rw [test.mem]; exact ready.empty
+  · rw [test.mem]; exact fun hit => back.edits.has (drop.space hit)
+  · rw [test.mem]
+    exact back.edits.keep p (drop.writes.keep old.tableEmpty (.inl (by decide +kernel)))
+      (by decide +kernel) (by decide +kernel)
+  · rw [test.mem]
+    exact back.edits.keep p (drop.writes.keep old.tableFlag (.inl (by decide +kernel)))
+      (by decide +kernel) (by decide +kernel)
+  · rw [test.mem]
+    exact back.edits.has (drop.writes.has (out.frame.has live.stock.guardWord))
+  · rw [test.mem]
+    have upper := fields.caller
+    exact ⟨back.edits.keep p (drop.writes.keep upper.ra (.inl (by decide +kernel)))
+      (by decide +kernel) (by decide +kernel),back.edits.has (drop.writes.has upper.fp),
+      back.edits.has (drop.writes.has upper.s1),back.edits.has (drop.writes.has upper.s2),
+      back.edits.has (drop.writes.has upper.s3)⟩
+  rw [test.mem]
+  have refs := out.frame.rootRef p live.held.frame live.stock.slotRef
+  exact (refsAfter p back.edits (refs.below p drop.writes (Nat.le_refl _))).count
 
 end M0.Runtime.Kspace.Table.Boot.KernelMap

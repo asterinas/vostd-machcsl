@@ -13,8 +13,8 @@ variable {img : Image} {dt : File} {mask : Mask} {j k mid limit depth stop m fue
   {s : Model} {t : Cut}
 
 open Pattern (Params)
-variable {a b : SiteInfo} {p : Params} {r : Regs} {u : Model}
-  {stage : Stage} {span : Span} {first : Nat}
+variable {a : SiteInfo} {p : Params} {r : Regs} {u : Model}
+  {stage : Stage} {span : Span}
 
 /-- Checked successful match at a caller with its own stack-write
 policy. Only the suspended words consumed by this stage are required. -/
@@ -60,17 +60,6 @@ theorem Stage.transfer (code : stage.checked span a = true)
     (of_decide_eq_true positive) code pre.pc pre.args (Separate.arguments pre.path)
     points saved observed
   exact ⟨q,maskCombine pre.path run,pc,ext⟩
-
-open private M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready
-  from M0.Certificates.Family.Queries.FindNext.Opening
-
-theorem Stage.resume (ok : stage.ready b p first limit)
-    (ext : Extends (Substitution.model r (stage.final.state.eval p)) s) :
-    Ready s b.stack b.cursor b.out b.key first limit := by
-  have live := M0.Runtime.Reloc.Family.Queries.FindNext.Opening.ready ok.2
-  exact ⟨ext.get live.stack,ext.get live.result,ext.get live.cursor,
-    ext.get live.device,ext.get live.count,ext.get live.child,
-    ext.get live.path,ext.get live.width,ext.position live.pos⟩
 
 open private M0.Runtime.Reloc.Family.Substitution.lookup from M0.Certificates.Family.Substitution
 

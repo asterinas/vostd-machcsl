@@ -462,7 +462,9 @@ run_cmd do
   -- The public entry contract and its consumers must not reacquire a
   -- parser certificate after reaching the log. Check their signatures.
   for name in [``EarlyBootPost.mk,``Runtime.Input.toNested,``Runtime.Input.toMessage,
-      ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.logOffset,``Runtime.Input.toDescriptors,
+      ``Runtime.Input.toRange,``Runtime.Input.toLogged,``Runtime.Input.apFields,
+      ``Runtime.Input.logFields,``Runtime.Input.fieldsAtLog,
+      ``Runtime.Input.toDescriptors,
       ``FrameAllocator.Account.valid,``FrameAllocator.Account.Post.counted,
       ``Runtime.Input.toAllocator,``Runtime.Input.toKspace,``Kspace.valid,``Runtime.Input.resetBoundary,``Runtime.Input.kernelBoundary,
       ``Runtime.Input.referenceBoundary,``Runtime.Input.enterBorrow] do

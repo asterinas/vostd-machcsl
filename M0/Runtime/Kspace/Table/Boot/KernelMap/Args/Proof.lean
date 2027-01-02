@@ -62,6 +62,6 @@ theorem execute : Early.run entry s sites imageBank = some (Largest.entry,called
 theorem post : Post s (called s d pa va n tag w x y) d pa va n tag w x y := by
   obtain ⟨writes,init⟩ := DirectMap.putHeader (t := called s d pa va n tag w x y) h.room
     (writable h) (Writes.refl _ _ _)
-  exact ⟨h.stack,fun ok => writes.has (h.space ok),rfl,rfl,rfl,rfl,rfl,rfl,init,writes⟩
+  exact ⟨h.stack,fun ok => writes.has (h.space ok),rfl,rfl,rfl,rfl,rfl,rfl,rfl,init,writes⟩
 
 end M0.Runtime.Kspace.Table.Boot.KernelMap.Args

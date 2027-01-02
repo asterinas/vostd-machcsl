@@ -39,13 +39,13 @@ private theorem narrow {e : Env} {bank : RamBank} {m : Memory}
   cases op <;> try exact a.extra st addr _ x hit
   cases hit
 
-theorem trace (before : Success.Prefix site img src (scanMask src) (Opening.limit src)
-    (s.opening.first src) j) (code : s.checked = true)
-    (ok : s.accepts img src p j target = true) : ∃ n, Prefix img src target n := by
+theorem trace {body fields : Nat} (before : Success.Origin site img src (scanMask src)
+    (Opening.limit src) body fields j) (code : s.checked = true)
+    (ok : s.accepts img src p body fields j target = true) : ∃ n, Prefix img src target n := by
   obtain ⟨entry,same⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨observed,_⟩ := Bool.and_eq_true_iff.mp entry
   obtain ⟨n,q,r,run,pc,gp,ext⟩ := s.toCall.execute (start:=Feature.start) (policy img src)
-    before (by unfold Separate; decide +kernel) (by kernel_rfl) code observed
+    (space img src) before (by unfold Separate; decide +kernel) (by kernel_rfl) code observed
   rw [Pattern.ISA.same_eq same]
   refine ⟨n,fun {dt} fixed => ⟨bind r saved,?_,gp⟩⟩
   have agrees : Compatible (scanMask src) (data img src) (data img dt) :=

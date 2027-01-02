@@ -76,7 +76,7 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
     let n := Input.descriptorCount b
     let total := FrameMeta.frameCount b.ram
     let advanced := decide (FileChecks.DirectReady b)
-    let pc := if advanced then Kspace.Table.Boot.KernelStart.finalPC b else Input.kspacePC b
+    let pc := if advanced then Kspace.Table.Boot.KernelStart.resumePC b else Input.kspacePC b
     let stop := if advanced then
         let leaves := Kspace.Table.Boot.Linear.count b
         let rest := b.limit.toNat % 2^30
@@ -92,7 +92,8 @@ private def choice (mode : String) (tree : M0.File) (p : FileChecks.Proposal) :
         let stage := if left != 0 then
             s!"with {left} descriptor bytes left at the next mapping call"
           else if Kspace.Table.Boot.KernelStart.prepared b then
-            s!"and {Kspace.Table.Boot.DescriptorMap.Regions.kernelLength.toNat / 4096} × 4 KiB kernel image pages, with both cursors released"
+            s!"and {Kspace.Table.Boot.DescriptorMap.Regions.kernelLength.toNat / 4096} × 4 KiB kernel image pages, " ++
+            "returning to ostd::init on the permanent Sv48 table after both sfence.vma instructions"
           else
             "and releasing the descriptor cursor, at the kernel subtable allocation request"
         s!"after installing {count} × {bytes}-byte descriptor mappings under a level-{level} lock " ++

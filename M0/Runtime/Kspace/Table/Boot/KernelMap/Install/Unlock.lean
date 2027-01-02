@@ -25,9 +25,10 @@ variable [Board] [BootWindow] {hlc : HasLC} {GF : BundledGFunctors} [MachGS hlc 
     (ram : b.ram.Within machine.ram)
 include hc image p cov ram
 
-theorem unlock (live : Live img b u.mem a word inv) (out : Finished b u t word inv) :
+theorem unlock (live : Live img b u.mem a word inv) (out : Finished b u t word inv)
+    (root : t.regs.get 8 = Slot.va a 0) :
     ∃ z, Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (Loop.finishedPCAt .kernel)
-      (t.own cpu) unlockRows nextPC (z.own cpu) ∧ Unlocked b z inv := by
+      (t.own cpu) unlockRows nextPC (z.own cpu) ∧ Unlocked b z inv a := by
   have access := Tree.access cpu hc b rsw
   have ready := dropReady live out
   obtain ⟨v,call,drop⟩ := Drop.runFrom cpu hc image access ready (callRun ready.stack)
@@ -36,6 +37,6 @@ theorem unlock (live : Live img b u.mem a word inv) (out : Finished b u t word i
   have addr : jumpPc (v.regs.get 1) = dropReturnPC := by rw [drop.link]; decide +kernel
   rw [addr] at release
   have tests := Early.run_pathWith image cpu cfg hc access _ _ _ _ _ (checkRun p drop back)
-  exact ⟨_,(call.append release).append tests,released live out p drop back (Empty.post w)⟩
+  exact ⟨_,(call.append release).append tests,released live out p drop back (Empty.post w) root⟩
 
 end M0.Runtime.Kspace.Table.Boot.KernelMap

@@ -13,13 +13,15 @@ local instance activeReserveLink : Stack.Window := .whole
 variable {img : Image} {dt : File} {mask : Mask} {j k limit depth stop m n : Nat}
   {s u : Model} {t q : Cut} {a : SiteInfo} {p : Params} {xs ys : Cells}
 
-theorem Path.trace {path : Path}
-    (left : Walk direct img dt mask (Opening.limit dt) (path.opening.first dt))
-    (right : Walk aliases img dt mask (Opening.limit dt) (path.opening.first dt))
-    (code : path.checked = true) (ok : path.accepts img dt mask p = true) :
+theorem Path.trace {path : Path} {body fields first : Nat}
+    (pads : RootFields.Padding.Pads dt mask body fields)
+    (items : RootFields.Fields dt mask (Opening.limit dt) fields first)
+    (left : Walk direct img dt mask (Opening.limit dt) first)
+    (right : Walk aliases img dt mask (Opening.limit dt) first)
+    (code : path.checked = true) (ok : path.accepts img dt mask p body = true) :
     ∃ n, @Family.Trace Stack.Window.deep mask (Discover.data img dt)
       (fun t => Reserve.empty t = true) (Reserve.start dt) n := by
-  obtain ⟨n,u,hit,post⟩ := path.execute left right code ok
+  obtain ⟨n,u,hit,post⟩ := path.execute pads items left right code ok
   have low (x : Cell) (mem : x ∈ (Reserve.start dt).cells) :
       x.pos+x.width ≤ Stack.Window.deep.size := by
     change x ∈ [⟨0x9de8,8,.ptr (Reserve.off dt)⟩,⟨0x9df0,8,.lit (Reserve.left dt)⟩] at mem

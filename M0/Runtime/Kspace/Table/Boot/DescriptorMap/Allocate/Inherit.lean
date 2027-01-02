@@ -13,6 +13,7 @@ open Report (Word)
 set_option maxHeartbeats 3200000
 set_option maxRecDepth 65536
 
+variable {owner : PAddr}
 variable {b : BootConfig} {s t u v w y z c : State} {a fresh word old limit source lo hi : PAddr}
     {img : Image} {x : BitVec 32} {i d : Nat} {xs : List PAddr}
 
@@ -26,7 +27,7 @@ def parked (s : State) (a : PAddr) (d : Nat) : State :=
   ⟨s.regs,put (physical (refPtr d)) 8 (Slot.va a 0) s.mem⟩
 
 variable {active : PAddr}
-variable (h : Survey img b s t active a old word l order d source lo hi xs true)
+variable (h : Survey img b owner s t active a old word l order d source lo hi xs true)
     (layout : Cursor.New.Layout d)
 include h layout
 

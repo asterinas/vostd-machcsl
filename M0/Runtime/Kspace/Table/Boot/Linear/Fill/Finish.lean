@@ -40,7 +40,7 @@ include hc image p cov ram
 
 theorem close (elf : Kspace.Next.ImageOK img) (entry : Reached img b s u r a x word)
     (small : Cursor.wide b.limit = false) (h : Ready img b t r a word (slots b))
-    {bounds : PAddr × PAddr} (saved : savedBounds t = bounds) :
+    {bounds : PAddr × PAddr × PAddr} (saved : savedBounds t = bounds) :
     Binary.path phys (Tree.token (GF := GF) cpu b rsw) cpu cfg (stop b)
       iprop(t.own cpu ∗ block (tailFrame b r a) 4096 (table b word (slots b)) ∗ others b real r a word) continuedRows Loop.finishedPC
       iprop(∃ z : State, ⌜Exit img b z r a word ∧ savedBounds z = bounds⌝ ∗

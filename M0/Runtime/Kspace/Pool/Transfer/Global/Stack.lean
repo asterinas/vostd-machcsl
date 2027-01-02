@@ -14,9 +14,9 @@ set_option maxHeartbeats 1900000
 variable {b : BootConfig} {m : Model} {s u t : State} {d req k : Nat} {n n' : Memory}
 
 theorem early (edit : Writes n n' initStackPA initStackSize)
-    {q len x} (word : Word n q len x) (low : initRoPA.toNat ≤ q.toNat := by decide +kernel) :
+    {q len x} (word : Word n q len x) (low : initStackPA.toNat + initStackSize ≤ q.toNat := by decide +kernel) :
     Word n' q len x :=
-  edit.keep word (.inl (Nat.le_trans (by decide +kernel) low))
+  edit.keep word (.inl low)
 
 theorem stackBuckets (p : Plan b) (old : Stock.Buckets b n m)
     (edit : Writes n n' initStackPA initStackSize) : Stock.Buckets b n' m := by
@@ -40,6 +40,15 @@ theorem layout : Success.Layout (ptr d) := by
   have := h.aligned
   exact ⟨(dropLayout (d-192) (by omega) (by omega) (by omega)).1,
     (splitLayout (d-192) (by omega) (by omega)).1⟩
+
+theorem outside {q : PAddr} {len : Nat} (ok : Shared q len) :
+    Success.OutsideAt (ptr d) q len := by
+  have := h.depth
+  have := h.high
+  have := h.aligned
+  obtain ⟨drop,spill⟩ := beforeShared (d := d-192) (len := len)
+    (by omega) (by omega) (by omega) ok.1
+  exact ⟨drop,spill,ok.2⟩
 
 theorem above {q : PAddr} {len : Nat} (lo : initStackPA.toNat + (d-192+32) ≤ q.toNat)
     (hi : q.toNat + len ≤ initStackPA.toNat + initStackSize) :

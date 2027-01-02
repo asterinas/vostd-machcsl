@@ -19,14 +19,14 @@ private theorem answer (ok : Enter.Answer dt parent pos t) (gp : r.get 3 = .reg 
     transferredWord (by decide) ext ptr,transferredWord (by decide) ext len,transferredWord (by decide) ext descriptor,
     transferredWord (by decide) ext outer,transferredWord (by decide) ext left,transferredWord (by decide) ext flag⟩
 
-theorem Path.trace
-    (before : Prefix site img dt (scanMask dt) (Opening.limit dt) (s.opening.first dt) j)
-    (code : s.checked = true) (ok : s.accepts img dt p j parent pos = true) :
+theorem Path.trace {body fields : Nat}
+    (before : Origin site img dt (scanMask dt) (Opening.limit dt) body fields j)
+    (code : s.checked = true) (ok : s.accepts img dt p body fields j parent pos = true) :
     ∃ n, ∀ xs, Family.enter img dt ⟨n,⟨parent,pos,xs⟩⟩ = true := by
   obtain ⟨observed,done⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨pc,result⟩ := of_decide_eq_true done
   obtain ⟨n,q,_,path,exit,gp,larger⟩ :=
-    s.toCall.execute (start:=start) (policy img dt) before List.Pairwise.nil (by kernel_rfl)
+    s.toCall.execute (start:=start) (policy img dt) (space img dt) before List.Pairwise.nil (by kernel_rfl)
       code observed
   refine ⟨n,fun xs => enterTrace.checked ?_⟩
   exact traceOf path ⟨exit.trans pc,answer result gp larger⟩

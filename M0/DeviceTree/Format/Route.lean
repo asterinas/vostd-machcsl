@@ -102,6 +102,22 @@ def route (lib : FindNext.Library) (x : FindNext.Opening) (a : FindNext.SiteInfo
   guard (calls.head?.map Visit.pos == some (x.first dt) && ready lib a img dt (ascii target))
   admits (fits a doc.hdr.stop) select calls
 
+theorem admitted_scan {name : String} {start : Nat} (valid : Valid dt doc fill)
+    (hit : Runtime.discover dt = some rs)
+    (head : (report doc name).calls.head?.map Visit.pos = some start)
+    (code : ready lib a img dt (ascii name) = true)
+    (accepted : admits (fits a doc.hdr.stop) select (report doc name).calls = some v) :
+    lib.scan a img dt (scanMask dt) (FindNext.Opening.limit dt) start select =
+      some (v.pos,v.stop,v.depth) := by
+  have first : Starts start (report doc name).calls := by
+    intro w tail eq
+    rw [eq] at head
+    exact Option.some.inj head
+  have limit : FindNext.Opening.limit dt = doc.hdr.stop :=
+    (Limits.of_header valid.head).structureEnd.symm
+  rw [limit,FindNext.Library.scan]
+  exact (sequence valid (ascii name)).read valid hit first code accepted (Nat.le_refl _)
+
 theorem route_scan {name : String} (valid : Valid dt doc fill)
     (hit : Runtime.discover dt = some rs)
     (accepted : route lib x a img dt doc name select = some v) :
@@ -113,14 +129,7 @@ theorem route_scan {name : String} (valid : Valid dt doc fill)
   split at ok <;> try cases ok
   rename_i validPath
   obtain ⟨head,code⟩ := Bool.and_eq_true_iff.mp validPath
-  have first : Starts (x.first dt) (report doc name).calls := by
-    intro w tail eq
-    rw [eq] at head
-    exact Option.some.inj (beq_iff_eq.mp head)
-  have limit : FindNext.Opening.limit dt = doc.hdr.stop :=
-    (Limits.of_header valid.head).structureEnd.symm
-  rw [limit,FindNext.Library.scan]
-  exact (sequence valid (ascii name)).read valid hit first code accepted (Nat.le_refl _)
+  exact admitted_scan (name:=name) valid hit (beq_iff_eq.mp head) code accepted
 
 end Library
 

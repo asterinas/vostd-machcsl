@@ -48,8 +48,10 @@ theorem callbacks (g : Model) (before : Memory) :
   have ready := LocalInsert.fromArgs args small (by omega) hi al q.align q.frame q.head
     live.stored live.pub space away room
   obtain ⟨t,path,post⟩ := LocalInsert.run (rsw := rsw) cpu hc bank p cov ram ready
+  have save : (Insertion.first (Stack.addr (d-192))).toNat = initStackPA.toNat + (d-192+88) :=
+    (allocationLayout (d-192) (by omega) (by omega)).2
   exact ⟨t,Replay.Program.embedTransition path localRows,post.keeps,
-    post.caller p ready (by omega) hi al,live.insert p ready post pending⟩
+    post.caller p ready (by omega) hi al,live.insert p ready post pending (by omega)⟩
 
 theorem run {y : View} (h : Ready b g s d k)
     (eval : ∀ H : Heap, Caller.Eval (model H) (initial g) k y) (done : y.pending = none) :

@@ -32,6 +32,11 @@ structure PostAt (c : Mapper) (s t : State) (d : Nat) (pa va n : PAddr) : Prop w
   trace : ∃ u, Invoke.Next.ReadyAt c u d pa va n (largest pa va n) ∧
     Invoke.Next.PostAt c u t d pa va n (largest pa va n) ∧
     u.mem = s.mem ∧ u.regs.get 3 = s.regs.get 3
+  root : t.regs.get 8 = s.regs.get 8
+
+theorem rootKept {c : Mapper} {l : Page} (sent : Invoke.Next.PostAt c u t d pa va n l)
+    (bounds : savedBounds u = savedBounds s) : t.regs.get 8 = s.regs.get 8 :=
+  (sent.keeps 8 (by cases c <;> decide)).trans (congrArg (fun x => x.2.2) bounds)
 
 abbrev Ready := ReadyAt .descriptors
 abbrev Post := PostAt .descriptors

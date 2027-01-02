@@ -80,7 +80,7 @@ theorem acquired (h : Reserve b m root y history) (p : Plan b) (room : AllocEntr
   apply h.move
   apply Partial.finish _ effect.unlinked
   refine effect.preserveWith p room low parent frame (P := Partial b y child m) start
-    (fun old write lo => old.stack p write lo) ?_
+    (fun old write lo => old.stack p write (Nat.le_trans lo (by decide +kernel))) ?_
   intro m t z q k old f chosen write lo hi
   rcases chosen with ⟨rfl,stop⟩ | rfl
   · exact old.descriptor p f h.separate write lo hi (fun _ => by omega)

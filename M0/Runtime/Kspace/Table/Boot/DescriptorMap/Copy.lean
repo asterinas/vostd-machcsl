@@ -31,6 +31,7 @@ structure Copied (img : Image) (b : BootConfig) (s t : State) (a child word : PA
     (g : Pack.Guard) (inv : Cached.Inventory) : Prop where
   object : cursor b t.mem child g
   gp : t.regs.get 3 = KA.cpuLocal
+  root : t.regs.get 8 = Slot.va a 0
   supply : Supply img b t.mem a child word g inv
   trace : ∃ u v tag m n k, Cursor.Copy.PostAt .descriptors s u cursorDepth tag m n k ∧
     WordCopy.Post u v (Stack.addr cursorDepth + 80) (Stack.addr cursorDepth + 240) 10 ∧
@@ -75,7 +76,9 @@ theorem copy (small : Cursor.wide b.limit = false)
   have gp := out.gp.trans ((done.keeps 3 (by decide)).trans ((stage.keeps 3 (by decide)).trans h.gp))
   have live := h.supply.stack p stage.writes (by decide +kernel)
   have fresh := live.stack p done.writes (by decide +kernel)
-  exact ⟨obj,gp,fresh.stack p out.writes (by decide +kernel),u,v,tag,m,n,k,stage,done,out,
+  have root := out.root.trans ((done.keeps 8 (by decide)).trans
+    ((stage.keeps 8 (by decide)).trans (h.rootValue p small)))
+  exact ⟨obj,gp,root,fresh.stack p out.writes (by decide +kernel),u,v,tag,m,n,k,stage,done,out,
     (done.keeps 18 (by decide)).trans ((stage.keeps 18 (by decide)).trans stop)⟩
 
 end M0.Runtime.Kspace.Table.Boot.DescriptorMap

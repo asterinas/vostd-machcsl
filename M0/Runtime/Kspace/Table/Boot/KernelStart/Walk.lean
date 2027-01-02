@@ -32,18 +32,30 @@ private theorem installedLookup (i : Nat) (mapped : Memset.Region b.ram a 4096)
   obtain ⟨valid,ptr⟩ := Encode.pointerFlags eq
   exact ⟨mapped,valid,ptr,by rw [eq]; exact (fitsFrame frame small).decode⟩
 
+theorem Reached.constructed (h : Reached img b s z r a x word parent) (yes : prepared b = true) :
+    ∃ t v, Ready img b s t r a x word parent ∧ KernelMap.Built img b t v a (kernelPage b r a) word
+      (result b r a).page (leftover b r a) := by
+  obtain ⟨_,_,_,invoked,_⟩ := h.done yes
+  have tr := invoked.trace
+  rw [ite_eq_left yes] at tr
+  obtain ⟨v,checked,_⟩ := tr
+  obtain ⟨last,enough⟩ := Bool.and_eq_true_iff.mp yes
+  obtain ⟨t,ready,built⟩ := checked.constructed (of_decide_eq_true last) enough
+  exact ⟨t,v,ready,built⟩
+
+theorem Reached.rootFrame (h : Reached img b s z r a x word parent) (yes : prepared b = true) :
+    Slot.Frame b a := by
+  obtain ⟨_,_,ready,_⟩ := h.constructed yes
+  exact ready.layout.rootFrame
+
 theorem Reached.pointers (h : Reached img b s z r a x word parent) (yes : prepared b = true)
     (small : Cursor.wide b.limit = false) :
     let inv := leftover b r a
     Cursor.Find.Lookup b.ram a (kernelPage b r a) (result b r a).page 511 ∧
       Cursor.Find.Lookup b.ram (kernelPage b r a) (Attach.fresh inv) (KernelMap.parentPage inv) 510 ∧
       Cursor.Find.Lookup b.ram (Attach.fresh inv) (KernelMap.leaf inv) (KernelMap.middlePage inv) 1 := by
-  obtain ⟨_,_,_,invoked,_⟩ := h.done yes
-  have tr := invoked.trace
-  rw [ite_eq_left yes] at tr
-  obtain ⟨_,checked,_⟩ := tr
-  obtain ⟨last,enough⟩ := Bool.and_eq_true_iff.mp yes
-  obtain ⟨_,ready,built⟩ := checked.constructed (of_decide_eq_true last) enough
+  obtain ⟨_,_,ready,built⟩ := h.constructed yes
+  have enough := (Bool.and_eq_true_iff.mp yes).2
   obtain ⟨_,locked,_⟩ := built.trace
   obtain ⟨_,_,_,one,two⟩ := locked.trace
   have mapped := (Attach.freshAt ready.budget.usable (Nat.le_trans (by decide) (ready.credit.mp enough))).1.2.1

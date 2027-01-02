@@ -88,8 +88,8 @@ theorem run (range : Cursor.Range limit) (h : Cursor.Approach.Finished r q s a l
     ⟨m,copied,w,x,y,_,init,by rw [← same]; exact out.writes⟩,
     (out.keeps 3 (by decide)).trans (gp.trans (copied.keeps 3 (by decide))),?_⟩
   exact (show savedBounds t = savedBounds u from
-    Prod.ext (out.keeps 9 (by decide)) (out.keeps 18 (by decide))).trans
-      (saved.trans (Prod.ext (copied.keeps 9 (by decide)) (copied.keeps 18 (by decide))))
+    Prod.ext (out.keeps 9 (by decide)) (Prod.ext (out.keeps 18 (by decide)) (out.keeps 8 (by decide)))).trans
+      (saved.trans (Prod.ext (copied.keeps 9 (by decide)) (Prod.ext (copied.keeps 18 (by decide)) (copied.keeps 8 (by decide)))))
 
 theorem valid (range : Cursor.Range limit) (h : Cursor.Approach.Finished r q s a limit d) :
     (contract (GF := GF) cpu s a limit d).Valid phys K cpu cfg :=

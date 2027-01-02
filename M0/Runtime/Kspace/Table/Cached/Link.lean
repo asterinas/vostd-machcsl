@@ -25,7 +25,7 @@ variable {y : Pool.Transfer.Pools.View}
 theorem calls (elf : Next.ImageOK img) (room : AllocEntry.Room d) (low : 48 ≤ d)
     (history : Refill.History := Refill.History.first b) :
     Loop.Calls (supply (GF := GF) y img b root real history) cpu cfg b rsw root d l where
-  prepare h w := ⟨h.1.stack p w (Boot.rootBelow room.frame),
+  prepare h w := ⟨h.1.stack p w (AllocEntry.Success.stackBound room),
     h.2.1.stack p w (Boot.rootBelow room.frame),h.2.2.1.stack p w (Boot.rootBelow room.frame),
     h.2.2.2⟩
   release h w free := ⟨h.1.release p w,h.2.1.release p h.1.frame h.2.2.1 w,

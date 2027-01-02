@@ -24,7 +24,7 @@ structure Supply (img : Image) (b : BootConfig) (m : Memory) (a child word : PAd
   held : Cursor.Lock.HeldAt b m child (g.level.setWidth 8)
   count : Word m (Slot.pa b child 0) 2 entries
   mapped : Memset.Region b.ram child 4096
-  stock : Stock img b m inv.pending.reverse inv.count word
+  stock : Stock img b m inv.pending.reverse inv.count word a
   usable : Cached.Usable b a inv
   away : child ∉ inv.pending.reverse
   enough : needed ≤ inv.pending.length

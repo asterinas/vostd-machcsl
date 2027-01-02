@@ -18,7 +18,7 @@ variable {u : State} {x : BitVec 32}
 
 abbrev Remaining (img : Image) (b : BootConfig) (m : Memory) (r : FreeRAM)
     (a word : PAddr) : Prop :=
-  Stock img b m (reserve b r a).pending.reverse (reserve b r a).count word
+  Stock img b m (reserve b r a).pending.reverse (reserve b r a).count word a
 
 theorem Published.nested (h : Published img b s z r a word) (p : Plan b)
     (entry : Reached img b w u r a x word) (small : Cursor.wide b.limit = false)

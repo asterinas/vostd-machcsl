@@ -16,8 +16,11 @@ def checks :=
   (rv_sites% KA.tableKernelSnapshot [rv_pc% KA.initKernelTable [475],rv_pc% KA.initKernelTable [477]]) ++
   (rv_sites% KA.tableKernelSnapshot [rv_pc% KA.initKernelTable [480],rv_pc% KA.initKernelTable [482]])
 
+def restorePC := rv_pc% KA.initKernelTable [531]
+def restore := rv_sites% KA.tableKernelSnapshot [restorePC,rv_pc% KA.initKernelTable [544]]
+
 def extra := DescriptorMap.Regions.kernelRows ++ Cursor.Copy.Call.kernel.rows ++
   KernelMap.Args.rows ++ Largest.Next.rowsAt .kernel ++ code (DirectMap.Loop.testAt .kernel) ++
-  code call ++ code checks
+  code call ++ code checks ++ code restore
 
 end M0.Runtime.Kspace.Table.Boot.KernelStart

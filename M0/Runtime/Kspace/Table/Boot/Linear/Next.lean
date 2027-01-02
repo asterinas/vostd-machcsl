@@ -19,7 +19,7 @@ def nextRows := emptyRows ++ DirectMap.Next.rows
 
 theorem savedLength (h : DirectMap.savedBounds t = DirectMap.savedBounds s) :
     DirectMap.Next.length t.regs = DirectMap.Next.length s.regs :=
-  congrArg (fun pair => pair.2 - pair.1) h
+  congrArg (fun pair => pair.2.1 - pair.1) h
 
 /-- An unlock is harmless even when the flag already reads zero. -/
 theorem IdleChild.unlock {m n : Memory} {addr c : PAddr} (h : IdleChild b m c)
@@ -63,7 +63,7 @@ theorem DescriptorCall.ofPost {n : Nat} (p : Plan b)
   have low := cursorRoom.geometry.2.2
   have high : (Cursor.lo cursorDepth).toNat + 16 ≤ Input.Tail.apPA.toNat :=
     Nat.le_trans low (by decide +kernel)
-  refine ⟨slot.after post.writes,(post.keeps 3 (by decide)).trans gp,isa.stack post.writes low,
+  refine ⟨slot.after post.writes,(post.keeps 3 (by decide)).trans gp,isa.stack post.writes (by decide +kernel),
     post.writes.keep unlocked (.inl (Nat.le_trans high (Unlock.flag_high frame p))),
     post.writes.keep parent (.inl (Nat.le_trans high (root.afterDataAt p 0 (by decide)))),
     post.writes.keep child (.inl (Nat.le_trans high (frame.afterDataAt p 0 (by decide)))),
@@ -103,7 +103,7 @@ theorem Cleaned.next (out : Cleaned b t u a word) (p : Plan b) (slot : RootSlot 
     (post : DirectMap.Next.Post u z cursorDepth (FrameMeta.trackedStart b)) :
     ReadyNext b t z a word := by
   have saved : DirectMap.savedBounds u = DirectMap.savedBounds t :=
-    Prod.ext (out.keeps 9 (by decide)) (out.keeps 18 (by decide))
+    Prod.ext (out.keeps 9 (by decide)) (Prod.ext (out.keeps 18 (by decide)) (out.keeps 8 (by decide)))
   have siblings : PreservesSiblings b t.mem u.mem a := by
     obtain ⟨_,returned,test⟩ := out.trace
     obtain ⟨_,drop,_,back⟩ := returned.trace

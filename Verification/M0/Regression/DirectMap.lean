@@ -88,7 +88,7 @@ theorem belowBoundary :
 theorem linearPrefix :
     let i := input false
     let k := cpu false
-    ∃ n, i.kernelTo k image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) := by
+    ∃ n, i.kernelTo k image (directPoint (GF := GF) i k n) (directConfig i.config) directResume := by
   obtain ⟨active,writable,enough⟩ := covered false
   have small : (input false).config.limit.toNat < 2^39 := by rw [limits.1]; decide
   exact LogSafety.directKernel (hardwareLog (GF := GF) (hw false)) (sel false)
@@ -156,9 +156,9 @@ theorem endpoints (e : Ending) :
        | .base => 8 * 2^20 + 4096
        | .manyBase => 8 * 2^20 + 8 * 4096
        | .mixed => 8 * 2^20 + 9 * 4096) ∧
-    Boot.KernelStart.finalPC b =
+    Boot.KernelStart.resumePC b =
       (match e with
-       | .tiny | .medium => Boot.KernelMap.nextPC
+       | .tiny | .medium => Boot.KernelResume.backPC
        | .lastSlot => AllocEntry.allocatePC
        | _ => KA.cursorMap) ∧
     Boot.KernelStart.prepared b = (match e with | .tiny | .medium => true | _ => false) ∧
@@ -180,7 +180,7 @@ theorem endpoints (e : Ending) :
 theorem resetPrefix (e : Ending) :
     let i := (start e).input
     let k := (start e).index
-    ∃ n, i.resetEntry k (stub e) image (directPoint (GF := GF) i k n) Input.logConfig (directResume i k) :=
+    ∃ n, i.resetEntry k (stub e) image (directPoint (GF := GF) i k n) (directConfig i.config) directResume :=
   LogSafety.directReset (hardwareLog (GF := GF) (small e)) (a := stub e) (start e)
     (by cases e <;> constructor <;> decide +kernel) (by cases e <;> decide +kernel)
     (by cases e <;> decide +kernel) (by cases e <;> constructor <;> decide +kernel)

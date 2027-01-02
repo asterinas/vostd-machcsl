@@ -35,6 +35,7 @@ def stepRows := prepareRows ++ Install.Series.rows
 
 structure Step (img : Image) (b : BootConfig) (s v : State) (a root word : PAddr)
     (inv : Cached.Inventory) (c : Chunk) (k : Nat) : Prop where
+  rootKept : v.regs.get 8 = s.regs.get 8
   boundary : Boundary img b v a root word (Attach.spent inv) c.advance (k+1)
   leaf : Cursor.Lock.HeldAt b v.mem (Attach.fresh inv) 1
   count : Word v.mem (Slot.pa b (Attach.fresh inv) 0) 2 (BitVec.ofNat 16 c.count)
@@ -47,7 +48,7 @@ theorem filedStep (alloc : Allocated img b s u a root word inv c k)
     Step img b s v a root word inv c k := by
   have ready := Begun.filling alloc.begun alloc.change
   have frame := ready.leaf.held.frame
-  refine ⟨ready.after done p small ok prev rfl,done.frame.header p frame ready.leaf.held,
+  refine ⟨done.savedRoot alloc.begun.stable.saved,ready.after done p small ok prev rfl,done.frame.header p frame ready.leaf.held,
     done.after.count,ready.distinct,?_⟩
   intro addr level ne old
   exact done.frame.header p frame (alloc.change.locks ne old)

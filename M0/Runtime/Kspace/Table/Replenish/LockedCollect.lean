@@ -50,7 +50,7 @@ theorem constants (h : Prior img b s t root d old y r q) (f : Fallback b t w d y
       apart addr n a k := by
     unfold apart at *
     omega
-  have ext : Global.Shared a k := ⟨lo,gap,gap,Nat.le_trans hi (by decide +kernel)⟩
+  have ext : Global.Shared a k := ⟨Nat.le_trans (by decide +kernel) lo,gap,gap,Nat.le_trans hi (by decide +kernel)⟩
   have ro := (memory h f).keep (h.post.held.ro inside) ext gap
   rw [← step.mem] at ro
   exact drop.keep ro gap gap

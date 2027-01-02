@@ -58,6 +58,22 @@ theorem Result.more (h : Result img b s z r a x word parent) (live : (following 
   obtain ⟨_,_,installed⟩ := first.trace
   exact installed.again live
 
+theorem Result.rootValue (h : Result img b s z r a x word parent) (_p : Plan b)
+    (last : (following b).bytes = 0) : z.regs.get 8 = Slot.va a 0 := by
+  obtain ⟨v,first,out⟩ := h.trace
+  by_cases go : Chain.eligible b = true
+  · rw [following,ite_eq_left go] at last
+    rw [ite_eq_left go] at out
+    obtain ⟨_,loop,clear⟩ := out.trace
+    rw [ite_eq_left last] at clear
+    exact clear.clean.root.trans loop.rootValue
+  rw [following,ite_eq_right go] at last
+  change bytesLeft b = 0 at last
+  rw [ite_eq_right go,ite_eq_left last] at out
+  obtain ⟨_,mapping,installed⟩ := first.trace
+  obtain ⟨_,dest,done⟩ := installed.trace
+  exact out.root.trans ((done.savedRoot dest.saved).trans mapping.request.root)
+
 theorem Result.done (h : Result img b s z r a x word parent) (p : Plan b)
     (last : (following b).bytes = 0) :
     z.regs.get 2 = Stack.addr cursorDepth ∧ z.regs.get 3 = KA.cpuLocal ∧

@@ -66,6 +66,7 @@ structure Ready (img : Image) (b : BootConfig) (s t : State) (r : FreeRAM)
   root : TableRoot t.mem a
   idle : IdleChild b t.mem (kernelPage b r a)
   gp : t.regs.get 3 = KA.cpuLocal
+  rootValue : t.regs.get 8 = Slot.va a 0
   budget : KernelMap.Budget img b t.mem a (kernelPage b r a) word (leftover b r a)
   credit : funded b = true ↔ 2 ≤ (leftover b r a).pending.length
 
@@ -78,6 +79,7 @@ theorem prepare (p : Plan b) (small : Cursor.wide b.limit = false)
   obtain ⟨idle,away⟩ := carry.pageAt layout
   exact ⟨h,⟨v,call⟩,layout,carry.root,idle,
     (call.keeps 3 (by decide)).trans (prev.done p last).2.1,
+    (call.keeps 8 (by decide)).trans (prev.rootValue p last),
     ⟨carry.stock,carry.usable,by rwa [List.mem_reverse],idle.mapped⟩,capacity prev⟩
 
 

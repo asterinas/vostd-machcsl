@@ -61,7 +61,7 @@ structure Locked (img : Image) (b : BootConfig) (t z : State) (r : FreeRAM) (a w
   locals : Cursor.New.FrameArgs z.mem cursorDepth DirectMap.Next.location (descriptorEnd b)
   saved : ∀ {q}, Callee.Frame.Saved Cursor.New.sizeBytes (Cursor.New.sp cursorDepth) q t.mem →
     Callee.Frame.Saved Cursor.New.sizeBytes (Cursor.New.sp cursorDepth) q z.mem
-  stock : Stock img b z.mem (inventory b r a).pending.reverse (inventory b r a).count word
+  stock : Stock img b z.mem (inventory b r a).pending.reverse (inventory b r a).count word a
   usable : Cached.Usable b a (inventory b r a)
   away : guardPage b r a ∉ (inventory b r a).pending.reverse
   waiting : Waiting b z.mem a (guardPage b r a) (inventory b r a)

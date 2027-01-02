@@ -25,35 +25,72 @@ theorem Region.descriptor (r : Region) (img : Image) (src : File) :
   have h := SkipProperty.argsDescriptor img src
   exact ⟨h.text,h.size,h.beginAt,h.bytes⟩
 
-private theorem untouched {e : Env} {st u : Bytes} (safe : Allows (r.data img dt) st u)
-    (mem : Match e st c.cells) : Match e u (c.cells.filter r.stable) := by
-  intro x hx
-  obtain ⟨old,ok⟩ := List.mem_filter.mp hx
+theorem Region.kept {x : Cell} {i : Nat} (ok : r.stable x = true)
+    (atCell : x.pos ≤ i) (within : i < x.pos+x.width) : r.write i = false := by
   simp only [Region.stable,Bool.and_eq_true,Bool.or_eq_true,decide_eq_true_eq] at ok
-  apply Eq.trans _ (mem x old)
-  apply Allocation.read_ext
-  intro i hi
-  apply safe
-  rw [Region.data]
-  change r.write _ = false
   rw [Region.write,decide_eq_false_iff_not]
   omega
 
-private theorem weaken {st u : Bytes} (bounds : r.top ≤ 0x3ee8 ∧ r.point+r.width ≤ 0x3ee8)
-    (safe : Allows (r.data img dt) st u) : Allows (Feature.data img dt) st u := by
+theorem Region.inside {i : Nat} (bounds : r.top ≤ 0x3ee8 ∧ r.point+r.width ≤ 0x3ee8)
+    (hi : 0x3ee8 ≤ i) : r.write i = false := by
+  rw [Region.write,decide_eq_false_iff_not]
+  omega
+
+/-- Lift a symbolic subroutine or loop to the active feature probe.
+The caller specifies the live registers and result words. Bytes outside
+the writable region are preserved, including narrow flags. -/
+theorem transportWith {mask : Mask} {writes : Nat → Bool} {keep : Cell → Bool}
+    {start pc : PAddr} {words : Cells} {target : Cut}
+    (path : Family.run mask {Feature.data img src with writable := writes} start c.model n = some (pc,q))
+    (entry : c.pc = start) (global : c.model.regs.get 3 = .reg 3)
+    (bounds : ∀ {i}, 0x3ee8 ≤ i → writes i = false)
+    (untouched : ∀ {x i}, keep x = true → x.pos ≤ i → i < x.pos+x.width → writes i = false)
+    (view : Substitution.cut q.regs target =
+      Cut.freeze pc ⟨q.regs,words ++ c.cells.filter keep⟩)
+    (known : ∀ x ∈ words, Reloc.lookup x.pos x.width q.cells = some x.value)
+    (matching : ∀ {dt}, Agreement (probeMask src) src dt → Agreement mask src dt) :
+    Segment img src c target n := by
+  intro dt agree
+  have gp := (FindNext.Registers.fixed path).1.trans global
+  have congr := (matching agree).features img
+  have comp : Compatible mask {Feature.data img src with writable := writes}
+      {Feature.data img dt with writable := writes} :=
+    ⟨congr.size,congr.ro,rfl,congr.extra,congr.text⟩
+  refine ⟨q.regs,?_,gp⟩
+  rw [view]
+  intro e bank m st acc mem
+  have access : Access e {Feature.data img dt with writable := writes} bank m :=
+    ⟨acc.extra,acc.inside,acc.text,acc.ro⟩
+  obtain ⟨u,run,post,safe⟩ := run_eq access mem (comp.run_ok path)
+  refine ⟨u,?_,?_,?_⟩
+  · rw [entry,Cut.thaw]
+    exact run
+  · intro x hx
+    change x ∈ words ++ c.cells.filter keep at hx
+    rcases List.mem_append.mp hx with first | tail
+    · exact post.lookup (known x first)
+    obtain ⟨old,ok⟩ := List.mem_filter.mp tail
+    apply Eq.trans _ (mem x old)
+    apply Allocation.read_ext
+    intro i hi
+    exact safe _ (untouched ok (by omega) (by omega))
   intro i hi
-  apply safe
   change decide (i < 0x3ee8) = false at hi
-  obtain ⟨lo,hi'⟩ := bounds
-  change r.write i = false
-  rw [Region.write,decide_eq_false_iff_not]
   rw [decide_eq_false_iff_not] at hi
-  omega
+  exact safe i (bounds (by omega))
 
+theorem Region.transport {start pc : PAddr} {words : Cells} {target : Cut}
+    (path : Family.run (scanMask src) (r.data img src) start c.model n = some (pc,q))
+    (entry : c.pc = start) (global : c.model.regs.get 3 = .reg 3)
+    (bounds : r.top ≤ 0x3ee8 ∧ r.point+r.width ≤ 0x3ee8)
+    (view : Substitution.cut q.regs target =
+      Cut.freeze pc ⟨q.regs,words ++ c.cells.filter r.stable⟩)
+    (known : ∀ x ∈ words, Reloc.lookup x.pos x.width q.cells = some x.value) :
+    Segment img src c target n :=
+  transportWith (writes:=r.write) (keep:=r.stable) path entry global
+    (Region.inside bounds) Region.kept view known (fun h => h.toScan)
 
-/-- Transfer a call over the scan mask to every selected CPU probe.
-The result words are known in the output memory. Other caller bytes
-are retained by disjointness from the call's writable region. -/
+/-- A returning ABI call retains all callee-saved registers. -/
 theorem Region.transfer {start pc : PAddr} {words : Cells}
     (path : Family.run (scanMask src) (r.data img src) start c.model n = some (pc,q))
     (entry : c.pc = start) (global : c.model.regs.get 3 = .reg 3)
@@ -61,25 +98,8 @@ theorem Region.transfer {start pc : PAddr} {words : Cells}
     (out : Kept c q) (call : ∀ i : Reg, preserved i = true → plain (c.model.regs i) = true)
     (fixed : words.map (Substitution.cell q.regs) = words)
     (known : ∀ x ∈ words, Reloc.lookup x.pos x.width q.cells = some x.value) :
-    Segment img src c (r.target c pc words) n := by
-  intro dt agree
-  have gp := (FindNext.Registers.fixed path).1.trans global
-  have congr := agree.toScan.features img
-  have comp : Compatible (scanMask src) (r.data img src) (r.data img dt) :=
-    ⟨congr.size,congr.ro,rfl,congr.extra,congr.text⟩
-  refine ⟨q.regs,?_,gp⟩
-  rw [Region.specialize out call fixed]
-  intro e bank m st acc mem
-  have access : Access e (r.data img dt) bank m := ⟨acc.extra,acc.inside,acc.text,acc.ro⟩
-  obtain ⟨u,run,post,safe⟩ := run_eq access mem (comp.run_ok path)
-  refine ⟨u,?_,?_,weaken bounds safe⟩
-  · rw [entry,Cut.thaw]
-    exact run
-  intro x hx
-  change x ∈ words ++ c.cells.filter r.stable at hx
-  rcases List.mem_append.mp hx with first | tail
-  · exact post.lookup (known x first)
-  exact untouched safe mem x tail
+    Segment img src c (r.target c pc words) n :=
+  Region.transport path entry global bounds (Region.specialize out call fixed) known
 
 theorem transfer (path : Family.run (scanMask src) (a.data img src) KA.skipNode c.model n =
       some (jumpPc a.ret,q)) (entry : a.call c limit j) (space : a.space depth)

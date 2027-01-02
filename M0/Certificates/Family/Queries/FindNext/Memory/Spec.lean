@@ -20,13 +20,16 @@ def start := Cut.freeze KA.fdtMemory Discover.start
 /-- Spill slots retain the incoming s0 and the original stack word. -/
 def savedNames := labels.set 10 (.reg 8) |>.set 11 (.reg 1)
 
+theorem space (img : Image) (dt : File) : RootFields.Space (Discover.data img dt) site := by
+  check_root_space (simp only [Discover.data])
+
 structure Path extends Success.Call
 
 def Path.checked (s : Path) := s.valid site deepWrite
 
-def Path.accepts (s : Path) (img : Image) (dt : File) (p : Pattern.Params) (j : Nat) :=
+def Path.accepts (s : Path) (img : Image) (dt : File) (p : Pattern.Params) (body fields j : Nat) :=
   s.observed site savedNames (Discover.data img dt) start (scanMask dt) p
-    (s.opening.first dt) j (Opening.limit dt) &&
+    body fields j (Opening.limit dt) &&
   decide (s.matched.final.pc = Geometry.DecodeStart.pc ∧
     Discover.Answer dt (s.matched.final.state.eval p))
 

@@ -32,7 +32,7 @@ variable (started : Guarded t w d q)
 include started
 
 theorem keep (room : Cache.Refill.Room d) {a k x} (word : Word t.mem a k x)
-    (lo : initRoPA.toNat ≤ a.toNat := by decide +kernel)
+    (lo : initStackPA.toNat + initStackSize ≤ a.toNat := by decide +kernel)
     (off : apart buddyLockPA 4 a k := by decide +kernel) : Word w.mem a k x := by
   obtain ⟨u,v,ret,lock,call⟩ := started.trace
   rw [← ret.mem] at word
@@ -53,7 +53,7 @@ theorem copy (p : Plan b) (room : Cache.Refill.Room d) (frame : Slot.Frame b a) 
 
 theorem stored (p : Plan b) (room : Cache.Refill.Room d) (stock : Reserve.Stored b t.mem y) :
     Reserve.Stored b w.mem y :=
-  Reserve.Stored.transport stock (fun word area => started.keep room word area.1.1 area.2.2.1)
+  Reserve.Stored.transport stock (fun word area => started.keep room word (Nat.le_trans (by decide +kernel) area.1.1) area.2.2.1)
     (fun f _ => started.copy p room f) (fun f word => started.copy p room f word (by decide))
 
 end Guarded

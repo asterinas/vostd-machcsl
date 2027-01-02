@@ -52,6 +52,7 @@ structure Stored (img : Image) (b : BootConfig) (t : State) (a word : PAddr)
     (inv : Cached.Inventory) : Prop where
   trace : ∃ u, KernelMap.Live img b u.mem a word inv ∧
     Install.Series.Result b (batch inv word) u t (batch inv word).steps
+  root : t.regs.get 8 = Slot.va a 0
 
 def storeRows := DirectMap.Enter.rows ++ Install.Series.rowsAt .kernel
 
@@ -67,7 +68,7 @@ theorem store (h : KernelMap.Mapping img b s a word inv) :
       storeRows (Loop.finishedPCAt .kernel)
       iprop(∃ t : State, ⌜Stored img b t a word inv⌝ ∗
         t.own cpu ∗ block (KernelMap.leaf inv) 4096 (contents inv word)) := by
-  obtain ⟨u,path,ready,live⟩ := KernelMap.enterBatch (rsw := rsw) cpu hc image p h
+  obtain ⟨u,path,ready,live,saved⟩ := KernelMap.enterBatch (rsw := rsw) cpu hc image p h
   have write := Install.Series.run (rsw := rsw) cpu hc image p cov ram
     (KernelMap.batchValid inv word) ready
   rw [(KernelMap.batchSize inv word).2.2.2.2,show (batch inv word).node = KernelMap.leaf inv from rfl] at write
@@ -77,6 +78,6 @@ theorem store (h : KernelMap.Mapping img b s a word inv) :
   iexists t
   iframe Hown Htable
   ipureintro
-  exact ⟨u,live,out⟩
+  exact ⟨⟨u,live,out⟩,(out.savedRoot saved).trans h.rootValue⟩
 
 end M0.Runtime.Kspace.Table.Boot.KernelStart

@@ -20,12 +20,12 @@ open Linear.Fill
 variable {r : FreeRAM} {second active : PAddr}
 
 abbrev First (img : Image) (b : BootConfig) (t z : State) (r : FreeRAM) (a word : PAddr) :=
-  Survey img b t z (t.regs.get 9) (child b r a) ((reserve b r a).count-4096) word 2 (descriptorLevel b)
+  Survey img b a t z (t.regs.get 9) (child b r a) ((reserve b r a).count-4096) word 2 (descriptorLevel b)
     cursorDepth DirectMap.Next.location (descriptorStart b) (descriptorEnd b)
     (pendingTail b r a) (deeper b)
 
 abbrev Last (img : Image) (b : BootConfig) (t z : State) (r : FreeRAM) (a word : PAddr) :=
-  Survey img b t z (child b r a) (grandchild b r a) ((reserve b r a).count-4096-4096) word 1 (descriptorLevel b)
+  Survey img b a t z (child b r a) (grandchild b r a) ((reserve b r a).count-4096-4096) word 1 (descriptorLevel b)
     cursorDepth DirectMap.Next.location (descriptorStart b) (descriptorEnd b)
     (reserve b r a).pending.tail.tail.reverse false
 
